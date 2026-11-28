@@ -487,7 +487,7 @@ class Instance:
         wait_until(lambda: not run(["/usr/bin/pgrep", "-f", str(self.app)], check=False).stdout.strip(), 10, 0.3)
 
     def clean(self) -> None:
-        for name in (f"CEF-{self.suffix}", f"Session-{self.suffix}"):
+        for name in (f"CEF-{self.suffix}", f"Session-{self.suffix}", f"Ladybird-{self.suffix}"):
             shutil.rmtree(SUPPORT / name, ignore_errors=True)
         self._reset_defaults()
         run([LSREGISTER, "-u", str(self.app)], check=False)
