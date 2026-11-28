@@ -138,6 +138,8 @@ final class BrowserNativeSidebarRowNSView: BrowserNativePressableView, NSTextFie
     private var captionProgress = 0.0
     private var captionTarget = false
     private var developerHost: String?
+    /// Tidy Tab Titles just renamed the tab: the caption says how to rename it.
+    private var showsRenameHint = false
     private let developerBorder = BrowserDeveloperRowBorder()
     private var disclosureProgress = 1.0
 
@@ -372,6 +374,32 @@ final class BrowserNativeSidebarRowNSView: BrowserNativePressableView, NSTextFie
         )
     }
 
+    /// A light band crosses the title once, as Tidy Tab Titles gives it a new name.
+    private func sweepTitle() {
+        guard let host = layer else { return }
+        let frame = titleLabel.frame.insetBy(dx: -4, dy: -2)
+        let band = CAGradientLayer()
+        band.frame = frame
+        band.startPoint = CGPoint(x: 0, y: 0.5)
+        band.endPoint = CGPoint(x: 1, y: 0.5)
+        let clear = NSColor.white.withAlphaComponent(0).cgColor
+        let light = NSColor.white.withAlphaComponent(0.55).cgColor
+        band.colors = [clear, light, clear]
+        band.locations = [-0.3, -0.15, 0]
+        host.addSublayer(band)
+        let move = CABasicAnimation(keyPath: "locations")
+        move.fromValue = [-0.3, -0.15, 0]
+        move.toValue = [1, 1.15, 1.3]
+        move.duration = 0.5
+        move.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+        move.isRemovedOnCompletion = false
+        move.fillMode = .forwards
+        CATransaction.begin()
+        CATransaction.setCompletionBlock { band.removeFromSuperlayer() }
+        band.add(move, forKey: "sweep")
+        CATransaction.commit()
+    }
+
     override func draw(_: NSRect) {
         if let side = splitDropSide {
             let gap: CGFloat = 4
@@ -511,9 +539,14 @@ final class BrowserNativeSidebarRowNSView: BrowserNativePressableView, NSTextFie
         peekPage: String? = nil,
         icon: String? = nil,
         developerHost: String? = nil,
+        renameHint: Bool = false,
     ) {
         kind = appTile ? .appTab : .tab
         self.developerHost = appTile ? nil : developerHost
+        if renameHint, !showsRenameHint, window != nil {
+            sweepTitle()
+        }
+        showsRenameHint = renameHint && !appTile
         tabIcon = icon
         if let icon {
             symbol.image = Self.symbol(
@@ -1010,7 +1043,7 @@ final class BrowserNativeSidebarRowNSView: BrowserNativePressableView, NSTextFie
             chip.isHidden = kind != .split
             chip.isInteractionEnabled = !isResizing
         }
-        let showCaption = kind == .tab && (pinnedIconHovered || developerHost != nil) && !isRenaming
+        let showCaption = kind == .tab && (pinnedIconHovered || developerHost != nil || showsRenameHint) && !isRenaming
         developerBorder.isHidden = kind != .tab || developerHost == nil || !selected
         if showCaption != captionTarget {
             captionTarget = showCaption
@@ -1036,7 +1069,7 @@ final class BrowserNativeSidebarRowNSView: BrowserNativePressableView, NSTextFie
             ? separateKeyHeld
                 ? BrowserStrings.pinnedTabSeparate
                 : BrowserStrings.pinnedTabBackToPinnedURL
-            : developerHost ?? ""
+            : developerHost ?? (showsRenameHint ? BrowserStrings.maxRenameHint : "")
         closeButton.isHidden = !(kind == .space || kind == .tab) || !isHovered || isRenaming || isResizing
         let showsPeekBadge = kind == .tab && peekPageURLString != nil && closeButton.isHidden && !isRenaming
         if peekBadge.isHidden == showsPeekBadge {

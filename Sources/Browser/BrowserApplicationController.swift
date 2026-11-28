@@ -3684,6 +3684,8 @@ NSMenuDelegate, NSUserInterfaceValidations {
             return true
         case .revealCurrentTab:
             return activeChromeModel?.revealSelectedTabInSidebar() ?? false
+        case .tidyTodayTabs:
+            return activeChromeModel?.tidySelectedSpaceTabs() ?? false
         case .openExtensions:
             return activeChromeModel?.openExtensionsControlCenter() ?? false
         case .togglePinTab:
@@ -3950,8 +3952,11 @@ NSMenuDelegate, NSUserInterfaceValidations {
         currentProfileID: String,
         accountStore: BrowserAccountStore?,
     ) -> [SettingsPane] {
-        BrowserSettingsPane.available.map { pane in
-            BrowserSettingsViewController(
+        BrowserSettingsPane.available.map { pane -> SettingsPane in
+            if pane == .max {
+                return BrowserMaxSettingsViewController(preferences: model.userPreferencesStore)
+            }
+            return BrowserSettingsViewController(
                 model: model,
                 profileStore: profileStore,
                 currentProfileID: currentProfileID,

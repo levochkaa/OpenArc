@@ -268,6 +268,23 @@ struct BrowserDownloadItem: Identifiable, Codable, Equatable {
         history?.record(items[0])
     }
 
+    /// Moves a finished download's file, as Tidy Downloads' rename and its
+    /// undo do, and follows it in the list and the kept history.
+    @discardableResult func moveFile(id: String, from oldURL: URL, to newURL: URL) -> Bool {
+        guard let index = items.firstIndex(where: { $0.id == id }), items[index].state == .completed else {
+            return false
+        }
+        do {
+            try FileManager.default.moveItem(at: oldURL, to: newURL)
+        } catch {
+            return false
+        }
+        items[index].fullPath = newURL.path
+        items[index].fileName = newURL.lastPathComponent
+        history?.record(items[index])
+        return true
+    }
+
     func clearFinishedDownloads() {
         items.removeAll { $0.state.isFinished }
         history?.removeAll()

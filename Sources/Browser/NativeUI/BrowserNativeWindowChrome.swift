@@ -263,10 +263,20 @@ final class BrowserNativeSidebarRevealEdge: NSView {
 extension BrowserFindBarNSView {
     func bind(to model: BrowserChromeModel) {
         queryField.focusPermission = { [weak model] in model?.isFindBarPresented == true }
-        onQueryChanged = { [weak model] in model?.findQuery = $0 }
+        onQueryChanged = { [weak model] in
+            model?.findQuery = $0
+            model?.maxFeatures.clearPageAnswer()
+        }
         onNext = { [weak model] in model?.findNextInPage() }
         onPrevious = { [weak model] in model?.findPreviousInPage() }
-        onDismiss = { [weak model] in model?.dismissFindBar() }
+        onDismiss = { [weak model] in
+            model?.maxFeatures.clearPageAnswer()
+            model?.dismissFindBar()
+        }
+        onAsk = { [weak model] in
+            guard let model else { return }
+            model.maxFeatures.askOnPage(model.findQuery)
+        }
     }
 
     func refresh(from model: BrowserChromeModel, blockedLeadingInset: CGFloat) {
@@ -281,6 +291,11 @@ extension BrowserFindBarNSView {
             ),
             focusRequestID: model.findBarFocusRequest,
             blockedLeadingInset: blockedLeadingInset,
+        )
+        updateAsk(
+            offered: model.isFindBarPresented && model.maxFeatures.offersAskOnPage(for: model.findQuery),
+            query: model.findQuery,
+            answer: model.isFindBarPresented ? model.maxFeatures.pageAnswer : nil,
         )
     }
 

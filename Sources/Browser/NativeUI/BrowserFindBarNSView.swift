@@ -46,6 +46,8 @@ final class BrowserFindBarNSView: NSView, NSTextFieldDelegate {
     var onNext: () -> Void = {}
     var onPrevious: () -> Void = {}
     var onDismiss: () -> Void = {}
+    /// Ask on Page: the query goes to Apple Intelligence as a question about the page.
+    var onAsk: () -> Void = {}
 
     // MARK: Private
 
@@ -53,6 +55,9 @@ final class BrowserFindBarNSView: NSView, NSTextFieldDelegate {
     private let symbol = NSImageView()
     private var blockedLeadingInset: CGFloat = 0
     private var result = Result.none
+    private let askRow = BrowserFindAskRow()
+    private let answerCard = BrowserFindAnswerCard()
+    private var isAskOffered = false
 
     override init(frame: NSRect) {
         super.init(frame: frame)
@@ -112,6 +117,11 @@ final class BrowserFindBarNSView: NSView, NSTextFieldDelegate {
         nextButton.nextKeyView = closeButton
         closeButton.nextKeyView = queryField
         panel.isHidden = true
+        askRow.isHidden = true
+        answerCard.isHidden = true
+        askRow.onClick = { [weak self] _ in self?.onAsk() }
+        addSubview(askRow)
+        addSubview(answerCard)
         applyResult()
     }
 
@@ -172,6 +182,15 @@ final class BrowserFindBarNSView: NSView, NSTextFieldDelegate {
             height: 13,
         )
 
+        askRow.frame = NSRect(x: panel.frame.minX, y: panel.frame.maxY + 6, width: width, height: 34)
+        let answerY = (askRow.isHidden ? panel.frame.maxY : askRow.frame.maxY) + 6
+        answerCard.frame = NSRect(
+            x: panel.frame.minX,
+            y: answerY,
+            width: width,
+            height: answerCard.height(forWidth: width),
+        )
+
         let symbolSize: CGFloat = 16
         symbol.frame = NSRect(
             x: BrowserChromeLayout.findBarSymbolLeading - 1.25,
@@ -211,6 +230,18 @@ final class BrowserFindBarNSView: NSView, NSTextFieldDelegate {
         needsLayout = true
     }
 
+    /// Shows Ask under the bar for a question, and the answer once asked.
+    func updateAsk(offered: Bool, query: String, answer: BrowserCommandBarAnswer?) {
+        isAskOffered = offered
+        askRow.isHidden = !offered || answer != nil
+        askRow.update(query: query)
+        answerCard.isHidden = answer == nil
+        if let answer {
+            answerCard.show(answer)
+        }
+        needsLayout = true
+    }
+
     func controlTextDidChange(_ notification: Notification) {
         guard notification.object as? NSTextField === queryField else { return }
         onQueryChanged(queryField.stringValue)
@@ -220,11 +251,22 @@ final class BrowserFindBarNSView: NSView, NSTextFieldDelegate {
         switch selector {
         case #selector(NSResponder.insertNewline(_:)),
              #selector(NSResponder.insertNewlineIgnoringFieldEditor(_:)):
-            if NSApp.currentEvent?.modifierFlags.contains(.shift) == true {
+            // Command-Return asks; so does Return on a question the page has no match for.
+            let modifiers = NSApp.currentEvent?.modifierFlags ?? []
+            if isAskOffered, modifiers.contains(.command) || result == .notFound {
+                onAsk()
+            } else if modifiers.contains(.shift) {
                 onPrevious()
             } else {
                 onNext()
             }
+            return true
+        // Command-Return has no key binding of its own.
+        case Selector(("noop:"))
+            where isAskOffered && NSApp.currentEvent?.type == .keyDown
+            && [36, 76].contains(NSApp.currentEvent?.keyCode)
+            && NSApp.currentEvent?.modifierFlags.contains(.command) == true:
+            onAsk()
             return true
         case #selector(NSResponder.cancelOperation(_:)):
             onDismiss()

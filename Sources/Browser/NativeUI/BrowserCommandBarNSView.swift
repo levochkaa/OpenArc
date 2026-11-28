@@ -63,6 +63,8 @@ final class BrowserCommandBarNSView: NSView, NSTextFieldDelegate, NSTableViewDat
     )
     private let scrollView = NSScrollView()
     private let table = BrowserCommandSuggestionTableView()
+    /// Apple Intelligence's answer, in place of the suggestions.
+    private let answerView = BrowserCommandBarAnswerView()
     private var style = BrowserCommandBarOverlayStyle.standard
     private var blockedLeadingInset: CGFloat = 0
     private var blockedTrailingInset: CGFloat = 0
@@ -99,6 +101,8 @@ final class BrowserCommandBarNSView: NSView, NSTextFieldDelegate, NSTableViewDat
         closeButton.onAction = { [weak self] in self?.model.dismiss() }
         closeButton.setAccessibilityIdentifier("browser.command.close")
         panel.contentView.addSubview(scrollView)
+        panel.contentView.addSubview(answerView)
+        answerView.isHidden = true
         symbol.imageScaling = .scaleProportionallyUpOrDown
         symbol.setAccessibilityElement(false)
         queryField.delegate = self
@@ -191,6 +195,9 @@ final class BrowserCommandBarNSView: NSView, NSTextFieldDelegate, NSTableViewDat
             extraWidth: siteSearchWidth(),
             widthLimit: panelWidthLimit,
             placement: placementFrame,
+            answerHeight: model.intelligenceAnswer.map { _ in
+                answerView.height(forWidth: max(answerWidth(), 0))
+            },
         )
         panel.frame = geometry.panelFrame
         let outer = BrowserChromeLayout.commandBarOuterPadding
@@ -259,6 +266,7 @@ final class BrowserCommandBarNSView: NSView, NSTextFieldDelegate, NSTableViewDat
             width: max(geometry.panelWidth - outer * 4, 0),
             height: geometry.suggestionViewportHeight,
         )
+        answerView.frame = scrollView.frame
         table.tableColumns.first?.width = scrollView.contentSize.width
         table.setFrameSize(NSSize(width: scrollView.contentSize.width, height: table.frame.height))
         scrollSelectionIntoViewIfNeeded()
@@ -374,6 +382,8 @@ final class BrowserCommandBarNSView: NSView, NSTextFieldDelegate, NSTableViewDat
                 model.submitSelectionInSplitView()
             } else if modifiers.contains(.command) {
                 model.submitSelectionInBackground()
+            } else if modifiers.contains(.shift) {
+                model.submitSelectionWithInstantLinks()
             } else {
                 model.submitSelection()
             }
@@ -407,8 +417,13 @@ final class BrowserCommandBarNSView: NSView, NSTextFieldDelegate, NSTableViewDat
         displayedSuggestions = model.suggestions
         panel.isHidden = !model.isPresented
         panel.cornerRadius = style.cornerRadius
-        divider.isHidden = displayedSuggestions.isEmpty
-        scrollView.isHidden = displayedSuggestions.isEmpty
+        let answer = model.intelligenceAnswer
+        divider.isHidden = displayedSuggestions.isEmpty && answer == nil
+        scrollView.isHidden = displayedSuggestions.isEmpty || answer != nil
+        answerView.isHidden = answer == nil
+        if let answer {
+            answerView.show(answer)
+        }
         refreshSiteSearch()
         queryField.syncCommandPresentation(
             text: model.query,
@@ -431,6 +446,20 @@ final class BrowserCommandBarNSView: NSView, NSTextFieldDelegate, NSTableViewDat
         }
         refreshIcons()
         needsLayout = true
+    }
+
+    /// The answer's width: the panel's, less the padding the suggestions have.
+    private func answerWidth() -> CGFloat {
+        let geometry = BrowserCommandBarLayout(
+            availableSize: bounds.size,
+            style: style,
+            displayText: model.previewDisplayText ?? model.query,
+            suggestionCount: displayedSuggestions.count,
+            extraWidth: siteSearchWidth(),
+            widthLimit: panelWidthLimit,
+            placement: placementFrame,
+        )
+        return geometry.panelWidth - BrowserChromeLayout.commandBarOuterPadding * 4
     }
 
     private func refreshIcons() {

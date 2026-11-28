@@ -212,6 +212,7 @@ final class BrowserUserPreferencesStore: ObservableObject {
         static let opensLittleWindowFromAnyApp = "browser.settings.opensLittleWindowFromAnyApp"
         static let newDocumentsApp = "browser.settings.newDocumentsApp"
         static let contentBlocking = "browser.settings.contentBlocking"
+        static let max = "browser.settings.max"
     }
 
     // MARK: Internal
@@ -437,6 +438,11 @@ final class BrowserUserPreferencesStore: ObservableObject {
         didSet { userDefaults.set(try? JSONEncoder().encode(contentBlocking), forKey: Key.contentBlocking) }
     }
 
+    /// Which Max features are on; all are off until turned on in Settings.
+    @Published var maxSettings: BrowserMaxSettings {
+        didSet { userDefaults.set(try? JSONEncoder().encode(maxSettings), forKey: Key.max) }
+    }
+
     /// Each site's Boost, in the order they were made.
     @Published var boosts: [BrowserBoost] {
         didSet { userDefaults.set(try? JSONEncoder().encode(boosts), forKey: Key.boosts) }
@@ -562,6 +568,9 @@ final class BrowserUserPreferencesStore: ObservableObject {
             .flatMap(BrowserNewDocumentsApp.init(rawValue:)) ?? .googleDocs
         self.folderPreviewsEnabled = Self.loadBool(userDefaults, key: Key.folderPreviewsEnabled, defaultValue: true)
         self.peeksLinksToOtherSites = Self.loadBool(userDefaults, key: Key.peeksLinksToOtherSites, defaultValue: false)
+        let storedMax = userDefaults.data(forKey: Key.max)
+            .flatMap { try? JSONDecoder().decode(BrowserMaxSettings.self, from: $0) }
+        self.maxSettings = storedMax?.addingNewFeatures() ?? BrowserMaxSettings()
         self.linkRoutes = userDefaults.data(forKey: Key.linkRoutes)
             .flatMap { try? JSONDecoder().decode([BrowserLinkRoute].self, from: $0) } ?? []
         self.siteSearches = userDefaults.data(forKey: Key.siteSearches)
@@ -684,6 +693,7 @@ enum BrowserCommandID: String, CaseIterable, Codable, Identifiable {
     case selectNextSpace
     case selectPreviousSpace
     case revealCurrentTab
+    case tidyTodayTabs
     case openExtensions
     case goToSidebarItem1
     case goToSidebarItem2
@@ -922,6 +932,8 @@ enum BrowserCommandID: String, CaseIterable, Codable, Identifiable {
             BrowserCommands.selectNextSpace
         case .revealCurrentTab:
             BrowserCommands.revealCurrentTab
+        case .tidyTodayTabs:
+            BrowserCommands.tidyTodayTabs
         case .openExtensions:
             BrowserCommands.openExtensions
         case .selectPreviousSpace:
@@ -1137,6 +1149,8 @@ enum BrowserCommandID: String, CaseIterable, Codable, Identifiable {
             .selectNextSpace
         case .revealCurrentTab:
             .revealCurrentTab
+        case .tidyTodayTabs:
+            .tidyTodayTabs
         case .openExtensions:
             .openExtensions
         case .selectPreviousSpace:

@@ -356,6 +356,7 @@ enum BrowserSettingsPane: String, CaseIterable, Hashable {
     case accounts
     case general
     case profiles
+    case max
     case links
     case shortcuts
     case icon
@@ -377,6 +378,8 @@ enum BrowserSettingsPane: String, CaseIterable, Hashable {
             BrowserStrings.settingsLinksTab
         case .profiles:
             BrowserStrings.settingsProfilesTab
+        case .max:
+            BrowserStrings.maxPaneTitle
         case .shortcuts:
             BrowserStrings.settingsShortcutsTab
         case .icon:
@@ -396,6 +399,8 @@ enum BrowserSettingsPane: String, CaseIterable, Hashable {
             "link"
         case .profiles:
             "person.2"
+        case .max:
+            "sparkles"
         case .shortcuts:
             "keyboard"
         case .icon:
@@ -652,6 +657,7 @@ final class BrowserSettingsViewController: NSViewController, @MainActor Settings
         case .general: configureGeneral()
         case .links: configureLinks()
         case .profiles: configureProfiles()
+        case .max: break
         case .shortcuts: configureShortcuts()
         case .icon: configureIcon()
         case .advanced: configureAdvanced()

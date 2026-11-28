@@ -338,6 +338,8 @@ targets:
           - Chrome/BrowserChromeLayout.swift
           - BrowserWindowGeometry.swift
           - Sidebar/BrowserSidebarSnapshot.swift
+          - Sidebar/BrowserSidebarTodayGroupHeader.swift
+          - Intelligence/*.swift
           - Support/BrowserPeerPageInput.swift
           - OpenAPI/**
           - Resources/filter-list-*.txt

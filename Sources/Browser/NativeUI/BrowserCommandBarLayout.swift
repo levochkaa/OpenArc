@@ -143,6 +143,8 @@ struct BrowserCommandBarLayout {
     /// Where a standard bar centers itself instead of the whole view, as in
     /// the empty pane of Add Split View.
     var placement: CGRect?
+    /// The height of an answer shown in place of the suggestions.
+    var answerHeight: CGFloat?
 
     var panelWidth: CGFloat {
         switch style {
@@ -216,6 +218,9 @@ struct BrowserCommandBarLayout {
     var inputHeight: CGFloat { max(style.fieldHeight, 28 + BrowserChromeLayout.commandBarRowVerticalPadding * 2) }
     var visibleSuggestionCount: Int { min(suggestionCount, BrowserCommandBarModel.maximumVisibleSuggestions) }
     var suggestionViewportHeight: CGFloat {
+        if let answerHeight {
+            return answerHeight
+        }
         guard visibleSuggestionCount > 0 else { return 0 }
         return CGFloat(visibleSuggestionCount) * BrowserChromeLayout.commandBarSuggestionRowHeight
             + CGFloat(max(visibleSuggestionCount - 1, 0)) * BrowserChromeLayout.commandBarSuggestionSpacing
@@ -225,7 +230,9 @@ struct BrowserCommandBarLayout {
 
     var panelHeight: CGFloat {
         BrowserChromeLayout.commandBarOuterPadding + inputHeight
-            + (suggestionCount > 0 ? 1 + suggestionViewportHeight : BrowserChromeLayout.commandBarOuterPadding)
+            + (suggestionCount > 0 || answerHeight != nil
+                ? 1 + suggestionViewportHeight
+                : BrowserChromeLayout.commandBarOuterPadding)
     }
 
     var panelFrame: CGRect { CGRect(origin: origin, size: CGSize(width: panelWidth, height: panelHeight)) }

@@ -37,6 +37,7 @@ final class BrowserRootView: NSView {
     private let toolbar: BrowserSiteControlsNSView
     private lazy var developerToolbar = BrowserDeveloperToolbarView(model: model)
     private let captureToast = BrowserCaptureToastView()
+    private lazy var maxOverlays = BrowserMaxOverlays(model: model, host: self)
     private let passwordPrompt = BrowserPasswordPromptView()
     private let downloadFlight = BrowserDownloadFlightView()
     private var lastDownloadLaunchID: String?
@@ -300,6 +301,7 @@ final class BrowserRootView: NSView {
             self?.showCaptureToast { $0.showZoom(percent: percent) }
         }
         installCaptureDragMonitor()
+        _ = maxOverlays
         addSubview(libraryScrollObserver)
         bindLibrarySwipes()
         find.bind(to: model)
@@ -464,6 +466,11 @@ final class BrowserRootView: NSView {
         layoutCaptureToast()
         layoutPasswordPrompt()
         layoutDownloadFlight()
+        maxOverlays.layout(
+            sidebarFrame: windowGeometry.sidebarFrame,
+            isSidebarShown: model.isSidebarVisible || isSidebarHoverOverlayPresented,
+            contentFrame: windowGeometry.contentFrame,
+        )
         let onRight = preferences.sidebarPosition == .right
         libraryScrollObserver.frame = CGRect(
             x: onRight ? bounds.width - presentedLibraryWidth : 0,

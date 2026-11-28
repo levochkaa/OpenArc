@@ -213,8 +213,17 @@ enum BrowserWindowMode: Equatable {
     private static let selectionHistoryLimit = 64
 
     @Published private(set) var tabs = [Tab]() {
-        didSet { validatedSplitGroupsCache = nil }
+        didSet {
+            validatedSplitGroupsCache = nil
+            maxFeatures.tabsDidChange(from: oldValue, to: tabs)
+            pruneTodayGroups()
+        }
     }
+
+    /// The window's Max features: Apple Intelligence help that is off until turned on.
+    private(set) lazy var maxFeatures = BrowserMaxCoordinator(model: self)
+    /// Tidy Tabs' groups of Today tabs, shown as headings in Today.
+    @Published var todayGroups = [BrowserTodayGroup]()
 
     /// `validatedSplitGroups()` for the current tabs and groups; every row asks for it.
     var validatedSplitGroupsCache: [SplitGroup]?
@@ -315,6 +324,13 @@ enum BrowserWindowMode: Equatable {
             .removeDuplicates()
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in self?.syncSplitLayout() }
+        model.answersQuestionsProvider = { [weak self] in
+            self?.maxFeatures.isActive(.commandBarAnswers) ?? false
+        }
+        // Shift-Return on a search opens its top results (Instant Links).
+        model.instantLinksHandler = { [weak self] query in
+            self?.maxFeatures.openInstantLinks(for: query) ?? false
+        }
         // Option-Return opens the page beside the one on screen.
         model.splitSubmitHandler = { [weak self] resolvedURLString in
             guard let self else { return }
@@ -690,12 +706,12 @@ enum BrowserWindowMode: Equatable {
     private var isSessionClosurePrepared = false
     /// A tab switch waiting to be saved.
     private var pendingSelectionPersist: Timer?
-    private var isRestoringSession = false
-    private var isApplyingRemoteSync = false
+    private(set) var isRestoringSession = false
+    private(set) var isApplyingRemoteSync = false
     private var deferredRemoteSyncSnapshot: BrowserTabSessionSnapshot?
     private var remoteProjectionSnapshot: BrowserTabSessionSnapshot?
     private var remoteProjectionGeneration = 0
-    private var isReconcilingRemoteProjection = false
+    private(set) var isReconcilingRemoteProjection = false
     private var hasLocalChangesDuringRemoteProjection = false
     private var needsRemoteFallbackPublication = false
     private var pendingRemoteTabCreations = [String: RemoteTabCreation]()
@@ -1180,6 +1196,7 @@ enum BrowserWindowMode: Equatable {
         tabDriver.onStatusChanged = { [weak self] tabID, status in
             guard let self, tabID == selectedTabID else { return }
             self.linkStatus = status.isEmpty ? nil : status
+            maxFeatures.linkStatusDidChange(linkStatus)
         }
         tabDriver.onTabCloseConfirmationPresented = { [weak self] tabID in
             // The page asks the user, so its row stays while the question is open.
@@ -1340,6 +1357,7 @@ enum BrowserWindowMode: Equatable {
         }
         reloadAutomaticTabArchivalSettings()
         syncCoordinator?.setExpiryScheduler(self)
+        loadTodayGroups()
         updateWindowTitle()
     }
 
@@ -1612,6 +1630,48 @@ enum BrowserWindowMode: Equatable {
     /// tabs a person opens.
     func openURLInNewTab(_ url: URL, atTop: Bool = false) {
         createTab(withURLString: url.absoluteString, placesAtTop: atTop)
+    }
+
+    /// Tidy Tabs: the Space's Today tabs go into the given groups, in their
+    /// order and under their headings; the rest stay above them as they were.
+    /// One Undo puts the order back.
+    func applyTodayGroups(_ groups: [(title: String, tabIDs: [String])], inSpaceID spaceID: String) {
+        let temporary = tabs(for: .temporary, inSpaceID: spaceID)
+        let grouped = Set(groups.flatMap(\.tabIDs))
+        let byID = Dictionary(temporary.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        var ordered = temporary.filter { !grouped.contains($0.id) }
+        var newGroups = [BrowserTodayGroup]()
+        for group in groups {
+            let members = group.tabIDs.compactMap { byID[$0] }
+            guard !members.isEmpty else { continue }
+            ordered += members
+            newGroups.append(BrowserTodayGroup(
+                id: UUID().uuidString,
+                spaceID: spaceID,
+                title: group.title,
+                tabSyncIDs: members.map(\.syncID),
+            ))
+        }
+        guard ordered.count == temporary.count else { return }
+        withArrangementUndo(BrowserStrings.maxTidyTabs) {
+            // The Space's Today tabs take their new order in the same slots.
+            var remaining = ordered[...]
+            tabs = tabs.map { tab in
+                guard tab.spaceID == spaceID, tab.placement == .temporary, let next = remaining.popFirst() else {
+                    return tab
+                }
+                return next
+            }
+            persistCurrentSessionIfAllowed()
+        }
+        todayGroups = todayGroups.filter { $0.spaceID != spaceID } + newGroups
+        saveTodayGroups()
+    }
+
+    /// Instant Links' tab: blank and selected at the top of Today until the
+    /// top result is known.
+    @discardableResult func openInstantLinksTab() -> String? {
+        createTab(withURLString: "about:blank", placesAtTop: true)
     }
 
     /// A new temporary tab that loads without becoming the selected one.
@@ -4821,6 +4881,8 @@ enum BrowserWindowMode: Equatable {
             supportsSpaces && spaces.count > 1
         case .revealCurrentTab:
             canRevealSelectedTab
+        case .tidyTodayTabs:
+            selectedSpaceID.map { maxFeatures.canTidyTabs(inSpaceID: $0) } ?? false
         case .openExtensions:
             canOpenExtensions
         case .goToSidebarItem1,
@@ -8091,10 +8153,15 @@ extension BrowserChromeModel: BrowserSyncExpiryScheduling {
     }
 
     func handleDownloadUpdate(_ update: BrowserDownloadUpdate) {
-        let isNew = !downloadsModel.items.contains { $0.id == update.id }
+        let previous = downloadsModel.items.first { $0.id == update.id }
         downloadsModel.apply(update)
-        if isNew {
+        if previous == nil {
             downloadLaunch = BrowserDownloadLaunch(id: update.id, fileName: update.fileName)
+        }
+        if update.state == .completed, previous?.state != .completed,
+           let item = downloadsModel.items.first(where: { $0.id == update.id })
+        {
+            maxFeatures.downloadDidFinish(item)
         }
     }
 
@@ -9051,6 +9118,8 @@ extension BrowserCommandID {
             []
         case .revealCurrentTab:
             ["reveal current tab", "reveal tab", "show tab in sidebar", "find tab in sidebar"]
+        case .tidyTodayTabs:
+            ["tidy tabs", "tidy today tabs", "organize tabs", "group tabs", "sort tabs"]
         case .openExtensions:
             ["extensions", "open extensions", "site controls", "control center"]
         case .selectNextSpace:
@@ -9267,6 +9336,8 @@ extension BrowserCommandID {
             "arrow.down.square"
         case .revealCurrentTab:
             "scope"
+        case .tidyTodayTabs:
+            "wand.and.sparkles"
         case .openExtensions:
             "puzzlepiece.extension"
         case .selectNextSpace:

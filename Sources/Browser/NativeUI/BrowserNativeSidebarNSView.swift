@@ -1232,15 +1232,44 @@ final class BrowserNativeSidebarNSView: NSView {
             entries.append(.incognito)
         }
         entries.append(.newTab)
-        entries += temporary.enumerated().filter { showsRow(for: $0.element) }.map { .tab(
-            $0.element,
-            section: .temporary,
-            index: $0.offset,
-            folderID: nil,
-            folderChildIndex: nil,
-            indent: 0,
-        ) }
+        // Tidy Tabs' groups head each run of their tabs.
+        let groupsByTabID = model.todayGroupsByTabID(inSpaceID: space.id)
+        var previousGroupID: String?
+        var runs = [String: Int]()
+        for (offset, tab) in temporary.enumerated() where showsRow(for: tab) {
+            let group = groupsByTabID[tab.id]
+            if let group, group.id != previousGroupID {
+                let run = runs[group.id, default: 0]
+                runs[group.id] = run + 1
+                entries.append(.groupHeader(group, run: run))
+            }
+            previousGroupID = group?.id
+            entries.append(.tab(tab, section: .temporary, index: offset, folderID: nil, folderChildIndex: nil, indent: 0))
+        }
         page.entries = entries
+        let headerIDs = Set(entries.compactMap { entry -> String? in
+            if case .groupHeader = entry { return entry.id }
+            return nil
+        })
+        for id in Set(page.groupHeaders.keys).subtracting(headerIDs) {
+            page.groupHeaders.removeValue(forKey: id)?.removeFromSuperview()
+        }
+        for entry in entries {
+            guard case .groupHeader(let group, _) = entry else { continue }
+            let header = page.groupHeaders[entry.id] ?? {
+                let header = BrowserSidebarTodayGroupHeader()
+                page.groupHeaders[entry.id] = header
+                page.document.addSubview(header)
+                return header
+            }()
+            header.update(title: group.title)
+            header.menuProvider = { [weak model] in
+                BrowserSidebarTodayGroupHeader.menu(
+                    onUngroup: { model?.ungroupTodayGroup(id: group.id) },
+                    onArchive: { model?.archiveTodayGroup(id: group.id) },
+                )
+            }
+        }
         let ids = Set(entries.map(\.id))
         // Collapsing the Space folds its pinned rows up under the header.
         let foldedIDs: Set<String> = collapsed
@@ -1358,8 +1387,14 @@ final class BrowserNativeSidebarNSView: NSView {
                     descriptor: model.shortcutStore.descriptor(for: .clearTemporaryTabs),
                 )
                 page.divider.onClear = { [weak state] in state?.clearTemporaryTabs(in: space.id) }
+                page.divider.updateTidy(
+                    shows: state.isSidebarHovered && snapshot.selectedSpaceID == space.id
+                        && model.maxFeatures.canTidyTabs(inSpaceID: space.id),
+                    isTidying: model.maxFeatures.tidyingSpaceIDs.contains(space.id),
+                )
+                page.divider.onTidy = { [weak model] in model?.maxFeatures.tidyTabs(inSpaceID: space.id) }
                 page.divider.isHidden = false
-            case .incognito: break
+            case .incognito, .groupHeader: break
             }
         }
         page.divider.isHidden = !entries.contains {
@@ -1418,6 +1453,7 @@ final class BrowserNativeSidebarNSView: NSView {
             peekPage: isApp ? nil : state.snapshot.peekPagesByTabID[tab.id],
             icon: state.snapshot.tabIcons[tab.id],
             developerHost: model.developerModeHost(forTabURLString: tab.urlString),
+            renameHint: model.maxFeatures.renameHintTabIDs.contains(tab.id),
         )
         let muted = state.snapshot.mutedTabIDs.contains(tab.id)
         row.onToggleMute = { model.setTabMuted(!muted, id: tab.id) }
@@ -2450,6 +2486,8 @@ private final class BrowserNativeSidebarPage: NSView, BrowserSpaceThemedChrome {
         case newTab
         case divider
         case incognito
+        /// A Tidy Tabs heading over a run of Today tabs; `run` tells repeated runs apart.
+        case groupHeader(BrowserTodayGroup, run: Int)
 
         // MARK: Internal
 
@@ -2460,6 +2498,7 @@ private final class BrowserNativeSidebarPage: NSView, BrowserSpaceThemedChrome {
             case .newTab: "new-tab"
             case .divider: "divider"
             case .incognito: "incognito"
+            case .groupHeader(let group, let run): "group:\(group.id):\(run)"
             }
         }
 
@@ -2467,6 +2506,7 @@ private final class BrowserNativeSidebarPage: NSView, BrowserSpaceThemedChrome {
             switch self {
             case .divider: BrowserChromeLayout.sidebarDividerHeight
             case .incognito: 18
+            case .groupHeader: BrowserSidebarTodayGroupHeader.height
             default: BrowserChromeLayout.sidebarRowHeight
             }
         }
@@ -2491,6 +2531,7 @@ private final class BrowserNativeSidebarPage: NSView, BrowserSpaceThemedChrome {
     let topDivider = BrowserNativeNoninteractiveSurface()
     let divider = BrowserNativeSidebarClearDivider()
     let incognito = NSTextField(labelWithString: BrowserStrings.incognitoTabsTitle)
+    var groupHeaders = [String: BrowserSidebarTodayGroupHeader]()
     var onScroll: () -> Void = {}
 
     // MARK: Private
@@ -2563,6 +2604,7 @@ private final class BrowserNativeSidebarPage: NSView, BrowserSpaceThemedChrome {
                 switch entry {
                 case .divider: divider
                 case .incognito: incognito
+                case .groupHeader: groupHeaders[entry.id]
                 default: rows[entry.id]
                 }
             if let view {
@@ -2613,10 +2655,21 @@ private final class BrowserNativeSidebarClearDivider: NSView {
     override var isFlipped: Bool { true }
 
     var onClear: () -> Void = {}
+    var onTidy: () -> Void = {}
 
     // MARK: Private
 
     private let line = BrowserNativeNoninteractiveSurface()
+    /// Tidy Tabs: the brush and "Tidy" left of Clear, with a bar between them.
+    private let tidyButton = BrowserNativePressableView()
+    private let tidyIcon = NSImageView()
+    private let tidyTitle = NSTextField(labelWithString: BrowserStrings.sidebarTidyTabs)
+    private let tidySeparator = BrowserNativeNoninteractiveSurface()
+    /// The line turns into a moving wave while the tabs are sorted.
+    private let waveClip = NSView()
+    private let wave = CAShapeLayer()
+    private var showsTidy = false
+    private var isTidying = false
     private let button = BrowserNativePressableView()
     private let title = NSTextField(labelWithString: BrowserStrings.sidebarClearTemporaryTabs)
     private let indicator = NSImageView()
@@ -2661,6 +2714,33 @@ private final class BrowserNativeSidebarClearDivider: NSView {
         }
         button.setAccessibilityLabel(BrowserStrings.sidebarClearTemporaryTabs)
         button.setAccessibilityIdentifier("browser.sidebar.clear-temporary")
+        addSubview(tidySeparator)
+        addSubview(tidyButton)
+        tidyButton.addSubview(tidyIcon)
+        tidyButton.addSubview(tidyTitle)
+        tidyTitle.font = .systemFont(ofSize: BrowserChromeLayout.sidebarClearFontSize, weight: .bold)
+        tidyIcon.image = NSImage(systemSymbolName: "paintbrush.pointed.fill", accessibilityDescription: nil)?
+            .withSymbolConfiguration(.init(pointSize: 9, weight: .bold))
+        tidyIcon.imageScaling = .scaleNone
+        tidyIcon.frameCenterRotation = 0
+        tidySeparator.strokeWidth = 0
+        tidySeparator.fillColor = BrowserChromeColors.sidebarDivider
+        tidyButton.isHidden = true
+        tidySeparator.isHidden = true
+        tidyButton.onClick = { [weak self] _ in self?.onTidy() }
+        tidyButton.onHoverChanged = { [weak self] _ in self?.applyTidyColors() }
+        tidyButton.setAccessibilityLabel(BrowserStrings.sidebarTidyTabsHelp)
+        tidyButton.setAccessibilityIdentifier("browser.sidebar.tidy-tabs")
+        tidyButton.tooltipTitle = BrowserStrings.sidebarTidyTabsHelp
+        waveClip.wantsLayer = true
+        waveClip.layer?.masksToBounds = true
+        waveClip.isHidden = true
+        wave.fillColor = nil
+        wave.lineWidth = 1.5
+        wave.lineCap = .round
+        waveClip.layer?.addSublayer(wave)
+        addSubview(waveClip, positioned: .below, relativeTo: button)
+        applyTidyColors()
     }
 
     @available(*, unavailable) required init?(coder _: NSCoder) { fatalError("init(coder:) has not been implemented") }
@@ -2673,6 +2753,21 @@ private final class BrowserNativeSidebarClearDivider: NSView {
         let indicatorWidth = BrowserChromeLayout.sidebarClearArrowWidth * indicatorProgress
         let width = textWidth + indicatorWidth + BrowserChromeLayout.sidebarClearButtonHorizontalPadding * 2
         button.frame = NSRect(x: bounds.width - width, y: 0, width: width, height: bounds.height)
+        let tidyTextWidth = ceil((tidyTitle.stringValue as NSString)
+            .size(withAttributes: [.font: tidyTitle.font ?? NSFont.systemFont(ofSize: 11)])
+            .width) + 4
+        let tidyWidth = 12 + 3 + tidyTextWidth + BrowserChromeLayout.sidebarClearButtonHorizontalPadding * 2
+        let tidyEnd = button.frame.minX + BrowserChromeLayout.sidebarClearButtonHorizontalPadding * (1 - clearProgress)
+        tidySeparator.frame = NSRect(x: tidyEnd - 1, y: (bounds.height - 10) / 2, width: 1, height: 10)
+        tidySeparator.isHidden = !showsTidy || clearProgress == 0
+        tidyButton.frame = NSRect(x: tidyEnd - 1 - tidyWidth, y: 0, width: tidyWidth, height: bounds.height)
+        tidyIcon.frame = NSRect(
+            x: BrowserChromeLayout.sidebarClearButtonHorizontalPadding,
+            y: (bounds.height - 12) / 2 - 0.5,
+            width: 12,
+            height: 12,
+        )
+        tidyTitle.frame = NSRect(x: tidyIcon.frame.maxX + 3, y: (bounds.height - 16) / 2, width: tidyTextWidth, height: 16)
         title.frame = NSRect(
             x: BrowserChromeLayout.sidebarClearButtonHorizontalPadding + indicatorWidth,
             y: (bounds.height - 16) / 2,
@@ -2694,13 +2789,22 @@ private final class BrowserNativeSidebarClearDivider: NSView {
         let fullEnd = bounds.width - BrowserChromeLayout.sidebarDividerInset
         let clearEnd = button.frame.minX + BrowserChromeLayout.sidebarClearButtonHorizontalPadding
             - BrowserChromeLayout.sidebarClearLineGap
-        let lineEnd = fullEnd - (fullEnd - clearEnd) * clearProgress
+        var lineEnd = fullEnd - (fullEnd - clearEnd) * clearProgress
+        if showsTidy {
+            lineEnd = min(
+                lineEnd,
+                tidyButton.frame.minX + BrowserChromeLayout.sidebarClearButtonHorizontalPadding
+                    - BrowserChromeLayout.sidebarClearLineGap,
+            )
+        }
         line.frame = NSRect(
             x: BrowserChromeLayout.sidebarDividerInset,
             y: (bounds.height - BrowserChromeLayout.sidebarDividerThickness) / 2,
             width: max(lineEnd - BrowserChromeLayout.sidebarDividerInset, 0),
             height: BrowserChromeLayout.sidebarDividerThickness,
         )
+        waveClip.frame = NSRect(x: line.frame.minX, y: 0, width: line.frame.width, height: bounds.height)
+        layoutWave()
     }
 
     func update(showsClear: Bool, includesActive: Bool, descriptor: BrowserCommandDescriptor) {
@@ -2738,6 +2842,66 @@ private final class BrowserNativeSidebarClearDivider: NSView {
             : BrowserChromeColors.sidebarClearButtonForeground
         indicator.contentTintColor = title.textColor
         needsLayout = true
+    }
+
+    /// Tidy shows beside Clear when the Space has enough Today tabs, and
+    /// stays, with the moving wave, while they are sorted.
+    func updateTidy(shows: Bool, isTidying: Bool) {
+        let shows = shows || isTidying
+        if showsTidy != shows {
+            showsTidy = shows
+            visibilityTidy.setVisible(shows, view: tidyButton, curve: .hover)
+        }
+        if self.isTidying != isTidying {
+            self.isTidying = isTidying
+            waveClip.isHidden = !isTidying
+            line.isHidden = isTidying
+            layoutWave()
+        }
+        applyTidyColors()
+        needsLayout = true
+    }
+
+    private let visibilityTidy = BrowserNativeVisibilityAnimation()
+
+    private func applyTidyColors() {
+        let color = tidyButton.isHovered && !isTidying
+            ? BrowserChromeColors.secondaryText
+            : BrowserChromeColors.sidebarClearButtonForeground
+        tidyTitle.textColor = color
+        tidyIcon.contentTintColor = color
+        wave.strokeColor = BrowserChromeColors.secondaryText.withAlphaComponent(0.6).cgColor
+    }
+
+    /// A sine wave one period wider than its clip, sliding left by one period forever.
+    private func layoutWave() {
+        guard isTidying else {
+            wave.removeAllAnimations()
+            return
+        }
+        let period: CGFloat = 10
+        let amplitude: CGFloat = 2.2
+        let width = waveClip.bounds.width + period
+        let midY = waveClip.bounds.midY
+        let path = CGMutablePath()
+        var x: CGFloat = 0
+        path.move(to: CGPoint(x: 0, y: midY))
+        while x <= width {
+            x += 1
+            path.addLine(to: CGPoint(x: x, y: midY + sin(x / period * 2 * .pi) * amplitude))
+        }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        wave.frame = CGRect(x: 0, y: 0, width: width, height: waveClip.bounds.height)
+        wave.path = path
+        CATransaction.commit()
+        guard wave.animation(forKey: "slide") == nil else { return }
+        let slide = CABasicAnimation(keyPath: "transform.translation.x")
+        slide.fromValue = 0
+        slide.toValue = -period
+        slide.duration = 0.45
+        slide.repeatCount = .infinity
+        wave.add(slide, forKey: "slide")
     }
 
     /// The arrow fades and slides in as the title moves aside for it.

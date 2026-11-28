@@ -712,6 +712,13 @@ enum BrowserCommands {
         shortcut: .unassigned,
     )
 
+    /// Tidy Tabs from the keyboard and the command bar; no default keys.
+    static let tidyTodayTabs = BrowserCommandDescriptor(
+        menuTitle: BrowserStrings.menuTidyTodayTabs,
+        helpTitle: BrowserStrings.sidebarTidyTabsHelp,
+        shortcut: .unassigned,
+    )
+
     /// Open Extensions is Command-E.
     static let openExtensions = BrowserCommandDescriptor(
         menuTitle: BrowserStrings.menuOpenExtensions,
@@ -892,6 +899,7 @@ enum BrowserLayoutIndependentShortcutCommand: Equatable {
     case selectNextSpace
     case selectPreviousSpace
     case revealCurrentTab
+    case tidyTodayTabs
     case openExtensions
     case copyLinkAsMarkdown
     case copyLinkAsQuote
