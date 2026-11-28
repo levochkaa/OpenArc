@@ -1,7 +1,6 @@
 // BrowserSiteSearch.swift
 
 import Foundation
-import GRDB
 
 // MARK: - BrowserSiteSearch
 
@@ -236,35 +235,11 @@ enum BrowserSiteSearchImport {
         return result
     }
 
-    static func load(webDataURL: URL, fileManager: FileManager = .default) throws -> [BrowserSiteSearch] {
-        let directory = fileManager.temporaryDirectory
-            .appendingPathComponent("site-search-import-\(UUID().uuidString)", isDirectory: true)
-        try fileManager.createDirectory(at: directory, withIntermediateDirectories: true)
-        defer { try? fileManager.removeItem(at: directory) }
-        let copy = directory.appendingPathComponent("Web Data")
-        try fileManager.copyItem(at: webDataURL, to: copy)
-        var configuration = Configuration()
-        configuration.readonly = true
-        let queue = try DatabaseQueue(path: copy.path, configuration: configuration)
-        defer { try? queue.close() }
-        return try queue.read { db in
-            let columns = try Set(db.columns(in: "keywords").map(\.name))
-            var conditions = ["prepopulate_id = 0"]
-            if columns.contains("is_active") {
-                conditions.append("is_active = 1")
-            }
-            if columns.contains("starter_pack_id") {
-                conditions.append("starter_pack_id = 0")
-            }
-            return try Row.fetchAll(db, sql: """
-            SELECT short_name, keyword, url FROM keywords
-            WHERE \(conditions.joined(separator: " AND "))
-            ORDER BY id
-            """)
-            .compactMap { row in
-                siteSearch(name: row["short_name"], keyword: row["keyword"], url: row["url"])
-            }
+    static func load(webDataURL: URL, fileManager _: FileManager = .default) throws -> [BrowserSiteSearch] {
+        guard let keywords = coreImportChromiumKeywords(webData: webDataURL.path) else {
+            throw CocoaError(.fileReadCorruptFile)
         }
+        return keywords.compactMap { siteSearch(name: $0.name, keyword: $0.keyword, url: $0.url) }
     }
 
     /// Chromium's `{searchTerms}` becomes `%s`; its encoding and Google

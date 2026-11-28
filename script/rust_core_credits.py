@@ -45,9 +45,9 @@ def license_text(package):
     directory = pathlib.Path(package["manifest_path"]).parent
     expression = package.get("license") or ""
     candidates = (
-        ["LICENSE-MIT", "LICENSE-MIT.md", "LICENSE", "LICENSE.md"]
+        ["LICENSE-MIT", "LICENSE-MIT.md", "LICENSE", "LICENSE.md", "LICENCE"]
         if "MIT" in expression
-        else ["LICENSE", "LICENSE.md", "LICENSE-APACHE"]
+        else ["LICENSE", "LICENSE.md", "LICENCE", "LICENSE-APACHE"]
     )
     for name in candidates:
         path = directory / name

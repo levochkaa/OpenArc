@@ -1,7 +1,7 @@
 //! Web addresses: what the address bar does with typed text, internal pages, search engines, how an
 //! address is shown and shared.
 
-mod components;
+pub(crate) mod components;
 pub mod display;
 pub mod domain;
 mod idna;

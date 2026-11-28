@@ -662,6 +662,213 @@ fileprivate struct FfiConverterData: FfiConverterRustBuffer {
 
 
 /**
+ * Asks the platform whether it draws a symbol of this name.
+ */
+public protocol CoreImportSymbols: AnyObject, Sendable {
+    
+    func symbolExists(name: String)  -> Bool
+    
+}
+/**
+ * Asks the platform whether it draws a symbol of this name.
+ */
+open class CoreImportSymbolsImpl: CoreImportSymbols, @unchecked Sendable {
+    fileprivate let handle: UInt64
+
+    /// Used to instantiate a [FFIObject] without an actual handle, for fakes in tests, mostly.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public struct NoHandle {
+        public init() {}
+    }
+
+    // TODO: We'd like this to be `private` but for Swifty reasons,
+    // we can't implement `FfiConverter` without making this `required` and we can't
+    // make it `required` without making it `public`.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    required public init(unsafeFromHandle handle: UInt64) {
+        self.handle = handle
+    }
+
+    // This constructor can be used to instantiate a fake object.
+    // - Parameter noHandle: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
+    //
+    // - Warning:
+    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing handle the FFI lower functions will crash.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public init(noHandle: NoHandle) {
+        self.handle = 0
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public func uniffiCloneHandle() -> UInt64 {
+        return try! rustCall { uniffi_openarc_core_fn_clone_coreimportsymbols(self.handle, $0) }
+    }
+    // No primary constructor declared for this class.
+
+    deinit {
+        if handle == 0 {
+            // Mock objects have handle=0 don't try to free them
+            return
+        }
+
+        try! rustCall { uniffi_openarc_core_fn_free_coreimportsymbols(handle, $0) }
+    }
+
+    
+
+    
+open func symbolExists(name: String) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_method_coreimportsymbols_symbol_exists(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(name),uniffiCallStatus
+    )
+})
+}
+    
+
+    
+}
+
+
+
+// Put the implementation in a struct so we don't pollute the top-level namespace
+fileprivate struct UniffiCallbackInterfaceCoreImportSymbols {
+
+    // Create the VTable using a series of closures.
+    // Swift automatically converts these into C callback functions.
+    //
+    // Store the vtable directly.
+    static let vtable: UniffiVTableCallbackInterfaceCoreImportSymbols = UniffiVTableCallbackInterfaceCoreImportSymbols(
+        uniffiFree: { (uniffiHandle: UInt64) -> () in
+            do {
+                try FfiConverterTypeCoreImportSymbols.handleMap.remove(handle: uniffiHandle)
+            } catch {
+                print("Uniffi callback interface CoreImportSymbols: handle missing in uniffiFree")
+            }
+        },
+        uniffiClone: { (uniffiHandle: UInt64) -> UInt64 in
+            do {
+                return try FfiConverterTypeCoreImportSymbols.handleMap.clone(handle: uniffiHandle)
+            } catch {
+                fatalError("Uniffi callback interface CoreImportSymbols: handle missing in uniffiClone")
+            }
+        },
+        symbolExists: { (
+            uniffiHandle: UInt64,
+            name: RustBuffer,
+            uniffiOutReturn: UnsafeMutablePointer<Int8>,
+            uniffiCallStatus: UnsafeMutablePointer<RustCallStatus>
+        ) in
+            nonisolated(unsafe) let name = name
+
+            let makeCall: @Sendable () throws -> Bool = {
+                () throws -> Bool in
+                guard let uniffiObj = try? FfiConverterTypeCoreImportSymbols.handleMap.get(handle: uniffiHandle) else {
+                    throw UniffiInternalError.unexpectedStaleHandle
+                }
+                return uniffiObj.symbolExists(
+                     name: try FfiConverterString.lift(name)
+                )
+            }
+
+            
+            let writeReturn = { uniffiOutReturn.pointee = FfiConverterBool.lower($0) }
+            uniffiTraitInterfaceCall(
+                callStatus: uniffiCallStatus,
+                makeCall: makeCall,
+                writeReturn: writeReturn
+            )
+        }
+    )
+
+    // Rust stores this pointer for future callback invocations, so it must live
+    // for the process lifetime (not just for the init function call).
+    //
+    // `nonisolated(unsafe)` is needed under Swift 6 strict concurrency.
+    // This is safe because the pointee is initialized once during static init
+    // and never mutated by either side of the FFI.  Its fields are C function pointers.
+    nonisolated(unsafe) static let vtablePtr: UnsafePointer<UniffiVTableCallbackInterfaceCoreImportSymbols> = {
+        let ptr = UnsafeMutablePointer<UniffiVTableCallbackInterfaceCoreImportSymbols>.allocate(capacity: 1)
+        ptr.initialize(to: vtable)
+        return UnsafePointer(ptr)
+    }()
+}
+
+private func uniffiCallbackInitCoreImportSymbols() {
+    uniffi_openarc_core_fn_init_callback_vtable_coreimportsymbols(UniffiCallbackInterfaceCoreImportSymbols.vtablePtr)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreImportSymbols: FfiConverter {
+    fileprivate static let handleMap = UniffiHandleMap<CoreImportSymbols>()
+
+    typealias FfiType = UInt64
+    typealias SwiftType = CoreImportSymbols
+
+    public static func lift(_ handle: UInt64) throws -> CoreImportSymbols {
+        if ((handle & 1) == 0) {
+            // Rust-generated handle, construct a new class that uses the handle to implement the
+            // interface
+            return CoreImportSymbolsImpl(unsafeFromHandle: handle)
+        } else {
+            // Swift-generated handle, get the object from the handle map
+            return try handleMap.remove(handle: handle)
+        }
+    }
+
+    public static func lower(_ value: CoreImportSymbols) -> UInt64 {
+         if let rustImpl = value as? CoreImportSymbolsImpl {
+             // Rust-implemented object.  Clone the handle and return it
+            return rustImpl.uniffiCloneHandle()
+         } else {
+            // Swift object, generate a new vtable handle and return that.
+            return handleMap.insert(obj: value)
+         }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreImportSymbols {
+        let handle: UInt64 = try readInt(&buf)
+        return try lift(handle)
+    }
+
+    public static func write(_ value: CoreImportSymbols, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreImportSymbols_lift(_ handle: UInt64) throws -> CoreImportSymbols {
+    return try FfiConverterTypeCoreImportSymbols.lift(handle)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreImportSymbols_lower(_ value: CoreImportSymbols) -> UInt64 {
+    return FfiConverterTypeCoreImportSymbols.lower(value)
+}
+
+
+
+
+
+
+/**
  * Builds the session an import adds, inside the import's transaction.
  */
 public protocol CoreSessionImport: AnyObject, Sendable {
@@ -3376,6 +3583,67 @@ public func FfiConverterTypeCoreAutomaticArchivalSettings_lift(_ buf: RustBuffer
 }
 
 
+/**
+ * A bookmark, or a folder of them, read from another browser.
+ */
+public struct CoreBookmarkImportItem: Equatable, Hashable {
+    public var title: String
+    public var urlString: String?
+    public var children: [CoreBookmarkImportItem]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(title: String, urlString: String?, children: [CoreBookmarkImportItem]) {
+        self.title = title
+        self.urlString = urlString
+        self.children = children
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreBookmarkImportItem: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreBookmarkImportItem: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreBookmarkImportItem {
+        return
+            try CoreBookmarkImportItem(
+                title: FfiConverterString.read(from: &buf), 
+                urlString: FfiConverterOptionString.read(from: &buf), 
+                children: FfiConverterSequenceTypeCoreBookmarkImportItem.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreBookmarkImportItem, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.title, into: &buf)
+        FfiConverterOptionString.write(value.urlString, into: &buf)
+        FfiConverterSequenceTypeCoreBookmarkImportItem.write(value.children, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreBookmarkImportItem_lift(_ buf: RustBuffer) throws -> CoreBookmarkImportItem {
+    return try FfiConverterTypeCoreBookmarkImportItem.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreBookmarkImportItem_lower(_ value: CoreBookmarkImportItem) -> RustBuffer {
+    return FfiConverterTypeCoreBookmarkImportItem.lower(value)
+}
+
+
 public struct CoreBoostColors: Equatable, Hashable {
     public var tint: CoreBoostTint?
     public var invertsLightness: Bool
@@ -3500,6 +3768,154 @@ public func FfiConverterTypeCoreBoostTint_lift(_ buf: RustBuffer) throws -> Core
 }
 
 
+/**
+ * A search a Chromium profile keeps in `Web Data`.
+ */
+public struct CoreChromiumKeyword: Equatable, Hashable {
+    public var name: String?
+    public var keyword: String?
+    public var url: String?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(name: String?, keyword: String?, url: String?) {
+        self.name = name
+        self.keyword = keyword
+        self.url = url
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreChromiumKeyword: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreChromiumKeyword: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreChromiumKeyword {
+        return
+            try CoreChromiumKeyword(
+                name: FfiConverterOptionString.read(from: &buf), 
+                keyword: FfiConverterOptionString.read(from: &buf), 
+                url: FfiConverterOptionString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreChromiumKeyword, into buf: inout [UInt8]) {
+        FfiConverterOptionString.write(value.name, into: &buf)
+        FfiConverterOptionString.write(value.keyword, into: &buf)
+        FfiConverterOptionString.write(value.url, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreChromiumKeyword_lift(_ buf: RustBuffer) throws -> CoreChromiumKeyword {
+    return try FfiConverterTypeCoreChromiumKeyword.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreChromiumKeyword_lower(_ value: CoreChromiumKeyword) -> RustBuffer {
+    return FfiConverterTypeCoreChromiumKeyword.lower(value)
+}
+
+
+/**
+ * A browser found on this device, on its newest profile.
+ */
+public struct CoreDetectedImport: Equatable, Hashable {
+    public var source: CoreImportSource
+    /**
+     * The chosen profile's folder; the browser's data folder, or the home, when it has no profile.
+     */
+    public var profileDirectory: String
+    public var profileName: String
+    /**
+     * The chosen profile's latest activity, in seconds since 1970.
+     */
+    public var lastUsed: Double?
+    /**
+     * Every profile found, newest first.
+     */
+    public var profiles: [CoreImportProfile]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(source: CoreImportSource, 
+        /**
+         * The chosen profile's folder; the browser's data folder, or the home, when it has no profile.
+         */profileDirectory: String, profileName: String, 
+        /**
+         * The chosen profile's latest activity, in seconds since 1970.
+         */lastUsed: Double?, 
+        /**
+         * Every profile found, newest first.
+         */profiles: [CoreImportProfile]) {
+        self.source = source
+        self.profileDirectory = profileDirectory
+        self.profileName = profileName
+        self.lastUsed = lastUsed
+        self.profiles = profiles
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreDetectedImport: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreDetectedImport: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreDetectedImport {
+        return
+            try CoreDetectedImport(
+                source: FfiConverterTypeCoreImportSource.read(from: &buf), 
+                profileDirectory: FfiConverterString.read(from: &buf), 
+                profileName: FfiConverterString.read(from: &buf), 
+                lastUsed: FfiConverterOptionDouble.read(from: &buf), 
+                profiles: FfiConverterSequenceTypeCoreImportProfile.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreDetectedImport, into buf: inout [UInt8]) {
+        FfiConverterTypeCoreImportSource.write(value.source, into: &buf)
+        FfiConverterString.write(value.profileDirectory, into: &buf)
+        FfiConverterString.write(value.profileName, into: &buf)
+        FfiConverterOptionDouble.write(value.lastUsed, into: &buf)
+        FfiConverterSequenceTypeCoreImportProfile.write(value.profiles, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreDetectedImport_lift(_ buf: RustBuffer) throws -> CoreDetectedImport {
+    return try FfiConverterTypeCoreDetectedImport.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreDetectedImport_lower(_ value: CoreDetectedImport) -> RustBuffer {
+    return FfiConverterTypeCoreDetectedImport.lower(value)
+}
+
+
 public struct CoreFolderSnapshot: Equatable, Hashable {
     public var id: String
     public var spaceId: String
@@ -3571,6 +3987,491 @@ public func FfiConverterTypeCoreFolderSnapshot_lift(_ buf: RustBuffer) throws ->
 #endif
 @Sendable public func FfiConverterTypeCoreFolderSnapshot_lower(_ value: CoreFolderSnapshot) -> RustBuffer {
     return FfiConverterTypeCoreFolderSnapshot.lower(value)
+}
+
+
+/**
+ * Where other browsers keep their data: the user's home and Application Support folders.
+ */
+public struct CoreImportLocations: Equatable, Hashable {
+    public var home: String
+    public var applicationSupport: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(home: String, applicationSupport: String) {
+        self.home = home
+        self.applicationSupport = applicationSupport
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreImportLocations: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreImportLocations: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreImportLocations {
+        return
+            try CoreImportLocations(
+                home: FfiConverterString.read(from: &buf), 
+                applicationSupport: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreImportLocations, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.home, into: &buf)
+        FfiConverterString.write(value.applicationSupport, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreImportLocations_lift(_ buf: RustBuffer) throws -> CoreImportLocations {
+    return try FfiConverterTypeCoreImportLocations.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreImportLocations_lower(_ value: CoreImportLocations) -> RustBuffer {
+    return FfiConverterTypeCoreImportLocations.lower(value)
+}
+
+
+/**
+ * One profile of another browser.
+ */
+public struct CoreImportProfile: Equatable, Hashable {
+    public var name: String
+    public var directory: String
+    /**
+     * The profile's latest activity in seconds since 1970, from its own records or its files' dates.
+     */
+    public var lastUsed: Double?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(name: String, directory: String, 
+        /**
+         * The profile's latest activity in seconds since 1970, from its own records or its files' dates.
+         */lastUsed: Double?) {
+        self.name = name
+        self.directory = directory
+        self.lastUsed = lastUsed
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreImportProfile: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreImportProfile: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreImportProfile {
+        return
+            try CoreImportProfile(
+                name: FfiConverterString.read(from: &buf), 
+                directory: FfiConverterString.read(from: &buf), 
+                lastUsed: FfiConverterOptionDouble.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreImportProfile, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.name, into: &buf)
+        FfiConverterString.write(value.directory, into: &buf)
+        FfiConverterOptionDouble.write(value.lastUsed, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreImportProfile_lift(_ buf: RustBuffer) throws -> CoreImportProfile {
+    return try FfiConverterTypeCoreImportProfile.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreImportProfile_lower(_ value: CoreImportProfile) -> RustBuffer {
+    return FfiConverterTypeCoreImportProfile.lower(value)
+}
+
+
+public struct CoreImportedCookie: Equatable, Hashable {
+    public var host: String
+    public var name: String
+    public var value: String
+    public var path: String
+    /**
+     * Microseconds since 1601, Chromium's own clock; 0 for a session cookie.
+     */
+    public var expires: Int64
+    public var isSecure: Bool
+    public var isHttpOnly: Bool
+    public var sameSite: Int64
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(host: String, name: String, value: String, path: String, 
+        /**
+         * Microseconds since 1601, Chromium's own clock; 0 for a session cookie.
+         */expires: Int64, isSecure: Bool, isHttpOnly: Bool, sameSite: Int64) {
+        self.host = host
+        self.name = name
+        self.value = value
+        self.path = path
+        self.expires = expires
+        self.isSecure = isSecure
+        self.isHttpOnly = isHttpOnly
+        self.sameSite = sameSite
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreImportedCookie: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreImportedCookie: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreImportedCookie {
+        return
+            try CoreImportedCookie(
+                host: FfiConverterString.read(from: &buf), 
+                name: FfiConverterString.read(from: &buf), 
+                value: FfiConverterString.read(from: &buf), 
+                path: FfiConverterString.read(from: &buf), 
+                expires: FfiConverterInt64.read(from: &buf), 
+                isSecure: FfiConverterBool.read(from: &buf), 
+                isHttpOnly: FfiConverterBool.read(from: &buf), 
+                sameSite: FfiConverterInt64.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreImportedCookie, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.host, into: &buf)
+        FfiConverterString.write(value.name, into: &buf)
+        FfiConverterString.write(value.value, into: &buf)
+        FfiConverterString.write(value.path, into: &buf)
+        FfiConverterInt64.write(value.expires, into: &buf)
+        FfiConverterBool.write(value.isSecure, into: &buf)
+        FfiConverterBool.write(value.isHttpOnly, into: &buf)
+        FfiConverterInt64.write(value.sameSite, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreImportedCookie_lift(_ buf: RustBuffer) throws -> CoreImportedCookie {
+    return try FfiConverterTypeCoreImportedCookie.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreImportedCookie_lower(_ value: CoreImportedCookie) -> RustBuffer {
+    return FfiConverterTypeCoreImportedCookie.lower(value)
+}
+
+
+/**
+ * A saved sign-in with its password, on its way to the platform's keychain.
+ */
+public struct CoreImportedLogin: Equatable, Hashable {
+    public var origin: String
+    public var username: String
+    public var password: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(origin: String, username: String, password: String) {
+        self.origin = origin
+        self.username = username
+        self.password = password
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreImportedLogin: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreImportedLogin: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreImportedLogin {
+        return
+            try CoreImportedLogin(
+                origin: FfiConverterString.read(from: &buf), 
+                username: FfiConverterString.read(from: &buf), 
+                password: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreImportedLogin, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.origin, into: &buf)
+        FfiConverterString.write(value.username, into: &buf)
+        FfiConverterString.write(value.password, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreImportedLogin_lift(_ buf: RustBuffer) throws -> CoreImportedLogin {
+    return try FfiConverterTypeCoreImportedLogin.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreImportedLogin_lower(_ value: CoreImportedLogin) -> RustBuffer {
+    return FfiConverterTypeCoreImportedLogin.lower(value)
+}
+
+
+public struct CoreImportedSidebar: Equatable, Hashable {
+    public var spaces: [CoreImportedSpace]
+    public var favorites: [CoreImportedSidebarNode]
+    /**
+     * Names the browser gives its Chromium profile folders, where its own files name them better than
+     * Chromium's `Local State` does.
+     */
+    public var profileNames: [String: String]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(spaces: [CoreImportedSpace], favorites: [CoreImportedSidebarNode], 
+        /**
+         * Names the browser gives its Chromium profile folders, where its own files name them better than
+         * Chromium's `Local State` does.
+         */profileNames: [String: String]) {
+        self.spaces = spaces
+        self.favorites = favorites
+        self.profileNames = profileNames
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreImportedSidebar: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreImportedSidebar: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreImportedSidebar {
+        return
+            try CoreImportedSidebar(
+                spaces: FfiConverterSequenceTypeCoreImportedSpace.read(from: &buf), 
+                favorites: FfiConverterSequenceTypeCoreImportedSidebarNode.read(from: &buf), 
+                profileNames: FfiConverterDictionaryStringString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreImportedSidebar, into buf: inout [UInt8]) {
+        FfiConverterSequenceTypeCoreImportedSpace.write(value.spaces, into: &buf)
+        FfiConverterSequenceTypeCoreImportedSidebarNode.write(value.favorites, into: &buf)
+        FfiConverterDictionaryStringString.write(value.profileNames, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreImportedSidebar_lift(_ buf: RustBuffer) throws -> CoreImportedSidebar {
+    return try FfiConverterTypeCoreImportedSidebar.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreImportedSidebar_lower(_ value: CoreImportedSidebar) -> RustBuffer {
+    return FfiConverterTypeCoreImportedSidebar.lower(value)
+}
+
+
+public struct CoreImportedSpace: Equatable, Hashable {
+    public var title: String?
+    public var icon: String?
+    public var pinned: [CoreImportedSidebarNode]
+    public var theme: CoreImportedTheme?
+    /**
+     * The browser's Chromium profile folder for the Space, such as `Profile 2`; `None` for `Default`, or
+     * where the browser keeps no Chromium profiles.
+     */
+    public var profileDirectory: String?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(title: String?, icon: String?, pinned: [CoreImportedSidebarNode], theme: CoreImportedTheme?, 
+        /**
+         * The browser's Chromium profile folder for the Space, such as `Profile 2`; `None` for `Default`, or
+         * where the browser keeps no Chromium profiles.
+         */profileDirectory: String?) {
+        self.title = title
+        self.icon = icon
+        self.pinned = pinned
+        self.theme = theme
+        self.profileDirectory = profileDirectory
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreImportedSpace: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreImportedSpace: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreImportedSpace {
+        return
+            try CoreImportedSpace(
+                title: FfiConverterOptionString.read(from: &buf), 
+                icon: FfiConverterOptionString.read(from: &buf), 
+                pinned: FfiConverterSequenceTypeCoreImportedSidebarNode.read(from: &buf), 
+                theme: FfiConverterOptionTypeCoreImportedTheme.read(from: &buf), 
+                profileDirectory: FfiConverterOptionString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreImportedSpace, into buf: inout [UInt8]) {
+        FfiConverterOptionString.write(value.title, into: &buf)
+        FfiConverterOptionString.write(value.icon, into: &buf)
+        FfiConverterSequenceTypeCoreImportedSidebarNode.write(value.pinned, into: &buf)
+        FfiConverterOptionTypeCoreImportedTheme.write(value.theme, into: &buf)
+        FfiConverterOptionString.write(value.profileDirectory, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreImportedSpace_lift(_ buf: RustBuffer) throws -> CoreImportedSpace {
+    return try FfiConverterTypeCoreImportedSpace.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreImportedSpace_lower(_ value: CoreImportedSpace) -> RustBuffer {
+    return FfiConverterTypeCoreImportedSpace.lower(value)
+}
+
+
+/**
+ * A Space's colors as another browser keeps them. The platform starts from its default theme for the first
+ * color and sets what is given.
+ */
+public struct CoreImportedTheme: Equatable, Hashable {
+    public var colors: [CoreThemeColor]
+    public var analogous: Bool
+    public var intensity: Double?
+    public var noise: Double?
+    /**
+     * `grain`, `sand`, `denim` or `tweed`.
+     */
+    public var texture: String?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(colors: [CoreThemeColor], analogous: Bool, intensity: Double?, noise: Double?, 
+        /**
+         * `grain`, `sand`, `denim` or `tweed`.
+         */texture: String?) {
+        self.colors = colors
+        self.analogous = analogous
+        self.intensity = intensity
+        self.noise = noise
+        self.texture = texture
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreImportedTheme: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreImportedTheme: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreImportedTheme {
+        return
+            try CoreImportedTheme(
+                colors: FfiConverterSequenceTypeCoreThemeColor.read(from: &buf), 
+                analogous: FfiConverterBool.read(from: &buf), 
+                intensity: FfiConverterOptionDouble.read(from: &buf), 
+                noise: FfiConverterOptionDouble.read(from: &buf), 
+                texture: FfiConverterOptionString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreImportedTheme, into buf: inout [UInt8]) {
+        FfiConverterSequenceTypeCoreThemeColor.write(value.colors, into: &buf)
+        FfiConverterBool.write(value.analogous, into: &buf)
+        FfiConverterOptionDouble.write(value.intensity, into: &buf)
+        FfiConverterOptionDouble.write(value.noise, into: &buf)
+        FfiConverterOptionString.write(value.texture, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreImportedTheme_lift(_ buf: RustBuffer) throws -> CoreImportedTheme {
+    return try FfiConverterTypeCoreImportedTheme.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreImportedTheme_lower(_ value: CoreImportedTheme) -> RustBuffer {
+    return FfiConverterTypeCoreImportedTheme.lower(value)
 }
 
 
@@ -3773,6 +4674,81 @@ public func FfiConverterTypeCoreParsedHost_lift(_ buf: RustBuffer) throws -> Cor
 #endif
 @Sendable public func FfiConverterTypeCoreParsedHost_lower(_ value: CoreParsedHost) -> RustBuffer {
     return FfiConverterTypeCoreParsedHost.lower(value)
+}
+
+
+/**
+ * A visited page.
+ */
+public struct CoreSearchDocument: Equatable, Hashable {
+    public var title: String
+    public var urlString: String
+    public var visitCount: Int64
+    public var typedCount: Int64
+    /**
+     * Seconds since 1970, or 0 when unknown.
+     */
+    public var lastVisit: Double
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(title: String, urlString: String, visitCount: Int64, typedCount: Int64, 
+        /**
+         * Seconds since 1970, or 0 when unknown.
+         */lastVisit: Double) {
+        self.title = title
+        self.urlString = urlString
+        self.visitCount = visitCount
+        self.typedCount = typedCount
+        self.lastVisit = lastVisit
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreSearchDocument: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreSearchDocument: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreSearchDocument {
+        return
+            try CoreSearchDocument(
+                title: FfiConverterString.read(from: &buf), 
+                urlString: FfiConverterString.read(from: &buf), 
+                visitCount: FfiConverterInt64.read(from: &buf), 
+                typedCount: FfiConverterInt64.read(from: &buf), 
+                lastVisit: FfiConverterDouble.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreSearchDocument, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.title, into: &buf)
+        FfiConverterString.write(value.urlString, into: &buf)
+        FfiConverterInt64.write(value.visitCount, into: &buf)
+        FfiConverterInt64.write(value.typedCount, into: &buf)
+        FfiConverterDouble.write(value.lastVisit, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreSearchDocument_lift(_ buf: RustBuffer) throws -> CoreSearchDocument {
+    return try FfiConverterTypeCoreSearchDocument.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreSearchDocument_lower(_ value: CoreSearchDocument) -> RustBuffer {
+    return FfiConverterTypeCoreSearchDocument.lower(value)
 }
 
 
@@ -7415,6 +8391,64 @@ public func FfiConverterTypeCoreTabSplitGroup_lift(_ buf: RustBuffer) throws -> 
 }
 
 
+public struct CoreThemeColor: Equatable, Hashable {
+    public var red: Double
+    public var green: Double
+    public var blue: Double
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(red: Double, green: Double, blue: Double) {
+        self.red = red
+        self.green = green
+        self.blue = blue
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreThemeColor: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreThemeColor: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreThemeColor {
+        return
+            try CoreThemeColor(
+                red: FfiConverterDouble.read(from: &buf), 
+                green: FfiConverterDouble.read(from: &buf), 
+                blue: FfiConverterDouble.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreThemeColor, into buf: inout [UInt8]) {
+        FfiConverterDouble.write(value.red, into: &buf)
+        FfiConverterDouble.write(value.green, into: &buf)
+        FfiConverterDouble.write(value.blue, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreThemeColor_lift(_ buf: RustBuffer) throws -> CoreThemeColor {
+    return try FfiConverterTypeCoreThemeColor.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreThemeColor_lower(_ value: CoreThemeColor) -> RustBuffer {
+    return FfiConverterTypeCoreThemeColor.lower(value)
+}
+
+
 
 public enum CoreBoostTextCase: Equatable, Hashable {
     
@@ -7654,6 +8688,499 @@ public func FfiConverterTypeCoreFolderOperation_lift(_ buf: RustBuffer) throws -
 #endif
 @Sendable public func FfiConverterTypeCoreFolderOperation_lower(_ value: CoreFolderOperation) -> RustBuffer {
     return FfiConverterTypeCoreFolderOperation.lower(value)
+}
+
+
+
+/**
+ * How a browser keeps its profile on disk, which decides how it is read.
+ */
+
+public enum CoreImportEngine: Equatable, Hashable {
+    
+    case chromium
+    case firefox
+    case safari
+    /**
+     * A WebKit browser with its own sidebar files. Its cookies and keychain items belong to it and cannot be
+     * read, so only its files come across.
+     */
+    case webkitApp
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension CoreImportEngine: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreImportEngine: FfiConverterRustBuffer {
+    typealias SwiftType = CoreImportEngine
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreImportEngine {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .chromium
+        
+        case 2: return .firefox
+        
+        case 3: return .safari
+        
+        case 4: return .webkitApp
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: CoreImportEngine, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .chromium:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .firefox:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .safari:
+            writeInt(&buf, Int32(3))
+        
+        
+        case .webkitApp:
+            writeInt(&buf, Int32(4))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreImportEngine_lift(_ buf: RustBuffer) throws -> CoreImportEngine {
+    return try FfiConverterTypeCoreImportEngine.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreImportEngine_lower(_ value: CoreImportEngine) -> RustBuffer {
+    return FfiConverterTypeCoreImportEngine.lower(value)
+}
+
+
+
+/**
+ * What an import can bring over.
+ */
+
+public enum CoreImportItem: Equatable, Hashable {
+    
+    case spaces
+    case bookmarks
+    case passwords
+    case history
+    case signIns
+    case extensions
+    case siteSearches
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension CoreImportItem: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreImportItem: FfiConverterRustBuffer {
+    typealias SwiftType = CoreImportItem
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreImportItem {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .spaces
+        
+        case 2: return .bookmarks
+        
+        case 3: return .passwords
+        
+        case 4: return .history
+        
+        case 5: return .signIns
+        
+        case 6: return .extensions
+        
+        case 7: return .siteSearches
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: CoreImportItem, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .spaces:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .bookmarks:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .passwords:
+            writeInt(&buf, Int32(3))
+        
+        
+        case .history:
+            writeInt(&buf, Int32(4))
+        
+        
+        case .signIns:
+            writeInt(&buf, Int32(5))
+        
+        
+        case .extensions:
+            writeInt(&buf, Int32(6))
+        
+        
+        case .siteSearches:
+            writeInt(&buf, Int32(7))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreImportItem_lift(_ buf: RustBuffer) throws -> CoreImportItem {
+    return try FfiConverterTypeCoreImportItem.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreImportItem_lower(_ value: CoreImportItem) -> RustBuffer {
+    return FfiConverterTypeCoreImportItem.lower(value)
+}
+
+
+
+/**
+ * A browser OpenArc can import from, in the order the import lists show them.
+ */
+
+public enum CoreImportSource: Equatable, Hashable {
+    
+    case arc
+    case dia
+    case chrome
+    case brave
+    case edge
+    case opera
+    case vivaldi
+    case helium
+    case comet
+    case atlas
+    case ardia
+    case aside
+    case cra
+    case crest
+    case chromium
+    case firefox
+    case zen
+    case librewolf
+    case floorp
+    case waterfox
+    case safari
+    case yab
+    case vane
+    case search
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension CoreImportSource: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreImportSource: FfiConverterRustBuffer {
+    typealias SwiftType = CoreImportSource
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreImportSource {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .arc
+        
+        case 2: return .dia
+        
+        case 3: return .chrome
+        
+        case 4: return .brave
+        
+        case 5: return .edge
+        
+        case 6: return .opera
+        
+        case 7: return .vivaldi
+        
+        case 8: return .helium
+        
+        case 9: return .comet
+        
+        case 10: return .atlas
+        
+        case 11: return .ardia
+        
+        case 12: return .aside
+        
+        case 13: return .cra
+        
+        case 14: return .crest
+        
+        case 15: return .chromium
+        
+        case 16: return .firefox
+        
+        case 17: return .zen
+        
+        case 18: return .librewolf
+        
+        case 19: return .floorp
+        
+        case 20: return .waterfox
+        
+        case 21: return .safari
+        
+        case 22: return .yab
+        
+        case 23: return .vane
+        
+        case 24: return .search
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: CoreImportSource, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .arc:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .dia:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .chrome:
+            writeInt(&buf, Int32(3))
+        
+        
+        case .brave:
+            writeInt(&buf, Int32(4))
+        
+        
+        case .edge:
+            writeInt(&buf, Int32(5))
+        
+        
+        case .opera:
+            writeInt(&buf, Int32(6))
+        
+        
+        case .vivaldi:
+            writeInt(&buf, Int32(7))
+        
+        
+        case .helium:
+            writeInt(&buf, Int32(8))
+        
+        
+        case .comet:
+            writeInt(&buf, Int32(9))
+        
+        
+        case .atlas:
+            writeInt(&buf, Int32(10))
+        
+        
+        case .ardia:
+            writeInt(&buf, Int32(11))
+        
+        
+        case .aside:
+            writeInt(&buf, Int32(12))
+        
+        
+        case .cra:
+            writeInt(&buf, Int32(13))
+        
+        
+        case .crest:
+            writeInt(&buf, Int32(14))
+        
+        
+        case .chromium:
+            writeInt(&buf, Int32(15))
+        
+        
+        case .firefox:
+            writeInt(&buf, Int32(16))
+        
+        
+        case .zen:
+            writeInt(&buf, Int32(17))
+        
+        
+        case .librewolf:
+            writeInt(&buf, Int32(18))
+        
+        
+        case .floorp:
+            writeInt(&buf, Int32(19))
+        
+        
+        case .waterfox:
+            writeInt(&buf, Int32(20))
+        
+        
+        case .safari:
+            writeInt(&buf, Int32(21))
+        
+        
+        case .yab:
+            writeInt(&buf, Int32(22))
+        
+        
+        case .vane:
+            writeInt(&buf, Int32(23))
+        
+        
+        case .search:
+            writeInt(&buf, Int32(24))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreImportSource_lift(_ buf: RustBuffer) throws -> CoreImportSource {
+    return try FfiConverterTypeCoreImportSource.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreImportSource_lower(_ value: CoreImportSource) -> RustBuffer {
+    return FfiConverterTypeCoreImportSource.lower(value)
+}
+
+
+
+
+public indirect enum CoreImportedSidebarNode: Equatable, Hashable {
+    
+    /**
+     * `title` is the name the user gave the tab; `saved_title` the page's own.
+     */
+    case tab(title: String?, savedTitle: String?, urlString: String
+    )
+    case folder(title: String?, icon: String?, children: [CoreImportedSidebarNode]
+    )
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension CoreImportedSidebarNode: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreImportedSidebarNode: FfiConverterRustBuffer {
+    typealias SwiftType = CoreImportedSidebarNode
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreImportedSidebarNode {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .tab(title: try FfiConverterOptionString.read(from: &buf), savedTitle: try FfiConverterOptionString.read(from: &buf), urlString: try FfiConverterString.read(from: &buf)
+        )
+        
+        case 2: return .folder(title: try FfiConverterOptionString.read(from: &buf), icon: try FfiConverterOptionString.read(from: &buf), children: try FfiConverterSequenceTypeCoreImportedSidebarNode.read(from: &buf)
+        )
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: CoreImportedSidebarNode, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case let .tab(title,savedTitle,urlString):
+            writeInt(&buf, Int32(1))
+            FfiConverterOptionString.write(title, into: &buf)
+            FfiConverterOptionString.write(savedTitle, into: &buf)
+            FfiConverterString.write(urlString, into: &buf)
+            
+        
+        case let .folder(title,icon,children):
+            writeInt(&buf, Int32(2))
+            FfiConverterOptionString.write(title, into: &buf)
+            FfiConverterOptionString.write(icon, into: &buf)
+            FfiConverterSequenceTypeCoreImportedSidebarNode.write(children, into: &buf)
+            
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreImportedSidebarNode_lift(_ buf: RustBuffer) throws -> CoreImportedSidebarNode {
+    return try FfiConverterTypeCoreImportedSidebarNode.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreImportedSidebarNode_lower(_ value: CoreImportedSidebarNode) -> RustBuffer {
+    return FfiConverterTypeCoreImportedSidebarNode.lower(value)
 }
 
 
@@ -8281,6 +9808,83 @@ public func FfiConverterTypeCoreSessionWriteOrigin_lift(_ buf: RustBuffer) throw
     return FfiConverterTypeCoreSessionWriteOrigin.lower(value)
 }
 
+
+
+public 
+enum CoreSidebarImportError: Swift.Error, Equatable, Hashable, Foundation.LocalizedError {
+
+    
+    
+    case Missing
+    case Unreadable
+
+    
+
+    
+
+    
+    public var errorDescription: String? {
+        String(reflecting: self)
+    }
+    
+}
+
+#if compiler(>=6)
+extension CoreSidebarImportError: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreSidebarImportError: FfiConverterRustBuffer {
+    typealias SwiftType = CoreSidebarImportError
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreSidebarImportError {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+
+        
+
+        
+        case 1: return .Missing
+        case 2: return .Unreadable
+
+         default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: CoreSidebarImportError, into buf: inout [UInt8]) {
+        switch value {
+
+        
+
+        
+        
+        case .Missing:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .Unreadable:
+            writeInt(&buf, Int32(2))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreSidebarImportError_lift(_ buf: RustBuffer) throws -> CoreSidebarImportError {
+    return try FfiConverterTypeCoreSidebarImportError.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreSidebarImportError_lower(_ value: CoreSidebarImportError) -> RustBuffer {
+    return FfiConverterTypeCoreSidebarImportError.lower(value)
+}
 
 
 /**
@@ -10505,6 +12109,30 @@ fileprivate struct FfiConverterOptionTypeCoreBoostTint: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeCoreImportedTheme: FfiConverterRustBuffer {
+    typealias SwiftType = CoreImportedTheme?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeCoreImportedTheme.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeCoreImportedTheme.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypeCoreNavigationResolution: FfiConverterRustBuffer {
     typealias SwiftType = CoreNavigationResolution?
 
@@ -10985,6 +12613,30 @@ fileprivate struct FfiConverterOptionTypeCoreBoostTextCase: FfiConverterRustBuff
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeCoreImportSource: FfiConverterRustBuffer {
+    typealias SwiftType = CoreImportSource?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeCoreImportSource.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeCoreImportSource.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypeCoreTabArchiveAction: FfiConverterRustBuffer {
     typealias SwiftType = CoreTabArchiveAction?
 
@@ -11105,6 +12757,54 @@ fileprivate struct FfiConverterOptionSequenceString: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionSequenceTypeCoreBookmarkImportItem: FfiConverterRustBuffer {
+    typealias SwiftType = [CoreBookmarkImportItem]?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterSequenceTypeCoreBookmarkImportItem.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterSequenceTypeCoreBookmarkImportItem.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionSequenceTypeCoreChromiumKeyword: FfiConverterRustBuffer {
+    typealias SwiftType = [CoreChromiumKeyword]?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterSequenceTypeCoreChromiumKeyword.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterSequenceTypeCoreChromiumKeyword.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionSequenceTypeCoreFolderSnapshot: FfiConverterRustBuffer {
     typealias SwiftType = [CoreFolderSnapshot]?
 
@@ -11121,6 +12821,30 @@ fileprivate struct FfiConverterOptionSequenceTypeCoreFolderSnapshot: FfiConverte
         switch try readInt(&buf) as Int8 {
         case 0: return nil
         case 1: return try FfiConverterSequenceTypeCoreFolderSnapshot.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionSequenceTypeCoreSearchDocument: FfiConverterRustBuffer {
+    typealias SwiftType = [CoreSearchDocument]?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterSequenceTypeCoreSearchDocument.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterSequenceTypeCoreSearchDocument.read(from: &buf)
         default: throw UniffiInternalError.unexpectedOptionalTag
         }
     }
@@ -11349,6 +13073,81 @@ fileprivate struct FfiConverterSequenceString: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeCoreBookmarkImportItem: FfiConverterRustBuffer {
+    typealias SwiftType = [CoreBookmarkImportItem]
+
+    public static func write(_ value: [CoreBookmarkImportItem], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeCoreBookmarkImportItem.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [CoreBookmarkImportItem] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [CoreBookmarkImportItem]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeCoreBookmarkImportItem.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeCoreChromiumKeyword: FfiConverterRustBuffer {
+    typealias SwiftType = [CoreChromiumKeyword]
+
+    public static func write(_ value: [CoreChromiumKeyword], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeCoreChromiumKeyword.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [CoreChromiumKeyword] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [CoreChromiumKeyword]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeCoreChromiumKeyword.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeCoreDetectedImport: FfiConverterRustBuffer {
+    typealias SwiftType = [CoreDetectedImport]
+
+    public static func write(_ value: [CoreDetectedImport], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeCoreDetectedImport.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [CoreDetectedImport] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [CoreDetectedImport]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeCoreDetectedImport.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeCoreFolderSnapshot: FfiConverterRustBuffer {
     typealias SwiftType = [CoreFolderSnapshot]
 
@@ -11374,6 +13173,106 @@ fileprivate struct FfiConverterSequenceTypeCoreFolderSnapshot: FfiConverterRustB
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeCoreImportProfile: FfiConverterRustBuffer {
+    typealias SwiftType = [CoreImportProfile]
+
+    public static func write(_ value: [CoreImportProfile], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeCoreImportProfile.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [CoreImportProfile] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [CoreImportProfile]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeCoreImportProfile.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeCoreImportedCookie: FfiConverterRustBuffer {
+    typealias SwiftType = [CoreImportedCookie]
+
+    public static func write(_ value: [CoreImportedCookie], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeCoreImportedCookie.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [CoreImportedCookie] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [CoreImportedCookie]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeCoreImportedCookie.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeCoreImportedLogin: FfiConverterRustBuffer {
+    typealias SwiftType = [CoreImportedLogin]
+
+    public static func write(_ value: [CoreImportedLogin], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeCoreImportedLogin.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [CoreImportedLogin] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [CoreImportedLogin]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeCoreImportedLogin.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeCoreImportedSpace: FfiConverterRustBuffer {
+    typealias SwiftType = [CoreImportedSpace]
+
+    public static func write(_ value: [CoreImportedSpace], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeCoreImportedSpace.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [CoreImportedSpace] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [CoreImportedSpace]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeCoreImportedSpace.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeCoreNote: FfiConverterRustBuffer {
     typealias SwiftType = [CoreNote]
 
@@ -11391,6 +13290,31 @@ fileprivate struct FfiConverterSequenceTypeCoreNote: FfiConverterRustBuffer {
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypeCoreNote.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeCoreSearchDocument: FfiConverterRustBuffer {
+    typealias SwiftType = [CoreSearchDocument]
+
+    public static func write(_ value: [CoreSearchDocument], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeCoreSearchDocument.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [CoreSearchDocument] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [CoreSearchDocument]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeCoreSearchDocument.read(from: &buf))
         }
         return seq
     }
@@ -11749,6 +13673,31 @@ fileprivate struct FfiConverterSequenceTypeCoreTabSplitGroup: FfiConverterRustBu
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeCoreThemeColor: FfiConverterRustBuffer {
+    typealias SwiftType = [CoreThemeColor]
+
+    public static func write(_ value: [CoreThemeColor], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeCoreThemeColor.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [CoreThemeColor] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [CoreThemeColor]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeCoreThemeColor.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeCoreFolderOperation: FfiConverterRustBuffer {
     typealias SwiftType = [CoreFolderOperation]
 
@@ -11766,6 +13715,81 @@ fileprivate struct FfiConverterSequenceTypeCoreFolderOperation: FfiConverterRust
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypeCoreFolderOperation.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeCoreImportItem: FfiConverterRustBuffer {
+    typealias SwiftType = [CoreImportItem]
+
+    public static func write(_ value: [CoreImportItem], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeCoreImportItem.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [CoreImportItem] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [CoreImportItem]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeCoreImportItem.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeCoreImportSource: FfiConverterRustBuffer {
+    typealias SwiftType = [CoreImportSource]
+
+    public static func write(_ value: [CoreImportSource], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeCoreImportSource.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [CoreImportSource] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [CoreImportSource]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeCoreImportSource.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeCoreImportedSidebarNode: FfiConverterRustBuffer {
+    typealias SwiftType = [CoreImportedSidebarNode]
+
+    public static func write(_ value: [CoreImportedSidebarNode], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeCoreImportedSidebarNode.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [CoreImportedSidebarNode] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [CoreImportedSidebarNode]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeCoreImportedSidebarNode.read(from: &buf))
         }
         return seq
     }
@@ -11868,6 +13892,57 @@ fileprivate struct FfiConverterSequenceTypeCoreSyncMobileTabOperation: FfiConver
             seq.append(try FfiConverterTypeCoreSyncMobileTabOperation.read(from: &buf))
         }
         return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceSequenceString: FfiConverterRustBuffer {
+    typealias SwiftType = [[String]]
+
+    public static func write(_ value: [[String]], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterSequenceString.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [[String]] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [[String]]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterSequenceString.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterDictionaryStringString: FfiConverterRustBuffer {
+    public static func write(_ value: [String: String], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for (key, value) in value {
+            FfiConverterString.write(key, into: &buf)
+            FfiConverterString.write(value, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [String: String] {
+        let len: Int32 = try readInt(&buf)
+        var dict = [String: String]()
+        dict.reserveCapacity(Int(len))
+        for _ in 0..<len {
+            let key = try FfiConverterString.read(from: &buf)
+            let value = try FfiConverterString.read(from: &buf)
+            dict[key] = value
+        }
+        return dict
     }
 }
 
@@ -12051,6 +14126,421 @@ fileprivate struct FfiConverterDictionaryStringTypeCoreSyncMobileTabRecord: FfiC
         }
         return dict
     }
+}
+/**
+ * The bar, Other and Mobile bookmarks of a Chromium `Bookmarks` file.
+ */
+public func coreImportChromiumBookmarks(file: String) -> [CoreBookmarkImportItem]  {
+    return try!  FfiConverterSequenceTypeCoreBookmarkImportItem.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_import_chromium_bookmarks(
+        FfiConverterString.lower(file),uniffiCallStatus
+    )
+})
+}
+/**
+ * A sealed Chromium value opened with the derived key; `None` when it does not open.
+ */
+public func coreImportChromiumDecrypt(value: Data, key: Data) -> Data?  {
+    return try!  FfiConverterOptionData.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_import_chromium_decrypt(
+        FfiConverterData.lower(value),
+        FfiConverterData.lower(key),uniffiCallStatus
+    )
+})
+}
+/**
+ * The key a Chromium browser derives from its keychain secret.
+ */
+public func coreImportChromiumKey(keychainPassword: Data) -> Data  {
+    return try!  FfiConverterData.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_import_chromium_key(
+        FfiConverterData.lower(keychainPassword),uniffiCallStatus
+    )
+})
+}
+/**
+ * Saved passwords of a Chromium profile, opened with the derived key.
+ */
+public func coreImportChromiumLogins(directory: String, key: Data) -> [CoreImportedLogin]  {
+    return try!  FfiConverterSequenceTypeCoreImportedLogin.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_import_chromium_logins(
+        FfiConverterString.lower(directory),
+        FfiConverterData.lower(key),uniffiCallStatus
+    )
+})
+}
+/**
+ * Store pages for a Chromium profile's extensions.
+ */
+public func coreImportExtensionStoreUrls(directory: String) -> [String]  {
+    return try!  FfiConverterSequenceString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_import_extension_store_urls(
+        FfiConverterString.lower(directory),uniffiCallStatus
+    )
+})
+}
+/**
+ * Firefox profiles in a data folder.
+ */
+public func coreImportFirefoxProfiles(root: String) -> [CoreImportProfile]  {
+    return try!  FfiConverterSequenceTypeCoreImportProfile.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_import_firefox_profiles(
+        FfiConverterString.lower(root),uniffiCallStatus
+    )
+})
+}
+/**
+ * Bookmarks of a profile; `None` when there are none to read. Safari's come from `core_import_safari_archive_bookmarks`.
+ */
+public func coreImportProfileBookmarks(source: CoreImportSource, directory: String) -> [CoreBookmarkImportItem]?  {
+    return try!  FfiConverterOptionSequenceTypeCoreBookmarkImportItem.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_import_profile_bookmarks(
+        FfiConverterTypeCoreImportSource_lower(source),
+        FfiConverterString.lower(directory),uniffiCallStatus
+    )
+})
+}
+/**
+ * Cookies that keep sites signed in. Chromium's open with `key`; Firefox's need none. `now` is in seconds
+ * since 1970.
+ */
+public func coreImportProfileCookies(source: CoreImportSource, directory: String, key: Data?, now: Double) -> [CoreImportedCookie]  {
+    return try!  FfiConverterSequenceTypeCoreImportedCookie.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_import_profile_cookies(
+        FfiConverterTypeCoreImportSource_lower(source),
+        FfiConverterString.lower(directory),
+        FfiConverterOptionData.lower(key),
+        FfiConverterDouble.lower(now),uniffiCallStatus
+    )
+})
+}
+/**
+ * Visited pages of a profile, newest first.
+ */
+public func coreImportProfileHistory(source: CoreImportSource, directory: String, limit: Int64) -> [CoreSearchDocument]  {
+    return try!  FfiConverterSequenceTypeCoreSearchDocument.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_import_profile_history(
+        FfiConverterTypeCoreImportSource_lower(source),
+        FfiConverterString.lower(directory),
+        FfiConverterInt64.lower(limit),uniffiCallStatus
+    )
+})
+}
+public func coreImportSearchProfileNames(directory: String) -> [String: String]  {
+    return try!  FfiConverterDictionaryStringString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_import_search_profile_names(
+        FfiConverterString.lower(directory),uniffiCallStatus
+    )
+})
+}
+public func coreImportVaneProfileNames(directory: String) -> [String: String]  {
+    return try!  FfiConverterDictionaryStringString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_import_vane_profile_names(
+        FfiConverterString.lower(directory),uniffiCallStatus
+    )
+})
+}
+public func corePasswordOrigin(url: String) -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_password_origin(
+        FfiConverterString.lower(url),uniffiCallStatus
+    )
+})
+}
+/**
+ * Arc's icon names and the symbols they read as.
+ */
+public func coreImportArcIconSymbols() -> [String: String]  {
+    return try!  FfiConverterDictionaryStringString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_import_arc_icon_symbols(uniffiCallStatus
+    )
+})
+}
+public func coreImportChromiumKeywords(webData: String) -> [CoreChromiumKeyword]?  {
+    return try!  FfiConverterOptionSequenceTypeCoreChromiumKeyword.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_import_chromium_keywords(
+        FfiConverterString.lower(webData),uniffiCallStatus
+    )
+})
+}
+public func coreImportNetscapeBookmarks(data: Data, untitledFolder: String) -> [CoreBookmarkImportItem]  {
+    return try!  FfiConverterSequenceTypeCoreBookmarkImportItem.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_import_netscape_bookmarks(
+        FfiConverterData.lower(data),
+        FfiConverterString.lower(untitledFolder),uniffiCallStatus
+    )
+})
+}
+public func coreImportCsvRows(text: String) -> [[String]]  {
+    return try!  FfiConverterSequenceSequenceString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_import_csv_rows(
+        FfiConverterString.lower(text),uniffiCallStatus
+    )
+})
+}
+public func coreImportSafariArchiveBookmarks(archive: String, untitledFolder: String) -> [CoreBookmarkImportItem]?  {
+    return try!  FfiConverterOptionSequenceTypeCoreBookmarkImportItem.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_import_safari_archive_bookmarks(
+        FfiConverterString.lower(archive),
+        FfiConverterString.lower(untitledFolder),uniffiCallStatus
+    )
+})
+}
+public func coreImportSafariArchiveHistory(archive: String, limit: Int64) -> [CoreSearchDocument]  {
+    return try!  FfiConverterSequenceTypeCoreSearchDocument.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_import_safari_archive_history(
+        FfiConverterString.lower(archive),
+        FfiConverterInt64.lower(limit),uniffiCallStatus
+    )
+})
+}
+public func coreImportSafariArchiveLogins(archive: String) -> [CoreImportedLogin]  {
+    return try!  FfiConverterSequenceTypeCoreImportedLogin.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_import_safari_archive_logins(
+        FfiConverterString.lower(archive),uniffiCallStatus
+    )
+})
+}
+public func coreImportSafariHistoryDocuments(data: Data) -> [CoreSearchDocument]?  {
+    return try!  FfiConverterOptionSequenceTypeCoreSearchDocument.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_import_safari_history_documents(
+        FfiConverterData.lower(data),uniffiCallStatus
+    )
+})
+}
+public func coreImportSafariLogins(data: Data) -> [CoreImportedLogin]  {
+    return try!  FfiConverterSequenceTypeCoreImportedLogin.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_import_safari_logins(
+        FfiConverterData.lower(data),uniffiCallStatus
+    )
+})
+}
+public func coreImportArcSidebar(data: Data, symbols: CoreImportSymbols)throws  -> CoreImportedSidebar  {
+    return try  FfiConverterTypeCoreImportedSidebar_lift(try rustCallWithError(FfiConverterTypeCoreSidebarImportError_lift) {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_import_arc_sidebar(
+        FfiConverterData.lower(data),
+        FfiConverterTypeCoreImportSymbols_lower(symbols),uniffiCallStatus
+    )
+})
+}
+public func coreImportCraSidebar(data: Data)throws  -> CoreImportedSidebar  {
+    return try  FfiConverterTypeCoreImportedSidebar_lift(try rustCallWithError(FfiConverterTypeCoreSidebarImportError_lift) {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_import_cra_sidebar(
+        FfiConverterData.lower(data),uniffiCallStatus
+    )
+})
+}
+public func coreImportCrestCheckpoint(data: Data)throws  -> CoreImportedSidebar  {
+    return try  FfiConverterTypeCoreImportedSidebar_lift(try rustCallWithError(FfiConverterTypeCoreSidebarImportError_lift) {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_import_crest_checkpoint(
+        FfiConverterData.lower(data),uniffiCallStatus
+    )
+})
+}
+public func coreImportCrestSession(path: String)throws  -> CoreImportedSidebar  {
+    return try  FfiConverterTypeCoreImportedSidebar_lift(try rustCallWithError(FfiConverterTypeCoreSidebarImportError_lift) {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_import_crest_session(
+        FfiConverterString.lower(path),uniffiCallStatus
+    )
+})
+}
+/**
+ * A theme from `#RRGGBB` colors, for shared Spaces.
+ */
+public func coreImportHexTheme(hexColors: [String]) -> CoreImportedTheme?  {
+    return try!  FfiConverterOptionTypeCoreImportedTheme.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_import_hex_theme(
+        FfiConverterSequenceString.lower(hexColors),uniffiCallStatus
+    )
+})
+}
+public func coreImportSidebar(source: CoreImportSource, locations: CoreImportLocations, symbols: CoreImportSymbols)throws  -> CoreImportedSidebar  {
+    return try  FfiConverterTypeCoreImportedSidebar_lift(try rustCallWithError(FfiConverterTypeCoreSidebarImportError_lift) {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_import_sidebar(
+        FfiConverterTypeCoreImportSource_lower(source),
+        FfiConverterTypeCoreImportLocations_lower(locations),
+        FfiConverterTypeCoreImportSymbols_lower(symbols),uniffiCallStatus
+    )
+})
+}
+public func coreImportWebKitAppSidebar(source: CoreImportSource, directory: String)throws  -> CoreImportedSidebar  {
+    return try  FfiConverterTypeCoreImportedSidebar_lift(try rustCallWithError(FfiConverterTypeCoreSidebarImportError_lift) {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_import_web_kit_app_sidebar(
+        FfiConverterTypeCoreImportSource_lower(source),
+        FfiConverterString.lower(directory),uniffiCallStatus
+    )
+})
+}
+public func coreImportChromiumProfileDirectories(source: CoreImportSource, locations: CoreImportLocations) -> [String]  {
+    return try!  FfiConverterSequenceString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_import_chromium_profile_directories(
+        FfiConverterTypeCoreImportSource_lower(source),
+        FfiConverterTypeCoreImportLocations_lower(locations),uniffiCallStatus
+    )
+})
+}
+public func coreImportChromiumProfileFiles(source: CoreImportSource, name: String, locations: CoreImportLocations) -> [String]  {
+    return try!  FfiConverterSequenceString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_import_chromium_profile_files(
+        FfiConverterTypeCoreImportSource_lower(source),
+        FfiConverterString.lower(name),
+        FfiConverterTypeCoreImportLocations_lower(locations),uniffiCallStatus
+    )
+})
+}
+public func coreImportChromiumUserDataDirectories(source: CoreImportSource, locations: CoreImportLocations) -> [String]  {
+    return try!  FfiConverterSequenceString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_import_chromium_user_data_directories(
+        FfiConverterTypeCoreImportSource_lower(source),
+        FfiConverterTypeCoreImportLocations_lower(locations),uniffiCallStatus
+    )
+})
+}
+public func coreImportDetect(locations: CoreImportLocations, installed: [CoreImportSource]) -> [CoreDetectedImport]  {
+    return try!  FfiConverterSequenceTypeCoreDetectedImport.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_import_detect(
+        FfiConverterTypeCoreImportLocations_lower(locations),
+        FfiConverterSequenceTypeCoreImportSource.lower(installed),uniffiCallStatus
+    )
+})
+}
+public func coreImportProfiles(source: CoreImportSource, locations: CoreImportLocations) -> [CoreImportProfile]  {
+    return try!  FfiConverterSequenceTypeCoreImportProfile.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_import_profiles(
+        FfiConverterTypeCoreImportSource_lower(source),
+        FfiConverterTypeCoreImportLocations_lower(locations),uniffiCallStatus
+    )
+})
+}
+public func coreImportSourceBrowserName(source: CoreImportSource) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_import_source_browser_name(
+        FfiConverterTypeCoreImportSource_lower(source),uniffiCallStatus
+    )
+})
+}
+public func coreImportSourceBundleIdentifiers(source: CoreImportSource) -> [String]  {
+    return try!  FfiConverterSequenceString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_import_source_bundle_identifiers(
+        FfiConverterTypeCoreImportSource_lower(source),uniffiCallStatus
+    )
+})
+}
+public func coreImportSourceDataDirectory(source: CoreImportSource, locations: CoreImportLocations) -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_import_source_data_directory(
+        FfiConverterTypeCoreImportSource_lower(source),
+        FfiConverterTypeCoreImportLocations_lower(locations),uniffiCallStatus
+    )
+})
+}
+public func coreImportSourceEngine(source: CoreImportSource) -> CoreImportEngine  {
+    return try!  FfiConverterTypeCoreImportEngine_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_import_source_engine(
+        FfiConverterTypeCoreImportSource_lower(source),uniffiCallStatus
+    )
+})
+}
+public func coreImportSourceId(source: CoreImportSource) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_import_source_id(
+        FfiConverterTypeCoreImportSource_lower(source),uniffiCallStatus
+    )
+})
+}
+public func coreImportSourceKeepsSidebarFiles(source: CoreImportSource) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_import_source_keeps_sidebar_files(
+        FfiConverterTypeCoreImportSource_lower(source),uniffiCallStatus
+    )
+})
+}
+public func coreImportSourceKeychainService(source: CoreImportSource) -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_import_source_keychain_service(
+        FfiConverterTypeCoreImportSource_lower(source),uniffiCallStatus
+    )
+})
+}
+public func coreImportSourceNamed(id: String) -> CoreImportSource?  {
+    return try!  FfiConverterOptionTypeCoreImportSource.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_import_source_named(
+        FfiConverterString.lower(id),uniffiCallStatus
+    )
+})
+}
+public func coreImportSourceSupportedItems(source: CoreImportSource) -> [CoreImportItem]  {
+    return try!  FfiConverterSequenceTypeCoreImportItem.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_import_source_supported_items(
+        FfiConverterTypeCoreImportSource_lower(source),uniffiCallStatus
+    )
+})
+}
+public func coreImportSourceWebKitAppDirectory(source: CoreImportSource, locations: CoreImportLocations) -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_import_source_web_kit_app_directory(
+        FfiConverterTypeCoreImportSource_lower(source),
+        FfiConverterTypeCoreImportLocations_lower(locations),uniffiCallStatus
+    )
+})
+}
+public func coreImportSources() -> [CoreImportSource]  {
+    return try!  FfiConverterSequenceTypeCoreImportSource.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_import_sources(uniffiCallStatus
+    )
+})
+}
+public func coreImportVaneContainer(locations: CoreImportLocations) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_import_vane_container(
+        FfiConverterTypeCoreImportLocations_lower(locations),uniffiCallStatus
+    )
+})
 }
 /**
  * The migration identifiers, in order; tests read them.
@@ -12912,6 +15402,141 @@ private let initializationResult: InitializationResult = {
     if bindings_contract_version != scaffolding_contract_version {
         return InitializationResult.contractVersionMismatch
     }
+    if (uniffi_openarc_core_checksum_func_core_import_chromium_bookmarks() != 47984) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_import_chromium_decrypt() != 45602) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_import_chromium_key() != 60274) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_import_chromium_logins() != 10304) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_import_extension_store_urls() != 36095) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_import_firefox_profiles() != 56374) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_import_profile_bookmarks() != 30054) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_import_profile_cookies() != 29941) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_import_profile_history() != 1477) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_import_search_profile_names() != 7524) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_import_vane_profile_names() != 3209) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_password_origin() != 53421) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_import_arc_icon_symbols() != 34280) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_import_chromium_keywords() != 29584) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_import_netscape_bookmarks() != 25870) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_import_csv_rows() != 51722) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_import_safari_archive_bookmarks() != 19101) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_import_safari_archive_history() != 61943) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_import_safari_archive_logins() != 18250) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_import_safari_history_documents() != 21335) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_import_safari_logins() != 43097) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_import_arc_sidebar() != 42004) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_import_cra_sidebar() != 38933) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_import_crest_checkpoint() != 280) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_import_crest_session() != 11552) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_import_hex_theme() != 22019) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_import_sidebar() != 48822) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_import_web_kit_app_sidebar() != 49773) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_import_chromium_profile_directories() != 55548) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_import_chromium_profile_files() != 54221) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_import_chromium_user_data_directories() != 55149) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_import_detect() != 55990) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_import_profiles() != 49156) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_import_source_browser_name() != 16290) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_import_source_bundle_identifiers() != 56509) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_import_source_data_directory() != 57088) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_import_source_engine() != 26394) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_import_source_id() != 30565) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_import_source_keeps_sidebar_files() != 48060) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_import_source_keychain_service() != 9286) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_import_source_named() != 45273) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_import_source_supported_items() != 8674) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_import_source_web_kit_app_directory() != 25903) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_import_sources() != 7639) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_import_vane_container() != 9017) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_openarc_core_checksum_func_core_session_store_migrations() != 24446) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -13150,6 +15775,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_remove_tracking_parameters() != 24395) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_method_coreimportsymbols_symbol_exists() != 36990) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_method_coresessionimport_snapshot() != 13962) {
@@ -13441,6 +16069,7 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
 
+    uniffiCallbackInitCoreImportSymbols()
     uniffiCallbackInitCoreSessionImport()
     uniffiCallbackInitCoreSyncHost()
     return InitializationResult.ok

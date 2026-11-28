@@ -40,6 +40,7 @@ What the core does today:
 - `sync::service`: account checks, service state, and pull/push logic: protocol version negotiation, bootstraps from cursor zero, receipt checks, acknowledgements, and automatic expiry (`BrowserSyncService`).
 - `sync::wire`: push and pull request bodies (gzipped from 1 KiB) and server responses as bytes, for any transport (`BrowserRemoteSyncClient`).
 - `sync` (module root): the protocol constants above, for `BrowserSyncService`, the expiry models, and boost records.
+- `import`: reads other browsers' data—installed browsers and their file locations, profiles, bookmarks, history, saved passwords, cookies, Chromium site searches, and Spaces. Covers Chromium browsers, Firefox and its forks, Safari ZIP exports, the WebKit apps Yab, Vane, and Search, and the sidebars of Arc, Cra, and Crest (`BrowserBookmarkImportSource`, `BrowserProfileImporter`, `BrowserImportedSidebar`, `BrowserFirefoxProfile`, `BrowserWebKitAppImport`, `BrowserSafariArchive`, `BrowserSiteSearchImport`). The platform supplies the folders to read, the keychain secret a Chromium browser seals its values with, and whether it draws a symbol of a given name.
 
 The Swift types in parentheses keep their API and call the core, so callers did not change.
 
@@ -92,7 +93,7 @@ Mobile tab dates parse as `ISO8601DateFormatter` parses them on macOS 26 through
 
 `store` keeps `OpenArc.sqlite` on the schema and migrations GRDB created: the same migration identifiers in `grdb_migrations`, the same SQL, and GRDB's rules (each migration commits alone with foreign keys off and checks them first; foreign keys on; a busy database fails at once). Every call runs in one transaction, so a session and the sync rows it queues commit together or not at all.
 
-On Apple platforms, `rusqlite` links the system SQLite that GRDB uses. Two SQLite copies in one process would drop each other's file locks, and the importers still read other browsers' databases with GRDB while tests open the profile file with GRDB next to the core's connection. The `bundled-sqlite` feature builds SQLite in for platforms without one.
+On Apple platforms, `rusqlite` links the system SQLite that GRDB uses. Two SQLite copies in one process would drop each other's file locks, and the app's other stores still use GRDB while tests open the profile file with GRDB next to the core's connection. The `bundled-sqlite` feature builds SQLite in for platforms without one.
 
 Archive search folds text like Foundation's `folding(options: [.caseInsensitive, .diacriticInsensitive])` (`sync::text::fold_search`): decompose, drop marks after Latin, Greek, and Cyrillic letters, drop only combining diacritical marks after other letters and none after an uppercase letter of another script, case-fold, and recompose. Marks after letters of other scripts and leading marks can fold differently; the codec fixture holds 1,200 realistic strings that match.
 
@@ -107,6 +108,29 @@ A pull or push runs as a `CoreSyncJob`. The platform resumes the job with the re
 The platform keeps the transport, the timers (push debounce, polling, retries with backoff), and the worker that runs one job at a time. On other platforms, this is the part to write again.
 
 The Swift service tests run against the core with fake transports. `script/test_swift_sync.sh` runs 33 scenarios against the production server (`OPENARC_SYNC_TEST_SSH_HOST` runs it on a host with Docker).
+
+## Other browsers' data as Foundation read it
+
+The importers read files the same way the Swift readers did with Foundation and GRDB (`import::foundation`):
+
+- JSON values cast as `JSONSerialization` bridges them in Swift: a number or Boolean reads as `Double`, a whole number as `Int`, and 0 and 1 as `Bool`.
+- Trimming uses Foundation's whitespace sets, which include U+200B ZERO WIDTH SPACE.
+- File dates round like a `Date` counting from 2001.
+- Databases are copied with their `-wal` and `-shm` files before reading, because the other browser may be running. Columns convert as GRDB converts them (text from a UTF-8 blob, a whole real as an integer).
+- Chromium values open with AES-128-CBC using the key PBKDF2 derives from the keychain secret. Padding comes off as CommonCrypto removes it: if the last byte is 1 to 16, that many bytes are dropped without checking the rest. Values not made of whole blocks do not open; CommonCrypto would read memory past them.
+
+Swift read Netscape bookmark files (Safari's export) through `XMLDocument`'s HTML tidying, so `import::netscape` builds the tree tidying leaves:
+
+- The charset comes from the `content` meta tag; anything other than UTF-8 reads as Windows-1252.
+- Without a charset, text keeps only ASCII unless the file has Netscape's own attributes such as `ADD_DATE`.
+- A `dt` that receives a block becomes a `dd`; other list children go into a `dd`.
+- Inline elements closed by a block's end tag reopen at the next content, matching tidying's inline stack.
+- Runs of whitespace collapse. Headings with neither text nor attributes are dropped.
+- Addresses are percent-encoded as tidying writes them.
+
+Tidying keeps one leading space on some addresses depending on the preceding text, and handles a tag written inside another tag in its own way. This reader drops that leading space and does not follow those tags.
+
+`Core/openarc-core/tests/fixtures/import-cases.json.gz` holds 200 made-up homes: other browsers' files, databases (as SQL), archives, the calls made on them, and the recorded Swift answers (2,409 calls). `src/import/fixture_tests.rs` builds each home and checks the core against those answers; `OPENARC_IMPORT_FIXTURES` names extra fixture files. Before the switch, the core also matched 2,100 more homes (about 26,500 calls) and a recording of a developer Mac's browsers (2,454 calls on Arc, Dia, Chrome, Aside, Cra, Crest, Zen, Yab, and Search; Vane's container stays out because reading it asks for access). Swift's dictionaries merge addresses and identifiers that differ only in Unicode normalization, and Safari history entries visited at the same moment come out in hash order. The core keeps those addresses apart and orders tied entries by address.
 
 ## Building
 
@@ -139,4 +163,4 @@ SwiftFormat skips `Sources/Core/Generated`.
 
 ## Next
 
-Importers for other browsers' data come next. Each step keeps the Swift API and checks the Rust code against recorded Swift outputs.
+The remaining stores come next: OpenArc's own history and bookmarks files, session backups, site search, the account store, captures, shares, the web extension store, and the notes model. Each step keeps the Swift API and checks the Rust code against recorded Swift outputs.

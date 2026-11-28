@@ -65,40 +65,13 @@ final class BrowserChromiumBookmarkStore: BrowserBookmarkStoring {
 
     /// The bar, Other and Mobile bookmarks of a Chromium `Bookmarks` file, in that order.
     static func importItems(fromChromiumBookmarksURL bookmarkURL: URL) -> [BrowserBookmarkImportItem] {
-        guard
-            let data = try? Data(contentsOf: bookmarkURL),
-            let document = try? JSONSerialization.jsonObject(with: data) as? BookmarkDocument,
-            let roots = document[Key.roots] as? [String: Any]
-        else {
-            return []
-        }
-
-        return [Key.bookmarkBar, Key.other, Key.synced].flatMap { rootName -> [BrowserBookmarkImportItem] in
-            guard
-                let root = roots[rootName] as? BookmarkDocument,
-                let children = root[Key.children] as? [BookmarkDocument]
-            else {
-                return []
-            }
-
-            return children.compactMap(importItem(fromChromiumNode:))
-        }
+        coreImportChromiumBookmarks(file: bookmarkURL.path).map(BrowserBookmarkImportItem.init)
     }
 
     /// Bookmarks from the Netscape HTML file Safari and other browsers export.
     static func importItems(fromSafariHTMLData data: Data) -> [BrowserBookmarkImportItem] {
-        guard data.count <= maximumSafariBookmarksFileSize,
-              let document = try? XMLDocument(
-                  data: data,
-                  options: [.documentTidyHTML, .nodeLoadExternalEntitiesNever],
-              ),
-              let rootElement = document.rootElement(),
-              let rootList = firstSafariElement(named: "dl", in: rootElement)
-        else {
-            return []
-        }
-
-        return safariImportItems(in: rootList)
+        coreImportNetscapeBookmarks(data: data, untitledFolder: BrowserStrings.bookmarksUntitledFolder)
+            .map(BrowserBookmarkImportItem.init)
     }
 
     private static func bookmarkItem(from node: BookmarkDocument) -> BrowserBookmarkItem? {
@@ -160,106 +133,6 @@ final class BrowserChromiumBookmarkStore: BrowserBookmarkStoring {
 
     private static func sha256Hex(for data: Data) -> String {
         SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
-    }
-
-    private static func importItem(fromChromiumNode node: BookmarkDocument) -> BrowserBookmarkImportItem? {
-        guard let type = node[Key.type] as? String else {
-            return nil
-        }
-
-        let title = node[Key.name] as? String ?? ""
-        if type == NodeType.url {
-            guard let urlString = node[Key.url] as? String else {
-                return nil
-            }
-
-            return BrowserBookmarkImportItem(title: title, urlString: urlString, children: [])
-        }
-
-        guard type == NodeType.folder else {
-            return nil
-        }
-
-        let children = (node[Key.children] as? [BookmarkDocument])?
-            .compactMap(importItem(fromChromiumNode:)) ?? []
-        guard !children.isEmpty else {
-            return nil
-        }
-
-        return BrowserBookmarkImportItem(title: title, urlString: nil, children: children)
-    }
-
-    private static func safariImportItems(in listElement: XMLElement) -> [BrowserBookmarkImportItem] {
-        (listElement.children ?? []).compactMap { node in
-            guard let element = node as? XMLElement else {
-                return nil
-            }
-
-            if let linkElement = directSafariChild(named: "a", in: element),
-               let urlString = linkElement.attribute(forName: "href")?.stringValue,
-               !urlString.isEmpty
-            {
-                let title = linkElement.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines)
-                let displayTitle = title.flatMap { $0.isEmpty ? nil : $0 } ?? urlString
-                return BrowserBookmarkImportItem(
-                    title: displayTitle,
-                    urlString: urlString,
-                    children: [],
-                )
-            }
-
-            guard
-                let headingElement = directSafariChild(named: "h3", in: element),
-                let childListElement = directSafariChild(named: "dl", in: element)
-            else {
-                return nil
-            }
-
-            let children = safariImportItems(in: childListElement)
-            guard !children.isEmpty else {
-                return nil
-            }
-
-            let title = safariFolderTitle(from: headingElement)
-            return BrowserBookmarkImportItem(title: title, urlString: nil, children: children)
-        }
-    }
-
-    private static func safariFolderTitle(from headingElement: XMLElement) -> String {
-        let title = headingElement.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        if !title.isEmpty {
-            return title
-        }
-
-        if headingElement.attribute(forName: "id")?.stringValue == "com.apple.ReadingList" {
-            return "Reading List"
-        }
-
-        return BrowserStrings.bookmarksUntitledFolder
-    }
-
-    private static func firstSafariElement(named name: String, in node: XMLNode) -> XMLElement? {
-        if let element = node as? XMLElement, safariElementName(element) == name {
-            return element
-        }
-
-        for child in node.children ?? [] {
-            if let match = firstSafariElement(named: name, in: child) {
-                return match
-            }
-        }
-
-        return nil
-    }
-
-    private static func directSafariChild(named name: String, in element: XMLElement) -> XMLElement? {
-        (element.children ?? []).compactMap { $0 as? XMLElement }.first {
-            safariElementName($0) == name
-        }
-    }
-
-    private static func safariElementName(_ element: XMLElement) -> String {
-        (element.localName ?? element.name ?? "").lowercased()
     }
 
     // MARK: Internal
