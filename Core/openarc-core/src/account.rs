@@ -33,31 +33,16 @@ pub enum CoreSyncSwitchAction {
     Nothing,
 }
 
-const BASE64_URL: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
-
-/// Base64url without padding.
-pub fn base64_url(bytes: &[u8]) -> String {
-    let mut output = String::with_capacity(bytes.len().div_ceil(3) * 4);
-    for chunk in bytes.chunks(3) {
-        let value =
-            chunk.iter().enumerate().fold(0u32, |value, (index, byte)| value | u32::from(*byte) << (16 - 8 * index));
-        for index in 0..=chunk.len() {
-            output.push(char::from(BASE64_URL[(value >> (18 - 6 * index) & 0x3F) as usize]));
-        }
-    }
-    output
-}
-
 /// The challenge for a verifier: base64url SHA-256 without padding.
 pub fn challenge(verifier: &str) -> String {
-    base64_url(&Sha256::digest(verifier.as_bytes()))
+    crate::base64::encode_url_safe(&Sha256::digest(verifier.as_bytes()))
 }
 
 /// A new verifier: 32 random bytes, which encode to 43 characters.
 pub fn random_verifier() -> String {
     let mut bytes = [0u8; 32];
     getrandom::fill(&mut bytes).expect("random bytes for a sign-in challenge");
-    base64_url(&bytes)
+    crate::base64::encode_url_safe(&bytes)
 }
 
 /// The page that starts a web sign-in with a provider (`apple`, `google`, `github`). The system asks before
@@ -180,8 +165,6 @@ mod tests {
             "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM"
         );
         assert_eq!(random_verifier().len(), 43);
-        assert_eq!(base64_url(b"ab"), "YWI");
-        assert_eq!(base64_url(b"a"), "YQ");
     }
 
     #[test]

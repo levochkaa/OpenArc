@@ -5,7 +5,7 @@
 use unicode_segmentation::UnicodeSegmentation;
 
 use crate::import::foundation as f;
-use crate::sync::text::same;
+use crate::sync::text::{has_prefix, has_suffix, same};
 use crate::web::components::UrlComponents;
 
 pub const QUERY_PLACEHOLDER: &str = "%s";
@@ -76,25 +76,6 @@ pub fn defaults() -> Vec<CoreSiteSearch> {
 
 fn character_count(text: &str) -> usize {
     text.graphemes(true).count()
-}
-
-/// Swift's `hasPrefix`: character by character, each compared by canonical equivalence.
-fn has_prefix(text: &str, prefix: &str) -> bool {
-    // In ASCII only "\r\n" is a character of two scalars.
-    if text.is_ascii() && prefix.is_ascii() && !prefix.ends_with('\r') {
-        return text.starts_with(prefix);
-    }
-    let mut characters = text.graphemes(true);
-    prefix.graphemes(true).all(|wanted| characters.next().is_some_and(|character| same(character, wanted)))
-}
-
-/// Swift's `hasSuffix`.
-fn has_suffix(text: &str, suffix: &str) -> bool {
-    if text.is_ascii() && suffix.is_ascii() && !suffix.starts_with('\n') {
-        return text.ends_with(suffix);
-    }
-    let mut characters = text.graphemes(true).rev();
-    suffix.graphemes(true).rev().all(|wanted| characters.next().is_some_and(|character| same(character, wanted)))
 }
 
 /// `split(separator: " ", omittingEmptySubsequences: false)`: only a lone space character splits.

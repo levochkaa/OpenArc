@@ -47,6 +47,7 @@ What the core does today:
 - `captures`: captures saved to the Library (`BrowserCaptureStore`), including their PNG files and `Captures.json` written in the same format as `JSONEncoder`. `tests/fixtures/capture-index.json.gz` holds 200 index files Swift wrote and 8 it read; the core matches them.
 - `site_search`: command-bar site searches (`BrowserSiteSearch`, `BrowserSiteSearchImport`): built-in list and chip colors, keyword matching (exact match, else shortest keyword starting with two or more typed characters), results address with Chromium query encoding, same-address checks, merging imported searches, converting Chromium keyword templates, and trimming the site name from results page titles. `tests/fixtures/site-search-cases.json.gz` holds Swift model outputs for 400 made-up searches of each kind; the core matches them. Keyword matching is about 18x faster than Swift.
 - `account`: OpenArc account sign-in rules (`BrowserAccountStore`, `BrowserSignInChallenge`): web sign-in address with PKCE challenge (RFC 7636), callback code or error, typed email and six-digit code, and Sync switch action per binding state. The platform still runs the sign-in page, native Sign in with Apple, and the keychain. Core outputs match the Swift store answers in `tests/fixtures/account-cases.json.gz`.
+- `share`: shares a Space, folder, or quote by link (`BrowserShareConversion`, `BrowserShareLink`), converting the sidebar tree to a shared list (folder depth 8, 1000 items, 12 KiB images) and back to the tree OpenArc adds, along with `openarc://share/<id>` links, PNG data URLs, shared Space icons, and color luminance. The platform publishes and reads links on the server, draws icons, and keeps favicon bytes; the core only weighs favicons and names the kept ones by tab index. Core outputs match the Swift answers in `tests/fixtures/share-cases.json.gz`, including 4,522 base64 strings as `Data(base64Encoded:)` reads them. Also includes internal `base64` matching Foundation's behavior: accepts any number of trailing `=` once the text before them fills its last group, reads a run of `====` alone as one zero byte, and skips the middle byte in a last group with `=` third.
 
 The Swift types in parentheses keep their API and call the core, so callers did not change.
 
@@ -152,6 +153,10 @@ The history store reads Chromium's `History` and `Favicons` databases. Reads nev
 
 `Core/openarc-core/tests/fixtures/bookmark-cases.json.gz` records 80 made-up files (from missing and corrupt to ones with unknown fields), up to 12 changes each, and the bytes the Swift store wrote after each change. The store ran with a clock and GUIDs that the test repeats. `src/bookmarks/fixture_tests.rs` checks the core against them byte for byte, and `OPENARC_BOOKMARK_FIXTURES` names extra files. Before the switch, the core also matched 300 more files and a copy of a real profile's file.
 
+## Records across the bridge
+
+Passing a record through UniFFI costs about 1 µs on the Swift side (for a shared tree of 1000 items, Rust takes 0.27 ms and the bridge takes about 2 ms). Per-keystroke and per-page calls stay fast, while a list of thousands of records costs milliseconds. Sharing the largest Space the server accepts (1000 items) takes about 4 ms instead of 0.5 ms in Swift, once per share; a Space of 30 tabs takes 0.07 ms. Large binary data such as favicons stays on the platform and is referenced by index.
+
 ## Building
 
 `script/rust_core.sh` finds cargo the way `script/build_sync_server.sh` does and installs a missing Rust target with
@@ -183,4 +188,4 @@ SwiftFormat skips `Sources/Core/Generated`.
 
 ## Next
 
-The remaining stores come next: shares, web extension store, notes model, and profile list. Each step keeps the Swift API and checks the Rust code against recorded Swift outputs.
+The remaining stores come next: web extension store, notes model, and profile list. Each step keeps the Swift API and checks the Rust code against recorded Swift outputs.

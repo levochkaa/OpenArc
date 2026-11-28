@@ -9,6 +9,7 @@ use std::cmp::Ordering;
 use icu_normalizer::{ComposingNormalizerBorrowed, DecomposingNormalizerBorrowed};
 use icu_properties::CodePointMapData;
 use icu_properties::props::GeneralCategory;
+use unicode_segmentation::UnicodeSegmentation;
 
 fn nfc(text: &str) -> Cow<'_, str> {
     ComposingNormalizerBorrowed::new_nfc().normalize(text)
@@ -60,6 +61,25 @@ pub fn is_whitespace_or_newline(character: char) -> bool {
 /// `trimmingCharacters(in: .whitespacesAndNewlines)`.
 pub fn trim(text: &str) -> &str {
     text.trim_matches(is_whitespace_or_newline)
+}
+
+/// Swift's `hasPrefix`: character by character, each compared by canonical equivalence.
+pub fn has_prefix(text: &str, prefix: &str) -> bool {
+    // In ASCII only "\r\n" is a character of two scalars.
+    if text.is_ascii() && prefix.is_ascii() && !prefix.ends_with('\r') {
+        return text.starts_with(prefix);
+    }
+    let mut characters = text.graphemes(true);
+    prefix.graphemes(true).all(|wanted| characters.next().is_some_and(|character| same(character, wanted)))
+}
+
+/// Swift's `hasSuffix`.
+pub fn has_suffix(text: &str, suffix: &str) -> bool {
+    if text.is_ascii() && suffix.is_ascii() && !suffix.starts_with('\n') {
+        return text.ends_with(suffix);
+    }
+    let mut characters = text.graphemes(true).rev();
+    suffix.graphemes(true).rev().all(|wanted| characters.next().is_some_and(|character| same(character, wanted)))
 }
 
 /// Case folds Foundation makes that differ from the lowercase mapping, for characters without a

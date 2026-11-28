@@ -4,10 +4,12 @@
 uniffi::setup_scaffolding!("openarc_core");
 
 pub mod account;
+mod base64;
 pub mod bookmarks;
 pub mod captures;
 pub mod import;
 pub mod search;
+pub mod share;
 pub mod site_search;
 pub mod store;
 pub mod sync;

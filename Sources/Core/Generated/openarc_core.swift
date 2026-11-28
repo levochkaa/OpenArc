@@ -6365,6 +6365,149 @@ public func FfiConverterTypeCoreSessionWrite_lift(_ buf: RustBuffer) throws -> C
 }
 
 
+/**
+ * A tab or a folder of a shared Space or folder. `parent` is the index of an earlier folder in the same
+ * list; items without one sit at the top level.
+ */
+public struct CoreShareItem: Equatable, Hashable {
+    public var kind: CoreShareItemKind
+    public var title: String?
+    public var urlString: String?
+    /**
+     * The tab, counted depth first among the shared tree's tabs, whose favicon the item keeps. The platform
+     * holds the images, so they never cross into the core.
+     */
+    public var faviconTab: UInt32?
+    public var icon: String?
+    public var parent: UInt32?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(kind: CoreShareItemKind, title: String?, urlString: String?, 
+        /**
+         * The tab, counted depth first among the shared tree's tabs, whose favicon the item keeps. The platform
+         * holds the images, so they never cross into the core.
+         */faviconTab: UInt32?, icon: String?, parent: UInt32?) {
+        self.kind = kind
+        self.title = title
+        self.urlString = urlString
+        self.faviconTab = faviconTab
+        self.icon = icon
+        self.parent = parent
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreShareItem: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreShareItem: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreShareItem {
+        return
+            try CoreShareItem(
+                kind: FfiConverterTypeCoreShareItemKind.read(from: &buf), 
+                title: FfiConverterOptionString.read(from: &buf), 
+                urlString: FfiConverterOptionString.read(from: &buf), 
+                faviconTab: FfiConverterOptionUInt32.read(from: &buf), 
+                icon: FfiConverterOptionString.read(from: &buf), 
+                parent: FfiConverterOptionUInt32.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreShareItem, into buf: inout [UInt8]) {
+        FfiConverterTypeCoreShareItemKind.write(value.kind, into: &buf)
+        FfiConverterOptionString.write(value.title, into: &buf)
+        FfiConverterOptionString.write(value.urlString, into: &buf)
+        FfiConverterOptionUInt32.write(value.faviconTab, into: &buf)
+        FfiConverterOptionString.write(value.icon, into: &buf)
+        FfiConverterOptionUInt32.write(value.parent, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreShareItem_lift(_ buf: RustBuffer) throws -> CoreShareItem {
+    return try FfiConverterTypeCoreShareItem.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreShareItem_lower(_ value: CoreShareItem) -> RustBuffer {
+    return FfiConverterTypeCoreShareItem.lower(value)
+}
+
+
+/**
+ * What the server keeps: folder depth, items, and image bytes.
+ */
+public struct CoreShareLimits: Equatable, Hashable {
+    public var maximumFolderDepth: UInt32
+    public var maximumItems: UInt32
+    public var maximumImageBytes: UInt32
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(maximumFolderDepth: UInt32, maximumItems: UInt32, maximumImageBytes: UInt32) {
+        self.maximumFolderDepth = maximumFolderDepth
+        self.maximumItems = maximumItems
+        self.maximumImageBytes = maximumImageBytes
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreShareLimits: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreShareLimits: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreShareLimits {
+        return
+            try CoreShareLimits(
+                maximumFolderDepth: FfiConverterUInt32.read(from: &buf), 
+                maximumItems: FfiConverterUInt32.read(from: &buf), 
+                maximumImageBytes: FfiConverterUInt32.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreShareLimits, into buf: inout [UInt8]) {
+        FfiConverterUInt32.write(value.maximumFolderDepth, into: &buf)
+        FfiConverterUInt32.write(value.maximumItems, into: &buf)
+        FfiConverterUInt32.write(value.maximumImageBytes, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreShareLimits_lift(_ buf: RustBuffer) throws -> CoreShareLimits {
+    return try FfiConverterTypeCoreShareLimits.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreShareLimits_lower(_ value: CoreShareLimits) -> RustBuffer {
+    return FfiConverterTypeCoreShareLimits.lower(value)
+}
+
+
 public struct CoreSiteSearch: Equatable, Hashable {
     public var id: String
     public var name: String
@@ -11431,6 +11574,154 @@ public func FfiConverterTypeCoreSessionWriteOrigin_lift(_ buf: RustBuffer) throw
 
 
 
+
+public enum CoreShareItemKind: Equatable, Hashable {
+    
+    case tab
+    case folder
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension CoreShareItemKind: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreShareItemKind: FfiConverterRustBuffer {
+    typealias SwiftType = CoreShareItemKind
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreShareItemKind {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .tab
+        
+        case 2: return .folder
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: CoreShareItemKind, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .tab:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .folder:
+            writeInt(&buf, Int32(2))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreShareItemKind_lift(_ buf: RustBuffer) throws -> CoreShareItemKind {
+    return try FfiConverterTypeCoreShareItemKind.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreShareItemKind_lower(_ value: CoreShareItemKind) -> RustBuffer {
+    return FfiConverterTypeCoreShareItemKind.lower(value)
+}
+
+
+
+/**
+ * A pinned tab or folder about to be shared, with its children in sidebar order.
+ */
+
+public indirect enum CoreShareNode: Equatable, Hashable {
+    
+    /**
+     * `favicon_bytes` is the size of the tab's favicon PNG, if it has one.
+     */
+    case tab(title: String?, urlString: String, faviconBytes: UInt32?
+    )
+    case folder(title: String?, icon: String?, children: [CoreShareNode]
+    )
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension CoreShareNode: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreShareNode: FfiConverterRustBuffer {
+    typealias SwiftType = CoreShareNode
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreShareNode {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .tab(title: try FfiConverterOptionString.read(from: &buf), urlString: try FfiConverterString.read(from: &buf), faviconBytes: try FfiConverterOptionUInt32.read(from: &buf)
+        )
+        
+        case 2: return .folder(title: try FfiConverterOptionString.read(from: &buf), icon: try FfiConverterOptionString.read(from: &buf), children: try FfiConverterSequenceTypeCoreShareNode.read(from: &buf)
+        )
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: CoreShareNode, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case let .tab(title,urlString,faviconBytes):
+            writeInt(&buf, Int32(1))
+            FfiConverterOptionString.write(title, into: &buf)
+            FfiConverterString.write(urlString, into: &buf)
+            FfiConverterOptionUInt32.write(faviconBytes, into: &buf)
+            
+        
+        case let .folder(title,icon,children):
+            writeInt(&buf, Int32(2))
+            FfiConverterOptionString.write(title, into: &buf)
+            FfiConverterOptionString.write(icon, into: &buf)
+            FfiConverterSequenceTypeCoreShareNode.write(children, into: &buf)
+            
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreShareNode_lift(_ buf: RustBuffer) throws -> CoreShareNode {
+    return try FfiConverterTypeCoreShareNode.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreShareNode_lower(_ value: CoreShareNode) -> RustBuffer {
+    return FfiConverterTypeCoreShareNode.lower(value)
+}
+
+
+
 public 
 enum CoreSidebarImportError: Swift.Error, Equatable, Hashable, Foundation.LocalizedError {
 
@@ -15384,6 +15675,31 @@ fileprivate struct FfiConverterSequenceTypeCoreSessionWrite: FfiConverterRustBuf
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeCoreShareItem: FfiConverterRustBuffer {
+    typealias SwiftType = [CoreShareItem]
+
+    public static func write(_ value: [CoreShareItem], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeCoreShareItem.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [CoreShareItem] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [CoreShareItem]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeCoreShareItem.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeCoreSiteSearch: FfiConverterRustBuffer {
     typealias SwiftType = [CoreSiteSearch]
 
@@ -15901,6 +16217,31 @@ fileprivate struct FfiConverterSequenceTypeCoreSemanticOperation: FfiConverterRu
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypeCoreSemanticOperation.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeCoreShareNode: FfiConverterRustBuffer {
+    typealias SwiftType = [CoreShareNode]
+
+    public static func write(_ value: [CoreShareNode], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeCoreShareNode.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [CoreShareNode] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [CoreShareNode]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeCoreShareNode.read(from: &buf))
         }
         return seq
     }
@@ -16725,6 +17066,124 @@ public func corePageAddressText(url: String) -> String?  {
         uniffiCallStatus in
     uniffi_openarc_core_fn_func_core_page_address_text(
         FfiConverterString.lower(url),uniffiCallStatus
+    )
+})
+}
+public func coreShareHex(red: Double, green: Double, blue: Double) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_share_hex(
+        FfiConverterDouble.lower(red),
+        FfiConverterDouble.lower(green),
+        FfiConverterDouble.lower(blue),uniffiCallStatus
+    )
+})
+}
+public func coreShareImportedFolder(title: String?, icon: String?, items: [CoreShareItem]) -> CoreImportedSidebarNode  {
+    return try!  FfiConverterTypeCoreImportedSidebarNode_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_share_imported_folder(
+        FfiConverterOptionString.lower(title),
+        FfiConverterOptionString.lower(icon),
+        FfiConverterSequenceTypeCoreShareItem.lower(items),uniffiCallStatus
+    )
+})
+}
+public func coreShareImportedNodes(items: [CoreShareItem]) -> [CoreImportedSidebarNode]  {
+    return try!  FfiConverterSequenceTypeCoreImportedSidebarNode.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_share_imported_nodes(
+        FfiConverterSequenceTypeCoreShareItem.lower(items),uniffiCallStatus
+    )
+})
+}
+public func coreShareImportedSpace(title: String?, icon: String?, colors: [String], items: [CoreShareItem]) -> CoreImportedSpace  {
+    return try!  FfiConverterTypeCoreImportedSpace_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_share_imported_space(
+        FfiConverterOptionString.lower(title),
+        FfiConverterOptionString.lower(icon),
+        FfiConverterSequenceString.lower(colors),
+        FfiConverterSequenceTypeCoreShareItem.lower(items),uniffiCallStatus
+    )
+})
+}
+public func coreShareIsId(id: String) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_share_is_id(
+        FfiConverterString.lower(id),uniffiCallStatus
+    )
+})
+}
+public func coreShareIsWebAddress(url: String) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_share_is_web_address(
+        FfiConverterString.lower(url),uniffiCallStatus
+    )
+})
+}
+public func coreShareItems(nodes: [CoreShareNode]) -> [CoreShareItem]  {
+    return try!  FfiConverterSequenceTypeCoreShareItem.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_share_items(
+        FfiConverterSequenceTypeCoreShareNode.lower(nodes),uniffiCallStatus
+    )
+})
+}
+public func coreShareLimits() -> CoreShareLimits  {
+    return try!  FfiConverterTypeCoreShareLimits_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_share_limits(uniffiCallStatus
+    )
+})
+}
+public func coreShareLinkId(url: String) -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_share_link_id(
+        FfiConverterString.lower(url),uniffiCallStatus
+    )
+})
+}
+public func coreShareLinkUrl(id: String) -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_share_link_url(
+        FfiConverterString.lower(id),uniffiCallStatus
+    )
+})
+}
+public func coreShareLuminance(hex: String) -> Double?  {
+    return try!  FfiConverterOptionDouble.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_share_luminance(
+        FfiConverterString.lower(hex),uniffiCallStatus
+    )
+})
+}
+public func coreSharePngDataUrl(png: Data) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_share_png_data_url(
+        FfiConverterData.lower(png),uniffiCallStatus
+    )
+})
+}
+public func coreSharePngFromDataUrl(dataUrl: String) -> Data?  {
+    return try!  FfiConverterOptionData.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_share_png_from_data_url(
+        FfiConverterString.lower(dataUrl),uniffiCallStatus
+    )
+})
+}
+public func coreShareSharedIcon(systemImageName: String) -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_share_shared_icon(
+        FfiConverterString.lower(systemImageName),uniffiCallStatus
     )
 })
 }
@@ -17882,6 +18341,48 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_page_address_text() != 31675) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_share_hex() != 32441) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_share_imported_folder() != 39972) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_share_imported_nodes() != 36142) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_share_imported_space() != 21810) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_share_is_id() != 29775) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_share_is_web_address() != 50660) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_share_items() != 62618) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_share_limits() != 3859) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_share_link_id() != 19489) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_share_link_url() != 35443) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_share_luminance() != 64670) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_share_png_data_url() != 1241) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_share_png_from_data_url() != 31416) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_share_shared_icon() != 15856) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_site_search_defaults() != 49002) {

@@ -142,33 +142,49 @@ enum BrowserShareLink {
     static let scheme = "openarc"
     static let host = "share"
 
-    // MARK: Private
-
-    private static let idLength = 10
-    private static let pngPrefix = "data:image/png;base64,"
-
     /// The identifier a share link names, nil for any other address.
     static func id(from url: URL) -> String? {
-        guard url.scheme?.lowercased() == scheme, url.host?.lowercased() == host else { return nil }
-        let parts = url.path.split(separator: "/")
-        guard parts.count == 1, isShareID(String(parts[0])) else { return nil }
-        return String(parts[0])
+        coreShareLinkId(url: url.absoluteString)
     }
 
     static func url(id: String) -> URL? {
-        isShareID(id) ? URL(string: "\(scheme)://\(host)/\(id)") : nil
+        coreShareLinkUrl(id: id).flatMap(URL.init(string:))
     }
 
     static func isShareID(_ id: String) -> Bool {
-        id.count == idLength && id.unicodeScalars.allSatisfy { $0.isASCII && CharacterSet.alphanumerics.contains($0) }
+        coreShareIsId(id: id)
     }
 
     static func dataURL(png: Data) -> String {
-        pngPrefix + png.base64EncodedString()
+        coreSharePngDataUrl(png: png)
     }
 
     static func png(dataURL: String) -> Data? {
-        guard dataURL.hasPrefix(pngPrefix) else { return nil }
-        return Data(base64Encoded: String(dataURL.dropFirst(pngPrefix.count)))
+        coreSharePngFromDataUrl(dataUrl: dataURL)
+    }
+}
+
+extension BrowserShareItem {
+    /// `favicons` holds the shared tree's tab favicons, depth first, which the core names by index.
+    init(_ core: CoreShareItem, favicons: [Data?] = []) {
+        self.init(
+            kind: core.kind == .tab ? .tab : .folder,
+            title: core.title,
+            urlString: core.urlString,
+            faviconPNG: core.faviconTab.flatMap { favicons.indices.contains(Int($0)) ? favicons[Int($0)] : nil },
+            icon: core.icon,
+            parent: core.parent.map(Int.init),
+        )
+    }
+
+    var core: CoreShareItem {
+        CoreShareItem(
+            kind: kind == .tab ? .tab : .folder,
+            title: title,
+            urlString: urlString,
+            faviconTab: nil,
+            icon: icon,
+            parent: parent.flatMap(UInt32.init(exactly:)),
+        )
     }
 }
