@@ -61,16 +61,11 @@ import Sparkle
             return nil
         }
 
-        guard updateChannel == .beta else {
-            return configuredFeedURL.absoluteString
-        }
-
-        var components = URLComponents(url: configuredFeedURL, resolvingAgainstBaseURL: false)
-        var queryItems = components?.queryItems ?? []
-        queryItems.removeAll { $0.name == "channel" }
-        queryItems.append(URLQueryItem(name: "channel", value: "beta"))
-        components?.queryItems = queryItems
-        return components?.url?.absoluteString
+        return BrowserUpdateFeed.url(
+            configured: configuredFeedURL,
+            channel: updateChannel,
+            edition: BrowserEdition.current,
+        )?.absoluteString
     }
 
     private var isSparkleConfigured: Bool {

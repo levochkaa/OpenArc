@@ -330,6 +330,39 @@ paths:
           description: Removed.
         default:
           $ref: "#/components/responses/Error"
+  /appcast.xml:
+    get:
+      operationId: getAppcast
+      description: >-
+        The Sparkle appcast the Mac app reads, proxied from GitHub Releases; also at `/updates/appcast.xml`, and for
+        the Beta channel at `/appcast-beta.xml`. Stable serves the newest release that is not a pre-release, beta the
+        newest release of either kind. An edition other than `full` reads the newest stable release that carries
+        `appcast-<edition>.xml`, so each edition keeps updating within itself; betas ship only the full edition, so
+        the Beta channel serves the main appcast whatever the edition. A channel or edition without a release yet
+        gets an appcast without items.
+      tags: [Updates]
+      parameters:
+        - name: channel
+          in: query
+          schema:
+            type: string
+            enum: [stable, beta]
+            default: stable
+        - name: edition
+          in: query
+          schema:
+            type: string
+            enum: [full, cef, chromium, ladybird, webkit]
+            default: full
+      responses:
+        "200":
+          description: Sparkle appcast.
+          content:
+            application/xml:
+              schema:
+                type: string
+        default:
+          $ref: "#/components/responses/Error"
   /v1/releases:
     get:
       operationId: listReleases
@@ -2421,7 +2454,7 @@ components:
         mobile tab operation. A push cursor is not a pull cursor.
     ReleaseAsset:
       type: object
-      required: [id, name, contentType, size, downloadCount, downloadURL]
+      required: [id, name, contentType, size, downloadCount, downloadURL, edition]
       additionalProperties: false
       properties:
         id:
@@ -2441,6 +2474,13 @@ components:
         downloadURL:
           type: string
           format: uri
+        edition:
+          type: string
+          nullable: true
+          description: >-
+            The edition an archive or disk image holds (full, cef, chromium, ladybird or webkit), from its name:
+            `OpenArc-<version>-<build>.dmg` is `full`,
+            `OpenArc-WebKit-<version>-<build>.dmg` is `webkit`. Null for other assets.
     Release:
       type: object
       required: [id, tagName, name, channel, isLatestStable, publishedAt, htmlURL, notes, assets]

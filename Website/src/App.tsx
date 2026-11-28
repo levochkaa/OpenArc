@@ -9,6 +9,8 @@ type ReleaseAsset = {
   size: number | null;
   downloadCount: number | null;
   downloadURL: string;
+  /** The edition an archive or disk image holds; editions other than full carry fewer engines. */
+  edition?: "full" | "cef" | "chromium" | "ladybird" | "webkit" | null;
 };
 
 type BrowserRelease = {
@@ -533,8 +535,9 @@ function macOSAssetScore(asset: ReleaseAsset) {
     return 0;
   }
 
+  // A stable release also carries editions with fewer engines; the page offers the full one.
   if (assetName.endsWith(".dmg") || contentType === "application/x-apple-diskimage") {
-    return 40;
+    return asset.edition === "full" ? 41 : 40;
   }
 
   if (assetName.endsWith(".pkg") || assetName.endsWith(".mpkg")) {

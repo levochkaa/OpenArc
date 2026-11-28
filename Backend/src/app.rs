@@ -14,7 +14,9 @@ use crate::schema::{Schema, format_issues};
 use crate::shares::{Kind, ShareService, page};
 use crate::signin::{SignInService, WebProvider};
 use crate::sync::{SyncService, parse_uuid};
-use crate::updates::{Channel, Download, UpdatesService, content_disposition, parse_channel};
+use crate::updates::{
+    Channel, Download, EDITION_ERROR, UpdatesService, content_disposition, parse_channel, parse_edition,
+};
 use axum::Router;
 use axum::body::Body;
 use axum::extract::rejection::PathRejection;
@@ -360,15 +362,16 @@ const LIMIT_ERROR: &str = "Release limit must be an integer from 1 to 100";
 async fn appcast(State(state): State<AppState>, request: Request) -> ApiResult<Response> {
     let query = query_values(&request);
     let channel = parse_channel(single(&query, "channel", CHANNEL_ERROR)?.unwrap_or("stable"))?;
-    appcast_response(&state, channel).await
+    let edition = parse_edition(single(&query, "edition", EDITION_ERROR)?)?;
+    appcast_response(&state, channel, edition).await
 }
 
 async fn beta_appcast(State(state): State<AppState>) -> ApiResult<Response> {
-    appcast_response(&state, Channel::Beta).await
+    appcast_response(&state, Channel::Beta, None).await
 }
 
-async fn appcast_response(state: &AppState, channel: Channel) -> ApiResult<Response> {
-    let mut response = state.updates.sparkle_appcast(channel).await?.into_response();
+async fn appcast_response(state: &AppState, channel: Channel, edition: Option<&str>) -> ApiResult<Response> {
+    let mut response = state.updates.sparkle_appcast(channel, edition).await?.into_response();
     let headers = response.headers_mut();
     headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("public, max-age=60"));
     headers.insert(header::VARY, HeaderValue::from_static("Accept"));

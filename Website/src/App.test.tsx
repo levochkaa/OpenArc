@@ -275,6 +275,40 @@ describe("App", () => {
     );
   });
 
+  it("points primary download actions at the full edition's DMG when editions are listed first", async () => {
+    const edition = (name: string, id: number, editionName: string) => ({
+      id,
+      name,
+      contentType: "application/x-apple-diskimage",
+      size: 125_829_120,
+      downloadCount: 1,
+      downloadURL: `https://api.openarc.su/downloads/${name}`,
+      edition: editionName,
+    });
+    mockFetchResponse({
+      releases: [
+        {
+          ...releaseResponse.releases[0],
+          assets: [
+            edition("OpenArc-WebKit-1.4.0-9.dmg", 204, "webkit"),
+            edition("OpenArc-Ladybird-1.4.0-9.dmg", 205, "ladybird"),
+            edition("OpenArc-1.4.0-9.dmg", 206, "full"),
+            edition("OpenArc-CEF-1.4.0-9.dmg", 207, "cef"),
+          ],
+        },
+      ],
+    });
+
+    render(<App />);
+
+    await waitFor(() => {
+      expect(screen.getByRole("link", { name: /download for macos/i })).toHaveAttribute(
+        "href",
+        "https://api.openarc.su/downloads/OpenArc-1.4.0-9.dmg",
+      );
+    });
+  });
+
   it("keeps the download working when the releases API fails", async () => {
     mockFetchResponse({}, false);
 

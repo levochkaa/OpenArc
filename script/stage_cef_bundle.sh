@@ -20,21 +20,21 @@ if [[ "$APP_ENTITLEMENTS" != /* ]]; then
   APP_ENTITLEMENTS="$ROOT_DIR/$APP_ENTITLEMENTS"
 fi
 CEF_FRAMEWORK_SOURCE="$CEF_ROOT/$CEF_CONFIGURATION/Chromium Embedded Framework.framework"
-CEF_FRAMEWORK_DEST="$APP_FRAMEWORKS_DIR/Chromium Embedded Framework.framework"
+# shellcheck source=script/bundle_engines.sh
+source "$ROOT_DIR/script/bundle_engines.sh"
+CEF_FRAMEWORK_DEST="$APP_BUNDLE/$OPENARC_CEF_FRAMEWORK_PATH"
 SPARKLE_FRAMEWORK_DEST="$APP_FRAMEWORKS_DIR/Sparkle.framework"
 SENTRY_FRAMEWORK_DEST="$APP_FRAMEWORKS_DIR/Sentry.framework"
-HELPER_DEST="$APP_FRAMEWORKS_DIR/OpenArc Helper.app"
-CHROME_ENGINE_NAME="OpenArc Framework.framework"
-CHROME_ENGINE_DEST="$APP_FRAMEWORKS_DIR/$CHROME_ENGINE_NAME"
-LADYBIRD_ENGINE_NAME="OpenArc Ladybird.framework"
-LADYBIRD_ENGINE_DEST="$APP_FRAMEWORKS_DIR/$LADYBIRD_ENGINE_NAME"
-RESOURCE_HELPER_DEST="$APP_RESOURCES_DIR/OpenArc Helper.app"
-HELPER_VARIANTS=(
-  "$APP_FRAMEWORKS_DIR/OpenArc Helper (Alerts).app"
-  "$APP_FRAMEWORKS_DIR/OpenArc Helper (GPU).app"
-  "$APP_FRAMEWORKS_DIR/OpenArc Helper (Plugin).app"
-  "$APP_FRAMEWORKS_DIR/OpenArc Helper (Renderer).app"
-)
+HELPER_DEST="$APP_BUNDLE/$OPENARC_CEF_HELPER_PATH"
+CHROME_ENGINE_NAME="$(basename "$OPENARC_CHROME_ENGINE_PATH")"
+CHROME_ENGINE_DEST="$APP_BUNDLE/$OPENARC_CHROME_ENGINE_PATH"
+LADYBIRD_ENGINE_NAME="$(basename "$OPENARC_LADYBIRD_ENGINE_PATH")"
+LADYBIRD_ENGINE_DEST="$APP_BUNDLE/$OPENARC_LADYBIRD_ENGINE_PATH"
+RESOURCE_HELPER_DEST="$APP_BUNDLE/$OPENARC_CEF_RESOURCE_HELPER_PATH"
+HELPER_VARIANTS=()
+for helper_variant in "${OPENARC_CEF_HELPER_VARIANT_PATHS[@]}"; do
+  HELPER_VARIANTS+=("$APP_BUNDLE/$helper_variant")
+done
 
 validate_cef_configuration() {
   case "$CEF_CONFIGURATION" in
@@ -291,8 +291,7 @@ fi
 # OPENARC_STAGE_CEF=0 stages no Chromium at all: the app then runs on WebKit only (docs/webkit-engine.md), as a
 # Mac App Store build must.
 if [[ "${OPENARC_STAGE_CEF:-1}" == "0" ]]; then
-  rm -rf "$CEF_FRAMEWORK_DEST" "$CHROME_ENGINE_DEST" "$HELPER_DEST" "$RESOURCE_HELPER_DEST" "${HELPER_VARIANTS[@]}"
-  rm -f "$APP_RESOURCES_DIR/CEFCredits.html"
+  openarc_remove_chromium "$APP_BUNDLE"
   echo "note: OPENARC_STAGE_CEF=0; this build carries no Chromium and runs on WebKit or Ladybird only"
   stage_ladybird_engine
   sign_app_bundle
@@ -327,9 +326,9 @@ ditto "$CEF_FRAMEWORK_SOURCE" "$CEF_FRAMEWORK_DEST"
 create_versioned_cef_framework "$CEF_FRAMEWORK_DEST"
 /usr/bin/python3 "$(dirname "$0")/brand_cef_resources.py" "$CEF_FRAMEWORK_DEST" OpenArc
 ditto "$HELPER_BUNDLE" "$HELPER_DEST"
-ditto "$CEF_ROOT/CREDITS.html" "$APP_RESOURCES_DIR/CEFCredits.html"
+ditto "$CEF_ROOT/CREDITS.html" "$APP_BUNDLE/$OPENARC_CEF_CREDITS_PATH"
 # The export comes from the build host with group write; Sparkle warns on irregular modes.
-chmod 644 "$APP_RESOURCES_DIR/CEFCredits.html"
+chmod 644 "$APP_BUNDLE/$OPENARC_CEF_CREDITS_PATH"
 
 create_helper_variant " (Alerts)" ".alerts"
 create_helper_variant " (GPU)" ".gpu"

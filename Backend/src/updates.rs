@@ -56,6 +56,52 @@ impl Channel {
     }
 }
 
+/// Release editions, each a bundle with its own engines (docs/releasing.md).
+/// `full` is the one every build is; the others publish only with stable
+/// releases, each with its own appcast.
+pub const EDITIONS: [&str; 5] = ["full", "cef", "chromium", "ladybird", "webkit"];
+
+/// The edition names that file names carry: `OpenArc-<title>-<version>-<build>.dmg`.
+const EDITION_TITLES: [(&str, &str); 4] =
+    [("cef", "CEF"), ("chromium", "Chromium"), ("ladybird", "Ladybird"), ("webkit", "WebKit")];
+
+pub const EDITION_ERROR: &str = "Release edition must be full, cef, chromium, ladybird or webkit";
+
+/// An edition with an appcast of its own; `full` and no edition read the
+/// release's main appcast.
+pub fn parse_edition(value: Option<&str>) -> ApiResult<Option<&'static str>> {
+    match value {
+        None | Some("full") => Ok(None),
+        Some(value) => EDITIONS
+            .iter()
+            .find(|edition| **edition == value)
+            .map(|edition| Some(*edition))
+            .ok_or_else(|| ApiError::status(400, EDITION_ERROR)),
+    }
+}
+
+/// `appcast.xml` → `appcast-webkit.xml`.
+fn edition_appcast_asset(main_asset: &str, edition: &str) -> String {
+    match main_asset.strip_suffix(".xml") {
+        Some(stem) => format!("{stem}-{edition}.xml"),
+        None => format!("{main_asset}-{edition}"),
+    }
+}
+
+/// The edition an archive or disk image holds, from its name:
+/// `OpenArc-0.5.8-21.dmg` is full, `OpenArc-WebKit-0.5.8-21.dmg` WebKit's.
+fn asset_edition(asset_name: &str) -> Option<&'static str> {
+    let rest = asset_name.strip_prefix("OpenArc-")?;
+    if rest.starts_with(|character: char| character.is_ascii_digit()) {
+        return Some("full");
+    }
+    let (title, version) = rest.split_once('-')?;
+    if !version.starts_with(|character: char| character.is_ascii_digit()) {
+        return None;
+    }
+    EDITION_TITLES.iter().find(|(_, known)| known.eq_ignore_ascii_case(title)).map(|(edition, _)| *edition)
+}
+
 pub struct Download {
     pub asset: ReleaseAsset,
     pub response: reqwest::Response,
@@ -75,8 +121,24 @@ impl UpdatesService {
 
     /// A channel without releases yet serves an empty appcast, which Sparkle
     /// reads as up to date rather than as a failed check.
-    pub async fn sparkle_appcast(&self, channel: Channel) -> ApiResult<String> {
-        let Some(release) = newest_release(public_releases(self.fetch_releases().await?), channel) else {
+    ///
+    /// An edition reads the newest stable release that carries its appcast,
+    /// so it keeps updating within its edition. Betas ship only the full
+    /// edition, so the Beta channel serves the main appcast to every edition.
+    pub async fn sparkle_appcast(&self, channel: Channel, edition: Option<&str>) -> ApiResult<String> {
+        let releases = public_releases(self.fetch_releases().await?);
+        if let (Channel::Stable, Some(edition)) = (channel, edition) {
+            let name = edition_appcast_asset(&self.config.update_appcast_asset, edition);
+            let asset = releases
+                .iter()
+                .filter(|release| release_channel(release) == Channel::Stable)
+                .find_map(|release| release.assets.iter().find(|asset| asset.name == name));
+            return match asset {
+                Some(asset) => Ok(self.fetch_asset(asset).await?.text().await?),
+                None => Ok(EMPTY_APPCAST.to_string()),
+            };
+        }
+        let Some(release) = newest_release(releases, channel) else {
             return Ok(EMPTY_APPCAST.to_string());
         };
         let name = &self.config.update_appcast_asset;
@@ -289,6 +351,7 @@ fn serialize_release(release: &Release, base_url: &str, latest_stable: Option<i6
                 "size": asset.size,
                 "downloadCount": asset.download_count,
                 "downloadURL": download_url,
+                "edition": asset_edition(&asset.name),
             })
         })
         .collect();
@@ -363,6 +426,29 @@ mod tests {
         assert_eq!(newest(&[&stable, &beta], Channel::Beta), Some(2));
         assert_eq!(newest(&[&stable, &beta, &newer_stable], Channel::Beta), Some(3));
         assert_eq!(newest(&[&beta], Channel::Stable), None);
+    }
+
+    #[test]
+    fn editions_parse_and_name_their_appcasts() {
+        assert_eq!(parse_edition(None).unwrap(), None);
+        assert_eq!(parse_edition(Some("full")).unwrap(), None);
+        assert_eq!(parse_edition(Some("webkit")).unwrap(), Some("webkit"));
+        assert!(parse_edition(Some("WebKit")).is_err());
+        assert!(parse_edition(Some("")).is_err());
+        assert_eq!(edition_appcast_asset("appcast.xml", "ladybird"), "appcast-ladybird.xml");
+    }
+
+    #[test]
+    fn asset_names_tell_their_edition() {
+        assert_eq!(asset_edition("OpenArc-0.5.8-21.dmg"), Some("full"));
+        assert_eq!(asset_edition("OpenArc-0.5.8-21.zip"), Some("full"));
+        assert_eq!(asset_edition("OpenArc-WebKit-0.5.8-21.dmg"), Some("webkit"));
+        assert_eq!(asset_edition("OpenArc-CEF-0.5.8-21.zip"), Some("cef"));
+        assert_eq!(asset_edition("OpenArc-Chromium-0.5.8-21.dmg"), Some("chromium"));
+        assert_eq!(asset_edition("OpenArc-Ladybird-0.5.8-21.dmg"), Some("ladybird"));
+        assert_eq!(asset_edition("OpenArc-Nightly-0.5.8-21.dmg"), None);
+        assert_eq!(asset_edition("OpenArc-WebKit.dmg"), None);
+        assert_eq!(asset_edition("Notes.txt"), None);
     }
 
     #[test]

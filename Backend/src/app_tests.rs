@@ -305,6 +305,127 @@ async fn release_channels_and_limits_are_validated() {
     }
 }
 
+/// A local GitHub with these releases; `{base}` in an asset URL becomes its
+/// address, and `/assets/<release id>/<name>` answers with that path, so a
+/// test sees which release's asset the server served.
+async fn fake_github_with_releases(releases: Value) -> String {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let base = format!("http://{}", listener.local_addr().unwrap());
+    let releases: Value = serde_json::from_str(&releases.to_string().replace("{base}", &base)).unwrap();
+    let app = Router::new().fallback(get(move |request: Request<Body>| {
+        let releases = releases.clone();
+        async move {
+            let path = request.uri().path().to_string();
+            if path == "/repos/openarc/app/releases" {
+                axum::Json(releases).into_response()
+            } else if let Some(name) = path.strip_prefix("/assets/") {
+                name.to_string().into_response()
+            } else {
+                StatusCode::IM_A_TEAPOT.into_response()
+            }
+        }
+    }));
+    tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    base
+}
+
+fn release_json(id: i64, prerelease: bool, published_at: &str, assets: &[&str]) -> Value {
+    let assets: Vec<Value> = assets
+        .iter()
+        .enumerate()
+        .map(|(index, name)| {
+            json!({"id": id * 100 + index as i64, "name": name,
+                "url": format!("{{base}}/assets/{id}/{name}"), "content_type": "application/octet-stream", "size": 1})
+        })
+        .collect();
+    json!({"id": id, "tag_name": format!("v{id}"), "html_url": "https://github.com/openarc/app", "draft": false,
+        "prerelease": prerelease, "created_at": published_at, "published_at": published_at, "assets": assets})
+}
+
+#[tokio::test]
+async fn editions_read_the_newest_stable_release_with_their_appcast() {
+    let github = fake_github_with_releases(json!([
+        release_json(1, false, "2026-11-01T00:00:00Z", &["appcast.xml", "appcast-webkit.xml", "appcast-cef.xml"]),
+        release_json(2, false, "2026-11-02T00:00:00Z", &["appcast.xml", "appcast-cef.xml"]),
+        release_json(3, true, "2026-11-03T00:00:00Z", &["appcast.xml", "appcast-webkit.xml"]),
+    ]))
+    .await;
+    let cases = [
+        ("/appcast.xml", "2/appcast.xml"),
+        ("/appcast.xml?edition=full", "2/appcast.xml"),
+        ("/appcast.xml?edition=cef", "2/appcast-cef.xml"),
+        // The newest stable release has no WebKit edition; the beta's appcast is not for stable users.
+        ("/appcast.xml?edition=webkit", "1/appcast-webkit.xml"),
+        ("/appcast.xml?channel=stable&edition=webkit", "1/appcast-webkit.xml"),
+        // Betas ship only the full edition.
+        ("/appcast.xml?channel=beta&edition=webkit", "3/appcast.xml"),
+        ("/appcast-beta.xml?edition=webkit", "3/appcast.xml"),
+    ];
+    for (path, expected) in cases {
+        let (status, headers, body) =
+            send(app_with(&github, &[]), Request::get(path).body(Body::empty()).unwrap()).await;
+        assert_eq!(status, StatusCode::OK, "{path}: {body}");
+        assert_eq!(headers["content-type"], "application/xml; charset=utf-8");
+        assert_eq!(body, expected, "{path}");
+    }
+}
+
+#[tokio::test]
+async fn an_edition_without_a_stable_release_serves_an_empty_appcast_and_unknown_ones_fail() {
+    let github = fake_github_with_releases(json!([
+        release_json(1, false, "2026-11-01T00:00:00Z", &["appcast.xml"]),
+        release_json(2, true, "2026-11-02T00:00:00Z", &["appcast.xml", "appcast-ladybird.xml"]),
+    ]))
+    .await;
+    let (status, _, body) =
+        send(app_with(&github, &[]), Request::get("/appcast.xml?edition=ladybird").body(Body::empty()).unwrap()).await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(body.contains("<channel>") && !body.contains("<item>"), "{body}");
+    for path in ["/appcast.xml?edition=nightly", "/appcast.xml?edition=WebKit", "/appcast.xml?edition=cef&edition=full"]
+    {
+        let (status, _, body) = send(app_with(&github, &[]), Request::get(path).body(Body::empty()).unwrap()).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{path}: {body}");
+        assert!(body.contains("Release edition must be"), "{path}: {body}");
+    }
+}
+
+#[tokio::test]
+async fn the_release_index_names_the_edition_of_each_download() {
+    let github = fake_github_with_releases(json!([release_json(
+        1,
+        false,
+        "2026-11-01T00:00:00Z",
+        &[
+            "OpenArc-0.5.8-21.dmg",
+            "OpenArc-WebKit-0.5.8-21.dmg",
+            "OpenArc-Ladybird-0.5.8-21.zip",
+            "Extra.txt",
+            "appcast-webkit.xml",
+            "OpenArc-WebKit-21-20.delta"
+        ],
+    )]))
+    .await;
+    let (status, _, body) =
+        send(app_with(&github, &[]), Request::get("/v1/releases").body(Body::empty()).unwrap()).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let index: Value = serde_json::from_str(&body).unwrap();
+    let editions: Vec<(String, Value)> = index["releases"][0]["assets"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|asset| (asset["name"].as_str().unwrap().to_string(), asset["edition"].clone()))
+        .collect();
+    assert_eq!(
+        editions,
+        vec![
+            ("OpenArc-0.5.8-21.dmg".to_string(), json!("full")),
+            ("OpenArc-WebKit-0.5.8-21.dmg".to_string(), json!("webkit")),
+            ("OpenArc-Ladybird-0.5.8-21.zip".to_string(), json!("ladybird")),
+            ("Extra.txt".to_string(), Value::Null),
+        ]
+    );
+}
+
 #[tokio::test]
 async fn routes_ignore_case_and_404s_name_the_original_url() {
     for path in ["/HEALTH", "/Health/", "/health"] {
