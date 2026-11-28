@@ -83,19 +83,50 @@ extension BrowserTabSessionSnapshotTab {
 }
 
 extension BrowserTabSessionSnapshot {
-    /// A projected session: the current version, and no split state of its own.
-    init(_ core: CoreSessionSnapshot, splitGroups: [BrowserTabSplitGroupSessionSnapshot]? = nil) {
+    /// A session at the current version.
+    init(_ core: CoreSessionSnapshot) {
         self.init(
             spaces: core.spaces?.map(BrowserSpaceSessionSnapshot.init),
             pinnedTabFolders: core.pinnedTabFolders?.map(BrowserPinnedTabFolderSessionSnapshot.init),
             tabs: core.tabs.map(BrowserTabSessionSnapshotTab.init),
-            splitGroups: splitGroups,
+            splitGroups: core.splitGroups?.map(BrowserTabSplitGroupSessionSnapshot.init),
         )
     }
 
     var core: CoreSessionSnapshot {
-        .init(spaces: spaces?.map(\.core), pinnedTabFolders: pinnedTabFolders?.map(\.core), tabs: tabs.map(\.core))
+        .init(
+            spaces: spaces?.map(\.core), pinnedTabFolders: pinnedTabFolders?.map(\.core), tabs: tabs.map(\.core),
+            splitGroups: splitGroups?.map(\.core),
+        )
     }
+}
+
+extension BrowserTabSplitGroupSessionSnapshot {
+    /// The core keeps groups as their initializer leaves them, so they cross without being normalized again.
+    init(_ core: CoreTabSplitGroup) {
+        self.id = core.id
+        self.tabIDs = core.tabIds
+        self.orientation = core.orientation == .vertical ? .vertical : .horizontal
+        self.fractions = core.fractions
+        self.focusedTabID = core.focusedTabId
+        self.title = core.title
+        self.systemImageName = core.systemImageName
+    }
+
+    var core: CoreTabSplitGroup {
+        .init(
+            id: id, tabIds: tabIDs, orientation: orientation == .vertical ? .vertical : .horizontal,
+            fractions: fractions, focusedTabId: focusedTabID, title: title, systemImageName: systemImageName,
+        )
+    }
+}
+
+extension BrowserTabArchiveEntry {
+    init(_ core: CoreTabArchiveEntry) {
+        self.init(id: core.id, tab: .init(core.tab), archivedAt: core.archivedAt, title: core.title)
+    }
+
+    var core: CoreTabArchiveEntry { .init(id: id, tab: tab.core, archivedAt: archivedAt, title: title) }
 }
 
 // MARK: - Canonical entities
@@ -429,15 +460,184 @@ extension BrowserSyncFolderOperation {
 }
 
 extension BrowserSyncQueuedMutation {
+    init(_ core: CoreQueuedMutation) {
+        self =
+            switch core {
+            case .legacy(let id, let changes): .legacy(.init(id: id, changes: changes.map(BrowserSyncChange.init)))
+            case .semantic(let id, let operations):
+                .semantic(.init(id: id, operations: operations.map(BrowserSyncSemanticOperation.init)))
+            case .folders(let id, let operations):
+                .folders(.init(id: id, operations: operations.map(BrowserSyncFolderOperation.init)))
+            case .expiry(let id, let operations):
+                .expiry(.init(id: id, operations: operations.map(BrowserSyncExpiryOperation.init)))
+            case .boosts(let id, let operations):
+                .boosts(.init(id: id, operations: operations.map(BrowserSyncBoostOperation.init)))
+            case .mobileTabs(let id, let operations):
+                .mobileTabs(.init(id: id, operations: operations.map(BrowserSyncMobileTabOperation.init)))
+            }
+    }
+
     var core: CoreQueuedMutation {
         switch self {
-        case .legacy(let row): .legacy(changes: row.changes.map(\.core))
-        case .semantic(let row): .semantic(operations: row.operations.map(\.core))
-        case .folders(let row): .folders(operations: row.operations.map(\.core))
-        // Expiry rows wait for the server; boosts and mobile tabs project outside the Spaces.
-        case .boosts,
-             .expiry,
-             .mobileTabs: .other
+        case .legacy(let row): .legacy(id: row.id, changes: row.changes.map(\.core))
+        case .semantic(let row): .semantic(id: row.id, operations: row.operations.map(\.core))
+        case .folders(let row): .folders(id: row.id, operations: row.operations.map(\.core))
+        case .expiry(let row): .expiry(id: row.id, operations: row.operations.map(\.core))
+        case .boosts(let row): .boosts(id: row.id, operations: row.operations.map(\.core))
+        case .mobileTabs(let row): .mobileTabs(id: row.id, operations: row.operations.map(\.core))
+        }
+    }
+}
+
+// MARK: - Expiry, boosts and mobile tabs
+
+extension BrowserSyncExpiryOperation {
+    init(_ core: CoreSyncExpiryOperation) {
+        self.init(
+            id: core.entityId, expectedServerSeq: Int(core.expectedServerSeq),
+            inactiveForSeconds: Int(core.inactiveForSeconds),
+        )
+    }
+
+    var core: CoreSyncExpiryOperation {
+        .init(
+            entityId: entityID, expectedServerSeq: Int64(expectedServerSeq),
+            inactiveForSeconds: Int64(inactiveForSeconds),
+        )
+    }
+}
+
+extension BrowserBoostColors {
+    /// The tint as stored: its initializer would normalize the hue.
+    init(_ core: CoreBoostColors) {
+        self.init(
+            tint: core.tint.map { core in
+                var tint = Tint(hue: 0, saturation: 0)
+                tint.hue = core.hue
+                tint.saturation = core.saturation
+                tint.secondaryHueOffset = core.secondaryHueOffset
+                return tint
+            },
+            invertsLightness: core.invertsLightness, contrast: core.contrast, brightness: core.brightness,
+            originalSaturation: core.originalSaturation,
+        )
+    }
+
+    var core: CoreBoostColors {
+        .init(
+            tint: tint.map { .init(hue: $0.hue, saturation: $0.saturation, secondaryHueOffset: $0.secondaryHueOffset) },
+            invertsLightness: invertsLightness, contrast: contrast, brightness: brightness,
+            originalSaturation: originalSaturation,
+        )
+    }
+}
+
+extension BrowserBoostTextCase {
+    init(_ core: CoreBoostTextCase) {
+        self =
+            switch core {
+            case .capitalize: .capitalize
+            case .uppercase: .uppercase
+            case .lowercase: .lowercase
+            }
+    }
+
+    var core: CoreBoostTextCase {
+        switch self {
+        case .capitalize: .capitalize
+        case .uppercase: .uppercase
+        case .lowercase: .lowercase
+        }
+    }
+}
+
+extension BrowserSyncBoostStyle {
+    init(_ core: CoreSyncBoostStyle) {
+        self.init(
+            colors: core.colors.map(BrowserBoostColors.init), fontFamily: core.fontFamily,
+            textCase: core.textCase.map(BrowserBoostTextCase.init), textZoom: core.textZoom,
+        )
+    }
+
+    var core: CoreSyncBoostStyle {
+        .init(colors: colors?.core, fontFamily: fontFamily, textCase: textCase?.core, textZoom: textZoom)
+    }
+}
+
+extension BrowserSyncBoostRecord {
+    init(_ core: CoreSyncBoostRecord) {
+        self.init(
+            host: core.host, isEnabled: core.isEnabled, css: core.css, javaScript: core.javaScript,
+            zappedSelectors: core.zappedSelectors, title: core.title, style: core.style.map(BrowserSyncBoostStyle.init),
+        )
+    }
+
+    var core: CoreSyncBoostRecord {
+        .init(
+            host: host, isEnabled: isEnabled, css: css, javaScript: javaScript, zappedSelectors: zappedSelectors,
+            title: title, style: style?.core,
+        )
+    }
+}
+
+extension BrowserSyncBoostEntry {
+    init(_ core: CoreSyncBoostEntry) { self.init(id: core.id, record: .init(core.record)) }
+
+    var core: CoreSyncBoostEntry { .init(id: id, record: record.core) }
+}
+
+extension BrowserSyncBoostOperation {
+    init(_ core: CoreSyncBoostOperation) {
+        self =
+            switch core {
+            case .upsert(let id, let record): .upsert(id: id, record: .init(record))
+            case .delete(let id): .delete(id: id)
+            }
+    }
+
+    var core: CoreSyncBoostOperation {
+        switch self {
+        case .upsert(let id, let record): .upsert(id: id, record: record.core)
+        case .delete(let id): .delete(id: id)
+        }
+    }
+}
+
+extension BrowserSyncMobileTabRecord {
+    /// Dates as stored: the initializer would round them to the second.
+    init(_ core: CoreSyncMobileTabRecord) {
+        self.init(urlString: core.urlString, title: core.title, createdAt: Date())
+        self.createdAt = Date(timeIntervalSinceReferenceDate: core.createdAt)
+        self.lastActivityAt = core.lastActivityAt.map(Date.init(timeIntervalSinceReferenceDate:))
+    }
+
+    var core: CoreSyncMobileTabRecord {
+        .init(
+            urlString: urlString, title: title, createdAt: createdAt.timeIntervalSinceReferenceDate,
+            lastActivityAt: lastActivityAt?.timeIntervalSinceReferenceDate,
+        )
+    }
+}
+
+extension BrowserSyncMobileTabEntry {
+    init(_ core: CoreSyncMobileTabEntry) { self.init(id: core.id, record: .init(core.record)) }
+
+    var core: CoreSyncMobileTabEntry { .init(id: id, record: record.core) }
+}
+
+extension BrowserSyncMobileTabOperation {
+    init(_ core: CoreSyncMobileTabOperation) {
+        self =
+            switch core {
+            case .upsert(let id, let record): .upsert(id: id, record: .init(record))
+            case .delete(let id): .delete(id: id)
+            }
+    }
+
+    var core: CoreSyncMobileTabOperation {
+        switch self {
+        case .upsert(let id, let record): .upsert(id: id, record: record.core)
+        case .delete(let id): .delete(id: id)
         }
     }
 }
@@ -459,30 +659,104 @@ extension BrowserSyncOutboxBaseline {
     }
 }
 
-extension BrowserSyncEvent {
-    var core: CoreSyncEvent {
-        let payload: CoreSyncEventData =
-            switch data {
-            case .space(let space): .space(data: .init(
-                    title: space.title, systemImageName: space.systemImageName, rank: space.rank,
-                    isPinnedSectionCollapsed: space.isPinnedSectionCollapsed, selectedTabId: space.selectedTabID,
+extension BrowserSyncEventTabData {
+    init(_ core: CoreSyncEventTabData) {
+        self.init(
+            id: core.id, spaceID: core.spaceId, placement: core.placement.map(BrowserTabPlacement.init),
+            rank: core.rank, urlString: core.urlString, pinnedURLString: core.pinnedUrlString, title: core.title,
+            userTitleOverride: core.userTitleOverride, faviconURLString: core.faviconUrlString,
+            lastActivityAt: core.lastActivityAt, pinnedFolderID: core.pinnedFolderId,
+        )
+    }
+
+    var core: CoreSyncEventTabData {
+        .init(
+            id: id, spaceId: spaceID, placement: placement?.core, rank: rank, urlString: urlString,
+            pinnedUrlString: pinnedURLString, title: title, userTitleOverride: userTitleOverride,
+            faviconUrlString: faviconURLString, lastActivityAt: lastActivityAt, pinnedFolderId: pinnedFolderID,
+        )
+    }
+}
+
+extension BrowserSyncAutoArchiveData {
+    init(_ core: CoreSyncAutoArchive) {
+        self.init(archivedAt: core.archivedAt, sourceServerSeq: Int(core.sourceServerSeq), tab: .init(core.tab))
+    }
+
+    var core: CoreSyncAutoArchive {
+        .init(archivedAt: archivedAt, sourceServerSeq: Int64(sourceServerSeq), tab: tab.core)
+    }
+}
+
+extension BrowserSyncEventData {
+    init(_ core: CoreSyncEventData) {
+        self =
+            switch core {
+            case .space(let space): .space(.init(
+                    id: space.id, title: space.title, systemImageName: space.systemImageName, rank: space.rank,
+                    isPinnedSectionCollapsed: space.isPinnedSectionCollapsed, selectedTabID: space.selectedTabId,
                 ))
-            case .tab(let tab): .tab(data: .init(
-                    spaceId: tab.spaceID, placement: tab.placement?.core, rank: tab.rank, urlString: tab.urlString,
-                    pinnedUrlString: tab.pinnedURLString, title: tab.title, userTitleOverride: tab.userTitleOverride,
-                    faviconUrlString: tab.faviconURLString, lastActivityAt: tab.lastActivityAt,
-                    pinnedFolderId: tab.pinnedFolderID,
-                ))
-            case .folder(let folder): .folder(data: .init(
-                    spaceId: folder.spaceID, parentFolderId: folder.parentFolderID, title: folder.title,
+            case .tab(let tab): .tab(.init(tab))
+            case .folder(let folder): .folder(.init(
+                    id: folder.id, spaceID: folder.spaceId, parentFolderID: folder.parentFolderId, title: folder.title,
                     systemImageName: folder.systemImageName, rank: folder.rank,
                 ))
-            case .boost,
-                 .deleted,
-                 .mobileTab,
-                 .unknown: .other
+            case .boost(let boost): .boost(.init(
+                    id: boost.id, host: boost.host, isEnabled: boost.isEnabled, css: boost.css,
+                    javaScript: boost.javaScript, zappedSelectors: boost.zappedSelectors, title: boost.title,
+                    style: boost.style.map(BrowserSyncBoostStyle.init),
+                ))
+            case .mobileTab(let tab): .mobileTab(.init(
+                    id: tab.id, urlString: tab.urlString, title: tab.title, createdAt: tab.createdAt,
+                    lastActivityAt: tab.lastActivityAt,
+                ))
+            case .deleted(let id, let recovery): .deleted(
+                    id: id,
+                    autoArchive: recovery.map(BrowserSyncAutoArchiveData.init),
+                )
+            case .unknown: .unknown
             }
-        return .init(serverSeq: Int64(serverSeq), entityType: entityType, entityId: entityID, op: op, data: payload)
+    }
+
+    var core: CoreSyncEventData {
+        switch self {
+        case .space(let space): .space(data: .init(
+                id: space.id, title: space.title, systemImageName: space.systemImageName, rank: space.rank,
+                isPinnedSectionCollapsed: space.isPinnedSectionCollapsed, selectedTabId: space.selectedTabID,
+            ))
+        case .tab(let tab): .tab(data: tab.core)
+        case .folder(let folder): .folder(data: .init(
+                id: folder.id, spaceId: folder.spaceID, parentFolderId: folder.parentFolderID, title: folder.title,
+                systemImageName: folder.systemImageName, rank: folder.rank,
+            ))
+        case .boost(let boost): .boost(data: .init(
+                id: boost.id, host: boost.host, isEnabled: boost.isEnabled, css: boost.css,
+                javaScript: boost.javaScript, zappedSelectors: boost.zappedSelectors, title: boost.title,
+                style: boost.style?.core,
+            ))
+        case .mobileTab(let tab): .mobileTab(data: .init(
+                id: tab.id, urlString: tab.urlString, title: tab.title, createdAt: tab.createdAt,
+                lastActivityAt: tab.lastActivityAt,
+            ))
+        case .deleted(let id, let recovery): .deleted(id: id, autoArchive: recovery?.core)
+        case .unknown: .unknown
+        }
+    }
+}
+
+extension BrowserSyncEvent {
+    init(_ core: CoreSyncEvent) {
+        self.init(
+            serverSeq: Int(core.serverSeq), deviceID: core.deviceId, entityType: core.entityType,
+            entityID: core.entityId, op: core.op, data: .init(core.data), createdAt: core.createdAt,
+        )
+    }
+
+    var core: CoreSyncEvent {
+        .init(
+            serverSeq: Int64(serverSeq), deviceId: deviceID, entityType: entityType, entityId: entityID, op: op,
+            data: data.core, createdAt: createdAt,
+        )
     }
 }
 

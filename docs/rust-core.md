@@ -34,6 +34,8 @@ What the core does today:
 - `sync::dates`: activity dates on the wire as ISO 8601 strings (`BrowserSyncActivityDates`).
 - `sync::model`: session and protocol records the projections read and write; the default Space's ID and icon
   (`BrowserSessionDefaults`).
+- `sync::codec`, `sync::json`: reads and writes JSON matching the app's `Codable` types for queue rows (protocol versions 2 to 7), server events, push and pull bodies and receipts, the outbox, boost and mobile tab baselines, archive entries, tabs, and Split View groups.
+- `sync::boosts`, `sync::mobile_tabs`, `sync::expiry`, `sync::archive`: computes boost and mobile tab baselines with queued writes applied (`BrowserSyncBoostState`, `BrowserSyncMobileTabState`), builds expiry requests and archive entries from a server recovery copy (`BrowserSyncExpiryRecovery`), computes archive entry digests, and enforces Split View group rules.
 - `sync` (module root): the protocol constants above, for `BrowserSyncService`, the expiry models, and boost records.
 
 The Swift types in parentheses keep their API and call the core, so callers did not change.
@@ -74,6 +76,16 @@ and 232 dates to compare, project or write. `src/sync/fixture_tests.rs` checks t
 the switch, it also passed 1,800 more cases; `OPENARC_SYNC_FIXTURES` names extra fixture files (comma-separated,
 plain or gzip JSON) for such a run.
 
+## JSON as JSONEncoder writes it
+
+Foundation's `JSONEncoder` wrote the stored rows and digests, so `sync::json` emits the same bytes. A `Double` formats as `Double.description` without a trailing `.0` (`1`, `0.5`, `1e+16`, `2.5e-07`). Strings escape quotes, backslashes, control characters (`\b`, `\t`, `\n`, `\f`, `\r`, others as `\u00XX`), and slashes unless the format disables slash escaping. Sorted keys order by UTF-8 bytes. Without sorted keys, Swift's key order depends on each process's hash seed, so nothing compares those bytes; the core writes keys in declaration order. Archive receipt digests (SHA-256 of an entry with sorted keys and unescaped slashes) and expiry import identities depend on these bytes and match Swift's output.
+
+Decoding matches each `init(from:)`: which keys are required, which may be `null`, which bad values fail the whole record, and which drop individually (boost styles, Split View groups).
+
+Mobile tab dates parse as `ISO8601DateFormatter` parses them on macOS 26 through ICU: fields of one or more digits, hour `24`, days that overflow their month, Julian days before 15 October 1582, milliseconds (extra fractional digits are truncated), and `Z`, `GMT`, `UTC`, or an offset.
+
+`Core/openarc-core/tests/fixtures/sync-codecs.json.gz` stores 5,456 valid and broken inputs across every record type with Swift's expected output: re-encoded JSON (sorted keys, with slashes escaped and unescaped) or an error. `src/sync/codec_tests.rs` checks the core against this fixture, and `OPENARC_CODEC_FIXTURES` names extra fixture files. Two differences remain: Swift dictionaries merge keys that differ only in Unicode normalization, and mobile tab dates with a year outside `1` to `99999` diverge.
+
 ## Building
 
 `script/rust_core.sh` finds cargo the way `script/build_sync_server.sh` does and installs a missing Rust target with
@@ -105,7 +117,4 @@ SwiftFormat skips `Sources/Core/Generated`.
 
 ## Next
 
-The wire codecs come next: JSON for queue rows, events, and the baseline, so the core reads SQLite rows directly and
-the app stops converting the whole baseline on every call. Then storage (`BrowserSQLiteSessionStore` on `GRDB` to
-`rusqlite`) and the sync service's network loop (`BrowserSyncService`), then importers for other browsers' data. Each
-step keeps the Swift API and checks the Rust code against recorded Swift answers.
+Storage comes next: `BrowserSQLiteSessionStore` moves from `GRDB` to `rusqlite` in the core with the same schema and migrations. After that come the sync service's network loop (`BrowserSyncService`) and importers for other browsers' data. Each step keeps the Swift API and checks the Rust code against recorded Swift outputs.

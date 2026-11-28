@@ -126,28 +126,32 @@ pub fn sync_format_activity(seconds: f64) -> String {
     format(seconds)
 }
 
-struct Reader<'a> {
-    bytes: &'a [u8],
-    index: usize,
+pub struct Reader<'a> {
+    pub bytes: &'a [u8],
+    pub index: usize,
 }
 
-impl Reader<'_> {
-    fn peek(&self) -> Option<u8> {
+impl<'a> Reader<'a> {
+    pub fn new(text: &'a str) -> Self {
+        Self { bytes: text.as_bytes(), index: 0 }
+    }
+
+    pub fn peek(&self) -> Option<u8> {
         self.bytes.get(self.index).copied()
     }
 
-    fn next(&mut self) -> Option<u8> {
+    pub fn advance(&mut self) -> Option<u8> {
         let byte = self.peek()?;
         self.index += 1;
         Some(byte)
     }
 
-    fn expect(&mut self, byte: u8) -> Option<()> {
-        (self.next()? == byte).then_some(())
+    pub fn expect(&mut self, byte: u8) -> Option<()> {
+        (self.advance()? == byte).then_some(())
     }
 
     /// Up to `max` digits, at most 10, and at least one.
-    fn digits(&mut self, max: Option<usize>) -> Option<i64> {
+    pub fn digits(&mut self, max: Option<usize>) -> Option<i64> {
         let max = max.unwrap_or(10).min(10);
         let mut result = 0_i64;
         let mut count = 0;
@@ -172,7 +176,7 @@ impl Reader<'_> {
 
     /// The zone's offset from UTC in seconds: `Z`, `GMT` or `UTC` with an optional offset, or `±hh[[:]mm[[:]ss]]`.
     fn time_zone(&mut self) -> Option<i64> {
-        let first = self.next()?;
+        let first = self.advance()?;
         if first == b'Z' || first == b'z' {
             return Some(0);
         }
@@ -180,7 +184,7 @@ impl Reader<'_> {
         if first.eq_ignore_ascii_case(&b'G') || first.eq_ignore_ascii_case(&b'U') {
             let rest = if first.eq_ignore_ascii_case(&b'G') { *b"MT" } else { *b"TC" };
             for expected in rest {
-                if !self.next()?.eq_ignore_ascii_case(&expected) {
+                if !self.advance()?.eq_ignore_ascii_case(&expected) {
                     return None;
                 }
             }
@@ -221,6 +225,13 @@ impl Reader<'_> {
         }
         Some(if positive { offset } else { -offset })
     }
+}
+
+/// The noon-based Julian day number of a date in Foundation's calendar: Gregorian from 15 October 1582,
+/// Julian before.
+pub fn calendar_day(day: i64, month: i64, year: i64) -> Option<i64> {
+    let gregorian = julian_day_number(day, month, year, false)?;
+    if gregorian < JULIAN_CUTOVER_DAY { julian_day_number(day, month, year, true) } else { Some(gregorian) }
 }
 
 /// The noon-based Julian day number of a date, by E. G. Richards' algorithm (Explanatory Supplement to the

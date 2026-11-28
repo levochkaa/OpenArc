@@ -256,6 +256,8 @@ pub fn removing_deleted_entities(snapshot: &CoreSessionSnapshot, deleted: &HashS
             .filter(|(index, _)| keep_tab(*index))
             .map(|(_, tab)| tab.clone())
             .collect(),
+        // Local split state follows the local writer; the store prunes members this filter removed.
+        split_groups: snapshot.split_groups.clone(),
     }
 }
 
@@ -337,63 +339,6 @@ impl From<Baseline> for CoreSyncBaseline {
     fn from(baseline: Baseline) -> Self {
         Self { entities: baseline.entities, deleted_keys: baseline.deleted.into_iter().collect() }
     }
-}
-
-#[derive(Clone, Debug, uniffi::Record)]
-pub struct CoreSyncEventSpaceData {
-    pub title: Option<String>,
-    pub system_image_name: Option<String>,
-    pub rank: Option<f64>,
-    pub is_pinned_section_collapsed: Option<bool>,
-    pub selected_tab_id: Option<String>,
-}
-
-#[derive(Clone, Debug, uniffi::Record)]
-pub struct CoreSyncEventTabData {
-    pub space_id: Option<String>,
-    pub placement: Option<CoreTabPlacement>,
-    pub rank: Option<f64>,
-    pub url_string: Option<String>,
-    pub pinned_url_string: Option<String>,
-    pub title: Option<String>,
-    pub user_title_override: Option<String>,
-    pub favicon_url_string: Option<String>,
-    pub last_activity_at: Option<String>,
-    pub pinned_folder_id: Option<String>,
-}
-
-#[derive(Clone, Debug, uniffi::Record)]
-pub struct CoreSyncEventFolderData {
-    pub space_id: Option<String>,
-    pub parent_folder_id: Option<String>,
-    pub title: Option<String>,
-    pub system_image_name: Option<String>,
-    pub rank: Option<f64>,
-}
-
-#[derive(Clone, Debug, uniffi::Enum)]
-pub enum CoreSyncEventData {
-    Space {
-        data: CoreSyncEventSpaceData,
-    },
-    Tab {
-        data: CoreSyncEventTabData,
-    },
-    Folder {
-        data: CoreSyncEventFolderData,
-    },
-    /// A delete's data, a boost, or anything else.
-    Other,
-}
-
-/// A server event, as far as the baseline reads it.
-#[derive(Clone, Debug, uniffi::Record)]
-pub struct CoreSyncEvent {
-    pub server_seq: i64,
-    pub entity_type: String,
-    pub entity_id: String,
-    pub op: String,
-    pub data: CoreSyncEventData,
 }
 
 #[derive(Debug, PartialEq, Eq, thiserror::Error, uniffi::Error)]
@@ -566,17 +511,17 @@ pub fn replay_start(baseline: &Baseline, pending: &[CoreQueuedMutation]) -> Repl
     let mut pending_deletes = HashSet::new();
     for mutation in pending {
         match mutation {
-            CoreQueuedMutation::Legacy { changes } => {
+            CoreQueuedMutation::Legacy { changes, .. } => {
                 pending_deletes.extend(changes.iter().filter(|change| change.op == CoreSyncOp::Delete).map(key_of));
             }
-            CoreQueuedMutation::Semantic { operations } => {
+            CoreQueuedMutation::Semantic { operations, .. } => {
                 pending_deletes.extend(operations.iter().filter_map(|operation| match operation {
                     CoreSemanticOperation::DeleteSpace { id } => Some(key(CoreSyncEntityType::Space, id)),
                     CoreSemanticOperation::DeleteTab { id } => Some(key(CoreSyncEntityType::Tab, id)),
                     _ => None,
                 }));
             }
-            CoreQueuedMutation::Folders { operations } => {
+            CoreQueuedMutation::Folders { operations, .. } => {
                 pending_deletes.extend(operations.iter().filter_map(|operation| match operation {
                     CoreFolderOperation::DeleteSpace { id } => Some(key(CoreSyncEntityType::Space, id)),
                     CoreFolderOperation::DeleteTab { id } => Some(key(CoreSyncEntityType::Tab, id)),
@@ -584,7 +529,9 @@ pub fn replay_start(baseline: &Baseline, pending: &[CoreQueuedMutation]) -> Repl
                     _ => None,
                 }));
             }
-            CoreQueuedMutation::Other => {}
+            CoreQueuedMutation::Expiry { .. }
+            | CoreQueuedMutation::Boosts { .. }
+            | CoreQueuedMutation::MobileTabs { .. } => {}
         }
     }
     let mut deleted: HashSet<String> = baseline.deleted.difference(&pending_deletes).cloned().collect();
@@ -595,7 +542,7 @@ pub fn replay_start(baseline: &Baseline, pending: &[CoreQueuedMutation]) -> Repl
 /// Applies one queued row. The result depends only on `state` and the row.
 pub fn replay(mutation: &CoreQueuedMutation, state: &mut ReplayState) {
     match mutation {
-        CoreQueuedMutation::Legacy { changes } => {
+        CoreQueuedMutation::Legacy { changes, .. } => {
             for change in changes.iter().filter(|change| change.op == CoreSyncOp::Upsert) {
                 let change_key = key_of(change);
                 if state.deleted.contains(&change_key) {
@@ -637,12 +584,16 @@ pub fn replay(mutation: &CoreQueuedMutation, state: &mut ReplayState) {
                 }
             }
         }
-        CoreQueuedMutation::Semantic { operations } => {
+        CoreQueuedMutation::Semantic { operations, .. } => {
             semantic::apply(operations, &mut state.values, &mut state.deleted)
         }
-        CoreQueuedMutation::Folders { operations } => folders::apply(operations, &mut state.values, &mut state.deleted),
+        CoreQueuedMutation::Folders { operations, .. } => {
+            folders::apply(operations, &mut state.values, &mut state.deleted)
+        }
         // Expiry rows leave live state alone until the server answers; boosts project elsewhere.
-        CoreQueuedMutation::Other => {}
+        CoreQueuedMutation::Expiry { .. }
+        | CoreQueuedMutation::Boosts { .. }
+        | CoreQueuedMutation::MobileTabs { .. } => {}
     }
 }
 
@@ -854,6 +805,7 @@ pub fn snapshot(values: &HashMap<String, CoreSyncChange>, local: Option<&CoreSes
             folders.iter().filter(|folder| space_ids.contains(folder.space_id.as_str())).cloned().collect()
         }),
         tabs,
+        split_groups: None,
     }
 }
 

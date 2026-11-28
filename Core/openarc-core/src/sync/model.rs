@@ -69,12 +69,14 @@ pub struct CoreTabSnapshot {
     pub system_image_name: Option<String>,
 }
 
-/// A window's Spaces, pinned folders and tabs. Split View groups stay with the app.
+/// A window's Spaces, pinned folders, tabs and Split View groups. `split_groups` is `None` when the writer
+/// does not own split state, so the store keeps its groups; sync never reads it.
 #[derive(Clone, Debug, Default, uniffi::Record)]
 pub struct CoreSessionSnapshot {
     pub spaces: Option<Vec<CoreSpaceSnapshot>>,
     pub pinned_tab_folders: Option<Vec<CoreFolderSnapshot>>,
     pub tabs: Vec<CoreTabSnapshot>,
+    pub split_groups: Option<Vec<CoreTabSplitGroup>>,
 }
 
 // MARK: - Canonical entities
@@ -470,17 +472,302 @@ pub enum CoreFolderOperation {
     },
 }
 
-/// A queued push row, as far as the projection replays it.
+/// A queued push row. Expiry, boost and mobile tab rows leave the Spaces alone.
 #[derive(Clone, Debug, uniffi::Enum)]
 pub enum CoreQueuedMutation {
     /// Version 2: full records.
-    Legacy { changes: Vec<CoreSyncChange> },
+    Legacy { id: String, changes: Vec<CoreSyncChange> },
     /// Version 3.
-    Semantic { operations: Vec<CoreSemanticOperation> },
+    Semantic { id: String, operations: Vec<CoreSemanticOperation> },
     /// Version 4.
-    Folders { operations: Vec<CoreFolderOperation> },
-    /// Expiry, boost and mobile tab rows, which leave the Spaces alone.
-    Other,
+    Folders { id: String, operations: Vec<CoreFolderOperation> },
+    /// Version 5.
+    Expiry { id: String, operations: Vec<CoreSyncExpiryOperation> },
+    /// Version 6.
+    Boosts { id: String, operations: Vec<CoreSyncBoostOperation> },
+    /// Version 7.
+    MobileTabs { id: String, operations: Vec<CoreSyncMobileTabOperation> },
+}
+
+impl CoreQueuedMutation {
+    pub fn id(&self) -> &str {
+        match self {
+            Self::Legacy { id, .. }
+            | Self::Semantic { id, .. }
+            | Self::Folders { id, .. }
+            | Self::Expiry { id, .. }
+            | Self::Boosts { id, .. }
+            | Self::MobileTabs { id, .. } => id,
+        }
+    }
+
+    pub fn protocol_version(&self) -> i64 {
+        match self {
+            Self::Legacy { .. } => 2,
+            Self::Semantic { .. } => 3,
+            Self::Folders { .. } => 4,
+            Self::Expiry { .. } => 5,
+            Self::Boosts { .. } => 6,
+            Self::MobileTabs { .. } => 7,
+        }
+    }
+}
+
+// MARK: - Server events
+
+#[derive(Clone, Debug, uniffi::Record)]
+pub struct CoreSyncEventSpaceData {
+    pub id: String,
+    pub title: Option<String>,
+    pub system_image_name: Option<String>,
+    pub rank: Option<f64>,
+    pub is_pinned_section_collapsed: Option<bool>,
+    pub selected_tab_id: Option<String>,
+}
+
+#[derive(Clone, Debug, uniffi::Record)]
+pub struct CoreSyncEventTabData {
+    pub id: String,
+    pub space_id: Option<String>,
+    pub placement: Option<CoreTabPlacement>,
+    pub rank: Option<f64>,
+    pub url_string: Option<String>,
+    pub pinned_url_string: Option<String>,
+    pub title: Option<String>,
+    pub user_title_override: Option<String>,
+    pub favicon_url_string: Option<String>,
+    pub last_activity_at: Option<String>,
+    pub pinned_folder_id: Option<String>,
+}
+
+#[derive(Clone, Debug, uniffi::Record)]
+pub struct CoreSyncEventFolderData {
+    pub id: String,
+    pub space_id: Option<String>,
+    pub parent_folder_id: Option<String>,
+    pub title: Option<String>,
+    pub system_image_name: Option<String>,
+    pub rank: Option<f64>,
+}
+
+#[derive(Clone, Debug, uniffi::Record)]
+pub struct CoreSyncEventBoostData {
+    pub id: String,
+    pub host: Option<String>,
+    pub is_enabled: Option<bool>,
+    pub css: Option<String>,
+    pub java_script: Option<String>,
+    pub zapped_selectors: Option<Vec<String>>,
+    pub title: Option<String>,
+    pub style: Option<CoreSyncBoostStyle>,
+}
+
+#[derive(Clone, Debug, uniffi::Record)]
+pub struct CoreSyncEventMobileTabData {
+    pub id: String,
+    pub url_string: Option<String>,
+    pub title: Option<String>,
+    pub created_at: Option<String>,
+    pub last_activity_at: Option<String>,
+}
+
+/// The server's copy of a tab it expired, kept apart from the deleted identity.
+#[derive(Clone, Debug, uniffi::Record)]
+pub struct CoreSyncAutoArchive {
+    pub archived_at: String,
+    pub source_server_seq: i64,
+    pub tab: CoreSyncEventTabData,
+}
+
+/// The payload an event's envelope names; a delete carries only the identity.
+#[derive(Clone, Debug, uniffi::Enum)]
+pub enum CoreSyncEventData {
+    Space { data: CoreSyncEventSpaceData },
+    Tab { data: CoreSyncEventTabData },
+    Folder { data: CoreSyncEventFolderData },
+    Boost { data: CoreSyncEventBoostData },
+    MobileTab { data: CoreSyncEventMobileTabData },
+    Deleted { id: String, auto_archive: Option<CoreSyncAutoArchive> },
+    Unknown,
+}
+
+#[derive(Clone, Debug, uniffi::Record)]
+pub struct CoreSyncEvent {
+    pub server_seq: i64,
+    pub device_id: Option<String>,
+    pub entity_type: String,
+    pub entity_id: String,
+    pub op: String,
+    pub data: CoreSyncEventData,
+    pub created_at: String,
+}
+
+impl CoreSyncEvent {
+    /// Spaces, tabs and folders; boosts and mobile tabs keep baselines of their own.
+    pub fn belongs_to_spaces(&self) -> bool {
+        self.entity_type != BOOST_ENTITY_TYPE && self.entity_type != MOBILE_TAB_ENTITY_TYPE
+    }
+}
+
+pub const BOOST_ENTITY_TYPE: &str = "boost";
+pub const MOBILE_TAB_ENTITY_TYPE: &str = "mobileTab";
+
+// MARK: - Expiry
+
+/// A conditional request to expire one temporary tab: never a client cutoff or archive content.
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct CoreSyncExpiryOperation {
+    pub entity_id: String,
+    pub expected_server_seq: i64,
+    pub inactive_for_seconds: i64,
+}
+
+// MARK: - Boosts
+
+#[derive(Clone, Debug, PartialEq, uniffi::Record)]
+pub struct CoreBoostTint {
+    pub hue: f64,
+    pub saturation: f64,
+    pub secondary_hue_offset: f64,
+}
+
+#[derive(Clone, Debug, PartialEq, uniffi::Record)]
+pub struct CoreBoostColors {
+    pub tint: Option<CoreBoostTint>,
+    pub inverts_lightness: bool,
+    pub contrast: f64,
+    pub brightness: f64,
+    pub original_saturation: f64,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]
+pub enum CoreBoostTextCase {
+    Capitalize,
+    Uppercase,
+    Lowercase,
+}
+
+impl CoreBoostTextCase {
+    pub fn raw(self) -> &'static str {
+        match self {
+            Self::Capitalize => "capitalize",
+            Self::Uppercase => "uppercase",
+            Self::Lowercase => "lowercase",
+        }
+    }
+
+    pub fn from_raw(raw: &str) -> Option<Self> {
+        match raw {
+            "capitalize" => Some(Self::Capitalize),
+            "uppercase" => Some(Self::Uppercase),
+            "lowercase" => Some(Self::Lowercase),
+            _ => None,
+        }
+    }
+}
+
+/// Colors, a font, a text case and a size.
+#[derive(Clone, Debug, Default, uniffi::Record)]
+pub struct CoreSyncBoostStyle {
+    pub colors: Option<CoreBoostColors>,
+    pub font_family: Option<String>,
+    pub text_case: Option<CoreBoostTextCase>,
+    pub text_zoom: Option<f64>,
+}
+
+/// A site boost as sync carries it. Identity lives beside it.
+#[derive(Clone, Debug, uniffi::Record)]
+pub struct CoreSyncBoostRecord {
+    pub host: String,
+    pub is_enabled: bool,
+    pub css: String,
+    pub java_script: String,
+    pub zapped_selectors: Vec<String>,
+    pub title: Option<String>,
+    pub style: Option<CoreSyncBoostStyle>,
+}
+
+#[derive(Clone, Debug, PartialEq, uniffi::Record)]
+pub struct CoreSyncBoostEntry {
+    pub id: String,
+    pub record: CoreSyncBoostRecord,
+}
+
+/// An upsert replaces the whole boost; a delete is permanent.
+#[allow(clippy::large_enum_variant, reason = "UniFFI enums carry their records inline")]
+#[derive(Clone, Debug, PartialEq, uniffi::Enum)]
+pub enum CoreSyncBoostOperation {
+    Upsert { id: String, record: CoreSyncBoostRecord },
+    Delete { id: String },
+}
+
+impl CoreSyncBoostOperation {
+    pub fn entity_id(&self) -> &str {
+        match self {
+            Self::Upsert { id, .. } | Self::Delete { id } => id,
+        }
+    }
+}
+
+// MARK: - Mobile tabs
+
+/// A tab of the account's phones and tablets. Dates are seconds since 2001, as `Date` keeps them.
+#[derive(Clone, Debug, uniffi::Record)]
+pub struct CoreSyncMobileTabRecord {
+    pub url_string: String,
+    pub title: Option<String>,
+    pub created_at: f64,
+    pub last_activity_at: Option<f64>,
+}
+
+#[derive(Clone, Debug, PartialEq, uniffi::Record)]
+pub struct CoreSyncMobileTabEntry {
+    pub id: String,
+    pub record: CoreSyncMobileTabRecord,
+}
+
+/// An upsert replaces the whole tab, except that activity only moves forward. A delete is permanent.
+#[derive(Clone, Debug, PartialEq, uniffi::Enum)]
+pub enum CoreSyncMobileTabOperation {
+    Upsert { id: String, record: CoreSyncMobileTabRecord },
+    Delete { id: String },
+}
+
+impl CoreSyncMobileTabOperation {
+    pub fn entity_id(&self) -> &str {
+        match self {
+            Self::Upsert { id, .. } | Self::Delete { id } => id,
+        }
+    }
+}
+
+// MARK: - Archive and split groups
+
+/// A profile-local recovery record of a closed tab.
+#[derive(Clone, Debug, uniffi::Record)]
+pub struct CoreTabArchiveEntry {
+    pub id: String,
+    pub tab: CoreTabSnapshot,
+    pub archived_at: f64,
+    pub title: Option<String>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]
+pub enum CoreTabSplitOrientation {
+    Horizontal,
+    Vertical,
+}
+
+/// One Split View in pane order; members are tab IDs.
+#[derive(Clone, Debug, uniffi::Record)]
+pub struct CoreTabSplitGroup {
+    pub id: String,
+    pub tab_ids: Vec<String>,
+    pub orientation: CoreTabSplitOrientation,
+    pub fractions: Option<Vec<f64>>,
+    pub focused_tab_id: Option<String>,
+    pub title: Option<String>,
+    pub system_image_name: Option<String>,
 }
 
 // MARK: - Swift equality
@@ -528,5 +815,36 @@ impl PartialEq for CoreSyncChange {
             && self.space_data == other.space_data
             && self.tab_data == other.tab_data
             && self.folder_data == other.folder_data
+    }
+}
+
+impl PartialEq for CoreSyncBoostStyle {
+    fn eq(&self, other: &Self) -> bool {
+        self.colors == other.colors
+            && same_option(self.font_family.as_deref(), other.font_family.as_deref())
+            && self.text_case == other.text_case
+            && self.text_zoom == other.text_zoom
+    }
+}
+
+impl PartialEq for CoreSyncBoostRecord {
+    fn eq(&self, other: &Self) -> bool {
+        same(&self.host, &other.host)
+            && self.is_enabled == other.is_enabled
+            && same(&self.css, &other.css)
+            && same(&self.java_script, &other.java_script)
+            && self.zapped_selectors.len() == other.zapped_selectors.len()
+            && self.zapped_selectors.iter().zip(&other.zapped_selectors).all(|(left, right)| same(left, right))
+            && same_option(self.title.as_deref(), other.title.as_deref())
+            && self.style == other.style
+    }
+}
+
+impl PartialEq for CoreSyncMobileTabRecord {
+    fn eq(&self, other: &Self) -> bool {
+        same(&self.url_string, &other.url_string)
+            && same_option(self.title.as_deref(), other.title.as_deref())
+            && self.created_at == other.created_at
+            && self.last_activity_at == other.last_activity_at
     }
 }

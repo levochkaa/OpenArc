@@ -780,6 +780,130 @@ public func FfiConverterTypeCoreSyncReplayMemo_lift(_ handle: UInt64) throws -> 
 
 
 
+public struct CoreBoostColors: Equatable, Hashable {
+    public var tint: CoreBoostTint?
+    public var invertsLightness: Bool
+    public var contrast: Double
+    public var brightness: Double
+    public var originalSaturation: Double
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(tint: CoreBoostTint?, invertsLightness: Bool, contrast: Double, brightness: Double, originalSaturation: Double) {
+        self.tint = tint
+        self.invertsLightness = invertsLightness
+        self.contrast = contrast
+        self.brightness = brightness
+        self.originalSaturation = originalSaturation
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreBoostColors: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreBoostColors: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreBoostColors {
+        return
+            try CoreBoostColors(
+                tint: FfiConverterOptionTypeCoreBoostTint.read(from: &buf), 
+                invertsLightness: FfiConverterBool.read(from: &buf), 
+                contrast: FfiConverterDouble.read(from: &buf), 
+                brightness: FfiConverterDouble.read(from: &buf), 
+                originalSaturation: FfiConverterDouble.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreBoostColors, into buf: inout [UInt8]) {
+        FfiConverterOptionTypeCoreBoostTint.write(value.tint, into: &buf)
+        FfiConverterBool.write(value.invertsLightness, into: &buf)
+        FfiConverterDouble.write(value.contrast, into: &buf)
+        FfiConverterDouble.write(value.brightness, into: &buf)
+        FfiConverterDouble.write(value.originalSaturation, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreBoostColors_lift(_ buf: RustBuffer) throws -> CoreBoostColors {
+    return try FfiConverterTypeCoreBoostColors.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreBoostColors_lower(_ value: CoreBoostColors) -> RustBuffer {
+    return FfiConverterTypeCoreBoostColors.lower(value)
+}
+
+
+public struct CoreBoostTint: Equatable, Hashable {
+    public var hue: Double
+    public var saturation: Double
+    public var secondaryHueOffset: Double
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(hue: Double, saturation: Double, secondaryHueOffset: Double) {
+        self.hue = hue
+        self.saturation = saturation
+        self.secondaryHueOffset = secondaryHueOffset
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreBoostTint: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreBoostTint: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreBoostTint {
+        return
+            try CoreBoostTint(
+                hue: FfiConverterDouble.read(from: &buf), 
+                saturation: FfiConverterDouble.read(from: &buf), 
+                secondaryHueOffset: FfiConverterDouble.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreBoostTint, into buf: inout [UInt8]) {
+        FfiConverterDouble.write(value.hue, into: &buf)
+        FfiConverterDouble.write(value.saturation, into: &buf)
+        FfiConverterDouble.write(value.secondaryHueOffset, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreBoostTint_lift(_ buf: RustBuffer) throws -> CoreBoostTint {
+    return try FfiConverterTypeCoreBoostTint.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreBoostTint_lower(_ value: CoreBoostTint) -> RustBuffer {
+    return FfiConverterTypeCoreBoostTint.lower(value)
+}
+
+
 public struct CoreFolderSnapshot: Equatable, Hashable {
     public var id: String
     public var spaceId: String
@@ -988,19 +1112,22 @@ public func FfiConverterTypeCoreParsedHost_lift(_ buf: RustBuffer) throws -> Cor
 
 
 /**
- * A window's Spaces, pinned folders and tabs. Split View groups stay with the app.
+ * A window's Spaces, pinned folders, tabs and Split View groups. `split_groups` is `None` when the writer
+ * does not own split state, so the store keeps its groups; sync never reads it.
  */
 public struct CoreSessionSnapshot: Equatable, Hashable {
     public var spaces: [CoreSpaceSnapshot]?
     public var pinnedTabFolders: [CoreFolderSnapshot]?
     public var tabs: [CoreTabSnapshot]
+    public var splitGroups: [CoreTabSplitGroup]?
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(spaces: [CoreSpaceSnapshot]?, pinnedTabFolders: [CoreFolderSnapshot]?, tabs: [CoreTabSnapshot]) {
+    public init(spaces: [CoreSpaceSnapshot]?, pinnedTabFolders: [CoreFolderSnapshot]?, tabs: [CoreTabSnapshot], splitGroups: [CoreTabSplitGroup]?) {
         self.spaces = spaces
         self.pinnedTabFolders = pinnedTabFolders
         self.tabs = tabs
+        self.splitGroups = splitGroups
     }
 
     
@@ -1021,7 +1148,8 @@ public struct FfiConverterTypeCoreSessionSnapshot: FfiConverterRustBuffer {
             try CoreSessionSnapshot(
                 spaces: FfiConverterOptionSequenceTypeCoreSpaceSnapshot.read(from: &buf), 
                 pinnedTabFolders: FfiConverterOptionSequenceTypeCoreFolderSnapshot.read(from: &buf), 
-                tabs: FfiConverterSequenceTypeCoreTabSnapshot.read(from: &buf)
+                tabs: FfiConverterSequenceTypeCoreTabSnapshot.read(from: &buf), 
+                splitGroups: FfiConverterOptionSequenceTypeCoreTabSplitGroup.read(from: &buf)
         )
     }
 
@@ -1029,6 +1157,7 @@ public struct FfiConverterTypeCoreSessionSnapshot: FfiConverterRustBuffer {
         FfiConverterOptionSequenceTypeCoreSpaceSnapshot.write(value.spaces, into: &buf)
         FfiConverterOptionSequenceTypeCoreFolderSnapshot.write(value.pinnedTabFolders, into: &buf)
         FfiConverterSequenceTypeCoreTabSnapshot.write(value.tabs, into: &buf)
+        FfiConverterOptionSequenceTypeCoreTabSplitGroup.write(value.splitGroups, into: &buf)
     }
 }
 
@@ -1125,6 +1254,67 @@ public func FfiConverterTypeCoreSpaceSnapshot_lift(_ buf: RustBuffer) throws -> 
 #endif
 @Sendable public func FfiConverterTypeCoreSpaceSnapshot_lower(_ value: CoreSpaceSnapshot) -> RustBuffer {
     return FfiConverterTypeCoreSpaceSnapshot.lower(value)
+}
+
+
+/**
+ * The server's copy of a tab it expired, kept apart from the deleted identity.
+ */
+public struct CoreSyncAutoArchive: Equatable, Hashable {
+    public var archivedAt: String
+    public var sourceServerSeq: Int64
+    public var tab: CoreSyncEventTabData
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(archivedAt: String, sourceServerSeq: Int64, tab: CoreSyncEventTabData) {
+        self.archivedAt = archivedAt
+        self.sourceServerSeq = sourceServerSeq
+        self.tab = tab
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreSyncAutoArchive: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreSyncAutoArchive: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreSyncAutoArchive {
+        return
+            try CoreSyncAutoArchive(
+                archivedAt: FfiConverterString.read(from: &buf), 
+                sourceServerSeq: FfiConverterInt64.read(from: &buf), 
+                tab: FfiConverterTypeCoreSyncEventTabData.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreSyncAutoArchive, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.archivedAt, into: &buf)
+        FfiConverterInt64.write(value.sourceServerSeq, into: &buf)
+        FfiConverterTypeCoreSyncEventTabData.write(value.tab, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreSyncAutoArchive_lift(_ buf: RustBuffer) throws -> CoreSyncAutoArchive {
+    return try FfiConverterTypeCoreSyncAutoArchive.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreSyncAutoArchive_lower(_ value: CoreSyncAutoArchive) -> RustBuffer {
+    return FfiConverterTypeCoreSyncAutoArchive.lower(value)
 }
 
 
@@ -1295,6 +1485,173 @@ public func FfiConverterTypeCoreSyncBaselineUpdate_lift(_ buf: RustBuffer) throw
 
 
 /**
+ * The server's boosts as this device last read them. Deletions stay forever.
+ */
+public struct CoreSyncBoostBaseline: Equatable, Hashable {
+    public var entries: [String: CoreSyncBoostBaselineEntry]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(entries: [String: CoreSyncBoostBaselineEntry]) {
+        self.entries = entries
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreSyncBoostBaseline: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreSyncBoostBaseline: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreSyncBoostBaseline {
+        return
+            try CoreSyncBoostBaseline(
+                entries: FfiConverterDictionaryStringTypeCoreSyncBoostBaselineEntry.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreSyncBoostBaseline, into buf: inout [UInt8]) {
+        FfiConverterDictionaryStringTypeCoreSyncBoostBaselineEntry.write(value.entries, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreSyncBoostBaseline_lift(_ buf: RustBuffer) throws -> CoreSyncBoostBaseline {
+    return try FfiConverterTypeCoreSyncBoostBaseline.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreSyncBoostBaseline_lower(_ value: CoreSyncBoostBaseline) -> RustBuffer {
+    return FfiConverterTypeCoreSyncBoostBaseline.lower(value)
+}
+
+
+public struct CoreSyncBoostBaselineEntry: Equatable, Hashable {
+    public var serverSeq: Int64
+    /**
+     * `None` once deleted.
+     */
+    public var record: CoreSyncBoostRecord?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(serverSeq: Int64, 
+        /**
+         * `None` once deleted.
+         */record: CoreSyncBoostRecord?) {
+        self.serverSeq = serverSeq
+        self.record = record
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreSyncBoostBaselineEntry: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreSyncBoostBaselineEntry: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreSyncBoostBaselineEntry {
+        return
+            try CoreSyncBoostBaselineEntry(
+                serverSeq: FfiConverterInt64.read(from: &buf), 
+                record: FfiConverterOptionTypeCoreSyncBoostRecord.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreSyncBoostBaselineEntry, into buf: inout [UInt8]) {
+        FfiConverterInt64.write(value.serverSeq, into: &buf)
+        FfiConverterOptionTypeCoreSyncBoostRecord.write(value.record, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreSyncBoostBaselineEntry_lift(_ buf: RustBuffer) throws -> CoreSyncBoostBaselineEntry {
+    return try FfiConverterTypeCoreSyncBoostBaselineEntry.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreSyncBoostBaselineEntry_lower(_ value: CoreSyncBoostBaselineEntry) -> RustBuffer {
+    return FfiConverterTypeCoreSyncBoostBaselineEntry.lower(value)
+}
+
+
+public struct CoreSyncBoostEntry: Equatable, Hashable {
+    public var id: String
+    public var record: CoreSyncBoostRecord
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(id: String, record: CoreSyncBoostRecord) {
+        self.id = id
+        self.record = record
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreSyncBoostEntry: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreSyncBoostEntry: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreSyncBoostEntry {
+        return
+            try CoreSyncBoostEntry(
+                id: FfiConverterString.read(from: &buf), 
+                record: FfiConverterTypeCoreSyncBoostRecord.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreSyncBoostEntry, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.id, into: &buf)
+        FfiConverterTypeCoreSyncBoostRecord.write(value.record, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreSyncBoostEntry_lift(_ buf: RustBuffer) throws -> CoreSyncBoostEntry {
+    return try FfiConverterTypeCoreSyncBoostEntry.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreSyncBoostEntry_lower(_ value: CoreSyncBoostEntry) -> RustBuffer {
+    return FfiConverterTypeCoreSyncBoostEntry.lower(value)
+}
+
+
+/**
  * Limits the server applies to a boost, in UTF-16 code units.
  */
 public struct CoreSyncBoostLimits: Equatable, Hashable {
@@ -1360,6 +1717,266 @@ public func FfiConverterTypeCoreSyncBoostLimits_lift(_ buf: RustBuffer) throws -
 #endif
 @Sendable public func FfiConverterTypeCoreSyncBoostLimits_lower(_ value: CoreSyncBoostLimits) -> RustBuffer {
     return FfiConverterTypeCoreSyncBoostLimits.lower(value)
+}
+
+
+public struct CoreSyncBoostLive: Equatable, Hashable {
+    /**
+     * The server sequence, or above every sequence for a queued write, so the newest write of a host wins.
+     */
+    public var rank: Int64
+    public var record: CoreSyncBoostRecord
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * The server sequence, or above every sequence for a queued write, so the newest write of a host wins.
+         */rank: Int64, record: CoreSyncBoostRecord) {
+        self.rank = rank
+        self.record = record
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreSyncBoostLive: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreSyncBoostLive: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreSyncBoostLive {
+        return
+            try CoreSyncBoostLive(
+                rank: FfiConverterInt64.read(from: &buf), 
+                record: FfiConverterTypeCoreSyncBoostRecord.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreSyncBoostLive, into buf: inout [UInt8]) {
+        FfiConverterInt64.write(value.rank, into: &buf)
+        FfiConverterTypeCoreSyncBoostRecord.write(value.record, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreSyncBoostLive_lift(_ buf: RustBuffer) throws -> CoreSyncBoostLive {
+    return try FfiConverterTypeCoreSyncBoostLive.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreSyncBoostLive_lower(_ value: CoreSyncBoostLive) -> RustBuffer {
+    return FfiConverterTypeCoreSyncBoostLive.lower(value)
+}
+
+
+/**
+ * A site boost as sync carries it. Identity lives beside it.
+ */
+public struct CoreSyncBoostRecord: Equatable, Hashable {
+    public var host: String
+    public var isEnabled: Bool
+    public var css: String
+    public var javaScript: String
+    public var zappedSelectors: [String]
+    public var title: String?
+    public var style: CoreSyncBoostStyle?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(host: String, isEnabled: Bool, css: String, javaScript: String, zappedSelectors: [String], title: String?, style: CoreSyncBoostStyle?) {
+        self.host = host
+        self.isEnabled = isEnabled
+        self.css = css
+        self.javaScript = javaScript
+        self.zappedSelectors = zappedSelectors
+        self.title = title
+        self.style = style
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreSyncBoostRecord: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreSyncBoostRecord: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreSyncBoostRecord {
+        return
+            try CoreSyncBoostRecord(
+                host: FfiConverterString.read(from: &buf), 
+                isEnabled: FfiConverterBool.read(from: &buf), 
+                css: FfiConverterString.read(from: &buf), 
+                javaScript: FfiConverterString.read(from: &buf), 
+                zappedSelectors: FfiConverterSequenceString.read(from: &buf), 
+                title: FfiConverterOptionString.read(from: &buf), 
+                style: FfiConverterOptionTypeCoreSyncBoostStyle.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreSyncBoostRecord, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.host, into: &buf)
+        FfiConverterBool.write(value.isEnabled, into: &buf)
+        FfiConverterString.write(value.css, into: &buf)
+        FfiConverterString.write(value.javaScript, into: &buf)
+        FfiConverterSequenceString.write(value.zappedSelectors, into: &buf)
+        FfiConverterOptionString.write(value.title, into: &buf)
+        FfiConverterOptionTypeCoreSyncBoostStyle.write(value.style, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreSyncBoostRecord_lift(_ buf: RustBuffer) throws -> CoreSyncBoostRecord {
+    return try FfiConverterTypeCoreSyncBoostRecord.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreSyncBoostRecord_lower(_ value: CoreSyncBoostRecord) -> RustBuffer {
+    return FfiConverterTypeCoreSyncBoostRecord.lower(value)
+}
+
+
+/**
+ * The server's boosts with this device's queued boost writes on top: what the device shows once those
+ * writes are accepted.
+ */
+public struct CoreSyncBoostState: Equatable, Hashable {
+    public var live: [String: CoreSyncBoostLive]
+    public var deleted: [String]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(live: [String: CoreSyncBoostLive], deleted: [String]) {
+        self.live = live
+        self.deleted = deleted
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreSyncBoostState: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreSyncBoostState: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreSyncBoostState {
+        return
+            try CoreSyncBoostState(
+                live: FfiConverterDictionaryStringTypeCoreSyncBoostLive.read(from: &buf), 
+                deleted: FfiConverterSequenceString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreSyncBoostState, into buf: inout [UInt8]) {
+        FfiConverterDictionaryStringTypeCoreSyncBoostLive.write(value.live, into: &buf)
+        FfiConverterSequenceString.write(value.deleted, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreSyncBoostState_lift(_ buf: RustBuffer) throws -> CoreSyncBoostState {
+    return try FfiConverterTypeCoreSyncBoostState.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreSyncBoostState_lower(_ value: CoreSyncBoostState) -> RustBuffer {
+    return FfiConverterTypeCoreSyncBoostState.lower(value)
+}
+
+
+/**
+ * Colors, a font, a text case and a size.
+ */
+public struct CoreSyncBoostStyle: Equatable, Hashable {
+    public var colors: CoreBoostColors?
+    public var fontFamily: String?
+    public var textCase: CoreBoostTextCase?
+    public var textZoom: Double?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(colors: CoreBoostColors?, fontFamily: String?, textCase: CoreBoostTextCase?, textZoom: Double?) {
+        self.colors = colors
+        self.fontFamily = fontFamily
+        self.textCase = textCase
+        self.textZoom = textZoom
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreSyncBoostStyle: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreSyncBoostStyle: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreSyncBoostStyle {
+        return
+            try CoreSyncBoostStyle(
+                colors: FfiConverterOptionTypeCoreBoostColors.read(from: &buf), 
+                fontFamily: FfiConverterOptionString.read(from: &buf), 
+                textCase: FfiConverterOptionTypeCoreBoostTextCase.read(from: &buf), 
+                textZoom: FfiConverterOptionDouble.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreSyncBoostStyle, into buf: inout [UInt8]) {
+        FfiConverterOptionTypeCoreBoostColors.write(value.colors, into: &buf)
+        FfiConverterOptionString.write(value.fontFamily, into: &buf)
+        FfiConverterOptionTypeCoreBoostTextCase.write(value.textCase, into: &buf)
+        FfiConverterOptionDouble.write(value.textZoom, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreSyncBoostStyle_lift(_ buf: RustBuffer) throws -> CoreSyncBoostStyle {
+    return try FfiConverterTypeCoreSyncBoostStyle.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreSyncBoostStyle_lower(_ value: CoreSyncBoostStyle) -> RustBuffer {
+    return FfiConverterTypeCoreSyncBoostStyle.lower(value)
 }
 
 
@@ -1490,24 +2107,25 @@ public func FfiConverterTypeCoreSyncEntityRef_lift(_ buf: RustBuffer) throws -> 
 }
 
 
-/**
- * A server event, as far as the baseline reads it.
- */
 public struct CoreSyncEvent: Equatable, Hashable {
     public var serverSeq: Int64
+    public var deviceId: String?
     public var entityType: String
     public var entityId: String
     public var op: String
     public var data: CoreSyncEventData
+    public var createdAt: String
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(serverSeq: Int64, entityType: String, entityId: String, op: String, data: CoreSyncEventData) {
+    public init(serverSeq: Int64, deviceId: String?, entityType: String, entityId: String, op: String, data: CoreSyncEventData, createdAt: String) {
         self.serverSeq = serverSeq
+        self.deviceId = deviceId
         self.entityType = entityType
         self.entityId = entityId
         self.op = op
         self.data = data
+        self.createdAt = createdAt
     }
 
     
@@ -1527,19 +2145,23 @@ public struct FfiConverterTypeCoreSyncEvent: FfiConverterRustBuffer {
         return
             try CoreSyncEvent(
                 serverSeq: FfiConverterInt64.read(from: &buf), 
+                deviceId: FfiConverterOptionString.read(from: &buf), 
                 entityType: FfiConverterString.read(from: &buf), 
                 entityId: FfiConverterString.read(from: &buf), 
                 op: FfiConverterString.read(from: &buf), 
-                data: FfiConverterTypeCoreSyncEventData.read(from: &buf)
+                data: FfiConverterTypeCoreSyncEventData.read(from: &buf), 
+                createdAt: FfiConverterString.read(from: &buf)
         )
     }
 
     public static func write(_ value: CoreSyncEvent, into buf: inout [UInt8]) {
         FfiConverterInt64.write(value.serverSeq, into: &buf)
+        FfiConverterOptionString.write(value.deviceId, into: &buf)
         FfiConverterString.write(value.entityType, into: &buf)
         FfiConverterString.write(value.entityId, into: &buf)
         FfiConverterString.write(value.op, into: &buf)
         FfiConverterTypeCoreSyncEventData.write(value.data, into: &buf)
+        FfiConverterString.write(value.createdAt, into: &buf)
     }
 }
 
@@ -1559,7 +2181,86 @@ public func FfiConverterTypeCoreSyncEvent_lift(_ buf: RustBuffer) throws -> Core
 }
 
 
+public struct CoreSyncEventBoostData: Equatable, Hashable {
+    public var id: String
+    public var host: String?
+    public var isEnabled: Bool?
+    public var css: String?
+    public var javaScript: String?
+    public var zappedSelectors: [String]?
+    public var title: String?
+    public var style: CoreSyncBoostStyle?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(id: String, host: String?, isEnabled: Bool?, css: String?, javaScript: String?, zappedSelectors: [String]?, title: String?, style: CoreSyncBoostStyle?) {
+        self.id = id
+        self.host = host
+        self.isEnabled = isEnabled
+        self.css = css
+        self.javaScript = javaScript
+        self.zappedSelectors = zappedSelectors
+        self.title = title
+        self.style = style
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreSyncEventBoostData: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreSyncEventBoostData: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreSyncEventBoostData {
+        return
+            try CoreSyncEventBoostData(
+                id: FfiConverterString.read(from: &buf), 
+                host: FfiConverterOptionString.read(from: &buf), 
+                isEnabled: FfiConverterOptionBool.read(from: &buf), 
+                css: FfiConverterOptionString.read(from: &buf), 
+                javaScript: FfiConverterOptionString.read(from: &buf), 
+                zappedSelectors: FfiConverterOptionSequenceString.read(from: &buf), 
+                title: FfiConverterOptionString.read(from: &buf), 
+                style: FfiConverterOptionTypeCoreSyncBoostStyle.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreSyncEventBoostData, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.id, into: &buf)
+        FfiConverterOptionString.write(value.host, into: &buf)
+        FfiConverterOptionBool.write(value.isEnabled, into: &buf)
+        FfiConverterOptionString.write(value.css, into: &buf)
+        FfiConverterOptionString.write(value.javaScript, into: &buf)
+        FfiConverterOptionSequenceString.write(value.zappedSelectors, into: &buf)
+        FfiConverterOptionString.write(value.title, into: &buf)
+        FfiConverterOptionTypeCoreSyncBoostStyle.write(value.style, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreSyncEventBoostData_lift(_ buf: RustBuffer) throws -> CoreSyncEventBoostData {
+    return try FfiConverterTypeCoreSyncEventBoostData.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreSyncEventBoostData_lower(_ value: CoreSyncEventBoostData) -> RustBuffer {
+    return FfiConverterTypeCoreSyncEventBoostData.lower(value)
+}
+
+
 public struct CoreSyncEventFolderData: Equatable, Hashable {
+    public var id: String
     public var spaceId: String?
     public var parentFolderId: String?
     public var title: String?
@@ -1568,7 +2269,8 @@ public struct CoreSyncEventFolderData: Equatable, Hashable {
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(spaceId: String?, parentFolderId: String?, title: String?, systemImageName: String?, rank: Double?) {
+    public init(id: String, spaceId: String?, parentFolderId: String?, title: String?, systemImageName: String?, rank: Double?) {
+        self.id = id
         self.spaceId = spaceId
         self.parentFolderId = parentFolderId
         self.title = title
@@ -1592,6 +2294,7 @@ public struct FfiConverterTypeCoreSyncEventFolderData: FfiConverterRustBuffer {
     public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreSyncEventFolderData {
         return
             try CoreSyncEventFolderData(
+                id: FfiConverterString.read(from: &buf), 
                 spaceId: FfiConverterOptionString.read(from: &buf), 
                 parentFolderId: FfiConverterOptionString.read(from: &buf), 
                 title: FfiConverterOptionString.read(from: &buf), 
@@ -1601,6 +2304,7 @@ public struct FfiConverterTypeCoreSyncEventFolderData: FfiConverterRustBuffer {
     }
 
     public static func write(_ value: CoreSyncEventFolderData, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.id, into: &buf)
         FfiConverterOptionString.write(value.spaceId, into: &buf)
         FfiConverterOptionString.write(value.parentFolderId, into: &buf)
         FfiConverterOptionString.write(value.title, into: &buf)
@@ -1625,7 +2329,74 @@ public func FfiConverterTypeCoreSyncEventFolderData_lift(_ buf: RustBuffer) thro
 }
 
 
+public struct CoreSyncEventMobileTabData: Equatable, Hashable {
+    public var id: String
+    public var urlString: String?
+    public var title: String?
+    public var createdAt: String?
+    public var lastActivityAt: String?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(id: String, urlString: String?, title: String?, createdAt: String?, lastActivityAt: String?) {
+        self.id = id
+        self.urlString = urlString
+        self.title = title
+        self.createdAt = createdAt
+        self.lastActivityAt = lastActivityAt
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreSyncEventMobileTabData: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreSyncEventMobileTabData: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreSyncEventMobileTabData {
+        return
+            try CoreSyncEventMobileTabData(
+                id: FfiConverterString.read(from: &buf), 
+                urlString: FfiConverterOptionString.read(from: &buf), 
+                title: FfiConverterOptionString.read(from: &buf), 
+                createdAt: FfiConverterOptionString.read(from: &buf), 
+                lastActivityAt: FfiConverterOptionString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreSyncEventMobileTabData, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.id, into: &buf)
+        FfiConverterOptionString.write(value.urlString, into: &buf)
+        FfiConverterOptionString.write(value.title, into: &buf)
+        FfiConverterOptionString.write(value.createdAt, into: &buf)
+        FfiConverterOptionString.write(value.lastActivityAt, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreSyncEventMobileTabData_lift(_ buf: RustBuffer) throws -> CoreSyncEventMobileTabData {
+    return try FfiConverterTypeCoreSyncEventMobileTabData.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreSyncEventMobileTabData_lower(_ value: CoreSyncEventMobileTabData) -> RustBuffer {
+    return FfiConverterTypeCoreSyncEventMobileTabData.lower(value)
+}
+
+
 public struct CoreSyncEventSpaceData: Equatable, Hashable {
+    public var id: String
     public var title: String?
     public var systemImageName: String?
     public var rank: Double?
@@ -1634,7 +2405,8 @@ public struct CoreSyncEventSpaceData: Equatable, Hashable {
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(title: String?, systemImageName: String?, rank: Double?, isPinnedSectionCollapsed: Bool?, selectedTabId: String?) {
+    public init(id: String, title: String?, systemImageName: String?, rank: Double?, isPinnedSectionCollapsed: Bool?, selectedTabId: String?) {
+        self.id = id
         self.title = title
         self.systemImageName = systemImageName
         self.rank = rank
@@ -1658,6 +2430,7 @@ public struct FfiConverterTypeCoreSyncEventSpaceData: FfiConverterRustBuffer {
     public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreSyncEventSpaceData {
         return
             try CoreSyncEventSpaceData(
+                id: FfiConverterString.read(from: &buf), 
                 title: FfiConverterOptionString.read(from: &buf), 
                 systemImageName: FfiConverterOptionString.read(from: &buf), 
                 rank: FfiConverterOptionDouble.read(from: &buf), 
@@ -1667,6 +2440,7 @@ public struct FfiConverterTypeCoreSyncEventSpaceData: FfiConverterRustBuffer {
     }
 
     public static func write(_ value: CoreSyncEventSpaceData, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.id, into: &buf)
         FfiConverterOptionString.write(value.title, into: &buf)
         FfiConverterOptionString.write(value.systemImageName, into: &buf)
         FfiConverterOptionDouble.write(value.rank, into: &buf)
@@ -1692,6 +2466,7 @@ public func FfiConverterTypeCoreSyncEventSpaceData_lift(_ buf: RustBuffer) throw
 
 
 public struct CoreSyncEventTabData: Equatable, Hashable {
+    public var id: String
     public var spaceId: String?
     public var placement: CoreTabPlacement?
     public var rank: Double?
@@ -1705,7 +2480,8 @@ public struct CoreSyncEventTabData: Equatable, Hashable {
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(spaceId: String?, placement: CoreTabPlacement?, rank: Double?, urlString: String?, pinnedUrlString: String?, title: String?, userTitleOverride: String?, faviconUrlString: String?, lastActivityAt: String?, pinnedFolderId: String?) {
+    public init(id: String, spaceId: String?, placement: CoreTabPlacement?, rank: Double?, urlString: String?, pinnedUrlString: String?, title: String?, userTitleOverride: String?, faviconUrlString: String?, lastActivityAt: String?, pinnedFolderId: String?) {
+        self.id = id
         self.spaceId = spaceId
         self.placement = placement
         self.rank = rank
@@ -1734,6 +2510,7 @@ public struct FfiConverterTypeCoreSyncEventTabData: FfiConverterRustBuffer {
     public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreSyncEventTabData {
         return
             try CoreSyncEventTabData(
+                id: FfiConverterString.read(from: &buf), 
                 spaceId: FfiConverterOptionString.read(from: &buf), 
                 placement: FfiConverterOptionTypeCoreTabPlacement.read(from: &buf), 
                 rank: FfiConverterOptionDouble.read(from: &buf), 
@@ -1748,6 +2525,7 @@ public struct FfiConverterTypeCoreSyncEventTabData: FfiConverterRustBuffer {
     }
 
     public static func write(_ value: CoreSyncEventTabData, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.id, into: &buf)
         FfiConverterOptionString.write(value.spaceId, into: &buf)
         FfiConverterOptionTypeCoreTabPlacement.write(value.placement, into: &buf)
         FfiConverterOptionDouble.write(value.rank, into: &buf)
@@ -1774,6 +2552,67 @@ public func FfiConverterTypeCoreSyncEventTabData_lift(_ buf: RustBuffer) throws 
 #endif
 @Sendable public func FfiConverterTypeCoreSyncEventTabData_lower(_ value: CoreSyncEventTabData) -> RustBuffer {
     return FfiConverterTypeCoreSyncEventTabData.lower(value)
+}
+
+
+/**
+ * A conditional request to expire one temporary tab: never a client cutoff or archive content.
+ */
+public struct CoreSyncExpiryOperation: Equatable, Hashable {
+    public var entityId: String
+    public var expectedServerSeq: Int64
+    public var inactiveForSeconds: Int64
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(entityId: String, expectedServerSeq: Int64, inactiveForSeconds: Int64) {
+        self.entityId = entityId
+        self.expectedServerSeq = expectedServerSeq
+        self.inactiveForSeconds = inactiveForSeconds
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreSyncExpiryOperation: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreSyncExpiryOperation: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreSyncExpiryOperation {
+        return
+            try CoreSyncExpiryOperation(
+                entityId: FfiConverterString.read(from: &buf), 
+                expectedServerSeq: FfiConverterInt64.read(from: &buf), 
+                inactiveForSeconds: FfiConverterInt64.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreSyncExpiryOperation, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.entityId, into: &buf)
+        FfiConverterInt64.write(value.expectedServerSeq, into: &buf)
+        FfiConverterInt64.write(value.inactiveForSeconds, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreSyncExpiryOperation_lift(_ buf: RustBuffer) throws -> CoreSyncExpiryOperation {
+    return try FfiConverterTypeCoreSyncExpiryOperation.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreSyncExpiryOperation_lower(_ value: CoreSyncExpiryOperation) -> RustBuffer {
+    return FfiConverterTypeCoreSyncExpiryOperation.lower(value)
 }
 
 
@@ -2010,6 +2849,489 @@ public func FfiConverterTypeCoreSyncFolderTabCreate_lift(_ buf: RustBuffer) thro
 #endif
 @Sendable public func FfiConverterTypeCoreSyncFolderTabCreate_lower(_ value: CoreSyncFolderTabCreate) -> RustBuffer {
     return FfiConverterTypeCoreSyncFolderTabCreate.lower(value)
+}
+
+
+/**
+ * The server's mobile tabs as this device last read them. Deletions stay forever.
+ */
+public struct CoreSyncMobileTabBaseline: Equatable, Hashable {
+    public var entries: [String: CoreSyncMobileTabBaselineEntry]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(entries: [String: CoreSyncMobileTabBaselineEntry]) {
+        self.entries = entries
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreSyncMobileTabBaseline: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreSyncMobileTabBaseline: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreSyncMobileTabBaseline {
+        return
+            try CoreSyncMobileTabBaseline(
+                entries: FfiConverterDictionaryStringTypeCoreSyncMobileTabBaselineEntry.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreSyncMobileTabBaseline, into buf: inout [UInt8]) {
+        FfiConverterDictionaryStringTypeCoreSyncMobileTabBaselineEntry.write(value.entries, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreSyncMobileTabBaseline_lift(_ buf: RustBuffer) throws -> CoreSyncMobileTabBaseline {
+    return try FfiConverterTypeCoreSyncMobileTabBaseline.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreSyncMobileTabBaseline_lower(_ value: CoreSyncMobileTabBaseline) -> RustBuffer {
+    return FfiConverterTypeCoreSyncMobileTabBaseline.lower(value)
+}
+
+
+public struct CoreSyncMobileTabBaselineEntry: Equatable, Hashable {
+    public var serverSeq: Int64
+    /**
+     * `None` once deleted.
+     */
+    public var record: CoreSyncMobileTabRecord?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(serverSeq: Int64, 
+        /**
+         * `None` once deleted.
+         */record: CoreSyncMobileTabRecord?) {
+        self.serverSeq = serverSeq
+        self.record = record
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreSyncMobileTabBaselineEntry: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreSyncMobileTabBaselineEntry: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreSyncMobileTabBaselineEntry {
+        return
+            try CoreSyncMobileTabBaselineEntry(
+                serverSeq: FfiConverterInt64.read(from: &buf), 
+                record: FfiConverterOptionTypeCoreSyncMobileTabRecord.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreSyncMobileTabBaselineEntry, into buf: inout [UInt8]) {
+        FfiConverterInt64.write(value.serverSeq, into: &buf)
+        FfiConverterOptionTypeCoreSyncMobileTabRecord.write(value.record, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreSyncMobileTabBaselineEntry_lift(_ buf: RustBuffer) throws -> CoreSyncMobileTabBaselineEntry {
+    return try FfiConverterTypeCoreSyncMobileTabBaselineEntry.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreSyncMobileTabBaselineEntry_lower(_ value: CoreSyncMobileTabBaselineEntry) -> RustBuffer {
+    return FfiConverterTypeCoreSyncMobileTabBaselineEntry.lower(value)
+}
+
+
+public struct CoreSyncMobileTabEntry: Equatable, Hashable {
+    public var id: String
+    public var record: CoreSyncMobileTabRecord
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(id: String, record: CoreSyncMobileTabRecord) {
+        self.id = id
+        self.record = record
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreSyncMobileTabEntry: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreSyncMobileTabEntry: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreSyncMobileTabEntry {
+        return
+            try CoreSyncMobileTabEntry(
+                id: FfiConverterString.read(from: &buf), 
+                record: FfiConverterTypeCoreSyncMobileTabRecord.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreSyncMobileTabEntry, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.id, into: &buf)
+        FfiConverterTypeCoreSyncMobileTabRecord.write(value.record, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreSyncMobileTabEntry_lift(_ buf: RustBuffer) throws -> CoreSyncMobileTabEntry {
+    return try FfiConverterTypeCoreSyncMobileTabEntry.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreSyncMobileTabEntry_lower(_ value: CoreSyncMobileTabEntry) -> RustBuffer {
+    return FfiConverterTypeCoreSyncMobileTabEntry.lower(value)
+}
+
+
+/**
+ * A tab of the account's phones and tablets. Dates are seconds since 2001, as `Date` keeps them.
+ */
+public struct CoreSyncMobileTabRecord: Equatable, Hashable {
+    public var urlString: String
+    public var title: String?
+    public var createdAt: Double
+    public var lastActivityAt: Double?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(urlString: String, title: String?, createdAt: Double, lastActivityAt: Double?) {
+        self.urlString = urlString
+        self.title = title
+        self.createdAt = createdAt
+        self.lastActivityAt = lastActivityAt
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreSyncMobileTabRecord: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreSyncMobileTabRecord: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreSyncMobileTabRecord {
+        return
+            try CoreSyncMobileTabRecord(
+                urlString: FfiConverterString.read(from: &buf), 
+                title: FfiConverterOptionString.read(from: &buf), 
+                createdAt: FfiConverterDouble.read(from: &buf), 
+                lastActivityAt: FfiConverterOptionDouble.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreSyncMobileTabRecord, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.urlString, into: &buf)
+        FfiConverterOptionString.write(value.title, into: &buf)
+        FfiConverterDouble.write(value.createdAt, into: &buf)
+        FfiConverterOptionDouble.write(value.lastActivityAt, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreSyncMobileTabRecord_lift(_ buf: RustBuffer) throws -> CoreSyncMobileTabRecord {
+    return try FfiConverterTypeCoreSyncMobileTabRecord.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreSyncMobileTabRecord_lower(_ value: CoreSyncMobileTabRecord) -> RustBuffer {
+    return FfiConverterTypeCoreSyncMobileTabRecord.lower(value)
+}
+
+
+/**
+ * The server's mobile tabs with this device's queued writes on top: what the device shows once those
+ * writes are accepted.
+ */
+public struct CoreSyncMobileTabState: Equatable, Hashable {
+    public var live: [String: CoreSyncMobileTabRecord]
+    public var deleted: [String]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(live: [String: CoreSyncMobileTabRecord], deleted: [String]) {
+        self.live = live
+        self.deleted = deleted
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreSyncMobileTabState: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreSyncMobileTabState: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreSyncMobileTabState {
+        return
+            try CoreSyncMobileTabState(
+                live: FfiConverterDictionaryStringTypeCoreSyncMobileTabRecord.read(from: &buf), 
+                deleted: FfiConverterSequenceString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreSyncMobileTabState, into buf: inout [UInt8]) {
+        FfiConverterDictionaryStringTypeCoreSyncMobileTabRecord.write(value.live, into: &buf)
+        FfiConverterSequenceString.write(value.deleted, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreSyncMobileTabState_lift(_ buf: RustBuffer) throws -> CoreSyncMobileTabState {
+    return try FfiConverterTypeCoreSyncMobileTabState.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreSyncMobileTabState_lower(_ value: CoreSyncMobileTabState) -> RustBuffer {
+    return FfiConverterTypeCoreSyncMobileTabState.lower(value)
+}
+
+
+public struct CoreSyncOutcome: Equatable, Hashable {
+    public var operationIndex: Int64
+    public var status: CoreSyncOutcomeStatus
+    public var reason: String?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(operationIndex: Int64, status: CoreSyncOutcomeStatus, reason: String?) {
+        self.operationIndex = operationIndex
+        self.status = status
+        self.reason = reason
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreSyncOutcome: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreSyncOutcome: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreSyncOutcome {
+        return
+            try CoreSyncOutcome(
+                operationIndex: FfiConverterInt64.read(from: &buf), 
+                status: FfiConverterTypeCoreSyncOutcomeStatus.read(from: &buf), 
+                reason: FfiConverterOptionString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreSyncOutcome, into buf: inout [UInt8]) {
+        FfiConverterInt64.write(value.operationIndex, into: &buf)
+        FfiConverterTypeCoreSyncOutcomeStatus.write(value.status, into: &buf)
+        FfiConverterOptionString.write(value.reason, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreSyncOutcome_lift(_ buf: RustBuffer) throws -> CoreSyncOutcome {
+    return try FfiConverterTypeCoreSyncOutcome.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreSyncOutcome_lower(_ value: CoreSyncOutcome) -> RustBuffer {
+    return FfiConverterTypeCoreSyncOutcome.lower(value)
+}
+
+
+/**
+ * What the server answers to a pull.
+ */
+public struct CoreSyncPullResponse: Equatable, Hashable {
+    public var protocolVersion: Int64?
+    public var supportedPushVersions: [Int64]?
+    public var cursor: Int64
+    public var events: [CoreSyncEvent]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(protocolVersion: Int64?, supportedPushVersions: [Int64]?, cursor: Int64, events: [CoreSyncEvent]) {
+        self.protocolVersion = protocolVersion
+        self.supportedPushVersions = supportedPushVersions
+        self.cursor = cursor
+        self.events = events
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreSyncPullResponse: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreSyncPullResponse: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreSyncPullResponse {
+        return
+            try CoreSyncPullResponse(
+                protocolVersion: FfiConverterOptionInt64.read(from: &buf), 
+                supportedPushVersions: FfiConverterOptionSequenceInt64.read(from: &buf), 
+                cursor: FfiConverterInt64.read(from: &buf), 
+                events: FfiConverterSequenceTypeCoreSyncEvent.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreSyncPullResponse, into buf: inout [UInt8]) {
+        FfiConverterOptionInt64.write(value.protocolVersion, into: &buf)
+        FfiConverterOptionSequenceInt64.write(value.supportedPushVersions, into: &buf)
+        FfiConverterInt64.write(value.cursor, into: &buf)
+        FfiConverterSequenceTypeCoreSyncEvent.write(value.events, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreSyncPullResponse_lift(_ buf: RustBuffer) throws -> CoreSyncPullResponse {
+    return try FfiConverterTypeCoreSyncPullResponse.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreSyncPullResponse_lower(_ value: CoreSyncPullResponse) -> RustBuffer {
+    return FfiConverterTypeCoreSyncPullResponse.lower(value)
+}
+
+
+/**
+ * What the server answers to a push. Version 2 receipts have no outcomes, and may lack their version
+ * and mutation.
+ */
+public struct CoreSyncPushResponse: Equatable, Hashable {
+    public var protocolVersion: Int64?
+    public var mutationId: String?
+    public var cursor: Int64
+    public var events: [CoreSyncEvent]
+    public var outcomes: [CoreSyncOutcome]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(protocolVersion: Int64?, mutationId: String?, cursor: Int64, events: [CoreSyncEvent], outcomes: [CoreSyncOutcome]) {
+        self.protocolVersion = protocolVersion
+        self.mutationId = mutationId
+        self.cursor = cursor
+        self.events = events
+        self.outcomes = outcomes
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreSyncPushResponse: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreSyncPushResponse: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreSyncPushResponse {
+        return
+            try CoreSyncPushResponse(
+                protocolVersion: FfiConverterOptionInt64.read(from: &buf), 
+                mutationId: FfiConverterOptionString.read(from: &buf), 
+                cursor: FfiConverterInt64.read(from: &buf), 
+                events: FfiConverterSequenceTypeCoreSyncEvent.read(from: &buf), 
+                outcomes: FfiConverterSequenceTypeCoreSyncOutcome.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreSyncPushResponse, into buf: inout [UInt8]) {
+        FfiConverterOptionInt64.write(value.protocolVersion, into: &buf)
+        FfiConverterOptionString.write(value.mutationId, into: &buf)
+        FfiConverterInt64.write(value.cursor, into: &buf)
+        FfiConverterSequenceTypeCoreSyncEvent.write(value.events, into: &buf)
+        FfiConverterSequenceTypeCoreSyncOutcome.write(value.outcomes, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreSyncPushResponse_lift(_ buf: RustBuffer) throws -> CoreSyncPushResponse {
+    return try FfiConverterTypeCoreSyncPushResponse.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreSyncPushResponse_lower(_ value: CoreSyncPushResponse) -> RustBuffer {
+    return FfiConverterTypeCoreSyncPushResponse.lower(value)
 }
 
 
@@ -2667,6 +3989,71 @@ public func FfiConverterTypeCoreSyncTabPayload_lift(_ buf: RustBuffer) throws ->
 }
 
 
+/**
+ * A profile-local recovery record of a closed tab.
+ */
+public struct CoreTabArchiveEntry: Equatable, Hashable {
+    public var id: String
+    public var tab: CoreTabSnapshot
+    public var archivedAt: Double
+    public var title: String?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(id: String, tab: CoreTabSnapshot, archivedAt: Double, title: String?) {
+        self.id = id
+        self.tab = tab
+        self.archivedAt = archivedAt
+        self.title = title
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreTabArchiveEntry: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreTabArchiveEntry: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreTabArchiveEntry {
+        return
+            try CoreTabArchiveEntry(
+                id: FfiConverterString.read(from: &buf), 
+                tab: FfiConverterTypeCoreTabSnapshot.read(from: &buf), 
+                archivedAt: FfiConverterDouble.read(from: &buf), 
+                title: FfiConverterOptionString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreTabArchiveEntry, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.id, into: &buf)
+        FfiConverterTypeCoreTabSnapshot.write(value.tab, into: &buf)
+        FfiConverterDouble.write(value.archivedAt, into: &buf)
+        FfiConverterOptionString.write(value.title, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreTabArchiveEntry_lift(_ buf: RustBuffer) throws -> CoreTabArchiveEntry {
+    return try FfiConverterTypeCoreTabArchiveEntry.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreTabArchiveEntry_lower(_ value: CoreTabArchiveEntry) -> RustBuffer {
+    return FfiConverterTypeCoreTabArchiveEntry.lower(value)
+}
+
+
 public struct CoreTabSnapshot: Equatable, Hashable {
     public var id: String?
     public var urlString: String
@@ -2761,6 +4148,156 @@ public func FfiConverterTypeCoreTabSnapshot_lift(_ buf: RustBuffer) throws -> Co
 @Sendable public func FfiConverterTypeCoreTabSnapshot_lower(_ value: CoreTabSnapshot) -> RustBuffer {
     return FfiConverterTypeCoreTabSnapshot.lower(value)
 }
+
+
+/**
+ * One Split View in pane order; members are tab IDs.
+ */
+public struct CoreTabSplitGroup: Equatable, Hashable {
+    public var id: String
+    public var tabIds: [String]
+    public var orientation: CoreTabSplitOrientation
+    public var fractions: [Double]?
+    public var focusedTabId: String?
+    public var title: String?
+    public var systemImageName: String?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(id: String, tabIds: [String], orientation: CoreTabSplitOrientation, fractions: [Double]?, focusedTabId: String?, title: String?, systemImageName: String?) {
+        self.id = id
+        self.tabIds = tabIds
+        self.orientation = orientation
+        self.fractions = fractions
+        self.focusedTabId = focusedTabId
+        self.title = title
+        self.systemImageName = systemImageName
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreTabSplitGroup: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreTabSplitGroup: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreTabSplitGroup {
+        return
+            try CoreTabSplitGroup(
+                id: FfiConverterString.read(from: &buf), 
+                tabIds: FfiConverterSequenceString.read(from: &buf), 
+                orientation: FfiConverterTypeCoreTabSplitOrientation.read(from: &buf), 
+                fractions: FfiConverterOptionSequenceDouble.read(from: &buf), 
+                focusedTabId: FfiConverterOptionString.read(from: &buf), 
+                title: FfiConverterOptionString.read(from: &buf), 
+                systemImageName: FfiConverterOptionString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreTabSplitGroup, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.id, into: &buf)
+        FfiConverterSequenceString.write(value.tabIds, into: &buf)
+        FfiConverterTypeCoreTabSplitOrientation.write(value.orientation, into: &buf)
+        FfiConverterOptionSequenceDouble.write(value.fractions, into: &buf)
+        FfiConverterOptionString.write(value.focusedTabId, into: &buf)
+        FfiConverterOptionString.write(value.title, into: &buf)
+        FfiConverterOptionString.write(value.systemImageName, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreTabSplitGroup_lift(_ buf: RustBuffer) throws -> CoreTabSplitGroup {
+    return try FfiConverterTypeCoreTabSplitGroup.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreTabSplitGroup_lower(_ value: CoreTabSplitGroup) -> RustBuffer {
+    return FfiConverterTypeCoreTabSplitGroup.lower(value)
+}
+
+
+
+public enum CoreBoostTextCase: Equatable, Hashable {
+    
+    case capitalize
+    case uppercase
+    case lowercase
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension CoreBoostTextCase: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreBoostTextCase: FfiConverterRustBuffer {
+    typealias SwiftType = CoreBoostTextCase
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreBoostTextCase {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .capitalize
+        
+        case 2: return .uppercase
+        
+        case 3: return .lowercase
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: CoreBoostTextCase, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .capitalize:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .uppercase:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .lowercase:
+            writeInt(&buf, Int32(3))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreBoostTextCase_lift(_ buf: RustBuffer) throws -> CoreBoostTextCase {
+    return try FfiConverterTypeCoreBoostTextCase.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreBoostTextCase_lower(_ value: CoreBoostTextCase) -> RustBuffer {
+    return FfiConverterTypeCoreBoostTextCase.lower(value)
+}
+
 
 
 /**
@@ -3079,7 +4616,7 @@ public func FfiConverterTypeCorePatch_lift(_ buf: RustBuffer) throws -> CorePatc
 
 
 /**
- * A queued push row, as far as the projection replays it.
+ * A queued push row. Expiry, boost and mobile tab rows leave the Spaces alone.
  */
 
 public enum CoreQueuedMutation: Equatable, Hashable {
@@ -3087,22 +4624,33 @@ public enum CoreQueuedMutation: Equatable, Hashable {
     /**
      * Version 2: full records.
      */
-    case legacy(changes: [CoreSyncChange]
+    case legacy(id: String, changes: [CoreSyncChange]
     )
     /**
      * Version 3.
      */
-    case semantic(operations: [CoreSemanticOperation]
+    case semantic(id: String, operations: [CoreSemanticOperation]
     )
     /**
      * Version 4.
      */
-    case folders(operations: [CoreFolderOperation]
+    case folders(id: String, operations: [CoreFolderOperation]
     )
     /**
-     * Expiry, boost and mobile tab rows, which leave the Spaces alone.
+     * Version 5.
      */
-    case other
+    case expiry(id: String, operations: [CoreSyncExpiryOperation]
+    )
+    /**
+     * Version 6.
+     */
+    case boosts(id: String, operations: [CoreSyncBoostOperation]
+    )
+    /**
+     * Version 7.
+     */
+    case mobileTabs(id: String, operations: [CoreSyncMobileTabOperation]
+    )
 
 
 
@@ -3124,16 +4672,23 @@ public struct FfiConverterTypeCoreQueuedMutation: FfiConverterRustBuffer {
         let variant: Int32 = try readInt(&buf)
         switch variant {
         
-        case 1: return .legacy(changes: try FfiConverterSequenceTypeCoreSyncChange.read(from: &buf)
+        case 1: return .legacy(id: try FfiConverterString.read(from: &buf), changes: try FfiConverterSequenceTypeCoreSyncChange.read(from: &buf)
         )
         
-        case 2: return .semantic(operations: try FfiConverterSequenceTypeCoreSemanticOperation.read(from: &buf)
+        case 2: return .semantic(id: try FfiConverterString.read(from: &buf), operations: try FfiConverterSequenceTypeCoreSemanticOperation.read(from: &buf)
         )
         
-        case 3: return .folders(operations: try FfiConverterSequenceTypeCoreFolderOperation.read(from: &buf)
+        case 3: return .folders(id: try FfiConverterString.read(from: &buf), operations: try FfiConverterSequenceTypeCoreFolderOperation.read(from: &buf)
         )
         
-        case 4: return .other
+        case 4: return .expiry(id: try FfiConverterString.read(from: &buf), operations: try FfiConverterSequenceTypeCoreSyncExpiryOperation.read(from: &buf)
+        )
+        
+        case 5: return .boosts(id: try FfiConverterString.read(from: &buf), operations: try FfiConverterSequenceTypeCoreSyncBoostOperation.read(from: &buf)
+        )
+        
+        case 6: return .mobileTabs(id: try FfiConverterString.read(from: &buf), operations: try FfiConverterSequenceTypeCoreSyncMobileTabOperation.read(from: &buf)
+        )
         
         default: throw UniffiInternalError.unexpectedEnumCase
         }
@@ -3143,24 +4698,41 @@ public struct FfiConverterTypeCoreQueuedMutation: FfiConverterRustBuffer {
         switch value {
         
         
-        case let .legacy(changes):
+        case let .legacy(id,changes):
             writeInt(&buf, Int32(1))
+            FfiConverterString.write(id, into: &buf)
             FfiConverterSequenceTypeCoreSyncChange.write(changes, into: &buf)
             
         
-        case let .semantic(operations):
+        case let .semantic(id,operations):
             writeInt(&buf, Int32(2))
+            FfiConverterString.write(id, into: &buf)
             FfiConverterSequenceTypeCoreSemanticOperation.write(operations, into: &buf)
             
         
-        case let .folders(operations):
+        case let .folders(id,operations):
             writeInt(&buf, Int32(3))
+            FfiConverterString.write(id, into: &buf)
             FfiConverterSequenceTypeCoreFolderOperation.write(operations, into: &buf)
             
         
-        case .other:
+        case let .expiry(id,operations):
             writeInt(&buf, Int32(4))
+            FfiConverterString.write(id, into: &buf)
+            FfiConverterSequenceTypeCoreSyncExpiryOperation.write(operations, into: &buf)
+            
         
+        case let .boosts(id,operations):
+            writeInt(&buf, Int32(5))
+            FfiConverterString.write(id, into: &buf)
+            FfiConverterSequenceTypeCoreSyncBoostOperation.write(operations, into: &buf)
+            
+        
+        case let .mobileTabs(id,operations):
+            writeInt(&buf, Int32(6))
+            FfiConverterString.write(id, into: &buf)
+            FfiConverterSequenceTypeCoreSyncMobileTabOperation.write(operations, into: &buf)
+            
         }
     }
 }
@@ -3448,6 +5020,82 @@ public func FfiConverterTypeCoreSemanticOperation_lift(_ buf: RustBuffer) throws
 
 
 
+/**
+ * An upsert replaces the whole boost; a delete is permanent.
+ */
+
+public enum CoreSyncBoostOperation: Equatable, Hashable {
+    
+    case upsert(id: String, record: CoreSyncBoostRecord
+    )
+    case delete(id: String
+    )
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension CoreSyncBoostOperation: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreSyncBoostOperation: FfiConverterRustBuffer {
+    typealias SwiftType = CoreSyncBoostOperation
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreSyncBoostOperation {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .upsert(id: try FfiConverterString.read(from: &buf), record: try FfiConverterTypeCoreSyncBoostRecord.read(from: &buf)
+        )
+        
+        case 2: return .delete(id: try FfiConverterString.read(from: &buf)
+        )
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: CoreSyncBoostOperation, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case let .upsert(id,record):
+            writeInt(&buf, Int32(1))
+            FfiConverterString.write(id, into: &buf)
+            FfiConverterTypeCoreSyncBoostRecord.write(record, into: &buf)
+            
+        
+        case let .delete(id):
+            writeInt(&buf, Int32(2))
+            FfiConverterString.write(id, into: &buf)
+            
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreSyncBoostOperation_lift(_ buf: RustBuffer) throws -> CoreSyncBoostOperation {
+    return try FfiConverterTypeCoreSyncBoostOperation.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreSyncBoostOperation_lower(_ value: CoreSyncBoostOperation) -> RustBuffer {
+    return FfiConverterTypeCoreSyncBoostOperation.lower(value)
+}
+
+
+
 
 public enum CoreSyncEntityType: Equatable, Hashable {
     
@@ -3595,6 +5243,9 @@ public func FfiConverterTypeCoreSyncError_lift(_ buf: RustBuffer) throws -> Core
 }
 
 
+/**
+ * The payload an event's envelope names; a delete carries only the identity.
+ */
 
 public enum CoreSyncEventData: Equatable, Hashable {
     
@@ -3604,10 +5255,13 @@ public enum CoreSyncEventData: Equatable, Hashable {
     )
     case folder(data: CoreSyncEventFolderData
     )
-    /**
-     * A delete's data, a boost, or anything else.
-     */
-    case other
+    case boost(data: CoreSyncEventBoostData
+    )
+    case mobileTab(data: CoreSyncEventMobileTabData
+    )
+    case deleted(id: String, autoArchive: CoreSyncAutoArchive?
+    )
+    case unknown
 
 
 
@@ -3638,7 +5292,16 @@ public struct FfiConverterTypeCoreSyncEventData: FfiConverterRustBuffer {
         case 3: return .folder(data: try FfiConverterTypeCoreSyncEventFolderData.read(from: &buf)
         )
         
-        case 4: return .other
+        case 4: return .boost(data: try FfiConverterTypeCoreSyncEventBoostData.read(from: &buf)
+        )
+        
+        case 5: return .mobileTab(data: try FfiConverterTypeCoreSyncEventMobileTabData.read(from: &buf)
+        )
+        
+        case 6: return .deleted(id: try FfiConverterString.read(from: &buf), autoArchive: try FfiConverterOptionTypeCoreSyncAutoArchive.read(from: &buf)
+        )
+        
+        case 7: return .unknown
         
         default: throw UniffiInternalError.unexpectedEnumCase
         }
@@ -3663,8 +5326,24 @@ public struct FfiConverterTypeCoreSyncEventData: FfiConverterRustBuffer {
             FfiConverterTypeCoreSyncEventFolderData.write(data, into: &buf)
             
         
-        case .other:
+        case let .boost(data):
             writeInt(&buf, Int32(4))
+            FfiConverterTypeCoreSyncEventBoostData.write(data, into: &buf)
+            
+        
+        case let .mobileTab(data):
+            writeInt(&buf, Int32(5))
+            FfiConverterTypeCoreSyncEventMobileTabData.write(data, into: &buf)
+            
+        
+        case let .deleted(id,autoArchive):
+            writeInt(&buf, Int32(6))
+            FfiConverterString.write(id, into: &buf)
+            FfiConverterOptionTypeCoreSyncAutoArchive.write(autoArchive, into: &buf)
+            
+        
+        case .unknown:
+            writeInt(&buf, Int32(7))
         
         }
     }
@@ -3761,6 +5440,82 @@ public func FfiConverterTypeCoreSyncFolderDestination_lift(_ buf: RustBuffer) th
 
 
 
+/**
+ * An upsert replaces the whole tab, except that activity only moves forward. A delete is permanent.
+ */
+
+public enum CoreSyncMobileTabOperation: Equatable, Hashable {
+    
+    case upsert(id: String, record: CoreSyncMobileTabRecord
+    )
+    case delete(id: String
+    )
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension CoreSyncMobileTabOperation: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreSyncMobileTabOperation: FfiConverterRustBuffer {
+    typealias SwiftType = CoreSyncMobileTabOperation
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreSyncMobileTabOperation {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .upsert(id: try FfiConverterString.read(from: &buf), record: try FfiConverterTypeCoreSyncMobileTabRecord.read(from: &buf)
+        )
+        
+        case 2: return .delete(id: try FfiConverterString.read(from: &buf)
+        )
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: CoreSyncMobileTabOperation, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case let .upsert(id,record):
+            writeInt(&buf, Int32(1))
+            FfiConverterString.write(id, into: &buf)
+            FfiConverterTypeCoreSyncMobileTabRecord.write(record, into: &buf)
+            
+        
+        case let .delete(id):
+            writeInt(&buf, Int32(2))
+            FfiConverterString.write(id, into: &buf)
+            
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreSyncMobileTabOperation_lift(_ buf: RustBuffer) throws -> CoreSyncMobileTabOperation {
+    return try FfiConverterTypeCoreSyncMobileTabOperation.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreSyncMobileTabOperation_lower(_ value: CoreSyncMobileTabOperation) -> RustBuffer {
+    return FfiConverterTypeCoreSyncMobileTabOperation.lower(value)
+}
+
+
+
 
 public enum CoreSyncOp: Equatable, Hashable {
     
@@ -3823,6 +5578,79 @@ public func FfiConverterTypeCoreSyncOp_lift(_ buf: RustBuffer) throws -> CoreSyn
 #endif
 @Sendable public func FfiConverterTypeCoreSyncOp_lower(_ value: CoreSyncOp) -> RustBuffer {
     return FfiConverterTypeCoreSyncOp.lower(value)
+}
+
+
+
+
+public enum CoreSyncOutcomeStatus: Equatable, Hashable {
+    
+    case applied
+    case deleted
+    case rejected
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension CoreSyncOutcomeStatus: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreSyncOutcomeStatus: FfiConverterRustBuffer {
+    typealias SwiftType = CoreSyncOutcomeStatus
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreSyncOutcomeStatus {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .applied
+        
+        case 2: return .deleted
+        
+        case 3: return .rejected
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: CoreSyncOutcomeStatus, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .applied:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .deleted:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .rejected:
+            writeInt(&buf, Int32(3))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreSyncOutcomeStatus_lift(_ buf: RustBuffer) throws -> CoreSyncOutcomeStatus {
+    return try FfiConverterTypeCoreSyncOutcomeStatus.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreSyncOutcomeStatus_lower(_ value: CoreSyncOutcomeStatus) -> RustBuffer {
+    return FfiConverterTypeCoreSyncOutcomeStatus.lower(value)
 }
 
 
@@ -3896,6 +5724,72 @@ public func FfiConverterTypeCoreTabPlacement_lift(_ buf: RustBuffer) throws -> C
 #endif
 @Sendable public func FfiConverterTypeCoreTabPlacement_lower(_ value: CoreTabPlacement) -> RustBuffer {
     return FfiConverterTypeCoreTabPlacement.lower(value)
+}
+
+
+
+
+public enum CoreTabSplitOrientation: Equatable, Hashable {
+    
+    case horizontal
+    case vertical
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension CoreTabSplitOrientation: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreTabSplitOrientation: FfiConverterRustBuffer {
+    typealias SwiftType = CoreTabSplitOrientation
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreTabSplitOrientation {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .horizontal
+        
+        case 2: return .vertical
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: CoreTabSplitOrientation, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .horizontal:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .vertical:
+            writeInt(&buf, Int32(2))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreTabSplitOrientation_lift(_ buf: RustBuffer) throws -> CoreTabSplitOrientation {
+    return try FfiConverterTypeCoreTabSplitOrientation.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreTabSplitOrientation_lower(_ value: CoreTabSplitOrientation) -> RustBuffer {
+    return FfiConverterTypeCoreTabSplitOrientation.lower(value)
 }
 
 
@@ -4022,6 +5916,54 @@ fileprivate struct FfiConverterOptionTypeCoreSyncReplayMemo: FfiConverterRustBuf
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeCoreBoostColors: FfiConverterRustBuffer {
+    typealias SwiftType = CoreBoostColors?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeCoreBoostColors.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeCoreBoostColors.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionTypeCoreBoostTint: FfiConverterRustBuffer {
+    typealias SwiftType = CoreBoostTint?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeCoreBoostTint.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeCoreBoostTint.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypeCoreNavigationResolution: FfiConverterRustBuffer {
     typealias SwiftType = CoreNavigationResolution?
 
@@ -4094,6 +6036,78 @@ fileprivate struct FfiConverterOptionTypeCoreSessionSnapshot: FfiConverterRustBu
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeCoreSyncAutoArchive: FfiConverterRustBuffer {
+    typealias SwiftType = CoreSyncAutoArchive?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeCoreSyncAutoArchive.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeCoreSyncAutoArchive.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionTypeCoreSyncBoostRecord: FfiConverterRustBuffer {
+    typealias SwiftType = CoreSyncBoostRecord?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeCoreSyncBoostRecord.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeCoreSyncBoostRecord.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionTypeCoreSyncBoostStyle: FfiConverterRustBuffer {
+    typealias SwiftType = CoreSyncBoostStyle?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeCoreSyncBoostStyle.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeCoreSyncBoostStyle.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypeCoreSyncEntityRef: FfiConverterRustBuffer {
     typealias SwiftType = CoreSyncEntityRef?
 
@@ -4134,6 +6148,30 @@ fileprivate struct FfiConverterOptionTypeCoreSyncFolderPayload: FfiConverterRust
         switch try readInt(&buf) as Int8 {
         case 0: return nil
         case 1: return try FfiConverterTypeCoreSyncFolderPayload.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionTypeCoreSyncMobileTabRecord: FfiConverterRustBuffer {
+    typealias SwiftType = CoreSyncMobileTabRecord?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeCoreSyncMobileTabRecord.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeCoreSyncMobileTabRecord.read(from: &buf)
         default: throw UniffiInternalError.unexpectedOptionalTag
         }
     }
@@ -4190,6 +6228,30 @@ fileprivate struct FfiConverterOptionTypeCoreSyncTabPayload: FfiConverterRustBuf
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeCoreBoostTextCase: FfiConverterRustBuffer {
+    typealias SwiftType = CoreBoostTextCase?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeCoreBoostTextCase.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeCoreBoostTextCase.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypeCoreTabPlacement: FfiConverterRustBuffer {
     typealias SwiftType = CoreTabPlacement?
 
@@ -4206,6 +6268,54 @@ fileprivate struct FfiConverterOptionTypeCoreTabPlacement: FfiConverterRustBuffe
         switch try readInt(&buf) as Int8 {
         case 0: return nil
         case 1: return try FfiConverterTypeCoreTabPlacement.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionSequenceInt64: FfiConverterRustBuffer {
+    typealias SwiftType = [Int64]?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterSequenceInt64.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterSequenceInt64.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionSequenceDouble: FfiConverterRustBuffer {
+    typealias SwiftType = [Double]?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterSequenceDouble.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterSequenceDouble.read(from: &buf)
         default: throw UniffiInternalError.unexpectedOptionalTag
         }
     }
@@ -4334,6 +6444,30 @@ fileprivate struct FfiConverterOptionSequenceTypeCoreSyncQueuedRowIdentity: FfiC
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionSequenceTypeCoreTabSplitGroup: FfiConverterRustBuffer {
+    typealias SwiftType = [CoreTabSplitGroup]?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterSequenceTypeCoreTabSplitGroup.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterSequenceTypeCoreTabSplitGroup.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceUInt32: FfiConverterRustBuffer {
     typealias SwiftType = [UInt32]
 
@@ -4351,6 +6485,56 @@ fileprivate struct FfiConverterSequenceUInt32: FfiConverterRustBuffer {
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterUInt32.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceInt64: FfiConverterRustBuffer {
+    typealias SwiftType = [Int64]
+
+    public static func write(_ value: [Int64], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterInt64.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [Int64] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [Int64]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterInt64.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceDouble: FfiConverterRustBuffer {
+    typealias SwiftType = [Double]
+
+    public static func write(_ value: [Double], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterDouble.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [Double] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [Double]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterDouble.read(from: &buf))
         }
         return seq
     }
@@ -4509,6 +6693,56 @@ fileprivate struct FfiConverterSequenceTypeCoreSyncEvent: FfiConverterRustBuffer
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeCoreSyncExpiryOperation: FfiConverterRustBuffer {
+    typealias SwiftType = [CoreSyncExpiryOperation]
+
+    public static func write(_ value: [CoreSyncExpiryOperation], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeCoreSyncExpiryOperation.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [CoreSyncExpiryOperation] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [CoreSyncExpiryOperation]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeCoreSyncExpiryOperation.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeCoreSyncOutcome: FfiConverterRustBuffer {
+    typealias SwiftType = [CoreSyncOutcome]
+
+    public static func write(_ value: [CoreSyncOutcome], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeCoreSyncOutcome.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [CoreSyncOutcome] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [CoreSyncOutcome]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeCoreSyncOutcome.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeCoreSyncQueuedRowIdentity: FfiConverterRustBuffer {
     typealias SwiftType = [CoreSyncQueuedRowIdentity]
 
@@ -4551,6 +6785,31 @@ fileprivate struct FfiConverterSequenceTypeCoreTabSnapshot: FfiConverterRustBuff
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypeCoreTabSnapshot.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeCoreTabSplitGroup: FfiConverterRustBuffer {
+    typealias SwiftType = [CoreTabSplitGroup]
+
+    public static func write(_ value: [CoreTabSplitGroup], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeCoreTabSplitGroup.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [CoreTabSplitGroup] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [CoreTabSplitGroup]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeCoreTabSplitGroup.read(from: &buf))
         }
         return seq
     }
@@ -4634,6 +6893,56 @@ fileprivate struct FfiConverterSequenceTypeCoreSemanticOperation: FfiConverterRu
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeCoreSyncBoostOperation: FfiConverterRustBuffer {
+    typealias SwiftType = [CoreSyncBoostOperation]
+
+    public static func write(_ value: [CoreSyncBoostOperation], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeCoreSyncBoostOperation.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [CoreSyncBoostOperation] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [CoreSyncBoostOperation]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeCoreSyncBoostOperation.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeCoreSyncMobileTabOperation: FfiConverterRustBuffer {
+    typealias SwiftType = [CoreSyncMobileTabOperation]
+
+    public static func write(_ value: [CoreSyncMobileTabOperation], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeCoreSyncMobileTabOperation.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [CoreSyncMobileTabOperation] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [CoreSyncMobileTabOperation]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeCoreSyncMobileTabOperation.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterDictionaryStringTypeCoreSyncBaselineEntity: FfiConverterRustBuffer {
     public static func write(_ value: [String: CoreSyncBaselineEntity], into buf: inout [UInt8]) {
         let len = Int32(value.count)
@@ -4660,6 +6969,58 @@ fileprivate struct FfiConverterDictionaryStringTypeCoreSyncBaselineEntity: FfiCo
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterDictionaryStringTypeCoreSyncBoostBaselineEntry: FfiConverterRustBuffer {
+    public static func write(_ value: [String: CoreSyncBoostBaselineEntry], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for (key, value) in value {
+            FfiConverterString.write(key, into: &buf)
+            FfiConverterTypeCoreSyncBoostBaselineEntry.write(value, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [String: CoreSyncBoostBaselineEntry] {
+        let len: Int32 = try readInt(&buf)
+        var dict = [String: CoreSyncBoostBaselineEntry]()
+        dict.reserveCapacity(Int(len))
+        for _ in 0..<len {
+            let key = try FfiConverterString.read(from: &buf)
+            let value = try FfiConverterTypeCoreSyncBoostBaselineEntry.read(from: &buf)
+            dict[key] = value
+        }
+        return dict
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterDictionaryStringTypeCoreSyncBoostLive: FfiConverterRustBuffer {
+    public static func write(_ value: [String: CoreSyncBoostLive], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for (key, value) in value {
+            FfiConverterString.write(key, into: &buf)
+            FfiConverterTypeCoreSyncBoostLive.write(value, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [String: CoreSyncBoostLive] {
+        let len: Int32 = try readInt(&buf)
+        var dict = [String: CoreSyncBoostLive]()
+        dict.reserveCapacity(Int(len))
+        for _ in 0..<len {
+            let key = try FfiConverterString.read(from: &buf)
+            let value = try FfiConverterTypeCoreSyncBoostLive.read(from: &buf)
+            dict[key] = value
+        }
+        return dict
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterDictionaryStringTypeCoreSyncChange: FfiConverterRustBuffer {
     public static func write(_ value: [String: CoreSyncChange], into buf: inout [UInt8]) {
         let len = Int32(value.count)
@@ -4677,6 +7038,58 @@ fileprivate struct FfiConverterDictionaryStringTypeCoreSyncChange: FfiConverterR
         for _ in 0..<len {
             let key = try FfiConverterString.read(from: &buf)
             let value = try FfiConverterTypeCoreSyncChange.read(from: &buf)
+            dict[key] = value
+        }
+        return dict
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterDictionaryStringTypeCoreSyncMobileTabBaselineEntry: FfiConverterRustBuffer {
+    public static func write(_ value: [String: CoreSyncMobileTabBaselineEntry], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for (key, value) in value {
+            FfiConverterString.write(key, into: &buf)
+            FfiConverterTypeCoreSyncMobileTabBaselineEntry.write(value, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [String: CoreSyncMobileTabBaselineEntry] {
+        let len: Int32 = try readInt(&buf)
+        var dict = [String: CoreSyncMobileTabBaselineEntry]()
+        dict.reserveCapacity(Int(len))
+        for _ in 0..<len {
+            let key = try FfiConverterString.read(from: &buf)
+            let value = try FfiConverterTypeCoreSyncMobileTabBaselineEntry.read(from: &buf)
+            dict[key] = value
+        }
+        return dict
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterDictionaryStringTypeCoreSyncMobileTabRecord: FfiConverterRustBuffer {
+    public static func write(_ value: [String: CoreSyncMobileTabRecord], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for (key, value) in value {
+            FfiConverterString.write(key, into: &buf)
+            FfiConverterTypeCoreSyncMobileTabRecord.write(value, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [String: CoreSyncMobileTabRecord] {
+        let len: Int32 = try readInt(&buf)
+        var dict = [String: CoreSyncMobileTabRecord]()
+        dict.reserveCapacity(Int(len))
+        for _ in 0..<len {
+            let key = try FfiConverterString.read(from: &buf)
+            let value = try FfiConverterTypeCoreSyncMobileTabRecord.read(from: &buf)
             dict[key] = value
         }
         return dict
@@ -5203,7 +7616,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_openarc_core_checksum_func_core_is_sync_expiry_interval() != 30971) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_openarc_core_checksum_func_core_sync_baseline_update() != 53760) {
+    if (uniffi_openarc_core_checksum_func_core_sync_baseline_update() != 53324) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_sync_boost_limits() != 60590) {

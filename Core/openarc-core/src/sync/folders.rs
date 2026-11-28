@@ -591,6 +591,7 @@ pub fn snapshot(values: &Values, local: Option<&CoreSessionSnapshot>) -> CoreSes
         spaces: if spaces.is_empty() { None } else { Some(spaces) },
         pinned_tab_folders: if folders.is_empty() { None } else { Some(folders) },
         tabs,
+        split_groups: None,
     }
 }
 

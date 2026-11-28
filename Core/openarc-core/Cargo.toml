@@ -10,14 +10,16 @@ description = "OpenArc's platform-neutral browser logic, shared by every app thr
 crate-type = ["lib", "staticlib"]
 
 [dependencies]
+getrandom = "0.3.4"
 icu_normalizer = { version = "2.4.0", default-features = false, features = ["compiled_data"] }
 idna = "1.1.0"
 openarc-sync-protocol = { path = "../openarc-sync-protocol" }
 psl = "2.1.265"
+serde_json = { version = "1.0.154", features = ["float_roundtrip"] }
+sha2 = "0.10.9"
 thiserror = "2.0.17"
 uniffi = { workspace = true, features = ["macro-scaffolding"] }
 
 [dev-dependencies]
 serde = { version = "1.0.229", features = ["derive"] }
-serde_json = { version = "1.0.154", features = ["float_roundtrip"] }
 flate2 = "1.1.5"

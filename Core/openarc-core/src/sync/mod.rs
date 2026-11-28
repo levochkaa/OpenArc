@@ -1,13 +1,22 @@
 //! Sync: the protocol's versions and limits from `openarc-sync-protocol`, which the server shares, and the
 //! projections between a session and the protocol's entities and operations.
 
+pub mod archive;
+pub mod boosts;
+pub mod codec;
 pub mod dates;
+pub mod expiry;
 pub mod folders;
+pub mod json;
+pub mod mobile_tabs;
 pub mod model;
 pub mod outbox;
 pub mod semantic;
 pub mod text;
+pub mod uuid;
 
+#[cfg(test)]
+mod codec_tests;
 #[cfg(test)]
 mod fixture_tests;
 
@@ -18,7 +27,7 @@ use openarc_sync_protocol as protocol;
 
 use model::*;
 use outbox::{
-    Baseline, CoreSyncBaseline, CoreSyncBaselineEntity, CoreSyncBaselineUpdate, CoreSyncError, CoreSyncEvent,
+    Baseline, CoreSyncBaseline, CoreSyncBaselineEntity, CoreSyncBaselineUpdate, CoreSyncError,
     CoreSyncQueuedRowIdentity, CoreSyncRemovedEntities, CoreSyncReplayMemo, ReplayState,
 };
 

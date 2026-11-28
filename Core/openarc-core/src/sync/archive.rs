@@ -1,0 +1,83 @@
+//! The local tab archive's records: an entry's rules and the digest its receipt keeps, and the rules of
+//! Split View groups.
+
+use std::collections::HashSet;
+
+use sha2::{Digest, Sha256};
+
+use super::codec;
+use super::json::Format;
+use super::model::*;
+use super::text::same;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct InvalidEntry;
+
+pub fn validate(entry: &CoreTabArchiveEntry) -> Result<(), InvalidEntry> {
+    let tab_id = entry.tab.id.as_deref().unwrap_or_default();
+    if entry.id.is_empty()
+        || tab_id.is_empty()
+        || entry.tab.placement != CoreTabPlacement::Temporary
+        || entry.tab.url_string.is_empty()
+        || !entry.archived_at.is_finite()
+    {
+        return Err(InvalidEntry);
+    }
+    Ok(())
+}
+
+/// SHA-256 of the entry as `JSONEncoder` with `[.sortedKeys, .withoutEscapingSlashes]` writes it. Stored
+/// receipts hold these digests, so the bytes must stay Swift's.
+pub fn fingerprint(entry: &CoreTabArchiveEntry) -> Result<[u8; 32], InvalidEntry> {
+    let bytes = codec::archive_entry(entry).write(Format::SORTED_UNESCAPED).map_err(|_| InvalidEntry)?;
+    Ok(Sha256::digest(bytes).into())
+}
+
+pub fn sha256(bytes: &[u8]) -> [u8; 32] {
+    Sha256::digest(bytes).into()
+}
+
+/// Pane fractions must name every pane, be finite and positive, and sum to 1.
+pub fn valid_fractions(fractions: Option<Vec<f64>>, count: usize) -> Option<Vec<f64>> {
+    let fractions = fractions?;
+    if fractions.len() != count
+        || count <= 1
+        || !fractions.iter().all(|fraction| fraction.is_finite() && *fraction > 0.0)
+    {
+        return None;
+    }
+    let total: f64 = fractions.iter().sum();
+    if !total.is_finite() || total <= 0.0 {
+        return None;
+    }
+    Some(fractions.iter().map(|fraction| fraction / total).collect())
+}
+
+/// A group as its initializer keeps it: valid fractions, and a focused tab that is a member.
+pub fn normalized_group(group: CoreTabSplitGroup) -> CoreTabSplitGroup {
+    let fractions = valid_fractions(group.fractions, group.tab_ids.len());
+    let focused_tab_id = group.focused_tab_id.filter(|focused| group.tab_ids.iter().any(|id| same(id, focused)));
+    CoreTabSplitGroup { fractions, focused_tab_id, ..group }
+}
+
+/// The group with only members still present, or `None` below two panes.
+pub fn keeping(group: &CoreTabSplitGroup, existing: &HashSet<String>) -> Option<CoreTabSplitGroup> {
+    let mut seen = HashSet::new();
+    let members: Vec<String> =
+        group.tab_ids.iter().filter(|id| existing.contains(*id) && seen.insert((*id).clone())).cloned().collect();
+    if members.len() < 2 {
+        return None;
+    }
+    if members == group.tab_ids {
+        return Some(group.clone());
+    }
+    Some(normalized_group(CoreTabSplitGroup {
+        id: group.id.clone(),
+        tab_ids: members,
+        orientation: group.orientation,
+        fractions: None,
+        focused_tab_id: group.focused_tab_id.clone(),
+        title: group.title.clone(),
+        system_image_name: group.system_image_name.clone(),
+    }))
+}

@@ -7,13 +7,11 @@ use std::io::Read;
 
 use serde_json::Value;
 
+use super::codec;
 use super::dates;
 use super::folders;
 use super::model::*;
-use super::outbox::{
-    self, Baseline, CoreSyncBaselineEntity, CoreSyncEvent, CoreSyncEventData, CoreSyncEventFolderData,
-};
-use super::outbox::{CoreSyncEventSpaceData, CoreSyncEventTabData};
+use super::outbox::{self, Baseline};
 use super::semantic;
 
 const CHECKED_IN: &[u8] = include_bytes!("../../tests/fixtures/sync-projections.json.gz");
@@ -72,10 +70,6 @@ fn placement(value: &Value) -> CoreTabPlacement {
     }
 }
 
-fn entity_type(value: &Value) -> CoreSyncEntityType {
-    CoreSyncEntityType::from_raw(value.as_str().unwrap()).unwrap()
-}
-
 fn snapshot(value: &Value) -> CoreSessionSnapshot {
     CoreSessionSnapshot {
         spaces: value.get("spaces").map(|spaces| {
@@ -128,6 +122,7 @@ fn snapshot(value: &Value) -> CoreSessionSnapshot {
                 system_image_name: optional_string(tab, "systemImageName"),
             })
             .collect(),
+        split_groups: None,
     }
 }
 
@@ -135,44 +130,9 @@ fn optional_snapshot(value: &Value) -> Option<CoreSessionSnapshot> {
     (!value.is_null()).then(|| snapshot(value))
 }
 
+/// The production codec reads every row, change and event the Swift harness wrote.
 fn change(value: &Value) -> CoreSyncChange {
-    let entity_type = entity_type(&value["entityType"]);
-    let op = match value["op"].as_str().unwrap() {
-        "upsert" => CoreSyncOp::Upsert,
-        _ => CoreSyncOp::Delete,
-    };
-    let data = value.get("data");
-    CoreSyncChange {
-        entity_type,
-        entity_id: string(&value["entityID"]),
-        op,
-        space_data: data.filter(|_| entity_type == CoreSyncEntityType::Space).map(|data| CoreSyncSpacePayload {
-            title: string(&data["title"]),
-            system_image_name: string(&data["systemImageName"]),
-            rank: data["rank"].as_f64().unwrap(),
-            is_pinned_section_collapsed: data["isPinnedSectionCollapsed"].as_bool().unwrap(),
-            selected_tab_id: optional_string(data, "selectedTabID"),
-        }),
-        tab_data: data.filter(|_| entity_type == CoreSyncEntityType::Tab).map(|data| CoreSyncTabPayload {
-            space_id: string(&data["spaceID"]),
-            placement: placement(&data["placement"]),
-            rank: data["rank"].as_f64().unwrap(),
-            url_string: string(&data["urlString"]),
-            pinned_url_string: optional_string(data, "pinnedURLString"),
-            title: optional_string(data, "title"),
-            user_title_override: optional_string(data, "userTitleOverride"),
-            favicon_url_string: optional_string(data, "faviconURLString"),
-            last_activity_at: optional_string(data, "lastActivityAt"),
-            pinned_folder_id: optional_string(data, "pinnedFolderID"),
-        }),
-        folder_data: data.filter(|_| entity_type == CoreSyncEntityType::Folder).map(|data| CoreSyncFolderPayload {
-            space_id: string(&data["spaceID"]),
-            parent_folder_id: optional_string(data, "parentFolderID"),
-            title: string(&data["title"]),
-            system_image_name: optional_string(data, "systemImageName"),
-            rank: data["rank"].as_f64().unwrap(),
-        }),
-    }
+    codec::change(value).unwrap()
 }
 
 fn changes(value: &Value) -> Vec<CoreSyncChange> {
@@ -187,95 +147,19 @@ fn state(value: &Value) -> (HashMap<String, CoreSyncChange>, HashSet<String>) {
     (change_map(&value["values"]), value["deleted"].as_array().unwrap().iter().map(string).collect())
 }
 
-fn patch(value: &Value, field: &str) -> CorePatch {
-    match value.get(field) {
-        None => CorePatch::Unchanged,
-        Some(Value::Null) => CorePatch::Clear,
-        Some(value) => CorePatch::Set { value: string(value) },
-    }
-}
-
-fn space_create(data: &Value) -> CoreSyncSpaceCreate {
-    CoreSyncSpaceCreate {
-        title: string(&data["title"]),
-        system_image_name: string(&data["systemImageName"]),
-        is_pinned_section_collapsed: data["isPinnedSectionCollapsed"].as_bool().unwrap(),
-        selected_tab_id: optional_string(data, "selectedTabID"),
-    }
-}
-
-fn tab_create(data: &Value) -> CoreSyncTabCreate {
-    CoreSyncTabCreate {
-        space_id: string(&data["spaceID"]),
-        placement: placement(&data["placement"]),
-        url_string: string(&data["urlString"]),
-        pinned_url_string: optional_string(data, "pinnedURLString"),
-        title: optional_string(data, "title"),
-        user_title_override: optional_string(data, "userTitleOverride"),
-        favicon_url_string: optional_string(data, "faviconURLString"),
-        last_activity_at: optional_string(data, "lastActivityAt"),
-    }
-}
-
-fn space_patch(fields: &Value) -> CoreSyncSpacePatch {
-    CoreSyncSpacePatch {
-        title: optional_string(fields, "title"),
-        system_image_name: optional_string(fields, "systemImageName"),
-        is_pinned_section_collapsed: fields.get("isPinnedSectionCollapsed").and_then(Value::as_bool),
-        selected_tab_id: patch(fields, "selectedTabID"),
-    }
-}
-
-fn tab_patch(fields: &Value) -> CoreSyncTabPatch {
-    CoreSyncTabPatch {
-        url_string: optional_string(fields, "urlString"),
-        pinned_url_string: patch(fields, "pinnedURLString"),
-        title: patch(fields, "title"),
-        user_title_override: patch(fields, "userTitleOverride"),
-        favicon_url_string: patch(fields, "faviconURLString"),
-        last_activity_at: patch(fields, "lastActivityAt"),
-    }
-}
-
 fn semantic_operation(value: &Value) -> CoreSemanticOperation {
-    let space = value["entityType"] == "space";
-    let id = || string(&value["entityID"]);
-    let ids = || value["entityIDs"].as_array().unwrap().iter().map(string).collect();
-    let before_id = optional_string(value, "beforeID");
-    let after_id = optional_string(value, "afterID");
-    match (value["kind"].as_str().unwrap(), space) {
-        ("create", true) => {
-            CoreSemanticOperation::CreateSpace { id: id(), data: space_create(&value["data"]), before_id, after_id }
-        }
-        ("create", false) => {
-            CoreSemanticOperation::CreateTab { id: id(), data: tab_create(&value["data"]), before_id, after_id }
-        }
-        ("patch", true) => CoreSemanticOperation::PatchSpace { id: id(), fields: space_patch(&value["fields"]) },
-        ("patch", false) => CoreSemanticOperation::PatchTab { id: id(), fields: tab_patch(&value["fields"]) },
-        ("move", true) => CoreSemanticOperation::MoveSpaces { ids: ids(), before_id, after_id },
-        ("move", false) => CoreSemanticOperation::MoveTabs {
-            ids: ids(),
-            destination: CoreSyncTabDestination {
-                space_id: string(&value["destination"]["spaceID"]),
-                placement: placement(&value["destination"]["placement"]),
-            },
-            before_id,
-            after_id,
-        },
-        ("delete", true) => CoreSemanticOperation::DeleteSpace { id: id() },
-        ("delete", false) => CoreSemanticOperation::DeleteTab { id: id() },
-        (kind, _) => panic!("kind {kind}"),
-    }
+    codec::semantic_operation(value).unwrap()
+}
+
+fn folder_operation(value: &Value) -> CoreFolderOperation {
+    codec::folder_operation(value).unwrap()
 }
 
 fn reference(value: &Value) -> CoreSyncEntityRef {
-    CoreSyncEntityRef::new(entity_type(&value["entityType"]), value["entityID"].as_str().unwrap())
+    codec::entity_ref(value).unwrap()
 }
 
-fn optional_reference(value: &Value, field: &str) -> Option<CoreSyncEntityRef> {
-    value.get(field).filter(|value| !value.is_null()).map(reference)
-}
-
+/// Move checks also try destinations no decoder accepts, such as a folder in a temporary list.
 fn destination(value: &Value) -> CoreSyncFolderDestination {
     match value["kind"].as_str().unwrap() {
         "spaces" => CoreSyncFolderDestination::Spaces,
@@ -287,148 +171,29 @@ fn destination(value: &Value) -> CoreSyncFolderDestination {
     }
 }
 
-fn folder_operation(value: &Value) -> CoreFolderOperation {
-    let before = optional_reference(value, "before");
-    let after = optional_reference(value, "after");
-    if value["kind"] == "move" {
-        return CoreFolderOperation::Move {
-            items: value["items"].as_array().unwrap().iter().map(reference).collect(),
-            destination: destination(&value["destination"]),
-            before,
-            after,
-        };
-    }
-    let id = string(&value["entityID"]);
-    let data = &value["data"];
-    match (value["kind"].as_str().unwrap(), value["entityType"].as_str().unwrap()) {
-        ("create", "space") => CoreFolderOperation::CreateSpace { id, data: space_create(data), before, after },
-        ("create", "tab") => CoreFolderOperation::CreateTab {
-            id,
-            data: CoreSyncFolderTabCreate {
-                base: tab_create(data),
-                pinned_folder_id: optional_string(data, "pinnedFolderID"),
-            },
-            before,
-            after,
-        },
-        ("create", "folder") => CoreFolderOperation::CreateFolder {
-            id,
-            data: CoreSyncFolderCreate {
-                space_id: string(&data["spaceID"]),
-                parent_folder_id: optional_string(data, "parentFolderID"),
-                title: string(&data["title"]),
-                system_image_name: optional_string(data, "systemImageName"),
-            },
-            before,
-            after,
-        },
-        ("patch", "space") => CoreFolderOperation::PatchSpace { id, fields: space_patch(&value["fields"]) },
-        ("patch", "tab") => CoreFolderOperation::PatchTab { id, fields: tab_patch(&value["fields"]) },
-        ("patch", "folder") => CoreFolderOperation::PatchFolder {
-            id,
-            fields: CoreSyncFolderPatch {
-                title: optional_string(&value["fields"], "title"),
-                system_image_name: patch(&value["fields"], "systemImageName"),
-            },
-        },
-        ("delete", "space") => CoreFolderOperation::DeleteSpace { id },
-        ("delete", "tab") => CoreFolderOperation::DeleteTab { id },
-        ("delete", "folder") => CoreFolderOperation::DeleteFolder { id },
-        (kind, entity) => panic!("{kind} {entity}"),
-    }
-}
-
+/// Expiry, boost and mobile tab rows are stand-ins the projections skip.
 fn pending(value: &Value) -> Vec<CoreQueuedMutation> {
     value
         .as_array()
         .unwrap()
         .iter()
         .map(|row| {
+            let version = row["version"].as_i64().unwrap();
             let payload = &row["payload"];
-            match row["version"].as_i64().unwrap() {
-                2 => CoreQueuedMutation::Legacy { changes: changes(&payload["changes"]) },
-                3 => CoreQueuedMutation::Semantic {
-                    operations: payload["operations"].as_array().unwrap().iter().map(semantic_operation).collect(),
-                },
-                4 => CoreQueuedMutation::Folders {
-                    operations: payload["operations"].as_array().unwrap().iter().map(folder_operation).collect(),
-                },
-                _ => CoreQueuedMutation::Other,
+            if version >= 5 {
+                return CoreQueuedMutation::Expiry { id: string(&payload["id"]), operations: Vec::new() };
             }
+            codec::queued_mutation(version, &serde_json::to_vec(payload).unwrap()).unwrap()
         })
         .collect()
 }
 
 fn baseline(value: &Value) -> Baseline {
-    Baseline {
-        entities: value["entities"]
-            .as_object()
-            .unwrap()
-            .iter()
-            .map(|(key, entity)| {
-                (
-                    key.clone(),
-                    CoreSyncBaselineEntity {
-                        server_seq: entity["serverSeq"].as_i64().unwrap(),
-                        change: change(&entity["change"]),
-                    },
-                )
-            })
-            .collect(),
-        deleted: value["deletedKeys"].as_array().unwrap().iter().map(string).collect(),
-    }
+    codec::outbox_baseline(&serde_json::to_vec(value).unwrap()).unwrap().into()
 }
 
-/// The event as the app hands it over: the payload its envelope names.
 fn event(value: &Value) -> CoreSyncEvent {
-    let op = string(&value["op"]);
-    let data = &value["data"];
-    let payload = if op == "delete" {
-        CoreSyncEventData::Other
-    } else {
-        match value["entityType"].as_str().unwrap() {
-            "space" => CoreSyncEventData::Space {
-                data: CoreSyncEventSpaceData {
-                    title: optional_string(data, "title"),
-                    system_image_name: optional_string(data, "systemImageName"),
-                    rank: optional_f64(data, "rank"),
-                    is_pinned_section_collapsed: data.get("isPinnedSectionCollapsed").and_then(Value::as_bool),
-                    selected_tab_id: optional_string(data, "selectedTabID"),
-                },
-            },
-            "tab" => CoreSyncEventData::Tab {
-                data: CoreSyncEventTabData {
-                    space_id: optional_string(data, "spaceID"),
-                    placement: data.get("placement").map(placement),
-                    rank: optional_f64(data, "rank"),
-                    url_string: optional_string(data, "urlString"),
-                    pinned_url_string: optional_string(data, "pinnedURLString"),
-                    title: optional_string(data, "title"),
-                    user_title_override: optional_string(data, "userTitleOverride"),
-                    favicon_url_string: optional_string(data, "faviconURLString"),
-                    last_activity_at: optional_string(data, "lastActivityAt"),
-                    pinned_folder_id: optional_string(data, "pinnedFolderID"),
-                },
-            },
-            "folder" => CoreSyncEventData::Folder {
-                data: CoreSyncEventFolderData {
-                    space_id: optional_string(data, "spaceID"),
-                    parent_folder_id: optional_string(data, "parentFolderID"),
-                    title: optional_string(data, "title"),
-                    system_image_name: optional_string(data, "systemImageName"),
-                    rank: optional_f64(data, "rank"),
-                },
-            },
-            _ => CoreSyncEventData::Other,
-        }
-    };
-    CoreSyncEvent {
-        server_seq: value["serverSeq"].as_i64().unwrap(),
-        entity_type: string(&value["entityType"]),
-        entity_id: string(&value["entityID"]),
-        op,
-        data: payload,
-    }
+    codec::event(value).unwrap()
 }
 
 // MARK: - Comparison
