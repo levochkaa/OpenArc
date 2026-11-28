@@ -21,10 +21,45 @@ struct BrowserCapture: Codable, Equatable, Identifiable {
     var fileName: String { id.uuidString + ".png" }
 }
 
+extension BrowserCapture {
+    init?(_ core: CoreCapture) {
+        guard let id = UUID(uuidString: core.id) else { return nil }
+        let kind: Kind =
+            switch core.kind {
+            case .area: .area
+            case .image: .image
+            case .fullPage: .fullPage
+            }
+        self.init(
+            id: id,
+            createdAt: Date(timeIntervalSince1970: core.createdAt),
+            kind: kind,
+            pageURL: core.pageUrl,
+            title: core.title,
+        )
+    }
+
+    var core: CoreCapture {
+        let kind: CoreCaptureKind =
+            switch self.kind {
+            case .area: .area
+            case .image: .image
+            case .fullPage: .fullPage
+            }
+        return CoreCapture(
+            id: id.uuidString,
+            createdAt: createdAt.timeIntervalSince1970,
+            kind: kind,
+            pageUrl: pageURL,
+            title: title,
+        )
+    }
+}
+
 // MARK: - BrowserCaptureStore
 
 /// Captures saved to the Library: PNG files in one folder and an index with
-/// where each came from. Media lists the folder like the other picture folders.
+/// where each came from, which the core keeps. Media lists the folder like the other picture folders.
 final class BrowserCaptureStore: @unchecked Sendable {
     // MARK: Internal
 
@@ -37,18 +72,16 @@ final class BrowserCaptureStore: @unchecked Sendable {
 
     // MARK: Private
 
-    private let fileManager: FileManager
+    private let core: CoreCaptureStore
 
     /// Newest first.
     var captures: [BrowserCapture] {
-        loadIndex().sorted { $0.createdAt > $1.createdAt }
+        core.captures().compactMap(BrowserCapture.init)
     }
 
-    private var indexURL: URL { directory.appendingPathComponent("Captures.json", isDirectory: false) }
-
-    init(directory: URL, fileManager: FileManager = .default) {
+    init(directory: URL, fileManager _: FileManager = .default) {
         self.directory = directory
-        self.fileManager = fileManager
+        self.core = CoreCaptureStore(directory: directory.path)
     }
 
     func fileURL(for capture: BrowserCapture) -> URL {
@@ -57,10 +90,7 @@ final class BrowserCaptureStore: @unchecked Sendable {
 
     /// The capture a file in the folder belongs to.
     func capture(forFileURL url: URL) -> BrowserCapture? {
-        guard url.deletingLastPathComponent().standardizedFileURL.path == directory.standardizedFileURL.path else {
-            return nil
-        }
-        return loadIndex().first { $0.fileName == url.lastPathComponent }
+        core.captureForFile(path: url.path).flatMap(BrowserCapture.init)
     }
 
     @discardableResult func save(
@@ -70,65 +100,31 @@ final class BrowserCaptureStore: @unchecked Sendable {
         title: String?,
         now: Date = Date(),
     ) -> BrowserCapture? {
-        let capture = BrowserCapture(id: UUID(), createdAt: now, kind: kind, pageURL: pageURL, title: title)
-        do {
-            try fileManager.createDirectory(at: directory, withIntermediateDirectories: true)
-            try png.write(to: fileURL(for: capture), options: .atomic)
-            var index = loadIndex()
-            index.append(capture)
-            try writeIndex(index)
-        } catch {
-            try? fileManager.removeItem(at: fileURL(for: capture))
-            return nil
-        }
+        let draft = BrowserCapture(id: UUID(), createdAt: now, kind: kind, pageURL: pageURL, title: title)
+        guard let saved = core.save(
+            png: png,
+            kind: draft.core.kind,
+            pageUrl: pageURL,
+            title: title,
+            now: now.timeIntervalSince1970,
+        )
+        .flatMap(BrowserCapture.init) else { return nil }
         notifyChange()
-        return capture
+        return saved
     }
 
     /// Replaces the picture of a saved capture, after an edit.
     func replacePNG(_ png: Data, of capture: BrowserCapture) {
-        guard (try? png.write(to: fileURL(for: capture), options: .atomic)) != nil else { return }
+        guard core.replacePng(png: png, capture: capture.core) else { return }
         notifyChange()
     }
 
     func delete(_ capture: BrowserCapture) {
-        try? fileManager.removeItem(at: fileURL(for: capture))
-        let index = loadIndex().filter { $0.id != capture.id }
-        try? writeIndex(index)
+        core.delete(capture: capture.core)
         notifyChange()
-    }
-
-    /// Entries whose file is gone are left out.
-    private func loadIndex() -> [BrowserCapture] {
-        guard let data = try? Data(contentsOf: indexURL),
-              let entries = try? JSONDecoder.captureIndex.decode([BrowserCapture].self, from: data)
-        else { return [] }
-        return entries.filter { fileManager.fileExists(atPath: fileURL(for: $0).path) }
-    }
-
-    private func writeIndex(_ entries: [BrowserCapture]) throws {
-        try fileManager.createDirectory(at: directory, withIntermediateDirectories: true)
-        try JSONEncoder.captureIndex.encode(entries).write(to: indexURL, options: .atomic)
     }
 
     private func notifyChange() {
         NotificationCenter.default.post(name: Self.didChangeNotification, object: self)
-    }
-}
-
-private extension JSONEncoder {
-    static var captureIndex: JSONEncoder {
-        let encoder = JSONEncoder()
-        encoder.dateEncodingStrategy = .iso8601
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        return encoder
-    }
-}
-
-private extension JSONDecoder {
-    static var captureIndex: JSONDecoder {
-        let decoder = JSONDecoder()
-        decoder.dateDecodingStrategy = .iso8601
-        return decoder
     }
 }

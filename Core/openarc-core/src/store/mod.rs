@@ -9,6 +9,7 @@ mod archive_rows;
 mod migrations;
 pub mod records;
 mod session_rows;
+pub mod snapshots;
 mod sync_rows;
 
 #[cfg(test)]

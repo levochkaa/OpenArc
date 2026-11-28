@@ -1019,6 +1019,214 @@ public func FfiConverterTypeCoreBookmarkStore_lift(_ handle: UInt64) throws -> C
 
 
 /**
+ * A Library folder of captures.
+ */
+public protocol CoreCaptureStoreProtocol: AnyObject, Sendable {
+    
+    /**
+     * The capture a file of the folder belongs to.
+     */
+    func captureForFile(path: String)  -> CoreCapture?
+    
+    /**
+     * The captures, newest first.
+     */
+    func captures()  -> [CoreCapture]
+    
+    func delete(capture: CoreCapture) 
+    
+    /**
+     * Replaces the picture of a saved capture, after an edit.
+     */
+    func replacePng(png: Data, capture: CoreCapture)  -> Bool
+    
+    /**
+     * Saves a capture's picture and records it; `now` is in seconds since 1970.
+     */
+    func save(png: Data, kind: CoreCaptureKind, pageUrl: String?, title: String?, now: Double)  -> CoreCapture?
+    
+}
+/**
+ * A Library folder of captures.
+ */
+open class CoreCaptureStore: CoreCaptureStoreProtocol, @unchecked Sendable {
+    fileprivate let handle: UInt64
+
+    /// Used to instantiate a [FFIObject] without an actual handle, for fakes in tests, mostly.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public struct NoHandle {
+        public init() {}
+    }
+
+    // TODO: We'd like this to be `private` but for Swifty reasons,
+    // we can't implement `FfiConverter` without making this `required` and we can't
+    // make it `required` without making it `public`.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    required public init(unsafeFromHandle handle: UInt64) {
+        self.handle = handle
+    }
+
+    // This constructor can be used to instantiate a fake object.
+    // - Parameter noHandle: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
+    //
+    // - Warning:
+    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing handle the FFI lower functions will crash.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public init(noHandle: NoHandle) {
+        self.handle = 0
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public func uniffiCloneHandle() -> UInt64 {
+        return try! rustCall { uniffi_openarc_core_fn_clone_corecapturestore(self.handle, $0) }
+    }
+public convenience init(directory: String) {
+    let handle =
+        try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_constructor_corecapturestore_new(
+        FfiConverterString.lower(directory),uniffiCallStatus
+    )
+}
+    self.init(unsafeFromHandle: handle)
+}
+
+    deinit {
+        if handle == 0 {
+            // Mock objects have handle=0 don't try to free them
+            return
+        }
+
+        try! rustCall { uniffi_openarc_core_fn_free_corecapturestore(handle, $0) }
+    }
+
+    
+
+    
+    /**
+     * The capture a file of the folder belongs to.
+     */
+open func captureForFile(path: String) -> CoreCapture?  {
+    return try!  FfiConverterOptionTypeCoreCapture.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_method_corecapturestore_capture_for_file(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(path),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * The captures, newest first.
+     */
+open func captures() -> [CoreCapture]  {
+    return try!  FfiConverterSequenceTypeCoreCapture.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_method_corecapturestore_captures(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+open func delete(capture: CoreCapture)  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_method_corecapturestore_delete(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeCoreCapture_lower(capture),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * Replaces the picture of a saved capture, after an edit.
+     */
+open func replacePng(png: Data, capture: CoreCapture) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_method_corecapturestore_replace_png(
+            self.uniffiCloneHandle(),
+        FfiConverterData.lower(png),
+        FfiConverterTypeCoreCapture_lower(capture),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Saves a capture's picture and records it; `now` is in seconds since 1970.
+     */
+open func save(png: Data, kind: CoreCaptureKind, pageUrl: String?, title: String?, now: Double) -> CoreCapture?  {
+    return try!  FfiConverterOptionTypeCoreCapture.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_method_corecapturestore_save(
+            self.uniffiCloneHandle(),
+        FfiConverterData.lower(png),
+        FfiConverterTypeCoreCaptureKind_lower(kind),
+        FfiConverterOptionString.lower(pageUrl),
+        FfiConverterOptionString.lower(title),
+        FfiConverterDouble.lower(now),uniffiCallStatus
+    )
+})
+}
+    
+
+    
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreCaptureStore: FfiConverter {
+    typealias FfiType = UInt64
+    typealias SwiftType = CoreCaptureStore
+
+    public static func lift(_ handle: UInt64) throws -> CoreCaptureStore {
+        return CoreCaptureStore(unsafeFromHandle: handle)
+    }
+
+    public static func lower(_ value: CoreCaptureStore) -> UInt64 {
+        return value.uniffiCloneHandle()
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreCaptureStore {
+        let handle: UInt64 = try readInt(&buf)
+        return try lift(handle)
+    }
+
+    public static func write(_ value: CoreCaptureStore, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreCaptureStore_lift(_ handle: UInt64) throws -> CoreCaptureStore {
+    return try FfiConverterTypeCoreCaptureStore.lift(handle)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreCaptureStore_lower(_ value: CoreCaptureStore) -> UInt64 {
+    return FfiConverterTypeCoreCaptureStore.lower(value)
+}
+
+
+
+
+
+
+/**
  * A profile's history.
  */
 public protocol CoreHistoryStoreProtocol: AnyObject, Sendable {
@@ -1914,6 +2122,208 @@ public func FfiConverterTypeCoreSessionImport_lift(_ handle: UInt64) throws -> C
 #endif
 @Sendable public func FfiConverterTypeCoreSessionImport_lower(_ value: CoreSessionImport) -> UInt64 {
     return FfiConverterTypeCoreSessionImport.lower(value)
+}
+
+
+
+
+
+
+/**
+ * A profile database's restore points, in `Restore Points` beside it.
+ */
+public protocol CoreSessionSnapshotsProtocol: AnyObject, Sendable {
+    
+    /**
+     * The restore points folder.
+     */
+    func directoryPath()  -> String
+    
+    /**
+     * What launch does first: a pending restore, then a snapshot when the newest is a day old. `now` is in
+     * seconds since 1970.
+     */
+    func prepareForLaunch(now: Double) throws 
+    
+    /**
+     * The next launch puts this snapshot in place.
+     */
+    func scheduleRestore(snapshot: String) throws 
+    
+    /**
+     * The snapshots, newest first.
+     */
+    func snapshots()  -> [String]
+    
+    func takeSnapshot(now: Double) throws 
+    
+}
+/**
+ * A profile database's restore points, in `Restore Points` beside it.
+ */
+open class CoreSessionSnapshots: CoreSessionSnapshotsProtocol, @unchecked Sendable {
+    fileprivate let handle: UInt64
+
+    /// Used to instantiate a [FFIObject] without an actual handle, for fakes in tests, mostly.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public struct NoHandle {
+        public init() {}
+    }
+
+    // TODO: We'd like this to be `private` but for Swifty reasons,
+    // we can't implement `FfiConverter` without making this `required` and we can't
+    // make it `required` without making it `public`.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    required public init(unsafeFromHandle handle: UInt64) {
+        self.handle = handle
+    }
+
+    // This constructor can be used to instantiate a fake object.
+    // - Parameter noHandle: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
+    //
+    // - Warning:
+    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing handle the FFI lower functions will crash.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public init(noHandle: NoHandle) {
+        self.handle = 0
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public func uniffiCloneHandle() -> UInt64 {
+        return try! rustCall { uniffi_openarc_core_fn_clone_coresessionsnapshots(self.handle, $0) }
+    }
+public convenience init(database: String) {
+    let handle =
+        try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_constructor_coresessionsnapshots_new(
+        FfiConverterString.lower(database),uniffiCallStatus
+    )
+}
+    self.init(unsafeFromHandle: handle)
+}
+
+    deinit {
+        if handle == 0 {
+            // Mock objects have handle=0 don't try to free them
+            return
+        }
+
+        try! rustCall { uniffi_openarc_core_fn_free_coresessionsnapshots(handle, $0) }
+    }
+
+    
+
+    
+    /**
+     * The restore points folder.
+     */
+open func directoryPath() -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_method_coresessionsnapshots_directory_path(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * What launch does first: a pending restore, then a snapshot when the newest is a day old. `now` is in
+     * seconds since 1970.
+     */
+open func prepareForLaunch(now: Double)throws   {try rustCallWithError(FfiConverterTypeCoreSnapshotError_lift) {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_method_coresessionsnapshots_prepare_for_launch(
+            self.uniffiCloneHandle(),
+        FfiConverterDouble.lower(now),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * The next launch puts this snapshot in place.
+     */
+open func scheduleRestore(snapshot: String)throws   {try rustCallWithError(FfiConverterTypeCoreSnapshotError_lift) {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_method_coresessionsnapshots_schedule_restore(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(snapshot),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * The snapshots, newest first.
+     */
+open func snapshots() -> [String]  {
+    return try!  FfiConverterSequenceString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_method_coresessionsnapshots_snapshots(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+open func takeSnapshot(now: Double)throws   {try rustCallWithError(FfiConverterTypeCoreSnapshotError_lift) {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_method_coresessionsnapshots_take_snapshot(
+            self.uniffiCloneHandle(),
+        FfiConverterDouble.lower(now),uniffiCallStatus
+    )
+}
+}
+    
+
+    
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreSessionSnapshots: FfiConverter {
+    typealias FfiType = UInt64
+    typealias SwiftType = CoreSessionSnapshots
+
+    public static func lift(_ handle: UInt64) throws -> CoreSessionSnapshots {
+        return CoreSessionSnapshots(unsafeFromHandle: handle)
+    }
+
+    public static func lower(_ value: CoreSessionSnapshots) -> UInt64 {
+        return value.uniffiCloneHandle()
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreSessionSnapshots {
+        let handle: UInt64 = try readInt(&buf)
+        return try lift(handle)
+    }
+
+    public static func write(_ value: CoreSessionSnapshots, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreSessionSnapshots_lift(_ handle: UInt64) throws -> CoreSessionSnapshots {
+    return try FfiConverterTypeCoreSessionSnapshots.lift(handle)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreSessionSnapshots_lower(_ value: CoreSessionSnapshots) -> UInt64 {
+    return FfiConverterTypeCoreSessionSnapshots.lower(value)
 }
 
 
@@ -4673,6 +5083,87 @@ public func FfiConverterTypeCoreBoostTint_lift(_ buf: RustBuffer) throws -> Core
 #endif
 @Sendable public func FfiConverterTypeCoreBoostTint_lower(_ value: CoreBoostTint) -> RustBuffer {
     return FfiConverterTypeCoreBoostTint.lower(value)
+}
+
+
+/**
+ * A picture saved from a capture, with the page it came from.
+ */
+public struct CoreCapture: Equatable, Hashable {
+    /**
+     * An upper-case UUID; the file is `<id>.png`.
+     */
+    public var id: String
+    /**
+     * Seconds since 1970.
+     */
+    public var createdAt: Double
+    public var kind: CoreCaptureKind
+    public var pageUrl: String?
+    public var title: String?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * An upper-case UUID; the file is `<id>.png`.
+         */id: String, 
+        /**
+         * Seconds since 1970.
+         */createdAt: Double, kind: CoreCaptureKind, pageUrl: String?, title: String?) {
+        self.id = id
+        self.createdAt = createdAt
+        self.kind = kind
+        self.pageUrl = pageUrl
+        self.title = title
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreCapture: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreCapture: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreCapture {
+        return
+            try CoreCapture(
+                id: FfiConverterString.read(from: &buf), 
+                createdAt: FfiConverterDouble.read(from: &buf), 
+                kind: FfiConverterTypeCoreCaptureKind.read(from: &buf), 
+                pageUrl: FfiConverterOptionString.read(from: &buf), 
+                title: FfiConverterOptionString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreCapture, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.id, into: &buf)
+        FfiConverterDouble.write(value.createdAt, into: &buf)
+        FfiConverterTypeCoreCaptureKind.write(value.kind, into: &buf)
+        FfiConverterOptionString.write(value.pageUrl, into: &buf)
+        FfiConverterOptionString.write(value.title, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreCapture_lift(_ buf: RustBuffer) throws -> CoreCapture {
+    return try FfiConverterTypeCoreCapture.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreCapture_lower(_ value: CoreCapture) -> RustBuffer {
+    return FfiConverterTypeCoreCapture.lower(value)
 }
 
 
@@ -9507,6 +9998,79 @@ public func FfiConverterTypeCoreBoostTextCase_lift(_ buf: RustBuffer) throws -> 
 
 
 
+
+public enum CoreCaptureKind: Equatable, Hashable {
+    
+    case area
+    case image
+    case fullPage
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension CoreCaptureKind: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreCaptureKind: FfiConverterRustBuffer {
+    typealias SwiftType = CoreCaptureKind
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreCaptureKind {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .area
+        
+        case 2: return .image
+        
+        case 3: return .fullPage
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: CoreCaptureKind, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .area:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .image:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .fullPage:
+            writeInt(&buf, Int32(3))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreCaptureKind_lift(_ buf: RustBuffer) throws -> CoreCaptureKind {
+    return try FfiConverterTypeCoreCaptureKind.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreCaptureKind_lower(_ value: CoreCaptureKind) -> RustBuffer {
+    return FfiConverterTypeCoreCaptureKind.lower(value)
+}
+
+
+
 /**
  * A protocol version 4 operation.
  */
@@ -10869,6 +11433,81 @@ public func FfiConverterTypeCoreSidebarImportError_lift(_ buf: RustBuffer) throw
 #endif
 @Sendable public func FfiConverterTypeCoreSidebarImportError_lower(_ value: CoreSidebarImportError) -> RustBuffer {
     return FfiConverterTypeCoreSidebarImportError.lower(value)
+}
+
+
+public 
+enum CoreSnapshotError: Swift.Error, Equatable, Hashable, Foundation.LocalizedError {
+
+    
+    
+    case Failed(message: String
+    )
+
+    
+
+    
+
+    
+    public var errorDescription: String? {
+        String(reflecting: self)
+    }
+    
+}
+
+#if compiler(>=6)
+extension CoreSnapshotError: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreSnapshotError: FfiConverterRustBuffer {
+    typealias SwiftType = CoreSnapshotError
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreSnapshotError {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+
+        
+
+        
+        case 1: return .Failed(
+            message: try FfiConverterString.read(from: &buf)
+            )
+
+         default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: CoreSnapshotError, into buf: inout [UInt8]) {
+        switch value {
+
+        
+
+        
+        
+        case let .Failed(message):
+            writeInt(&buf, Int32(1))
+            FfiConverterString.write(message, into: &buf)
+            
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreSnapshotError_lift(_ buf: RustBuffer) throws -> CoreSnapshotError {
+    return try FfiConverterTypeCoreSnapshotError.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreSnapshotError_lower(_ value: CoreSnapshotError) -> RustBuffer {
+    return FfiConverterTypeCoreSnapshotError.lower(value)
 }
 
 
@@ -13094,6 +13733,30 @@ fileprivate struct FfiConverterOptionTypeCoreBoostTint: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeCoreCapture: FfiConverterRustBuffer {
+    typealias SwiftType = CoreCapture?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeCoreCapture.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeCoreCapture.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypeCoreImportedTheme: FfiConverterRustBuffer {
     typealias SwiftType = CoreImportedTheme?
 
@@ -14100,6 +14763,31 @@ fileprivate struct FfiConverterSequenceTypeCoreBookmarkItem: FfiConverterRustBuf
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypeCoreBookmarkItem.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeCoreCapture: FfiConverterRustBuffer {
+    typealias SwiftType = [CoreCapture]
+
+    public static func write(_ value: [CoreCapture], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeCoreCapture.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [CoreCapture] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [CoreCapture]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeCoreCapture.read(from: &buf))
         }
         return seq
     }
@@ -15667,6 +16355,17 @@ public func coreSessionUnchangedByProjection(previous: CoreSessionSnapshot, proj
 })
 }
 /**
+ * The time a snapshot was taken, read from its name, in seconds since 1970.
+ */
+public func coreSessionSnapshotDate(fileName: String) -> Double?  {
+    return try!  FfiConverterOptionDouble.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_session_snapshot_date(
+        FfiConverterString.lower(fileName),uniffiCallStatus
+    )
+})
+}
+/**
  * Whether automatic expiry may use `seconds` as its inactivity interval.
  */
 public func coreIsSyncExpiryInterval(seconds: Int64) -> Bool  {
@@ -16669,6 +17368,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_openarc_core_checksum_func_core_session_unchanged_by_projection() != 27138) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_openarc_core_checksum_func_core_session_snapshot_date() != 15098) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_openarc_core_checksum_func_core_is_sync_expiry_interval() != 30971) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -16942,6 +17644,21 @@ private let initializationResult: InitializationResult = {
     if (uniffi_openarc_core_checksum_method_corebookmarkstore_update_bookmark_address() != 40347) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_openarc_core_checksum_method_corecapturestore_capture_for_file() != 13990) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_method_corecapturestore_captures() != 32509) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_method_corecapturestore_delete() != 53412) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_method_corecapturestore_replace_png() != 36358) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_method_corecapturestore_save() != 62914) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_openarc_core_checksum_method_coreimportsymbols_symbol_exists() != 36990) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -17152,6 +17869,21 @@ private let initializationResult: InitializationResult = {
     if (uniffi_openarc_core_checksum_method_coresessionstore_write_session_batch() != 59311) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_openarc_core_checksum_method_coresessionsnapshots_directory_path() != 11335) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_method_coresessionsnapshots_prepare_for_launch() != 52104) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_method_coresessionsnapshots_schedule_restore() != 21233) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_method_coresessionsnapshots_snapshots() != 7700) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_method_coresessionsnapshots_take_snapshot() != 27740) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_openarc_core_checksum_method_coresyncreplaymemo_reuses() != 20915) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -17266,6 +17998,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_openarc_core_checksum_constructor_corebookmarkstore_new() != 13818) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_openarc_core_checksum_constructor_corecapturestore_new() != 30290) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_openarc_core_checksum_constructor_coresearchindex_new() != 6750) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -17273,6 +18008,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_constructor_coresessionstore_new() != 47502) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_constructor_coresessionsnapshots_new() != 59283) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_constructor_coresyncreplaymemo_new() != 13712) {

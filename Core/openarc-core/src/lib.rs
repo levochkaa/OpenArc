@@ -4,6 +4,7 @@
 uniffi::setup_scaffolding!("openarc_core");
 
 pub mod bookmarks;
+pub mod captures;
 pub mod import;
 pub mod search;
 pub mod store;

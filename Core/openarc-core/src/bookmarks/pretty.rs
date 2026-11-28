@@ -6,7 +6,14 @@ use serde_json::{Number, Value};
 
 pub fn write(value: &Value) -> String {
     let mut output = String::new();
-    write_value(value, 0, &mut output);
+    write_value(value, 0, false, &mut output);
+    output
+}
+
+/// As `JSONEncoder` with `[.prettyPrinted, .sortedKeys]` writes: the same, with slashes escaped.
+pub fn write_escaping_slashes(value: &Value) -> String {
+    let mut output = String::new();
+    write_value(value, 0, true, &mut output);
     output
 }
 
@@ -16,12 +23,12 @@ fn indent(level: usize, output: &mut String) {
     }
 }
 
-fn write_value(value: &Value, level: usize, output: &mut String) {
+fn write_value(value: &Value, level: usize, slashes: bool, output: &mut String) {
     match value {
         Value::Null => output.push_str("null"),
         Value::Bool(flag) => output.push_str(if *flag { "true" } else { "false" }),
         Value::Number(number) => output.push_str(&number_text(number)),
-        Value::String(text) => write_string(text, output),
+        Value::String(text) => write_string(text, slashes, output),
         Value::Array(items) => {
             output.push_str("[\n");
             if items.is_empty() {
@@ -29,7 +36,7 @@ fn write_value(value: &Value, level: usize, output: &mut String) {
             }
             for (index, item) in items.iter().enumerate() {
                 indent(level + 1, output);
-                write_value(item, level + 1, output);
+                write_value(item, level + 1, slashes, output);
                 output.push_str(if index + 1 < items.len() { ",\n" } else { "\n" });
             }
             indent(level, output);
@@ -44,9 +51,9 @@ fn write_value(value: &Value, level: usize, output: &mut String) {
             entries.sort_by(|left, right| left.0.as_bytes().cmp(right.0.as_bytes()));
             for (index, (key, item)) in entries.iter().enumerate() {
                 indent(level + 1, output);
-                write_string(key, output);
+                write_string(key, slashes, output);
                 output.push_str(" : ");
-                write_value(item, level + 1, output);
+                write_value(item, level + 1, slashes, output);
                 output.push_str(if index + 1 < entries.len() { ",\n" } else { "\n" });
             }
             indent(level, output);
@@ -55,10 +62,11 @@ fn write_value(value: &Value, level: usize, output: &mut String) {
     }
 }
 
-fn write_string(text: &str, output: &mut String) {
+fn write_string(text: &str, slashes: bool, output: &mut String) {
     output.push('"');
     for character in text.chars() {
         match character {
+            '/' if slashes => output.push_str("\\/"),
             '"' => output.push_str("\\\""),
             '\\' => output.push_str("\\\\"),
             '\n' => output.push_str("\\n"),
