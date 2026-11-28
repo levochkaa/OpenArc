@@ -98,6 +98,12 @@ pub fn uppercased(text: &str) -> String {
     if text.is_ascii() { text.to_ascii_uppercase() } else { text.chars().flat_map(char::to_uppercase).collect() }
 }
 
+/// `String.count`: the extended grapheme clusters.
+pub fn character_count(text: &str) -> usize {
+    use unicode_segmentation::UnicodeSegmentation;
+    text.graphemes(true).count()
+}
+
 /// Whether every scalar is ASCII, as `unicodeScalars.allSatisfy(\.isASCII)` checks.
 pub fn is_ascii(text: &str) -> bool {
     text.is_ascii()
@@ -121,7 +127,7 @@ pub fn url_host(text: &str) -> Option<String> {
     if text.is_empty() {
         return None;
     }
-    crate::web::components::UrlComponents::parse(text)?.host()
+    crate::web::components::UrlComponents::parse(text)?.url_host()
 }
 
 // MARK: - Files

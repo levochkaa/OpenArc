@@ -14,6 +14,11 @@ fn nfc(text: &str) -> Cow<'_, str> {
     ComposingNormalizerBorrowed::new_nfc().normalize(text)
 }
 
+/// The NFC form, which strings that Swift's `==` takes as equal share: a key for sets of such strings.
+pub fn canonical(text: &str) -> Cow<'_, str> {
+    nfc(text)
+}
+
 /// Swift's `==` on strings.
 pub fn same(left: &str, right: &str) -> bool {
     left == right || (!(left.is_ascii() && right.is_ascii()) && nfc(left) == nfc(right))
@@ -101,11 +106,23 @@ fn drops_every_mark_after(base: char) -> bool {
 /// base only the combining diacritical marks (U+0300 to U+036F) go, and none after an uppercase letter of
 /// another script. A mark that starts the text stays.
 pub fn fold_search(text: &str) -> String {
+    fold(text, false)
+}
+
+/// `fold_search` with `.widthInsensitive` too: wide and narrow forms read as their usual characters.
+pub fn fold_search_widths(text: &str) -> String {
+    fold(text, true)
+}
+
+fn fold(text: &str, widths: bool) -> String {
     let categories = CodePointMapData::<GeneralCategory>::new();
     let decomposed = DecomposingNormalizerBorrowed::new_nfd().normalize(text);
     let mut kept = String::with_capacity(decomposed.len());
     let mut base: Option<char> = None;
-    for character in decomposed.chars() {
+    for original in decomposed.chars() {
+        // A wide or narrow form reads as its usual character, except a mark kept after its base, which keeps
+        // its own form.
+        let character = if widths { crate::search::width::folded(original) } else { original };
         let category = categories.get(character);
         let is_mark = matches!(category, GeneralCategory::NonspacingMark | GeneralCategory::EnclosingMark);
         if is_mark && let Some(base) = base {
@@ -115,6 +132,8 @@ pub fn fold_search(text: &str) -> String {
             if drops_every_mark_after(base) || (diacritical && !cased_elsewhere) {
                 continue;
             }
+            kept.push(original);
+            continue;
         }
         if !is_mark {
             base = Some(character);

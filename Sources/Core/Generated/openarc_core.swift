@@ -662,6 +662,316 @@ fileprivate struct FfiConverterData: FfiConverterRustBuffer {
 
 
 /**
+ * A profile's history.
+ */
+public protocol CoreHistoryStoreProtocol: AnyObject, Sendable {
+    
+    /**
+     * Whether the history has been read into memory.
+     */
+    func hasSearchIndex()  -> Bool
+    
+    /**
+     * Keeps pages from another browser searchable beside this one's history.
+     */
+    func importDocuments(documents: [CoreSearchDocument]) 
+    
+    /**
+     * A page this session showed: the engine writes its history database only now and then.
+     */
+    func noteVisit(title: String, urlString: String) 
+    
+    /**
+     * The engine's saved icons of these pages, by address; pages without one are left out.
+     */
+    func pageIcons(urlStrings: [String])  -> [String: Data]
+    
+    /**
+     * Visited pages with their visit counts and times, for agents: the best matches of `query`, or the
+     * latest pages when it is empty.
+     */
+    func pages(query: String, maximum: UInt32)  -> [CoreSearchDocument]
+    
+    /**
+     * Reads the newest pages on another thread, so typing doesn't wait for the disk. A file that hasn't
+     * changed since the last read keeps the index it has.
+     */
+    func prepareSearchIndex() 
+    
+    /**
+     * The pages to offer before anything is typed, latest first.
+     */
+    func recentSuggestions(maximum: UInt32)  -> [CoreHistorySuggestion]
+    
+    /**
+     * Recent pages whose address starts with `prefix`, latest first, one per title: a site search's earlier
+     * results.
+     */
+    func recentSuggestionsWithPrefix(prefix: String, maximum: UInt32)  -> [CoreHistorySuggestion]
+    
+    /**
+     * The pages best matching the typed text: this session's first, then the stored ones. Pages whose address
+     * starts with `excluded_prefix`, such as the search engine's results, are left out before the count.
+     */
+    func suggestions(query: String, maximum: UInt32, excludedPrefix: String?)  -> [CoreHistorySuggestion]
+    
+    /**
+     * Waits for a read of the history another thread is making, for tests.
+     */
+    func waitForSearchIndex() 
+    
+}
+/**
+ * A profile's history.
+ */
+open class CoreHistoryStore: CoreHistoryStoreProtocol, @unchecked Sendable {
+    fileprivate let handle: UInt64
+
+    /// Used to instantiate a [FFIObject] without an actual handle, for fakes in tests, mostly.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public struct NoHandle {
+        public init() {}
+    }
+
+    // TODO: We'd like this to be `private` but for Swifty reasons,
+    // we can't implement `FfiConverter` without making this `required` and we can't
+    // make it `required` without making it `public`.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    required public init(unsafeFromHandle handle: UInt64) {
+        self.handle = handle
+    }
+
+    // This constructor can be used to instantiate a fake object.
+    // - Parameter noHandle: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
+    //
+    // - Warning:
+    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing handle the FFI lower functions will crash.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public init(noHandle: NoHandle) {
+        self.handle = 0
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public func uniffiCloneHandle() -> UInt64 {
+        return try! rustCall { uniffi_openarc_core_fn_clone_corehistorystore(self.handle, $0) }
+    }
+    /**
+     * The history of the profile kept in the newest of these folders.
+     */
+public convenience init(profileDirectories: [String]) {
+    let handle =
+        try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_constructor_corehistorystore_new(
+        FfiConverterSequenceString.lower(profileDirectories),uniffiCallStatus
+    )
+}
+    self.init(unsafeFromHandle: handle)
+}
+
+    deinit {
+        if handle == 0 {
+            // Mock objects have handle=0 don't try to free them
+            return
+        }
+
+        try! rustCall { uniffi_openarc_core_fn_free_corehistorystore(handle, $0) }
+    }
+
+    
+
+    
+    /**
+     * Whether the history has been read into memory.
+     */
+open func hasSearchIndex() -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_method_corehistorystore_has_search_index(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Keeps pages from another browser searchable beside this one's history.
+     */
+open func importDocuments(documents: [CoreSearchDocument])  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_method_corehistorystore_import_documents(
+            self.uniffiCloneHandle(),
+        FfiConverterSequenceTypeCoreSearchDocument.lower(documents),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * A page this session showed: the engine writes its history database only now and then.
+     */
+open func noteVisit(title: String, urlString: String)  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_method_corehistorystore_note_visit(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(title),
+        FfiConverterString.lower(urlString),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * The engine's saved icons of these pages, by address; pages without one are left out.
+     */
+open func pageIcons(urlStrings: [String]) -> [String: Data]  {
+    return try!  FfiConverterDictionaryStringData.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_method_corehistorystore_page_icons(
+            self.uniffiCloneHandle(),
+        FfiConverterSequenceString.lower(urlStrings),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Visited pages with their visit counts and times, for agents: the best matches of `query`, or the
+     * latest pages when it is empty.
+     */
+open func pages(query: String, maximum: UInt32) -> [CoreSearchDocument]  {
+    return try!  FfiConverterSequenceTypeCoreSearchDocument.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_method_corehistorystore_pages(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(query),
+        FfiConverterUInt32.lower(maximum),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Reads the newest pages on another thread, so typing doesn't wait for the disk. A file that hasn't
+     * changed since the last read keeps the index it has.
+     */
+open func prepareSearchIndex()  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_method_corehistorystore_prepare_search_index(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * The pages to offer before anything is typed, latest first.
+     */
+open func recentSuggestions(maximum: UInt32) -> [CoreHistorySuggestion]  {
+    return try!  FfiConverterSequenceTypeCoreHistorySuggestion.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_method_corehistorystore_recent_suggestions(
+            self.uniffiCloneHandle(),
+        FfiConverterUInt32.lower(maximum),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Recent pages whose address starts with `prefix`, latest first, one per title: a site search's earlier
+     * results.
+     */
+open func recentSuggestionsWithPrefix(prefix: String, maximum: UInt32) -> [CoreHistorySuggestion]  {
+    return try!  FfiConverterSequenceTypeCoreHistorySuggestion.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_method_corehistorystore_recent_suggestions_with_prefix(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(prefix),
+        FfiConverterUInt32.lower(maximum),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * The pages best matching the typed text: this session's first, then the stored ones. Pages whose address
+     * starts with `excluded_prefix`, such as the search engine's results, are left out before the count.
+     */
+open func suggestions(query: String, maximum: UInt32, excludedPrefix: String?) -> [CoreHistorySuggestion]  {
+    return try!  FfiConverterSequenceTypeCoreHistorySuggestion.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_method_corehistorystore_suggestions(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(query),
+        FfiConverterUInt32.lower(maximum),
+        FfiConverterOptionString.lower(excludedPrefix),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Waits for a read of the history another thread is making, for tests.
+     */
+open func waitForSearchIndex()  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_method_corehistorystore_wait_for_search_index(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+}
+}
+    
+
+    
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreHistoryStore: FfiConverter {
+    typealias FfiType = UInt64
+    typealias SwiftType = CoreHistoryStore
+
+    public static func lift(_ handle: UInt64) throws -> CoreHistoryStore {
+        return CoreHistoryStore(unsafeFromHandle: handle)
+    }
+
+    public static func lower(_ value: CoreHistoryStore) -> UInt64 {
+        return value.uniffiCloneHandle()
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreHistoryStore {
+        let handle: UInt64 = try readInt(&buf)
+        return try lift(handle)
+    }
+
+    public static func write(_ value: CoreHistoryStore, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreHistoryStore_lift(_ handle: UInt64) throws -> CoreHistoryStore {
+    return try FfiConverterTypeCoreHistoryStore.lift(handle)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreHistoryStore_lower(_ value: CoreHistoryStore) -> UInt64 {
+    return FfiConverterTypeCoreHistoryStore.lower(value)
+}
+
+
+
+
+
+
+/**
  * Asks the platform whether it draws a symbol of this name.
  */
 public protocol CoreImportSymbols: AnyObject, Sendable {
@@ -861,6 +1171,178 @@ public func FfiConverterTypeCoreImportSymbols_lift(_ handle: UInt64) throws -> C
 #endif
 @Sendable public func FfiConverterTypeCoreImportSymbols_lower(_ value: CoreImportSymbols) -> UInt64 {
     return FfiConverterTypeCoreImportSymbols.lower(value)
+}
+
+
+
+
+
+
+/**
+ * Pages searchable by the words of their host, title and path.
+ */
+public protocol CoreSearchIndexProtocol: AnyObject, Sendable {
+    
+    /**
+     * The documents, in the order they were given.
+     */
+    func allDocuments()  -> [CoreSearchDocument]
+    
+    func count()  -> UInt32
+    
+    /**
+     * Document indices, best first; pages whose address starts with `excluded_prefix` are left out before the
+     * limit. `now` is in seconds since 1970.
+     */
+    func search(query: String, limit: UInt32, now: Double, excludedPrefix: String?)  -> [UInt32]
+    
+}
+/**
+ * Pages searchable by the words of their host, title and path.
+ */
+open class CoreSearchIndex: CoreSearchIndexProtocol, @unchecked Sendable {
+    fileprivate let handle: UInt64
+
+    /// Used to instantiate a [FFIObject] without an actual handle, for fakes in tests, mostly.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public struct NoHandle {
+        public init() {}
+    }
+
+    // TODO: We'd like this to be `private` but for Swifty reasons,
+    // we can't implement `FfiConverter` without making this `required` and we can't
+    // make it `required` without making it `public`.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    required public init(unsafeFromHandle handle: UInt64) {
+        self.handle = handle
+    }
+
+    // This constructor can be used to instantiate a fake object.
+    // - Parameter noHandle: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
+    //
+    // - Warning:
+    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing handle the FFI lower functions will crash.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public init(noHandle: NoHandle) {
+        self.handle = 0
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public func uniffiCloneHandle() -> UInt64 {
+        return try! rustCall { uniffi_openarc_core_fn_clone_coresearchindex(self.handle, $0) }
+    }
+public convenience init(documents: [CoreSearchDocument]) {
+    let handle =
+        try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_constructor_coresearchindex_new(
+        FfiConverterSequenceTypeCoreSearchDocument.lower(documents),uniffiCallStatus
+    )
+}
+    self.init(unsafeFromHandle: handle)
+}
+
+    deinit {
+        if handle == 0 {
+            // Mock objects have handle=0 don't try to free them
+            return
+        }
+
+        try! rustCall { uniffi_openarc_core_fn_free_coresearchindex(handle, $0) }
+    }
+
+    
+
+    
+    /**
+     * The documents, in the order they were given.
+     */
+open func allDocuments() -> [CoreSearchDocument]  {
+    return try!  FfiConverterSequenceTypeCoreSearchDocument.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_method_coresearchindex_all_documents(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+open func count() -> UInt32  {
+    return try!  FfiConverterUInt32.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_method_coresearchindex_count(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Document indices, best first; pages whose address starts with `excluded_prefix` are left out before the
+     * limit. `now` is in seconds since 1970.
+     */
+open func search(query: String, limit: UInt32, now: Double, excludedPrefix: String?) -> [UInt32]  {
+    return try!  FfiConverterSequenceUInt32.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_method_coresearchindex_search(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(query),
+        FfiConverterUInt32.lower(limit),
+        FfiConverterDouble.lower(now),
+        FfiConverterOptionString.lower(excludedPrefix),uniffiCallStatus
+    )
+})
+}
+    
+
+    
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreSearchIndex: FfiConverter {
+    typealias FfiType = UInt64
+    typealias SwiftType = CoreSearchIndex
+
+    public static func lift(_ handle: UInt64) throws -> CoreSearchIndex {
+        return CoreSearchIndex(unsafeFromHandle: handle)
+    }
+
+    public static func lower(_ value: CoreSearchIndex) -> UInt64 {
+        return value.uniffiCloneHandle()
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreSearchIndex {
+        let handle: UInt64 = try readInt(&buf)
+        return try lift(handle)
+    }
+
+    public static func write(_ value: CoreSearchIndex, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreSearchIndex_lift(_ handle: UInt64) throws -> CoreSearchIndex {
+    return try FfiConverterTypeCoreSearchIndex.lift(handle)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreSearchIndex_lower(_ value: CoreSearchIndex) -> UInt64 {
+    return FfiConverterTypeCoreSearchIndex.lower(value)
 }
 
 
@@ -3987,6 +4469,83 @@ public func FfiConverterTypeCoreFolderSnapshot_lift(_ buf: RustBuffer) throws ->
 #endif
 @Sendable public func FfiConverterTypeCoreFolderSnapshot_lower(_ value: CoreFolderSnapshot) -> RustBuffer {
     return FfiConverterTypeCoreFolderSnapshot.lower(value)
+}
+
+
+/**
+ * A visited page as a row shows it.
+ */
+public struct CoreHistorySuggestion: Equatable, Hashable {
+    public var title: String
+    /**
+     * The address after the title; `None` for a blank address.
+     */
+    public var detail: String?
+    public var urlString: String
+    /**
+     * The engine's saved icon of the page.
+     */
+    public var icon: Data?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(title: String, 
+        /**
+         * The address after the title; `None` for a blank address.
+         */detail: String?, urlString: String, 
+        /**
+         * The engine's saved icon of the page.
+         */icon: Data?) {
+        self.title = title
+        self.detail = detail
+        self.urlString = urlString
+        self.icon = icon
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreHistorySuggestion: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreHistorySuggestion: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreHistorySuggestion {
+        return
+            try CoreHistorySuggestion(
+                title: FfiConverterString.read(from: &buf), 
+                detail: FfiConverterOptionString.read(from: &buf), 
+                urlString: FfiConverterString.read(from: &buf), 
+                icon: FfiConverterOptionData.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreHistorySuggestion, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.title, into: &buf)
+        FfiConverterOptionString.write(value.detail, into: &buf)
+        FfiConverterString.write(value.urlString, into: &buf)
+        FfiConverterOptionData.write(value.icon, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreHistorySuggestion_lift(_ buf: RustBuffer) throws -> CoreHistorySuggestion {
+    return try FfiConverterTypeCoreHistorySuggestion.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreHistorySuggestion_lower(_ value: CoreHistorySuggestion) -> RustBuffer {
+    return FfiConverterTypeCoreHistorySuggestion.lower(value)
 }
 
 
@@ -13173,6 +13732,31 @@ fileprivate struct FfiConverterSequenceTypeCoreFolderSnapshot: FfiConverterRustB
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeCoreHistorySuggestion: FfiConverterRustBuffer {
+    typealias SwiftType = [CoreHistorySuggestion]
+
+    public static func write(_ value: [CoreHistorySuggestion], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeCoreHistorySuggestion.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [CoreHistorySuggestion] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [CoreHistorySuggestion]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeCoreHistorySuggestion.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeCoreImportProfile: FfiConverterRustBuffer {
     typealias SwiftType = [CoreImportProfile]
 
@@ -14542,6 +15126,57 @@ public func coreImportVaneContainer(locations: CoreImportLocations) -> String  {
     )
 })
 }
+public func coreSearchEditDistance(a: Data, b: Data, limit: UInt32) -> UInt32  {
+    return try!  FfiConverterUInt32.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_search_edit_distance(
+        FfiConverterData.lower(a),
+        FfiConverterData.lower(b),
+        FfiConverterUInt32.lower(limit),uniffiCallStatus
+    )
+})
+}
+public func coreSearchNormalized(text: String) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_search_normalized(
+        FfiConverterString.lower(text),uniffiCallStatus
+    )
+})
+}
+public func coreSearchWords(text: String) -> [String]  {
+    return try!  FfiConverterSequenceString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_search_words(
+        FfiConverterString.lower(text),uniffiCallStatus
+    )
+})
+}
+public func coreCleanedPageTitle(title: String, url: String) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_cleaned_page_title(
+        FfiConverterString.lower(title),
+        FfiConverterString.lower(url),uniffiCallStatus
+    )
+})
+}
+public func corePageAddress(url: String) -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_page_address(
+        FfiConverterString.lower(url),uniffiCallStatus
+    )
+})
+}
+public func corePageAddressText(url: String) -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_page_address_text(
+        FfiConverterString.lower(url),uniffiCallStatus
+    )
+})
+}
 /**
  * The migration identifiers, in order; tests read them.
  */
@@ -15537,6 +16172,24 @@ private let initializationResult: InitializationResult = {
     if (uniffi_openarc_core_checksum_func_core_import_vane_container() != 9017) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_openarc_core_checksum_func_core_search_edit_distance() != 10105) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_search_normalized() != 65329) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_search_words() != 61008) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_cleaned_page_title() != 11143) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_page_address() != 42622) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_page_address_text() != 31675) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_openarc_core_checksum_func_core_session_store_migrations() != 24446) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -15778,6 +16431,45 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_method_coreimportsymbols_symbol_exists() != 36990) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_method_coresearchindex_all_documents() != 6661) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_method_coresearchindex_count() != 43744) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_method_coresearchindex_search() != 10833) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_method_corehistorystore_has_search_index() != 17146) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_method_corehistorystore_import_documents() != 17641) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_method_corehistorystore_note_visit() != 22272) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_method_corehistorystore_page_icons() != 14397) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_method_corehistorystore_pages() != 9720) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_method_corehistorystore_prepare_search_index() != 16598) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_method_corehistorystore_recent_suggestions() != 56788) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_method_corehistorystore_recent_suggestions_with_prefix() != 56438) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_method_corehistorystore_suggestions() != 53516) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_method_corehistorystore_wait_for_search_index() != 34270) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_method_coresessionimport_snapshot() != 13962) {
@@ -16057,6 +16749,12 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_method_coresyncservice_set_runtime_active() != 34057) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_constructor_coresearchindex_new() != 6750) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_constructor_corehistorystore_new() != 21263) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_constructor_coresessionstore_new() != 47502) {

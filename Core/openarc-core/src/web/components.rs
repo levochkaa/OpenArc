@@ -498,6 +498,12 @@ impl UrlComponents {
         true
     }
 
+    /// Removes the scheme, as setting `URLComponents.scheme` to `nil` does.
+    pub fn clear_scheme(&mut self) {
+        self.changed = true;
+        self.scheme = Some(None);
+    }
+
     fn percent_encoded_user(&self) -> Option<String> {
         let user = match &self.user {
             Some(user) => user.clone(),
@@ -519,6 +525,12 @@ impl UrlComponents {
             None => self.parsed_part(|parsed| &parsed.host),
         };
         host.or_else(|| (self.port().is_some() || self.percent_encoded_user().is_some()).then(String::new))
+    }
+
+    /// The host as `URL.host` gives it: percent-decoded, but an IDNA host in its ASCII form.
+    pub fn url_host(&self) -> Option<String> {
+        let encoded = self.encoded_host()?;
+        if self.did_percent_encode_host { percent_decode(&encoded, &[0]) } else { Some(encoded) }
     }
 
     /// The host, percent-decoded or IDNA-decoded.
@@ -613,6 +625,11 @@ impl UrlComponents {
             Some(query) => query.clone(),
             None => self.parsed_part(|parsed| &parsed.query),
         }
+    }
+
+    /// The query, percent-decoded; `None` without one, or when it does not decode.
+    pub fn query(&self) -> Option<String> {
+        percent_decode(&self.percent_encoded_query()?, &[])
     }
 
     fn percent_encoded_fragment(&self) -> Option<String> {

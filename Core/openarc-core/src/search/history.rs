@@ -1,0 +1,730 @@
+//! The engine's own history, for the command bar and agents: Chromium's `History` database beside the
+//! profile, pages imported from other browsers, and the pages this session showed, which the engine writes
+//! only now and then. The engine may hold its databases locked; then reads answer at once from what is in
+//! memory instead of waiting.
+
+use std::collections::{HashMap, HashSet};
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+use rusqlite::{Connection, OpenFlags, OptionalExtension, params_from_iter};
+use serde_json::Value;
+
+use super::CoreSearchIndex;
+use super::text::{address_text, page_title};
+use crate::import::CoreSearchDocument;
+use crate::import::foundation as f;
+use crate::sync::json::{Format, Json, Object};
+use crate::web::components::UrlComponents;
+
+const MAXIMUM_INDEXED_PAGES: usize = 50_000;
+const MAXIMUM_SESSION_PAGES: usize = 500;
+/// How many more pages are read so that left-out ones don't empty the list.
+pub const EXCLUDED_PAGE_ALLOWANCE: usize = 40;
+const IMPORTED_FILE: &str = "OpenArcImportedHistory.json";
+/// Seconds from 1601, Chromium's epoch, to 1970.
+const WINDOWS_EPOCH_OFFSET: f64 = 11_644_473_600.0;
+const HIDDEN_ADDRESSES: &str = "AND url NOT LIKE 'chrome://%'
+  AND url NOT LIKE 'openarc://%'
+  AND url NOT LIKE 'about:%'";
+
+/// A visited page as a row shows it.
+#[derive(Clone, Debug, PartialEq, uniffi::Record)]
+pub struct CoreHistorySuggestion {
+    pub title: String,
+    /// The address after the title; `None` for a blank address.
+    pub detail: Option<String>,
+    pub url_string: String,
+    /// The engine's saved icon of the page.
+    pub icon: Option<Vec<u8>>,
+}
+
+fn now() -> f64 {
+    SystemTime::now().duration_since(UNIX_EPOCH).map_or(0.0, |duration| duration.as_secs_f64())
+}
+
+fn canonical(text: &str) -> String {
+    crate::sync::text::canonical(text).into_owned()
+}
+
+fn suggestion(document: &CoreSearchDocument) -> CoreHistorySuggestion {
+    row(&document.title, &document.url_string)
+}
+
+fn row(title: &str, url: &str) -> CoreHistorySuggestion {
+    CoreHistorySuggestion {
+        title: page_title(title, url),
+        detail: address_text(url),
+        url_string: url.to_owned(),
+        icon: None,
+    }
+}
+
+/// A `LIKE` pattern that finds the text anywhere, with `\` escaping.
+fn like_anywhere(query: &str) -> String {
+    format!("%{}%", like_escaped(query))
+}
+
+fn like_escaped(text: &str) -> String {
+    let mut pattern = String::with_capacity(text.len());
+    for character in text.chars() {
+        match character {
+            '\\' => pattern.push_str("\\\\"),
+            '%' => pattern.push_str("\\%"),
+            '_' => pattern.push_str("\\_"),
+            character => pattern.push(character),
+        }
+    }
+    pattern
+}
+
+/// `https://host/` for a page on that site.
+fn origin_prefix(url: &str) -> Option<String> {
+    let components = UrlComponents::parse(url)?;
+    let scheme = components.scheme()?;
+    let host = components.host().filter(|host| !host.is_empty())?;
+    let port = components.port().map(|port| format!(":{port}")).unwrap_or_default();
+    Some(format!("{scheme}://{host}{port}/"))
+}
+
+fn last_visit(microseconds: i64) -> f64 {
+    if microseconds > 0 { microseconds as f64 / 1_000_000.0 - WINDOWS_EPOCH_OFFSET } else { 0.0 }
+}
+
+/// Opens a database for a read that never waits for a lock.
+fn open_for_reading(path: &Path) -> rusqlite::Result<Connection> {
+    let connection =
+        Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX)?;
+    connection.busy_timeout(Duration::ZERO)?;
+    Ok(connection)
+}
+
+fn documents(
+    connection: &Connection,
+    sql: &str,
+    arguments: Vec<rusqlite::types::Value>,
+) -> rusqlite::Result<Vec<CoreSearchDocument>> {
+    let mut statement = connection.prepare(sql)?;
+    let mut rows = statement.query(params_from_iter(arguments))?;
+    let mut documents = Vec::new();
+    while let Some(row) = rows.next()? {
+        documents.push(CoreSearchDocument {
+            title: f::text(row, "title").unwrap_or_default(),
+            url_string: f::text(row, "url").unwrap_or_default(),
+            visit_count: f::integer(row, "visit_count").unwrap_or(0),
+            typed_count: f::integer(row, "typed_count").unwrap_or(0),
+            last_visit: last_visit(f::integer(row, "last_visit_time").unwrap_or(0)),
+        });
+    }
+    Ok(documents)
+}
+
+/// The newest pages of a History file, or `None` when it cannot be read.
+fn load_documents(history: &Path, read_only: bool) -> Option<Vec<CoreSearchDocument>> {
+    let flags = if read_only { OpenFlags::SQLITE_OPEN_READ_ONLY } else { OpenFlags::SQLITE_OPEN_READ_WRITE };
+    let connection = Connection::open_with_flags(history, flags | OpenFlags::SQLITE_OPEN_NO_MUTEX).ok()?;
+    connection.busy_timeout(Duration::from_secs(1)).ok()?;
+    let sql = format!(
+        "SELECT url, title, visit_count, typed_count, last_visit_time
+        FROM urls
+        WHERE hidden = 0
+          {HIDDEN_ADDRESSES}
+        ORDER BY last_visit_time DESC
+        LIMIT {MAXIMUM_INDEXED_PAGES}"
+    );
+    let documents = documents(&connection, &sql, Vec::new()).ok()?;
+    Some(documents.into_iter().filter(|document| !document.url_string.is_empty()).collect())
+}
+
+/// The engine keeps its History database locked while it runs, so this session's pages are read from a
+/// copy: the file and its journal, which SQLite rolls back to the last commit when it opens the copy.
+fn load_documents_from_copy(history: &Path) -> Option<Vec<CoreSearchDocument>> {
+    let directory = std::env::temp_dir().join(format!("OpenArcHistory-{}", crate::sync::uuid::random()));
+    fs::create_dir_all(&directory).ok()?;
+    let result = (|| {
+        let name = history.file_name()?;
+        let copy = directory.join(name);
+        fs::copy(history, &copy).ok()?;
+        let mut journal_name = name.to_owned();
+        journal_name.push("-journal");
+        let journal = history.with_file_name(&journal_name);
+        if f::exists(&journal) {
+            let _ = fs::copy(&journal, directory.join(&journal_name));
+        }
+        load_documents(&copy, false)
+    })();
+    let _ = fs::remove_dir_all(&directory);
+    result
+}
+
+/// Pages imported from another browser, as `JSONEncoder` wrote `[BrowserSearchDocument]`.
+fn read_imported(path: &Path) -> Option<Vec<CoreSearchDocument>> {
+    let value = f::parse_json(&f::contents(path)?)?;
+    value
+        .as_array()?
+        .iter()
+        .map(|item| {
+            let item = item.as_object()?;
+            let number = |key: &str| item.get(key).and_then(Value::as_f64);
+            let whole = |key: &str| f::int(item.get(key)).filter(|_| item.get(key).is_some_and(Value::is_number));
+            Some(CoreSearchDocument {
+                title: item.get("title")?.as_str()?.to_owned(),
+                url_string: item.get("urlString")?.as_str()?.to_owned(),
+                visit_count: whole("visitCount")?,
+                typed_count: whole("typedCount")?,
+                last_visit: number("lastVisit")?,
+            })
+        })
+        .collect()
+}
+
+fn write_imported(path: &Path, documents: &[CoreSearchDocument]) -> Option<()> {
+    let value = Json::Array(
+        documents
+            .iter()
+            .map(|document| {
+                Object::new()
+                    .put("title", Json::string(&document.title))
+                    .put("urlString", Json::string(&document.url_string))
+                    .put("visitCount", Json::Int(document.visit_count))
+                    .put("typedCount", Json::Int(document.typed_count))
+                    .put("lastVisit", Json::Double(document.last_visit))
+                    .build()
+            })
+            .collect(),
+    );
+    let bytes = value.write(Format::DEFAULT).ok()?;
+    let temporary = path.with_extension("json.saving");
+    fs::write(&temporary, bytes).ok()?;
+    fs::rename(&temporary, path).ok()
+}
+
+#[derive(Default)]
+struct State {
+    index: Option<Arc<CoreSearchIndex>>,
+    indexed_modified: Option<f64>,
+    building: bool,
+    /// Pages shown in this session, newest last, searched before the index.
+    session: Vec<CoreSearchDocument>,
+    session_index: Option<Arc<CoreSearchIndex>>,
+    /// Icons of pages shown recently, so typing doesn't reopen the icon database.
+    icons: HashMap<String, Option<Vec<u8>>>,
+}
+
+/// A profile's history.
+#[derive(uniffi::Object)]
+pub struct CoreHistoryStore {
+    profile_directories: Vec<PathBuf>,
+    state: Arc<Mutex<State>>,
+}
+
+impl CoreHistoryStore {
+    fn lock(&self) -> std::sync::MutexGuard<'_, State> {
+        self.state.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    /// The newest `History` file of the profile's folders.
+    fn history_file(&self) -> Option<PathBuf> {
+        self.profile_directories
+            .iter()
+            .map(|directory| directory.join("History"))
+            .filter(|file| f::exists(file))
+            .map(|file| (f::modification_date(&file).unwrap_or(f64::MIN), file))
+            .reduce(|newest, next| if next.0 > newest.0 { next } else { newest })
+            .map(|(_, file)| file)
+    }
+
+    fn imported_file(&self) -> Option<PathBuf> {
+        let directory = match self.history_file() {
+            Some(file) => file.parent().map(Path::to_path_buf),
+            None => self.profile_directories.first().cloned(),
+        };
+        directory.map(|directory| directory.join(IMPORTED_FILE))
+    }
+
+    fn with_icons(&self, mut suggestions: Vec<CoreHistorySuggestion>) -> Vec<CoreHistorySuggestion> {
+        let urls: Vec<String> = suggestions.iter().map(|suggestion| suggestion.url_string.clone()).collect();
+        self.load_icons(&urls);
+        let state = self.lock();
+        for suggestion in &mut suggestions {
+            suggestion.icon = state.icons.get(&suggestion.url_string).cloned().flatten();
+        }
+        suggestions
+    }
+
+    /// Chromium keeps page icons beside the history, so a row's icon needs no network. A locked database is
+    /// asked again next time; its pages aren't taken as iconless.
+    fn load_icons(&self, urls: &[String]) {
+        let missing: Vec<String> = {
+            let state = self.lock();
+            urls.iter().filter(|url| !state.icons.contains_key(*url)).cloned().collect()
+        };
+        if missing.is_empty() {
+            return;
+        }
+        let Some(history) = self.history_file() else { return };
+        let path = history.with_file_name("Favicons");
+        if !f::exists(&path) {
+            return;
+        }
+        let Ok(connection) = open_for_reading(&path) else { return };
+        let mut found = Vec::new();
+        for url in missing {
+            match icon(&connection, &url) {
+                Ok(icon) => found.push((url, icon)),
+                Err(_) => break,
+            }
+        }
+        self.lock().icons.extend(found);
+    }
+
+    /// This session's pages, newest first, then the stored ones not among them.
+    fn with_session_pages(
+        &self,
+        stored: Vec<CoreHistorySuggestion>,
+        mut include: impl FnMut(&CoreSearchDocument) -> bool,
+        maximum: usize,
+    ) -> Vec<CoreHistorySuggestion> {
+        let session: Vec<CoreHistorySuggestion> = {
+            let state = self.lock();
+            state.session.iter().rev().filter(|document| include(document)).map(suggestion).collect()
+        };
+        let urls: HashSet<String> = session.iter().map(|suggestion| canonical(&suggestion.url_string)).collect();
+        session
+            .into_iter()
+            .chain(stored.into_iter().filter(|suggestion| !urls.contains(&canonical(&suggestion.url_string))))
+            .take(maximum)
+            .collect()
+    }
+
+    /// The indexed pages, newest first, for when the database itself is locked.
+    fn indexed_pages(
+        &self,
+        include: impl FnMut(&&CoreSearchDocument) -> bool,
+        maximum: usize,
+    ) -> Vec<CoreHistorySuggestion> {
+        let Some(index) = self.lock().index.clone() else { return Vec::new() };
+        let mut documents: Vec<&CoreSearchDocument> = index.documents().iter().filter(include).collect();
+        documents
+            .sort_by(|left, right| right.last_visit.partial_cmp(&left.last_visit).unwrap_or(std::cmp::Ordering::Equal));
+        self.with_icons(documents.into_iter().take(maximum).map(suggestion).collect())
+    }
+
+    fn stored_recent(&self, maximum: usize) -> Vec<CoreHistorySuggestion> {
+        let Some(history) = self.history_file() else { return Vec::new() };
+        let read = || -> rusqlite::Result<Vec<CoreSearchDocument>> {
+            let connection = open_for_reading(&history)?;
+            let sql = format!(
+                "SELECT url, title FROM urls
+                WHERE hidden = 0
+                  AND url NOT LIKE 'chrome-extension://%'
+                  {HIDDEN_ADDRESSES}
+                ORDER BY last_visit_time DESC
+                LIMIT ?"
+            );
+            documents(&connection, &sql, vec![(maximum as i64).into()])
+        };
+        match read() {
+            Ok(documents) => self.with_icons(
+                documents.iter().filter(|document| !document.url_string.is_empty()).map(suggestion).collect(),
+            ),
+            Err(_) => self.indexed_pages(|document| !document.url_string.starts_with("chrome-extension://"), maximum),
+        }
+    }
+
+    fn stored_recent_with_prefix(&self, prefix: &str, maximum: usize) -> Vec<CoreHistorySuggestion> {
+        let Some(history) = self.history_file() else { return Vec::new() };
+        let read = || -> rusqlite::Result<Vec<CoreSearchDocument>> {
+            let connection = open_for_reading(&history)?;
+            documents(
+                &connection,
+                "SELECT url, title FROM urls
+                WHERE hidden = 0 AND url LIKE ? ESCAPE '\\'
+                ORDER BY last_visit_time DESC
+                LIMIT ?",
+                vec![format!("{}%", like_escaped(prefix)).into(), ((maximum * 4) as i64).into()],
+            )
+        };
+        match read() {
+            Ok(documents) => {
+                let mut titles = HashSet::new();
+                let unique: Vec<CoreHistorySuggestion> = documents
+                    .iter()
+                    // LIKE ignores case; a site's own address does not.
+                    .filter(|document| document.url_string.starts_with(prefix))
+                    .map(suggestion)
+                    .filter(|suggestion| titles.insert(canonical(&suggestion.title)))
+                    .take(maximum)
+                    .collect();
+                self.with_icons(unique)
+            }
+            Err(_) => {
+                let mut titles = HashSet::new();
+                self.indexed_pages(
+                    |document| {
+                        document.url_string.starts_with(prefix)
+                            && titles.insert(canonical(&page_title(&document.title, &document.url_string)))
+                    },
+                    maximum,
+                )
+            }
+        }
+    }
+
+    fn stored_suggestions(
+        &self,
+        query: &str,
+        maximum: usize,
+        read_count: usize,
+        include: &dyn Fn(&str) -> bool,
+    ) -> Vec<CoreHistorySuggestion> {
+        let Some(history) = self.history_file() else { return Vec::new() };
+        let index = self.lock().index.clone();
+        if let Some(index) = index {
+            let found: Vec<CoreHistorySuggestion> = index
+                .search_where(query, maximum, now(), |document| include(&document.url_string))
+                .into_iter()
+                .map(|position| suggestion(&index.documents()[position]))
+                .collect();
+            return self.with_icons(found);
+        }
+        let read = || -> rusqlite::Result<Vec<CoreSearchDocument>> {
+            let connection = open_for_reading(&history)?;
+            let pattern = like_anywhere(query);
+            let sql = format!(
+                "SELECT url, title FROM urls
+                WHERE hidden = 0
+                  AND (url LIKE ? ESCAPE '\\' OR title LIKE ? ESCAPE '\\')
+                  {HIDDEN_ADDRESSES}
+                ORDER BY typed_count DESC, visit_count DESC, last_visit_time DESC
+                LIMIT ?"
+            );
+            documents(&connection, &sql, vec![pattern.clone().into(), pattern.into(), (read_count as i64).into()])
+        };
+        let Ok(documents) = read() else { return Vec::new() };
+        let pages: Vec<CoreHistorySuggestion> = documents
+            .iter()
+            .filter(|document| !document.url_string.is_empty() && include(&document.url_string))
+            .map(suggestion)
+            .take(maximum)
+            .collect();
+        self.with_icons(pages)
+    }
+
+    /// Pages with their counts, from the database or, while it is locked, the index's latest.
+    fn stored_pages(
+        &self,
+        condition: &str,
+        arguments: Vec<rusqlite::types::Value>,
+        order: &str,
+        maximum: usize,
+    ) -> Vec<CoreSearchDocument> {
+        let Some(history) = self.history_file() else { return Vec::new() };
+        let read = || -> rusqlite::Result<Vec<CoreSearchDocument>> {
+            let connection = open_for_reading(&history)?;
+            let sql = format!(
+                "SELECT url, title, visit_count, typed_count, last_visit_time
+                FROM urls
+                WHERE hidden = 0
+                  AND url NOT LIKE 'chrome-extension://%'
+                  {HIDDEN_ADDRESSES}
+                  AND {condition}
+                ORDER BY {order}
+                LIMIT ?"
+            );
+            let mut arguments = arguments.clone();
+            arguments.push((maximum as i64).into());
+            documents(&connection, &sql, arguments)
+        };
+        read().unwrap_or_else(|_| {
+            let Some(index) = self.lock().index.clone() else { return Vec::new() };
+            let mut documents: Vec<CoreSearchDocument> = index
+                .documents()
+                .iter()
+                .filter(|document| !document.url_string.starts_with("chrome-extension://"))
+                .cloned()
+                .collect();
+            documents.sort_by(|left, right| {
+                right.last_visit.partial_cmp(&left.last_visit).unwrap_or(std::cmp::Ordering::Equal)
+            });
+            documents.truncate(maximum);
+            documents
+        })
+    }
+}
+
+/// The page's own favicon before touch icons, which are larger but drawn on a plate; a page never visited
+/// takes its site's icon.
+fn icon(connection: &Connection, url: &str) -> rusqlite::Result<Option<Vec<u8>>> {
+    let own = connection
+        .query_row(
+            "SELECT b.image_data
+            FROM favicon_bitmaps b
+            JOIN icon_mapping m ON m.icon_id = b.icon_id
+            JOIN favicons f ON f.id = b.icon_id
+            WHERE m.page_url = ?
+            ORDER BY f.icon_type = 1 DESC, b.width DESC
+            LIMIT 1",
+            [url],
+            |row| Ok(f::blob(row, "image_data")),
+        )
+        .optional()?
+        .flatten();
+    if own.is_some() {
+        return Ok(own);
+    }
+    let Some(prefix) = origin_prefix(url) else { return Ok(None) };
+    Ok(connection
+        .query_row(
+            "SELECT b.image_data
+            FROM favicon_bitmaps b
+            JOIN icon_mapping m ON m.icon_id = b.icon_id
+            JOIN favicons f ON f.id = b.icon_id
+            WHERE substr(m.page_url, 1, length(?)) = ? AND f.icon_type = 1
+            ORDER BY b.width DESC
+            LIMIT 1",
+            [&prefix, &prefix],
+            |row| Ok(f::blob(row, "image_data")),
+        )
+        .optional()?
+        .flatten())
+}
+
+#[uniffi::export]
+impl CoreHistoryStore {
+    /// The history of the profile kept in the newest of these folders.
+    #[uniffi::constructor]
+    pub fn new(profile_directories: Vec<String>) -> Arc<Self> {
+        Arc::new(Self {
+            profile_directories: profile_directories.into_iter().map(PathBuf::from).collect(),
+            state: Arc::new(Mutex::new(State::default())),
+        })
+    }
+
+    /// The pages best matching the typed text: this session's first, then the stored ones. Pages whose address
+    /// starts with `excluded_prefix`, such as the search engine's results, are left out before the count.
+    pub fn suggestions(
+        &self,
+        query: String,
+        maximum: u32,
+        excluded_prefix: Option<String>,
+    ) -> Vec<CoreHistorySuggestion> {
+        let query = f::trim(&query);
+        let maximum = maximum as usize;
+        if query.is_empty() || maximum == 0 {
+            return Vec::new();
+        }
+        let include = |url: &str| excluded_prefix.as_deref().is_none_or(|prefix| !url.starts_with(prefix));
+        let read_count = if excluded_prefix.is_none() { maximum } else { maximum + EXCLUDED_PAGE_ALLOWANCE };
+        let session_index = self.lock().session_index.clone();
+        let session: Vec<CoreHistorySuggestion> = match session_index {
+            Some(index) => index
+                .search_where(query, maximum, now(), |document| include(&document.url_string))
+                .into_iter()
+                .map(|position| suggestion(&index.documents()[position]))
+                .collect(),
+            None => Vec::new(),
+        };
+        let session_urls: HashSet<String> =
+            session.iter().map(|suggestion| canonical(&suggestion.url_string)).collect();
+        let stored: Vec<CoreHistorySuggestion> = self
+            .stored_suggestions(query, maximum, read_count, &include)
+            .into_iter()
+            .filter(|suggestion| !session_urls.contains(&canonical(&suggestion.url_string)))
+            .collect();
+        self.with_icons(session.into_iter().chain(stored).take(maximum).collect())
+    }
+
+    /// The pages to offer before anything is typed, latest first.
+    pub fn recent_suggestions(&self, maximum: u32) -> Vec<CoreHistorySuggestion> {
+        let maximum = maximum as usize;
+        if maximum == 0 {
+            return Vec::new();
+        }
+        let stored = self.stored_recent(maximum);
+        let pages = self.with_session_pages(stored, |_| true, maximum);
+        self.with_icons(pages)
+    }
+
+    /// Recent pages whose address starts with `prefix`, latest first, one per title: a site search's earlier
+    /// results.
+    pub fn recent_suggestions_with_prefix(&self, prefix: String, maximum: u32) -> Vec<CoreHistorySuggestion> {
+        let maximum = maximum as usize;
+        if maximum == 0 || prefix.is_empty() {
+            return Vec::new();
+        }
+        let stored = self.stored_recent_with_prefix(&prefix, maximum);
+        let mut titles = HashSet::new();
+        let pages = self.with_session_pages(
+            stored,
+            |document| {
+                document.url_string.starts_with(&prefix)
+                    && titles.insert(canonical(&page_title(&document.title, &document.url_string)))
+            },
+            maximum,
+        );
+        self.with_icons(pages)
+    }
+
+    /// Keeps pages from another browser searchable beside this one's history.
+    pub fn import_documents(&self, documents: Vec<CoreSearchDocument>) {
+        let Some(file) = self.imported_file() else { return };
+        if write_imported(&file, &documents).is_none() {
+            return;
+        }
+        self.lock().indexed_modified = None;
+        self.prepare_search_index();
+    }
+
+    /// Reads the newest pages on another thread, so typing doesn't wait for the disk. A file that hasn't
+    /// changed since the last read keeps the index it has.
+    pub fn prepare_search_index(&self) {
+        let Some(history) = self.history_file() else { return };
+        let modified = f::modification_date(&history).unwrap_or(f64::MIN);
+        {
+            let mut state = self.lock();
+            if state.building || state.indexed_modified == Some(modified) {
+                return;
+            }
+            state.building = true;
+        }
+        let imported = self.imported_file();
+        let state = Arc::clone(&self.state);
+        std::thread::spawn(move || {
+            let own = load_documents(&history, true).or_else(|| load_documents_from_copy(&history));
+            let index = own.map(|own| {
+                let urls: HashSet<String> = own.iter().map(|document| canonical(&document.url_string)).collect();
+                let imported = imported.as_deref().and_then(read_imported).unwrap_or_default();
+                let documents: Vec<CoreSearchDocument> = own
+                    .into_iter()
+                    .chain(imported.into_iter().filter(|document| !urls.contains(&canonical(&document.url_string))))
+                    .collect();
+                Arc::new(CoreSearchIndex::build(documents))
+            });
+            let mut state = state.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+            state.building = false;
+            if let Some(index) = index {
+                state.index = Some(index);
+                state.indexed_modified = Some(modified);
+                state.icons.clear();
+            }
+        });
+    }
+
+    /// Whether the history has been read into memory.
+    pub fn has_search_index(&self) -> bool {
+        self.lock().index.is_some()
+    }
+
+    /// Waits for a read of the history another thread is making, for tests.
+    pub fn wait_for_search_index(&self) {
+        for _ in 0..500 {
+            if !self.lock().building {
+                return;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+    }
+
+    /// A page this session showed: the engine writes its history database only now and then.
+    pub fn note_visit(&self, title: String, url_string: String) {
+        let scheme = f::url_scheme(&url_string).map(|scheme| f::lowercased(&scheme));
+        if !matches!(scheme.as_deref(), Some("https" | "http")) {
+            return;
+        }
+        let mut state = self.lock();
+        let mut document = state
+            .session
+            .iter()
+            .find(|document| crate::sync::text::same(&document.url_string, &url_string))
+            .cloned()
+            .unwrap_or(CoreSearchDocument {
+                title: title.clone(),
+                url_string: url_string.clone(),
+                visit_count: 0,
+                typed_count: 0,
+                last_visit: 0.0,
+            });
+        let unchanged = crate::sync::text::same(&document.title, &title)
+            && state.session.last().is_some_and(|last| crate::sync::text::same(&last.url_string, &url_string));
+        if unchanged {
+            return;
+        }
+        state.session.retain(|existing| !crate::sync::text::same(&existing.url_string, &url_string));
+        document.title = title;
+        document.visit_count += 1;
+        document.last_visit = now();
+        state.session.push(document);
+        let overflow = state.session.len().saturating_sub(MAXIMUM_SESSION_PAGES);
+        state.session.drain(..overflow);
+        state.session_index = Some(Arc::new(CoreSearchIndex::build(state.session.clone())));
+    }
+
+    /// Visited pages with their visit counts and times, for agents: the best matches of `query`, or the
+    /// latest pages when it is empty.
+    pub fn pages(&self, query: String, maximum: u32) -> Vec<CoreSearchDocument> {
+        let maximum = maximum as usize;
+        if maximum == 0 {
+            return Vec::new();
+        }
+        let trimmed = f::trim(&query);
+        let (session, stored) = if trimmed.is_empty() {
+            let session: Vec<CoreSearchDocument> = self.lock().session.iter().rev().cloned().collect();
+            (session, self.stored_pages("1", Vec::new(), "last_visit_time DESC", maximum))
+        } else {
+            let session_index = self.lock().session_index.clone();
+            let session = match session_index {
+                Some(index) => index
+                    .search_where(trimmed, maximum, now(), |_| true)
+                    .into_iter()
+                    .map(|position| index.documents()[position].clone())
+                    .collect(),
+                None => Vec::new(),
+            };
+            // The index read now is the one there before this call starts reading a newer one.
+            let index = self.lock().index.clone();
+            self.prepare_search_index();
+            let stored = match index {
+                Some(index) => index
+                    .search_where(trimmed, maximum, now(), |_| true)
+                    .into_iter()
+                    .map(|position| index.documents()[position].clone())
+                    .collect(),
+                None => {
+                    let pattern = like_anywhere(trimmed);
+                    self.stored_pages(
+                        "(url LIKE ? ESCAPE '\\' OR title LIKE ? ESCAPE '\\')",
+                        vec![pattern.clone().into(), pattern.into()],
+                        "typed_count DESC, visit_count DESC, last_visit_time DESC",
+                        maximum,
+                    )
+                }
+            };
+            (session, stored)
+        };
+        let urls: HashSet<String> = session.iter().map(|document| canonical(&document.url_string)).collect();
+        let mut pages: Vec<CoreSearchDocument> = session
+            .into_iter()
+            .chain(stored.into_iter().filter(|document| !urls.contains(&canonical(&document.url_string))))
+            .collect();
+        if trimmed.is_empty() {
+            pages.sort_by(|left, right| {
+                right.last_visit.partial_cmp(&left.last_visit).unwrap_or(std::cmp::Ordering::Equal)
+            });
+        }
+        pages.truncate(maximum);
+        pages
+    }
+
+    /// The engine's saved icons of these pages, by address; pages without one are left out.
+    pub fn page_icons(&self, url_strings: Vec<String>) -> HashMap<String, Vec<u8>> {
+        self.load_icons(&url_strings);
+        let state = self.lock();
+        url_strings
+            .into_iter()
+            .filter_map(|url| state.icons.get(&url).cloned().flatten().map(|icon| (url, icon)))
+            .collect()
+    }
+}

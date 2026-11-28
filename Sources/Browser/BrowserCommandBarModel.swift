@@ -126,46 +126,19 @@ struct BrowserCommandSuggestion: Identifiable, Equatable {
     /// trailing slash, such as "github.com/openarc/pulls". Nil for addresses
     /// other than web pages.
     static func address(for urlString: String) -> String? {
-        guard var components = URLComponents(string: urlString),
-              let scheme = components.scheme?.lowercased(), scheme == "https" || scheme == "http",
-              var host = components.host, !host.isEmpty
-        else { return nil }
-        if host.lowercased().hasPrefix("www.") {
-            host.removeFirst(4)
-        }
-        components.scheme = nil
-        components.host = host
-        var address = components.string ?? host
-        if address.hasPrefix("//") {
-            address.removeFirst(2)
-        }
-        if address.hasSuffix("/") {
-            address.removeLast()
-        }
-        return address
+        corePageAddress(url: urlString)
     }
 
     /// The address after a page's title: the whole address of a web page,
     /// the address as is otherwise.
     static func addressText(for urlString: String) -> String {
-        address(for: urlString) ?? BrowserURLDisplayFormatter.displayString(for: urlString)
+        corePageAddressText(url: urlString) ?? BrowserStrings.newTabTitle
     }
 
     /// A page title without the parts that repeat the address: a pull
     /// request's author, number and repository, and a video site's name.
     static func cleanedPageTitle(_ title: String, urlString: String) -> String {
-        guard let host = URLComponents(string: urlString)?.host?.lowercased() else { return title }
-        let site = host.hasPrefix("www.") ? String(host.dropFirst(4)) : host
-        if site == "github.com",
-           let range = title.range(of: #" by \S+ · Pull Request #\d+ · \S+/\S+$"#, options: .regularExpression),
-           range.lowerBound > title.startIndex
-        {
-            return String(title[..<range.lowerBound])
-        }
-        if site == "youtube.com" || site.hasSuffix(".youtube.com"), title.hasSuffix(" - YouTube"), title.count > 10 {
-            return String(title.dropLast(10))
-        }
-        return title
+        coreCleanedPageTitle(title: title, url: urlString)
     }
 
     // MARK: Private
