@@ -128,6 +128,7 @@ int main(int argc, char* argv[]) {
   if (!library_loader.LoadInMain()) {
     return 1;
   }
+  BrowserMarkLaunchEngine(0);  // BrowserEngine.cef
 
   @autoreleasepool {
     CefMainArgs main_args(argc, argv);

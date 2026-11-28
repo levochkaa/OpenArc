@@ -14,14 +14,24 @@ int BrowserBeginTrace(void);
 /// Writes the trace to `path`; `completion` runs on the main thread.
 int BrowserEndTrace(const char* path, void (^completion)(void));
 void BrowserPrepareApplicationForCefShutdown(void);
-/// 1 when this process runs on the Chrome engine (Chrome's own framework), 0 on CEF. Fixed at launch.
+/// 1 when this process runs on the Chrome engine (Chrome's own framework). Fixed at launch: CEF is never loaded
+/// then. Whether pages open there is BrowserActivePageEngine's.
 int BrowserUsesChromeEngine(void);
-/// 1 when this process runs on WebKit alone, with no Chromium loaded. Fixed at launch.
+/// 1 while new pages open in WebKit alone: the active engine is WebKit. It changes with the engine setting.
 int BrowserUsesWebKitEngine(void);
-/// 1 when this process runs on Ladybird, with no Chromium loaded. Fixed at launch.
+/// 1 while new pages open on Ladybird: the active engine is Ladybird. It changes with the engine setting.
 int BrowserUsesLadybirdEngine(void);
-/// 1 when CEF is loaded: neither the Chrome engine, WebKit nor Ladybird. Only then may CEF's functions run.
+/// 1 when CEF is loaded, from launch to quit. Only then may CEF's functions run, whatever engine pages use now.
 int BrowserUsesCEF(void);
+/// The engine new pages open on, a BrowserEngine raw value: the launch engine at first, then the one the engine
+/// setting switched to while the app runs (BrowserActivatePageEngine).
+int BrowserActivePageEngine(void);
+/// Moves the app's pages to `engine` (a BrowserEngine raw value) without a relaunch, loading Ladybird first when it
+/// is not loaded yet. Returns 0 when this process cannot run that engine: CEF and the Chrome engine load only at
+/// launch, and never both. Posts BrowserEngineChoice.activeEngineDidChangeNotification on a change.
+int BrowserActivatePageEngine(int engine);
+/// 1 when this process can switch its pages to `engine` (a BrowserEngine raw value) without a relaunch.
+int BrowserCanActivatePageEngine(int engine);
 /// Ends the app's run loop: CEF's or WebKit's, Chrome's orderly quit on the Chrome engine, or Ladybird's.
 void BrowserStopApplicationLoop(void);
 /// Ends CefRunMessageLoop the way CEF expects; does nothing without CEF.

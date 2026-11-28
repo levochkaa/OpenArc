@@ -51,6 +51,31 @@ struct BrowserEngineChoiceTests {
         ) == .chrome)
     }
 
+    @Test func aBundleWithoutCEFRunsTheCEFChoiceOnLadybirdWhenItCarriesIt() {
+        // A Ladybird-only build: the default setting (CEF) runs on Ladybird, and the WebKit toggle still wins.
+        #expect(BrowserEngineChoice.launchEngine(
+            arguments: [],
+            preferred: .cef,
+            chromeEngineAvailable: false,
+            cefAvailable: false,
+            ladybirdAvailable: true,
+        ) == .ladybird)
+        #expect(BrowserEngineChoice.launchEngine(
+            arguments: [],
+            preferred: .chrome,
+            chromeEngineAvailable: false,
+            cefAvailable: false,
+            ladybirdAvailable: true,
+        ) == .ladybird)
+        #expect(BrowserEngineChoice.launchEngine(
+            arguments: [],
+            preferred: .webKit,
+            chromeEngineAvailable: false,
+            cefAvailable: false,
+            ladybirdAvailable: true,
+        ) == .webKit)
+    }
+
     @Test func theCEFFrameworkIsFoundByItsBinary() throws {
         let fileManager = FileManager.default
         let bundle = fileManager.temporaryDirectory.appendingPathComponent("EngineChoice-\(UUID().uuidString).app")

@@ -7,6 +7,9 @@ extern "C" {
 
 /// 1 when this launch should run on WebKit: chosen, or the bundle carries no CEF.
 int BrowserShouldRunWebKitEngine(void);
+/// Records the engine this launch runs on (a BrowserEngine raw value): the active page engine at first, and whether
+/// CEF is loaded. main() calls it before the engine starts.
+void BrowserMarkLaunchEngine(int engine);
 /// Runs the process on WebKit alone, start to quit. No Chromium loads.
 int BrowserRunWebKitEngine(int argc, char* _Nonnull argv[_Nonnull]);
 

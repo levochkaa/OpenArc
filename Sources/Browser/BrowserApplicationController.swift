@@ -282,6 +282,10 @@ NSMenuDelegate, NSUserInterfaceValidations {
 
     public func createApplication() {
         BrowserTelemetry.startIfConfigured()
+        BrowserEngineChoice.activeEngineProvider = {
+            BrowserEngine(rawValue: Int(BrowserActivePageEngine())) ?? .cef
+        }
+        BrowserEngineChoice.pageEngineActivator = { BrowserActivatePageEngine(Int32($0.rawValue)) != 0 }
         NotificationCenter.default.addObserver(
             forName: BrowserEngineChoice.relaunchRequestedNotification,
             object: nil,

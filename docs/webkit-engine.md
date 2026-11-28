@@ -2,13 +2,13 @@
 
 OpenArc can run every page in WebKit, with no Chromium loaded. Settings ▸ Advanced ▸ Engine ▸ "Use WebKit for every
 page" turns it on. It is a toggle of its own: off, the app goes back to CEF or the Chrome engine, whichever "Use
-Chrome's engine" chose. Like the Chrome engine ([chrome-engine.md](chrome-engine.md)), the process runs on one engine
-from launch to quit, so the switch takes effect after a relaunch, which the setting offers. `--openarc-engine=webkit`
+Chrome's engine" chose. Open pages switch to WebKit immediately without a relaunch ([engine-switching.md](engine-switching.md)); turning the toggle off switches them back without a relaunch if the process launched on the engine it returns to, and otherwise offers a relaunch. `--openarc-engine=webkit`
 (or `cef`, `chrome`, `ladybird`) overrides the setting for one launch. "Use Ladybird for every page"
 ([ladybird-engine.md](ladybird-engine.md)) is the other such toggle; turning one on turns the other off.
 
-A bundle without `Chromium Embedded Framework.framework` always runs on WebKit, whatever the setting or the argument
-says. That is the base of a Mac App Store build (below).
+A bundle without `Chromium Embedded Framework.framework` runs on WebKit, whatever the setting or the argument says,
+unless it carries Ladybird's framework and Ladybird is chosen. That is the base of a Mac App Store build (below) and of
+the `webkit` and `ladybird` release editions ([releasing.md](releasing.md#editions)).
 
 ## Why
 
@@ -68,7 +68,8 @@ OPENARC_STAGE_CEF=0 ./build.sh build
 ```
 
 `script/stage_cef_bundle.sh` then leaves out CEF, its helpers, the Chrome engine and CEF's credits, and signs what
-is left. The next build without the variable puts them back. `script/cef_smoke_test.sh <app> --engine webkit`
+is left; `script/release_edition.sh` removes the same parts from a release copy (`script/bundle_engines.sh` lists
+them). The next build without the variable puts them back. `script/cef_smoke_test.sh <app> --engine webkit`
 checks such a bundle, or a full one on WebKit ([cef-smoke-test.md](cef-smoke-test.md)).
 
 ## Toward the Mac App Store

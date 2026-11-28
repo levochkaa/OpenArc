@@ -17,6 +17,7 @@
 #import "Browser/LadybirdEngine/BrowserLadybirdEngine.h"
 #import "Browser/LadybirdEngine/BrowserLadybirdEngineMain.h"
 #import "Browser/SwiftBridge.h"
+#import "Browser/WebKit/BrowserWebKitEngineMain.h"
 #import "OpenArc-Swift.h"
 
 namespace {
@@ -78,6 +79,7 @@ int BrowserRunChromeEngine(int argc, char* argv[], NSString* cache_root) {
     return 1;
   }
   gUsesChromeEngine = true;
+  BrowserMarkLaunchEngine(BrowserEngineChrome);
   // An engine built before setSchemePageProvider: shows no openarc:// pages of the app's own.
   Class<BrowserChromeEngine> engine = BrowserChromeEngineClass();
   if ([(Class)engine respondsToSelector:@selector(setSchemePageProvider:)]) {
@@ -106,12 +108,16 @@ int BrowserRunChromeEngine(int argc, char* argv[], NSString* cache_root) {
 }
 
 void BrowserStopApplicationLoop(void) {
-  if (BrowserUsesLadybirdEngine()) {
+  const BOOL ladybird_runs_loop = BrowserLadybirdEngineLoaded() && !BrowserUsesCEF() && !gUsesChromeEngine &&
+                                  [NSApp isKindOfClass:NSClassFromString(@"OpenArcLadybirdApplication")];
+  if (ladybird_runs_loop) {
     // The app's windows and pages are put away by now; Ladybird stops its helpers and ends the loop.
     BrowserPrepareApplicationForCefShutdown();
     [BrowserLadybirdEngineClass() quit];
     return;
   }
+  // Ladybird started beside the launch engine pauses its downloads; the launch engine ends the loop.
+  [BrowserLadybirdEngineClass() quit];
   if (BrowserUsesCEF()) {
     // CefRunMessageLoop keeps Chromium alive until CefQuitMessageLoop lets go; a loop ended by -stop: left
     // that for CefShutdown, after Chromium's exit callbacks ran, and quitting crashed there.

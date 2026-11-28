@@ -44,6 +44,10 @@
 
 static int s_screenshot_captures = 0;
 static bool s_devtools_enabled = false;
+// Started inside a process another engine (or WebKit alone) already runs: AppKit's run loop is that engine's, and
+// Ladybird's queue is processed from a run loop observer instead of NSApp's application-defined events.
+static bool s_hosted = false;
+static CFRunLoopObserverRef s_queue_observer = nullptr;
 
 void OpenArc::begin_screenshot_capture() { ++s_screenshot_captures; }
 void OpenArc::end_screenshot_capture()
@@ -143,7 +147,9 @@ private:
     {
         Core::EventLoopManager::install(*new Ladybird::EventLoopManagerMacOS);
         auto& event_loop = WebView::Application::create_platform_event_loop();
-        static_cast<Ladybird::EventLoopImplementationMacOS&>(event_loop.impl()).set_main_loop();
+        // Hosted, the run loop belongs to the process's other engine: Ladybird must never stop it.
+        if (!s_hosted)
+            static_cast<Ladybird::EventLoopImplementationMacOS&>(event_loop.impl()).set_main_loop();
         return event_loop;
     }
 
@@ -397,6 +403,9 @@ __attribute__((visibility("default")))
     if (!s_application)
         return;
     WebView::Application::the().file_downloader().pause_active_downloads();
+    // Hosted, the other engine ends the run loop; Ladybird's helpers end with their connections when the process does.
+    if (s_hosted)
+        return;
     Core::EventLoop::current().quit(0);
 }
 
@@ -404,21 +413,19 @@ __attribute__((visibility("default")))
 
 bool OpenArc::devtools_enabled() { return s_devtools_enabled; }
 
-extern "C" __attribute__((visibility("default"))) int OpenArcLadybirdEngineMain(int argc, char const** argv, char const* data_path, void (^ready)(void));
-extern "C" int OpenArcLadybirdEngineMain(int argc, char const** argv, char const* data_path, void (^ready)(void))
+// Creates Ladybird's application: its switches (--ladybird-… from the app's launch) plus its profile in OpenArc's
+// data folder. Ladybird's helpers, libraries and resources sit inside this framework: Helpers/, Libraries/ and
+// Resources/.
+static bool create_application(int argc, char const** argv, char const* data_path)
 {
     AK::set_rich_debug_enabled(false);
 
-    // Ladybird's helpers, libraries and resources sit inside this framework: Helpers/, Libraries/ and Resources/.
     Dl_info info {};
-    if (dladdr(reinterpret_cast<void*>(&OpenArcLadybirdEngineMain), &info) == 0 || info.dli_fname == nullptr)
-        return 1;
+    if (dladdr(reinterpret_cast<void*>(&create_application), &info) == 0 || info.dli_fname == nullptr)
+        return false;
     auto framework_directory = LexicalPath { info.dli_fname }.parent();
     auto helpers_path = LexicalPath::join(framework_directory.string(), "Helpers"sv).string();
 
-    [OpenArcLadybirdApplication sharedApplication];
-
-    // Ladybird's own switches (--ladybird-… from the app's launch) plus its profile in OpenArc's data folder.
     Vector<StringView> arguments;
     for (int i = 0; i < argc; ++i)
         arguments.append(StringView { argv[i], strlen(argv[i]) });
@@ -434,7 +441,7 @@ extern "C" int OpenArcLadybirdEngineMain(int argc, char const** argv, char const
     auto application = OpenArc::Application::create(main_arguments, Optional<ByteString> { helpers_path });
     if (application.is_error()) {
         warnln("OpenArc: Ladybird did not start: {}", application.error());
-        return 1;
+        return false;
     }
     s_application = application.release_value();
     s_downloads_observer = make<OpenArc::DownloadsObserver>();
@@ -444,6 +451,15 @@ extern "C" int OpenArcLadybirdEngineMain(int argc, char const** argv, char const
         if (WebView::Application::settings().permission_policy(name) != WebView::PermissionPolicy::Ask)
             WebView::Application::settings().set_permission_policy(name, WebView::PermissionPolicy::Ask);
     }
+    return true;
+}
+
+extern "C" __attribute__((visibility("default"))) int OpenArcLadybirdEngineMain(int argc, char const** argv, char const* data_path, void (^ready)(void));
+extern "C" int OpenArcLadybirdEngineMain(int argc, char const** argv, char const* data_path, void (^ready)(void))
+{
+    [OpenArcLadybirdApplication sharedApplication];
+    if (!create_application(argc, argv, data_path))
+        return 1;
 
     // Ladybird's services are up once the run loop turns; the app starts in its first turn, as on CEF.
     dispatch_async(dispatch_get_main_queue(), ^{
@@ -459,4 +475,34 @@ extern "C" int OpenArcLadybirdEngineMain(int argc, char const** argv, char const
         return 1;
     }
     return result.value();
+}
+
+extern "C" __attribute__((visibility("default"))) int OpenArcLadybirdEngineStart(int argc, char const** argv, char const* data_path);
+extern "C" int OpenArcLadybirdEngineStart(int argc, char const** argv, char const* data_path)
+{
+    if (s_application)
+        return 0;
+    VERIFY(CFRunLoopGetCurrent() == CFRunLoopGetMain());
+    s_hosted = true;
+    if (!create_application(argc, argv, data_path)) {
+        s_hosted = false;
+        return 1;
+    }
+    // What execute() sets up before it runs the loop, which the host runs instead.
+    auto& application = WebView::Application::the();
+    application.set_media_session_platform_backend(application.create_media_session_platform_backend());
+    // Ladybird posts its events to its thread queue and wakes the run loop; NSApp is the host's, so the queue is
+    // processed each time the loop turns.
+    s_queue_observer = CFRunLoopObserverCreateWithHandler(kCFAllocatorDefault, kCFRunLoopBeforeWaiting | kCFRunLoopBeforeSources, true, 0, ^(CFRunLoopObserverRef, CFRunLoopActivity) {
+        Core::ThreadEventQueue::current().process();
+    });
+    CFRunLoopAddObserver(CFRunLoopGetMain(), s_queue_observer, kCFRunLoopCommonModes);
+    // The host's exit runs static destructors after its run loop and Ladybird's thread queue are gone; destroying the
+    // application then crashed in its helpers' teardown. Registered after those destructors, this runs before them
+    // and keeps the application to the end; the helpers end with their connections.
+    atexit([] {
+        (void)s_downloads_observer.leak_ptr();
+        (void)s_application.leak_ptr();
+    });
+    return 0;
 }

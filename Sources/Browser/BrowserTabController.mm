@@ -4094,6 +4094,30 @@ bool IsWebKitRecord(const TabRecord &record) {
   return [(id)record.peerPage isKindOfClass:BrowserWebKitPage.class];
 }
 
+bool IsLadybirdRecord(const TabRecord &record) {
+  return [(id)record.peerPage isKindOfClass:NSClassFromString(@"OpenArcLadybirdPage")];
+}
+
+/// The engine that draws the record's page; the active engine when it has none yet.
+BrowserEngine EngineOfRecordPage(const TabRecord &record) {
+  if (record.browser) {
+    return BrowserEngineCef;
+  }
+  if (record.peerPage == nil) {
+    return static_cast<BrowserEngine>(BrowserActivePageEngine());
+  }
+  if (IsWebKitRecord(record)) {
+    return BrowserEngineWebKit;
+  }
+  return IsLadybirdRecord(record) ? BrowserEngineLadybird : BrowserEngineChrome;
+}
+
+/// The active engine draws its pages as peer pages (Chrome's or Ladybird's) rather than CEF browsers.
+bool ActiveEngineUsesChromePages() {
+  const BrowserEngine engine = static_cast<BrowserEngine>(BrowserActivePageEngine());
+  return engine == BrowserEngineChrome || engine == BrowserEngineLadybird;
+}
+
 // The Chrome engine's page of the record, nil for CEF and WebKit pages.
 id<BrowserChromePage> ChromePageOfRecord(const TabRecord &record) {
   return record.peerPage != nil && !IsWebKitRecord(record) ? (id<BrowserChromePage>)record.peerPage : nil;
@@ -4652,6 +4676,7 @@ std::map<uint32_t, CefRefPtr<CefDownloadItemCallback>> &RunningDownloadCallbacks
   NSString *_profileCachePath;
   BOOL _usesEphemeralRequestContext;
   id _enginePolicyObserver;
+  id _activeEngineObserver;
   id _focusRingPreferenceObserver;
   // Offers the page whose protected video Chromium refused in WebKit.
   BrowserProtectedVideoPromptView *_protectedVideoPrompt;
@@ -4687,6 +4712,13 @@ std::map<uint32_t, CefRefPtr<CefDownloadItemCallback>> &RunningDownloadCallbacks
                    queue:NSOperationQueue.mainQueue
               usingBlock:^(NSNotification *) {
                 [weakSelf reapplyEnginePolicy];
+              }];
+  _activeEngineObserver = [NSNotificationCenter.defaultCenter
+      addObserverForName:BrowserEngineChoice.activeEngineDidChangeNotification
+                  object:nil
+                   queue:NSOperationQueue.mainQueue
+              usingBlock:^(NSNotification *) {
+                [weakSelf moveTabsToActiveEngine];
               }];
   _focusRingPreferenceObserver = [NSNotificationCenter.defaultCenter
       addObserverForName:BrowserSplitPaneLayout.focusRingPreferenceDidChange
@@ -4738,7 +4770,7 @@ std::map<uint32_t, CefRefPtr<CefDownloadItemCallback>> &RunningDownloadCallbacks
 
   if ([self engineForURLString:resolvedURLString] == BrowserPageEngineWebKit) {
     [self startWebKitPageForTabID:tabID page:nil];
-  } else if (BrowserUsesChromeEngine() || BrowserUsesLadybirdEngine()) {
+  } else if (ActiveEngineUsesChromePages()) {
     [self startChromePageForTabID:tabID page:nil];
   } else {
     [self startBrowserCreationForTabID:tabID URLString:resolvedURLString];
@@ -4776,7 +4808,7 @@ std::map<uint32_t, CefRefPtr<CefDownloadItemCallback>> &RunningDownloadCallbacks
       continue;
     }
     const BrowserPageEngine engine = [self engineForURLString:urlString];
-    if (engine != [self engineOfRecord:record]) {
+    if (![self record:record showsEngine:engine]) {
       record.latestURL = ToStdString(urlString);
       moves.emplace_back(entry.first, engine);
     }
@@ -4784,6 +4816,42 @@ std::map<uint32_t, CefRefPtr<CefDownloadItemCallback>> &RunningDownloadCallbacks
   for (const auto &move : moves) {
     [self switchTabWithID:ToNSString(move.first) toEngine:move.second];
   }
+}
+
+/// The engine setting moved the app to another engine: every page that the old engine draws opens again on the
+/// new one at the address it shows, whatever the address. Tabs without a page get one there when they wake.
+- (void)moveTabsToActiveEngine {
+  std::vector<std::pair<std::string, BrowserPageEngine>> moves;
+  for (auto &entry : _tabRecords) {
+    TabRecord &record = entry.second;
+    if (record.isClosing || !RecordHasPage(record)) {
+      continue;
+    }
+    NSString *urlString = record.peerPage != nil ? record.peerPage.urlString
+                          : record.browser->GetMainFrame() ? ToNSString(record.browser->GetMainFrame()->GetURL().ToString())
+                                                           : @"";
+    if (urlString.length == 0 || [urlString isEqualToString:@"about:blank"]) {
+      urlString = ToNSString(record.latestURL);
+    }
+    const BrowserPageEngine engine = [self engineForURLString:urlString];
+    if (![self record:record showsEngine:engine]) {
+      if (urlString.length > 0) {
+        record.latestURL = ToStdString(urlString);
+      }
+      moves.emplace_back(entry.first, engine);
+    }
+  }
+  for (const auto &move : moves) {
+    [self switchTabWithID:ToNSString(move.first) toEngine:move.second];
+  }
+}
+
+/// The record's page is drawn where `engine` opens it: WebKit, or the active engine for the other pages.
+- (BOOL)record:(const TabRecord &)record showsEngine:(BrowserPageEngine)engine {
+  if (engine == BrowserPageEngineWebKit) {
+    return IsWebKitRecord(record);
+  }
+  return !IsWebKitRecord(record) && EngineOfRecordPage(record) == BrowserActivePageEngine();
 }
 
 - (BrowserPageEngine)engineOfRecord:(const TabRecord &)record {
@@ -4985,7 +5053,7 @@ std::map<uint32_t, CefRefPtr<CefDownloadItemCallback>> &RunningDownloadCallbacks
     return;
   }
   next.creationState = BrowserTabEngineCreationStateCreating;
-  if (BrowserUsesChromeEngine() || BrowserUsesLadybirdEngine()) {
+  if (ActiveEngineUsesChromePages()) {
     [self startChromePageForTabID:tabID page:nil];
     return;
   }
@@ -5052,7 +5120,7 @@ std::map<uint32_t, CefRefPtr<CefDownloadItemCallback>> &RunningDownloadCallbacks
   const BrowserPageEngine engine = rawEngine == BrowserPageEngineWebKit ? BrowserPageEngineWebKit
                                                                        : BrowserPageEngineChromium;
   auto it = _tabRecords.find(ToStdString(_activeTabID));
-  if (it == _tabRecords.end() || it->second.isClosing || [self engineOfRecord:it->second] == engine) {
+  if (it == _tabRecords.end() || it->second.isClosing || [self record:it->second showsEngine:engine]) {
     return;
   }
   NSString *urlString = it->second.peerPage != nil ? it->second.peerPage.urlString
@@ -5676,7 +5744,7 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
     [self startWebKitPageForTabID:tabID page:nil];
     return;
   }
-  if (BrowserUsesChromeEngine() || BrowserUsesLadybirdEngine()) {
+  if (ActiveEngineUsesChromePages()) {
     [self startChromePageForTabID:tabID page:nil];
     return;
   }
@@ -6567,7 +6635,7 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
   const std::string target = it->second.latestURL;
   // An address the other engine shows moves the tab there, still pending.
   const BrowserPageEngine engine = [self engineForURLString:ToNSString(target)];
-  if (engine != [self engineOfRecord:it->second]) {
+  if (![self record:it->second showsEngine:engine]) {
     [self switchTabWithID:tabID toEngine:engine];
     return;
   }
@@ -6579,7 +6647,7 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
   if (it->second.peerPage != nil) {
     NSString *urlString = ToNSString(target);
     // Ladybird's page maps openarc:// to its own pages itself.
-    if (ChromePageOfRecord(it->second) != nil && !BrowserUsesLadybirdEngine()) {
+    if (ChromePageOfRecord(it->second) != nil && !IsLadybirdRecord(it->second)) {
       urlString = [BrowserChromeEngineInternalURLs loadURLStringFor:urlString];
     }
     [it->second.peerPage loadWithUrlString:urlString];
@@ -7113,15 +7181,19 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
 
 - (void)cancelDownloadWithID:(NSString *)downloadID {
   // WebKit pages' downloads, in every mode: their IDs never collide with CEF's numbers or Chrome's.
-  if ([BrowserWebKitDownloads.shared cancelWithID:downloadID] || BrowserUsesWebKitEngine()) {
+  if ([BrowserWebKitDownloads.shared cancelWithID:downloadID]) {
+    return;
+  }
+  // Ladybird's IDs start with "ladybird-"; it may run beside CEF or Chrome after an engine switch.
+  if ([downloadID hasPrefix:@"ladybird-"]) {
+    [BrowserLadybirdEngineClass() cancelDownloadWithID:downloadID];
     return;
   }
   if (BrowserUsesChromeEngine()) {
     [BrowserChromeEngineClass() cancelDownloadWithID:downloadID];
     return;
   }
-  if (BrowserUsesLadybirdEngine()) {
-    [BrowserLadybirdEngineClass() cancelDownloadWithID:downloadID];
+  if (!BrowserUsesCEF()) {
     return;
   }
   const uint32_t identifier = static_cast<uint32_t>(downloadID.longLongValue);
@@ -7251,9 +7323,9 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
   [self updateBrowserVisibilityFocusingActiveTab:NO];
 }
 
-// Peek cards and small windows are CEF pages of their own; on the Chrome engine and WebKit the page opens as a tab.
+// Peek cards and small windows are CEF pages of their own; on the other engines the page opens as a tab.
 - (void)showPeekWithURLString:(NSString *)urlString {
-  if (!BrowserUsesCEF()) {
+  if (BrowserActivePageEngine() != BrowserEngineCef) {
     [self createTabWithURLString:urlString makeActive:YES];
     return;
   }
@@ -7261,7 +7333,7 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
 }
 
 - (void)showLittleWindowWithURLString:(NSString *)urlString {
-  if (!BrowserUsesCEF()) {
+  if (BrowserActivePageEngine() != BrowserEngineCef) {
     [self createTabWithURLString:urlString makeActive:YES];
     return;
   }
@@ -7705,7 +7777,7 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
   if (it == _tabRecords.end() || !it->second.closeRequestID.empty()) {
     return;
   }
-  if (!BrowserUsesCEF()) {
+  if (!BrowserUsesCEF() || it->second.peerPage != nil) {
     [ChromePageOfRecord(it->second) showDevToolsPanel:nil];
     return;
   }
@@ -7749,7 +7821,7 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
   if (it == _tabRecords.end() || !it->second.closeRequestID.empty()) {
     return;
   }
-  if (!BrowserUsesCEF()) {
+  if (!BrowserUsesCEF() || it->second.peerPage != nil) {
     [ChromePageOfRecord(it->second) showDevToolsPanel:@"inspect"];
     return;
   }
@@ -7790,7 +7862,7 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
   if (it == _tabRecords.end() || !it->second.closeRequestID.empty()) {
     return;
   }
-  if (!BrowserUsesCEF()) {
+  if (!BrowserUsesCEF() || it->second.peerPage != nil) {
     // `panel` is a JSON string, as CEF's preference takes it: "\"console\"".
     NSString *name = [@(panel) stringByTrimmingCharactersInSet:[NSCharacterSet characterSetWithCharactersInString:@"\""]];
     [ChromePageOfRecord(it->second) showDevToolsPanel:name];
@@ -9092,6 +9164,10 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
 
 - (void)prepareForCefShutdown {
   self.delegate = nil;
+  if (_activeEngineObserver != nil) {
+    [NSNotificationCenter.defaultCenter removeObserver:_activeEngineObserver];
+    _activeEngineObserver = nil;
+  }
   if (_enginePolicyObserver != nil) {
     [NSNotificationCenter.defaultCenter removeObserver:_enginePolicyObserver];
     _enginePolicyObserver = nil;

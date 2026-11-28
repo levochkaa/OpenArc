@@ -35,10 +35,12 @@ import Foundation
 
 // MARK: - BrowserEngineChoice
 
-/// The engine setting. The process runs on one engine from launch to quit, so a change takes effect at the
-/// next launch. CEF stays the default. A build without the Chrome engine's framework runs Chrome's choice on
-/// CEF, a build without Ladybird's framework runs Ladybird's choice on the Chromium engine, and a build without
-/// CEF (one for the Mac App Store) runs on WebKit.
+/// The engine setting. A change moves the app's pages to the chosen engine while it runs
+/// (`applyPreferredEngine`): WebKit and Ladybird start inside any process, but CEF and the Chrome engine load only at
+/// launch and never together, so a switch to a Chromium engine this process did not launch with waits for a
+/// relaunch. CEF stays the default. A build without the Chrome engine's framework runs Chrome's choice on CEF, a
+/// build without Ladybird's framework runs Ladybird's choice on the Chromium engine, and a build without CEF runs on
+/// Ladybird when it carries Ladybird, else on WebKit.
 @objcMembers final class BrowserEngineChoice: NSObject {
     static let defaultsKey = "BrowserChromiumEngine"
     static let webKitDefaultsKey = "BrowserWebKitEngine"
@@ -52,6 +54,8 @@ import Foundation
     static let ladybirdEntryPointName = "OpenArcLadybirdEngineMain"
     /// Settings asks the app to relaunch on the engine just chosen.
     static let relaunchRequestedNotification = Notification.Name("BrowserEngineChoiceRelaunchRequested")
+    /// The engine new pages open on changed while the app runs; each window moves its pages there.
+    static let activeEngineDidChangeNotification = Notification.Name("BrowserEngineChoiceActiveEngineDidChange")
 
     /// Features the Chrome engine always runs with. To Chrome every OpenArc page is a background tab of a hidden
     /// window, and a discarded tab gets new contents that OpenArc's tab never sees, so Chrome discards none.
@@ -60,6 +64,11 @@ import Foundation
     /// OpenArc's profiles stay loaded until it quits.
     static let enabledChromeFeatures = ["DisableTabDiscarding"]
     static let disabledChromeFeatures = ["UrgentPageDiscarding", "DestroyProfileOnBrowserClose"]
+
+    /// The engine the app's pages open on now, and the switch of the pages to another one, which returns false
+    /// when this process cannot run it. BrowserApplicationController connects both to the engine bridge.
+    @MainActor static var activeEngineProvider: () -> BrowserEngine = { .cef }
+    @MainActor static var pageEngineActivator: (BrowserEngine) -> Bool = { _ in false }
 
     static var isChromeEngineAvailable: Bool {
         frameworkBinaryPath(bundlePath: Bundle.main.bundlePath) != nil
@@ -72,6 +81,22 @@ import Foundation
     /// The bundle carries CEF. A Mac App Store build leaves it out and runs on WebKit only.
     static var isCEFAvailable: Bool {
         cefFrameworkAvailable(bundlePath: Bundle.main.bundlePath)
+    }
+
+    /// The engine the setting picks in this bundle, without the launch's argument.
+    static var preferredAvailableEngine: BrowserEngine {
+        launchEngine(
+            arguments: [],
+            preferred: preferredEngine(),
+            chromeEngineAvailable: isChromeEngineAvailable,
+            cefAvailable: isCEFAvailable,
+            ladybirdAvailable: isLadybirdEngineAvailable,
+            preferredChromium: preferredChromiumEngine(),
+        )
+    }
+
+    @MainActor static var activeEngine: BrowserEngine {
+        activeEngineProvider()
     }
 
     /// The engine the user chose, whatever this build carries: Ladybird or WebKit while its toggle is on, else
@@ -127,7 +152,8 @@ import Foundation
     }
 
     /// The engine a launch runs on: the argument's, else the setting's. Ladybird without its framework runs on
-    /// the Chromium engine, Chrome without its framework on CEF, and CEF without its framework on WebKit.
+    /// the Chromium engine, Chrome without its framework on CEF, and CEF without its framework on Ladybird when the
+    /// bundle carries it, else on WebKit.
     static func launchEngine(
         arguments: [String],
         preferred: BrowserEngine,
@@ -149,9 +175,16 @@ import Foundation
             engine = .cef
         }
         if engine == .cef, !cefAvailable {
-            engine = .webKit
+            engine = ladybirdAvailable ? .ladybird : .webKit
         }
         return engine
+    }
+
+    /// Moves the pages to the engine the setting now picks. False when this process cannot run it, which a
+    /// relaunch fixes: a Chromium engine it did not launch with.
+    @MainActor @discardableResult static func applyPreferredEngine() -> Bool {
+        let engine = preferredAvailableEngine
+        return engine == activeEngine || pageEngineActivator(engine)
     }
 
     /// `Contents/Frameworks/Chromium Embedded Framework.framework` holds CEF's binary.
