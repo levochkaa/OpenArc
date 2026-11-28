@@ -17,16 +17,19 @@
 #include <LibURL/Parser.h>
 #include <LibURL/URL.h>
 #include <LibWebView/Application.h>
-#include <LibWebView/Menu.h>
 #include <LibWebView/URL.h>
 #include <LibWebCommon/Geolocation/GeolocationPositionErrorCode.h>
+#include <LibWebView/NotificationBackend.h>
+#include <LibWebView/CanonicalTraversable.h>
 #include <LibWebView/Settings.h>
 #include <LibWebView/ViewImplementation.h>
+#include <LibWebCommon/WebView/Debugger.h>
 #include <LibWebView/WebContentPage.h>
 
 #import <Interface/Event.h>
 #import <UserNotifications/UserNotifications.h>
 #import <Interface/LadybirdWebView.h>
+#import <Interface/LadybirdWebViewBridge.h>
 #import <Utilities/Conversions.h>
 
 #import "openarc/ladybird_page.h"
@@ -46,7 +49,7 @@ static uint64_t s_next_permission_prompt_id = 0;
 static NSMutableArray<OpenArcLadybirdPage*>* s_pages_being_opened = nil;
 
 // Ladybird's internal pages the app opens under openarc:// (as Chromium's are on the other engines).
-static constexpr auto s_internal_hosts = Array { "settings"sv, "history"sv, "bookmarks"sv, "downloads"sv, "version"sv, "about"sv, "newtab"sv, "blocking"sv, "services"sv };
+static constexpr auto s_internal_hosts = Array { "settings"sv, "about"sv, "newtab"sv, "support"sv };
 
 @class OpenArcLadybirdPage;
 
@@ -66,7 +69,7 @@ static constexpr auto s_internal_hosts = Array { "settings"sv, "history"sv, "boo
 - (void)webViewDidBecomeFirstResponder;
 - (BOOL)handleKeyEventBeforePage:(NSEvent*)event;
 - (void)askForPermission:(NSString*)kind then:(void (^)(NSNumber* _Nullable allowed))then;
-- (void)showNotificationWithTitle:(NSString*)title body:(NSString*)body tag:(NSString*)tag;
+- (void)showNotificationWithTitle:(NSString*)title body:(NSString*)body identifier:(NSString*)identifier notificationID:(u64)notification_id;
 - (void)bringToFront;
 - (NSArray*)accessibilityElementsForWebView:(NSView*)webView;
 - (void)refreshAccessibility;
@@ -83,6 +86,82 @@ static constexpr auto s_internal_hosts = Array { "settings"sv, "history"sv, "boo
 @end
 
 static NSString* const OpenArcLadybirdPageKey = @"OpenArcLadybirdPage";
+static NSString* const OpenArcLadybirdNotificationKey = @"OpenArcLadybirdNotification";
+
+namespace OpenArc {
+
+// A site's notifications as macOS notifications from OpenArc (Ladybird's NotificationManager decides what to show).
+class NotificationBackend final : public WebView::NotificationBackend {
+public:
+    NotificationBackend() { s_backend = this; }
+    virtual ~NotificationBackend() override
+    {
+        if (s_backend == this)
+            s_backend = nullptr;
+    }
+
+    static NotificationBackend* the() { return s_backend; }
+
+    virtual void show(WebView::PlatformNotification const& notification) override
+    {
+        OpenArcLadybirdPage* page = page_hosting(notification.page_id);
+        if (page == nil) {
+            if (on_failed)
+                on_failed(notification.id);
+            return;
+        }
+        if (notification.replaces.has_value())
+            remove(*notification.replaces);
+        [page showNotificationWithTitle:Ladybird::utf16_string_to_ns_string(notification.data.title)
+                                   body:Ladybird::utf16_string_to_ns_string(notification.data.body)
+                             identifier:identifier(notification.id)
+                         notificationID:notification.id];
+        if (on_shown)
+            on_shown(notification.id);
+    }
+
+    virtual void close(u64 id) override
+    {
+        remove(id);
+        if (on_closed)
+            on_closed(id, ByUser::No);
+    }
+
+    void did_click(u64 id)
+    {
+        if (on_clicked)
+            on_clicked(id);
+        if (on_closed)
+            on_closed(id, ByUser::Yes);
+    }
+
+    static NSString* identifier(u64 id) { return [NSString stringWithFormat:@"ladybird-%llu", id]; }
+
+private:
+    static void remove(u64 id)
+    {
+        auto* center = [UNUserNotificationCenter currentNotificationCenter];
+        [center removeDeliveredNotificationsWithIdentifiers:@[ identifier(id) ]];
+        [center removePendingNotificationRequestsWithIdentifiers:@[ identifier(id) ]];
+    }
+
+    static OpenArcLadybirdPage* page_hosting(Web::PageId page_id);
+
+    static inline NotificationBackend* s_backend { nullptr };
+};
+
+NonnullOwnPtr<WebView::NotificationBackend> create_notification_backend()
+{
+    return make<NotificationBackend>();
+}
+
+void notification_was_clicked(u64 id)
+{
+    if (auto* backend = NotificationBackend::the())
+        backend->did_click(id);
+}
+
+}
 
 @implementation OpenArcLadybirdNotifications
 
@@ -111,7 +190,10 @@ static NSString* const OpenArcLadybirdPageKey = @"OpenArcLadybirdPage";
 {
     (void)center;
     NSString* page_id = response.notification.request.content.userInfo[OpenArcLadybirdPageKey];
+    NSNumber* notification_id = response.notification.request.content.userInfo[OpenArcLadybirdNotificationKey];
     dispatch_async(dispatch_get_main_queue(), ^{
+        if (notification_id != nil)
+            OpenArc::notification_was_clicked(notification_id.unsignedLongLongValue);
         for (OpenArcLadybirdPage* page in s_open_pages) {
             if ([[NSString stringWithFormat:@"%p", page] isEqualToString:page_id]) {
                 [page bringToFront];
@@ -274,6 +356,23 @@ OpenArcLadybirdPage* last_focused_page()
     return [[s_open_pages allObjects] lastObject];
 }
 
+OpenArcLadybirdPage* NotificationBackend::page_hosting(Web::PageId page_id)
+{
+    for (OpenArcLadybirdPage* page in s_open_pages) {
+        auto& view = [page.webView view];
+        if (!view.has_traversable())
+            continue;
+        bool hosts = false;
+        view.traversable().for_each_hosting_page([&](WebView::WebContentPage& hosting_page) {
+            if (hosting_page.id() == page_id)
+                hosts = true;
+        });
+        if (hosts)
+            return page;
+    }
+    return nil;
+}
+
 NSArray<OpenArcLadybirdPage*>* open_pages()
 {
     return [s_open_pages allObjects] ?: @[];
@@ -328,32 +427,39 @@ static NSData* png_data_for_image(NSImage* image)
     return [representation representationUsingType:NSBitmapImageFileTypePNG properties:@{}];
 }
 
-// Ladybird's geolocation handler, shared by the blocks that wait for OpenArc's prompt.
-struct RefCountedFunction final : public RefCounted<RefCountedFunction> {
-    explicit RefCountedFunction(Function<void(WebView::WebContentPage&, u64)> function)
+// Ladybird's answer to a permission request, shared by the block that waits for OpenArc's prompt.
+struct RefCountedOutcome final : public RefCounted<RefCountedOutcome> {
+    explicit RefCountedOutcome(WebView::PermissionPromptCallback function)
         : function(move(function))
     {
     }
 
-    Function<void(WebView::WebContentPage&, u64)> function;
+    WebView::PermissionPromptCallback function;
 };
 
-// Reports Back and Forward turning on or off as the page's navigation state.
-struct NavigationActionObserver final : public WebView::Action::Observer {
-    explicit NavigationActionObserver(OpenArcLadybirdPage* page)
-        : page(page)
-    {
+// A console input's result as JSON text: a string, a number, true, false or null as they are, and the console's
+// description of anything else ({"type": "undefined"} and the like).
+static String console_result_as_json(WebView::DebuggerValue const& result)
+{
+    switch (result.type) {
+    case WebView::DebuggerValueType::String:
+        return JsonValue { result.text.to_utf8() }.serialized();
+    case WebView::DebuggerValueType::Number:
+        return JsonValue { result.number_value }.serialized();
+    case WebView::DebuggerValueType::Boolean:
+        return result.boolean_value ? "true"_string : "false"_string;
+    case WebView::DebuggerValueType::Null:
+        return "null"_string;
+    case WebView::DebuggerValueType::Undefined:
+    case WebView::DebuggerValueType::Uninitialized:
+        return R"({"type":"undefined"})"_string;
+    case WebView::DebuggerValueType::BigInt:
+        return R"({"type":"BigInt"})"_string;
+    case WebView::DebuggerValueType::Object:
+        return R"({"type":"object"})"_string;
     }
-
-    virtual void on_enabled_state_changed(WebView::Action&) override
-    {
-        OpenArcLadybirdPage* strong_page = page;
-        if (strong_page != nil)
-            [strong_page.delegate webKitPageDidChangeNavigationState:strong_page];
-    }
-
-    __weak OpenArcLadybirdPage* page;
-};
+    VERIFY_NOT_REACHED();
+}
 
 // One evaluation in flight per page: Ladybird reports a console input's result through one callback.
 struct PendingEvaluation {
@@ -373,6 +479,9 @@ struct PendingEvaluation {
     BOOL _accessibilityRefreshing;
     BOOL _fullscreen;
     BOOL _visible;
+    // Back and Forward as last reported to the tab controller.
+    BOOL _reportedCanGoBack;
+    BOOL _reportedCanGoForward;
     // Until when the page counts as shown in a covered window, after it took pointer input.
     NSDate* _shownForInputUntil;
     // openarc:// pages Ladybird shows from the app's HTML: the address the tab shows while the page is up.
@@ -419,12 +528,11 @@ struct PendingEvaluation {
 }
 
 - (instancetype)initAsChildOfPage:(OpenArcLadybirdPage*)parent
-                      pageProcess:(WebView::WebContentClient&)page_process
-                        pageIndex:(Compositing::PageId)page_index
+                      traversable:(WebView::CanonicalTraversable&)traversable
 {
     if (self = [super init]) {
         [self setUpWithProfilePath:parent->_profilePath ephemeral:parent->_ephemeral delegate:parent.delegate];
-        _webView = [[OpenArcLadybirdWebView alloc] initAsChild:self parent:parent.webView pageProcess:page_process pageIndex:page_index];
+        _webView = [[OpenArcLadybirdWebView alloc] initAsChild:self parent:parent.webView traversable:traversable];
         [self finishSetUp];
     }
     return self;
@@ -501,7 +609,7 @@ struct PendingEvaluation {
 
     // Keys the page left alone go to the tab controller, then to the main menu as Ladybird's own view sends them: the
     // view ignores the event while it goes round again. Ladybird hands each key's NSEvent out once.
-    view.on_finish_handling_key_event = [weak_self](Compositing::KeyEvent const& key_event) {
+    view.on_finish_handling_key_event = [weak_self](Web::KeyEvent const& key_event) {
         OpenArcLadybirdPage* self = weak_self;
         if (self == nil)
             return;
@@ -528,77 +636,54 @@ struct PendingEvaluation {
         [self.delegate chromePage:self renderProcessTerminatedWithErrorCode:2];
     };
 
-    // A site's location goes through OpenArc's prompt first, as on the other engines; Ladybird reads it from Core
-    // Location once the site may have it.
-    using GeolocationHandler = Function<void(WebView::WebContentPage&, u64)>;
-    auto gate_location = [weak_self](GeolocationHandler handler) {
-        auto shared_handler = make_ref_counted<RefCountedFunction>(move(handler));
-        return [weak_self, shared_handler](WebView::WebContentPage& requesting_page, u64 request_id) {
-            OpenArcLadybirdPage* self = weak_self;
-            NonnullRefPtr<WebView::WebContentPage> page = requesting_page;
-            auto deny = [page, request_id] {
-                if (page->is_open())
-                    page->async_geolocation_position_response(request_id, {}, to_underlying(Web::Geolocation::GeolocationPositionErrorCode::PermissionDenied));
-            };
-            if (self == nil) {
-                deny();
-                return;
-            }
-            [self askForLocationThen:^(BOOL allowed) {
-                if (!allowed) {
-                    deny();
-                    return;
-                }
-                if (!page->is_open())
-                    return;
-                if (!WebView::Application::settings().geolocation_enabled())
-                    WebView::Application::settings().set_geolocation_enabled(true);
-                shared_handler->function(*page, request_id);
-            }];
-        };
-    };
-    view.on_request_geolocation_position = gate_location(move(view.on_request_geolocation_position));
-    view.on_start_geolocation_position_watch = gate_location(move(view.on_start_geolocation_position_watch));
-
-    // The microphone and notifications go through OpenArc's prompt too; Ladybird keeps the answer for the site.
-    view.on_request_permission = [weak_self](WebView::WebContentPage& requesting_page, u64 request_id, String const& name) {
+    // A site's location, microphone and notifications go through OpenArc's prompt, as on the other engines. OpenArc
+    // remembers the answer for the site until quit; Ladybird keeps no decision of its own, so it asks again next time.
+    view.on_request_permission = [weak_self](WebView::PermissionPromptRequest const& request, WebView::PermissionPromptCallback on_outcome) {
         OpenArcLadybirdPage* self = weak_self;
-        NonnullRefPtr<WebView::WebContentPage> page = requesting_page;
         NSString* kind = nil;
-        if (name == "microphone"sv)
+        switch (request.name) {
+        case Web::Permissions::PermissionName::Geolocation:
+            kind = @"location";
+            break;
+        case Web::Permissions::PermissionName::Microphone:
             kind = @"microphone";
-        else if (name == "camera"sv)
-            kind = @"camera";
-        else if (name == "notifications"sv)
+            break;
+        case Web::Permissions::PermissionName::Notifications:
             kind = @"notifications";
-        if (self == nil || kind == nil) {
-            page->async_permission_response(request_id, false);
+            break;
+        }
+        if (self == nil || kind == nil || request.kind != WebView::PermissionPromptKind::Question) {
+            on_outcome(Web::Permissions::PromptOutcome::Cancelled);
             return;
         }
+        auto shared_outcome = make_ref_counted<RefCountedOutcome>(move(on_outcome));
         [self askForPermission:kind
                           then:^(NSNumber* _Nullable allowed) {
-                              if (!page->is_open())
-                                  return;
-                              Optional<bool> answer;
-                              if (allowed != nil)
-                                  answer = allowed.boolValue;
-                              page->async_permission_response(request_id, answer);
+                              if (allowed != nil && allowed.boolValue)
+                                  shared_outcome->function(Web::Permissions::PromptOutcome::AllowOnce);
+                              else
+                                  shared_outcome->function(Web::Permissions::PromptOutcome::Cancelled);
                           }];
     };
+
     // window.print() opens the same print panel as File › Print.
     view.on_request_print = [weak_self] {
         [weak_self print];
     };
-    view.on_show_notification = [weak_self](String const& title, String const& body, String const& tag, String const&) {
-        OpenArcLadybirdPage* self = weak_self;
-        [self showNotificationWithTitle:Ladybird::string_to_ns_string(title.bytes_as_string_view())
-                                   body:Ladybird::string_to_ns_string(body.bytes_as_string_view())
-                                    tag:Ladybird::string_to_ns_string(tag.bytes_as_string_view())];
-    };
 
-    // The navigation state follows the back and forward actions Ladybird keeps for its toolbar.
-    view.navigate_back_action().add_observer(make<NavigationActionObserver>(self));
-    view.navigate_forward_action().add_observer(make<NavigationActionObserver>(self));
+    // The navigation state follows the view's.
+    static_cast<Ladybird::WebViewBridge&>(view).on_state_change = [weak_self] {
+        OpenArcLadybirdPage* self = weak_self;
+        if (self == nil)
+            return;
+        BOOL can_go_back = [self canGoBack];
+        BOOL can_go_forward = [self canGoForward];
+        if (can_go_back == self->_reportedCanGoBack && can_go_forward == self->_reportedCanGoForward)
+            return;
+        self->_reportedCanGoBack = can_go_back;
+        self->_reportedCanGoForward = can_go_forward;
+        [self.delegate webKitPageDidChangeNavigationState:self];
+    };
 }
 
 #pragma mark - LadybirdWebViewObserver
@@ -618,10 +703,9 @@ struct PendingEvaluation {
 
 - (String const&)onCreateChildTab:(Optional<URL::URL> const&)url
                       activateTab:(Web::HTML::ActivateTab)activate_tab
-                      pageProcess:(WebView::WebContentClient&)page_process
-                        pageIndex:(Compositing::PageId)page_index
+                      traversable:(WebView::CanonicalTraversable&)traversable
 {
-    auto* page = [[OpenArcLadybirdPage alloc] initAsChildOfPage:self pageProcess:page_process pageIndex:page_index];
+    auto* page = [[OpenArcLadybirdPage alloc] initAsChildOfPage:self traversable:traversable];
     if (url.has_value())
         [page.webView loadURL:*url];
     [self reportOpenedPage:page activateTab:activate_tab];
@@ -699,9 +783,8 @@ struct PendingEvaluation {
     [self.delegate webKitPage:self didChangeFaviconURLString:url];
 }
 
-- (void)onAudioPlayStateChange:(Web::HTML::AudioPlayState)play_state
+- (void)onAudioPlayStateChange:(BOOL)playing
 {
-    BOOL playing = play_state == Web::HTML::AudioPlayState::Playing;
     BOOL muted = [_webView view].page_mute_state() == Web::HTML::MuteState::Muted;
     [self.delegate webKitPage:self
         didChangeMediaAudible:playing && !muted
@@ -744,16 +827,6 @@ struct PendingEvaluation {
         return self.urlString;
     NSString* origin = [NSString stringWithFormat:@"%@://%@", components.scheme, components.host];
     return components.port ? [origin stringByAppendingFormat:@":%@", components.port] : origin;
-}
-
-// Runs `then` with the site's answer to OpenArc's location prompt: remembered, or asked now. A page OpenArc cannot ask
-// for (no tab) gets no location.
-- (void)askForLocationThen:(void (^)(BOOL allowed))then
-{
-    [self askForPermission:@"location"
-                      then:^(NSNumber* _Nullable allowed) {
-                          then(allowed.boolValue);
-                      }];
 }
 
 // Runs `then` with the site's answer to OpenArc's prompt for `kind` (BrowserSitePermissionKind's raw value): remembered,
@@ -916,7 +989,10 @@ static void collect_accessible_nodes(JsonObject const& node, NSMutableArray* out
 
 #pragma mark - Notifications
 
-- (void)showNotificationWithTitle:(NSString*)title body:(NSString*)body tag:(NSString*)tag
+- (void)showNotificationWithTitle:(NSString*)title
+                             body:(NSString*)body
+                       identifier:(NSString*)identifier
+                   notificationID:(u64)notification_id
 {
     [OpenArcLadybirdNotifications installIfNeeded];
     NSString* origin = [self siteOrigin];
@@ -926,9 +1002,7 @@ static void collect_accessible_nodes(JsonObject const& node, NSMutableArray* out
     content.subtitle = [NSURL URLWithString:origin].host ?: origin;
     content.sound = UNNotificationSound.defaultSound;
     content.threadIdentifier = origin;
-    content.userInfo = @{ OpenArcLadybirdPageKey : [NSString stringWithFormat:@"%p", self] };
-    // A tag replaces the site's earlier notification with the same tag, as the spec asks.
-    NSString* identifier = tag.length > 0 ? [NSString stringWithFormat:@"%@ %@", origin, tag] : NSUUID.UUID.UUIDString;
+    content.userInfo = @{ OpenArcLadybirdPageKey : [NSString stringWithFormat:@"%p", self], OpenArcLadybirdNotificationKey : @(notification_id) };
     auto* request = [UNNotificationRequest requestWithIdentifier:identifier content:content trigger:nil];
     [[UNUserNotificationCenter currentNotificationCenter] addNotificationRequest:request withCompletionHandler:nil];
 }
@@ -1167,12 +1241,12 @@ static void collect_accessible_nodes(JsonObject const& node, NSMutableArray* out
 
 - (BOOL)canGoBack
 {
-    return [_webView view].navigate_back_action().enabled();
+    return [_webView view].can_navigate_back();
 }
 
 - (BOOL)canGoForward
 {
-    return [_webView view].navigate_forward_action().enabled();
+    return [_webView view].can_navigate_forward();
 }
 
 - (BOOL)isFullscreen
@@ -1195,21 +1269,23 @@ static void collect_accessible_nodes(JsonObject const& node, NSMutableArray* out
 {
     auto& view = [_webView view];
     auto* entries = [NSMutableArray array];
-    // Ladybird lists the steps away from the current one, nearest first.
-    auto back = view.session_history_traversal_menu_items(-1);
-    for (size_t i = back.size(); i > 0; --i) {
-        auto const& item = back[i - 1];
-        [entries addObject:@ { @"url" : Ladybird::string_to_ns_string(item.url), @"title" : Ladybird::string_to_ns_string(item.title) }];
-    }
+    // Ladybird lists the steps away from the current one, nearest first, without their titles.
+    auto entry = [](URL::URL const& url) {
+        auto* address = Ladybird::string_to_ns_string(url.serialize());
+        return @ { @"url" : address, @"title" : address };
+    };
+    auto back = view.session_history_traversal_items(-1);
+    for (size_t i = back.size(); i > 0; --i)
+        [entries addObject:entry(back[i - 1].url)];
     [entries addObject:@ { @"url" : self.urlString ?: @"", @"title" : self.title ?: @"" }];
-    for (auto const& item : view.session_history_traversal_menu_items(1))
-        [entries addObject:@ { @"url" : Ladybird::string_to_ns_string(item.url), @"title" : Ladybird::string_to_ns_string(item.title) }];
+    for (auto const& item : view.session_history_traversal_items(1))
+        [entries addObject:entry(item.url)];
     return entries;
 }
 
 - (NSInteger)currentNavigationIndex
 {
-    return static_cast<NSInteger>([_webView view].session_history_traversal_menu_items(-1).size());
+    return static_cast<NSInteger>([_webView view].session_history_traversal_items(-1).size());
 }
 
 - (NSArray<NSData*>*)certificateChain
@@ -1230,7 +1306,7 @@ static void collect_accessible_nodes(JsonObject const& node, NSMutableArray* out
                 _schemeURLString = nil;
                 auto url = URL::Parser::basic_parse(MUST(String::formatted("about:{}", internal_host)));
                 if (url.has_value())
-                    [_webView view].load(*url);
+                    [_webView view].load_from_browser_ui(*url);
                 return;
             }
         }
@@ -1247,10 +1323,11 @@ static void collect_accessible_nodes(JsonObject const& node, NSMutableArray* out
     }
     _schemeURLString = nil;
     if (auto url = WebView::sanitize_url(Ladybird::ns_string_to_string(urlString)); url.has_value()) {
-        [_webView view].load(*url);
+        [_webView view].load_from_browser_ui(*url);
         return;
     }
-    [_webView view].load_from_user_input(Ladybird::ns_string_to_string(urlString));
+    if (auto url = URL::Parser::basic_parse(Ladybird::ns_string_to_string(urlString)); url.has_value())
+        [_webView view].load_from_browser_ui(*url);
 }
 
 - (void)goBack
@@ -1420,8 +1497,8 @@ static void collect_accessible_nodes(JsonObject const& node, NSMutableArray* out
     // The callback may not replace itself while Ladybird calls it, so the answer goes on after this turn.
     // The answer goes on as JSON text: a string, a number, true or false, or the console's description of
     // anything else ({"type": "undefined"} and the like).
-    [_webView view].on_received_js_console_result = [finish](JsonValue result) {
-        NSString* text = Ladybird::string_to_ns_string(result.serialized());
+    [_webView view].on_received_js_console_result = [finish](WebView::DebuggerValue const& result) {
+        NSString* text = Ladybird::string_to_ns_string(console_result_as_json(result));
         dispatch_async(dispatch_get_main_queue(), ^{
             finish(text, YES);
         });
@@ -1607,7 +1684,7 @@ static void collect_accessible_nodes(JsonObject const& node, NSMutableArray* out
 
 - (int)rendererProcessID
 {
-    return static_cast<int>([_webView view].client().pid());
+    return static_cast<int>([_webView view].web_content_pid());
 }
 
 - (void)executeDevToolsMethod:(NSString*)method
@@ -1730,7 +1807,7 @@ static void collect_accessible_nodes(JsonObject const& node, NSMutableArray* out
         return YES;
     }
     if (action == @selector(paste:)) {
-        view.paste_from_clipboard();
+        view.paste_from_clipboard(Web::Clipboard::PasteMode::AllMimeTypes);
         return YES;
     }
     if (action == @selector(undo:)) {

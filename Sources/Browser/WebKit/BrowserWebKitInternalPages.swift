@@ -72,10 +72,10 @@ import WebKit
         }
     }
 
-    /// The page for an internal address on Ladybird, which shows its own settings, history and bookmarks and
-    /// takes the rest from here: the Easel's and the note's empty pages, the credits, and a short page for
-    /// Chromium's pages Ladybird has no counterpart for (extensions). The passwords page opens OpenArc's own, in
-    /// Settings. Its status code goes to `statusCode`.
+    /// The page for an internal address on Ladybird, which shows its own settings and takes the rest from here:
+    /// the Easel's and the note's empty pages, the credits, and a short page for the pages Ladybird keeps no
+    /// counterpart for (extensions; history and bookmarks, which OpenArc keeps itself). The passwords page opens
+    /// OpenArc's own, in Settings. Its status code goes to `statusCode`.
     @objc(ladybirdPageHTMLForURLString:statusCode:)
     static func ladybirdPageHTML(forURLString urlString: String, statusCode: UnsafeMutablePointer<Int>) -> String {
         guard let url = URL(string: urlString) else {
@@ -83,7 +83,8 @@ import WebKit
             return String(decoding: notFound.body, as: UTF8.self)
         }
         switch url.host?.lowercased() ?? "" {
-        case BrowserInternalURLNormalizer.extensionsHost:
+        case BrowserInternalURLNormalizer.bookmarksHost, BrowserInternalURLNormalizer.extensionsHost,
+             BrowserInternalURLNormalizer.historyHost:
             statusCode.pointee = 200
             return unavailablePage(
                 title: BrowserStrings.ladybirdEngineInternalPageTitle,

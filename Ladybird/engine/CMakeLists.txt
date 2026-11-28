@@ -1,7 +1,9 @@
 # OpenArc's Ladybird engine: Ladybird's libraries with OpenArc's layer, as the framework "OpenArc Ladybird"
-# (docs/ladybird-engine.md). Ladybird/engine/apply.sh puts this file in UI/OpenArc of a Ladybird checkout.
+# (docs/ladybird-engine.md). Ladybird/engine/apply.sh puts this file in UI/OpenArc of a Ladybird checkout, where it
+# takes the place of Ladybird's own Qt UI (patches/openarc-subdirectory.patch).
 
-set(OPENARC_APPKIT_DIR "${LADYBIRD_SOURCE_DIR}/UI/AppKit")
+# The web view of Ladybird's AppKit port, which Ladybird dropped for Qt; the layer carries it (appkit/).
+set(OPENARC_APPKIT_DIR "${CMAKE_CURRENT_SOURCE_DIR}/appkit")
 
 execute_process(
     COMMAND git -C "${LADYBIRD_SOURCE_DIR}" rev-parse --short=10 HEAD
@@ -22,13 +24,12 @@ endif()
 add_library(openarc_ladybird SHARED
     openarc/engine_main.mm
     openarc/ladybird_page.mm
-    # The web view and its pieces from Ladybird's AppKit port; its windows, tabs and menus stay out.
+    # The web view and its pieces from Ladybird's AppKit port.
     ${OPENARC_APPKIT_DIR}/Application/ClipboardTypes.mm
     ${OPENARC_APPKIT_DIR}/Application/EventLoopImplementationMacOS.mm
     ${OPENARC_APPKIT_DIR}/Interface/Event.mm
     ${OPENARC_APPKIT_DIR}/Interface/LadybirdWebView.mm
     ${OPENARC_APPKIT_DIR}/Interface/LadybirdWebViewBridge.cpp
-    ${OPENARC_APPKIT_DIR}/Interface/Menu.mm
     ${OPENARC_APPKIT_DIR}/Interface/Palette.mm
     ${OPENARC_APPKIT_DIR}/Interface/SelectDropdown.mm
     ${OPENARC_APPKIT_DIR}/Utilities/Conversions.mm
@@ -55,7 +56,8 @@ target_compile_definitions(openarc_ladybird PRIVATE
 )
 
 target_link_libraries(openarc_ladybird PRIVATE
-    AK LibCore LibFileSystem LibGfx LibHTTP LibIPC LibMain LibURL LibUnicode LibWakeLock LibWebView
+    AK LibCore LibFileSystem LibGamepad LibGfx LibHTTP LibIPC LibMain LibThreading LibURL LibUnicode LibWakeLock
+    LibWebCommon LibWebView
     OpenSSL::Crypto OpenSSL::SSL
     "-framework Cocoa -framework Metal -framework QuartzCore -framework UniformTypeIdentifiers -framework ImageIO -framework UserNotifications"
 )
@@ -71,5 +73,26 @@ set_target_properties(openarc_ladybird PROPERTIES
     INSTALL_RPATH "@loader_path/Libraries"
 )
 
-# The helpers the framework carries come from the same build.
-add_dependencies(openarc_ladybird ladybird)
+# The helpers the framework carries come from the same build, laid out as in the framework: Helpers/ beside
+# Resources/, where the helpers look for Ladybird's fonts, themes and pages. The layer plays the part of Ladybird's Hub
+# in OpenArc's own process, so Hub stays out.
+set(OPENARC_LADYBIRD_HELPERS ${ladybird_helper_processes})
+list(REMOVE_ITEM OPENARC_LADYBIRD_HELPERS Hub)
+set(OPENARC_LADYBIRD_STAGE "${CMAKE_BINARY_DIR}/openarc-ladybird")
+set_target_properties(${OPENARC_LADYBIRD_HELPERS} PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${OPENARC_LADYBIRD_STAGE}/Helpers")
+add_dependencies(openarc_ladybird ${OPENARC_LADYBIRD_HELPERS})
+# Ladybird puts its resources in an app bundle on macOS; a framework's library is no bundle, so they are copied as on
+# the other platforms.
+set(openarc_ladybird_apple "${APPLE}")
+set(APPLE FALSE)
+copy_resources_to_build("${OPENARC_LADYBIRD_STAGE}/Resources" openarc_ladybird)
+set(APPLE "${openarc_ladybird_apple}")
+add_dependencies(openarc_ladybird openarc_ladybird_build_resource_files)
+
+# What package needs to know about the helpers: their names, and the entitlements each one is signed with.
+set(helper_list "")
+foreach (helper IN LISTS OPENARC_LADYBIRD_HELPERS)
+    get_target_property(helper_binary_dir ${helper} BINARY_DIR)
+    string(APPEND helper_list "${helper}\t${helper_binary_dir}/${helper}.release.entitlements\n")
+endforeach()
+file(WRITE "${OPENARC_LADYBIRD_STAGE}/helpers.tsv" "${helper_list}")

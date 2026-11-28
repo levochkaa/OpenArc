@@ -1062,8 +1062,8 @@ class SmokeTest:
     def check_ladybird_sandbox(self, sandbox_check) -> dict:
         """Ladybird's helpers that handle pages, images, requests and drawing run inside the macOS sandbox."""
         helpers = str(self.instance.app / "Contents" / "Frameworks" / LADYBIRD_ENGINE_FRAMEWORK) + "/"
-        sandboxed_kinds = ("WebContent", "WebWorker", "ImageDecoder", "RequestServer", "Compositor", "MediaServer",
-                           "WasmCompiler")
+        sandboxed_kinds = ("WebContent", "ImageDecoder", "RequestServer", "Compositor", "MediaServer", "AudioServer",
+                           "VideoDecoderServer", "WebRTCClient")
         processes, unsandboxed = [], []
         for line in run(["/bin/ps", "-axww", "-o", "pid=,command="], check=False).stdout.splitlines():
             pid, _, command = line.strip().partition(" ")
@@ -1076,7 +1076,7 @@ class SmokeTest:
             if sandbox_check(int(pid), None, 0) != 1:
                 unsandboxed.append(f"{pid} {name}")
         details = {"processes": sorted(processes), "unsandboxed": unsandboxed,
-                   "method": "sandbox_check() on every page, worker, image, request, media and drawing helper of "
+                   "method": "sandbox_check() on every page, image, request, media, audio, video, WebRTC and drawing helper of "
                              "the copy's Ladybird framework"}
         if "WebContent" not in processes:
             raise CheckFailed("no WebContent process of the copy was found", details)
@@ -1150,7 +1150,7 @@ class SmokeTest:
                             f"history.length {steps['history_length']}", "steps": steps}
 
     def check_webassembly(self) -> dict:
-        """A page compiles and runs a WebAssembly module (on Ladybird, through WasmCompiler's own compiler)."""
+        """A page compiles and runs a WebAssembly module."""
         tab = self.open_tab("wasm", self.server.url("media.html"))
         # (module (func (export "add") (param i32 i32) (result i32) local.get 0 local.get 1 i32.add))
         module = [0, 97, 115, 109, 1, 0, 0, 0, 1, 7, 1, 96, 2, 127, 127, 1, 127, 3, 2, 1, 0, 7, 7, 1, 3, 97, 100, 100,

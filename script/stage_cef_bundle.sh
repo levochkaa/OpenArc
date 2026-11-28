@@ -201,7 +201,6 @@ stage_ladybird_engine() {
 sign_ladybird_engine() {
   local identity="$1"
   [[ -d "$LADYBIRD_ENGINE_DEST" ]] || return 0
-  local entitlements="$ROOT_DIR/Support/OpenArcLadybirdHelper.entitlements"
   local file
   for file in "$LADYBIRD_ENGINE_DEST/Versions/A/Libraries/"*.dylib; do
     [[ -e "$file" ]] || continue
@@ -209,12 +208,9 @@ sign_ladybird_engine() {
   done
   for file in "$LADYBIRD_ENGINE_DEST/Versions/A/Helpers/"*; do
     [[ -f "$file" && -x "$file" ]] || continue
-    # WebAssembly's compiler only turns modules into machine code for WasmCompiler and needs no exceptions.
-    if [[ "$(basename "$file")" == cranelift-compiler ]]; then
-      /usr/bin/codesign --force --sign "$identity" --timestamp=none --options runtime "$file"
-      continue
-    fi
-    /usr/bin/codesign --force --sign "$identity" --timestamp=none --options runtime --entitlements "$entitlements" "$file"
+    # With the entitlements Ladybird signs each helper with (script/ladybird_engine.sh package).
+    /usr/bin/codesign --force --sign "$identity" --timestamp=none --options runtime \
+      --entitlements "$LADYBIRD_ENGINE_DEST/Versions/A/Resources/Entitlements/$(basename "$file").entitlements" "$file"
   done
   /usr/bin/codesign --force --sign "$identity" --timestamp=none "$LADYBIRD_ENGINE_DEST"
 }

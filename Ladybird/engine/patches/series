@@ -1,8 +1,3 @@
 # OpenArc changes to Ladybird, applied in order by apply.sh
 openarc-subdirectory.patch
-web-view-current-frame.patch
-context-menu-position.patch
-request-finish-reentrancy.patch
-sandbox-child-dyld.patch
-site-permissions.patch
 window-print.patch

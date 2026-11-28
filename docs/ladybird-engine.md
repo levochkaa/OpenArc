@@ -24,18 +24,21 @@ for one launch. A bundle without the framework runs Ladybird's choice on the Chr
   `OpenArcLadybirdEngineMain`, which runs start to quit. Neither CEF nor Chrome's framework loads.
 - **The framework.** `Versions/A/OpenArc Ladybird` is OpenArc's layer linked with Ladybird's libraries;
   `Versions/A/Libraries` holds those libraries and the vcpkg ones they load (Skia, ICU, HarfBuzz, curl, FFmpeg …);
-  `Versions/A/Helpers` holds Ladybird's helper processes, which find `Versions/A/Resources` (fonts, themes, Ladybird's
-  own pages) beside them, and `cranelift-compiler`, WebAssembly's compiler, which WasmCompiler runs for each module
-  (the layer points it there with `LADYBIRD_CRANELIFT_COMPILER`; Ladybird's own app runs it from its build tree).
-  Helpers run with the hardened runtime and `Support/OpenArcLadybirdHelper.entitlements`; the compiler needs no
-  exceptions and runs with the hardened runtime alone.
+  `Versions/A/Helpers` holds Ladybird's helper processes (WebContent, RequestServer, Compositor, ImageDecoder,
+  MediaServer, AudioServer, VideoDecoderServer, WebRTCClient, SystemProbe and ProcessReaper), which find
+  `Versions/A/Resources` (fonts, themes, Ladybird's own pages) beside them. Each helper runs with the hardened runtime
+  and the entitlements Ladybird signs it with (`Resources/Entitlements/<helper>.entitlements`: the JIT for
+  WebContent), with library validation off, as the helpers load Ladybird's libraries from the framework.
 - **The contract** is `Sources/Browser/LadybirdEngine/BrowserLadybirdEngine.h`, which `Ladybird/engine/apply.sh`
   copies into the Ladybird tree with `BrowserChromeEngine.h`. A Ladybird page is a `BrowserChromePage`, so
   `BrowserTabController` keeps it in `TabRecord.peerPage` and shows, navigates, finds, mutes, captures, prints and
   moves it between windows, and takes its popups, keys, link status, downloads and crashes, through the code Chrome
   engine pages already use. `BrowserUsesLadybirdEngine()` marks what differs; `BrowserUsesCEF()` is 0, so no call
   into CEF runs.
-- **The layer** (`Ladybird/engine/openarc`, built as the CMake target `openarc_ladybird`):
+- **The layer** (`Ladybird/engine/openarc` and `Ladybird/engine/appkit`, built as the CMake target
+  `openarc_ladybird`). It takes the place of Ladybird's Hub process, which runs the browser for Ladybird's own Qt UI:
+  OpenArc's process runs `WebView::Application` and a `ViewImplementation` for each page itself, so Ladybird's Qt UI
+  and its Hub stay out of the build.
   - `engine_main.mm`: Ladybird's `WebView::Application` without windows of its own. Its event loop is AppKit's run
     loop (`EventLoopImplementationMacOS`), so `[NSApp run]` drives both; `OpenArcLadybirdApplication` is NSApp, which
     hands Ladybird's application-defined events to its event queue and keeps Cocoa's own quit, so OpenArc's app
@@ -43,9 +46,11 @@ for one launch. A bundle without the framework runs Ladybird's choice on the Chr
     an isolated runtime), apart from Chromium's and WebKit's. The process neither takes URLs from another Ladybird
     process nor hands them over. Downloads go to the Downloads folder without a prompt and appear in OpenArc's
     downloads list, where they can be cancelled.
-  - `ladybird_page.mm`: `OpenArcLadybirdPage`, a container view around `LadybirdWebView`, the web view of Ladybird's
-    AppKit port (input, IME, drag and drop, context menus, select menus, colour and file pickers, JavaScript
-    dialogs, the Metal-presented page). Ladybird's link status, `window.close()` and its requests to move or resize
+  - `appkit/`: the web view of Ladybird's former AppKit port, which Ladybird dropped for Qt; the layer carries it,
+    ported to Ladybird's current API. `LadybirdWebView` takes input, IME, drag and drop, select menus, colour and
+    file pickers and JavaScript dialogs, shows the frames the Compositor presents in IOSurfaces, and builds the
+    context menu from what Ladybird reports was clicked (page, link, image, media).
+  - `ladybird_page.mm`: `OpenArcLadybirdPage`, a container view around `LadybirdWebView`. Ladybird's link status, `window.close()` and its requests to move or resize
     the window go to the tab controller instead of Ladybird's own window. A page's `window.open` becomes an OpenArc
     tab with its opener intact (`initAsChild`), as on the Chrome engine.
   - **Scripts.** `evaluate:` and the agent CLI's `Runtime.evaluate` run as Ladybird's console input, which a page's
@@ -56,21 +61,24 @@ for one launch. A bundle without the framework runs Ladybird's choice on the Chr
     events in `LadybirdWebView` (`BrowserPeerPageInput`), and its snapshots and selectors come from the page's DOM
     ([agent-access.md](agent-access.md)). A page in a covered window is hidden and hits nothing, so one that takes
     pointer input counts as shown for 5 seconds: only an agent clicks into a covered window.
-  - **`openarc://` addresses.** Settings, history, bookmarks, downloads and version open Ladybird's own pages
-    (`about:settings` …) and show under `openarc://`. The Easel's and the note's empty pages, the credits and a
-    short "Not Available in Ladybird" page for extensions come from the app
-    (`BrowserWebKitInternalPages.ladybirdPageHTML`). The passwords page opens Settings ▸ Profiles, where OpenArc
+  - **`openarc://` addresses.** Settings opens Ladybird's own page (`about:settings`) and shows under `openarc://`.
+    The Easel's and the note's empty pages, the credits and a short "Not Available in Ladybird" page for extensions,
+    history and bookmarks (OpenArc keeps those itself; Ladybird's own pages for them belong to its Qt UI) come from
+    the app (`BrowserWebKitInternalPages.ladybirdPageHTML`). The passwords page opens Settings ▸ Profiles, where OpenArc
     keeps saved sign-ins. A shared page's Add to OpenArc button goes to the app.
   - **Sign-ins.** The layer watches a page's password fields with a script of its own: the app learns a page has a
     sign-in form, offers to save what a sent form held (on submit, or when a page with typed fields navigates away), and
     fills a saved sign-in into the fields, as on the Chrome engine.
-  - **Site permissions.** Location, the microphone and notifications go through OpenArc's site permission prompt, and
-    the answer holds for the site until quit (`navigator.permissions.query` reports it). After an Allow the app asks
-    macOS once, as on the other engines; an allowed location reads Core Location. Ladybird answers a location request
+  - **Site permissions.** Ladybird asks its UI before a site gets location, the microphone or notifications
+    (`on_request_permission`); the layer shows OpenArc's site permission prompt, and the answer holds for the site
+    until quit (`navigator.permissions.query` reports it). Ladybird keeps no decision of its own: an Allow is a
+    one-time grant and a Deny cancels the request. After an Allow the app asks macOS once, as on the other engines;
+    an allowed location reads Core Location. Ladybird answers a location request
     only for a visible document, so a page loaded in a covered window waits until it shows.
-  - **Notifications.** A site's `new Notification(…)` shows as a macOS notification from OpenArc, with the site under
-    the title, as a banner even while OpenArc is in front; a tag replaces the site's earlier one. Clicking it brings
-    the page's window forward.
+  - **Notifications.** Ladybird's notification manager decides what a site's `new Notification(…)` shows; the layer's
+    backend shows it as a macOS notification from OpenArc, with the site under the title, as a banner even while
+    OpenArc is in front, and takes down the one a tag replaces. The page gets `show`, `click` and `close`; clicking
+    it brings the page's window forward.
   - **Accessibility.** VoiceOver and other assistive apps read the page from the accessibility tree LibWeb builds
     (asked for again when it is older than two seconds, and at each load while VoiceOver runs): links, buttons,
     headings, images, form controls and the text between them, in document order, as children of the web view.
@@ -81,24 +89,19 @@ for one launch. A bundle without the framework runs Ladybird's choice on the Chr
     as Ladybird draws it.
   - **Developer Tools.** Ladybird speaks Firefox's DevTools protocol. The Developer Tools commands start Ladybird's
     DevTools server and say where to connect from Firefox's `about:debugging`.
-- **Ladybird's code.** The layer pins Ladybird to `Ladybird/engine/LADYBIRD_COMMIT`, the last commit with the AppKit
-  port (Ladybird removed it on 2026-09-29 for its Qt port). `patches/series` lists OpenArc's changes to Ladybird
-  itself:
-  - `openarc-subdirectory.patch` adds the layer to Ladybird's CMake build;
-  - `web-view-current-frame.patch` lets the page copy the frame its view shows, for captures of a page WebContent
-    does not paint on request;
-  - `context-menu-position.patch` opens context and select menus at the pointer when the web view does not start at
-    the window's origin;
-  - `request-finish-reentrancy.patch` keeps a request's read notifier alive until its activation returns; a download
-    from a server without range requests crashed Ladybird's own browser too.
-  - `site-permissions.patch` asks the UI process before the microphone and notifications (Ladybird granted the
-    microphone without asking, and had no notification permission or display), exposes `navigator.permissions`, and
-    hands a shown notification to the UI;
-  - `sandbox-child-dyld.patch` lets a sandboxed helper's child start: dyld in `cranelift-compiler`, which inherits
-    WasmCompiler's sandbox, aborted at launch on macOS 26 without `F_GETPATH`, so every module ran in the interpreter
-    and left a crash report;
-  - `window-print.patch` implements `window.print()`, which Ladybird left out: it fires `beforeprint` and
-    `afterprint` around a request to the UI process.
+- **Ladybird's code.** The layer pins Ladybird to `Ladybird/engine/LADYBIRD_COMMIT`, the commit of its release
+  2026.48.0 (alpha). `patches/series` lists OpenArc's changes to Ladybird itself:
+  - `openarc-subdirectory.patch` builds the layer in place of Ladybird's Qt UI: no Qt, and no Ladybird tests, which
+    run that UI;
+  - `window-print.patch` lets `window.print()` reach the UI: Ladybird fires `beforeprint` and `afterprint` but
+    offers nothing to print in between.
+
+  The layer's event loop keeps a notifier alive until its activation returns, as Ladybird's own loops do: a request
+  or a helper that lets its notifier go from that activation crashed the process otherwise.
+
+  To move to a newer Ladybird, set `LADYBIRD_COMMIT`, run `fetch` and `build`, and port `appkit/` and `openarc/` to
+  what changed in `LibWebView`; Ladybird's Hub (`Services/Hub/View.cpp`, `Application.cpp`) shows what a view and
+  the application must do, and its Qt UI (`UI/Qt`) how the macOS parts work.
 
 ## Building
 
@@ -129,7 +132,7 @@ sessions. OpenArc's own data (Spaces, tabs, notes, Easels, boosts, bookmarks, sy
 
 ## Not on Ladybird
 
-- Many sites still break or look wrong: Ladybird is in development, and this is its state of 2026-09-29.
+- Many sites still break or look wrong: Ladybird is in alpha, and this is its release 2026.48.0.
 - Extensions, Peek cards and small windows (they open as tabs), web sign-in windows, translation, site settings,
   battery saver throttling and tracing.
 - Protected video (no EME/FairPlay) and picture in picture. Sites whose rule sends them to WebKit still open in
@@ -137,7 +140,7 @@ sessions. OpenArc's own data (Spaces, tabs, notes, Easels, boosts, bookmarks, sy
 - Passkeys: Ladybird has no WebAuthn.
 - The camera and screen sharing: Ladybird captures audio only and has no `getDisplayMedia`. Pages on plain
   `http://127.0.0.1` are not a secure context in Ladybird, so they get no `navigator.mediaDevices` either.
-- Notification actions, and `show`, `click` and `close` events on the page's `Notification`.
+- Notification actions.
 - Developer Tools docked beside the page; Ladybird's open in Firefox.
 - A page's certificate chain in the site info.
 - Positions inside pages for assistive apps: LibWeb reports none, so each element covers the page, and VoiceOver

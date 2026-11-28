@@ -8,6 +8,7 @@
 #pragma once
 
 #include <AK/Function.h>
+#include <AK/NonnullOwnPtr.h>
 #include <AK/String.h>
 #include <LibWebView/Forward.h>
 
@@ -47,6 +48,10 @@ void end_screenshot_capture();
 
 // Ladybird's DevTools server is running.
 bool devtools_enabled();
+
+// Shows a site's notifications (engine_main.mm's Application), and reports a click on one.
+NonnullOwnPtr<WebView::NotificationBackend> create_notification_backend();
+void notification_was_clicked(u64 id);
 
 // Reports a page's link or script asking for a new tab with `url`, from Ladybird's application.
 void open_url_in_new_tab_from_page(OpenArcLadybirdPage* page, NSString* url_string, BOOL in_background);

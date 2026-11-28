@@ -18,7 +18,7 @@ own processes. engine-version expects Safari's user agent and webkit-engine expe
 `--engine ladybird` starts the copy with `--openarc-engine=ladybird` ([ladybird-engine.md](ladybird-engine.md)) for a
 build that carries `OpenArc Ladybird.framework`. chromium-engine then checks that pages run in WebContent helpers
 from that framework, that no Chromium renderer runs and that the main process loaded no framework but Ladybird's;
-sandbox checks that Ladybird's page, worker, image, request, media and drawing helpers run in the macOS sandbox.
+sandbox checks that Ladybird's page, image, request, media, audio, video, WebRTC and drawing helpers run in the macOS sandbox.
 engine-version expects Ladybird's user agent, and webkit-engine expects WebKit for the site routed there and Ladybird
 for the other.
 
@@ -67,7 +67,7 @@ is built (chromium-engine, sandbox, engine-version, webkit-engine) expect what e
 | no-notification-request-at-launch | `Notification.permission` is `default` and `permissions.query` is `prompt` on a page; the system log, streamed from before launch, has no `Requesting authorization` from the copy and no `Sending request for permission` from `usernoted` for its bundle ids; no NotificationCenter banner names "OpenArc Smoke" in the first 10 s. |
 | engine-version | `navigator.userAgent` and `userAgentData` report the `CHROME_VERSION_MAJOR` of `ThirdParty/cef/export/include/cef_version.h`. |
 | page-load-js-navigation | A fixture page runs its script; `navigate`, `back` and `forward` land on the right titles. |
-| webassembly | A page compiles a WebAssembly module and runs it, and no process of the copy wrote a crash report meanwhile (on Ladybird the module goes through WasmCompiler's compiler). |
+| webassembly | A page compiles a WebAssembly module and runs it, and no process of the copy wrote a crash report meanwhile. |
 | agent-actions | On `fixtures/agent.html`, `openarc snapshot -i` gives refs for a field, two buttons and a checkbox; `fill`, `type`, `press Enter`, `click` by ref and by selector act on them, one 3000 px down, and the page records each event as trusted. |
 | proprietary-codecs | `canPlayType` is `probably` for H.264 (`avc1.42E01E`) and AAC (`mp4a.40.2`); `fixtures/h264-aac.mp4` (2 s, 96x64, made with ffmpeg's `testsrc` and `sine` sources) plays and `currentTime` advances. |
 | extension-sees-tabs | The test extension's service worker answers `chrome.tabs.query({})`; the count matches `openarc tabs`, including a tab that was never shown. |

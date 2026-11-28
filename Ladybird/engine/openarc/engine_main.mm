@@ -20,6 +20,7 @@
 #include <LibWebView/CookieJar.h>
 #include <LibWebView/FileDownloader.h>
 #include <LibWebView/URL.h>
+#include <LibWebView/NotificationBackend.h>
 #include <LibWebView/Settings.h>
 #include <LibWebView/Utilities.h>
 #include <LibWebView/ViewImplementation.h>
@@ -146,6 +147,11 @@ private:
         return event_loop;
     }
 
+    virtual NonnullOwnPtr<WebView::NotificationBackend> create_notification_backend() override
+    {
+        return OpenArc::create_notification_backend();
+    }
+
     virtual Optional<String> ui_font_family() const override
     {
         return Ladybird::ns_string_to_string([[NSFont systemFontOfSize:[NSFont systemFontSize]] familyName]);
@@ -158,17 +164,7 @@ private:
         return {};
     }
 
-    virtual Vector<WebView::ViewImplementation&> active_window_web_views() const override
-    {
-        Vector<WebView::ViewImplementation&> views;
-        for (OpenArcLadybirdPage* page in OpenArc::open_pages()) {
-            if ([page.view window] == [NSApp keyWindow])
-                views.append([page.webView view]);
-        }
-        return views;
-    }
-
-    virtual void open_url_in_new_tab(URL::URL const& url, Web::HTML::ActivateTab activate_tab) const override
+    virtual void open_url_in_new_tab(URL::URL const& url, Web::HTML::ActivateTab activate_tab, WebView::ViewImplementation const* = nullptr) const override
     {
         OpenArc::open_url_in_new_tab_from_page(OpenArc::last_focused_page(), Ladybird::string_to_ns_string(url.serialize()), activate_tab == Web::HTML::ActivateTab::No);
     }
@@ -199,7 +195,7 @@ private:
 
     // Downloads go to the Downloads folder without asking, as on OpenArc's other engines; a page capture goes to a
     // temporary file the page reads back.
-    virtual Optional<ByteString> ask_user_for_download_path(ByteString const& file) const override
+    virtual NonnullRefPtr<Core::Promise<ByteString>> ask_user_for_download_path(ByteString const& file) const override
     {
         ByteString directory;
         if (s_screenshot_captures > 0 && file.starts_with("screenshot-"sv) && file.ends_with(".png"sv))
@@ -207,7 +203,7 @@ private:
         else
             directory = Core::StandardPaths::downloads_directory();
         if (!FileSystem::is_directory(directory))
-            return {};
+            return Core::Promise<ByteString>::rejected(Error::from_errno(ENOENT));
         auto name = LexicalPath { file };
         auto candidate = LexicalPath::join(directory, file);
         for (int i = 1; FileSystem::exists(candidate.string()); ++i) {
@@ -216,7 +212,7 @@ private:
                 : ByteString::formatted("{} ({}).{}", name.title(), i, name.extension());
             candidate = LexicalPath::join(directory, numbered);
         }
-        return candidate.string();
+        return Core::Promise<ByteString>::resolved(candidate.string());
     }
 
     // The downloads list shows a finished download; no dialog.
@@ -390,7 +386,7 @@ __attribute__((visibility("default")))
         auto parsed = HTTP::Cookie::parse_cookie(*url, Ladybird::ns_string_to_string(line));
         if (!parsed.has_value())
             continue;
-        jar.set_cookie(*url, *parsed, HTTP::Cookie::Source::NonHttp);
+        jar.set_cookie(*url, *parsed, HTTP::Cookie::Source::Http, {}, HTTP::Cookie::SameSiteContext::same_site());
         ++stored;
     }
     return stored;
@@ -420,12 +416,6 @@ extern "C" int OpenArcLadybirdEngineMain(int argc, char const** argv, char const
     auto framework_directory = LexicalPath { info.dli_fname }.parent();
     auto helpers_path = LexicalPath::join(framework_directory.string(), "Helpers"sv).string();
 
-    // WasmCompiler runs WebAssembly's compiler from the build tree it was built in unless told otherwise; the helpers
-    // inherit this and run the one in Helpers/, which their sandbox then admits.
-    auto cranelift_compiler = LexicalPath::join(helpers_path, "cranelift-compiler"sv).string();
-    if (access(cranelift_compiler.characters(), X_OK) == 0)
-        setenv("LADYBIRD_CRANELIFT_COMPILER", cranelift_compiler.characters(), 1);
-
     [OpenArcLadybirdApplication sharedApplication];
 
     // Ladybird's own switches (--ladybird-… from the app's launch) plus its profile in OpenArc's data folder.
@@ -448,10 +438,12 @@ extern "C" int OpenArcLadybirdEngineMain(int argc, char const** argv, char const
     }
     s_application = application.release_value();
     s_downloads_observer = make<OpenArc::DownloadsObserver>();
-    // Pages ask the app for their location; each site's answer comes from OpenArc's prompt (OpenArcLadybirdPage), so
-    // Ladybird's own switch stays on.
-    if (!WebView::Application::settings().geolocation_enabled())
-        WebView::Application::settings().set_geolocation_enabled(true);
+    // Each site's answer to a permission request comes from OpenArc's prompt (OpenArcLadybirdPage), so Ladybird asks
+    // rather than deciding by itself.
+    for (auto name : { Web::Permissions::PermissionName::Geolocation, Web::Permissions::PermissionName::Microphone, Web::Permissions::PermissionName::Notifications }) {
+        if (WebView::Application::settings().permission_policy(name) != WebView::PermissionPolicy::Ask)
+            WebView::Application::settings().set_permission_policy(name, WebView::PermissionPolicy::Ask);
+    }
 
     // Ladybird's services are up once the run loop turns; the app starts in its first turn, as on CEF.
     dispatch_async(dispatch_get_main_queue(), ^{

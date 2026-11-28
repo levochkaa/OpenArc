@@ -131,12 +131,7 @@ if [[ -d "$ladybird" ]]; then
   done
   for tool in "$ladybird/Versions/A/Helpers/"*; do
     [[ -f "$tool" && -x "$tool" ]] || continue
-    # WebAssembly's compiler only turns modules into machine code for WasmCompiler and needs no exceptions.
-    if [[ "$(basename "$tool")" == cranelift-compiler ]]; then
-      sign "$tool"
-    else
-      sign --entitlements "$ROOT_DIR/Support/OpenArcLadybirdHelper.entitlements" "$tool"
-    fi
+    sign --entitlements "$ladybird/Versions/A/Resources/Entitlements/$(basename "$tool").entitlements" "$tool"
   done
   sign "$ladybird"
 fi

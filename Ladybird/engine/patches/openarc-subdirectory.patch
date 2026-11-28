@@ -1,16 +1,45 @@
-diff --git a/UI/CMakeLists.txt b/UI/CMakeLists.txt
-index 03701714fc..ca217f84b5 100644
---- a/UI/CMakeLists.txt
-+++ b/UI/CMakeLists.txt
-@@ -102,6 +102,11 @@ else()
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index ff886075f0..7042e6cdf2 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -125,7 +125,8 @@ if (NOT (ENABLE_FUZZERS OR ENABLE_COMPILER_EXPLORER_BUILD OR ANDROID OR IOS))
+     add_subdirectory(Utilities)
+ 
+     include(CTest)
+-    if (BUILD_TESTING)
++    # The tests run Ladybird's own UI, which OpenArc's Ladybird engine (UI/OpenArc) takes the place of.
++    if (BUILD_TESTING AND NOT (APPLE AND EXISTS "${LADYBIRD_SOURCE_DIR}/UI/OpenArc/CMakeLists.txt"))
+         add_subdirectory(Tests)
+     endif()
+ endif()
+diff --git a/Meta/CMake/check_for_dependencies.cmake b/Meta/CMake/check_for_dependencies.cmake
+index d30e96e96c..ac2b603ef6 100644
+--- a/Meta/CMake/check_for_dependencies.cmake
++++ b/Meta/CMake/check_for_dependencies.cmake
+@@ -185,7 +185,8 @@ else()
+     set(HAS_DIRECTX OFF CACHE BOOL "" FORCE)
  endif()
  
- add_dependencies(ladybird ${ladybird_helper_processes})
-+
-+# OpenArc's Ladybird engine (Ladybird/engine in OpenArc), when its layer is in the tree.
+-if (ENABLE_GUI_TARGETS AND NOT ANDROID)
++# OpenArc's Ladybird engine (UI/OpenArc) is the UI in place of Qt.
++if (ENABLE_GUI_TARGETS AND NOT ANDROID AND NOT (APPLE AND EXISTS "${LADYBIRD_SOURCE_DIR}/UI/OpenArc/CMakeLists.txt"))
+     set(LADYBIRD_QT_COMPONENTS Core Gui Widgets)
+     if (NOT APPLE)
+         list(APPEND LADYBIRD_QT_COMPONENTS Positioning)
+diff --git a/UI/CMakeLists.txt b/UI/CMakeLists.txt
+index 7ef5450a17..83ec507d96 100644
+--- a/UI/CMakeLists.txt
++++ b/UI/CMakeLists.txt
+@@ -151,6 +151,12 @@ function(create_ladybird_bundle target_name)
+     copy_resources_to_build(${resource_base_dir} ${target_name})
+ endfunction()
+ 
++# OpenArc's Ladybird engine (Ladybird/engine in OpenArc) takes the place of the Qt UI when its layer is in the tree.
 +if (APPLE AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/OpenArc/CMakeLists.txt")
 +    add_subdirectory(OpenArc)
++    return()
 +endif()
- # FIXME: Increase support for building targets on Windows
- if (NOT WIN32)
-     add_dependencies(WebDriver ladybird)
++
+ add_subdirectory("Qt")
+ 
+ if (NOT TARGET ladybird)

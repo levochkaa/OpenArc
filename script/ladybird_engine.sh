@@ -4,7 +4,7 @@
 #
 #   fetch    clone Ladybird into the build root and check out Ladybird/engine/LADYBIRD_COMMIT
 #   prepare  apply OpenArc's layer and patches (Ladybird/engine/apply.sh)
-#   build    prepare, then build the layer and Ladybird's helpers (Meta/ladybird.py, Release, AppKit)
+#   build    prepare, then build the layer and Ladybird's helpers (Meta/ladybird.py, Release)
 #   package  put "OpenArc Ladybird.framework" together in the build root's dist/
 #   pull     copy the framework to ThirdParty/ladybird-engine/export of the primary checkout
 #   all      fetch, build, package and pull
@@ -27,9 +27,9 @@ FRAMEWORK_NAME="OpenArc Ladybird"
 FRAMEWORK="$FRAMEWORK_NAME.framework"
 COMMIT="$(tr -d '[:space:]' < "$ENGINE_DIR/LADYBIRD_COMMIT")"
 JOBS="${OPENARC_LADYBIRD_JOBS:-$(( $(sysctl -n hw.ncpu) / 2 ))}"
-# The helpers Ladybird's pages run in; each goes into the framework's Helpers/.
-HELPERS=(WebContent WebWorker RequestServer ImageDecoder Compositor MediaServer ProcessReaper)
-OPTIONAL_HELPERS=(WasmCompiler)
+# The build's copy of the framework's helpers and resources, and the list of helpers with their entitlements
+# (Ladybird/engine/CMakeLists.txt).
+STAGE="$BUILD_DIR/openarc-ladybird"
 
 primary_checkout_root() {
   local common
@@ -75,21 +75,13 @@ build() {
     cd "$SOURCE"
     export PATH="/opt/homebrew/opt/make/libexec/gnubin:/opt/homebrew/opt/rustup/bin:$HOME/.cargo/bin:$PATH"
     rustup install >/dev/null
-    nice -n 10 ./Meta/ladybird.py build --preset Release --gui AppKit -j "$JOBS" ladybird
-    nice -n 10 ./Meta/ladybird.py build --preset Release --gui AppKit -j "$JOBS" openarc_ladybird
+    nice -n 10 ./Meta/ladybird.py build --preset Release -j "$JOBS" openarc_ladybird
   )
 }
 
-# The directory the build left a file in, searched in the app bundle the AppKit target makes and in lib/.
-find_built() {
-  local name="$1"
-  find "$BUILD_DIR" -path '*/CMakeFiles' -prune -o -name "$name" -type f -print 2>/dev/null | head -n 1
-}
-
 package() {
-  local app="$BUILD_DIR/bin/Ladybird.app"
   local layer="$BUILD_DIR/lib/$FRAMEWORK_NAME"
-  [[ -d "$app" ]] || { echo "error: no Ladybird app at $app; run build" >&2; exit 1; }
+  [[ -f "$STAGE/helpers.tsv" ]] || { echo "error: no helpers at $STAGE; run build" >&2; exit 1; }
   [[ -f "$layer" ]] || { echo "error: the layer did not build ($layer); run build" >&2; exit 1; }
 
   local out="$DIST/$FRAMEWORK"
@@ -99,18 +91,11 @@ package() {
   mkdir -p "$version/Helpers" "$version/Libraries" "$version/Resources"
 
   cp "$layer" "$version/$FRAMEWORK_NAME"
-  local helper
-  for helper in "${HELPERS[@]}"; do
-    cp "$app/Contents/MacOS/$helper" "$version/Helpers/$helper"
-  done
-  for helper in "${OPTIONAL_HELPERS[@]}"; do
-    if [[ -f "$app/Contents/MacOS/$helper" ]]; then cp "$app/Contents/MacOS/$helper" "$version/Helpers/$helper"; fi
-  done
-  # WebAssembly's compiler, which WasmCompiler runs for each module. Ladybird's own app runs it from the build tree;
-  # the layer points WasmCompiler at this copy.
-  if [[ -f "$BUILD_DIR/bin/cranelift-compiler" ]]; then
-    cp "$BUILD_DIR/bin/cranelift-compiler" "$version/Helpers/cranelift-compiler"
-  fi
+  local helper entitlements
+  while IFS=$'\t' read -r helper entitlements; do
+    [[ -n "$helper" ]] || continue
+    cp "$STAGE/Helpers/$helper" "$version/Helpers/$helper"
+  done < "$STAGE/helpers.tsv"
 
   # The build's binaries find their libraries through absolute rpaths into the build tree; the framework carries the
   # whole closure of @rpath libraries under the names they are loaded by.
@@ -135,9 +120,17 @@ package() {
     done < <(otool -L "$binary" | sed -n 's|^[[:space:]]*@rpath/\(.*\) (compatibility .*|\1|p' | grep -v '\.framework/')
   done
 
-  ditto "$app/Contents/Resources" "$version/Resources"
-  # The app's own icon is Ladybird's, not the framework's.
-  rm -f "$version/Resources/app_icon.icns" "$version/Resources/Assets.car" "$version/Resources/Info.plist"
+  ditto "$STAGE/Resources" "$version/Resources"
+  # Each helper runs with the hardened runtime and the entitlements Ladybird signs it with, which the app build and the
+  # release signing sign it with again; library validation stays off, as the helpers load Ladybird's libraries from the
+  # framework and a development build signs those ad hoc.
+  mkdir -p "$version/Resources/Entitlements"
+  while IFS=$'\t' read -r helper entitlements; do
+    [[ -n "$helper" ]] || continue
+    cp "$entitlements" "$version/Resources/Entitlements/$helper.entitlements"
+    /usr/libexec/PlistBuddy -c 'Add :com.apple.security.cs.disable-library-validation bool true' \
+      "$version/Resources/Entitlements/$helper.entitlements" >/dev/null
+  done < "$STAGE/helpers.tsv"
   # Ladybird's license and those of the vcpkg libraries it carries (Credits.html points here).
   mkdir -p "$version/Resources/Licenses"
   cp "$SOURCE/LICENSE" "$version/Resources/Licenses/Ladybird.txt"
@@ -198,11 +191,7 @@ PLIST
     codesign --force --sign - "$file" 2>/dev/null
   done
   for file in "$version/Helpers/"*; do
-    if [[ "$(basename "$file")" == cranelift-compiler ]]; then
-      codesign --force --sign - --options runtime "$file" 2>/dev/null
-    else
-      codesign --force --sign - --options runtime --entitlements "$ROOT_DIR/Support/OpenArcLadybirdHelper.entitlements" "$file" 2>/dev/null
-    fi
+    codesign --force --sign - --options runtime --entitlements "$version/Resources/Entitlements/$(basename "$file").entitlements" "$file" 2>/dev/null
   done
   codesign --force --sign - "$out" 2>/dev/null
   du -sh "$out"
