@@ -6365,6 +6365,78 @@ public func FfiConverterTypeCoreSessionWrite_lift(_ buf: RustBuffer) throws -> C
 }
 
 
+public struct CoreSiteSearch: Equatable, Hashable {
+    public var id: String
+    public var name: String
+    public var keyword: String
+    public var urlTemplate: String
+    /**
+     * Six hex digits of a Display P3 color; `None` uses the accent color.
+     */
+    public var colorHex: String?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(id: String, name: String, keyword: String, urlTemplate: String, 
+        /**
+         * Six hex digits of a Display P3 color; `None` uses the accent color.
+         */colorHex: String?) {
+        self.id = id
+        self.name = name
+        self.keyword = keyword
+        self.urlTemplate = urlTemplate
+        self.colorHex = colorHex
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreSiteSearch: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreSiteSearch: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreSiteSearch {
+        return
+            try CoreSiteSearch(
+                id: FfiConverterString.read(from: &buf), 
+                name: FfiConverterString.read(from: &buf), 
+                keyword: FfiConverterString.read(from: &buf), 
+                urlTemplate: FfiConverterString.read(from: &buf), 
+                colorHex: FfiConverterOptionString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreSiteSearch, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.id, into: &buf)
+        FfiConverterString.write(value.name, into: &buf)
+        FfiConverterString.write(value.keyword, into: &buf)
+        FfiConverterString.write(value.urlTemplate, into: &buf)
+        FfiConverterOptionString.write(value.colorHex, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreSiteSearch_lift(_ buf: RustBuffer) throws -> CoreSiteSearch {
+    return try FfiConverterTypeCoreSiteSearch.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreSiteSearch_lower(_ value: CoreSiteSearch) -> RustBuffer {
+    return FfiConverterTypeCoreSiteSearch.lower(value)
+}
+
+
 public struct CoreSpaceSnapshot: Equatable, Hashable {
     public var id: String
     public var title: String
@@ -13493,6 +13565,30 @@ public func FfiConverterTypeCoreTabSplitOrientation_lift(_ buf: RustBuffer) thro
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionUInt32: FfiConverterRustBuffer {
+    typealias SwiftType = UInt32?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterUInt32.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterUInt32.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionInt64: FfiConverterRustBuffer {
     typealias SwiftType = Int64?
 
@@ -13845,6 +13941,30 @@ fileprivate struct FfiConverterOptionTypeCoreSessionSnapshot: FfiConverterRustBu
         switch try readInt(&buf) as Int8 {
         case 0: return nil
         case 1: return try FfiConverterTypeCoreSessionSnapshot.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionTypeCoreSiteSearch: FfiConverterRustBuffer {
+    typealias SwiftType = CoreSiteSearch?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeCoreSiteSearch.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeCoreSiteSearch.read(from: &buf)
         default: throw UniffiInternalError.unexpectedOptionalTag
         }
     }
@@ -15063,6 +15183,31 @@ fileprivate struct FfiConverterSequenceTypeCoreSessionWrite: FfiConverterRustBuf
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypeCoreSessionWrite.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeCoreSiteSearch: FfiConverterRustBuffer {
+    typealias SwiftType = [CoreSiteSearch]
+
+    public static func write(_ value: [CoreSiteSearch], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeCoreSiteSearch.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [CoreSiteSearch] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [CoreSiteSearch]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeCoreSiteSearch.read(from: &buf))
         }
         return seq
     }
@@ -16332,6 +16477,111 @@ public func corePageAddressText(url: String) -> String?  {
     )
 })
 }
+public func coreSiteSearchDefaults() -> [CoreSiteSearch]  {
+    return try!  FfiConverterSequenceTypeCoreSiteSearch.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_site_search_defaults(uniffiCallStatus
+    )
+})
+}
+public func coreSiteSearchDisplayName(name: String, keyword: String) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_site_search_display_name(
+        FfiConverterString.lower(name),
+        FfiConverterString.lower(keyword),uniffiCallStatus
+    )
+})
+}
+public func coreSiteSearchFromChromium(name: String?, keyword: String?, url: String?) -> CoreSiteSearch?  {
+    return try!  FfiConverterOptionTypeCoreSiteSearch.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_site_search_from_chromium(
+        FfiConverterOptionString.lower(name),
+        FfiConverterOptionString.lower(keyword),
+        FfiConverterOptionString.lower(url),uniffiCallStatus
+    )
+})
+}
+public func coreSiteSearchIsUsable(keyword: String, template: String) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_site_search_is_usable(
+        FfiConverterString.lower(keyword),
+        FfiConverterString.lower(template),uniffiCallStatus
+    )
+})
+}
+public func coreSiteSearchMatch(query: String, searches: [CoreSiteSearch]) -> UInt32?  {
+    return try!  FfiConverterOptionUInt32.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_site_search_match(
+        FfiConverterString.lower(query),
+        FfiConverterSequenceTypeCoreSiteSearch.lower(searches),uniffiCallStatus
+    )
+})
+}
+public func coreSiteSearchMerge(imported: [CoreSiteSearch], current: [CoreSiteSearch]) -> [CoreSiteSearch]  {
+    return try!  FfiConverterSequenceTypeCoreSiteSearch.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_site_search_merge(
+        FfiConverterSequenceTypeCoreSiteSearch.lower(imported),
+        FfiConverterSequenceTypeCoreSiteSearch.lower(current),uniffiCallStatus
+    )
+})
+}
+public func coreSiteSearchNormalizedKeyword(keyword: String) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_site_search_normalized_keyword(
+        FfiConverterString.lower(keyword),uniffiCallStatus
+    )
+})
+}
+public func coreSiteSearchResultsPrefix(template: String) -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_site_search_results_prefix(
+        FfiConverterString.lower(template),uniffiCallStatus
+    )
+})
+}
+public func coreSiteSearchResultsTitle(title: String, name: String, keyword: String) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_site_search_results_title(
+        FfiConverterString.lower(title),
+        FfiConverterString.lower(name),
+        FfiConverterString.lower(keyword),uniffiCallStatus
+    )
+})
+}
+public func coreSiteSearchSameAddress(template: String, other: String) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_site_search_same_address(
+        FfiConverterString.lower(template),
+        FfiConverterString.lower(other),uniffiCallStatus
+    )
+})
+}
+public func coreSiteSearchUrl(template: String, query: String) -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_site_search_url(
+        FfiConverterString.lower(template),
+        FfiConverterString.lower(query),uniffiCallStatus
+    )
+})
+}
+public func coreSiteSearchWithCurrentDefaultColor(search: CoreSiteSearch) -> CoreSiteSearch  {
+    return try!  FfiConverterTypeCoreSiteSearch_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_site_search_with_current_default_color(
+        FfiConverterTypeCoreSiteSearch_lower(search),uniffiCallStatus
+    )
+})
+}
 /**
  * The migration identifiers, in order; tests read them.
  */
@@ -17360,6 +17610,42 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_page_address_text() != 31675) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_site_search_defaults() != 49002) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_site_search_display_name() != 46607) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_site_search_from_chromium() != 30232) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_site_search_is_usable() != 58901) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_site_search_match() != 47557) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_site_search_merge() != 16867) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_site_search_normalized_keyword() != 57801) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_site_search_results_prefix() != 1385) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_site_search_results_title() != 31452) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_site_search_same_address() != 60245) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_site_search_url() != 20874) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_site_search_with_current_default_color() != 32281) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_session_store_migrations() != 24446) {

@@ -639,6 +639,11 @@ impl UrlComponents {
         }
     }
 
+    /// The fragment, percent-decoded; `None` without one, or when it does not decode.
+    pub fn fragment(&self) -> Option<String> {
+        percent_decode(&self.percent_encoded_fragment()?, &[])
+    }
+
     /// The query split at "&" and each item's first "=", still percent-encoded.
     pub fn percent_encoded_query_items(&self) -> Option<Vec<QueryItem>> {
         let query = self.percent_encoded_query()?;

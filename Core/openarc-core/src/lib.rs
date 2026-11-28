@@ -7,6 +7,7 @@ pub mod bookmarks;
 pub mod captures;
 pub mod import;
 pub mod search;
+pub mod site_search;
 pub mod store;
 pub mod sync;
 pub mod web;

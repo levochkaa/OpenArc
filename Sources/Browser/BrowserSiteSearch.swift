@@ -15,111 +15,7 @@ struct BrowserSiteSearch: Codable, Equatable, Identifiable {
     static let queryPlaceholder = "%s"
 
     /// The site searches seeded into a new profile, with their chip colors in Display P3.
-    static let arcDefaults: [BrowserSiteSearch] = [
-        .init(
-            name: "Google Drive",
-            keyword: "drive.google.com",
-            urlTemplate: "https://drive.google.com/drive/search?q=%s",
-            colorHex: "0F9D58",
-        ),
-        .init(
-            name: "Gmail",
-            keyword: "mail.google.com",
-            urlTemplate: "https://mail.google.com/mail/ca/u/0/#apps/%s",
-            colorHex: "D44638",
-        ),
-        .init(
-            name: "Google Maps",
-            keyword: "maps.google.com",
-            urlTemplate: "https://www.google.com/maps/search/%s",
-            colorHex: "FBBC05",
-        ),
-        .init(
-            name: "Google Calendar",
-            keyword: "calendar.google.com",
-            urlTemplate: "https://calendar.google.com/calendar/u/0/r/search?q=%s",
-            colorHex: "9C27B0",
-        ),
-        .init(
-            name: "Google Docs",
-            keyword: "docs.google.com",
-            urlTemplate: "https://docs.google.com/document/u/0/?q=%s",
-            colorHex: "4285F4",
-        ),
-        .init(
-            name: "Dropbox",
-            keyword: "dropbox.com",
-            urlTemplate: "https://www.dropbox.com/search/personal?&query=%s",
-            colorHex: "007EE5",
-        ),
-        .init(
-            name: "Amazon",
-            keyword: "amazon.com",
-            urlTemplate: "https://www.amazon.com/s?k=%s",
-            colorHex: "FF9900",
-        ),
-        .init(
-            name: "GitHub",
-            keyword: "github.com",
-            urlTemplate: "https://github.com/search?q=%s",
-            colorHex: "743FC7",
-        ),
-        .init(
-            name: "Figma",
-            keyword: "figma.com",
-            urlTemplate: "https://www.figma.com/files/search?q=%s",
-            colorHex: "F24E1E",
-        ),
-        .init(name: "X", keyword: "x.com", urlTemplate: "https://x.com/search?q=%s", colorHex: "000000"),
-        .init(
-            name: "YouTube",
-            keyword: "youtube.com",
-            urlTemplate: "https://www.youtube.com/results?search_query=%s",
-            colorHex: "FF0000",
-        ),
-        .init(
-            name: "Wikipedia",
-            keyword: "wikipedia.org",
-            urlTemplate: "https://wikipedia.org/w/index.php?search=%s",
-            colorHex: "FFA500",
-        ),
-        .init(
-            name: "Reddit",
-            keyword: "reddit.com",
-            urlTemplate: "https://www.reddit.com/search/?q=%s",
-            colorHex: "FF4500",
-        ),
-        .init(
-            name: "SoundCloud",
-            keyword: "soundcloud.com",
-            urlTemplate: "https://soundcloud.com/search?q=%s",
-            colorHex: "F85216",
-        ),
-        .init(
-            name: "Asana",
-            keyword: "asana.com",
-            urlTemplate: "https://app.asana.com/0/search?q=%s",
-            colorHex: "F06A6A",
-        ),
-        .init(
-            name: "LinkedIn",
-            keyword: "linkedin.com",
-            urlTemplate: "https://linkedin.com/search/results/all/?keywords=%s",
-            colorHex: "0B66C2",
-        ),
-        .init(
-            name: "Apple Music",
-            keyword: "music.apple.com",
-            urlTemplate: "https://music.apple.com/us/search?term=%s",
-            colorHex: "FA2A44",
-        ),
-        .init(
-            name: "Spotify",
-            keyword: "spotify.com",
-            urlTemplate: "https://open.spotify.com/search/%s",
-            colorHex: "1DB954",
-        ),
-    ]
+    static let arcDefaults: [BrowserSiteSearch] = coreSiteSearchDefaults().map(BrowserSiteSearch.init)
 
     var id: UUID
     var name: String
@@ -129,28 +25,25 @@ struct BrowserSiteSearch: Codable, Equatable, Identifiable {
     var colorHex: String?
 
     var normalizedKeyword: String {
-        keyword.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        coreSiteSearchNormalizedKeyword(keyword: keyword)
     }
 
     var displayName: String {
-        let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        return name.isEmpty ? normalizedKeyword : name
+        coreSiteSearchDisplayName(name: name, keyword: keyword)
     }
 
     /// A keyword without spaces and an http(s) address with the placeholder.
     var isUsable: Bool {
-        let keyword = normalizedKeyword
-        return !keyword.isEmpty && !keyword.contains(where: \.isWhitespace)
-            && searchURLString(for: "test") != nil
+        coreSiteSearchIsUsable(keyword: keyword, template: urlTemplate)
     }
 
     /// The address before the query, which every results page of the site starts with.
     var resultsURLPrefix: String? {
-        let template = urlTemplate.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let range = template.range(of: Self.queryPlaceholder), range.lowerBound > template.startIndex else {
-            return nil
-        }
-        return String(template[..<range.lowerBound])
+        coreSiteSearchResultsPrefix(template: urlTemplate)
+    }
+
+    var core: CoreSiteSearch {
+        CoreSiteSearch(id: id.uuidString, name: name, keyword: keyword, urlTemplate: urlTemplate, colorHex: colorHex)
     }
 
     init(id: UUID = UUID(), name: String, keyword: String, urlTemplate: String, colorHex: String? = nil) {
@@ -161,41 +54,27 @@ struct BrowserSiteSearch: Codable, Equatable, Identifiable {
         self.colorHex = colorHex
     }
 
+    init(_ core: CoreSiteSearch) {
+        self.init(
+            id: UUID(uuidString: core.id) ?? UUID(),
+            name: core.name,
+            keyword: core.keyword,
+            urlTemplate: core.urlTemplate,
+            colorHex: core.colorHex,
+        )
+    }
+
     /// The first site whose keyword is the typed text, else the shortest
     /// keyword that starts with at least two typed characters (`git` offers
     /// GitHub). Text with spaces never matches: Tab is the only trigger.
     static func match(for query: String, in searches: [BrowserSiteSearch]) -> BrowserSiteSearch? {
-        let typed = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        guard !typed.isEmpty, !typed.contains(where: \.isWhitespace) else { return nil }
-        let usable = searches.filter(\.isUsable)
-        if let exact = usable.first(where: { $0.normalizedKeyword == typed }) {
-            return exact
-        }
-        guard typed.count >= 2 else { return nil }
-        return usable
-            .filter { $0.normalizedKeyword.hasPrefix(typed) }
-            .min { $0.normalizedKeyword.count < $1.normalizedKeyword.count }
+        coreSiteSearchMatch(query: query, searches: searches.map(\.core)).map { searches[Int($0)] }
     }
 
     /// Chromium's encoding: `+` for spaces in the query string, `%20` in the
     /// path or fragment (Gmail's `#apps/%s`).
     func searchURLString(for query: String) -> String? {
-        let template = urlTemplate.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let range = template.range(of: Self.queryPlaceholder) else { return nil }
-        let prefix = template[..<range.lowerBound]
-        let isInQuery = prefix.contains("?") && !prefix.contains("#")
-        var allowed = CharacterSet.alphanumerics
-        allowed.insert(charactersIn: "-._~")
-        allowed.formIntersection(CharacterSet(charactersIn: Unicode.Scalar(0)...Unicode.Scalar(127)))
-        let spaceless = query.split(separator: " ", omittingEmptySubsequences: false).map {
-            String($0).addingPercentEncoding(withAllowedCharacters: allowed) ?? ""
-        }
-        let encoded = spaceless.joined(separator: isInQuery ? "+" : "%20")
-        let urlString = template.replacing(Self.queryPlaceholder, with: encoded)
-        guard let url = URL(string: urlString), let scheme = url.scheme?.lowercased(),
-              scheme == "https" || scheme == "http", url.host?.isEmpty == false
-        else { return nil }
-        return urlString
+        coreSiteSearchUrl(template: urlTemplate, query: query)
     }
 }
 
@@ -245,46 +124,14 @@ enum BrowserSiteSearchImport {
     /// Chromium's `{searchTerms}` becomes `%s`; its encoding and Google
     /// parameters are filled or dropped; any other parameter skips the entry.
     static func siteSearch(name: String?, keyword: String?, url: String?) -> BrowserSiteSearch? {
-        guard let keyword, let url, url.contains("{searchTerms}") else { return nil }
-        var template = url
-            .replacing("{searchTerms}", with: BrowserSiteSearch.queryPlaceholder)
-            .replacing("{inputEncoding}", with: "UTF-8")
-            .replacing("{outputEncoding}", with: "UTF-8")
-            .replacing("{google:baseURL}", with: "https://www.google.com/")
-        template = template.replacingOccurrences(
-            of: #"\{google:[^}]*\}"#,
-            with: "",
-            options: .regularExpression,
-        )
-        guard !template.contains("{") else { return nil }
-        let search = BrowserSiteSearch(
-            name: name ?? keyword,
-            keyword: keyword,
-            urlTemplate: template,
-            colorHex: BrowserSiteSearch.arcDefaults.first { $0.hasSameAddress(as: template) }?.colorHex,
-        )
-        return search.isUsable ? search : nil
+        coreSiteSearchFromChromium(name: name, keyword: keyword, url: url).map(BrowserSiteSearch.init)
     }
 
     /// Imported entries replace existing ones with the same address or
     /// keyword, so a renamed keyword (`@y` for YouTube) does not leave the old
     /// one behind.
     static func merge(_ imported: [BrowserSiteSearch], into current: [BrowserSiteSearch]) -> [BrowserSiteSearch] {
-        var result = current
-        for search in imported {
-            // Only entries that were there before the import are replaced.
-            if let index = result.prefix(current.count).firstIndex(where: {
-                $0.normalizedKeyword == search.normalizedKeyword || $0.hasSameAddress(as: search.urlTemplate)
-            }) {
-                result[index].name = search.name
-                result[index].keyword = search.keyword
-                result[index].urlTemplate = search.urlTemplate
-                result[index].colorHex = result[index].colorHex ?? search.colorHex
-            } else {
-                result.append(search)
-            }
-        }
-        return result
+        coreSiteSearchMerge(imported: imported.map(\.core), current: current.map(\.core)).map(BrowserSiteSearch.init)
     }
 }
 
@@ -292,57 +139,18 @@ extension BrowserSiteSearch {
     /// The same search address: host without `www.`, path and query. Two
     /// searches of one site with different queries (`!w` on DuckDuckGo) differ.
     func hasSameAddress(as template: String) -> Bool {
-        func key(_ string: String) -> String? {
-            guard let components = URLComponents(string: string.trimmingCharacters(in: .whitespacesAndNewlines)),
-                  let host = components.host?.lowercased() else { return nil }
-            let bareHost = host.hasPrefix("www.") ? String(host.dropFirst(4)) : host
-            return bareHost + components.path.lowercased() + "?" + (components.query ?? "") + "#"
-                + (components.fragment ?? "")
-        }
-        guard let lhs = key(urlTemplate) else { return false }
-        return lhs == key(template)
+        coreSiteSearchSameAddress(template: urlTemplate, other: template)
     }
-
-    /// Earlier built-in chip colors, by the color that replaced them.
-    private static let retiredDefaultColors = [
-        "00A96B": "0F9D58",
-        "DE5C47": "D44638",
-        "FCC600": "FBBC05",
-        "AD43BD": "9C27B0",
-        "519AF6": "4285F4",
-        "0061FE": "007EE5",
-        "FFA900": "FF9900",
-        "8859D1": "743FC7",
-        "F66526": "F24E1E",
-        "FF2600": "FF0000",
-        "FFB300": "FFA500",
-        "FF5D00": "FF4500",
-        "FB6919": "F85216",
-        "007CCD": "0B66C2",
-        "FD4455": "FA2A44",
-    ]
 
     /// A built-in entry still on an earlier built-in color takes the current one.
     var withCurrentDefaultColor: BrowserSiteSearch {
-        guard let colorHex, let replacement = Self.retiredDefaultColors[colorHex.uppercased()],
-              Self.arcDefaults.contains(where: { $0.colorHex == replacement && $0.hasSameAddress(as: urlTemplate) })
-        else { return self }
-        var search = self
-        search.colorHex = replacement
-        return search
+        BrowserSiteSearch(coreSiteSearchWithCurrentDefaultColor(search: core))
     }
 
     /// A results page's title without the site's name at its end, as
     /// "Code search results · GitHub" or "theo - YouTube".
     func resultsTitle(_ title: String) -> String {
-        let name = displayName
-        for separator in [" - ", " · ", " | ", " – ", " — "] {
-            let suffix = separator + name
-            if title.count > suffix.count, title.lowercased().hasSuffix(suffix.lowercased()) {
-                return String(title.dropLast(suffix.count))
-            }
-        }
-        return title
+        coreSiteSearchResultsTitle(title: title, name: name, keyword: keyword)
     }
 
     /// The same search under a new identity, so a restored built-in entry

@@ -45,6 +45,7 @@ What the core does today:
 - `bookmarks`: OpenArc's bookmarks in the engine's `Bookmarks` file, in Chromium's format. Handles the bar, Other, and Mobile roots, IDs, GUIDs, dates, and the MD5 checksum (plus SHA-256 when the file has one), and keeps unknown fields as they are (`BrowserChromiumBookmarkStore`, `BrowserBookmarkSearch`).
 - `store::snapshots`: profile database restore points (`BrowserSessionSnapshots`). Takes a copy with `VACUUM INTO` at launch at most once a day and keeps the last 10. A restore runs on the next launch and keeps a copy of what it replaces first.
 - `captures`: captures saved to the Library (`BrowserCaptureStore`), including their PNG files and `Captures.json` written in the same format as `JSONEncoder`. `tests/fixtures/capture-index.json.gz` holds 200 index files Swift wrote and 8 it read; the core matches them.
+- `site_search`: command-bar site searches (`BrowserSiteSearch`, `BrowserSiteSearchImport`): built-in list and chip colors, keyword matching (exact match, else shortest keyword starting with two or more typed characters), results address with Chromium query encoding, same-address checks, merging imported searches, converting Chromium keyword templates, and trimming the site name from results page titles. `tests/fixtures/site-search-cases.json.gz` holds Swift model outputs for 400 made-up searches of each kind; the core matches them. Keyword matching is about 18x faster than Swift.
 
 The Swift types in parentheses keep their API and call the core, so callers did not change.
 
@@ -181,4 +182,4 @@ SwiftFormat skips `Sources/Core/Generated`.
 
 ## Next
 
-The remaining stores come next: site search, the account store, shares, the web extension store, the notes model, and the profile list. Each step keeps the Swift API and checks the Rust code against recorded Swift outputs.
+The remaining stores come next: account store, shares, web extension store, notes model, and profile list. Each step keeps the Swift API and checks the Rust code against recorded Swift outputs.
