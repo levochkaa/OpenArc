@@ -136,3 +136,17 @@ fn is_valid_domain_label(label: &str) -> bool {
         && bytes[bytes.len() - 1].is_ascii_alphanumeric()
         && bytes.iter().all(|&byte| byte.is_ascii_alphanumeric() || byte == b'-')
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn typed_text_loses_the_zero_width_spaces_foundation_trims() {
+        let resolution =
+            resolve_navigation("\u{200B}example.com\u{200B}".to_owned(), CoreSearchEngine::Google).unwrap();
+        assert_eq!(resolution.kind, CoreNavigationKind::Url);
+        assert_eq!(resolution.display_text, "example.com");
+        assert!(resolve_navigation("\u{200B}".to_owned(), CoreSearchEngine::Google).is_none());
+    }
+}

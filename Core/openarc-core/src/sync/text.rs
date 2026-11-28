@@ -38,6 +38,25 @@ pub fn order_utf16(left: &str, right: &str) -> Ordering {
     if left.is_ascii() && right.is_ascii() { left.cmp(right) } else { left.encode_utf16().cmp(right.encode_utf16()) }
 }
 
+/// Characters of `CharacterSet.whitespaces`: tab, the space separators, and zero width space.
+pub fn is_whitespace(character: char) -> bool {
+    matches!(
+        character,
+        '\t' | ' ' | '\u{A0}' | '\u{1680}' | '\u{2000}'..='\u{200B}' | '\u{202F}' | '\u{205F}' | '\u{3000}'
+    )
+}
+
+/// Characters of `CharacterSet.whitespacesAndNewlines`.
+pub fn is_whitespace_or_newline(character: char) -> bool {
+    is_whitespace(character)
+        || matches!(character, '\n' | '\u{B}' | '\u{C}' | '\r' | '\u{85}' | '\u{2028}' | '\u{2029}')
+}
+
+/// `trimmingCharacters(in: .whitespacesAndNewlines)`.
+pub fn trim(text: &str) -> &str {
+    text.trim_matches(is_whitespace_or_newline)
+}
+
 /// Case folds Foundation makes that differ from the lowercase mapping, for characters without a
 /// canonical decomposition (the others decompose first).
 const FOLDS: &[(char, &str)] = &[
@@ -110,6 +129,12 @@ pub fn fold_search(text: &str) -> String {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn trimming_drops_what_foundation_counts_as_whitespace() {
+        assert_eq!(super::trim("\u{200B}\u{A0} a b\n\u{2028}\u{3000}"), "a b");
+        assert_eq!(super::trim("\u{180E}a\u{FEFF}"), "\u{180E}a\u{FEFF}");
+    }
+
     use super::*;
 
     #[test]

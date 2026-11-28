@@ -13,9 +13,9 @@ pub mod tracking;
 
 pub mod owner;
 
-/// Unicode whitespace and newlines, as Foundation's `CharacterSet.whitespacesAndNewlines` has them.
+/// The text without Foundation's `CharacterSet.whitespacesAndNewlines` at either end, zero width space among them.
 fn trimmed(text: &str) -> &str {
-    text.trim()
+    crate::sync::text::trim(text)
 }
 
 /// The text without its first `count` characters, as Swift's `dropFirst`.
