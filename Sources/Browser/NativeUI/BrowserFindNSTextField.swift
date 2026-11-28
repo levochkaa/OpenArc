@@ -50,61 +50,68 @@ final class BrowserFindNSTextField: NSTextField {
         super.viewDidMoveToWindow()
 
         if pendingFocus {
-            syncFocus(true)
+            focusWhenPossible()
         }
     }
 
-    func sync(text: String, shouldFocus: Bool, focusRequestID: Int) {
+    /// The field takes the keys only when the bar is shown or asked for again (Command-F): a refresh
+    /// while it is open leaves the keys where the person put them, such as a field in the page.
+    func sync(text: String, isPresented: Bool, focusRequestID: Int) {
         if stringValue != text {
             stringValue = text
         }
 
-        if focusRequestID != lastFocusRequestID {
-            lastFocusRequestID = focusRequestID
-            pendingSelectAll = shouldFocus
+        guard isPresented else {
+            pendingFocus = false
+            pendingSelectAll = false
+            if let window, isEditing(in: window) {
+                window.makeFirstResponder(nil)
+            }
+            return
         }
 
-        if shouldFocus, !pendingFocus {
+        if focusRequestID != lastFocusRequestID {
+            lastFocusRequestID = focusRequestID
+            pendingFocus = true
             pendingSelectAll = true
         }
 
-        pendingFocus = shouldFocus
-        syncFocus(shouldFocus)
+        if pendingFocus {
+            focusWhenPossible()
+        }
     }
 
-    private func syncFocus(_ shouldFocus: Bool) {
-        pendingFocus = shouldFocus
+    private func isEditing(in window: NSWindow) -> Bool {
+        window.firstResponder === self || window.firstResponder === currentEditor()
+    }
 
+    /// Takes the keys once for the pending request; without a window it waits for one.
+    private func focusWhenPossible() {
         guard let window else {
             return
         }
 
-        let currentEditor = currentEditor()
-        let isEditing = window.firstResponder === currentEditor || window.firstResponder === self
-
-        if shouldFocus {
-            guard !isEditing else {
-                applyEditorAppearance()
-                selectAllTextIfNeeded()
-                return
-            }
-
-            DispatchQueue.main.async { [weak self] in
-                guard let self, self.window != nil, pendingFocus, focusPermission() else {
-                    return
-                }
-
-                _ = self.window?.makeFirstResponder(self)
-                applyEditorAppearance()
-                selectAllTextIfNeeded()
-            }
+        if isEditing(in: window) {
+            pendingFocus = false
+            applyEditorAppearance()
+            selectAllTextIfNeeded()
             return
         }
 
-        pendingSelectAll = false
+        DispatchQueue.main.async { [weak self] in
+            guard let self, pendingFocus, let window = self.window else {
+                return
+            }
 
-        if isEditing {
-            window.makeFirstResponder(nil)
+            pendingFocus = false
+            guard focusPermission() else {
+                pendingSelectAll = false
+                return
+            }
+
+            window.makeFirstResponder(self)
+            applyEditorAppearance()
+            selectAllTextIfNeeded()
         }
     }
 

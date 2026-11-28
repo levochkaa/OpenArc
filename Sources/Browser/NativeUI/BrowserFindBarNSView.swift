@@ -226,7 +226,7 @@ final class BrowserFindBarNSView: NSView, NSTextFieldDelegate {
             self.result = result
             applyResult()
         }
-        queryField.sync(text: query, shouldFocus: isPresented, focusRequestID: focusRequestID)
+        queryField.sync(text: query, isPresented: isPresented, focusRequestID: focusRequestID)
         needsLayout = true
     }
 

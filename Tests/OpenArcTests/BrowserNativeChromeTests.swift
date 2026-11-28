@@ -279,15 +279,60 @@ import Testing
 
     @Test func findFocusRequestsSelectAllOnlyWhenRequested() {
         let field = BrowserFindNSTextField()
-        field.sync(text: "browser", shouldFocus: true, focusRequestID: 1)
+        field.sync(text: "browser", isPresented: true, focusRequestID: 1)
         #expect(field.pendingSelectAll)
         field.pendingSelectAll = false
-        field.sync(text: "browser edited", shouldFocus: true, focusRequestID: 1)
+        field.sync(text: "browser edited", isPresented: true, focusRequestID: 1)
         #expect(!field.pendingSelectAll, "Typing must not keep selecting the full query")
-        field.sync(text: "browser edited", shouldFocus: true, focusRequestID: 2)
+        field.sync(text: "browser edited", isPresented: true, focusRequestID: 2)
         #expect(field.pendingSelectAll)
-        field.sync(text: "browser edited", shouldFocus: false, focusRequestID: 2)
+        field.sync(text: "browser edited", isPresented: false, focusRequestID: 2)
         #expect(!field.pendingFocus)
+    }
+
+    /// With the bar open, a person clicks into the page and types: the refreshes their keys
+    /// cause must leave the keys in the page. Only Command-F takes them back.
+    @Test func findKeepsThePageFocusedUntilFindIsAskedForAgain() async throws {
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 900, height: 600),
+            styleMask: [.titled],
+            backing: .buffered,
+            defer: false,
+        )
+        window.isReleasedWhenClosed = false
+        let root = NSView(frame: NSRect(x: 0, y: 0, width: 900, height: 600))
+        let page = NSTextView(frame: NSRect(x: 0, y: 0, width: 900, height: 600))
+        let bar = BrowserFindBarNSView(frame: root.bounds)
+        root.addSubview(page)
+        root.addSubview(bar)
+        window.contentView = root
+        defer {
+            window.makeFirstResponder(nil)
+            window.contentView = nil
+            window.close()
+        }
+        func refresh(_ query: String, request: Int) {
+            bar.update(
+                query: query,
+                isPresented: true,
+                canStep: true,
+                result: .matches(active: 1, count: 2),
+                focusRequestID: request,
+                blockedLeadingInset: 0,
+            )
+        }
+
+        refresh("domain", request: 1)
+        try await waitUntil { window.firstResponder === bar.queryField.currentEditor() }
+        #expect(window.makeFirstResponder(page))
+        refresh("domain", request: 1)
+        refresh("domain", request: 1)
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(window.firstResponder === page, "A refresh of the open bar took the keys from the page")
+        refresh("domain", request: 2)
+        try await waitUntil { window.firstResponder === bar.queryField.currentEditor() }
+        let editor = try #require(bar.queryField.currentEditor() as? NSTextView)
+        #expect(editor.selectedRange() == NSRange(location: 0, length: 6))
     }
 
     @Test func tabSwitcherReusesCardsAndRemovesClosedTabs() {
@@ -369,6 +414,16 @@ import Testing
     }
 
     // MARK: Private
+
+    private func waitUntil(_ predicate: () -> Bool) async throws {
+        for _ in 0..<100 {
+            if predicate() {
+                return
+            }
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        #expect(predicate())
+    }
 
     private func entry(_ id: String) -> BrowserChromeModel.TabSwitcherEntry {
         .init(
