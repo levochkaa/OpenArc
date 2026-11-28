@@ -4,6 +4,43 @@ OpenArc is an open-source browser for macOS, with an app for iPhone and iPad. It
 
 [Lev Poznyakov](https://github.com/levochkaa) created OpenArc. Releases are on the [releases page](https://github.com/levochkaa/OpenArc/releases), and the app updates itself. The iPhone and iPad app is on the [App Store](https://apps.apple.com/app/openarc/id6832347016), and its betas are on [TestFlight](https://testflight.apple.com/join/cDCTGXg8).
 
+<p align="center">
+  <img src="Website/public/videos/hero.webp" width="880" alt="OpenArc on a Mac: a sidebar with pinned sites, a Work Space and its tabs beside a page">
+</p>
+
+## On the Mac
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/media/sidebar.webp" alt="Hiding the sidebar so the page fills the window, then bringing it back"><br><b>Sidebar.</b> Tabs live in a sidebar that hides when you want the whole window for the page.</td>
+    <td width="50%"><img src="docs/media/spaces.webp" alt="Switching between Work, Personal and Study Spaces"><br><b>Spaces.</b> Work, study and everything else in one window, each with its own pins, color and profile.</td>
+  </tr>
+  <tr>
+    <td><img src="docs/media/command.webp" alt="The command bar finds a setting, then switches to a tab in another Space"><br><b>Command bar.</b> ⌘T searches tabs in every Space, history, bookmarks and commands as you type.</td>
+    <td><img src="docs/media/split.webp" alt="Opening a second page beside the first in Split View"><br><b>Split View.</b> Put up to four pages side by side or stacked in one window.</td>
+  </tr>
+  <tr>
+    <td><img src="docs/media/peek.webp" alt="Shift-clicking a Wikipedia link opens it in a card, then Escape closes it"><br><b>Peek.</b> Shift-click a link to open it in a card. Escape closes it, ⌘O keeps it as a tab.</td>
+    <td><img src="docs/media/boost.webp" alt="The Boost panel changes a site's font and inverts its colors"><br><b>Boosts.</b> Change a site's colors and fonts, and it stays that way next time.</td>
+  </tr>
+  <tr>
+    <td colspan="2" align="center"><img src="docs/media/pip.webp" width="50%" alt="Leaving a playing video pops it into a corner window"><br><b>Picture in Picture.</b> Leave a playing video and it pops out. Go back to put it in place.</td>
+  </tr>
+</table>
+
+## On iPhone and iPad
+
+<p align="center">
+  <img src="docs/media/iphone-spaces.jpg" width="24%" alt="Spaces on iPhone: pinned and today tabs of a Travel Space">
+  <img src="docs/media/iphone-tabs.jpg" width="24%" alt="Swiping through open tabs as cards">
+  <img src="docs/media/iphone-search.jpg" width="24%" alt="Searching open and pinned tabs across Spaces">
+  <img src="docs/media/iphone-blocking.jpg" width="24%" alt="Per-site settings that block ads, trackers and cookie banners">
+</p>
+<p align="center">
+  <img src="docs/media/ipad-spaces.jpg" width="49%" alt="Spaces in the iPad sidebar beside a page">
+  <img src="docs/media/ipad-pinned.jpg" width="49%" alt="Pinned sites of a Work Space on iPad">
+</p>
+
 ## Repository
 
 | Path | Contents |
