@@ -180,3 +180,57 @@ fn binding_an_account_queues_the_session_and_acknowledgements_drain_it() {
     assert_eq!(store.sync_cursor(owner.clone()).unwrap(), 0);
     assert_eq!(store.sync_pull_protocol_version(owner).unwrap(), 2);
 }
+
+/// `OPENARC_STORE_PROFILE` names a copy of a real profile database: every stored record must read, every
+/// archive entry must give the digest its receipt holds, and saving the stored session again must queue
+/// nothing.
+#[test]
+fn a_real_profile_reads_and_saves_unchanged() {
+    let Ok(source) = std::env::var("OPENARC_STORE_PROFILE") else { return };
+    let path = temporary("profile");
+    std::fs::copy(&source, &path).unwrap();
+    let store = CoreSessionStore::new(path.to_string_lossy().into_owned(), "Space 1".into()).unwrap();
+    let snapshot = store.load_snapshot().unwrap().expect("a stored session");
+    let owner = store.sync_owner().unwrap();
+    let mut archived = 0;
+    let mut cursor = None;
+    loop {
+        let page = store.load_archive_page(String::new(), cursor, 100).unwrap();
+        for entry in &page.entries {
+            let stored: Vec<u8> = store
+                .connection()
+                .query_row("SELECT entry_digest FROM browser_tab_archive_receipts WHERE id = ?", [&entry.id], |row| {
+                    row.get(0)
+                })
+                .unwrap();
+            assert_eq!(archive_rows::fingerprint(entry).unwrap(), stored, "{}", entry.id);
+        }
+        archived += page.entries.len();
+        match page.next_cursor {
+            Some(next) => cursor = Some(next),
+            None => break,
+        }
+    }
+    store.load_mobile_tabs().unwrap();
+    store.load_sync_boost_state().unwrap();
+    store.load_sync_mobile_tab_state().unwrap();
+    store.load_notes().unwrap();
+    let queued = match &owner {
+        Some(owner) => {
+            let queue = store.pending_sync_queue(owner.clone(), 10_000).unwrap();
+            store.sync_cursor(owner.clone()).unwrap();
+            queue.len()
+        }
+        None => 0,
+    };
+    store.write_session_batch(vec![local(snapshot.clone())]).unwrap();
+    assert!(session_rows::is_stored_unchanged(&store.load_snapshot().unwrap().unwrap(), &snapshot));
+    if let Some(owner) = owner {
+        assert_eq!(store.pending_sync_queue(owner, 10_000).unwrap().len(), queued);
+    }
+    eprintln!(
+        "profile: {} tabs, {} Spaces, {archived} archive entries with matching digests, {queued} queued rows",
+        snapshot.tabs.len(),
+        snapshot.spaces.map_or(0, |spaces| spaces.len()),
+    );
+}
