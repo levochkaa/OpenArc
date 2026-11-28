@@ -251,6 +251,9 @@ final class BrowserMobileTabStackButton: UIControl {
     /// Shares of the pictures' width to leave out at each side: the page's
     /// side insets, such as the strip beside the camera on iPhone Duo.
     var sideCrop: (left: CGFloat, right: CGFloat) = (0, 0)
+    /// The status bar's strip at the pictures' top to leave out, as a share
+    /// of their width, so they match the switcher's cards that fly into them.
+    var topCrop: CGFloat = 0
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -300,8 +303,9 @@ final class BrowserMobileTabStackButton: UIControl {
         if let image, image.size.width > 0 {
             let share = max(1 - sideCrop.left - sideCrop.right, 0.1)
             let visibleHeight = image.size.width * share * Self.cardSize.height / Self.cardSize.width
+            let top = min(image.size.width * topCrop / max(image.size.height, 1), 0.5)
             view.layer.contentsRect = CGRect(
-                x: sideCrop.left, y: 0, width: share, height: min(1, visibleHeight / image.size.height),
+                x: sideCrop.left, y: top, width: share, height: min(1 - top, visibleHeight / image.size.height),
             )
             view.contentMode = .scaleToFill
         } else {

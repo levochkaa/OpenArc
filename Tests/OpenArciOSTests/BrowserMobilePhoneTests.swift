@@ -112,6 +112,21 @@ import UIKit
     #expect(BrowserMobileSearchPanel.slotText(blank) == "Notes")
 }
 
+// MARK: - Tab stack
+
+@MainActor @Test func mobileTabStackPicturesLeaveOutTheStatusBarLikeTheSwitcherCards() {
+    let stack = BrowserMobileTabStackButton()
+    // A picture of a 400-point-wide page, status bar included.
+    let page = UIGraphicsImageRenderer(size: CGSize(width: 400, height: 800)).image { _ in }
+    stack.topCrop = 60.0 / 400
+    stack.setImages(front: page, back: nil)
+    let rect = stack.front.layer.contentsRect
+    #expect(abs(rect.minY - 60.0 / 800) < 0.0001, "The strip above the page is left out")
+    let visible = 400 * BrowserMobileTabStackButton.cardSize.height / BrowserMobileTabStackButton.cardSize.width
+    #expect(abs(rect.height - visible / 800) < 0.0001, "The card shows the page's top below it, at the card's shape")
+    #expect(stack.back.layer.contentsRect == CGRect(x: 0, y: 0, width: 1, height: 1), "A blank card is not cropped")
+}
+
 // MARK: - Bar backdrop
 
 @MainActor @Test func mobileCompletingFieldReplacesOrKeepsTheFilledInPart() {

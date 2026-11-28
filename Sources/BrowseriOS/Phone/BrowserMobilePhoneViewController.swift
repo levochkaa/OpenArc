@@ -30,6 +30,16 @@ final class BrowserMobilePhoneViewController: UIViewController {
     /// for a moment after the page finishes.
     private static let backdropSettleDelay: CFTimeInterval = 0.6
 
+    /// The page menu leaves the bar at full speed and slows all the way in,
+    /// about a fifth of the way up in the first frame; it falls back the same
+    /// way, a little longer.
+    private static let pageMenuRise = UICubicTimingParameters(
+        controlPoint1: CGPoint(x: 0.3, y: 1), controlPoint2: CGPoint(x: 0.3, y: 1),
+    )
+    private static let pageMenuFall = UICubicTimingParameters(
+        controlPoint1: CGPoint(x: 0.25, y: 1), controlPoint2: CGPoint(x: 0.2, y: 1),
+    )
+
     override var canBecomeFirstResponder: Bool { true }
 
     override var keyCommands: [UIKeyCommand]? {
@@ -175,10 +185,15 @@ final class BrowserMobilePhoneViewController: UIViewController {
     /// A dark panel's material: the bar's own while the panel is the bar,
     /// turning into the panel's glass as it rises.
     private var surfaceTint: BrowserMobileBarMaterial?
+    /// A light panel's material.
+    private var surfaceGlass: BrowserMobileBarMaterial?
     private var dismissCatcher: UIView?
     /// Drags the open search panel down to close it.
     private weak var surfacePan: UIPanGestureRecognizer?
     private var surfaceGhosts = [UIView]()
+    /// The New Tab capsule riding the page menu's top edge, as the tab stack
+    /// and the page menu button do.
+    private var surfacePlusGhost: UIView?
     private var surfaceDragStartTop: CGFloat = 0
     /// Where the finger last turned, in the drag's translation, and whether it
     /// was going up from there: a panel brought back up is let go open.
@@ -717,11 +732,22 @@ final class BrowserMobilePhoneViewController: UIViewController {
         tint.showsMaterial = bar.background.showsMaterial
     }
 
-    private func setBackdropDark(_ dark: Bool) {
+    /// `blendsColors`: the controls' colors change in place instead of the
+    /// bar crossfading from a picture of itself, which would keep the tab
+    /// stack's pictures and dim the New Tab capsule on the way.
+    private func setBackdropDark(_ dark: Bool, blendsColors: Bool = false) {
         guard bar.isDark != dark else { return }
-        UIView.transition(with: bar, duration: 0.25, options: [.transitionCrossDissolve, .allowUserInteraction]) {
+        let apply = {
             self.bar.isDark = dark
-            (self.surface as? UIVisualEffectView)?.overrideUserInterfaceStyle = dark ? .dark : .light
+            if self.surfaceGlass != nil { self.surface?.overrideUserInterfaceStyle = dark ? .dark : .light }
+        }
+        if blendsColors {
+            UIView.animate(withDuration: 0.25, delay: 0, options: [.allowUserInteraction], animations: apply)
+        } else {
+            UIView.transition(
+                with: bar, duration: 0.25, options: [.transitionCrossDissolve, .allowUserInteraction],
+                animations: apply,
+            )
         }
         let state = workspace.selectedTab?.state
         if state?.themeColor == nil, state?.backgroundColor == nil { updateStatusBand() }
@@ -733,6 +759,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
         let back = ordered.dropLast().last
         let width = max(view.bounds.width, 1)
         bar.tabStack.sideCrop = (view.safeAreaInsets.left / width, view.safeAreaInsets.right / width)
+        bar.tabStack.topCrop = view.safeAreaInsets.top / width
         bar.tabStack.setImages(
             front: front.flatMap { thumbnails.image(for: $0.id) },
             back: back.flatMap { thumbnails.image(for: $0.id) },
@@ -935,22 +962,24 @@ final class BrowserMobilePhoneViewController: UIViewController {
 
     /// Grows a panel out of the bar: a surface takes the bar's frame and color,
     /// then springs up to `height` while the bar's controls fade.
-    /// The page menu grows out of the bar, its address row widening out of
-    /// the New Tab capsule.
+    /// The page menu rises out of the bar laid out as it ends up: its address
+    /// row is full width from the start, and the bar's controls ride its top
+    /// edge and fade.
     private func openPagePanel(height: CGFloat) {
+        pagePanel.alpha = 1
         guard let surface = makeSurface(height: height, dark: false, content: pagePanel, revealsContent: true)
         else { return }
-        pagePanel.setAddressExpanded(false)
         addSurfacePan(to: surface)
+        // Laid out before it moves, so its rows do not grow out of a corner.
+        UIView.performWithoutAnimation {
+            pagePanel.setNeedsLayout()
+            pagePanel.layoutIfNeeded()
+        }
         let target = CGRect(x: 0, y: view.bounds.height - height, width: view.bounds.width, height: height)
-        // Rises fast and settles without overshoot: an ease-out cubic over 0.24 s.
-        let rise = UIViewPropertyAnimator(
-            duration: 0.24, controlPoint1: CGPoint(x: 0.215, y: 0.61), controlPoint2: CGPoint(x: 0.355, y: 1),
-        ) {
+        let rise = UIViewPropertyAnimator(duration: 0.42, timingParameters: Self.pageMenuRise)
+        rise.addAnimations {
             surface.frame = target
             surface.layer.cornerRadius = 36
-            self.setSurfaceTint(0)
-            self.pagePanel.setAddressExpanded(true)
         }
         rise.isUserInteractionEnabled = true
         rise.startAnimation()
@@ -982,15 +1011,19 @@ final class BrowserMobilePhoneViewController: UIViewController {
                 catcher.alpha = 0.18
             }
         }
-        let surface: UIView
-        let container: UIView
+        // The material keeps one size, anchored to the bottom, and the
+        // surface only uncovers more of it: a blur that is resized while it
+        // moves lags behind its frame and shows a square of the page.
+        let surface = UIView(frame: bar.frame)
+        let materialHeight = max(view.bounds.width, view.bounds.height) + 100
+        let materialFrame = CGRect(
+            x: 0, y: surface.bounds.height - materialHeight, width: surface.bounds.width, height: materialHeight,
+        )
         if dark {
-            surface = UIView(frame: bar.frame)
-            container = surface
             // Starts as the bar it grows from and turns into the panel's glass.
             let tint = BrowserMobileBarMaterial()
-            tint.frame = surface.bounds
-            tint.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+            tint.frame = materialFrame
+            tint.autoresizingMask = [.flexibleWidth, .flexibleTopMargin]
             // Leans the glass toward the backdrop so it reads darker over light pages.
             tint.shadeColor = view.backgroundColor?.withAlphaComponent(0.1)
             surface.addSubview(tint)
@@ -999,10 +1032,12 @@ final class BrowserMobilePhoneViewController: UIViewController {
             setSurfaceTint(1)
         } else {
             let glass = BrowserMobileBarMaterial()
-            glass.frame = bar.frame
-            glass.overrideUserInterfaceStyle = bar.isDark ? .dark : .light
-            surface = glass
-            container = glass.contentView
+            glass.frame = materialFrame
+            glass.autoresizingMask = [.flexibleWidth, .flexibleTopMargin]
+            // The menu over it takes the bar's light or dark look too.
+            surface.overrideUserInterfaceStyle = bar.isDark ? .dark : .light
+            surface.addSubview(glass)
+            surfaceGlass = glass
         }
         surface.layer.cornerCurve = .continuous
         surface.layer.maskedCorners = [.layerMinXMinYCorner, .layerMaxXMinYCorner]
@@ -1010,18 +1045,22 @@ final class BrowserMobilePhoneViewController: UIViewController {
         content.frame = CGRect(x: 0, y: 0, width: view.bounds.width, height: height)
         content.autoresizingMask = [.flexibleWidth]
         content.alpha = revealsContent ? 1 : 0
-        container.addSubview(content)
+        surface.addSubview(content)
         // The tab stack and the page menu button ride the panel's top edge
         // and fade; they come back the same way when it closes.
-        surfaceGhosts = bar.sideControls.compactMap { control in
+        func ghost(of control: UIControl) -> UIView? {
             // The pressed button opening the panel would be copied dimmed.
             control.isHighlighted = false
             guard let ghost = control.snapshotView(afterScreenUpdates: true) else { return nil }
             ghost.frame = control.frame
             ghost.isUserInteractionEnabled = false
-            container.addSubview(ghost)
+            surface.addSubview(ghost)
             return ghost
         }
+        surfaceGhosts = bar.sideControls.compactMap(ghost(of:))
+        // The page menu's address row takes over the New Tab capsule, which
+        // fades on it; the search field morphs out of the capsule itself.
+        surfacePlusGhost = content === pagePanel ? ghost(of: bar.plusButton) : nil
         view.insertSubview(surface, aboveSubview: bar)
         self.surface = surface
         if revealsContent {
@@ -1034,8 +1073,8 @@ final class BrowserMobilePhoneViewController: UIViewController {
             self.bar.plusButton.alpha = 0
         }
         if !followsFinger {
-            let ghosts = surfaceGhosts
-            UIView.animate(withDuration: 0.2, delay: 0, options: [.beginFromCurrentState, .curveEaseOut]) {
+            let ghosts = surfaceGhosts + [surfacePlusGhost].compactMap(\.self)
+            UIView.animate(withDuration: 0.12, delay: 0, options: [.beginFromCurrentState, .curveEaseOut]) {
                 ghosts.forEach { $0.alpha = 0 }
             }
         }
@@ -1071,7 +1110,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
         }
         dismissCatcher = nil
         surfacePan = nil
-        let ghosts = surfaceGhosts
+        let ghosts = surfaceGhosts + [surfacePlusGhost].compactMap(\.self)
         matchSurfaceTintToBar()
         searchPanel.collapsedStyle = bar.isDark ? .dark : .light
         let distance = max(expandedBarFrame.minY - surface.frame.minY, 1)
@@ -1080,14 +1119,12 @@ final class BrowserMobilePhoneViewController: UIViewController {
         // (most of the way in about 0.15 s) for 2500 points a second.
         let slowDuration = min(max(0.22 + Double(distance) / 1200, 0.3), 0.6)
         let flick = min(max((Double(velocity ?? 0) - 500) / 2000, 0), 1)
-        let duration = velocity == nil ? 0.3 : slowDuration - (slowDuration - 0.24) * flick
+        let isPageMenu = closingMode == .pageMenu
+        let duration = velocity.map { _ in slowDuration - (slowDuration - 0.24) * flick } ?? 0.3
         // A critically damped spring started faster than its own pace
         // overshoots, so a hard flick is capped there.
         let springVelocity = min(max(velocity ?? 0, 0) / distance, CGFloat(2 * Double.pi / duration))
-        // Settles into the bar without dipping below its height.
-        UIView.animate(springDuration: duration, bounce: 0, initialSpringVelocity: springVelocity, delay: 0, options: [
-            .allowUserInteraction, .beginFromCurrentState,
-        ]) {
+        let shrink = {
             surface.frame = self.expandedBarFrame
             surface.layer.cornerRadius = 0
             self.setSurfaceTint(1)
@@ -1098,24 +1135,52 @@ final class BrowserMobilePhoneViewController: UIViewController {
                 self.pageContainer.frame = self.view.bounds
                 self.pageContainer.layer.cornerRadius = 0
                 self.pageDim.alpha = 0
-            } else {
-                self.pagePanel.setAddressExpanded(false)
             }
-        } completion: { _ in
+        }
+        let finish = {
             if self.surface === surface {
                 self.bar.sideControls.forEach { $0.alpha = 1 }
                 self.bar.plusButton.alpha = 1
                 surface.removeFromSuperview()
                 self.surface = nil
                 self.surfaceGhosts = []
+                self.surfacePlusGhost = nil
                 self.surfaceTint = nil
+                self.surfaceGlass = nil
+                self.pagePanel.alpha = 1
                 self.layoutPage()
                 self.layoutBar()
             }
             completion?()
         }
-        UIView.animate(withDuration: 0.25, delay: 0.04, options: [.beginFromCurrentState]) {
-            ghosts.forEach { $0.alpha = 1 }
+        if isPageMenu, velocity == nil {
+            // Tapped away, the page menu falls as it rose.
+            let fall = UIViewPropertyAnimator(duration: 0.5, timingParameters: Self.pageMenuFall)
+            fall.addAnimations(shrink)
+            fall.addCompletion { _ in finish() }
+            fall.isUserInteractionEnabled = true
+            fall.startAnimation()
+        } else {
+            // Settles into the bar without dipping below its height.
+            UIView.animate(
+                springDuration: duration, bounce: 0, initialSpringVelocity: springVelocity, delay: 0,
+                options: [.allowUserInteraction, .beginFromCurrentState],
+                animations: shrink,
+            ) { _ in finish() }
+        }
+        if isPageMenu {
+            // The menu goes at once and the bar's controls come in on its
+            // top edge as it falls.
+            UIView.animate(withDuration: 0.08, delay: 0, options: [.beginFromCurrentState]) {
+                self.pagePanel.alpha = 0
+            }
+            UIView.animate(withDuration: 0.12, delay: 0.03, options: [.beginFromCurrentState]) {
+                ghosts.forEach { $0.alpha = 1 }
+            }
+        } else {
+            UIView.animate(withDuration: 0.25, delay: 0.04, options: [.beginFromCurrentState]) {
+                ghosts.forEach { $0.alpha = 1 }
+            }
         }
         setNeedsStatusBarAppearanceUpdate()
     }
@@ -1256,7 +1321,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
         }
         let height = pagePanel.contentHeight + safeBottom
         updateVerticalBar(pageMenuHeight: height)
-        UIView.animate(springDuration: 0.3, bounce: 0, initialSpringVelocity: 0, delay: 0, options: [
+        UIView.animate(springDuration: 0.22, bounce: 0, initialSpringVelocity: 0, delay: 0, options: [
             .allowUserInteraction, .beginFromCurrentState,
         ]) {
             surface.frame = CGRect(
@@ -1764,11 +1829,14 @@ final class BrowserMobilePhoneViewController: UIViewController {
         // before the bar's crossfade pictures it; a blank card fades with the bar.
         let slots = stackSlots(around: currentID, in: entries.map(\.id))
         hideStackCards(under: Set(slots.values))
-        setBackdropDark(true)
 
         // The page's card is the page from here on: no copy of it stays
         // behind to fade, and the switcher's backdrop shows around it at once.
         pageContainer.isHidden = true
+        // Laid out now, so no layout pass before the flight starts puts the
+        // cards where they land.
+        view.layoutIfNeeded()
+        switcher.layoutIfNeeded()
         var flying = [(card: BrowserMobileTabSwitcherView.Card, slot: Int, isOlder: Bool)]()
         for (index, entry) in entries.enumerated() {
             guard let card = switcher.card(for: entry.id) else { continue }
@@ -1787,6 +1855,8 @@ final class BrowserMobilePhoneViewController: UIViewController {
                 card.center = pose.center
                 card.transform = pose.transform
                 card.titleAlpha = 0
+                // As bright as the stack's picture it stands in for.
+                card.depthDim = 0
                 card.alpha = slot < Self.hiddenStackSlot ? 1 : 0
                 card.layoutIfNeeded()
                 flying.append((card, slot, index < currentIndex))
@@ -1805,6 +1875,23 @@ final class BrowserMobilePhoneViewController: UIViewController {
         switcher.lift(ordered.filter { !$0.isOlder }.map(\.card), into: over)
         let page = currentID.flatMap { switcher.card(for: $0) }
         let hole = page.map { makeFlightHole(in: under, around: $0) }
+        // The cards go on screen first, standing in for the stack's pictures
+        // and the page, and move from the next pass on: started at once, the
+        // first frames would pass while the new cards are drawn, and the
+        // bar's crossfade would start from the stack's pictures over them.
+        DispatchQueue.main.async { [weak self] in
+            guard let self, self.switcher === switcher else { return }
+            flySwitcherOpen(switcher, entries: entries, currentID: currentID, page: page, hole: hole, under: under)
+        }
+    }
+
+    /// The bar turns dark, the page drops into its card and the other cards
+    /// grow out of the stack.
+    private func flySwitcherOpen(
+        _ switcher: BrowserMobileTabSwitcherView, entries: [BrowserMobileTabSwitcherView.Entry], currentID: String?,
+        page: BrowserMobileTabSwitcherView.Card?, hole: UIView?, under: UIView,
+    ) {
+        setBackdropDark(true, blendsColors: true)
         // The bar's material and controls give way within a couple of frames.
         UIView.animate(withDuration: 0.05) {
             self.bar.setShowsSwitcherControls(true)
@@ -1883,7 +1970,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
         UIView.animate(withDuration: 0.1) {
             self.bar.setShowsSwitcherControls(false)
         }
-        UIView.animate(springDuration: 0.26, bounce: 0, initialSpringVelocity: 0, delay: 0, options: []) {
+        UIView.animate(springDuration: 0.2, bounce: 0, initialSpringVelocity: 0, delay: 0, options: []) {
             card.bounds.size = self.view.bounds.size
             card.center = CGPoint(x: self.view.bounds.midX, y: self.view.bounds.midY)
             card.depthDim = 0
@@ -1944,7 +2031,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
         setNeedsStatusBarAppearanceUpdate()
         card.superview?.bringSubviewToFront(card)
         let others = liftIntoStackFlight(switcher, keeping: id)
-        UIView.animate(springDuration: 0.26, bounce: 0, initialSpringVelocity: 0, delay: 0, options: []) {
+        UIView.animate(springDuration: 0.2, bounce: 0, initialSpringVelocity: 0, delay: 0, options: []) {
             card.titleAlpha = 0
             card.bounds.size = self.view.bounds.size
             card.center = CGPoint(x: self.view.bounds.midX, y: self.view.bounds.midY)
@@ -2066,6 +2153,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
         for (card, slot) in cards {
             let pose = stackPose(slot: slot, width: card.bounds.width)
             card.titleAlpha = 0
+            card.depthDim = 0
             card.bounds.size = pose.size
             card.center = pose.center
             card.transform = pose.transform

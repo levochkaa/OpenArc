@@ -64,15 +64,10 @@ final class BrowserMobilePagePanel: UIView {
 
     // MARK: Private
 
-    /// Whether the address row is full width, or still the New Tab capsule.
-    private(set) var isAddressExpanded = true
     private(set) var isDisplayExpanded = UserDefaults.standard.bool(forKey: BrowserMobilePagePanel.expandedKey)
 
     private let addressRow = UIView()
     private let addressContent = UIView()
-    private let plusGlyph = UIImageView(image: UIImage(
-        systemName: "plus", withConfiguration: UIImage.SymbolConfiguration(pointSize: 20, weight: .semibold),
-    ))
     /// Everything under the address row.
     private let body = UIView()
     private var backButton = UIButton()
@@ -127,9 +122,6 @@ final class BrowserMobilePagePanel: UIView {
         addSubview(body)
         addSubview(addressRow)
         addressRow.addSubview(addressContent)
-        plusGlyph.contentMode = .center
-        plusGlyph.alpha = 0
-        addressRow.addSubview(plusGlyph)
         self.backButton = rowButton("chevron.left", "Back", "browser.back") { [weak self] in self?.onBack?() }
         self.forwardButton = rowButton("chevron.right", "Forward", "browser.forward") { [weak self] in
             self?.onForward?()
@@ -174,21 +166,8 @@ final class BrowserMobilePagePanel: UIView {
         super.layoutSubviews()
         let width = bounds.width - Self.margin * 2
         body.frame = bounds
-        let capsule = CGRect(
-            x: (bounds.width - BrowserMobilePhoneBarView.plusWidth) / 2, y: BrowserMobilePhoneBarView.controlTopInset,
-            width: BrowserMobilePhoneBarView.plusWidth, height: BrowserMobilePhoneBarView.controlHeight,
-        )
-        let row = isAddressExpanded
-            ? CGRect(x: Self.margin, y: Self.topInset, width: width, height: Self.rowHeight)
-            : capsule
-        addressRow.frame = row
-        addressRow.layer.cornerRadius = row.height / 2
-        // The row's controls keep their full-width places, centered in the
-        // capsule while it widens; the capsule clips them.
-        addressContent.frame = CGRect(
-            x: (row.width - width) / 2, y: (row.height - Self.rowHeight) / 2, width: width, height: Self.rowHeight,
-        )
-        plusGlyph.frame = CGRect(x: (row.width - 40) / 2, y: (row.height - 40) / 2, width: 40, height: 40)
+        addressRow.frame = CGRect(x: Self.margin, y: Self.topInset, width: width, height: Self.rowHeight)
+        addressContent.frame = addressRow.bounds
         let side: CGFloat = 40
         let midY = Self.rowHeight / 2
         backButton.frame = CGRect(x: 6, y: midY - side / 2, width: side, height: side)
@@ -208,15 +187,18 @@ final class BrowserMobilePagePanel: UIView {
         displayHeader.frame = CGRect(x: 0, y: 0, width: width, height: Self.rowHeight)
         displayChevron.frame = CGRect(x: width - 16 - 18, y: 0, width: 18, height: Self.rowHeight)
         displayChevron.transform = isDisplayExpanded ? CGAffineTransform(rotationAngle: .pi / 2) : .identity
+        // Closed, the rows gather under the header, so opening and closing
+        // spread them out of it and squeeze them back in.
+        let optionStep = isDisplayExpanded ? Self.optionHeight : 0
         for (index, row) in optionRows.enumerated() {
             row.frame = CGRect(
-                x: 0, y: Self.rowHeight + Self.optionHeight * CGFloat(index), width: width, height: Self.optionHeight,
+                x: 0, y: Self.rowHeight + optionStep * CGFloat(index), width: width, height: Self.optionHeight,
             )
         }
         let hairline = 1 / max(traitCollection.displayScale, 1)
         for (index, separator) in optionSeparators.enumerated() {
             separator.frame = CGRect(
-                x: 0, y: Self.rowHeight + Self.optionHeight * CGFloat(index), width: width, height: hairline,
+                x: 0, y: Self.rowHeight + optionStep * CGFloat(index), width: width, height: hairline,
             )
         }
         zoomStepper.frame = CGRect(x: width - 10 - 88, y: (Self.optionHeight - 32) / 2, width: 88, height: 32)
@@ -254,7 +236,6 @@ final class BrowserMobilePagePanel: UIView {
         for button in [backButton, forwardButton, copyButton, reloadButton] {
             button.tintColor = glyph
         }
-        plusGlyph.tintColor = glyph
         if newTiles.count != tiles.count {
             tiles.forEach { $0.removeFromSuperview() }
             tileLabels.forEach { $0.removeFromSuperview() }
@@ -356,36 +337,6 @@ final class BrowserMobilePagePanel: UIView {
         siteSettingsRow.alpha = hasSiteSettings ? 1 : 0.45
     }
 
-    /// Lays the address row out full width, or as the New Tab capsule with
-    /// the rest of the menu hidden; call it inside an animation to morph.
-    func setAddressExpanded(_ expanded: Bool) {
-        isAddressExpanded = expanded
-        setNeedsLayout()
-        layoutIfNeeded()
-        let apply = {
-            self.plusGlyph.alpha = expanded ? 0 : 1
-            self.addressContent.alpha = expanded ? 1 : 0
-            self.body.alpha = expanded ? 1 : 0
-        }
-        guard UIView.inheritedAnimationDuration > 0 else {
-            apply()
-            return
-        }
-        // The plus fades as the capsule starts to widen and the controls come
-        // in after it; closing, the controls go first.
-        UIView.animate(withDuration: expanded ? 0.12 : 0.2, delay: expanded ? 0 : 0.08, options: [
-            .beginFromCurrentState, .overrideInheritedDuration, .overrideInheritedCurve,
-        ]) {
-            self.plusGlyph.alpha = expanded ? 0 : 1
-        }
-        UIView.animate(withDuration: expanded ? 0.22 : 0.1, delay: expanded ? 0.06 : 0, options: [
-            .beginFromCurrentState, .overrideInheritedDuration, .overrideInheritedCurve,
-        ]) {
-            self.addressContent.alpha = expanded ? 1 : 0
-            self.body.alpha = expanded ? 1 : 0
-        }
-    }
-
     private func configureDisplayOptions() {
         displayGroup.layer.cornerRadius = 16
         displayGroup.layer.cornerCurve = .continuous
@@ -465,7 +416,7 @@ final class BrowserMobilePagePanel: UIView {
             setNeedsLayout()
             layoutIfNeeded()
         }
-        UIView.animate(withDuration: expanded ? 0.2 : 0.12, delay: expanded ? 0.05 : 0, options: [
+        UIView.animate(withDuration: expanded ? 0.15 : 0.1, delay: expanded ? 0.03 : 0, options: [
             .beginFromCurrentState,
         ]) {
             self.setOptionsVisible(expanded)

@@ -234,11 +234,36 @@ final class BrowserMobileTabsViewController: UITableViewController, UITableViewD
         let isEligible: Bool
     }
 
+    /// How rows move when a folder opens or closes: the Mac sidebar's curves.
+    private enum RowChangeAnimation {
+        /// Rows making room for a folder that opens: 0.25 s, (0.25, 0.1, 0.25, 1).
+        case folderExpand
+        /// Rows closing up under a folder that closes: 0.2 s, (0, 0, 0.58, 1).
+        case folderCollapse
+
+        var duration: CFTimeInterval {
+            switch self {
+            case .folderExpand: 0.25
+            case .folderCollapse: 0.2
+            }
+        }
+
+        var timing: CAMediaTimingFunction {
+            switch self {
+            case .folderExpand: CAMediaTimingFunction(controlPoints: 0.25, 0.1, 0.25, 1)
+            case .folderCollapse: CAMediaTimingFunction(controlPoints: 0, 0, 0.58, 1)
+            }
+        }
+    }
+
     static let phoneSheetColor = UIColor(white: 0.2, alpha: 1)
     /// How far a row in a folder steps in, per level, in the phone sheet.
     static let phoneSheetIndent: CGFloat = 20
 
     private static let spaceBarItemWidth: CGFloat = 44
+
+    /// An empty image as large as the row icons, where the folder icon goes.
+    private static let folderIconRoom = UIGraphicsImageRenderer(size: CGSize(width: 22, height: 22)).image { _ in }
 
     // MARK: Internal
 
@@ -340,6 +365,9 @@ final class BrowserMobileTabsViewController: UITableViewController, UITableViewD
     /// The Space names over the phone sheet while a sideways drag moves them
     /// with the rows: the current one and, once there is one, the neighbor's.
     private var phoneTitleSlides: (current: UILabel, neighbor: UILabel?)?
+    /// Set while a folder opens or closes, so its rows move instead of the
+    /// table reloading.
+    private var rowChangeAnimation: RowChangeAnimation?
     /// The drag session UIKit began, as opposed to one it only asked items for.
     private var startedSessionID: ObjectIdentifier?
     private weak var phoneSpacePan: UIPanGestureRecognizer?
@@ -617,8 +645,12 @@ final class BrowserMobileTabsViewController: UITableViewController, UITableViewD
         case .folder(let id, _):
             guard let document = workspace.profileDocument,
                   let folder = document.snapshot.pinnedTabFolders?.first(where: { $0.id == id }) else { return }
+            // Its rows make room and fade in, or close up, as on the Mac;
+            // the change can render as it is made.
+            rowChangeAnimation = folder.isExpanded ? .folderCollapse : .folderExpand
             document.setFolderExpanded(id: id, isExpanded: !folder.isExpanded)
             render()
+            rowChangeAnimation = nil
         case nil: break
         }
     }
@@ -1358,6 +1390,7 @@ final class BrowserMobileTabsViewController: UITableViewController, UITableViewD
         let width = tableView.bounds.width - safe.left - safe.right
         guard let host = tableView.superview else { return }
         let dx = gesture.translation(in: host).x
+        let top = tableView.contentOffset.y
         let spaces = workspace.spaces
         guard let index = spaces.firstIndex(where: { $0.id == workspace.selectedSpaceID }) else { return }
         switch gesture.state {
@@ -1369,8 +1402,12 @@ final class BrowserMobileTabsViewController: UITableViewController, UITableViewD
             if dx != 0, spaces.indices.contains(neighbor) {
                 if phoneSpacePage?.spaceID != spaces[neighbor].id {
                     phoneSpacePage?.preview.removeFromSuperview()
+                    // In the table, so it scrolls with the rows and fades under
+                    // the bars as they do; the table's frame and with it the
+                    // bars stay put.
                     let preview = phoneSpacePreview(for: spaces[neighbor].id)
-                    host.insertSubview(preview, aboveSubview: tableView)
+                    preview.frame.origin = CGPoint(x: side * width, y: top)
+                    tableView.addSubview(preview)
                     phoneSpacePage = (spaces[neighbor].id, side, preview)
                 }
             } else {
@@ -1387,14 +1424,20 @@ final class BrowserMobileTabsViewController: UITableViewController, UITableViewD
                 let projected = dx + velocity * 0.15
                 return -projected * page.side > width / 2
             } ?? false
-            UIView.animate(springDuration: 0.32, bounce: 0, initialSpringVelocity: 0, delay: 0, options: [
+            // Goes on at the finger's speed, capped where a critically
+            // damped spring would overshoot.
+            let target = completes ? -(page?.side ?? 0) * width : 0
+            let distance = target - dx
+            let duration = 0.32
+            let speed = abs(distance) > 1 ? min(max(velocity / distance, 0), 2 * .pi / duration) : 0
+            UIView.animate(springDuration: duration, bounce: 0, initialSpringVelocity: speed, delay: 0, options: [
                 .allowUserInteraction, .beginFromCurrentState,
             ]) {
-                self.layoutPhoneSpacePage(offset: completes ? -(page?.side ?? 0) * width : 0, width: width)
+                self.layoutPhoneSpacePage(offset: target, width: width)
             } completion: { _ in
                 self.phoneSpacePage?.preview.removeFromSuperview()
                 self.phoneSpacePage = nil
-                self.tableView.transform = .identity
+                self.tableView.contentOffset.x = 0
                 self.removePhoneTitleSlides()
                 if completes, let page {
                     self.workspace.dismissFindInPage()
@@ -1414,13 +1457,10 @@ final class BrowserMobileTabsViewController: UITableViewController, UITableViewD
     /// Moves the rows by `offset`, the neighbor's beside them, and crossfades
     /// the title and the Space under the rows at the halfway point.
     private func layoutPhoneSpacePage(offset: CGFloat, width: CGFloat) {
-        tableView.transform = CGAffineTransform(translationX: offset, y: 0)
+        // The rows move inside the table, not the table: a layout pass
+        // would put a moved table back, and the bars' edge effects go with it.
+        tableView.contentOffset.x = -offset
         let progress = min(abs(offset) / max(width, 1), 1)
-        if let page = phoneSpacePage {
-            page.preview.center = CGPoint(
-                x: tableView.center.x + offset + page.side * width, y: tableView.center.y,
-            )
-        }
         let past = progress > 0.5 && phoneSpacePage != nil
         let shownID = past ? phoneSpacePage?.spaceID : workspace.selectedSpaceID
         // The sidebar's name heads the rows and slides with them; the phone
@@ -1445,11 +1485,15 @@ final class BrowserMobileTabsViewController: UITableViewController, UITableViewD
         }
         phoneTitleSlides = (slides.current, neighbor)
         phoneTitleButton.alpha = 0
-        slides.current.transform = CGAffineTransform(translationX: offset, y: 0)
-        slides.current.alpha = 1 - progress
+        // The names change nearly in place while the rows go all the way:
+        // each moves a sixth of the rows' way, the old one fading out over
+        // the first half and the new one in over the second.
+        let drift: CGFloat = 1 / 6
+        slides.current.transform = CGAffineTransform(translationX: offset * drift, y: 0)
+        slides.current.alpha = neighbor == nil ? 1 : max(0, 1 - progress * 1.8)
         if let neighbor, let page = phoneSpacePage {
-            neighbor.transform = CGAffineTransform(translationX: offset + page.side * width, y: 0)
-            neighbor.alpha = progress
+            neighbor.transform = CGAffineTransform(translationX: (offset + page.side * width) * drift, y: 0)
+            neighbor.alpha = max(0, progress * 1.8 - 0.8)
         }
     }
 
@@ -1463,8 +1507,12 @@ final class BrowserMobileTabsViewController: UITableViewController, UITableViewD
         label.accessibilityIdentifier = spaceID
         label.isUserInteractionEnabled = false
         let leading = phoneTitleButton.configuration?.contentInsets.leading ?? 0
-        label.frame = phoneTitleButton.convert(phoneTitleButton.bounds, to: host)
-            .inset(by: UIEdgeInsets(top: 0, left: leading, bottom: 0, right: 0))
+        // As wide as the button can grow, not as the current name is.
+        let frame = phoneTitleButton.convert(phoneTitleButton.bounds, to: host)
+        label.frame = CGRect(
+            x: frame.minX + leading, y: frame.minY,
+            width: max(host.bounds.width - frame.minX - leading - 64, frame.width - leading), height: frame.height,
+        )
         host.addSubview(label)
         return label
     }
@@ -1732,10 +1780,14 @@ final class BrowserMobileTabsViewController: UITableViewController, UITableViewD
                 : String(localized: "Collapsed", table: "Mobile")
         case nil: break
         }
-        if isPhoneSheet {
-            stylePhoneSheet(cell, content: &content, row: row, selectedTabID: selectedTabID)
-        }
+        let folderIcon = isPhoneSheet
+            ? stylePhoneSheet(cell, content: &content, row: row, selectedTabID: selectedTabID)
+            : nil
         cell.contentConfiguration = content
+        // Into the content view the configuration has set up.
+        if isPhoneSheet {
+            placeFolderIcon(folderIcon, in: cell, leading: content.directionalLayoutMargins.leading)
+        }
     }
 
     /// The site's icon; a mark too dark for a dark list sits on a light plate.
@@ -1756,9 +1808,10 @@ final class BrowserMobileTabsViewController: UITableViewController, UITableViewD
         }
     }
 
+    /// Returns the folder whose swinging icon the row shows, if any.
     private func stylePhoneSheet(
         _ cell: UITableViewCell, content: inout UIListContentConfiguration, row: Row?, selectedTabID: String?,
-    ) {
+    ) -> (id: String, isOpen: Bool)? {
         content.secondaryText = nil
         content.textProperties.font = .systemFont(ofSize: 17)
         content.textProperties.color = .white
@@ -1772,6 +1825,7 @@ final class BrowserMobileTabsViewController: UITableViewController, UITableViewD
         content.directionalLayoutMargins.leading = 28 + CGFloat(row?.depth ?? 0) * Self.phoneSheetIndent
         cell.indentationLevel = 0
         var background = UIBackgroundConfiguration.clear()
+        var folderIcon: (id: String, isOpen: Bool)?
         switch row {
         case .tab(let id, _):
             if !isSelectingRows {
@@ -1790,12 +1844,44 @@ final class BrowserMobileTabsViewController: UITableViewController, UITableViewD
             let folder = renderedSnapshot?.pinnedTabFolders?.first { $0.id == id }
             let isExpanded = folder?.isExpanded == true || transientExpandedFolderIDs.contains(id)
             if folder?.systemImageName == nil {
-                content.image = UIImage(systemName: isExpanded ? "folder" : "folder.fill")
+                // The Mac sidebar's folder, which swings open, holds the
+                // image's place.
+                content.image = Self.folderIconRoom
+                folderIcon = (id, isExpanded)
             }
             cell.accessoryType = .none
         case nil: break
         }
         cell.backgroundConfiguration = background
+        return folderIcon
+    }
+
+    private func placeFolderIcon(_ folder: (id: String, isOpen: Bool)?, in cell: UITableViewCell, leading: CGFloat) {
+        // On the cell, which keeps it: the content view can be replaced as
+        // its configuration is.
+        let existing = cell.subviews.lazy.compactMap { $0 as? BrowserMobileFolderIconView }.first
+        guard let folder else {
+            existing?.isHidden = true
+            return
+        }
+        let icon = existing ?? {
+            let icon = BrowserMobileFolderIconView()
+            icon.translatesAutoresizingMaskIntoConstraints = false
+            cell.addSubview(icon)
+            let leading = icon.leadingAnchor.constraint(equalTo: cell.leadingAnchor)
+            NSLayoutConstraint.activate([
+                leading,
+                icon.centerYAnchor.constraint(equalTo: cell.centerYAnchor),
+                icon.widthAnchor.constraint(equalToConstant: BrowserMobileFolderIconView.side),
+                icon.heightAnchor.constraint(equalToConstant: BrowserMobileFolderIconView.side),
+            ])
+            icon.leadingConstraint = leading
+            return icon
+        }()
+        icon.isHidden = false
+        // Centered in the 24-point box the row icons reserve.
+        icon.leadingConstraint?.constant = leading + (24 - BrowserMobileFolderIconView.side) / 2
+        icon.show(folderID: folder.id, open: folder.isOpen)
     }
 
     private func ownsSidebarDrag(_ payload: BrowserMobileSidebarDragSession) -> Bool {
@@ -2278,6 +2364,7 @@ final class BrowserMobileTabsViewController: UITableViewController, UITableViewD
             }
             .first
         let structuralChange = rows != newRows
+        let oldRows = rows
         if renderedSnapshot != snapshot {
             capturedTargets.removeAll(keepingCapacity: true)
         }
@@ -2289,7 +2376,23 @@ final class BrowserMobileTabsViewController: UITableViewController, UITableViewD
         let listed = listedTabs
         renderedAvailableTabIDs = Set(spaceListedTabs.map(\.id))
         renderedTabs = Dictionary(listed.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-        if structuralChange {
+        if structuralChange, let animation = rowChangeAnimation,
+           let (deleted, inserted) = rowChanges(from: oldRows, to: newRows)
+        {
+            CATransaction.begin()
+            CATransaction.setAnimationDuration(animation.duration)
+            CATransaction.setAnimationTimingFunction(animation.timing)
+            tableView.performBatchUpdates {
+                tableView.deleteRows(at: deleted, with: .fade)
+                tableView.insertRows(at: inserted, with: .fade)
+            }
+            CATransaction.commit()
+            for index in tableView.indexPathsForVisibleRows ?? [] where !inserted.contains(index) {
+                if let cell = tableView.cellForRow(at: index) {
+                    configure(cell, at: index)
+                }
+            }
+        } else if structuralChange {
             tableView.reloadData()
             tableView.layoutIfNeeded()
             if let anchor, let index = indexPath(for: anchor.0) {
@@ -2312,6 +2415,27 @@ final class BrowserMobileTabsViewController: UITableViewController, UITableViewD
             }
         }
         restoreRowSelection()
+    }
+
+    /// The rows removed from `old` and added in `new`, when the rest keep
+    /// their order and sections; nil when the change is more than that.
+    private func rowChanges(from old: [[Row]], to new: [[Row]]) -> (deleted: [IndexPath], inserted: [IndexPath])? {
+        guard old.count == new.count else { return nil }
+        var deleted = [IndexPath]()
+        var inserted = [IndexPath]()
+        for section in old.indices {
+            let oldIDs = old[section].map(\.reference)
+            let newIDs = new[section].map(\.reference)
+            let kept = Set(oldIDs).intersection(newIDs)
+            guard oldIDs.filter(kept.contains) == newIDs.filter(kept.contains) else { return nil }
+            for (row, id) in oldIDs.enumerated() where !kept.contains(id) {
+                deleted.append(IndexPath(row: row, section: section))
+            }
+            for (row, id) in newIDs.enumerated() where !kept.contains(id) {
+                inserted.append(IndexPath(row: row, section: section))
+            }
+        }
+        return (deleted, inserted)
     }
 
     private func indexPath(for item: BrowserSyncEntityReference) -> IndexPath? {
