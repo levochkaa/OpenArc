@@ -1,10 +1,8 @@
 // BrowserAccountStore.swift
 
 import Combine
-import CryptoKit
 import Foundation
 import OpenAPIRuntime
-import Security
 
 // MARK: - BrowserAppleIdentityProviding
 
@@ -150,30 +148,16 @@ struct BrowserEmailSignInRequest: Equatable {
 /// PKCE (RFC 7636): only the app that started a web sign-in, which keeps the
 /// verifier, can exchange the code the browser comes back with.
 struct BrowserSignInChallenge: Equatable {
-    // MARK: Internal
-
     let verifier: String
 
     /// Base64url SHA-256 of the verifier, without padding.
     var challenge: String {
-        Self.base64URL(Data(SHA256.hash(data: Data(verifier.utf8))))
+        coreAccountChallenge(verifier: verifier)
     }
 
     /// 32 random bytes, which encode to 43 characters.
     static func random() -> Self {
-        var bytes = [UInt8](repeating: 0, count: 32)
-        let status = SecRandomCopyBytes(kSecRandomDefault, bytes.count, &bytes)
-        precondition(status == errSecSuccess, "No random bytes for a sign-in challenge")
-        return Self(verifier: base64URL(Data(bytes)))
-    }
-
-    // MARK: Private
-
-    private static func base64URL(_ data: Data) -> String {
-        data.base64EncodedString()
-            .replacingOccurrences(of: "+", with: "-")
-            .replacingOccurrences(of: "/", with: "_")
-            .replacingOccurrences(of: "=", with: "")
+        Self(verifier: coreAccountRandomVerifier())
     }
 }
 
@@ -277,10 +261,6 @@ enum BrowserAppleSignInError: Error {
     /// The scheme a web sign-in ends at: `openarc-auth://callback?code=…`.
     static let webSignInCallbackScheme = "openarc-auth"
 
-    /// The provider's sign-in page, which starts a web sign-in.
-    static let officialAPIHost = "api.openarc.su"
-    static let officialSignInHost = "openarc.su"
-
     @Published private(set) var session: BrowserAuthSession?
     @Published private(set) var isSigningIn = false
     @Published private(set) var isDeletingAccount = false
@@ -360,28 +340,24 @@ enum BrowserAppleSignInError: Error {
         provider: BrowserAccountProvider,
         challenge: BrowserSignInChallenge,
     ) -> URL? {
-        // The system asks before opening a sign-in page and names its host:
-        // OpenArc's own server starts at openarc.su, which sends it on to the API.
-        let start = baseURL.host == officialAPIHost
-            ? URL(string: "https://\(officialSignInHost)/signin/\(provider.rawValue)")
-            : baseURL.appending(path: "v1/auth/web/\(provider.rawValue)/start")
-        guard let start else { return nil }
-        var components = URLComponents(url: start, resolvingAgainstBaseURL: false)
-        components?.queryItems = [URLQueryItem(name: "code_challenge", value: challenge.challenge)]
-        return components?.url
+        coreAccountWebSignInUrl(
+            baseUrl: baseURL.absoluteString,
+            provider: provider.rawValue,
+            verifier: challenge.verifier,
+        ).flatMap(URL.init(string:))
     }
 
     /// The one-time code from `openarc-auth://callback?code=…`. A refusal on
     /// the provider's page ends the sign-in like closing it.
     static func code(fromWebSignInCallback url: URL) throws -> String {
-        let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
-        if let code = items.first(where: { $0.name == "code" })?.value, !code.isEmpty {
-            return code
-        }
-        switch items.first(where: { $0.name == "error" })?.value {
-        case "access_denied": throw BrowserWebSignInError.cancelled
-        case "expired": throw BrowserAccountSignInError.signInExpired
-        default: throw BrowserAccountSignInError.providerFailed
+        do {
+            return try coreAccountWebSignInCode(callbackUrl: url.absoluteString)
+        } catch CoreWebSignInCallbackError.Cancelled {
+            throw BrowserWebSignInError.cancelled
+        } catch CoreWebSignInCallbackError.Expired {
+            throw BrowserAccountSignInError.signInExpired
+        } catch {
+            throw BrowserAccountSignInError.providerFailed
         }
     }
 
@@ -442,8 +418,7 @@ enum BrowserAppleSignInError: Error {
 
     /// Asks the server to email a sign-in code, then waits for it.
     func requestEmailCode(email: String) async {
-        let email = email.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard email.contains("@") else {
+        guard let email = coreAccountSignInEmail(email: email) else {
             lastError = BrowserStrings.syncAccountInvalidEmail
             return
         }
@@ -460,8 +435,7 @@ enum BrowserAppleSignInError: Error {
 
     func signIn(email: String, code: String) async {
         // Codes pasted from the email may carry spaces.
-        let code = code.filter { $0.isASCII && $0.isNumber }
-        guard code.count == 6 else {
+        guard let code = coreAccountSignInCode(code: code) else {
             lastError = BrowserStrings.syncAccountInvalidCode
             return
         }
@@ -510,11 +484,11 @@ enum BrowserAppleSignInError: Error {
 
     /// The Sync switch: on adopts or resumes the profile, off pauses it.
     func setSyncEnabled(_ enabled: Bool) {
-        switch (enabled, bindingState) {
-        case (true, .needsConsent): enableSync()
-        case (true, .paused): resumeSync()
-        case (false, .enabled): pauseSync()
-        default: break
+        switch coreAccountSyncSwitchAction(enabled: enabled, state: bindingState?.core) {
+        case .enable: enableSync()
+        case .resume: resumeSync()
+        case .pause: pauseSync()
+        case .nothing: break
         }
     }
 

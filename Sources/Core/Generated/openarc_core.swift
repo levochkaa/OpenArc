@@ -13270,6 +13270,89 @@ public func FfiConverterTypeCoreSyncServiceError_lift(_ buf: RustBuffer) throws 
 }
 
 
+/**
+ * What the Sync switch does in a binding state.
+ */
+
+public enum CoreSyncSwitchAction: Equatable, Hashable {
+    
+    case enable
+    case resume
+    case pause
+    case nothing
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension CoreSyncSwitchAction: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreSyncSwitchAction: FfiConverterRustBuffer {
+    typealias SwiftType = CoreSyncSwitchAction
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreSyncSwitchAction {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .enable
+        
+        case 2: return .resume
+        
+        case 3: return .pause
+        
+        case 4: return .nothing
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: CoreSyncSwitchAction, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .enable:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .resume:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .pause:
+            writeInt(&buf, Int32(3))
+        
+        
+        case .nothing:
+            writeInt(&buf, Int32(4))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreSyncSwitchAction_lift(_ buf: RustBuffer) throws -> CoreSyncSwitchAction {
+    return try FfiConverterTypeCoreSyncSwitchAction.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreSyncSwitchAction_lower(_ value: CoreSyncSwitchAction) -> RustBuffer {
+    return FfiConverterTypeCoreSyncSwitchAction.lower(value)
+}
+
+
+
 public 
 enum CoreSyncWireError: Swift.Error, Equatable, Hashable, Foundation.LocalizedError {
 
@@ -13561,6 +13644,92 @@ public func FfiConverterTypeCoreTabSplitOrientation_lift(_ buf: RustBuffer) thro
     return FfiConverterTypeCoreTabSplitOrientation.lower(value)
 }
 
+
+
+public 
+enum CoreWebSignInCallbackError: Swift.Error, Equatable, Hashable, Foundation.LocalizedError {
+
+    
+    
+    /**
+     * The person refused on the provider's page, which ends the sign-in like closing it.
+     */
+    case Cancelled
+    case Expired
+    case ProviderFailed
+
+    
+
+    
+
+    
+    public var errorDescription: String? {
+        String(reflecting: self)
+    }
+    
+}
+
+#if compiler(>=6)
+extension CoreWebSignInCallbackError: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreWebSignInCallbackError: FfiConverterRustBuffer {
+    typealias SwiftType = CoreWebSignInCallbackError
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreWebSignInCallbackError {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+
+        
+
+        
+        case 1: return .Cancelled
+        case 2: return .Expired
+        case 3: return .ProviderFailed
+
+         default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: CoreWebSignInCallbackError, into buf: inout [UInt8]) {
+        switch value {
+
+        
+
+        
+        
+        case .Cancelled:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .Expired:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .ProviderFailed:
+            writeInt(&buf, Int32(3))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreWebSignInCallbackError_lift(_ buf: RustBuffer) throws -> CoreWebSignInCallbackError {
+    return try FfiConverterTypeCoreWebSignInCallbackError.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreWebSignInCallbackError_lower(_ value: CoreWebSignInCallbackError) -> RustBuffer {
+    return FfiConverterTypeCoreWebSignInCallbackError.lower(value)
+}
 
 #if swift(>=5.8)
 @_documentation(visibility: private)
@@ -14397,6 +14566,30 @@ fileprivate struct FfiConverterOptionTypeCoreImportSource: FfiConverterRustBuffe
         switch try readInt(&buf) as Int8 {
         case 0: return nil
         case 1: return try FfiConverterTypeCoreImportSource.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionTypeCoreSyncBindingState: FfiConverterRustBuffer {
+    typealias SwiftType = CoreSyncBindingState?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeCoreSyncBindingState.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeCoreSyncBindingState.read(from: &buf)
         default: throw UniffiInternalError.unexpectedOptionalTag
         }
     }
@@ -15995,6 +16188,64 @@ fileprivate struct FfiConverterDictionaryStringTypeCoreSyncMobileTabRecord: FfiC
         return dict
     }
 }
+public func coreAccountChallenge(verifier: String) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_account_challenge(
+        FfiConverterString.lower(verifier),uniffiCallStatus
+    )
+})
+}
+public func coreAccountRandomVerifier() -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_account_random_verifier(uniffiCallStatus
+    )
+})
+}
+public func coreAccountSignInCode(code: String) -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_account_sign_in_code(
+        FfiConverterString.lower(code),uniffiCallStatus
+    )
+})
+}
+public func coreAccountSignInEmail(email: String) -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_account_sign_in_email(
+        FfiConverterString.lower(email),uniffiCallStatus
+    )
+})
+}
+public func coreAccountSyncSwitchAction(enabled: Bool, state: CoreSyncBindingState?) -> CoreSyncSwitchAction  {
+    return try!  FfiConverterTypeCoreSyncSwitchAction_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_account_sync_switch_action(
+        FfiConverterBool.lower(enabled),
+        FfiConverterOptionTypeCoreSyncBindingState.lower(state),uniffiCallStatus
+    )
+})
+}
+public func coreAccountWebSignInCode(callbackUrl: String)throws  -> String  {
+    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeCoreWebSignInCallbackError_lift) {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_account_web_sign_in_code(
+        FfiConverterString.lower(callbackUrl),uniffiCallStatus
+    )
+})
+}
+public func coreAccountWebSignInUrl(baseUrl: String, provider: String, verifier: String) -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_account_web_sign_in_url(
+        FfiConverterString.lower(baseUrl),
+        FfiConverterString.lower(provider),
+        FfiConverterString.lower(verifier),uniffiCallStatus
+    )
+})
+}
 public func coreBookmarkNormalizedText(text: String) -> String  {
     return try!  FfiConverterString.lift(try! rustCall() {
         uniffiCallStatus in
@@ -17452,6 +17703,27 @@ private let initializationResult: InitializationResult = {
     let scaffolding_contract_version = ffi_openarc_core_uniffi_contract_version()
     if bindings_contract_version != scaffolding_contract_version {
         return InitializationResult.contractVersionMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_account_challenge() != 43990) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_account_random_verifier() != 43957) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_account_sign_in_code() != 59516) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_account_sign_in_email() != 34223) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_account_sync_switch_action() != 63835) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_account_web_sign_in_code() != 41640) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_account_web_sign_in_url() != 52840) {
+        return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_bookmark_normalized_text() != 8996) {
         return InitializationResult.apiChecksumMismatch

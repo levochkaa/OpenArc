@@ -898,6 +898,15 @@ extension BrowserSyncBindingState {
             case .differentAccount: .differentAccount
             }
     }
+
+    var core: CoreSyncBindingState {
+        switch self {
+        case .needsConsent: .needsConsent
+        case .enabled: .enabled
+        case .paused: .paused
+        case .differentAccount: .differentAccount
+        }
+    }
 }
 
 extension BrowserSyncFailurePhase {
