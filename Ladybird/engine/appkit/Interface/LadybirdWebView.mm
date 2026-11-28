@@ -1228,9 +1228,12 @@ static void copy_text_to_pasteboard(NSString* text)
 
     __weak LadybirdWebView* weak_self = self;
     auto add_item = [&](NSString* title, BOOL enabled, void (^handler)(Ladybird::WebViewBridge&)) {
+        // NB: A block made in a lambda that takes weak_self by reference would keep a reference to this method's
+        //     variable, which is gone by the time the item is chosen; the block gets a copy of its own.
+        __weak LadybirdWebView* item_view = weak_self;
         auto* action = [[LadybirdMenuAction alloc] init];
         action.handler = ^{
-            LadybirdWebView* self = weak_self;
+            LadybirdWebView* self = item_view;
             if (self != nil)
                 handler(*self->m_web_view_bridge);
         };
