@@ -662,6 +662,363 @@ fileprivate struct FfiConverterData: FfiConverterRustBuffer {
 
 
 /**
+ * A profile's bookmarks file.
+ */
+public protocol CoreBookmarkStoreProtocol: AnyObject, Sendable {
+    
+    /**
+     * Adds a bookmark at the end of the bar, unless one keeps the address already.
+     */
+    func addBookmark(title: String, urlString: String)  -> Bool
+    
+    /**
+     * The bar's bookmarks and folders.
+     */
+    func bookmarkBarItems()  -> [CoreBookmarkItem]
+    
+    func containsBookmark(urlString: String)  -> Bool
+    
+    /**
+     * Adds an empty folder at the end of the bar. Returns its ID.
+     */
+    func createFolder(title: String)  -> String?
+    
+    func deleteBookmark(id: String)  -> Bool
+    
+    /**
+     * Adds another browser's bookmarks in a folder of `folder_title`. Returns how many came in.
+     */
+    func importItems(items: [CoreBookmarkImportItem], folderTitle: String)  -> UInt32
+    
+    /**
+     * Adds a bookmark at `index` of a folder, or at its end; duplicates stay, as a drop or paste asks for
+     * this exact place. Returns the new bookmark's ID.
+     */
+    func insertBookmark(title: String, urlString: String, toFolderId: String?, index: Int64?)  -> String?
+    
+    /**
+     * Adds an empty folder at `index` of a folder, or at its end. Returns its ID.
+     */
+    func insertFolder(title: String, toFolderId: String?, index: Int64?)  -> String?
+    
+    /**
+     * Moves a bar node to the end of a folder, or of the bar when `to_folder_id` is `None`. A folder never
+     * moves into itself.
+     */
+    func moveBookmark(id: String, toFolderId: String?)  -> Bool
+    
+    /**
+     * Moves a bar node to `index` among a folder's children as they are before the move.
+     */
+    func moveBookmarkTo(id: String, toFolderId: String?, index: Int64)  -> Bool
+    
+    /**
+     * Removes every bookmark of the address.
+     */
+    func removeBookmark(urlString: String)  -> Bool
+    
+    func renameBookmark(id: String, title: String)  -> Bool
+    
+    /**
+     * Gives a bookmark another address, unless another bookmark keeps it.
+     */
+    func updateBookmarkAddress(id: String, urlString: String)  -> Bool
+    
+}
+/**
+ * A profile's bookmarks file.
+ */
+open class CoreBookmarkStore: CoreBookmarkStoreProtocol, @unchecked Sendable {
+    fileprivate let handle: UInt64
+
+    /// Used to instantiate a [FFIObject] without an actual handle, for fakes in tests, mostly.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public struct NoHandle {
+        public init() {}
+    }
+
+    // TODO: We'd like this to be `private` but for Swifty reasons,
+    // we can't implement `FfiConverter` without making this `required` and we can't
+    // make it `required` without making it `public`.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    required public init(unsafeFromHandle handle: UInt64) {
+        self.handle = handle
+    }
+
+    // This constructor can be used to instantiate a fake object.
+    // - Parameter noHandle: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
+    //
+    // - Warning:
+    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing handle the FFI lower functions will crash.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public init(noHandle: NoHandle) {
+        self.handle = 0
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public func uniffiCloneHandle() -> UInt64 {
+        return try! rustCall { uniffi_openarc_core_fn_clone_corebookmarkstore(self.handle, $0) }
+    }
+    /**
+     * The bookmarks of the profile kept in the newest of these folders. `untitled_folder` names a folder
+     * given no title.
+     */
+public convenience init(profileDirectories: [String], untitledFolder: String) {
+    let handle =
+        try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_constructor_corebookmarkstore_new(
+        FfiConverterSequenceString.lower(profileDirectories),
+        FfiConverterString.lower(untitledFolder),uniffiCallStatus
+    )
+}
+    self.init(unsafeFromHandle: handle)
+}
+
+    deinit {
+        if handle == 0 {
+            // Mock objects have handle=0 don't try to free them
+            return
+        }
+
+        try! rustCall { uniffi_openarc_core_fn_free_corebookmarkstore(handle, $0) }
+    }
+
+    
+
+    
+    /**
+     * Adds a bookmark at the end of the bar, unless one keeps the address already.
+     */
+open func addBookmark(title: String, urlString: String) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_method_corebookmarkstore_add_bookmark(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(title),
+        FfiConverterString.lower(urlString),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * The bar's bookmarks and folders.
+     */
+open func bookmarkBarItems() -> [CoreBookmarkItem]  {
+    return try!  FfiConverterSequenceTypeCoreBookmarkItem.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_method_corebookmarkstore_bookmark_bar_items(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+open func containsBookmark(urlString: String) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_method_corebookmarkstore_contains_bookmark(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(urlString),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Adds an empty folder at the end of the bar. Returns its ID.
+     */
+open func createFolder(title: String) -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_method_corebookmarkstore_create_folder(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(title),uniffiCallStatus
+    )
+})
+}
+    
+open func deleteBookmark(id: String) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_method_corebookmarkstore_delete_bookmark(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(id),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Adds another browser's bookmarks in a folder of `folder_title`. Returns how many came in.
+     */
+open func importItems(items: [CoreBookmarkImportItem], folderTitle: String) -> UInt32  {
+    return try!  FfiConverterUInt32.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_method_corebookmarkstore_import_items(
+            self.uniffiCloneHandle(),
+        FfiConverterSequenceTypeCoreBookmarkImportItem.lower(items),
+        FfiConverterString.lower(folderTitle),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Adds a bookmark at `index` of a folder, or at its end; duplicates stay, as a drop or paste asks for
+     * this exact place. Returns the new bookmark's ID.
+     */
+open func insertBookmark(title: String, urlString: String, toFolderId: String?, index: Int64?) -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_method_corebookmarkstore_insert_bookmark(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(title),
+        FfiConverterString.lower(urlString),
+        FfiConverterOptionString.lower(toFolderId),
+        FfiConverterOptionInt64.lower(index),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Adds an empty folder at `index` of a folder, or at its end. Returns its ID.
+     */
+open func insertFolder(title: String, toFolderId: String?, index: Int64?) -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_method_corebookmarkstore_insert_folder(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(title),
+        FfiConverterOptionString.lower(toFolderId),
+        FfiConverterOptionInt64.lower(index),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Moves a bar node to the end of a folder, or of the bar when `to_folder_id` is `None`. A folder never
+     * moves into itself.
+     */
+open func moveBookmark(id: String, toFolderId: String?) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_method_corebookmarkstore_move_bookmark(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(id),
+        FfiConverterOptionString.lower(toFolderId),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Moves a bar node to `index` among a folder's children as they are before the move.
+     */
+open func moveBookmarkTo(id: String, toFolderId: String?, index: Int64) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_method_corebookmarkstore_move_bookmark_to(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(id),
+        FfiConverterOptionString.lower(toFolderId),
+        FfiConverterInt64.lower(index),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Removes every bookmark of the address.
+     */
+open func removeBookmark(urlString: String) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_method_corebookmarkstore_remove_bookmark(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(urlString),uniffiCallStatus
+    )
+})
+}
+    
+open func renameBookmark(id: String, title: String) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_method_corebookmarkstore_rename_bookmark(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(id),
+        FfiConverterString.lower(title),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Gives a bookmark another address, unless another bookmark keeps it.
+     */
+open func updateBookmarkAddress(id: String, urlString: String) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_method_corebookmarkstore_update_bookmark_address(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(id),
+        FfiConverterString.lower(urlString),uniffiCallStatus
+    )
+})
+}
+    
+
+    
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreBookmarkStore: FfiConverter {
+    typealias FfiType = UInt64
+    typealias SwiftType = CoreBookmarkStore
+
+    public static func lift(_ handle: UInt64) throws -> CoreBookmarkStore {
+        return CoreBookmarkStore(unsafeFromHandle: handle)
+    }
+
+    public static func lower(_ value: CoreBookmarkStore) -> UInt64 {
+        return value.uniffiCloneHandle()
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreBookmarkStore {
+        let handle: UInt64 = try readInt(&buf)
+        return try lift(handle)
+    }
+
+    public static func write(_ value: CoreBookmarkStore, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreBookmarkStore_lift(_ handle: UInt64) throws -> CoreBookmarkStore {
+    return try FfiConverterTypeCoreBookmarkStore.lift(handle)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreBookmarkStore_lower(_ value: CoreBookmarkStore) -> UInt64 {
+    return FfiConverterTypeCoreBookmarkStore.lower(value)
+}
+
+
+
+
+
+
+/**
  * A profile's history.
  */
 public protocol CoreHistoryStoreProtocol: AnyObject, Sendable {
@@ -4123,6 +4480,75 @@ public func FfiConverterTypeCoreBookmarkImportItem_lift(_ buf: RustBuffer) throw
 #endif
 @Sendable public func FfiConverterTypeCoreBookmarkImportItem_lower(_ value: CoreBookmarkImportItem) -> RustBuffer {
     return FfiConverterTypeCoreBookmarkImportItem.lower(value)
+}
+
+
+/**
+ * A bookmark or folder of the bar.
+ */
+public struct CoreBookmarkItem: Equatable, Hashable {
+    public var id: String
+    public var isFolder: Bool
+    public var title: String
+    public var urlString: String?
+    public var children: [CoreBookmarkItem]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(id: String, isFolder: Bool, title: String, urlString: String?, children: [CoreBookmarkItem]) {
+        self.id = id
+        self.isFolder = isFolder
+        self.title = title
+        self.urlString = urlString
+        self.children = children
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreBookmarkItem: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreBookmarkItem: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreBookmarkItem {
+        return
+            try CoreBookmarkItem(
+                id: FfiConverterString.read(from: &buf), 
+                isFolder: FfiConverterBool.read(from: &buf), 
+                title: FfiConverterString.read(from: &buf), 
+                urlString: FfiConverterOptionString.read(from: &buf), 
+                children: FfiConverterSequenceTypeCoreBookmarkItem.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreBookmarkItem, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.id, into: &buf)
+        FfiConverterBool.write(value.isFolder, into: &buf)
+        FfiConverterString.write(value.title, into: &buf)
+        FfiConverterOptionString.write(value.urlString, into: &buf)
+        FfiConverterSequenceTypeCoreBookmarkItem.write(value.children, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreBookmarkItem_lift(_ buf: RustBuffer) throws -> CoreBookmarkItem {
+    return try FfiConverterTypeCoreBookmarkItem.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreBookmarkItem_lower(_ value: CoreBookmarkItem) -> RustBuffer {
+    return FfiConverterTypeCoreBookmarkItem.lower(value)
 }
 
 
@@ -13657,6 +14083,31 @@ fileprivate struct FfiConverterSequenceTypeCoreBookmarkImportItem: FfiConverterR
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeCoreBookmarkItem: FfiConverterRustBuffer {
+    typealias SwiftType = [CoreBookmarkItem]
+
+    public static func write(_ value: [CoreBookmarkItem], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeCoreBookmarkItem.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [CoreBookmarkItem] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [CoreBookmarkItem]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeCoreBookmarkItem.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeCoreChromiumKeyword: FfiConverterRustBuffer {
     typealias SwiftType = [CoreChromiumKeyword]
 
@@ -14710,6 +15161,22 @@ fileprivate struct FfiConverterDictionaryStringTypeCoreSyncMobileTabRecord: FfiC
         }
         return dict
     }
+}
+public func coreBookmarkNormalizedText(text: String) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_bookmark_normalized_text(
+        FfiConverterString.lower(text),uniffiCallStatus
+    )
+})
+}
+public func coreBookmarkNormalizedUrl(url: String) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_bookmark_normalized_url(
+        FfiConverterString.lower(url),uniffiCallStatus
+    )
+})
 }
 /**
  * The bar, Other and Mobile bookmarks of a Chromium `Bookmarks` file.
@@ -16037,6 +16504,12 @@ private let initializationResult: InitializationResult = {
     if bindings_contract_version != scaffolding_contract_version {
         return InitializationResult.contractVersionMismatch
     }
+    if (uniffi_openarc_core_checksum_func_core_bookmark_normalized_text() != 8996) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_bookmark_normalized_url() != 59635) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_openarc_core_checksum_func_core_import_chromium_bookmarks() != 47984) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -16430,6 +16903,45 @@ private let initializationResult: InitializationResult = {
     if (uniffi_openarc_core_checksum_func_core_remove_tracking_parameters() != 24395) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_openarc_core_checksum_method_corebookmarkstore_add_bookmark() != 45006) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_method_corebookmarkstore_bookmark_bar_items() != 8184) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_method_corebookmarkstore_contains_bookmark() != 43076) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_method_corebookmarkstore_create_folder() != 16784) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_method_corebookmarkstore_delete_bookmark() != 42061) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_method_corebookmarkstore_import_items() != 13838) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_method_corebookmarkstore_insert_bookmark() != 6336) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_method_corebookmarkstore_insert_folder() != 15939) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_method_corebookmarkstore_move_bookmark() != 7958) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_method_corebookmarkstore_move_bookmark_to() != 60938) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_method_corebookmarkstore_remove_bookmark() != 49330) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_method_corebookmarkstore_rename_bookmark() != 45630) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_method_corebookmarkstore_update_bookmark_address() != 40347) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_openarc_core_checksum_method_coreimportsymbols_symbol_exists() != 36990) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -16749,6 +17261,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_method_coresyncservice_set_runtime_active() != 34057) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_constructor_corebookmarkstore_new() != 13818) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_constructor_coresearchindex_new() != 6750) {

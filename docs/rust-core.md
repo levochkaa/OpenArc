@@ -42,6 +42,7 @@ What the core does today:
 - `sync` (module root): the protocol constants above, for `BrowserSyncService`, the expiry models, and boost records.
 - `import`: reads other browsers' data—installed browsers and their file locations, profiles, bookmarks, history, saved passwords, cookies, Chromium site searches, and Spaces. Covers Chromium browsers, Firefox and its forks, Safari ZIP exports, the WebKit apps Yab, Vane, and Search, and the sidebars of Arc, Cra, and Crest (`BrowserBookmarkImportSource`, `BrowserProfileImporter`, `BrowserImportedSidebar`, `BrowserFirefoxProfile`, `BrowserWebKitAppImport`, `BrowserSafariArchive`, `BrowserSiteSearchImport`). The platform supplies the folders to read, the keychain secret a Chromium browser seals its values with, and whether it draws a symbol of a given name.
 - `search`: the search index for the command bar and history (`BrowserSearchIndex`), the engine's history with this session's pages, imported pages, and saved page icons (`BrowserChromiumHistoryStore`), and row formatting for a page's title and address (`BrowserCommandSuggestion.address(for:)`, `addressText(for:)`, `cleanedPageTitle(_:urlString:)`).
+- `bookmarks`: OpenArc's bookmarks in the engine's `Bookmarks` file, in Chromium's format. Handles the bar, Other, and Mobile roots, IDs, GUIDs, dates, and the MD5 checksum (plus SHA-256 when the file has one), and keeps unknown fields as they are (`BrowserChromiumBookmarkStore`, `BrowserBookmarkSearch`).
 
 The Swift types in parentheses keep their API and call the core, so callers did not change.
 
@@ -141,6 +142,12 @@ The history store reads Chromium's `History` and `Favicons` databases. Reads nev
 
 `Core/openarc-core/tests/fixtures/search-cases.json.gz` stores the Swift outputs for 291 texts, 160 word pairs, 80 indexes with 480 queries, 200 addresses, 200 titles, and 40 histories of up to 12 steps each (971 answers). `src/search/fixture_tests.rs` checks the core against these fixtures, and `OPENARC_SEARCH_FIXTURES` points to extra fixture files. Before the switch, the core also matched 2,811 additional answers and a copy of a real profile's history (2,798 pages). On that copy, suggestions for a keystroke took 0.09 to 0.14 ms, compared with 0.22 to 0.36 ms in Swift.
 
+## The bookmarks file
+
+`bookmarks` writes the file to match `JSONSerialization` with pretty printing, sorted keys, and unescaped slashes. It uses two-space indentation, `"key" : value`, and empty arrays or objects split over two lines. Whole numbers have no fraction, other numbers use C's `%.17g`, and non-ASCII characters stay as they are.
+
+`Core/openarc-core/tests/fixtures/bookmark-cases.json.gz` records 80 made-up files (from missing and corrupt to ones with unknown fields), up to 12 changes each, and the bytes the Swift store wrote after each change. The store ran with a clock and GUIDs that the test repeats. `src/bookmarks/fixture_tests.rs` checks the core against them byte for byte, and `OPENARC_BOOKMARK_FIXTURES` names extra files. Before the switch, the core also matched 300 more files and a copy of a real profile's file.
+
 ## Building
 
 `script/rust_core.sh` finds cargo the way `script/build_sync_server.sh` does and installs a missing Rust target with
@@ -172,4 +179,4 @@ SwiftFormat skips `Sources/Core/Generated`.
 
 ## Next
 
-The remaining stores come next: OpenArc's bookmarks file, session backups, site search, the account store, captures, shares, the web extension store, the notes model, and the profile list. Each step keeps the Swift API and checks the Rust code against recorded Swift outputs.
+The remaining stores come next: session backups, site search, the account store, captures, shares, the web extension store, the notes model, and the profile list. Each step keeps the Swift API and checks the Rust code against recorded Swift outputs.

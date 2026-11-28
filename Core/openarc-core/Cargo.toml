@@ -17,6 +17,7 @@ getrandom = "0.3.4"
 icu_normalizer = { version = "2.4.0", default-features = false, features = ["compiled_data"] }
 icu_properties = { version = "2.4.0", default-features = false, features = ["compiled_data"] }
 idna = "1.1.0"
+md-5 = "0.10.6"
 openarc-sync-protocol = { path = "../openarc-sync-protocol" }
 pbkdf2 = { version = "0.12.2", default-features = false, features = ["hmac"] }
 plist = { version = "1.8.0", default-features = false }
