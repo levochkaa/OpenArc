@@ -34,7 +34,8 @@ import WebKit
     )
     func webKitPage(_ page: BrowserWebKitPage, didChangeFullscreen fullscreen: Bool)
     func webKitPage(_ page: BrowserWebKitPage, didChangeCaptureVideo video: Bool, audio: Bool)
-    func webKitPage(_ page: BrowserWebKitPage, didFindMatch found: Bool)
+    /// A find counted `count` matches; `activeOrdinal` is the selected one, counted from 1, or 0.
+    func webKitPage(_ page: BrowserWebKitPage, didFindMatches count: Int, activeOrdinal: Int)
     func webKitPageDidBecomeFocused(_ page: BrowserWebKitPage)
     /// A download the page started, in the dictionary `BrowserChromePageDelegate` reports downloads in. The page
     /// may be closed by then.
@@ -66,6 +67,16 @@ import WebKit
     """
 
     private static let ephemeralStore = WKWebsiteDataStore.nonPersistent()
+
+    private static let findSelector = NSSelectorFromString("_findString:options:maxCount:")
+    private static let setFindDelegateSelector = NSSelectorFromString("_setFindDelegate:")
+    /// `_WKFindOptions`.
+    private static let findCaseInsensitive: UInt = 1 << 0
+    private static let findBackwards: UInt = 1 << 3
+    private static let findWrapAround: UInt = 1 << 4
+    private static let findDetermineMatchIndex: UInt = 1 << 9
+    /// WebKit counts up to this many matches; past it, the bar shows this many.
+    private static let findMaxCount: UInt = 1000
 
     private static var dataStores = [UUID: WKWebsiteDataStore]()
 
@@ -512,14 +523,46 @@ import WebKit
 
     @objc func find(_ text: String, forward: Bool, matchCase: Bool) {
         guard !text.isEmpty else { return }
+        // WebKit's private find also counts the matches and says which one is selected; the
+        // public call only says whether one was found.
+        let select = Self.findSelector
+        let setDelegate = Self.setFindDelegateSelector
+        if webView.responds(to: select), webView.responds(to: setDelegate),
+           let method = webView.method(for: select)
+        {
+            _ = webView.perform(setDelegate, with: self)
+            var options = Self.findWrapAround | Self.findDetermineMatchIndex
+            if !forward {
+                options |= Self.findBackwards
+            }
+            if !matchCase {
+                options |= Self.findCaseInsensitive
+            }
+            typealias Find = @convention(c) (AnyObject, Selector, NSString, UInt, UInt) -> Void
+            unsafeBitCast(method, to: Find.self)(webView, select, text as NSString, options, Self.findMaxCount)
+            return
+        }
         let configuration = WKFindConfiguration()
         configuration.backwards = !forward
         configuration.caseSensitive = matchCase
         configuration.wraps = true
         webView.find(text, configuration: configuration) { [weak self] result in
             guard let self else { return }
-            delegate?.webKitPage(self, didFindMatch: result.matchFound)
+            let found = result.matchFound ? 1 : 0
+            delegate?.webKitPage(self, didFindMatches: found, activeOrdinal: found)
         }
+    }
+
+    /// `_WKFindDelegate`: the matches of `_findString:options:maxCount:`, with the selected one counted from 0.
+    @objc(_webView:didFindMatches:forString:withMatchIndex:)
+    func webViewDidFindMatches(_: WKWebView, matches: UInt, for _: String, matchIndex: Int) {
+        let count = Int(min(matches, Self.findMaxCount))
+        let ordinal = (0..<count).contains(matchIndex) ? matchIndex + 1 : 0
+        delegate?.webKitPage(self, didFindMatches: count, activeOrdinal: ordinal)
+    }
+
+    @objc(_webView:didFailToFindString:) func webViewDidFailToFind(_: WKWebView, string _: String) {
+        delegate?.webKitPage(self, didFindMatches: 0, activeOrdinal: 0)
     }
 
     @objc func stopFinding() {
@@ -604,6 +647,9 @@ import WebKit
         webView.configuration.userContentController.removeAllScriptMessageHandlers()
         webView.navigationDelegate = nil
         webView.uiDelegate = nil
+        if webView.responds(to: Self.setFindDelegateSelector) {
+            _ = webView.perform(Self.setFindDelegateSelector, with: nil)
+        }
         webView.removeFromSuperview()
         webView.loadHTMLString("", baseURL: nil)
     }

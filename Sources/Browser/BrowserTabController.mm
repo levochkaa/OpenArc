@@ -5617,12 +5617,13 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
 }
 
 - (void)webKitPage:(BrowserWebKitPage *)page didFindMatch:(BOOL)found {
+  [self webKitPage:page didFindMatches:found ? 1 : 0 activeOrdinal:found ? 1 : 0];
+}
+
+- (void)webKitPage:(BrowserWebKitPage *)page didFindMatches:(NSInteger)count activeOrdinal:(NSInteger)activeOrdinal {
   NSString *tabID = [self tabIDForWebKitPage:page];
   if (tabID != nil) {
-    [self handleFindResultForTabID:tabID
-                        matchCount:found ? 1 : 0
-                activeMatchOrdinal:found ? 1 : 0
-                       finalUpdate:YES];
+    [self handleFindResultForTabID:tabID matchCount:count activeMatchOrdinal:activeOrdinal finalUpdate:YES];
   }
 }
 
