@@ -1073,6 +1073,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
         surfacePan = nil
         let ghosts = surfaceGhosts
         matchSurfaceTintToBar()
+        searchPanel.collapsedStyle = bar.isDark ? .dark : .light
         let distance = max(expandedBarFrame.minY - surface.frame.minY, 1)
         // Let go slowly, the panel takes longer the farther it has to go;
         // flicked, it goes quicker the faster the finger was, down to 0.24 s
@@ -1401,6 +1402,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
             searchOverSwitcher = false
             return false
         }
+        searchPanel.collapsedStyle = bar.isDark ? .dark : .light
         searchPanel.setFieldExpanded(false)
         addSurfacePan(to: surface)
         pageContainer.layer.cornerRadius = 0

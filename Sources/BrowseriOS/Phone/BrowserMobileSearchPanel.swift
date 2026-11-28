@@ -166,6 +166,13 @@ final class BrowserMobileSearchPanel: UIView, UITextFieldDelegate, UITableViewDa
     /// Whether the field is full width, or still the bar's New Tab capsule.
     private(set) var isFieldExpanded = true
 
+    /// The bar's look under the panel: as the New Tab capsule the field takes
+    /// the bar's button fill and glyph, so it turns into the bar's own button
+    /// with no jump when the panel closes.
+    var collapsedStyle = UIUserInterfaceStyle.light {
+        didSet { applyFieldLook() }
+    }
+
     /// Moves the panel while a drag on the suggestions holds it: how far below
     /// its place, negative above; nil when the finger lets go.
     var onPanelPull: ((CGFloat?) -> Void)?
@@ -231,11 +238,9 @@ final class BrowserMobileSearchPanel: UIView, UITextFieldDelegate, UITableViewDa
         incognitoShade.alpha = 0
         incognitoShade.isUserInteractionEnabled = false
         addSubview(incognitoShade)
-        fieldBackground.backgroundColor = UIColor(white: 1, alpha: 0.1)
         fieldBackground.layer.cornerRadius = Self.fieldHeight / 2
         fieldBackground.layer.cornerCurve = .continuous
         fieldBackground.layer.borderWidth = 1 / 3
-        fieldBackground.layer.borderColor = UIColor(white: 1, alpha: 0.12).cgColor
         addSubview(fieldBackground)
         field.accessibilityIdentifier = "browser.searchField"
         field.accessibilityLabel = String(localized: "Address", table: "Mobile")
@@ -263,7 +268,6 @@ final class BrowserMobileSearchPanel: UIView, UITextFieldDelegate, UITableViewDa
         field.delegate = self
         field.addTarget(self, action: #selector(textChanged), for: .editingChanged)
         fieldBackground.addSubview(field)
-        plusGlyph.tintColor = .white
         plusGlyph.contentMode = .center
         plusGlyph.alpha = 0
         fieldBackground.addSubview(plusGlyph)
@@ -299,6 +303,7 @@ final class BrowserMobileSearchPanel: UIView, UITextFieldDelegate, UITableViewDa
         incognitoNote.accessibilityIdentifier = "browser.searchIncognitoNote"
         addSubview(incognitoNote)
         updateAccessories(animated: false)
+        applyFieldLook()
         webSuggestions.onChange = { [weak self] in self?.refresh(complete: false, asks: false) }
         NotificationCenter.default.addObserver(
             self, selector: #selector(stopDictation), name: UIApplication.didEnterBackgroundNotification, object: nil,
@@ -385,6 +390,7 @@ final class BrowserMobileSearchPanel: UIView, UITextFieldDelegate, UITableViewDa
         fieldBackground.clipsToBounds = true
         setNeedsLayout()
         layoutIfNeeded()
+        applyFieldLook()
         // The plus fades as the capsule starts to widen and the placeholder
         // comes in after it, so the two do not overlap.
         let inAnimation = UIView.inheritedAnimationDuration > 0
@@ -623,7 +629,7 @@ final class BrowserMobileSearchPanel: UIView, UITextFieldDelegate, UITableViewDa
         }
         let mood = {
             self.incognitoShade.alpha = incognito ? 1 : 0
-            self.fieldBackground.backgroundColor = UIColor(white: 1, alpha: incognito ? 0.13 : 0.1)
+            self.applyFieldLook()
             self.table.alpha = incognito ? 0 : 1
             self.incognitoNote.alpha = incognito ? 1 : 0
         }
@@ -660,6 +666,19 @@ final class BrowserMobileSearchPanel: UIView, UITextFieldDelegate, UITableViewDa
                 controls()
                 self.layoutIfNeeded()
             }
+        }
+    }
+
+    /// The field's fill over the dark panel, or the bar's New Tab button.
+    private func applyFieldLook() {
+        let bar = UITraitCollection(userInterfaceStyle: collapsedStyle)
+        plusGlyph.tintColor = BrowserMobileBackdrop.glyph.resolvedColor(with: bar)
+        if isFieldExpanded {
+            fieldBackground.backgroundColor = UIColor(white: 1, alpha: isIncognito ? 0.13 : 0.1)
+            fieldBackground.layer.borderColor = UIColor(white: 1, alpha: 0.12).cgColor
+        } else {
+            fieldBackground.backgroundColor = BrowserMobileBackdrop.buttonFill.resolvedColor(with: bar)
+            fieldBackground.layer.borderColor = BrowserMobileBackdrop.buttonBorder.resolvedColor(with: bar).cgColor
         }
     }
 
