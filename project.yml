@@ -89,7 +89,6 @@ targetTemplates:
       - path: Backend/openapi.yaml
         group: Sources/Browser/OpenAPI
     dependencies:
-      - package: Gzip
       - package: GRDB
       - package: HTTPTypes
       - package: OpenAPIRuntime
@@ -144,9 +143,6 @@ targetTemplates:
           - -framework
           - UserNotifications
 packages:
-  Gzip:
-    url: https://github.com/1024jp/GzipSwift.git
-    exactVersion: 7.0.0
   GRDB:
     url: https://github.com/groue/GRDB.swift.git
     exactVersion: 7.10.0
@@ -246,7 +242,6 @@ targets:
           destination: plugins
       - target: OpenArcAgentCLI
         embed: false
-      - package: Gzip
       - package: GRDB
       - package: Sentry
       - package: Settings
@@ -367,7 +362,6 @@ targets:
         PRODUCT_NAME: OpenArcTests
         TEST_HOST: ""
     dependencies:
-      - package: Gzip
       - package: GRDB
       - package: Sentry
       - package: Settings

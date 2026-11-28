@@ -275,6 +275,25 @@ final class BrowserSQLiteSessionStore: BrowserTabSessionSnapshotStoring, Browser
         )
     }
 
+    /// The sync service's candidate read, with the core's records and errors.
+    nonisolated(nonsending) func syncExpiryCandidates(
+        owner: CoreSyncOwner, state: CoreSyncExpirySchedulingState, now: Double, ignoringMutationID: String?,
+        after: CoreSyncExpiryCandidateCursor?, excluding: [CoreSyncExpiryCandidateCursor],
+        validatingEntityIDs: [String]?,
+    ) async throws -> CoreSyncExpiryCandidateBatch {
+        let core = core
+        return try await withCheckedThrowingContinuation { continuation in
+            DispatchQueue.global(qos: .userInitiated).async {
+                continuation.resume(with: Result {
+                    try core.syncExpiryCandidates(
+                        owner: owner, state: state, now: now, ignoringMutationId: ignoringMutationID, after: after,
+                        excluding: excluding, validatingEntityIds: validatingEntityIDs,
+                    )
+                })
+            }
+        }
+    }
+
     func automaticExpiryNeedsValidation(id: String, for owner: BrowserSyncOwner) throws -> Bool {
         try Self.call { try core.automaticExpiryNeedsValidation(id: id, owner: owner.core) }
     }

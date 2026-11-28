@@ -869,3 +869,247 @@ extension BrowserSyncMobileTabState {
         .init(live: live.mapValues(\.core), deleted: Array(deleted))
     }
 }
+
+// MARK: - Service and wire records
+
+extension BrowserAuthSession {
+    init(_ core: CoreAuthSession) {
+        self.init(
+            accessToken: core.accessToken, userID: core.userId, userEmail: core.userEmail, deviceID: core.deviceId,
+            serverURL: core.serverUrl.flatMap(URL.init(string:)),
+        )
+    }
+
+    var core: CoreAuthSession {
+        .init(
+            accessToken: accessToken, userId: userID, userEmail: userEmail, deviceId: deviceID,
+            serverUrl: serverURL?.absoluteString,
+        )
+    }
+}
+
+extension BrowserSyncBindingState {
+    init(_ core: CoreSyncBindingState) {
+        self =
+            switch core {
+            case .needsConsent: .needsConsent
+            case .enabled: .enabled
+            case .paused: .paused
+            case .differentAccount: .differentAccount
+            }
+    }
+}
+
+extension BrowserSyncFailurePhase {
+    init(_ core: CoreSyncPhase) {
+        self = core == .push ? .push : .pull
+    }
+}
+
+extension BrowserRemoteSyncError {
+    init?(bootstrapVersion: Int64) {
+        switch bootstrapVersion {
+        case 4: self = .folderBootstrapRequired
+        case 5: self = .expiryBootstrapRequired
+        case 6: self = .boostBootstrapRequired
+        case 7: self = .mobileTabBootstrapRequired
+        default: return nil
+        }
+    }
+
+    /// The protocol version whose bootstrap the server asked for.
+    var bootstrapVersion: Int64? {
+        switch self {
+        case .folderBootstrapRequired: 4
+        case .expiryBootstrapRequired: 5
+        case .boostBootstrapRequired: 6
+        case .mobileTabBootstrapRequired: 7
+        default: nil
+        }
+    }
+}
+
+private func coreStatus(_ raw: String) -> CoreSyncOutcomeStatus {
+    switch raw {
+    case "applied": .applied
+    case "deleted": .deleted
+    default: .rejected
+    }
+}
+
+private func rawStatus(_ core: CoreSyncOutcomeStatus) -> String {
+    switch core {
+    case .applied: "applied"
+    case .deleted: "deleted"
+    case .rejected: "rejected"
+    }
+}
+
+extension BrowserSyncPullResponse {
+    init(_ core: CoreSyncPullResponse) {
+        self.init(
+            cursor: Int(core.cursor), events: core.events.map(BrowserSyncEvent.init),
+            protocolVersion: core.protocolVersion.map(Int.init),
+            supportedPushVersions: core.supportedPushVersions?.map(Int.init),
+        )
+    }
+
+    var core: CoreSyncPullResponse {
+        .init(
+            protocolVersion: protocolVersion.map(Int64.init),
+            supportedPushVersions: supportedPushVersions?.map(Int64.init), cursor: Int64(cursor),
+            events: events.map(\.core),
+        )
+    }
+}
+
+extension BrowserSyncPushResponse {
+    init(_ core: CoreSyncPushResponse) {
+        self.init(
+            cursor: Int(core.cursor), events: core.events.map(BrowserSyncEvent.init),
+            protocolVersion: core.protocolVersion.map(Int.init), mutationID: core.mutationId,
+        )
+    }
+
+    var core: CoreSyncPushResponse {
+        .init(
+            protocolVersion: protocolVersion.map(Int64.init), mutationId: mutationID, cursor: Int64(cursor),
+            events: events.map(\.core), outcomes: [],
+        )
+    }
+}
+
+extension BrowserSyncSemanticOutcome {
+    init(_ core: CoreSyncOutcome) {
+        self.init(
+            operationIndex: Int(core.operationIndex), status: Status(rawValue: rawStatus(core.status)) ?? .rejected,
+            reason: core.reason,
+        )
+    }
+
+    var core: CoreSyncOutcome {
+        .init(operationIndex: Int64(operationIndex), status: coreStatus(status.rawValue), reason: reason)
+    }
+}
+
+extension BrowserSyncExpiryOutcome {
+    init(_ core: CoreSyncOutcome) {
+        self.init(
+            operationIndex: Int(core.operationIndex), status: Status(rawValue: rawStatus(core.status)) ?? .rejected,
+            reason: core.reason.flatMap(Reason.init(rawValue:)),
+        )
+    }
+
+    var core: CoreSyncOutcome {
+        .init(operationIndex: Int64(operationIndex), status: coreStatus(status.rawValue), reason: reason?.rawValue)
+    }
+}
+
+extension BrowserSyncBoostOutcome {
+    init(_ core: CoreSyncOutcome) {
+        self.init(
+            operationIndex: Int(core.operationIndex), status: Status(rawValue: rawStatus(core.status)) ?? .rejected,
+            reason: core.reason,
+        )
+    }
+
+    var core: CoreSyncOutcome {
+        .init(operationIndex: Int64(operationIndex), status: coreStatus(status.rawValue), reason: reason)
+    }
+}
+
+extension BrowserSyncSemanticPushResponse {
+    init(_ core: CoreSyncPushResponse) {
+        self.init(
+            protocolVersion: Int(core.protocolVersion ?? 0), mutationID: core.mutationId ?? "",
+            cursor: Int(core.cursor),
+            events: core.events.map(BrowserSyncEvent.init),
+            outcomes: core.outcomes.map(BrowserSyncSemanticOutcome.init),
+        )
+    }
+
+    var core: CoreSyncPushResponse {
+        .init(
+            protocolVersion: Int64(protocolVersion), mutationId: mutationID, cursor: Int64(cursor),
+            events: events.map(\.core), outcomes: outcomes.map(\.core),
+        )
+    }
+}
+
+extension BrowserSyncFolderPushResponse {
+    init(_ core: CoreSyncPushResponse) {
+        self.init(
+            protocolVersion: Int(core.protocolVersion ?? 0), mutationID: core.mutationId ?? "",
+            cursor: Int(core.cursor),
+            events: core.events.map(BrowserSyncEvent.init),
+            outcomes: core.outcomes.map(BrowserSyncSemanticOutcome.init),
+        )
+    }
+
+    var core: CoreSyncPushResponse {
+        .init(
+            protocolVersion: Int64(protocolVersion), mutationId: mutationID, cursor: Int64(cursor),
+            events: events.map(\.core), outcomes: outcomes.map(\.core),
+        )
+    }
+}
+
+extension BrowserSyncExpiryPushResponse {
+    init(_ core: CoreSyncPushResponse) {
+        self.init(
+            protocolVersion: Int(core.protocolVersion ?? 0), mutationID: core.mutationId ?? "",
+            cursor: Int(core.cursor),
+            events: core.events.map(BrowserSyncEvent.init), outcomes: core.outcomes.map(BrowserSyncExpiryOutcome.init),
+        )
+    }
+
+    var core: CoreSyncPushResponse {
+        .init(
+            protocolVersion: Int64(protocolVersion), mutationId: mutationID, cursor: Int64(cursor),
+            events: events.map(\.core), outcomes: outcomes.map(\.core),
+        )
+    }
+}
+
+extension BrowserSyncBoostPushResponse {
+    init(_ core: CoreSyncPushResponse) {
+        self.init(
+            protocolVersion: Int(core.protocolVersion ?? 0), mutationID: core.mutationId ?? "",
+            cursor: Int(core.cursor),
+            events: core.events.map(BrowserSyncEvent.init), outcomes: core.outcomes.map(BrowserSyncBoostOutcome.init),
+        )
+    }
+
+    var core: CoreSyncPushResponse {
+        .init(
+            protocolVersion: Int64(protocolVersion), mutationId: mutationID, cursor: Int64(cursor),
+            events: events.map(\.core), outcomes: outcomes.map(\.core),
+        )
+    }
+}
+
+extension BrowserSyncMobileTabPushResponse {
+    init(_ core: CoreSyncPushResponse) {
+        self.init(
+            protocolVersion: Int(core.protocolVersion ?? 0), mutationID: core.mutationId ?? "",
+            cursor: Int(core.cursor),
+            events: core.events.map(BrowserSyncEvent.init), outcomes: core.outcomes.map(BrowserSyncBoostOutcome.init),
+        )
+    }
+
+    var core: CoreSyncPushResponse {
+        .init(
+            protocolVersion: Int64(protocolVersion), mutationId: mutationID, cursor: Int64(cursor),
+            events: events.map(\.core), outcomes: outcomes.map(\.core),
+        )
+    }
+}
+
+/// The receipt checks of `sync::service`, as the app's errors.
+func checkSyncReceipt(_ mutation: BrowserSyncQueuedMutation, _ response: CoreSyncPushResponse) throws {
+    switch coreSyncReceiptCheck(mutation: mutation.core, response: response) {
+    case .valid: return
+    case .invalidReceipt: throw BrowserRemoteSyncError.invalidMutationReceipt
+    case .invalidEvent: throw BrowserSyncOutboxError.invalidEvent
+    }
+}

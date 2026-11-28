@@ -141,44 +141,6 @@ struct BrowserSyncExpiryPushResponse: Codable, Equatable {
     /// must not bypass the receipt contract and consume an unrelated queue row.
     func validate(for mutation: BrowserSyncExpiryMutation) throws {
         try mutation.validate()
-        guard protocolVersion == 5, mutationID == mutation.id, cursor >= 0,
-              cursor <= 9_007_199_254_740_991,
-              outcomes.count == mutation.operations.count,
-              Set(outcomes.map(\.operationIndex)) == Set(mutation.operations.indices)
-        else { throw BrowserRemoteSyncError.invalidMutationReceipt }
-        let requestedIDs = Set(mutation.operations.map(\.entityID))
-        var canonical = [String: BrowserSyncEvent]()
-        for event in events {
-            guard event.entityType == "tab", requestedIDs.contains(event.entityID),
-                  event.serverSeq > 0, event.serverSeq <= cursor,
-                  canonical.updateValue(event, forKey: event.entityID) == nil
-            else { throw BrowserRemoteSyncError.invalidMutationReceipt }
-        }
-        for outcome in outcomes {
-            let operation = mutation.operations[outcome.operationIndex]
-            let event = canonical[operation.entityID]
-            switch outcome.status {
-            case .applied,
-                 .deleted:
-                guard outcome.reason == nil, let event, event.op == "delete",
-                      case .deleted(let id, let recovery) = event.data, id == operation.entityID
-                else { throw BrowserRemoteSyncError.invalidMutationReceipt }
-                if outcome.status == .applied {
-                    guard let recovery, recovery.sourceServerSeq == operation.expectedServerSeq else {
-                        throw BrowserRemoteSyncError.invalidMutationReceipt
-                    }
-                    _ = try recovery.entry(event: event, id: mutation.id)
-                }
-            case .rejected:
-                guard let reason = outcome.reason else { throw BrowserRemoteSyncError.invalidMutationReceipt }
-                if reason == .responseLimit {
-                    guard event == nil else { throw BrowserRemoteSyncError.invalidMutationReceipt }
-                } else if let event {
-                    guard event.op == "upsert", case .tab(let data) = event.data, data.id == operation.entityID else {
-                        throw BrowserRemoteSyncError.invalidMutationReceipt
-                    }
-                }
-            }
-        }
+        try checkSyncReceipt(.expiry(mutation), core)
     }
 }

@@ -238,16 +238,7 @@ struct BrowserSyncBoostPushResponse: Codable, Equatable {
     /// mutation, or one that carries other entities, must not consume a queue row.
     func validate(for mutation: BrowserSyncBoostMutation) throws {
         try mutation.validate()
-        guard protocolVersion == 6, mutationID == mutation.id, cursor >= 0,
-              outcomes.count == mutation.operations.count,
-              Set(outcomes.map(\.operationIndex)) == Set(mutation.operations.indices)
-        else { throw BrowserRemoteSyncError.invalidMutationReceipt }
-        let requestedIDs = Set(mutation.operations.map(\.entityID))
-        for event in events {
-            guard event.entityType == "boost", requestedIDs.contains(event.entityID),
-                  event.serverSeq > 0, event.serverSeq <= cursor
-            else { throw BrowserRemoteSyncError.invalidMutationReceipt }
-        }
+        try checkSyncReceipt(.boosts(mutation), core)
     }
 }
 

@@ -1836,6 +1836,874 @@ public func FfiConverterTypeCoreSessionStore_lift(_ handle: UInt64) throws -> Co
 
 
 /**
+ * What the platform gives the service. Called on the thread that resumes a job or calls the service.
+ */
+public protocol CoreSyncHost: AnyObject, Sendable {
+    
+    /**
+     * The server's address as the transport has it now.
+     */
+    func baseUrl()  -> String
+    
+    /**
+     * The session saved in the keychain.
+     */
+    func loadSession()  -> CoreAuthSession?
+    
+    /**
+     * Seconds since 1970.
+     */
+    func now()  -> Double
+    
+    func applySnapshot(snapshot: CoreSessionSnapshot) 
+    
+    func archiveDidChange() 
+    
+    func boostsDidChange() 
+    
+    func mobileTabsDidChange() 
+    
+    /**
+     * This device's boosts, for the first upload when boost sync starts.
+     */
+    func localBoosts()  -> [CoreSyncBoostEntry]
+    
+    /**
+     * This device's mobile tabs, for the first upload when mobile tab sync starts.
+     */
+    func localMobileTabs()  -> [CoreSyncMobileTabEntry]
+    
+    /**
+     * `None` without an expiry scheduler or when it allows nothing now.
+     */
+    func expirySchedulingState()  -> CoreSyncExpirySchedulingState?
+    
+    /**
+     * True includes a successful no-op; false blocks this pass.
+     */
+    func refreshExpiryActivity()  -> Bool
+    
+    func operationDidSucceed(phase: CoreSyncPhase) 
+    
+    func reportFailure(phase: CoreSyncPhase, failure: CoreSyncFailure) 
+    
+    func scheduleRetry(context: CoreSyncContext) 
+    
+    func clearRetry() 
+    
+}
+/**
+ * What the platform gives the service. Called on the thread that resumes a job or calls the service.
+ */
+open class CoreSyncHostImpl: CoreSyncHost, @unchecked Sendable {
+    fileprivate let handle: UInt64
+
+    /// Used to instantiate a [FFIObject] without an actual handle, for fakes in tests, mostly.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public struct NoHandle {
+        public init() {}
+    }
+
+    // TODO: We'd like this to be `private` but for Swifty reasons,
+    // we can't implement `FfiConverter` without making this `required` and we can't
+    // make it `required` without making it `public`.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    required public init(unsafeFromHandle handle: UInt64) {
+        self.handle = handle
+    }
+
+    // This constructor can be used to instantiate a fake object.
+    // - Parameter noHandle: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
+    //
+    // - Warning:
+    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing handle the FFI lower functions will crash.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public init(noHandle: NoHandle) {
+        self.handle = 0
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public func uniffiCloneHandle() -> UInt64 {
+        return try! rustCall { uniffi_openarc_core_fn_clone_coresynchost(self.handle, $0) }
+    }
+    // No primary constructor declared for this class.
+
+    deinit {
+        if handle == 0 {
+            // Mock objects have handle=0 don't try to free them
+            return
+        }
+
+        try! rustCall { uniffi_openarc_core_fn_free_coresynchost(handle, $0) }
+    }
+
+    
+
+    
+    /**
+     * The server's address as the transport has it now.
+     */
+open func baseUrl() -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_method_coresynchost_base_url(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * The session saved in the keychain.
+     */
+open func loadSession() -> CoreAuthSession?  {
+    return try!  FfiConverterOptionTypeCoreAuthSession.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_method_coresynchost_load_session(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Seconds since 1970.
+     */
+open func now() -> Double  {
+    return try!  FfiConverterDouble.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_method_coresynchost_now(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+open func applySnapshot(snapshot: CoreSessionSnapshot)  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_method_coresynchost_apply_snapshot(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeCoreSessionSnapshot_lower(snapshot),uniffiCallStatus
+    )
+}
+}
+    
+open func archiveDidChange()  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_method_coresynchost_archive_did_change(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+}
+}
+    
+open func boostsDidChange()  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_method_coresynchost_boosts_did_change(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+}
+}
+    
+open func mobileTabsDidChange()  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_method_coresynchost_mobile_tabs_did_change(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * This device's boosts, for the first upload when boost sync starts.
+     */
+open func localBoosts() -> [CoreSyncBoostEntry]  {
+    return try!  FfiConverterSequenceTypeCoreSyncBoostEntry.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_method_coresynchost_local_boosts(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * This device's mobile tabs, for the first upload when mobile tab sync starts.
+     */
+open func localMobileTabs() -> [CoreSyncMobileTabEntry]  {
+    return try!  FfiConverterSequenceTypeCoreSyncMobileTabEntry.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_method_coresynchost_local_mobile_tabs(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * `None` without an expiry scheduler or when it allows nothing now.
+     */
+open func expirySchedulingState() -> CoreSyncExpirySchedulingState?  {
+    return try!  FfiConverterOptionTypeCoreSyncExpirySchedulingState.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_method_coresynchost_expiry_scheduling_state(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * True includes a successful no-op; false blocks this pass.
+     */
+open func refreshExpiryActivity() -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_method_coresynchost_refresh_expiry_activity(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+open func operationDidSucceed(phase: CoreSyncPhase)  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_method_coresynchost_operation_did_succeed(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeCoreSyncPhase_lower(phase),uniffiCallStatus
+    )
+}
+}
+    
+open func reportFailure(phase: CoreSyncPhase, failure: CoreSyncFailure)  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_method_coresynchost_report_failure(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeCoreSyncPhase_lower(phase),
+        FfiConverterTypeCoreSyncFailure_lower(failure),uniffiCallStatus
+    )
+}
+}
+    
+open func scheduleRetry(context: CoreSyncContext)  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_method_coresynchost_schedule_retry(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeCoreSyncContext_lower(context),uniffiCallStatus
+    )
+}
+}
+    
+open func clearRetry()  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_method_coresynchost_clear_retry(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+}
+}
+    
+
+    
+}
+
+
+
+// Put the implementation in a struct so we don't pollute the top-level namespace
+fileprivate struct UniffiCallbackInterfaceCoreSyncHost {
+
+    // Create the VTable using a series of closures.
+    // Swift automatically converts these into C callback functions.
+    //
+    // Store the vtable directly.
+    static let vtable: UniffiVTableCallbackInterfaceCoreSyncHost = UniffiVTableCallbackInterfaceCoreSyncHost(
+        uniffiFree: { (uniffiHandle: UInt64) -> () in
+            do {
+                try FfiConverterTypeCoreSyncHost.handleMap.remove(handle: uniffiHandle)
+            } catch {
+                print("Uniffi callback interface CoreSyncHost: handle missing in uniffiFree")
+            }
+        },
+        uniffiClone: { (uniffiHandle: UInt64) -> UInt64 in
+            do {
+                return try FfiConverterTypeCoreSyncHost.handleMap.clone(handle: uniffiHandle)
+            } catch {
+                fatalError("Uniffi callback interface CoreSyncHost: handle missing in uniffiClone")
+            }
+        },
+        baseUrl: { (
+            uniffiHandle: UInt64,
+            uniffiOutReturn: UnsafeMutablePointer<RustBuffer>,
+            uniffiCallStatus: UnsafeMutablePointer<RustCallStatus>
+        ) in
+
+            let makeCall: @Sendable () throws -> String = {
+                () throws -> String in
+                guard let uniffiObj = try? FfiConverterTypeCoreSyncHost.handleMap.get(handle: uniffiHandle) else {
+                    throw UniffiInternalError.unexpectedStaleHandle
+                }
+                return uniffiObj.baseUrl(
+                )
+            }
+
+            
+            let writeReturn = { uniffiOutReturn.pointee = FfiConverterString.lower($0) }
+            uniffiTraitInterfaceCall(
+                callStatus: uniffiCallStatus,
+                makeCall: makeCall,
+                writeReturn: writeReturn
+            )
+        },
+        loadSession: { (
+            uniffiHandle: UInt64,
+            uniffiOutReturn: UnsafeMutablePointer<RustBuffer>,
+            uniffiCallStatus: UnsafeMutablePointer<RustCallStatus>
+        ) in
+
+            let makeCall: @Sendable () throws -> CoreAuthSession? = {
+                () throws -> CoreAuthSession? in
+                guard let uniffiObj = try? FfiConverterTypeCoreSyncHost.handleMap.get(handle: uniffiHandle) else {
+                    throw UniffiInternalError.unexpectedStaleHandle
+                }
+                return uniffiObj.loadSession(
+                )
+            }
+
+            
+            let writeReturn = { uniffiOutReturn.pointee = FfiConverterOptionTypeCoreAuthSession.lower($0) }
+            uniffiTraitInterfaceCall(
+                callStatus: uniffiCallStatus,
+                makeCall: makeCall,
+                writeReturn: writeReturn
+            )
+        },
+        now: { (
+            uniffiHandle: UInt64,
+            uniffiOutReturn: UnsafeMutablePointer<Double>,
+            uniffiCallStatus: UnsafeMutablePointer<RustCallStatus>
+        ) in
+
+            let makeCall: @Sendable () throws -> Double = {
+                () throws -> Double in
+                guard let uniffiObj = try? FfiConverterTypeCoreSyncHost.handleMap.get(handle: uniffiHandle) else {
+                    throw UniffiInternalError.unexpectedStaleHandle
+                }
+                return uniffiObj.now(
+                )
+            }
+
+            
+            let writeReturn = { uniffiOutReturn.pointee = FfiConverterDouble.lower($0) }
+            uniffiTraitInterfaceCall(
+                callStatus: uniffiCallStatus,
+                makeCall: makeCall,
+                writeReturn: writeReturn
+            )
+        },
+        applySnapshot: { (
+            uniffiHandle: UInt64,
+            snapshot: RustBuffer,
+            uniffiOutReturn: UnsafeMutableRawPointer,
+            uniffiCallStatus: UnsafeMutablePointer<RustCallStatus>
+        ) in
+            nonisolated(unsafe) let snapshot = snapshot
+
+            let makeCall: @Sendable () throws -> () = {
+                () throws -> () in
+                guard let uniffiObj = try? FfiConverterTypeCoreSyncHost.handleMap.get(handle: uniffiHandle) else {
+                    throw UniffiInternalError.unexpectedStaleHandle
+                }
+                return uniffiObj.applySnapshot(
+                     snapshot: try FfiConverterTypeCoreSessionSnapshot_lift(snapshot)
+                )
+            }
+
+            
+            let writeReturn = { () }
+            uniffiTraitInterfaceCall(
+                callStatus: uniffiCallStatus,
+                makeCall: makeCall,
+                writeReturn: writeReturn
+            )
+        },
+        archiveDidChange: { (
+            uniffiHandle: UInt64,
+            uniffiOutReturn: UnsafeMutableRawPointer,
+            uniffiCallStatus: UnsafeMutablePointer<RustCallStatus>
+        ) in
+
+            let makeCall: @Sendable () throws -> () = {
+                () throws -> () in
+                guard let uniffiObj = try? FfiConverterTypeCoreSyncHost.handleMap.get(handle: uniffiHandle) else {
+                    throw UniffiInternalError.unexpectedStaleHandle
+                }
+                return uniffiObj.archiveDidChange(
+                )
+            }
+
+            
+            let writeReturn = { () }
+            uniffiTraitInterfaceCall(
+                callStatus: uniffiCallStatus,
+                makeCall: makeCall,
+                writeReturn: writeReturn
+            )
+        },
+        boostsDidChange: { (
+            uniffiHandle: UInt64,
+            uniffiOutReturn: UnsafeMutableRawPointer,
+            uniffiCallStatus: UnsafeMutablePointer<RustCallStatus>
+        ) in
+
+            let makeCall: @Sendable () throws -> () = {
+                () throws -> () in
+                guard let uniffiObj = try? FfiConverterTypeCoreSyncHost.handleMap.get(handle: uniffiHandle) else {
+                    throw UniffiInternalError.unexpectedStaleHandle
+                }
+                return uniffiObj.boostsDidChange(
+                )
+            }
+
+            
+            let writeReturn = { () }
+            uniffiTraitInterfaceCall(
+                callStatus: uniffiCallStatus,
+                makeCall: makeCall,
+                writeReturn: writeReturn
+            )
+        },
+        mobileTabsDidChange: { (
+            uniffiHandle: UInt64,
+            uniffiOutReturn: UnsafeMutableRawPointer,
+            uniffiCallStatus: UnsafeMutablePointer<RustCallStatus>
+        ) in
+
+            let makeCall: @Sendable () throws -> () = {
+                () throws -> () in
+                guard let uniffiObj = try? FfiConverterTypeCoreSyncHost.handleMap.get(handle: uniffiHandle) else {
+                    throw UniffiInternalError.unexpectedStaleHandle
+                }
+                return uniffiObj.mobileTabsDidChange(
+                )
+            }
+
+            
+            let writeReturn = { () }
+            uniffiTraitInterfaceCall(
+                callStatus: uniffiCallStatus,
+                makeCall: makeCall,
+                writeReturn: writeReturn
+            )
+        },
+        localBoosts: { (
+            uniffiHandle: UInt64,
+            uniffiOutReturn: UnsafeMutablePointer<RustBuffer>,
+            uniffiCallStatus: UnsafeMutablePointer<RustCallStatus>
+        ) in
+
+            let makeCall: @Sendable () throws -> [CoreSyncBoostEntry] = {
+                () throws -> [CoreSyncBoostEntry] in
+                guard let uniffiObj = try? FfiConverterTypeCoreSyncHost.handleMap.get(handle: uniffiHandle) else {
+                    throw UniffiInternalError.unexpectedStaleHandle
+                }
+                return uniffiObj.localBoosts(
+                )
+            }
+
+            
+            let writeReturn = { uniffiOutReturn.pointee = FfiConverterSequenceTypeCoreSyncBoostEntry.lower($0) }
+            uniffiTraitInterfaceCall(
+                callStatus: uniffiCallStatus,
+                makeCall: makeCall,
+                writeReturn: writeReturn
+            )
+        },
+        localMobileTabs: { (
+            uniffiHandle: UInt64,
+            uniffiOutReturn: UnsafeMutablePointer<RustBuffer>,
+            uniffiCallStatus: UnsafeMutablePointer<RustCallStatus>
+        ) in
+
+            let makeCall: @Sendable () throws -> [CoreSyncMobileTabEntry] = {
+                () throws -> [CoreSyncMobileTabEntry] in
+                guard let uniffiObj = try? FfiConverterTypeCoreSyncHost.handleMap.get(handle: uniffiHandle) else {
+                    throw UniffiInternalError.unexpectedStaleHandle
+                }
+                return uniffiObj.localMobileTabs(
+                )
+            }
+
+            
+            let writeReturn = { uniffiOutReturn.pointee = FfiConverterSequenceTypeCoreSyncMobileTabEntry.lower($0) }
+            uniffiTraitInterfaceCall(
+                callStatus: uniffiCallStatus,
+                makeCall: makeCall,
+                writeReturn: writeReturn
+            )
+        },
+        expirySchedulingState: { (
+            uniffiHandle: UInt64,
+            uniffiOutReturn: UnsafeMutablePointer<RustBuffer>,
+            uniffiCallStatus: UnsafeMutablePointer<RustCallStatus>
+        ) in
+
+            let makeCall: @Sendable () throws -> CoreSyncExpirySchedulingState? = {
+                () throws -> CoreSyncExpirySchedulingState? in
+                guard let uniffiObj = try? FfiConverterTypeCoreSyncHost.handleMap.get(handle: uniffiHandle) else {
+                    throw UniffiInternalError.unexpectedStaleHandle
+                }
+                return uniffiObj.expirySchedulingState(
+                )
+            }
+
+            
+            let writeReturn = { uniffiOutReturn.pointee = FfiConverterOptionTypeCoreSyncExpirySchedulingState.lower($0) }
+            uniffiTraitInterfaceCall(
+                callStatus: uniffiCallStatus,
+                makeCall: makeCall,
+                writeReturn: writeReturn
+            )
+        },
+        refreshExpiryActivity: { (
+            uniffiHandle: UInt64,
+            uniffiOutReturn: UnsafeMutablePointer<Int8>,
+            uniffiCallStatus: UnsafeMutablePointer<RustCallStatus>
+        ) in
+
+            let makeCall: @Sendable () throws -> Bool = {
+                () throws -> Bool in
+                guard let uniffiObj = try? FfiConverterTypeCoreSyncHost.handleMap.get(handle: uniffiHandle) else {
+                    throw UniffiInternalError.unexpectedStaleHandle
+                }
+                return uniffiObj.refreshExpiryActivity(
+                )
+            }
+
+            
+            let writeReturn = { uniffiOutReturn.pointee = FfiConverterBool.lower($0) }
+            uniffiTraitInterfaceCall(
+                callStatus: uniffiCallStatus,
+                makeCall: makeCall,
+                writeReturn: writeReturn
+            )
+        },
+        operationDidSucceed: { (
+            uniffiHandle: UInt64,
+            phase: RustBuffer,
+            uniffiOutReturn: UnsafeMutableRawPointer,
+            uniffiCallStatus: UnsafeMutablePointer<RustCallStatus>
+        ) in
+            nonisolated(unsafe) let phase = phase
+
+            let makeCall: @Sendable () throws -> () = {
+                () throws -> () in
+                guard let uniffiObj = try? FfiConverterTypeCoreSyncHost.handleMap.get(handle: uniffiHandle) else {
+                    throw UniffiInternalError.unexpectedStaleHandle
+                }
+                return uniffiObj.operationDidSucceed(
+                     phase: try FfiConverterTypeCoreSyncPhase_lift(phase)
+                )
+            }
+
+            
+            let writeReturn = { () }
+            uniffiTraitInterfaceCall(
+                callStatus: uniffiCallStatus,
+                makeCall: makeCall,
+                writeReturn: writeReturn
+            )
+        },
+        reportFailure: { (
+            uniffiHandle: UInt64,
+            phase: RustBuffer,
+            failure: RustBuffer,
+            uniffiOutReturn: UnsafeMutableRawPointer,
+            uniffiCallStatus: UnsafeMutablePointer<RustCallStatus>
+        ) in
+            nonisolated(unsafe) let phase = phase
+            nonisolated(unsafe) let failure = failure
+
+            let makeCall: @Sendable () throws -> () = {
+                () throws -> () in
+                guard let uniffiObj = try? FfiConverterTypeCoreSyncHost.handleMap.get(handle: uniffiHandle) else {
+                    throw UniffiInternalError.unexpectedStaleHandle
+                }
+                return uniffiObj.reportFailure(
+                     phase: try FfiConverterTypeCoreSyncPhase_lift(phase),
+                     failure: try FfiConverterTypeCoreSyncFailure_lift(failure)
+                )
+            }
+
+            
+            let writeReturn = { () }
+            uniffiTraitInterfaceCall(
+                callStatus: uniffiCallStatus,
+                makeCall: makeCall,
+                writeReturn: writeReturn
+            )
+        },
+        scheduleRetry: { (
+            uniffiHandle: UInt64,
+            context: RustBuffer,
+            uniffiOutReturn: UnsafeMutableRawPointer,
+            uniffiCallStatus: UnsafeMutablePointer<RustCallStatus>
+        ) in
+            nonisolated(unsafe) let context = context
+
+            let makeCall: @Sendable () throws -> () = {
+                () throws -> () in
+                guard let uniffiObj = try? FfiConverterTypeCoreSyncHost.handleMap.get(handle: uniffiHandle) else {
+                    throw UniffiInternalError.unexpectedStaleHandle
+                }
+                return uniffiObj.scheduleRetry(
+                     context: try FfiConverterTypeCoreSyncContext_lift(context)
+                )
+            }
+
+            
+            let writeReturn = { () }
+            uniffiTraitInterfaceCall(
+                callStatus: uniffiCallStatus,
+                makeCall: makeCall,
+                writeReturn: writeReturn
+            )
+        },
+        clearRetry: { (
+            uniffiHandle: UInt64,
+            uniffiOutReturn: UnsafeMutableRawPointer,
+            uniffiCallStatus: UnsafeMutablePointer<RustCallStatus>
+        ) in
+
+            let makeCall: @Sendable () throws -> () = {
+                () throws -> () in
+                guard let uniffiObj = try? FfiConverterTypeCoreSyncHost.handleMap.get(handle: uniffiHandle) else {
+                    throw UniffiInternalError.unexpectedStaleHandle
+                }
+                return uniffiObj.clearRetry(
+                )
+            }
+
+            
+            let writeReturn = { () }
+            uniffiTraitInterfaceCall(
+                callStatus: uniffiCallStatus,
+                makeCall: makeCall,
+                writeReturn: writeReturn
+            )
+        }
+    )
+
+    // Rust stores this pointer for future callback invocations, so it must live
+    // for the process lifetime (not just for the init function call).
+    //
+    // `nonisolated(unsafe)` is needed under Swift 6 strict concurrency.
+    // This is safe because the pointee is initialized once during static init
+    // and never mutated by either side of the FFI.  Its fields are C function pointers.
+    nonisolated(unsafe) static let vtablePtr: UnsafePointer<UniffiVTableCallbackInterfaceCoreSyncHost> = {
+        let ptr = UnsafeMutablePointer<UniffiVTableCallbackInterfaceCoreSyncHost>.allocate(capacity: 1)
+        ptr.initialize(to: vtable)
+        return UnsafePointer(ptr)
+    }()
+}
+
+private func uniffiCallbackInitCoreSyncHost() {
+    uniffi_openarc_core_fn_init_callback_vtable_coresynchost(UniffiCallbackInterfaceCoreSyncHost.vtablePtr)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreSyncHost: FfiConverter {
+    fileprivate static let handleMap = UniffiHandleMap<CoreSyncHost>()
+
+    typealias FfiType = UInt64
+    typealias SwiftType = CoreSyncHost
+
+    public static func lift(_ handle: UInt64) throws -> CoreSyncHost {
+        if ((handle & 1) == 0) {
+            // Rust-generated handle, construct a new class that uses the handle to implement the
+            // interface
+            return CoreSyncHostImpl(unsafeFromHandle: handle)
+        } else {
+            // Swift-generated handle, get the object from the handle map
+            return try handleMap.remove(handle: handle)
+        }
+    }
+
+    public static func lower(_ value: CoreSyncHost) -> UInt64 {
+         if let rustImpl = value as? CoreSyncHostImpl {
+             // Rust-implemented object.  Clone the handle and return it
+            return rustImpl.uniffiCloneHandle()
+         } else {
+            // Swift object, generate a new vtable handle and return that.
+            return handleMap.insert(obj: value)
+         }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreSyncHost {
+        let handle: UInt64 = try readInt(&buf)
+        return try lift(handle)
+    }
+
+    public static func write(_ value: CoreSyncHost, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreSyncHost_lift(_ handle: UInt64) throws -> CoreSyncHost {
+    return try FfiConverterTypeCoreSyncHost.lift(handle)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreSyncHost_lower(_ value: CoreSyncHost) -> UInt64 {
+    return FfiConverterTypeCoreSyncHost.lower(value)
+}
+
+
+
+
+
+
+/**
+ * One pull or push. Resume it with `Start`, then with the answer to each effect, until `Finished`.
+ */
+public protocol CoreSyncJobProtocol: AnyObject, Sendable {
+    
+    func phase()  -> CoreSyncPhase
+    
+    func resume(result: CoreSyncEffectResult)  -> CoreSyncEffect
+    
+}
+/**
+ * One pull or push. Resume it with `Start`, then with the answer to each effect, until `Finished`.
+ */
+open class CoreSyncJob: CoreSyncJobProtocol, @unchecked Sendable {
+    fileprivate let handle: UInt64
+
+    /// Used to instantiate a [FFIObject] without an actual handle, for fakes in tests, mostly.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public struct NoHandle {
+        public init() {}
+    }
+
+    // TODO: We'd like this to be `private` but for Swifty reasons,
+    // we can't implement `FfiConverter` without making this `required` and we can't
+    // make it `required` without making it `public`.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    required public init(unsafeFromHandle handle: UInt64) {
+        self.handle = handle
+    }
+
+    // This constructor can be used to instantiate a fake object.
+    // - Parameter noHandle: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
+    //
+    // - Warning:
+    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing handle the FFI lower functions will crash.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public init(noHandle: NoHandle) {
+        self.handle = 0
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public func uniffiCloneHandle() -> UInt64 {
+        return try! rustCall { uniffi_openarc_core_fn_clone_coresyncjob(self.handle, $0) }
+    }
+    // No primary constructor declared for this class.
+
+    deinit {
+        if handle == 0 {
+            // Mock objects have handle=0 don't try to free them
+            return
+        }
+
+        try! rustCall { uniffi_openarc_core_fn_free_coresyncjob(handle, $0) }
+    }
+
+    
+
+    
+open func phase() -> CoreSyncPhase  {
+    return try!  FfiConverterTypeCoreSyncPhase_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_method_coresyncjob_phase(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+open func resume(result: CoreSyncEffectResult) -> CoreSyncEffect  {
+    return try!  FfiConverterTypeCoreSyncEffect_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_method_coresyncjob_resume(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeCoreSyncEffectResult_lower(result),uniffiCallStatus
+    )
+})
+}
+    
+
+    
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreSyncJob: FfiConverter {
+    typealias FfiType = UInt64
+    typealias SwiftType = CoreSyncJob
+
+    public static func lift(_ handle: UInt64) throws -> CoreSyncJob {
+        return CoreSyncJob(unsafeFromHandle: handle)
+    }
+
+    public static func lower(_ value: CoreSyncJob) -> UInt64 {
+        return value.uniffiCloneHandle()
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreSyncJob {
+        let handle: UInt64 = try readInt(&buf)
+        return try lift(handle)
+    }
+
+    public static func write(_ value: CoreSyncJob, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreSyncJob_lift(_ handle: UInt64) throws -> CoreSyncJob {
+    return try FfiConverterTypeCoreSyncJob.lift(handle)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreSyncJob_lower(_ value: CoreSyncJob) -> UInt64 {
+    return FfiConverterTypeCoreSyncJob.lower(value)
+}
+
+
+
+
+
+
+/**
  * The last queue replay, kept so an ACK need not replay the rest of the queue. It holds only facts
  * about the pure replay: for the exact rows in `rows`, the state after the first row and the state after
  * all of them, reached from one start. A rolled-back transaction, another account or another writer can
@@ -1974,6 +2842,478 @@ public func FfiConverterTypeCoreSyncReplayMemo_lift(_ handle: UInt64) throws -> 
 }
 
 
+
+
+
+
+/**
+ * The sync service of one profile: its account state and the steps that keep it in sync.
+ */
+public protocol CoreSyncServiceProtocol: AnyObject, Sendable {
+    
+    /**
+     * A new session, or none after sign-out. Pending work of the old one is dropped.
+     */
+    func accountSessionDidChange(session: CoreAuthSession?) 
+    
+    func bindingState(session: CoreAuthSession) throws  -> CoreSyncBindingState
+    
+    func completeAuthentication(session: CoreAuthSession) throws 
+    
+    func currentContext()  -> CoreSyncContext?
+    
+    /**
+     * Binds the profile to the session's account and resumes sync. First adoption seeds the stored
+     * session into the outbox, so a failed local write must recover before the session gets an owner.
+     */
+    func enableSync(session: CoreAuthSession) throws 
+    
+    /**
+     * Queues an expiry request for the current session. Capabilities come from the session's completed
+     * pull. Returns the row's identity, or `None` for no operations.
+     */
+    func enqueueExpiry(operations: [CoreSyncExpiryOperation]) throws  -> String?
+    
+    func generation()  -> UInt64
+    
+    func hasPendingWork()  -> Bool
+    
+    /**
+     * Capabilities come from the current session's last completed pull.
+     */
+    func hasSupportedPushVersions()  -> Bool
+    
+    func isCurrent(context: CoreSyncContext)  -> Bool
+    
+    /**
+     * The next step for a worker of `generation`: a pull first, then a push. `None` when there is none or
+     * the worker is stale.
+     */
+    func nextJob(generation: UInt64)  -> CoreSyncJob?
+    
+    /**
+     * An explicit settings or lifecycle wake. Polling does not reset the cadence, so a terminal rejection
+     * cannot loop.
+     */
+    func requestExpirySweep() 
+    
+    func requestPull(context: CoreSyncContext) 
+    
+    func requestPush(context: CoreSyncContext) 
+    
+    func requiresSignIn() throws  -> Bool
+    
+    /**
+     * A scheduler appeared or went: expiry timing starts over.
+     */
+    func resetExpirySchedule() 
+    
+    func resumeSync(session: CoreAuthSession) throws 
+    
+    /**
+     * Returns whether the state changed. A response from before a failed write stays stale even if the
+     * write recovers before it arrives.
+     */
+    func setLocalPersistenceBlocked(blocked: Bool)  -> Bool
+    
+    /**
+     * Returns whether the state changed; pending work is dropped then.
+     */
+    func setRuntimeActive(active: Bool)  -> Bool
+    
+}
+/**
+ * The sync service of one profile: its account state and the steps that keep it in sync.
+ */
+open class CoreSyncService: CoreSyncServiceProtocol, @unchecked Sendable {
+    fileprivate let handle: UInt64
+
+    /// Used to instantiate a [FFIObject] without an actual handle, for fakes in tests, mostly.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public struct NoHandle {
+        public init() {}
+    }
+
+    // TODO: We'd like this to be `private` but for Swifty reasons,
+    // we can't implement `FfiConverter` without making this `required` and we can't
+    // make it `required` without making it `public`.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    required public init(unsafeFromHandle handle: UInt64) {
+        self.handle = handle
+    }
+
+    // This constructor can be used to instantiate a fake object.
+    // - Parameter noHandle: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
+    //
+    // - Warning:
+    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing handle the FFI lower functions will crash.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public init(noHandle: NoHandle) {
+        self.handle = 0
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public func uniffiCloneHandle() -> UInt64 {
+        return try! rustCall { uniffi_openarc_core_fn_clone_coresyncservice(self.handle, $0) }
+    }
+public convenience init(store: CoreSessionStore, host: CoreSyncHost, runtimeActive: Bool, expirySweepInterval: Double, expiryActivityRefreshInterval: Double) {
+    let handle =
+        try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_constructor_coresyncservice_new(
+        FfiConverterTypeCoreSessionStore_lower(store),
+        FfiConverterTypeCoreSyncHost_lower(host),
+        FfiConverterBool.lower(runtimeActive),
+        FfiConverterDouble.lower(expirySweepInterval),
+        FfiConverterDouble.lower(expiryActivityRefreshInterval),uniffiCallStatus
+    )
+}
+    self.init(unsafeFromHandle: handle)
+}
+
+    deinit {
+        if handle == 0 {
+            // Mock objects have handle=0 don't try to free them
+            return
+        }
+
+        try! rustCall { uniffi_openarc_core_fn_free_coresyncservice(handle, $0) }
+    }
+
+    
+
+    
+    /**
+     * A new session, or none after sign-out. Pending work of the old one is dropped.
+     */
+open func accountSessionDidChange(session: CoreAuthSession?)  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_method_coresyncservice_account_session_did_change(
+            self.uniffiCloneHandle(),
+        FfiConverterOptionTypeCoreAuthSession.lower(session),uniffiCallStatus
+    )
+}
+}
+    
+open func bindingState(session: CoreAuthSession)throws  -> CoreSyncBindingState  {
+    return try  FfiConverterTypeCoreSyncBindingState_lift(try rustCallWithError(FfiConverterTypeCoreSyncServiceError_lift) {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_method_coresyncservice_binding_state(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeCoreAuthSession_lower(session),uniffiCallStatus
+    )
+})
+}
+    
+open func completeAuthentication(session: CoreAuthSession)throws   {try rustCallWithError(FfiConverterTypeCoreSyncServiceError_lift) {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_method_coresyncservice_complete_authentication(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeCoreAuthSession_lower(session),uniffiCallStatus
+    )
+}
+}
+    
+open func currentContext() -> CoreSyncContext?  {
+    return try!  FfiConverterOptionTypeCoreSyncContext.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_method_coresyncservice_current_context(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Binds the profile to the session's account and resumes sync. First adoption seeds the stored
+     * session into the outbox, so a failed local write must recover before the session gets an owner.
+     */
+open func enableSync(session: CoreAuthSession)throws   {try rustCallWithError(FfiConverterTypeCoreSyncServiceError_lift) {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_method_coresyncservice_enable_sync(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeCoreAuthSession_lower(session),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * Queues an expiry request for the current session. Capabilities come from the session's completed
+     * pull. Returns the row's identity, or `None` for no operations.
+     */
+open func enqueueExpiry(operations: [CoreSyncExpiryOperation])throws  -> String?  {
+    return try  FfiConverterOptionString.lift(try rustCallWithError(FfiConverterTypeCoreSyncServiceError_lift) {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_method_coresyncservice_enqueue_expiry(
+            self.uniffiCloneHandle(),
+        FfiConverterSequenceTypeCoreSyncExpiryOperation.lower(operations),uniffiCallStatus
+    )
+})
+}
+    
+open func generation() -> UInt64  {
+    return try!  FfiConverterUInt64.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_method_coresyncservice_generation(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+open func hasPendingWork() -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_method_coresyncservice_has_pending_work(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Capabilities come from the current session's last completed pull.
+     */
+open func hasSupportedPushVersions() -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_method_coresyncservice_has_supported_push_versions(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+open func isCurrent(context: CoreSyncContext) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_method_coresyncservice_is_current(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeCoreSyncContext_lower(context),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * The next step for a worker of `generation`: a pull first, then a push. `None` when there is none or
+     * the worker is stale.
+     */
+open func nextJob(generation: UInt64) -> CoreSyncJob?  {
+    return try!  FfiConverterOptionTypeCoreSyncJob.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_method_coresyncservice_next_job(
+            self.uniffiCloneHandle(),
+        FfiConverterUInt64.lower(generation),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * An explicit settings or lifecycle wake. Polling does not reset the cadence, so a terminal rejection
+     * cannot loop.
+     */
+open func requestExpirySweep()  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_method_coresyncservice_request_expiry_sweep(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+}
+}
+    
+open func requestPull(context: CoreSyncContext)  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_method_coresyncservice_request_pull(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeCoreSyncContext_lower(context),uniffiCallStatus
+    )
+}
+}
+    
+open func requestPush(context: CoreSyncContext)  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_method_coresyncservice_request_push(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeCoreSyncContext_lower(context),uniffiCallStatus
+    )
+}
+}
+    
+open func requiresSignIn()throws  -> Bool  {
+    return try  FfiConverterBool.lift(try rustCallWithError(FfiConverterTypeCoreStoreError_lift) {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_method_coresyncservice_requires_sign_in(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * A scheduler appeared or went: expiry timing starts over.
+     */
+open func resetExpirySchedule()  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_method_coresyncservice_reset_expiry_schedule(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+}
+}
+    
+open func resumeSync(session: CoreAuthSession)throws   {try rustCallWithError(FfiConverterTypeCoreSyncServiceError_lift) {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_method_coresyncservice_resume_sync(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeCoreAuthSession_lower(session),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * Returns whether the state changed. A response from before a failed write stays stale even if the
+     * write recovers before it arrives.
+     */
+open func setLocalPersistenceBlocked(blocked: Bool) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_method_coresyncservice_set_local_persistence_blocked(
+            self.uniffiCloneHandle(),
+        FfiConverterBool.lower(blocked),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Returns whether the state changed; pending work is dropped then.
+     */
+open func setRuntimeActive(active: Bool) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_method_coresyncservice_set_runtime_active(
+            self.uniffiCloneHandle(),
+        FfiConverterBool.lower(active),uniffiCallStatus
+    )
+})
+}
+    
+
+    
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreSyncService: FfiConverter {
+    typealias FfiType = UInt64
+    typealias SwiftType = CoreSyncService
+
+    public static func lift(_ handle: UInt64) throws -> CoreSyncService {
+        return CoreSyncService(unsafeFromHandle: handle)
+    }
+
+    public static func lower(_ value: CoreSyncService) -> UInt64 {
+        return value.uniffiCloneHandle()
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreSyncService {
+        let handle: UInt64 = try readInt(&buf)
+        return try lift(handle)
+    }
+
+    public static func write(_ value: CoreSyncService, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreSyncService_lift(_ handle: UInt64) throws -> CoreSyncService {
+    return try FfiConverterTypeCoreSyncService.lift(handle)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreSyncService_lower(_ value: CoreSyncService) -> UInt64 {
+    return FfiConverterTypeCoreSyncService.lower(value)
+}
+
+
+
+
+/**
+ * A signed-in session: the bearer token, the account, this device's registration and the server that
+ * issued it. Legacy sessions have no server and need a new sign-in.
+ */
+public struct CoreAuthSession: Equatable, Hashable {
+    public var accessToken: String
+    public var userId: String
+    public var userEmail: String?
+    public var deviceId: String
+    public var serverUrl: String?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(accessToken: String, userId: String, userEmail: String?, deviceId: String, serverUrl: String?) {
+        self.accessToken = accessToken
+        self.userId = userId
+        self.userEmail = userEmail
+        self.deviceId = deviceId
+        self.serverUrl = serverUrl
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreAuthSession: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreAuthSession: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreAuthSession {
+        return
+            try CoreAuthSession(
+                accessToken: FfiConverterString.read(from: &buf), 
+                userId: FfiConverterString.read(from: &buf), 
+                userEmail: FfiConverterOptionString.read(from: &buf), 
+                deviceId: FfiConverterString.read(from: &buf), 
+                serverUrl: FfiConverterOptionString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreAuthSession, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.accessToken, into: &buf)
+        FfiConverterString.write(value.userId, into: &buf)
+        FfiConverterOptionString.write(value.userEmail, into: &buf)
+        FfiConverterString.write(value.deviceId, into: &buf)
+        FfiConverterOptionString.write(value.serverUrl, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreAuthSession_lift(_ buf: RustBuffer) throws -> CoreAuthSession {
+    return try FfiConverterTypeCoreAuthSession.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreAuthSession_lower(_ value: CoreAuthSession) -> RustBuffer {
+    return FfiConverterTypeCoreAuthSession.lower(value)
+}
 
 
 public struct CoreAutomaticArchivalSettings: Equatable, Hashable {
@@ -3446,6 +4786,67 @@ public func FfiConverterTypeCoreSyncChange_lift(_ buf: RustBuffer) throws -> Cor
 #endif
 @Sendable public func FfiConverterTypeCoreSyncChange_lower(_ value: CoreSyncChange) -> RustBuffer {
     return FfiConverterTypeCoreSyncChange.lower(value)
+}
+
+
+/**
+ * The account and generation a request was made for. A response is applied only while it is current.
+ */
+public struct CoreSyncContext: Equatable, Hashable {
+    public var session: CoreAuthSession
+    public var owner: CoreSyncOwner
+    public var generation: UInt64
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(session: CoreAuthSession, owner: CoreSyncOwner, generation: UInt64) {
+        self.session = session
+        self.owner = owner
+        self.generation = generation
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreSyncContext: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreSyncContext: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreSyncContext {
+        return
+            try CoreSyncContext(
+                session: FfiConverterTypeCoreAuthSession.read(from: &buf), 
+                owner: FfiConverterTypeCoreSyncOwner.read(from: &buf), 
+                generation: FfiConverterUInt64.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreSyncContext, into buf: inout [UInt8]) {
+        FfiConverterTypeCoreAuthSession.write(value.session, into: &buf)
+        FfiConverterTypeCoreSyncOwner.write(value.owner, into: &buf)
+        FfiConverterUInt64.write(value.generation, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreSyncContext_lift(_ buf: RustBuffer) throws -> CoreSyncContext {
+    return try FfiConverterTypeCoreSyncContext.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreSyncContext_lower(_ value: CoreSyncContext) -> RustBuffer {
+    return FfiConverterTypeCoreSyncContext.lower(value)
 }
 
 
@@ -5130,6 +6531,63 @@ public func FfiConverterTypeCoreSyncReplayState_lift(_ buf: RustBuffer) throws -
 #endif
 @Sendable public func FfiConverterTypeCoreSyncReplayState_lower(_ value: CoreSyncReplayState) -> RustBuffer {
     return FfiConverterTypeCoreSyncReplayState.lower(value)
+}
+
+
+/**
+ * A request body, and whether it is gzipped (`Content-Encoding: gzip`).
+ */
+public struct CoreSyncRequestBody: Equatable, Hashable {
+    public var body: Data
+    public var gzipped: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(body: Data, gzipped: Bool) {
+        self.body = body
+        self.gzipped = gzipped
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreSyncRequestBody: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreSyncRequestBody: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreSyncRequestBody {
+        return
+            try CoreSyncRequestBody(
+                body: FfiConverterData.read(from: &buf), 
+                gzipped: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreSyncRequestBody, into buf: inout [UInt8]) {
+        FfiConverterData.write(value.body, into: &buf)
+        FfiConverterBool.write(value.gzipped, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreSyncRequestBody_lift(_ buf: RustBuffer) throws -> CoreSyncRequestBody {
+    return try FfiConverterTypeCoreSyncRequestBody.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreSyncRequestBody_lower(_ value: CoreSyncRequestBody) -> RustBuffer {
+    return FfiConverterTypeCoreSyncRequestBody.lower(value)
 }
 
 
@@ -7129,6 +8587,86 @@ public func FfiConverterTypeCoreStoreError_lift(_ buf: RustBuffer) throws -> Cor
 }
 
 
+
+public enum CoreSyncBindingState: Equatable, Hashable {
+    
+    case needsConsent
+    case enabled
+    case paused
+    case differentAccount
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension CoreSyncBindingState: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreSyncBindingState: FfiConverterRustBuffer {
+    typealias SwiftType = CoreSyncBindingState
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreSyncBindingState {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .needsConsent
+        
+        case 2: return .enabled
+        
+        case 3: return .paused
+        
+        case 4: return .differentAccount
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: CoreSyncBindingState, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .needsConsent:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .enabled:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .paused:
+            writeInt(&buf, Int32(3))
+        
+        
+        case .differentAccount:
+            writeInt(&buf, Int32(4))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreSyncBindingState_lift(_ buf: RustBuffer) throws -> CoreSyncBindingState {
+    return try FfiConverterTypeCoreSyncBindingState.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreSyncBindingState_lower(_ value: CoreSyncBindingState) -> RustBuffer {
+    return FfiConverterTypeCoreSyncBindingState.lower(value)
+}
+
+
+
 /**
  * An upsert replaces the whole boost; a delete is permanent.
  */
@@ -7201,6 +8739,249 @@ public func FfiConverterTypeCoreSyncBoostOperation_lift(_ buf: RustBuffer) throw
 #endif
 @Sendable public func FfiConverterTypeCoreSyncBoostOperation_lower(_ value: CoreSyncBoostOperation) -> RustBuffer {
     return FfiConverterTypeCoreSyncBoostOperation.lower(value)
+}
+
+
+
+/**
+ * What a step waits for.
+ */
+
+public enum CoreSyncEffect: Equatable, Hashable {
+    
+    case pull(cursor: Int64, protocolVersion: Int64, session: CoreAuthSession
+    )
+    case push(mutation: CoreQueuedMutation, session: CoreAuthSession
+    )
+    /**
+     * Storing an answer takes the main thread for a moment: wait until the user pauses.
+     */
+    case waitForInputPause
+    /**
+     * The baseline scan for expiry candidates, run away from the main thread.
+     */
+    case expiryCandidates(owner: CoreSyncOwner, state: CoreSyncExpirySchedulingState, now: Double, ignoringMutationId: String?, after: CoreSyncExpiryCandidateCursor?, excluding: [CoreSyncExpiryCandidateCursor], validatingEntityIds: [String]?
+    )
+    case finished
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension CoreSyncEffect: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreSyncEffect: FfiConverterRustBuffer {
+    typealias SwiftType = CoreSyncEffect
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreSyncEffect {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .pull(cursor: try FfiConverterInt64.read(from: &buf), protocolVersion: try FfiConverterInt64.read(from: &buf), session: try FfiConverterTypeCoreAuthSession.read(from: &buf)
+        )
+        
+        case 2: return .push(mutation: try FfiConverterTypeCoreQueuedMutation.read(from: &buf), session: try FfiConverterTypeCoreAuthSession.read(from: &buf)
+        )
+        
+        case 3: return .waitForInputPause
+        
+        case 4: return .expiryCandidates(owner: try FfiConverterTypeCoreSyncOwner.read(from: &buf), state: try FfiConverterTypeCoreSyncExpirySchedulingState.read(from: &buf), now: try FfiConverterDouble.read(from: &buf), ignoringMutationId: try FfiConverterOptionString.read(from: &buf), after: try FfiConverterOptionTypeCoreSyncExpiryCandidateCursor.read(from: &buf), excluding: try FfiConverterSequenceTypeCoreSyncExpiryCandidateCursor.read(from: &buf), validatingEntityIds: try FfiConverterOptionSequenceString.read(from: &buf)
+        )
+        
+        case 5: return .finished
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: CoreSyncEffect, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case let .pull(cursor,protocolVersion,session):
+            writeInt(&buf, Int32(1))
+            FfiConverterInt64.write(cursor, into: &buf)
+            FfiConverterInt64.write(protocolVersion, into: &buf)
+            FfiConverterTypeCoreAuthSession.write(session, into: &buf)
+            
+        
+        case let .push(mutation,session):
+            writeInt(&buf, Int32(2))
+            FfiConverterTypeCoreQueuedMutation.write(mutation, into: &buf)
+            FfiConverterTypeCoreAuthSession.write(session, into: &buf)
+            
+        
+        case .waitForInputPause:
+            writeInt(&buf, Int32(3))
+        
+        
+        case let .expiryCandidates(owner,state,now,ignoringMutationId,after,excluding,validatingEntityIds):
+            writeInt(&buf, Int32(4))
+            FfiConverterTypeCoreSyncOwner.write(owner, into: &buf)
+            FfiConverterTypeCoreSyncExpirySchedulingState.write(state, into: &buf)
+            FfiConverterDouble.write(now, into: &buf)
+            FfiConverterOptionString.write(ignoringMutationId, into: &buf)
+            FfiConverterOptionTypeCoreSyncExpiryCandidateCursor.write(after, into: &buf)
+            FfiConverterSequenceTypeCoreSyncExpiryCandidateCursor.write(excluding, into: &buf)
+            FfiConverterOptionSequenceString.write(validatingEntityIds, into: &buf)
+            
+        
+        case .finished:
+            writeInt(&buf, Int32(5))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreSyncEffect_lift(_ buf: RustBuffer) throws -> CoreSyncEffect {
+    return try FfiConverterTypeCoreSyncEffect.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreSyncEffect_lower(_ value: CoreSyncEffect) -> RustBuffer {
+    return FfiConverterTypeCoreSyncEffect.lower(value)
+}
+
+
+
+/**
+ * The answer to an effect.
+ */
+
+public enum CoreSyncEffectResult: Equatable, Hashable {
+    
+    case start
+    case pulled(response: CoreSyncPullResponse
+    )
+    /**
+     * The pull failed; `bootstrap_version` names the version whose bootstrap the server asked for.
+     */
+    case pullFailed(bootstrapVersion: Int64?
+    )
+    case pushed(response: CoreSyncPushResponse
+    )
+    case pushFailed
+    case inputPaused
+    case candidates(batch: CoreSyncExpiryCandidateBatch
+    )
+    case candidatesFailed(error: CoreStoreError
+    )
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension CoreSyncEffectResult: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreSyncEffectResult: FfiConverterRustBuffer {
+    typealias SwiftType = CoreSyncEffectResult
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreSyncEffectResult {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .start
+        
+        case 2: return .pulled(response: try FfiConverterTypeCoreSyncPullResponse.read(from: &buf)
+        )
+        
+        case 3: return .pullFailed(bootstrapVersion: try FfiConverterOptionInt64.read(from: &buf)
+        )
+        
+        case 4: return .pushed(response: try FfiConverterTypeCoreSyncPushResponse.read(from: &buf)
+        )
+        
+        case 5: return .pushFailed
+        
+        case 6: return .inputPaused
+        
+        case 7: return .candidates(batch: try FfiConverterTypeCoreSyncExpiryCandidateBatch.read(from: &buf)
+        )
+        
+        case 8: return .candidatesFailed(error: try FfiConverterTypeCoreStoreError.read(from: &buf)
+        )
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: CoreSyncEffectResult, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .start:
+            writeInt(&buf, Int32(1))
+        
+        
+        case let .pulled(response):
+            writeInt(&buf, Int32(2))
+            FfiConverterTypeCoreSyncPullResponse.write(response, into: &buf)
+            
+        
+        case let .pullFailed(bootstrapVersion):
+            writeInt(&buf, Int32(3))
+            FfiConverterOptionInt64.write(bootstrapVersion, into: &buf)
+            
+        
+        case let .pushed(response):
+            writeInt(&buf, Int32(4))
+            FfiConverterTypeCoreSyncPushResponse.write(response, into: &buf)
+            
+        
+        case .pushFailed:
+            writeInt(&buf, Int32(5))
+        
+        
+        case .inputPaused:
+            writeInt(&buf, Int32(6))
+        
+        
+        case let .candidates(batch):
+            writeInt(&buf, Int32(7))
+            FfiConverterTypeCoreSyncExpiryCandidateBatch.write(batch, into: &buf)
+            
+        
+        case let .candidatesFailed(error):
+            writeInt(&buf, Int32(8))
+            FfiConverterTypeCoreStoreError.write(error, into: &buf)
+            
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreSyncEffectResult_lift(_ buf: RustBuffer) throws -> CoreSyncEffectResult {
+    return try FfiConverterTypeCoreSyncEffectResult.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreSyncEffectResult_lower(_ value: CoreSyncEffectResult) -> RustBuffer {
+    return FfiConverterTypeCoreSyncEffectResult.lower(value)
 }
 
 
@@ -7471,6 +9252,102 @@ public func FfiConverterTypeCoreSyncEventData_lift(_ buf: RustBuffer) throws -> 
 #endif
 @Sendable public func FfiConverterTypeCoreSyncEventData_lower(_ value: CoreSyncEventData) -> RustBuffer {
     return FfiConverterTypeCoreSyncEventData.lower(value)
+}
+
+
+
+/**
+ * Why a step failed, for the platform's error report.
+ */
+
+public enum CoreSyncFailure: Equatable, Hashable {
+    
+    /**
+     * The transport's last error, which the platform holds.
+     */
+    case transport
+    case invalidMutationReceipt
+    case unsupportedSyncProtocol
+    case invalidPullCursor
+    case store(error: CoreStoreError
+    )
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension CoreSyncFailure: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreSyncFailure: FfiConverterRustBuffer {
+    typealias SwiftType = CoreSyncFailure
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreSyncFailure {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .transport
+        
+        case 2: return .invalidMutationReceipt
+        
+        case 3: return .unsupportedSyncProtocol
+        
+        case 4: return .invalidPullCursor
+        
+        case 5: return .store(error: try FfiConverterTypeCoreStoreError.read(from: &buf)
+        )
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: CoreSyncFailure, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .transport:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .invalidMutationReceipt:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .unsupportedSyncProtocol:
+            writeInt(&buf, Int32(3))
+        
+        
+        case .invalidPullCursor:
+            writeInt(&buf, Int32(4))
+        
+        
+        case let .store(error):
+            writeInt(&buf, Int32(5))
+            FfiConverterTypeCoreStoreError.write(error, into: &buf)
+            
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreSyncFailure_lift(_ buf: RustBuffer) throws -> CoreSyncFailure {
+    return try FfiConverterTypeCoreSyncFailure.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreSyncFailure_lower(_ value: CoreSyncFailure) -> RustBuffer {
+    return FfiConverterTypeCoreSyncFailure.lower(value)
 }
 
 
@@ -7841,6 +9718,340 @@ public func FfiConverterTypeCoreSyncOutcomeStatus_lift(_ buf: RustBuffer) throws
 
 
 
+public enum CoreSyncPhase: Equatable, Hashable {
+    
+    case push
+    case pull
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension CoreSyncPhase: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreSyncPhase: FfiConverterRustBuffer {
+    typealias SwiftType = CoreSyncPhase
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreSyncPhase {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .push
+        
+        case 2: return .pull
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: CoreSyncPhase, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .push:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .pull:
+            writeInt(&buf, Int32(2))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreSyncPhase_lift(_ buf: RustBuffer) throws -> CoreSyncPhase {
+    return try FfiConverterTypeCoreSyncPhase.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreSyncPhase_lower(_ value: CoreSyncPhase) -> RustBuffer {
+    return FfiConverterTypeCoreSyncPhase.lower(value)
+}
+
+
+
+
+public enum CoreSyncReceiptCheck: Equatable, Hashable {
+    
+    case valid
+    case invalidReceipt
+    /**
+     * The receipt's recovery copy of an expired tab is unreadable.
+     */
+    case invalidEvent
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension CoreSyncReceiptCheck: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreSyncReceiptCheck: FfiConverterRustBuffer {
+    typealias SwiftType = CoreSyncReceiptCheck
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreSyncReceiptCheck {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .valid
+        
+        case 2: return .invalidReceipt
+        
+        case 3: return .invalidEvent
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: CoreSyncReceiptCheck, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .valid:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .invalidReceipt:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .invalidEvent:
+            writeInt(&buf, Int32(3))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreSyncReceiptCheck_lift(_ buf: RustBuffer) throws -> CoreSyncReceiptCheck {
+    return try FfiConverterTypeCoreSyncReceiptCheck.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreSyncReceiptCheck_lower(_ value: CoreSyncReceiptCheck) -> RustBuffer {
+    return FfiConverterTypeCoreSyncReceiptCheck.lower(value)
+}
+
+
+
+public 
+enum CoreSyncServiceError: Swift.Error, Equatable, Hashable, Foundation.LocalizedError {
+
+    
+    
+    case ServerChanged
+    case DifferentAccount
+    case Unavailable
+    case SignInRequired
+    case LocalPersistenceBlocked
+    case UnsupportedSyncProtocol
+    case Store(error: CoreStoreError
+    )
+
+    
+
+    
+
+    
+    public var errorDescription: String? {
+        String(reflecting: self)
+    }
+    
+}
+
+#if compiler(>=6)
+extension CoreSyncServiceError: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreSyncServiceError: FfiConverterRustBuffer {
+    typealias SwiftType = CoreSyncServiceError
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreSyncServiceError {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+
+        
+
+        
+        case 1: return .ServerChanged
+        case 2: return .DifferentAccount
+        case 3: return .Unavailable
+        case 4: return .SignInRequired
+        case 5: return .LocalPersistenceBlocked
+        case 6: return .UnsupportedSyncProtocol
+        case 7: return .Store(
+            error: try FfiConverterTypeCoreStoreError.read(from: &buf)
+            )
+
+         default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: CoreSyncServiceError, into buf: inout [UInt8]) {
+        switch value {
+
+        
+
+        
+        
+        case .ServerChanged:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .DifferentAccount:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .Unavailable:
+            writeInt(&buf, Int32(3))
+        
+        
+        case .SignInRequired:
+            writeInt(&buf, Int32(4))
+        
+        
+        case .LocalPersistenceBlocked:
+            writeInt(&buf, Int32(5))
+        
+        
+        case .UnsupportedSyncProtocol:
+            writeInt(&buf, Int32(6))
+        
+        
+        case let .Store(error):
+            writeInt(&buf, Int32(7))
+            FfiConverterTypeCoreStoreError.write(error, into: &buf)
+            
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreSyncServiceError_lift(_ buf: RustBuffer) throws -> CoreSyncServiceError {
+    return try FfiConverterTypeCoreSyncServiceError.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreSyncServiceError_lower(_ value: CoreSyncServiceError) -> RustBuffer {
+    return FfiConverterTypeCoreSyncServiceError.lower(value)
+}
+
+
+public 
+enum CoreSyncWireError: Swift.Error, Equatable, Hashable, Foundation.LocalizedError {
+
+    
+    
+    case InvalidResponse(message: String
+    )
+    case InvalidRequest
+
+    
+
+    
+
+    
+    public var errorDescription: String? {
+        String(reflecting: self)
+    }
+    
+}
+
+#if compiler(>=6)
+extension CoreSyncWireError: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreSyncWireError: FfiConverterRustBuffer {
+    typealias SwiftType = CoreSyncWireError
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreSyncWireError {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+
+        
+
+        
+        case 1: return .InvalidResponse(
+            message: try FfiConverterString.read(from: &buf)
+            )
+        case 2: return .InvalidRequest
+
+         default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: CoreSyncWireError, into buf: inout [UInt8]) {
+        switch value {
+
+        
+
+        
+        
+        case let .InvalidResponse(message):
+            writeInt(&buf, Int32(1))
+            FfiConverterString.write(message, into: &buf)
+            
+        
+        case .InvalidRequest:
+            writeInt(&buf, Int32(2))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreSyncWireError_lift(_ buf: RustBuffer) throws -> CoreSyncWireError {
+    return try FfiConverterTypeCoreSyncWireError.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreSyncWireError_lower(_ value: CoreSyncWireError) -> RustBuffer {
+    return FfiConverterTypeCoreSyncWireError.lower(value)
+}
+
+
+
 public enum CoreTabArchiveAction: Equatable, Hashable {
     
     case insert(entry: CoreTabArchiveEntry
@@ -8174,6 +10385,30 @@ fileprivate struct FfiConverterOptionData: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeCoreSyncJob: FfiConverterRustBuffer {
+    typealias SwiftType = CoreSyncJob?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeCoreSyncJob.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeCoreSyncJob.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypeCoreSyncReplayMemo: FfiConverterRustBuffer {
     typealias SwiftType = CoreSyncReplayMemo?
 
@@ -8190,6 +10425,30 @@ fileprivate struct FfiConverterOptionTypeCoreSyncReplayMemo: FfiConverterRustBuf
         switch try readInt(&buf) as Int8 {
         case 0: return nil
         case 1: return try FfiConverterTypeCoreSyncReplayMemo.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionTypeCoreAuthSession: FfiConverterRustBuffer {
+    typealias SwiftType = CoreAuthSession?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeCoreAuthSession.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeCoreAuthSession.read(from: &buf)
         default: throw UniffiInternalError.unexpectedOptionalTag
         }
     }
@@ -8414,6 +10673,30 @@ fileprivate struct FfiConverterOptionTypeCoreSyncBoostStyle: FfiConverterRustBuf
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeCoreSyncContext: FfiConverterRustBuffer {
+    typealias SwiftType = CoreSyncContext?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeCoreSyncContext.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeCoreSyncContext.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypeCoreSyncEntityRef: FfiConverterRustBuffer {
     typealias SwiftType = CoreSyncEntityRef?
 
@@ -8454,6 +10737,30 @@ fileprivate struct FfiConverterOptionTypeCoreSyncExpiryCandidateCursor: FfiConve
         switch try readInt(&buf) as Int8 {
         case 0: return nil
         case 1: return try FfiConverterTypeCoreSyncExpiryCandidateCursor.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionTypeCoreSyncExpirySchedulingState: FfiConverterRustBuffer {
+    typealias SwiftType = CoreSyncExpirySchedulingState?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeCoreSyncExpirySchedulingState.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeCoreSyncExpirySchedulingState.read(from: &buf)
         default: throw UniffiInternalError.unexpectedOptionalTag
         }
     }
@@ -10352,6 +12659,72 @@ public func coreSyncKey(entityType: CoreSyncEntityType, id: String) -> String  {
 })
 }
 /**
+ * Whether a push receipt fits its queued row.
+ */
+public func coreSyncReceiptCheck(mutation: CoreQueuedMutation, response: CoreSyncPushResponse) -> CoreSyncReceiptCheck  {
+    return try!  FfiConverterTypeCoreSyncReceiptCheck_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_sync_receipt_check(
+        FfiConverterTypeCoreQueuedMutation_lower(mutation),
+        FfiConverterTypeCoreSyncPushResponse_lower(response),uniffiCallStatus
+    )
+})
+}
+/**
+ * The protocol version whose bootstrap a pull above cursor zero needs, from the server's 409 body.
+ */
+public func coreSyncBootstrapVersion(body: Data) -> Int64?  {
+    return try!  FfiConverterOptionInt64.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_sync_bootstrap_version(
+        FfiConverterData.lower(body),uniffiCallStatus
+    )
+})
+}
+public func coreSyncDecodePullResponse(body: Data)throws  -> CoreSyncPullResponse  {
+    return try  FfiConverterTypeCoreSyncPullResponse_lift(try rustCallWithError(FfiConverterTypeCoreSyncWireError_lift) {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_sync_decode_pull_response(
+        FfiConverterData.lower(body),uniffiCallStatus
+    )
+})
+}
+public func coreSyncDecodePushResponse(protocolVersion: Int64, body: Data)throws  -> CoreSyncPushResponse  {
+    return try  FfiConverterTypeCoreSyncPushResponse_lift(try rustCallWithError(FfiConverterTypeCoreSyncWireError_lift) {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_sync_decode_push_response(
+        FfiConverterInt64.lower(protocolVersion),
+        FfiConverterData.lower(body),uniffiCallStatus
+    )
+})
+}
+/**
+ * The `POST /v1/sync/pull` body. Version 2 pulls leave the version out.
+ */
+public func coreSyncPullBody(deviceId: String, cursor: Int64, limit: Int64, protocolVersion: Int64) -> CoreSyncRequestBody  {
+    return try!  FfiConverterTypeCoreSyncRequestBody_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_sync_pull_body(
+        FfiConverterString.lower(deviceId),
+        FfiConverterInt64.lower(cursor),
+        FfiConverterInt64.lower(limit),
+        FfiConverterInt64.lower(protocolVersion),uniffiCallStatus
+    )
+})
+}
+/**
+ * The `POST /v1/sync/push` body of a queued row.
+ */
+public func coreSyncPushBody(mutation: CoreQueuedMutation, deviceId: String)throws  -> CoreSyncRequestBody  {
+    return try  FfiConverterTypeCoreSyncRequestBody_lift(try rustCallWithError(FfiConverterTypeCoreSyncWireError_lift) {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_sync_push_body(
+        FfiConverterTypeCoreQueuedMutation_lower(mutation),
+        FfiConverterString.lower(deviceId),uniffiCallStatus
+    )
+})
+}
+/**
  * The host without a leading `www.`.
  */
 public func coreHostDisplayString(host: String) -> String  {
@@ -10716,6 +13089,24 @@ private let initializationResult: InitializationResult = {
     if (uniffi_openarc_core_checksum_func_core_sync_key() != 481) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_openarc_core_checksum_func_core_sync_receipt_check() != 10584) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_sync_bootstrap_version() != 16885) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_sync_decode_pull_response() != 54740) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_sync_decode_push_response() != 56028) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_sync_pull_body() != 16698) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_sync_push_body() != 22417) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_openarc_core_checksum_func_core_host_display_string() != 18670) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -10932,14 +13323,126 @@ private let initializationResult: InitializationResult = {
     if (uniffi_openarc_core_checksum_method_coresyncreplaymemo_reuses() != 20915) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_openarc_core_checksum_method_coresynchost_base_url() != 21444) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_method_coresynchost_load_session() != 49731) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_method_coresynchost_now() != 29373) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_method_coresynchost_apply_snapshot() != 22814) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_method_coresynchost_archive_did_change() != 3272) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_method_coresynchost_boosts_did_change() != 62839) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_method_coresynchost_mobile_tabs_did_change() != 30634) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_method_coresynchost_local_boosts() != 23442) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_method_coresynchost_local_mobile_tabs() != 52243) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_method_coresynchost_expiry_scheduling_state() != 51501) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_method_coresynchost_refresh_expiry_activity() != 64570) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_method_coresynchost_operation_did_succeed() != 55614) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_method_coresynchost_report_failure() != 30826) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_method_coresynchost_schedule_retry() != 5390) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_method_coresynchost_clear_retry() != 21825) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_method_coresyncjob_phase() != 10496) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_method_coresyncjob_resume() != 1149) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_method_coresyncservice_account_session_did_change() != 60495) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_method_coresyncservice_binding_state() != 48031) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_method_coresyncservice_complete_authentication() != 63663) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_method_coresyncservice_current_context() != 117) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_method_coresyncservice_enable_sync() != 42134) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_method_coresyncservice_enqueue_expiry() != 30013) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_method_coresyncservice_generation() != 58112) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_method_coresyncservice_has_pending_work() != 2996) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_method_coresyncservice_has_supported_push_versions() != 4629) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_method_coresyncservice_is_current() != 20758) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_method_coresyncservice_next_job() != 10874) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_method_coresyncservice_request_expiry_sweep() != 1321) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_method_coresyncservice_request_pull() != 12893) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_method_coresyncservice_request_push() != 56508) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_method_coresyncservice_requires_sign_in() != 62418) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_method_coresyncservice_reset_expiry_schedule() != 40741) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_method_coresyncservice_resume_sync() != 28888) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_method_coresyncservice_set_local_persistence_blocked() != 63901) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_method_coresyncservice_set_runtime_active() != 34057) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_openarc_core_checksum_constructor_coresessionstore_new() != 47502) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_constructor_coresyncreplaymemo_new() != 13712) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_openarc_core_checksum_constructor_coresyncservice_new() != 9514) {
+        return InitializationResult.apiChecksumMismatch
+    }
 
     uniffiCallbackInitCoreSessionImport()
+    uniffiCallbackInitCoreSyncHost()
     return InitializationResult.ok
 }()
 

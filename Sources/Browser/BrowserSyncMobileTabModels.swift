@@ -194,16 +194,7 @@ struct BrowserSyncMobileTabPushResponse: Codable, Equatable {
     /// must not consume a queue row.
     func validate(for mutation: BrowserSyncMobileTabMutation) throws {
         try mutation.validate()
-        guard protocolVersion == 7, mutationID == mutation.id, cursor >= 0,
-              outcomes.count == mutation.operations.count,
-              Set(outcomes.map(\.operationIndex)) == Set(mutation.operations.indices)
-        else { throw BrowserRemoteSyncError.invalidMutationReceipt }
-        let requestedIDs = Set(mutation.operations.map(\.entityID))
-        for event in events {
-            guard event.entityType == BrowserSyncMobileTabOperation.entityType,
-                  requestedIDs.contains(event.entityID), event.serverSeq > 0, event.serverSeq <= cursor
-            else { throw BrowserRemoteSyncError.invalidMutationReceipt }
-        }
+        try checkSyncReceipt(.mobileTabs(mutation), core)
     }
 }
 

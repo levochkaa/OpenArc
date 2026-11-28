@@ -37,6 +37,8 @@ What the core does today:
 - `sync::codec`, `sync::json`: reads and writes JSON matching the app's `Codable` types for queue rows (protocol versions 2 to 7), server events, push and pull bodies and receipts, the outbox, boost and mobile tab baselines, archive entries, tabs, and Split View groups.
 - `sync::boosts`, `sync::mobile_tabs`, `sync::expiry`, `sync::archive`: computes boost and mobile tab baselines with queued writes applied (`BrowserSyncBoostState`, `BrowserSyncMobileTabState`), builds expiry requests and archive entries from a server recovery copy (`BrowserSyncExpiryRecovery`), computes archive entry digests, and enforces Split View group rules.
 - `store`: the profile's SQLite database (session, preferences, tab archive, notes, sync account, outbox, and baselines) on `rusqlite` (`BrowserSQLiteSessionStore`).
+- `sync::service`: account checks, service state, and pull/push logic: protocol version negotiation, bootstraps from cursor zero, receipt checks, acknowledgements, and automatic expiry (`BrowserSyncService`).
+- `sync::wire`: push and pull request bodies (gzipped from 1 KiB) and server responses as bytes, for any transport (`BrowserRemoteSyncClient`).
 - `sync` (module root): the protocol constants above, for `BrowserSyncService`, the expiry models, and boost records.
 
 The Swift types in parentheses keep their API and call the core, so callers did not change.
@@ -57,7 +59,7 @@ empty label, which now have no registrable domain.
 
 ## Sync projections as Swift computed them
 
-`Sources/Browser/BrowserSyncCoreBridge.swift` converts between the app's types and the core's records. Database rows use the core's codecs; the wire still uses the app's `Codable` types until the network loop moves.
+`Sources/Browser/BrowserSyncCoreBridge.swift` converts between the app's types and the core's records. Database rows and the wire both use the core's codecs.
 
 Strings compare as Swift compares them (`sync::text`): by canonical equivalence, so a title or address that changed
 only its Unicode normalization ("é" as `U+00E9` or as `e` + `U+0301`) is not an edit, and ties in sibling order break
@@ -94,7 +96,17 @@ On Apple platforms, `rusqlite` links the system SQLite that GRDB uses. Two SQLit
 
 Archive search folds text like Foundation's `folding(options: [.caseInsensitive, .diacriticInsensitive])` (`sync::text::fold_search`): decompose, drop marks after Latin, Greek, and Cyrillic letters, drop only combining diacritical marks after other letters and none after an uppercase letter of another script, case-fold, and recompose. Marks after letters of other scripts and leading marks can fold differently; the codec fixture holds 1,200 realistic strings that match.
 
-`Core/openarc-core/tests/fixtures/session-schema.txt` records the schema the app's GRDB migrator leaves. `src/store/tests.rs` checks a new database against it, and `OPENARC_SCHEMA_STEPS` points to a folder of databases left after each of the 22 migrations, each of which must upgrade to the same schema. The Swift store tests, which open the file with GRDB, inject failing triggers, and check rollbacks, run against the core.
+`Core/openarc-core/tests/fixtures/session-schema.txt` records the schema the app's GRDB migrator leaves. `src/store/tests.rs` checks a new database against it, and `OPENARC_SCHEMA_STEPS` points to a folder of databases left after each of the 22 migrations, each of which must upgrade to the same schema. `OPENARC_STORE_PROFILE` names a copy of a real profile database: every stored record must be readable, every archive entry must match the digest in its receipt, and re-saving the stored session must queue nothing. The Swift store tests, which open the file with GRDB, inject failing triggers, and check rollbacks, run against the core.
+
+## The sync service
+
+`CoreSyncService` holds the state `BrowserSyncService` previously held: the session, whether the app is active and its writes succeed, the generation that invalidates older responses, the push versions offered by the last pull, the pending pull and push, and the automatic expiry schedule with its backoff for the server's response limit.
+
+A pull or push runs as a `CoreSyncJob`. The platform resumes the job with the result of its last effect (an HTTP exchange through `BrowserSyncRemoteServing`, a pause in user input, or the expiry candidate scan off the main thread) until it finishes. Between effects, the job calls the store and the platform's `CoreSyncHost` directly (the keychain session, the appliers that show synced state, error reports, and retries) on the resuming thread (the main actor on Apple platforms). It never holds a lock across those calls, so an applier can call back into the service.
+
+The platform keeps the transport, the timers (push debounce, polling, retries with backoff), and the worker that runs one job at a time. On other platforms, this is the part to write again.
+
+The Swift service tests run against the core with fake transports. `script/test_swift_sync.sh` runs 33 scenarios against the production server (`OPENARC_SYNC_TEST_SSH_HOST` runs it on a host with Docker).
 
 ## Building
 
@@ -127,4 +139,4 @@ SwiftFormat skips `Sources/Core/Generated`.
 
 ## Next
 
-The sync service's network loop (`BrowserSyncService`) comes next: wire JSON through the core's codecs, with the pull, push, and expiry steps in the core and the transport and timers on the platform. Importers for other browsers' data follow. Each step keeps the Swift API and checks the Rust code against recorded Swift outputs.
+Importers for other browsers' data come next. Each step keeps the Swift API and checks the Rust code against recorded Swift outputs.

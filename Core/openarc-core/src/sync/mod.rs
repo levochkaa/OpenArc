@@ -12,8 +12,10 @@ pub mod mobile_tabs;
 pub mod model;
 pub mod outbox;
 pub mod semantic;
+pub mod service;
 pub mod text;
 pub mod uuid;
+pub mod wire;
 
 #[cfg(test)]
 mod codec_tests;

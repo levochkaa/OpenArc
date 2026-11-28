@@ -2,7 +2,6 @@
 
 import CoreGraphics
 import Foundation
-import Gzip
 import HTTPTypes
 import OpenAPIRuntime
 import OpenAPIURLSession
@@ -13,20 +12,6 @@ import Security
 
 final class BrowserRemoteSyncClient: @unchecked Sendable {
     // MARK: Private
-
-    private struct SyncServerError: Decodable { let message: String }
-
-    private static let encoder = JSONEncoder()
-    private static let decoder = JSONDecoder()
-    private static let gzipRequestThreshold = 1024
-
-    /// The server's answer to a versioned pull above cursor zero before that version's bootstrap.
-    private static let bootstrapErrors: [String: BrowserRemoteSyncError] = [
-        "Protocol 4 bootstrap requires cursor 0": .folderBootstrapRequired,
-        "Protocol 5 bootstrap requires cursor 0": .expiryBootstrapRequired,
-        "Protocol 6 bootstrap requires cursor 0": .boostBootstrapRequired,
-        "Protocol 7 bootstrap requires cursor 0": .mobileTabBootstrapRequired,
-    ]
 
     private let configuration: BrowserSyncConfiguration
     private let session: URLSession
@@ -78,6 +63,15 @@ final class BrowserRemoteSyncClient: @unchecked Sendable {
             switch body {
             case .json(let error): .server(statusCode: statusCode, message: error.message)
             }
+        }
+    }
+
+    /// The core's wire errors as the decoding errors `JSONDecoder` threw.
+    private static func decoded<T>(_ body: () throws -> T) throws -> T {
+        do {
+            return try body()
+        } catch let error as CoreSyncWireError {
+            throw DecodingError.dataCorrupted(.init(codingPath: [], debugDescription: error.localizedDescription))
         }
     }
 
@@ -213,18 +207,7 @@ final class BrowserRemoteSyncClient: @unchecked Sendable {
         mutation: BrowserSyncMutation,
         authSession: BrowserAuthSession,
     ) async throws -> BrowserSyncPushResponse {
-        guard authSession.belongs(to: baseURL) else { throw BrowserSyncAccountError.serverChanged }
-        let request = BrowserSyncPushRequest(
-            mutationID: mutation.id,
-            deviceID: authSession.deviceID,
-            changes: mutation.changes,
-        )
-        return try await send(
-            path: "/v1/sync/push",
-            method: "POST",
-            body: request,
-            accessToken: authSession.accessToken,
-        )
+        try await .init(push(.legacy(mutation), authSession: authSession))
     }
 
     func pull(cursor: Int, authSession: BrowserAuthSession) async throws -> BrowserSyncPullResponse {
@@ -238,98 +221,65 @@ final class BrowserRemoteSyncClient: @unchecked Sendable {
     ) async throws -> BrowserSyncPullResponse {
         guard authSession.belongs(to: baseURL) else { throw BrowserSyncAccountError.serverChanged }
         guard [2, 4, 5, 6, 7].contains(protocolVersion) else { throw BrowserRemoteSyncError.unsupportedSyncProtocol }
-        return try await send(
-            path: "/v1/sync/pull",
-            method: "POST",
-            body: BrowserSyncPullRequest(
-                deviceID: authSession.deviceID, cursor: cursor, limit: 500,
-                protocolVersion: protocolVersion == 2 ? nil : protocolVersion,
-            ),
-            accessToken: authSession.accessToken,
+        let body = coreSyncPullBody(
+            deviceId: authSession.deviceID, cursor: Int64(cursor), limit: 500, protocolVersion: Int64(protocolVersion),
         )
+        let data = try await exchange(path: "/v1/sync/pull", body: body, accessToken: authSession.accessToken)
+        return try Self.decoded { try BrowserSyncPullResponse(coreSyncDecodePullResponse(body: data)) }
     }
 
     func push(
         mutation: BrowserSyncSemanticMutation,
         authSession: BrowserAuthSession,
     ) async throws -> BrowserSyncSemanticPushResponse {
-        guard authSession.belongs(to: baseURL) else { throw BrowserSyncAccountError.serverChanged }
-        let response: BrowserSyncSemanticPushResponse = try await send(
-            path: "/v1/sync/push", method: "POST",
-            body: BrowserSyncSemanticPushRequest(
-                mutationID: mutation.id, deviceID: authSession.deviceID, operations: mutation.operations,
-            ), accessToken: authSession.accessToken,
-        )
-        guard response.protocolVersion == 3, response.mutationID == mutation.id,
-              response.cursor >= 0, response.outcomes.count == mutation.operations.count,
-              Set(response.outcomes.map(\.operationIndex)) == Set(mutation.operations.indices)
-        else { throw BrowserRemoteSyncError.invalidMutationReceipt }
-        return response
+        try await .init(push(.semantic(mutation), authSession: authSession))
     }
 
     func push(
         mutation: BrowserSyncFolderMutation,
         authSession: BrowserAuthSession,
     ) async throws -> BrowserSyncFolderPushResponse {
-        guard authSession.belongs(to: baseURL) else { throw BrowserSyncAccountError.serverChanged }
-        let response: BrowserSyncFolderPushResponse = try await send(
-            path: "/v1/sync/push", method: "POST",
-            body: BrowserSyncFolderPushRequest(
-                mutationID: mutation.id, deviceID: authSession.deviceID, operations: mutation.operations,
-            ), accessToken: authSession.accessToken,
-        )
-        guard response.protocolVersion == 4, response.mutationID == mutation.id,
-              response.cursor >= 0, response.outcomes.count == mutation.operations.count,
-              Set(response.outcomes.map(\.operationIndex)) == Set(mutation.operations.indices)
-        else { throw BrowserRemoteSyncError.invalidMutationReceipt }
-        return response
+        try await .init(push(.folders(mutation), authSession: authSession))
     }
 
     func push(
         mutation: BrowserSyncExpiryMutation,
         authSession: BrowserAuthSession,
     ) async throws -> BrowserSyncExpiryPushResponse {
-        guard authSession.belongs(to: baseURL) else { throw BrowserSyncAccountError.serverChanged }
         try mutation.validate()
-        let response: BrowserSyncExpiryPushResponse = try await send(
-            path: "/v1/sync/push", method: "POST",
-            body: BrowserSyncExpiryPushRequest(
-                mutationID: mutation.id, deviceID: authSession.deviceID, operations: mutation.operations,
-            ), accessToken: authSession.accessToken,
-        )
-        try response.validate(for: mutation)
-        return response
+        return try await .init(push(.expiry(mutation), authSession: authSession))
     }
 
     func push(
         mutation: BrowserSyncBoostMutation,
         authSession: BrowserAuthSession,
     ) async throws -> BrowserSyncBoostPushResponse {
-        guard authSession.belongs(to: baseURL) else { throw BrowserSyncAccountError.serverChanged }
         try mutation.validate()
-        let response: BrowserSyncBoostPushResponse = try await send(
-            path: "/v1/sync/push", method: "POST",
-            body: BrowserSyncBoostPushRequest(
-                mutationID: mutation.id, deviceID: authSession.deviceID, operations: mutation.operations,
-            ), accessToken: authSession.accessToken,
-        )
-        try response.validate(for: mutation)
-        return response
+        return try await .init(push(.boosts(mutation), authSession: authSession))
     }
 
     func push(
         mutation: BrowserSyncMobileTabMutation,
         authSession: BrowserAuthSession,
     ) async throws -> BrowserSyncMobileTabPushResponse {
-        guard authSession.belongs(to: baseURL) else { throw BrowserSyncAccountError.serverChanged }
         try mutation.validate()
-        let response: BrowserSyncMobileTabPushResponse = try await send(
-            path: "/v1/sync/push", method: "POST",
-            body: BrowserSyncMobileTabPushRequest(
-                mutationID: mutation.id, deviceID: authSession.deviceID, operations: mutation.operations,
-            ), accessToken: authSession.accessToken,
-        )
-        try response.validate(for: mutation)
+        return try await .init(push(.mobileTabs(mutation), authSession: authSession))
+    }
+
+    /// Sends a queued row with the core's codec (`sync::wire`) and checks the receipt against it.
+    private func push(
+        _ mutation: BrowserSyncQueuedMutation, authSession: BrowserAuthSession,
+    ) async throws -> CoreSyncPushResponse {
+        guard authSession.belongs(to: baseURL) else { throw BrowserSyncAccountError.serverChanged }
+        let body = try Self.decoded { try coreSyncPushBody(mutation: mutation.core, deviceId: authSession.deviceID) }
+        let data = try await exchange(path: "/v1/sync/push", body: body, accessToken: authSession.accessToken)
+        let response = try Self.decoded {
+            try coreSyncDecodePushResponse(protocolVersion: Int64(mutation.protocolVersion), body: data)
+        }
+        // A legacy receipt is checked by the service; it never refused one at the transport.
+        if mutation.protocolVersion != 2 {
+            try checkSyncReceipt(mutation, response)
+        }
         return response
     }
 
@@ -345,43 +295,32 @@ final class BrowserRemoteSyncClient: @unchecked Sendable {
         )
     }
 
-    private func send<Response: Decodable>(
-        path: String,
-        method: String,
-        body: some Encodable,
-        accessToken: String?,
-    ) async throws -> Response {
+    private func exchange(path: String, body: CoreSyncRequestBody, accessToken: String) async throws -> Data {
         guard let url = URL(string: path, relativeTo: configuration.baseURL)?.absoluteURL else {
             throw BrowserRemoteSyncError.invalidURL
         }
 
         var request = URLRequest(url: url)
-        request.httpMethod = method
+        request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.setValue("gzip", forHTTPHeaderField: "Accept-Encoding")
-        if let accessToken {
-            request.setValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
-        }
-        let encodedBody = try Self.encoder.encode(body)
-        if encodedBody.count >= Self.gzipRequestThreshold {
-            request.httpBody = try encodedBody.gzipped()
+        request.setValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
+        request.httpBody = body.body
+        if body.gzipped {
             request.setValue("gzip", forHTTPHeaderField: "Content-Encoding")
-        } else {
-            request.httpBody = encodedBody
         }
 
         let (data, response) = try await session.data(for: request)
         guard let httpResponse = response as? HTTPURLResponse, (200..<300).contains(httpResponse.statusCode) else {
             if path == "/v1/sync/pull", (response as? HTTPURLResponse)?.statusCode == 409,
-               let error = try? Self.decoder.decode(SyncServerError.self, from: data),
-               let bootstrap = Self.bootstrapErrors[error.message]
+               let version = coreSyncBootstrapVersion(body: data),
+               let bootstrap = BrowserRemoteSyncError(bootstrapVersion: version)
             {
                 throw bootstrap
             }
             throw BrowserRemoteSyncError.unexpectedResponse(data)
         }
-
-        return try Self.decoder.decode(Response.self, from: data)
+        return data
     }
 }
 
@@ -703,34 +642,80 @@ enum BrowserSyncAccountError: LocalizedError, Equatable {
 
 // MARK: - BrowserSyncService
 
+/// The sync service. The Rust core (`sync::service`) holds its state and runs each pull and push; this
+/// class gives it the transport, the appliers and the keychain session, and keeps the timers and the
+/// worker that runs one step at a time.
 @MainActor final class BrowserSyncService: BrowserSyncCoordinating, BrowserAccountSyncControlling {
     // MARK: Private
 
-    private struct RequestContext {
-        let session: BrowserAuthSession
-        let owner: BrowserSyncOwner
-        let generation: UInt64
-    }
+    /// What the core asks of the app, answered on the main actor the core calls from.
+    private final class Host: CoreSyncHost, @unchecked Sendable {
+        weak var service: BrowserSyncService?
 
-    private struct EntityKey: Hashable {
-        let type: String
-        let id: String
-    }
+        func baseUrl() -> String {
+            MainActor.assumeIsolated { service?.remoteClient.baseURL.absoluteString ?? "" }
+        }
 
-    private struct ExpiryResponseLimit {
-        let failures: Int
-        var recordedAt: Date
-        var retryAt: Date
+        func loadSession() -> CoreAuthSession? {
+            MainActor.assumeIsolated { service?.authSessionStore.loadSession()?.core }
+        }
 
-        var delay: TimeInterval { min(3600, 60 * pow(2, Double(failures - 1))) }
+        func now() -> Double {
+            MainActor.assumeIsolated { service?.dateProvider().timeIntervalSince1970 ?? .nan }
+        }
+
+        func applySnapshot(snapshot: CoreSessionSnapshot) {
+            MainActor.assumeIsolated { service?.snapshotApplier?.applyRemoteSyncSnapshot(.init(snapshot)) }
+        }
+
+        func archiveDidChange() {
+            MainActor.assumeIsolated { service?.snapshotApplier?.syncArchiveDidChange() }
+        }
+
+        func boostsDidChange() {
+            MainActor.assumeIsolated { service?.boostApplier?.syncBoostsDidChange() }
+        }
+
+        func mobileTabsDidChange() {
+            MainActor.assumeIsolated { service?.mobileTabApplier?.syncMobileTabsDidChange() }
+        }
+
+        func localBoosts() -> [CoreSyncBoostEntry] {
+            MainActor.assumeIsolated { service?.boostApplier?.localSyncBoosts().map(\.core) ?? [] }
+        }
+
+        func localMobileTabs() -> [CoreSyncMobileTabEntry] {
+            MainActor.assumeIsolated { service?.mobileTabApplier?.localSyncMobileTabs().map(\.core) ?? [] }
+        }
+
+        func expirySchedulingState() -> CoreSyncExpirySchedulingState? {
+            MainActor.assumeIsolated { service?.expiryScheduler?.expirySchedulingState()?.core }
+        }
+
+        func refreshExpiryActivity() -> Bool {
+            MainActor.assumeIsolated { service?.expiryScheduler?.refreshExpiryActivity() ?? false }
+        }
+
+        func operationDidSucceed(phase: CoreSyncPhase) {
+            MainActor.assumeIsolated { service?.operationDidSucceed(.init(phase)) }
+        }
+
+        func reportFailure(phase: CoreSyncPhase, failure: CoreSyncFailure) {
+            MainActor.assumeIsolated { service?.report(failure, phase: .init(phase)) }
+        }
+
+        func scheduleRetry(context: CoreSyncContext) {
+            MainActor.assumeIsolated { service?.scheduleRetry(context: context) }
+        }
+
+        func clearRetry() {
+            MainActor.assumeIsolated { service?.clearRetry() }
+        }
     }
 
     private static let logger = Logger(
         subsystem: Bundle.main.bundleIdentifier ?? "com.levochkaa.OpenArc", category: "Sync",
     )
-
-    /// Push versions this client knows, from the sync protocol crate the server shares.
-    private static let knownPushVersions = Set(coreSyncSupportedPushVersions().map(Int.init))
 
     private let localStore: BrowserSQLiteSessionStore
     private let remoteClient: any BrowserSyncRemoteServing
@@ -738,34 +723,25 @@ enum BrowserSyncAccountError: LocalizedError, Equatable {
     private let pushDebounce: Duration
     private let pollInterval: Duration?
     private let retryDelay: Duration?
-    private let expirySweepInterval: TimeInterval
-    private let expiryActivityRefreshInterval: TimeInterval
     private let dateProvider: @MainActor () -> Date
     private weak var expiryScheduler: (any BrowserSyncExpiryScheduling)?
-    private var lastExpirySweep: Date?
-    private var lastExpiryActivityRefresh: Date?
-    private var expiryCandidateCursor: BrowserSyncExpiryCandidateCursor?
-    private var expiryResponseLimits = [BrowserSyncExpiryCandidateCursor: ExpiryResponseLimit]()
-    private var activeSession: BrowserAuthSession?
-    private var isRuntimeActive: Bool
-    private var isLocalPersistenceBlocked = false
-    private var generation: UInt64 = 0
     private let errorReporter: BrowserSyncErrorReporter
     private let operationDidSucceed: @MainActor (BrowserSyncFailurePhase) -> Void
-    private var supportedPushVersions = Set<Int>()
     private var pendingPushTask: Task<Void, Never>?
     private var processingTask: Task<Void, Never>?
     private var pollTask: Task<Void, Never>?
     private var retryTask: Task<Void, Never>?
     private var retryAttempt = 0
-    private var pendingPushContext: RequestContext?
-    private var pendingPullContext: RequestContext?
+    /// The last transport error of the running step, for its report.
+    private var transportError: Error?
     /// Server answers are stored and shown once input pauses: storing one takes the main
     /// thread for up to 25 ms, which would hold a click, a scroll or a typed letter.
     private let waitForInputPause: @MainActor () async -> Void
     private weak var snapshotApplier: (any BrowserSyncSnapshotApplying)?
     private weak var boostApplier: (any BrowserSyncBoostApplying)?
     private weak var mobileTabApplier: (any BrowserSyncMobileTabApplying)?
+    private let host = Host()
+    private let core: CoreSyncService
 
     init(
         localStore: BrowserSQLiteSessionStore,
@@ -789,12 +765,14 @@ enum BrowserSyncAccountError: LocalizedError, Equatable {
         self.pushDebounce = pushDebounce
         self.pollInterval = pollInterval
         self.retryDelay = retryDelay
-        self.isRuntimeActive = runtimeActive
-        self.expirySweepInterval = max(0, expirySweepInterval)
-        self.expiryActivityRefreshInterval = max(0, expiryActivityRefreshInterval)
         self.dateProvider = dateProvider
         self.errorReporter = errorReporter
         self.operationDidSucceed = operationDidSucceed
+        self.core = CoreSyncService(
+            store: localStore.core, host: host, runtimeActive: runtimeActive, expirySweepInterval: expirySweepInterval,
+            expiryActivityRefreshInterval: expiryActivityRefreshInterval,
+        )
+        host.service = self
     }
 
     deinit {
@@ -818,51 +796,46 @@ enum BrowserSyncAccountError: LocalizedError, Equatable {
         #endif
     }
 
+    /// The app's error for a service one.
+    private static func mapped(_ error: Error) -> Error {
+        guard let error = error as? CoreSyncServiceError else { return BrowserSQLiteSessionStore.mapped(error) }
+        switch error {
+        case .ServerChanged: return BrowserSyncAccountError.serverChanged
+        case .DifferentAccount: return BrowserSyncAccountError.differentAccount
+        case .Unavailable: return BrowserSyncAccountError.unavailable
+        case .SignInRequired: return BrowserSyncAccountError.signInRequired
+        case .LocalPersistenceBlocked: return BrowserSyncAccountError.localPersistenceBlocked
+        case .UnsupportedSyncProtocol: return BrowserRemoteSyncError.unsupportedSyncProtocol
+        case .Store(let error): return BrowserSQLiteSessionStore.mapped(error)
+        }
+    }
+
+    private static func call<T>(_ body: () throws -> T) throws -> T {
+        do {
+            return try body()
+        } catch {
+            throw mapped(error)
+        }
+    }
+
     // MARK: Internal
 
-    func requiresSignIn() throws -> Bool { try localStore.requiresSyncSignIn() }
+    func requiresSignIn() throws -> Bool { try Self.call { try core.requiresSignIn() } }
 
     func bindingState(for session: BrowserAuthSession) throws -> BrowserSyncBindingState {
-        guard session.belongs(to: remoteClient.baseURL) else { throw BrowserSyncAccountError.serverChanged }
-        let owner = owner(for: session)
-        guard let storedOwner = try localStore.syncOwner() else { return .needsConsent }
-        guard owner == storedOwner else { return .differentAccount }
-        return try localStore.isSyncPaused(for: owner) ? .paused : .enabled
+        try Self.call { try .init(core.bindingState(session: session.core)) }
     }
 
     func enableSync(for session: BrowserAuthSession) throws {
-        guard try !requiresSignIn() else { throw BrowserSyncAccountError.signInRequired }
-        guard authSessionStore.loadSession() == session else { throw BrowserSyncAccountError.unavailable }
-        let state = try bindingState(for: session)
-        guard state != .differentAccount else {
-            throw BrowserSyncAccountError.differentAccount
-        }
-        // First adoption seeds the durable snapshot into the sync outbox. A
-        // failed local write must recover before that snapshot acquires an owner;
-        // otherwise its later Retry could become an unconditional remote delete.
-        guard state != .needsConsent || !isLocalPersistenceBlocked else {
-            throw BrowserSyncAccountError.localPersistenceBlocked
-        }
-        try localStore.bindSyncOwner(owner(for: session))
-        try localStore.resumeSync(for: owner(for: session))
+        try Self.call { try core.enableSync(session: session.core) }
     }
 
     func resumeSync(for session: BrowserAuthSession) throws {
-        guard try !requiresSignIn() else { throw BrowserSyncAccountError.signInRequired }
-        guard session.belongs(to: remoteClient.baseURL), authSessionStore.loadSession() == session else {
-            throw BrowserSyncAccountError.serverChanged
-        }
-        try localStore.resumeSync(for: owner(for: session))
+        try Self.call { try core.resumeSync(session: session.core) }
     }
 
     func completeAuthentication(for session: BrowserAuthSession) throws {
-        guard session.belongs(to: remoteClient.baseURL), authSessionStore.loadSession() == session else {
-            throw BrowserSyncAccountError.serverChanged
-        }
-        guard try bindingState(for: session) != .differentAccount else {
-            throw BrowserSyncAccountError.differentAccount
-        }
-        try localStore.completeSyncAuthentication(for: owner(for: session))
+        try Self.call { try core.completeAuthentication(session: session.core) }
     }
 
     func suspendSync() throws {
@@ -885,8 +858,8 @@ enum BrowserSyncAccountError: LocalizedError, Equatable {
     }
 
     func accountSessionDidChange(_ session: BrowserAuthSession?) {
-        activeSession = session
-        invalidatePendingRequests()
+        core.accountSessionDidChange(session: session?.core)
+        cancelPendingWork()
         if session != nil {
             schedulePull()
             startPolling()
@@ -896,9 +869,8 @@ enum BrowserSyncAccountError: LocalizedError, Equatable {
     /// Foreground activity controls transport only. Credentials, owner, durable
     /// Pause, and the immutable queue survive the last scene becoming inactive.
     func setRuntimeActive(_ active: Bool) {
-        guard isRuntimeActive != active else { return }
-        isRuntimeActive = active
-        invalidatePendingRequests()
+        guard core.setRuntimeActive(active: active) else { return }
+        cancelPendingWork()
         if active {
             schedulePull()
             startPolling()
@@ -906,11 +878,10 @@ enum BrowserSyncAccountError: LocalizedError, Equatable {
     }
 
     func setLocalPersistenceBlocked(_ blocked: Bool) {
-        guard isLocalPersistenceBlocked != blocked else { return }
-        isLocalPersistenceBlocked = blocked
+        guard core.setLocalPersistenceBlocked(blocked: blocked) else { return }
         // A response from before a failed write stays stale even if the write
         // recovers before that response arrives. The durable queue is untouched.
-        invalidatePendingRequests()
+        cancelPendingWork()
         if !blocked {
             schedulePull()
             startPolling()
@@ -920,13 +891,13 @@ enum BrowserSyncAccountError: LocalizedError, Equatable {
     /// Local persistence has already committed the snapshot and immutable outbox
     /// in one transaction. Debounce only wakes the sender; it owns no user data.
     func schedulePush(snapshot _: BrowserTabSessionSnapshot) {
-        guard !supportedPushVersions.isEmpty else {
+        guard core.hasSupportedPushVersions() else {
             schedulePull()
             return
         }
         pendingPushTask?.cancel()
         pendingPushTask = nil
-        guard let context = currentContext() else { return }
+        guard let context = core.currentContext() else { return }
         let debounce = pushDebounce
         pendingPushTask = Task { [weak self] in
             do {
@@ -937,15 +908,15 @@ enum BrowserSyncAccountError: LocalizedError, Equatable {
             }
             guard let self else { return }
             pendingPushTask = nil
-            guard isCurrent(context) else { return }
-            pendingPushContext = context
+            guard core.isCurrent(context: context) else { return }
+            core.requestPush(context: context)
             startProcessing()
         }
     }
 
     func schedulePull() {
-        guard let context = currentContext() else { return }
-        pendingPullContext = context
+        guard let context = core.currentContext() else { return }
+        core.requestPull(context: context)
         startProcessing()
     }
 
@@ -954,29 +925,22 @@ enum BrowserSyncAccountError: LocalizedError, Equatable {
     /// Capabilities are learned from the current session's completed pull and
     /// cleared during every pull, sign-out, pause and runtime generation change.
     @discardableResult func enqueueExpiry(operations: [BrowserSyncExpiryOperation]) throws -> String? {
-        guard !operations.isEmpty else { return nil }
-        guard let context = currentContext(), supportedPushVersions.isSuperset(of: [4, 5]),
-              try localStore.syncPullProtocolVersion(for: context.owner) >= 5
-        else { throw BrowserRemoteSyncError.unsupportedSyncProtocol }
-        let mutation = BrowserSyncExpiryMutation(id: UUID().uuidString, operations: operations)
-        try localStore.enqueueSyncExpiry(mutation, for: context.owner)
-        pendingPushContext = context
-        startProcessing()
-        return mutation.id
+        let id = try Self.call { try core.enqueueExpiry(operations: operations.map(\.core)) }
+        if id != nil {
+            startProcessing()
+        }
+        return id
     }
 
     func setExpiryScheduler(_ scheduler: (any BrowserSyncExpiryScheduling)?) {
         expiryScheduler = scheduler
-        lastExpirySweep = nil
-        lastExpiryActivityRefresh = nil
-        expiryCandidateCursor = nil
-        expiryResponseLimits.removeAll()
+        core.resetExpirySchedule()
     }
 
     /// Explicit settings or lifecycle wake. Periodic polling does not reset the
     /// cadence, so a terminal rejection cannot cause an immediate expiry loop.
     func requestExpirySweep() {
-        lastExpirySweep = nil
+        core.requestExpirySweep()
         schedulePull()
     }
 
@@ -1007,8 +971,8 @@ enum BrowserSyncAccountError: LocalizedError, Equatable {
         }
     }
 
-    private func invalidatePendingRequests() {
-        generation &+= 1
+    /// The core has already dropped the generation's work; stop its timers too.
+    private func cancelPendingWork() {
         pendingPushTask?.cancel()
         pendingPushTask = nil
         // Keep the worker handle until it returns. A transport may deliver a
@@ -1017,40 +981,10 @@ enum BrowserSyncAccountError: LocalizedError, Equatable {
         pollTask?.cancel()
         pollTask = nil
         clearRetry()
-        pendingPushContext = nil
-        pendingPullContext = nil
-        supportedPushVersions = []
-        lastExpirySweep = nil
-        lastExpiryActivityRefresh = nil
-        expiryCandidateCursor = nil
-        expiryResponseLimits.removeAll()
-    }
-
-    private func owner(for session: BrowserAuthSession) -> BrowserSyncOwner {
-        BrowserSyncOwner(baseURL: remoteClient.baseURL, userID: session.userID)
-    }
-
-    private func currentContext() -> RequestContext? {
-        guard isRuntimeActive, !isLocalPersistenceBlocked,
-              let session = activeSession, session == authSessionStore.loadSession()
-        else { return nil }
-        do {
-            guard try !requiresSignIn(), try bindingState(for: session) == .enabled else { return nil }
-            return RequestContext(session: session, owner: owner(for: session), generation: generation)
-        } catch {
-            Self.logger.error("Sync authorization failed: \(error.localizedDescription, privacy: .public)")
-            return nil
-        }
-    }
-
-    private func isCurrent(_ context: RequestContext) -> Bool {
-        guard let current = currentContext() else { return false }
-        return context.generation == current.generation && context.session == current.session && context
-            .owner == current.owner
     }
 
     private func startPolling() {
-        guard pollTask == nil, let interval = pollInterval, let context = currentContext() else { return }
+        guard pollTask == nil, let interval = pollInterval, let context = core.currentContext() else { return }
         pollTask = Task { [weak self] in
             while !Task.isCancelled {
                 do {
@@ -1059,15 +993,15 @@ enum BrowserSyncAccountError: LocalizedError, Equatable {
                 } catch {
                     return
                 }
-                guard let self, isCurrent(context) else { return }
+                guard let self, core.isCurrent(context: context) else { return }
                 guard retryTask == nil else { continue }
                 schedulePull()
             }
         }
     }
 
-    private func scheduleRetry(context: RequestContext) {
-        guard retryTask == nil, let retryDelay, isCurrent(context) else { return }
+    private func scheduleRetry(context: CoreSyncContext) {
+        guard retryTask == nil, let retryDelay, core.isCurrent(context: context) else { return }
         let delay = retryDelay * (1 << min(retryAttempt, 5))
         retryAttempt = min(retryAttempt + 1, 5)
         retryTask = Task { [weak self] in
@@ -1079,7 +1013,7 @@ enum BrowserSyncAccountError: LocalizedError, Equatable {
             }
             guard let self else { return }
             retryTask = nil
-            guard isCurrent(context) else { return }
+            guard core.isCurrent(context: context) else { return }
             schedulePull()
         }
     }
@@ -1092,445 +1026,89 @@ enum BrowserSyncAccountError: LocalizedError, Equatable {
 
     private func startProcessing() {
         guard processingTask == nil else { return }
-        let workerGeneration = generation
+        let workerGeneration = core.generation()
         processingTask = Task { [weak self] in
             guard let self else { return }
-            while workerGeneration == generation, !Task.isCancelled {
-                if let context = pendingPullContext {
-                    pendingPullContext = nil
-                    await pull(context: context)
-                } else if let context = pendingPushContext {
-                    pendingPushContext = nil
-                    await pushPending(context: context)
-                } else {
-                    break
-                }
+            while !Task.isCancelled, let job = core.nextJob(generation: workerGeneration) {
+                await run(job)
             }
             processingTask = nil
-            if pendingPushContext != nil || pendingPullContext != nil {
+            if core.hasPendingWork() {
                 startProcessing()
             }
         }
     }
 
-    private func pushPending(context: RequestContext) async {
-        guard isCurrent(context), !Task.isCancelled, !supportedPushVersions.isEmpty else { return }
-        do {
-            var acknowledgedAny = false
-            while isCurrent(context), !Task.isCancelled,
-                  let mutation = try localStore.pendingSyncQueue(for: context.owner, limit: 1).first
-            {
-                guard supportedPushVersions.contains(mutation.protocolVersion) else {
-                    // Never rewrite or bypass an immutable row after a server downgrade.
-                    throw BrowserRemoteSyncError.unsupportedSyncProtocol
-                }
-                let events: [BrowserSyncEvent]
-                var expiryResponse: BrowserSyncExpiryPushResponse?
-                switch mutation {
-                case .legacy(let payload):
-                    let response = try await remoteClient.push(mutation: payload, authSession: context.session)
-                    guard isCurrent(context), !Task.isCancelled else { return }
-                    guard response.protocolVersion == 2, response.mutationID == payload.id, response.cursor >= 0 else {
-                        throw BrowserRemoteSyncError.invalidMutationReceipt
-                    }
-                    events = response.events
-                case .semantic(let payload):
-                    let response = try await remoteClient.push(mutation: payload, authSession: context.session)
-                    guard isCurrent(context), !Task.isCancelled else { return }
-                    guard response.protocolVersion == 3, response.mutationID == payload.id, response.cursor >= 0,
-                          response.outcomes.count == payload.operations.count,
-                          Set(response.outcomes.map(\.operationIndex)) == Set(payload.operations.indices)
-                    else { throw BrowserRemoteSyncError.invalidMutationReceipt }
-                    events = response.events
-                case .folders(let payload):
-                    let response = try await remoteClient.push(mutation: payload, authSession: context.session)
-                    guard isCurrent(context), !Task.isCancelled else { return }
-                    guard response.protocolVersion == 4, response.mutationID == payload.id, response.cursor >= 0,
-                          response.outcomes.count == payload.operations.count,
-                          Set(response.outcomes.map(\.operationIndex)) == Set(payload.operations.indices)
-                    else { throw BrowserRemoteSyncError.invalidMutationReceipt }
-                    events = response.events
-                case .expiry(let payload):
-                    if try localStore.automaticExpiryNeedsValidation(id: payload.id, for: context.owner) {
-                        var baseline: Data?
-                        if let state = expiryScheduler?.expirySchedulingState(), state.inactiveForSeconds != nil {
-                            let candidates = try await localStore.syncExpiryCandidates(
-                                for: context.owner, state: state, now: dateProvider(), ignoringMutationID: payload.id,
-                                validatingEntityIDs: Set(payload.operations.map(\.entityID)),
-                            )
-                            guard isCurrent(context), !Task.isCancelled else { return }
-                            if let current = expiryScheduler?.expirySchedulingState(),
-                               current.inactiveForSeconds == state.inactiveForSeconds,
-                               payload.operations.allSatisfy({
-                                   candidates.operations.contains($0) && !current.protectedTabIDs.contains($0.entityID)
-                               })
-                            {
-                                baseline = candidates.baseline
-                            }
-                        }
-                        guard isCurrent(context), !Task.isCancelled else { return }
-                        if try !localStore.prepareAutomaticExpiry(
-                            id: payload.id,
-                            baseline: baseline,
-                            for: context.owner,
-                        ) {
-                            // No network attempt occurred. Its inert overlay needs
-                            // no projection; later ordinary rows may now drain.
-                            continue
-                        }
-                    }
-                    guard try localStore.syncPullProtocolVersion(for: context.owner) >= 5 else {
-                        throw BrowserRemoteSyncError.unsupportedSyncProtocol
-                    }
-                    let response = try await remoteClient.push(mutation: payload, authSession: context.session)
-                    guard isCurrent(context), !Task.isCancelled else { return }
-                    try response.validate(for: payload)
-                    events = response.events
-                    expiryResponse = response
-                case .boosts(let payload):
-                    let response = try await remoteClient.push(mutation: payload, authSession: context.session)
-                    guard isCurrent(context), !Task.isCancelled else { return }
-                    try response.validate(for: payload)
-                    events = response.events
-                case .mobileTabs(let payload):
-                    let response = try await remoteClient.push(mutation: payload, authSession: context.session)
-                    guard isCurrent(context), !Task.isCancelled else { return }
-                    try response.validate(for: payload)
-                    events = response.events
-                }
-                guard isCurrent(context), !Task.isCancelled else { return }
-                await waitForInputPause()
-                guard isCurrent(context), !Task.isCancelled else { return }
-                let previous = try localStore.loadSnapshotForSync(for: context.owner)
-                let archiveRevision = try localStore.syncArchiveRevision(for: context.owner)
-                let boostRevision = try localStore.syncBoostRevision(for: context.owner)
-                let mobileTabRevision = try localStore.syncMobileTabRevision(for: context.owner)
-                let projected = try localStore.acknowledgeSyncMutation(
-                    id: mutation.id,
-                    protocolVersion: mutation.protocolVersion,
-                    events: events,
-                    for: context.owner,
-                )
-                if case .expiry(let payload) = mutation, let expiryResponse {
-                    recordExpiryResponseLimits(expiryResponse, mutation: payload)
-                }
-                // The acknowledged change is usually this device's own, already shown.
-                if previous?.isUnchanged(byProjection: projected) != true {
-                    snapshotApplier?.applyRemoteSyncSnapshot(projected)
-                }
-                guard isCurrent(context), !Task.isCancelled else { return }
-                if try archiveRevision != localStore.syncArchiveRevision(for: context.owner) {
-                    snapshotApplier?.syncArchiveDidChange()
-                }
-                guard isCurrent(context), !Task.isCancelled else { return }
-                if try boostRevision != localStore.syncBoostRevision(for: context.owner) {
-                    boostApplier?.syncBoostsDidChange()
-                }
-                guard isCurrent(context), !Task.isCancelled else { return }
-                if try mobileTabRevision != localStore.syncMobileTabRevision(for: context.owner) {
-                    mobileTabApplier?.syncMobileTabsDidChange()
-                }
-                // Model projection can itself fail to persist and synchronously
-                // block sync. Do not restore work from the invalidated generation.
-                guard isCurrent(context), !Task.isCancelled else { return }
-                acknowledgedAny = true
-                if pendingPullContext != nil {
-                    pendingPushContext = context
-                    break
-                }
+    private func report(_ failure: CoreSyncFailure, phase: BrowserSyncFailurePhase) {
+        let error: Error =
+            switch failure {
+            case .transport: transportError ?? BrowserRemoteSyncError.unexpectedOpenAPIResponse
+            case .invalidMutationReceipt: BrowserRemoteSyncError.invalidMutationReceipt
+            case .unsupportedSyncProtocol: BrowserRemoteSyncError.unsupportedSyncProtocol
+            case .invalidPullCursor: BrowserRemoteSyncError.invalidPullCursor
+            case .store(let error): BrowserSQLiteSessionStore.mapped(error)
             }
-            guard isCurrent(context), !Task.isCancelled else { return }
-            clearRetry()
-            if acknowledgedAny {
-                operationDidSucceed(.push)
-                guard isCurrent(context), !Task.isCancelled else { return }
-                pendingPullContext = context
-            }
-        } catch {
-            guard isCurrent(context), !Task.isCancelled else { return }
-            // The failed row and its exact payload remain on disk. Avoid an
-            // immediate loop when local writes queued another wake during I/O.
-            pendingPushContext = nil
-            Self.logger.error("Sync push failed: \(error.localizedDescription, privacy: .public)")
-            errorReporter(error, .push)
-            scheduleRetry(context: context)
-        }
+        let name = phase == .push ? "push" : "pull"
+        Self.logger.error("Sync \(name, privacy: .public) failed: \(error.localizedDescription, privacy: .public)")
+        errorReporter(error, phase)
     }
 
-    private func scheduleAutomaticExpiry(context: RequestContext) async throws {
-        guard isCurrent(context), !Task.isCancelled, supportedPushVersions.isSuperset(of: [4, 5]),
-              try localStore.syncPullProtocolVersion(for: context.owner) >= 5,
-              let scheduler = expiryScheduler, scheduler.expirySchedulingState() != nil else { return }
-        let now = dateProvider()
-        guard now.timeIntervalSince1970.isFinite else { return }
-        // Refresh active pages even when this device's automatic archival is Off:
-        // another device may use a shorter timing. Persist before expiry capture.
-        if lastExpiryActivityRefresh
-            .map({ now.timeIntervalSince($0) >= expiryActivityRefreshInterval || now < $0 }) ?? true
-        {
-            guard scheduler.refreshExpiryActivity(), isCurrent(context), !Task.isCancelled else { return }
-            lastExpiryActivityRefresh = now
-        }
-        guard try localStore.pendingSyncQueue(for: context.owner, limit: 1).isEmpty else {
-            pendingPushContext = context
-            return
-        }
-        guard let state = scheduler.expirySchedulingState(), state.inactiveForSeconds != nil,
-              lastExpirySweep.map({ now.timeIntervalSince($0) >= expirySweepInterval || now < $0 }) ?? true
-        else { return }
-        lastExpirySweep = now
-        let excluded = excludedExpiryCandidates(at: now)
-        let batch = try await localStore.syncExpiryCandidates(
-            for: context.owner, state: state, now: now, after: expiryCandidateCursor, excluding: excluded,
-        )
-        guard isCurrent(context), !Task.isCancelled,
-              let current = scheduler.expirySchedulingState(), current.inactiveForSeconds == state.inactiveForSeconds
-        else { return }
-        let operations = batch.operations.filter { !current.protectedTabIDs.contains($0.entityID) }
-        guard !operations.isEmpty else { return }
-        do {
-            try localStore.enqueueSyncExpiry(
-                .init(id: UUID().uuidString, operations: operations), for: context.owner,
-                automaticBaseline: batch.baseline,
-            )
-            if let last = operations.last {
-                expiryCandidateCursor = .init(serverSeq: last.expectedServerSeq, entityID: last.entityID)
-            }
-            pendingPushContext = context
-        } catch BrowserSyncExpiryError.candidatesChanged {
-            // Local edits arrived during the background scan. Their scheduled
-            // sender/poll will establish a new canonical baseline first.
-        }
-    }
-
-    private func recordExpiryResponseLimits(
-        _ response: BrowserSyncExpiryPushResponse, mutation: BrowserSyncExpiryMutation,
-    ) {
-        let now = dateProvider()
-        guard now.timeIntervalSince1970.isFinite else { return }
-        for outcome in response.outcomes {
-            let operation = mutation.operations[outcome.operationIndex]
-            let key = BrowserSyncExpiryCandidateCursor(
-                serverSeq: operation.expectedServerSeq,
-                entityID: operation.entityID,
-            )
-            guard outcome.reason == .responseLimit else {
-                expiryResponseLimits.removeValue(forKey: key)
-                continue
-            }
-            let failures = min(7, (expiryResponseLimits[key]?.failures ?? 0) + 1)
-            var entry = ExpiryResponseLimit(failures: failures, recordedAt: now, retryAt: now)
-            entry.retryAt = now.addingTimeInterval(entry.delay)
-            expiryResponseLimits[key] = entry
-        }
-        // This is a runtime optimization, not durable suppression. Account or
-        // generation changes clear it, and changed server sequences remain eligible.
-        if expiryResponseLimits.count > 1000 {
-            let oldest = expiryResponseLimits.sorted {
-                if $0.value.recordedAt != $1.value.recordedAt {
-                    return $0.value.recordedAt < $1.value.recordedAt
-                }
-                if $0.key.serverSeq != $1.key.serverSeq {
-                    return $0.key.serverSeq < $1.key.serverSeq
-                }
-                return $0.key.entityID < $1.key.entityID
-            }
-            .prefix(expiryResponseLimits.count - 1000)
-            for (key, _) in oldest {
-                expiryResponseLimits.removeValue(forKey: key)
-            }
-        }
-    }
-
-    private func excludedExpiryCandidates(at now: Date) -> Set<BrowserSyncExpiryCandidateCursor> {
-        var excluded = Set<BrowserSyncExpiryCandidateCursor>()
-        for (key, var entry) in expiryResponseLimits {
-            if now < entry.recordedAt {
-                // A clock rollback cannot trigger a retry storm or postpone a
-                // candidate until an arbitrarily distant former wall clock.
-                entry.recordedAt = now
-                entry.retryAt = now.addingTimeInterval(entry.delay)
-                expiryResponseLimits[key] = entry
-            }
-            if now < entry.retryAt {
-                excluded.insert(key)
-            }
-        }
-        return excluded
-    }
-
-    private func pull(context: RequestContext) async {
-        guard isCurrent(context), !Task.isCancelled else { return }
-        supportedPushVersions = []
-        do {
-            let initialVersion = try localStore.syncPullProtocolVersion(for: context.owner)
-            var protocolVersion = initialVersion
-            var bootstrap = false
-            var cursor = try localStore.syncCursor(for: context.owner)
-            let startCursor = cursor
-            var latestEvents = [EntityKey: BrowserSyncEvent]()
-            var advertisedVersions: Set<Int>?
-            while true {
-                let response: BrowserSyncPullResponse
+    /// Runs one step: performs each effect the core asks for and answers it.
+    private func run(_ job: CoreSyncJob) async {
+        transportError = nil
+        var result = CoreSyncEffectResult.start
+        while true {
+            switch job.resume(result: result) {
+            case .pull(let cursor, let protocolVersion, let session):
                 do {
-                    response = try await remoteClient.pull(
-                        cursor: cursor, protocolVersion: protocolVersion, authSession: context.session,
+                    let response = try await remoteClient.pull(
+                        cursor: Int(cursor), protocolVersion: Int(protocolVersion), authSession: .init(session),
                     )
-                } catch let error as BrowserRemoteSyncError where !bootstrap &&
-                    ((protocolVersion == 4 && error.isFolderBootstrapRequired) ||
-                        (protocolVersion == 5 && error.isExpiryBootstrapRequired) ||
-                        (protocolVersion == 6 && error.isBoostBootstrapRequired) ||
-                        (protocolVersion == 7 && error.isMobileTabBootstrapRequired))
-                {
-                    // A freshly registered device has no v4 read fence yet, even
-                    // when this profile already has an adopted v4 baseline.
-                    guard isCurrent(context), !Task.isCancelled else { return }
-                    cursor = 0
-                    bootstrap = true
-                    latestEvents.removeAll()
-                    advertisedVersions = nil
-                    continue
+                    result = .pulled(response: response.core)
+                } catch {
+                    transportError = error
+                    result = .pullFailed(bootstrapVersion: (error as? BrowserRemoteSyncError)?.bootstrapVersion)
                 }
-                guard isCurrent(context), !Task.isCancelled else { return }
-                guard response.protocolVersion == protocolVersion else {
-                    throw BrowserRemoteSyncError.unsupportedSyncProtocol
+            case .push(let mutation, let session):
+                do {
+                    result = try await .pushed(response: push(.init(mutation), authSession: .init(session)))
+                } catch {
+                    transportError = error
+                    result = .pushFailed
                 }
-                let pageVersions = Set(response.supportedPushVersions ?? [2]).intersection(Self.knownPushVersions)
-                if protocolVersion == 7, !pageVersions.contains(7), pageVersions.isSuperset(of: [4, 5]) {
-                    // The server stopped carrying mobile tabs. Everything else
-                    // keeps syncing at v6 from the same cursor; mobile tab sync
-                    // starts again from cursor zero once the server offers v7 again.
-                    try localStore.suspendMobileTabSync(for: context.owner)
-                    guard isCurrent(context), !Task.isCancelled else { return }
-                    protocolVersion = 6
-                    cursor = bootstrap ? 0 : startCursor
-                    latestEvents.removeAll()
-                    advertisedVersions = nil
-                    continue
-                }
-                if protocolVersion == 6, !pageVersions.contains(6), pageVersions.isSuperset(of: [4, 5]) {
-                    // The server stopped carrying boosts. Spaces and tabs keep
-                    // syncing at v5 from the same cursor; boost sync starts again
-                    // from cursor zero once the server offers v6 again. Queued
-                    // boost rows stay in order, as any row of a withdrawn version does.
-                    try localStore.suspendBoostSync(for: context.owner)
-                    guard isCurrent(context), !Task.isCancelled else { return }
-                    protocolVersion = 5
-                    cursor = bootstrap ? 0 : startCursor
-                    latestEvents.removeAll()
-                    advertisedVersions = nil
-                    continue
-                }
-                guard protocolVersion == 2 || pageVersions.contains(4),
-                      protocolVersion < 5 || pageVersions.contains(5),
-                      protocolVersion < 6 || pageVersions.contains(6),
-                      protocolVersion != 7 || pageVersions.contains(7)
-                else {
-                    throw BrowserRemoteSyncError.unsupportedSyncProtocol
-                }
-                advertisedVersions = advertisedVersions.map { $0.intersection(pageVersions) } ?? pageVersions
-                guard response.cursor >= cursor,
-                      response.events.isEmpty || response.cursor > cursor
-                else { throw BrowserRemoteSyncError.invalidPullCursor }
-                // Only the newest authoritative state per identity is needed;
-                // memory follows entity count rather than the entire event log.
-                for event in response.events {
-                    let key = EntityKey(type: event.entityType, id: event.entityID)
-                    if event.serverSeq > (latestEvents[key]?.serverSeq ?? -1) {
-                        latestEvents[key] = event
-                    }
-                }
-                cursor = response.cursor
-                if response.events.count < 500 {
-                    // Drain every immutable legacy row before adoption. If a
-                    // local edit arrives while the zero-based v4 pull is in
-                    // flight, the storage transaction refuses the upgrade and
-                    // the next cycle drains that row first.
-                    if protocolVersion == 2, advertisedVersions?.contains(4) == true,
-                       try localStore.pendingSyncQueue(for: context.owner, limit: 1).isEmpty
-                    {
-                        protocolVersion = 4
-                        bootstrap = true
-                        cursor = 0
-                        latestEvents.removeAll()
-                        advertisedVersions = nil
-                        continue
-                    }
-                    // Each upgrade replays the history from cursor zero; only
-                    // the newest read commits.
-                    if (4...6).contains(protocolVersion),
-                       advertisedVersions?.contains(protocolVersion + 1) == true
-                    {
-                        protocolVersion += 1
-                        bootstrap = true
-                        cursor = 0
-                        latestEvents.removeAll()
-                        advertisedVersions = nil
-                        continue
-                    }
-                    break
-                }
-            }
-            await waitForInputPause()
-            guard isCurrent(context), !Task.isCancelled else { return }
-            let previous = try localStore.loadSnapshotForSync(for: context.owner)
-            let versions = advertisedVersions ?? []
-            let events = latestEvents.values.sorted { $0.serverSeq < $1.serverSeq }
-            let archiveRevision = try localStore.syncArchiveRevision(for: context.owner)
-            let boostRevision = try localStore.syncBoostRevision(for: context.owner)
-            let mobileTabRevision = try localStore.syncMobileTabRevision(for: context.owner)
-            let projected: BrowserTabSessionSnapshot =
-                if bootstrap, protocolVersion == 7 {
-                    try localStore.completeMobileTabSyncBootstrap(
-                        events: events, cursor: cursor, for: context.owner,
-                        localBoosts: boostApplier?.localSyncBoosts() ?? [],
-                        localMobileTabs: mobileTabApplier?.localSyncMobileTabs() ?? [],
+            case .waitForInputPause:
+                await waitForInputPause()
+                result = .inputPaused
+            case .expiryCandidates(
+                let owner, let state, let now, let ignoringMutationID, let after, let excluding, let validating,
+            ):
+                do {
+                    let batch = try await localStore.syncExpiryCandidates(
+                        owner: owner, state: state, now: now, ignoringMutationID: ignoringMutationID, after: after,
+                        excluding: excluding, validatingEntityIDs: validating,
                     )
-                } else if bootstrap, protocolVersion == 6 {
-                    try localStore.completeBoostSyncBootstrap(
-                        events: events, cursor: cursor, for: context.owner,
-                        localBoosts: boostApplier?.localSyncBoosts() ?? [],
-                    )
-                } else if bootstrap {
-                    try protocolVersion == 5
-                        ? localStore.completeExpirySyncBootstrap(events: events, cursor: cursor, for: context.owner)
-                        : localStore.completeFolderSyncBootstrap(events: events, cursor: cursor, for: context.owner)
-                } else {
-                    try localStore.applyRemoteSyncEvents(
-                        events, cursor: cursor, for: context.owner, enableSemanticMutations: versions.contains(3),
-                    )
+                    result = .candidates(batch: batch)
+                } catch let error as CoreStoreError {
+                    result = .candidatesFailed(error: error)
+                } catch {
+                    result = .candidatesFailed(error: .InvalidStoredData(message: error.localizedDescription))
                 }
-            if previous?.isUnchanged(byProjection: projected) != true {
-                snapshotApplier?.applyRemoteSyncSnapshot(projected)
+            case .finished:
+                return
             }
-            guard isCurrent(context), !Task.isCancelled else { return }
-            if try archiveRevision != localStore.syncArchiveRevision(for: context.owner) {
-                snapshotApplier?.syncArchiveDidChange()
-            }
-            guard isCurrent(context), !Task.isCancelled else { return }
-            if try boostRevision != localStore.syncBoostRevision(for: context.owner) {
-                boostApplier?.syncBoostsDidChange()
-            }
-            guard isCurrent(context), !Task.isCancelled else { return }
-            if try mobileTabRevision != localStore.syncMobileTabRevision(for: context.owner) {
-                mobileTabApplier?.syncMobileTabsDidChange()
-            }
-            guard isCurrent(context), !Task.isCancelled else { return }
-            supportedPushVersions = versions
-            if try !localStore.pendingSyncQueue(for: context.owner, limit: 1).isEmpty {
-                pendingPushContext = context
-            } else {
-                clearRetry()
-            }
-            operationDidSucceed(.pull)
-            guard isCurrent(context), !Task.isCancelled else { return }
-            try await scheduleAutomaticExpiry(context: context)
-        } catch {
-            guard isCurrent(context), !Task.isCancelled else { return }
-            pendingPushContext = nil
-            Self.logger.error("Sync pull failed: \(error.localizedDescription, privacy: .public)")
-            errorReporter(error, .pull)
-            scheduleRetry(context: context)
+        }
+    }
+
+    private func push(
+        _ mutation: BrowserSyncQueuedMutation, authSession session: BrowserAuthSession,
+    ) async throws -> CoreSyncPushResponse {
+        switch mutation {
+        case .legacy(let payload): try await remoteClient.push(mutation: payload, authSession: session).core
+        case .semantic(let payload): try await remoteClient.push(mutation: payload, authSession: session).core
+        case .folders(let payload): try await remoteClient.push(mutation: payload, authSession: session).core
+        case .expiry(let payload): try await remoteClient.push(mutation: payload, authSession: session).core
+        case .boosts(let payload): try await remoteClient.push(mutation: payload, authSession: session).core
+        case .mobileTabs(let payload): try await remoteClient.push(mutation: payload, authSession: session).core
         }
     }
 }

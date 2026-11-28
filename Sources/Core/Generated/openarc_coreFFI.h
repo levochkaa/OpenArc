@@ -250,6 +250,111 @@ typedef void (*UniffiCallbackInterfaceCoreSessionImportMethod0)(uint64_t, RustBu
     );
 
 #endif
+#ifndef UNIFFI_FFIDEF_CALLBACK_INTERFACE_CORE_SYNC_HOST_METHOD0
+#define UNIFFI_FFIDEF_CALLBACK_INTERFACE_CORE_SYNC_HOST_METHOD0
+typedef void (*UniffiCallbackInterfaceCoreSyncHostMethod0)(uint64_t, RustBuffer* _Nonnull, 
+        RustCallStatus *_Nonnull uniffiCallStatus
+    );
+
+#endif
+#ifndef UNIFFI_FFIDEF_CALLBACK_INTERFACE_CORE_SYNC_HOST_METHOD1
+#define UNIFFI_FFIDEF_CALLBACK_INTERFACE_CORE_SYNC_HOST_METHOD1
+typedef void (*UniffiCallbackInterfaceCoreSyncHostMethod1)(uint64_t, RustBuffer* _Nonnull, 
+        RustCallStatus *_Nonnull uniffiCallStatus
+    );
+
+#endif
+#ifndef UNIFFI_FFIDEF_CALLBACK_INTERFACE_CORE_SYNC_HOST_METHOD2
+#define UNIFFI_FFIDEF_CALLBACK_INTERFACE_CORE_SYNC_HOST_METHOD2
+typedef void (*UniffiCallbackInterfaceCoreSyncHostMethod2)(uint64_t, double* _Nonnull, 
+        RustCallStatus *_Nonnull uniffiCallStatus
+    );
+
+#endif
+#ifndef UNIFFI_FFIDEF_CALLBACK_INTERFACE_CORE_SYNC_HOST_METHOD3
+#define UNIFFI_FFIDEF_CALLBACK_INTERFACE_CORE_SYNC_HOST_METHOD3
+typedef void (*UniffiCallbackInterfaceCoreSyncHostMethod3)(uint64_t, RustBuffer, void* _Nonnull, 
+        RustCallStatus *_Nonnull uniffiCallStatus
+    );
+
+#endif
+#ifndef UNIFFI_FFIDEF_CALLBACK_INTERFACE_CORE_SYNC_HOST_METHOD4
+#define UNIFFI_FFIDEF_CALLBACK_INTERFACE_CORE_SYNC_HOST_METHOD4
+typedef void (*UniffiCallbackInterfaceCoreSyncHostMethod4)(uint64_t, void* _Nonnull, 
+        RustCallStatus *_Nonnull uniffiCallStatus
+    );
+
+#endif
+#ifndef UNIFFI_FFIDEF_CALLBACK_INTERFACE_CORE_SYNC_HOST_METHOD5
+#define UNIFFI_FFIDEF_CALLBACK_INTERFACE_CORE_SYNC_HOST_METHOD5
+typedef void (*UniffiCallbackInterfaceCoreSyncHostMethod5)(uint64_t, void* _Nonnull, 
+        RustCallStatus *_Nonnull uniffiCallStatus
+    );
+
+#endif
+#ifndef UNIFFI_FFIDEF_CALLBACK_INTERFACE_CORE_SYNC_HOST_METHOD6
+#define UNIFFI_FFIDEF_CALLBACK_INTERFACE_CORE_SYNC_HOST_METHOD6
+typedef void (*UniffiCallbackInterfaceCoreSyncHostMethod6)(uint64_t, void* _Nonnull, 
+        RustCallStatus *_Nonnull uniffiCallStatus
+    );
+
+#endif
+#ifndef UNIFFI_FFIDEF_CALLBACK_INTERFACE_CORE_SYNC_HOST_METHOD7
+#define UNIFFI_FFIDEF_CALLBACK_INTERFACE_CORE_SYNC_HOST_METHOD7
+typedef void (*UniffiCallbackInterfaceCoreSyncHostMethod7)(uint64_t, RustBuffer* _Nonnull, 
+        RustCallStatus *_Nonnull uniffiCallStatus
+    );
+
+#endif
+#ifndef UNIFFI_FFIDEF_CALLBACK_INTERFACE_CORE_SYNC_HOST_METHOD8
+#define UNIFFI_FFIDEF_CALLBACK_INTERFACE_CORE_SYNC_HOST_METHOD8
+typedef void (*UniffiCallbackInterfaceCoreSyncHostMethod8)(uint64_t, RustBuffer* _Nonnull, 
+        RustCallStatus *_Nonnull uniffiCallStatus
+    );
+
+#endif
+#ifndef UNIFFI_FFIDEF_CALLBACK_INTERFACE_CORE_SYNC_HOST_METHOD9
+#define UNIFFI_FFIDEF_CALLBACK_INTERFACE_CORE_SYNC_HOST_METHOD9
+typedef void (*UniffiCallbackInterfaceCoreSyncHostMethod9)(uint64_t, RustBuffer* _Nonnull, 
+        RustCallStatus *_Nonnull uniffiCallStatus
+    );
+
+#endif
+#ifndef UNIFFI_FFIDEF_CALLBACK_INTERFACE_CORE_SYNC_HOST_METHOD10
+#define UNIFFI_FFIDEF_CALLBACK_INTERFACE_CORE_SYNC_HOST_METHOD10
+typedef void (*UniffiCallbackInterfaceCoreSyncHostMethod10)(uint64_t, int8_t* _Nonnull, 
+        RustCallStatus *_Nonnull uniffiCallStatus
+    );
+
+#endif
+#ifndef UNIFFI_FFIDEF_CALLBACK_INTERFACE_CORE_SYNC_HOST_METHOD11
+#define UNIFFI_FFIDEF_CALLBACK_INTERFACE_CORE_SYNC_HOST_METHOD11
+typedef void (*UniffiCallbackInterfaceCoreSyncHostMethod11)(uint64_t, RustBuffer, void* _Nonnull, 
+        RustCallStatus *_Nonnull uniffiCallStatus
+    );
+
+#endif
+#ifndef UNIFFI_FFIDEF_CALLBACK_INTERFACE_CORE_SYNC_HOST_METHOD12
+#define UNIFFI_FFIDEF_CALLBACK_INTERFACE_CORE_SYNC_HOST_METHOD12
+typedef void (*UniffiCallbackInterfaceCoreSyncHostMethod12)(uint64_t, RustBuffer, RustBuffer, void* _Nonnull, 
+        RustCallStatus *_Nonnull uniffiCallStatus
+    );
+
+#endif
+#ifndef UNIFFI_FFIDEF_CALLBACK_INTERFACE_CORE_SYNC_HOST_METHOD13
+#define UNIFFI_FFIDEF_CALLBACK_INTERFACE_CORE_SYNC_HOST_METHOD13
+typedef void (*UniffiCallbackInterfaceCoreSyncHostMethod13)(uint64_t, RustBuffer, void* _Nonnull, 
+        RustCallStatus *_Nonnull uniffiCallStatus
+    );
+
+#endif
+#ifndef UNIFFI_FFIDEF_CALLBACK_INTERFACE_CORE_SYNC_HOST_METHOD14
+#define UNIFFI_FFIDEF_CALLBACK_INTERFACE_CORE_SYNC_HOST_METHOD14
+typedef void (*UniffiCallbackInterfaceCoreSyncHostMethod14)(uint64_t, void* _Nonnull, 
+        RustCallStatus *_Nonnull uniffiCallStatus
+    );
+
+#endif
 #ifndef UNIFFI_FFIDEF_V_TABLE_CALLBACK_INTERFACE_CORE_SESSION_IMPORT
 #define UNIFFI_FFIDEF_V_TABLE_CALLBACK_INTERFACE_CORE_SESSION_IMPORT
 typedef struct UniffiVTableCallbackInterfaceCoreSessionImport {
@@ -257,6 +362,29 @@ typedef struct UniffiVTableCallbackInterfaceCoreSessionImport {
     UniffiCallbackInterfaceClone _Nonnull uniffiClone;
     UniffiCallbackInterfaceCoreSessionImportMethod0 _Nonnull snapshot;
 } UniffiVTableCallbackInterfaceCoreSessionImport;
+
+#endif
+#ifndef UNIFFI_FFIDEF_V_TABLE_CALLBACK_INTERFACE_CORE_SYNC_HOST
+#define UNIFFI_FFIDEF_V_TABLE_CALLBACK_INTERFACE_CORE_SYNC_HOST
+typedef struct UniffiVTableCallbackInterfaceCoreSyncHost {
+    UniffiCallbackInterfaceFree _Nonnull uniffiFree;
+    UniffiCallbackInterfaceClone _Nonnull uniffiClone;
+    UniffiCallbackInterfaceCoreSyncHostMethod0 _Nonnull baseUrl;
+    UniffiCallbackInterfaceCoreSyncHostMethod1 _Nonnull loadSession;
+    UniffiCallbackInterfaceCoreSyncHostMethod2 _Nonnull now;
+    UniffiCallbackInterfaceCoreSyncHostMethod3 _Nonnull applySnapshot;
+    UniffiCallbackInterfaceCoreSyncHostMethod4 _Nonnull archiveDidChange;
+    UniffiCallbackInterfaceCoreSyncHostMethod5 _Nonnull boostsDidChange;
+    UniffiCallbackInterfaceCoreSyncHostMethod6 _Nonnull mobileTabsDidChange;
+    UniffiCallbackInterfaceCoreSyncHostMethod7 _Nonnull localBoosts;
+    UniffiCallbackInterfaceCoreSyncHostMethod8 _Nonnull localMobileTabs;
+    UniffiCallbackInterfaceCoreSyncHostMethod9 _Nonnull expirySchedulingState;
+    UniffiCallbackInterfaceCoreSyncHostMethod10 _Nonnull refreshExpiryActivity;
+    UniffiCallbackInterfaceCoreSyncHostMethod11 _Nonnull operationDidSucceed;
+    UniffiCallbackInterfaceCoreSyncHostMethod12 _Nonnull reportFailure;
+    UniffiCallbackInterfaceCoreSyncHostMethod13 _Nonnull scheduleRetry;
+    UniffiCallbackInterfaceCoreSyncHostMethod14 _Nonnull clearRetry;
+} UniffiVTableCallbackInterfaceCoreSyncHost;
 
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_CLONE_CORESESSIONIMPORT
@@ -590,6 +718,226 @@ uint64_t uniffi_openarc_core_fn_constructor_coresyncreplaymemo_new(RustCallStatu
 uint64_t uniffi_openarc_core_fn_method_coresyncreplaymemo_reuses(uint64_t ptr, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_CLONE_CORESYNCHOST
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_CLONE_CORESYNCHOST
+uint64_t uniffi_openarc_core_fn_clone_coresynchost(uint64_t handle, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FREE_CORESYNCHOST
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FREE_CORESYNCHOST
+void uniffi_openarc_core_fn_free_coresynchost(uint64_t handle, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_INIT_CALLBACK_VTABLE_CORESYNCHOST
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_INIT_CALLBACK_VTABLE_CORESYNCHOST
+void uniffi_openarc_core_fn_init_callback_vtable_coresynchost(const UniffiVTableCallbackInterfaceCoreSyncHost* _Nonnull vtable
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_METHOD_CORESYNCHOST_BASE_URL
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_METHOD_CORESYNCHOST_BASE_URL
+RustBuffer uniffi_openarc_core_fn_method_coresynchost_base_url(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_METHOD_CORESYNCHOST_LOAD_SESSION
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_METHOD_CORESYNCHOST_LOAD_SESSION
+RustBuffer uniffi_openarc_core_fn_method_coresynchost_load_session(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_METHOD_CORESYNCHOST_NOW
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_METHOD_CORESYNCHOST_NOW
+double uniffi_openarc_core_fn_method_coresynchost_now(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_METHOD_CORESYNCHOST_APPLY_SNAPSHOT
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_METHOD_CORESYNCHOST_APPLY_SNAPSHOT
+void uniffi_openarc_core_fn_method_coresynchost_apply_snapshot(uint64_t ptr, RustBuffer snapshot, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_METHOD_CORESYNCHOST_ARCHIVE_DID_CHANGE
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_METHOD_CORESYNCHOST_ARCHIVE_DID_CHANGE
+void uniffi_openarc_core_fn_method_coresynchost_archive_did_change(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_METHOD_CORESYNCHOST_BOOSTS_DID_CHANGE
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_METHOD_CORESYNCHOST_BOOSTS_DID_CHANGE
+void uniffi_openarc_core_fn_method_coresynchost_boosts_did_change(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_METHOD_CORESYNCHOST_MOBILE_TABS_DID_CHANGE
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_METHOD_CORESYNCHOST_MOBILE_TABS_DID_CHANGE
+void uniffi_openarc_core_fn_method_coresynchost_mobile_tabs_did_change(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_METHOD_CORESYNCHOST_LOCAL_BOOSTS
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_METHOD_CORESYNCHOST_LOCAL_BOOSTS
+RustBuffer uniffi_openarc_core_fn_method_coresynchost_local_boosts(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_METHOD_CORESYNCHOST_LOCAL_MOBILE_TABS
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_METHOD_CORESYNCHOST_LOCAL_MOBILE_TABS
+RustBuffer uniffi_openarc_core_fn_method_coresynchost_local_mobile_tabs(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_METHOD_CORESYNCHOST_EXPIRY_SCHEDULING_STATE
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_METHOD_CORESYNCHOST_EXPIRY_SCHEDULING_STATE
+RustBuffer uniffi_openarc_core_fn_method_coresynchost_expiry_scheduling_state(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_METHOD_CORESYNCHOST_REFRESH_EXPIRY_ACTIVITY
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_METHOD_CORESYNCHOST_REFRESH_EXPIRY_ACTIVITY
+int8_t uniffi_openarc_core_fn_method_coresynchost_refresh_expiry_activity(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_METHOD_CORESYNCHOST_OPERATION_DID_SUCCEED
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_METHOD_CORESYNCHOST_OPERATION_DID_SUCCEED
+void uniffi_openarc_core_fn_method_coresynchost_operation_did_succeed(uint64_t ptr, RustBuffer phase, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_METHOD_CORESYNCHOST_REPORT_FAILURE
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_METHOD_CORESYNCHOST_REPORT_FAILURE
+void uniffi_openarc_core_fn_method_coresynchost_report_failure(uint64_t ptr, RustBuffer phase, RustBuffer failure, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_METHOD_CORESYNCHOST_SCHEDULE_RETRY
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_METHOD_CORESYNCHOST_SCHEDULE_RETRY
+void uniffi_openarc_core_fn_method_coresynchost_schedule_retry(uint64_t ptr, RustBuffer context, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_METHOD_CORESYNCHOST_CLEAR_RETRY
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_METHOD_CORESYNCHOST_CLEAR_RETRY
+void uniffi_openarc_core_fn_method_coresynchost_clear_retry(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_CLONE_CORESYNCJOB
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_CLONE_CORESYNCJOB
+uint64_t uniffi_openarc_core_fn_clone_coresyncjob(uint64_t handle, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FREE_CORESYNCJOB
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FREE_CORESYNCJOB
+void uniffi_openarc_core_fn_free_coresyncjob(uint64_t handle, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_METHOD_CORESYNCJOB_PHASE
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_METHOD_CORESYNCJOB_PHASE
+RustBuffer uniffi_openarc_core_fn_method_coresyncjob_phase(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_METHOD_CORESYNCJOB_RESUME
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_METHOD_CORESYNCJOB_RESUME
+RustBuffer uniffi_openarc_core_fn_method_coresyncjob_resume(uint64_t ptr, RustBuffer result, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_CLONE_CORESYNCSERVICE
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_CLONE_CORESYNCSERVICE
+uint64_t uniffi_openarc_core_fn_clone_coresyncservice(uint64_t handle, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FREE_CORESYNCSERVICE
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FREE_CORESYNCSERVICE
+void uniffi_openarc_core_fn_free_coresyncservice(uint64_t handle, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_CONSTRUCTOR_CORESYNCSERVICE_NEW
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_CONSTRUCTOR_CORESYNCSERVICE_NEW
+uint64_t uniffi_openarc_core_fn_constructor_coresyncservice_new(uint64_t store, uint64_t host, int8_t runtime_active, double expiry_sweep_interval, double expiry_activity_refresh_interval, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_METHOD_CORESYNCSERVICE_ACCOUNT_SESSION_DID_CHANGE
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_METHOD_CORESYNCSERVICE_ACCOUNT_SESSION_DID_CHANGE
+void uniffi_openarc_core_fn_method_coresyncservice_account_session_did_change(uint64_t ptr, RustBuffer session, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_METHOD_CORESYNCSERVICE_BINDING_STATE
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_METHOD_CORESYNCSERVICE_BINDING_STATE
+RustBuffer uniffi_openarc_core_fn_method_coresyncservice_binding_state(uint64_t ptr, RustBuffer session, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_METHOD_CORESYNCSERVICE_COMPLETE_AUTHENTICATION
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_METHOD_CORESYNCSERVICE_COMPLETE_AUTHENTICATION
+void uniffi_openarc_core_fn_method_coresyncservice_complete_authentication(uint64_t ptr, RustBuffer session, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_METHOD_CORESYNCSERVICE_CURRENT_CONTEXT
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_METHOD_CORESYNCSERVICE_CURRENT_CONTEXT
+RustBuffer uniffi_openarc_core_fn_method_coresyncservice_current_context(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_METHOD_CORESYNCSERVICE_ENABLE_SYNC
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_METHOD_CORESYNCSERVICE_ENABLE_SYNC
+void uniffi_openarc_core_fn_method_coresyncservice_enable_sync(uint64_t ptr, RustBuffer session, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_METHOD_CORESYNCSERVICE_ENQUEUE_EXPIRY
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_METHOD_CORESYNCSERVICE_ENQUEUE_EXPIRY
+RustBuffer uniffi_openarc_core_fn_method_coresyncservice_enqueue_expiry(uint64_t ptr, RustBuffer operations, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_METHOD_CORESYNCSERVICE_GENERATION
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_METHOD_CORESYNCSERVICE_GENERATION
+uint64_t uniffi_openarc_core_fn_method_coresyncservice_generation(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_METHOD_CORESYNCSERVICE_HAS_PENDING_WORK
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_METHOD_CORESYNCSERVICE_HAS_PENDING_WORK
+int8_t uniffi_openarc_core_fn_method_coresyncservice_has_pending_work(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_METHOD_CORESYNCSERVICE_HAS_SUPPORTED_PUSH_VERSIONS
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_METHOD_CORESYNCSERVICE_HAS_SUPPORTED_PUSH_VERSIONS
+int8_t uniffi_openarc_core_fn_method_coresyncservice_has_supported_push_versions(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_METHOD_CORESYNCSERVICE_IS_CURRENT
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_METHOD_CORESYNCSERVICE_IS_CURRENT
+int8_t uniffi_openarc_core_fn_method_coresyncservice_is_current(uint64_t ptr, RustBuffer context, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_METHOD_CORESYNCSERVICE_NEXT_JOB
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_METHOD_CORESYNCSERVICE_NEXT_JOB
+RustBuffer uniffi_openarc_core_fn_method_coresyncservice_next_job(uint64_t ptr, uint64_t generation, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_METHOD_CORESYNCSERVICE_REQUEST_EXPIRY_SWEEP
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_METHOD_CORESYNCSERVICE_REQUEST_EXPIRY_SWEEP
+void uniffi_openarc_core_fn_method_coresyncservice_request_expiry_sweep(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_METHOD_CORESYNCSERVICE_REQUEST_PULL
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_METHOD_CORESYNCSERVICE_REQUEST_PULL
+void uniffi_openarc_core_fn_method_coresyncservice_request_pull(uint64_t ptr, RustBuffer context, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_METHOD_CORESYNCSERVICE_REQUEST_PUSH
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_METHOD_CORESYNCSERVICE_REQUEST_PUSH
+void uniffi_openarc_core_fn_method_coresyncservice_request_push(uint64_t ptr, RustBuffer context, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_METHOD_CORESYNCSERVICE_REQUIRES_SIGN_IN
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_METHOD_CORESYNCSERVICE_REQUIRES_SIGN_IN
+int8_t uniffi_openarc_core_fn_method_coresyncservice_requires_sign_in(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_METHOD_CORESYNCSERVICE_RESET_EXPIRY_SCHEDULE
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_METHOD_CORESYNCSERVICE_RESET_EXPIRY_SCHEDULE
+void uniffi_openarc_core_fn_method_coresyncservice_reset_expiry_schedule(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_METHOD_CORESYNCSERVICE_RESUME_SYNC
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_METHOD_CORESYNCSERVICE_RESUME_SYNC
+void uniffi_openarc_core_fn_method_coresyncservice_resume_sync(uint64_t ptr, RustBuffer session, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_METHOD_CORESYNCSERVICE_SET_LOCAL_PERSISTENCE_BLOCKED
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_METHOD_CORESYNCSERVICE_SET_LOCAL_PERSISTENCE_BLOCKED
+int8_t uniffi_openarc_core_fn_method_coresyncservice_set_local_persistence_blocked(uint64_t ptr, int8_t blocked, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_METHOD_CORESYNCSERVICE_SET_RUNTIME_ACTIVE
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_METHOD_CORESYNCSERVICE_SET_RUNTIME_ACTIVE
+int8_t uniffi_openarc_core_fn_method_coresyncservice_set_runtime_active(uint64_t ptr, int8_t active, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_SESSION_STORE_MIGRATIONS
 #define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_SESSION_STORE_MIGRATIONS
 RustBuffer uniffi_openarc_core_fn_func_core_session_store_migrations(RustCallStatus *_Nonnull out_status
@@ -888,6 +1236,36 @@ RustBuffer uniffi_openarc_core_fn_func_core_default_space_id(RustCallStatus *_No
 #ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_SYNC_KEY
 #define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_SYNC_KEY
 RustBuffer uniffi_openarc_core_fn_func_core_sync_key(RustBuffer entity_type, RustBuffer id, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_SYNC_RECEIPT_CHECK
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_SYNC_RECEIPT_CHECK
+RustBuffer uniffi_openarc_core_fn_func_core_sync_receipt_check(RustBuffer mutation, RustBuffer response, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_SYNC_BOOTSTRAP_VERSION
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_SYNC_BOOTSTRAP_VERSION
+RustBuffer uniffi_openarc_core_fn_func_core_sync_bootstrap_version(RustBuffer body, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_SYNC_DECODE_PULL_RESPONSE
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_SYNC_DECODE_PULL_RESPONSE
+RustBuffer uniffi_openarc_core_fn_func_core_sync_decode_pull_response(RustBuffer body, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_SYNC_DECODE_PUSH_RESPONSE
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_SYNC_DECODE_PUSH_RESPONSE
+RustBuffer uniffi_openarc_core_fn_func_core_sync_decode_push_response(int64_t protocol_version, RustBuffer body, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_SYNC_PULL_BODY
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_SYNC_PULL_BODY
+RustBuffer uniffi_openarc_core_fn_func_core_sync_pull_body(RustBuffer device_id, int64_t cursor, int64_t limit, int64_t protocol_version, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_SYNC_PUSH_BODY
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_SYNC_PUSH_BODY
+RustBuffer uniffi_openarc_core_fn_func_core_sync_push_body(RustBuffer mutation, RustBuffer device_id, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_HOST_DISPLAY_STRING
@@ -1579,6 +1957,42 @@ uint16_t uniffi_openarc_core_checksum_func_core_sync_key(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_SYNC_RECEIPT_CHECK
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_SYNC_RECEIPT_CHECK
+uint16_t uniffi_openarc_core_checksum_func_core_sync_receipt_check(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_SYNC_BOOTSTRAP_VERSION
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_SYNC_BOOTSTRAP_VERSION
+uint16_t uniffi_openarc_core_checksum_func_core_sync_bootstrap_version(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_SYNC_DECODE_PULL_RESPONSE
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_SYNC_DECODE_PULL_RESPONSE
+uint16_t uniffi_openarc_core_checksum_func_core_sync_decode_pull_response(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_SYNC_DECODE_PUSH_RESPONSE
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_SYNC_DECODE_PUSH_RESPONSE
+uint16_t uniffi_openarc_core_checksum_func_core_sync_decode_push_response(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_SYNC_PULL_BODY
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_SYNC_PULL_BODY
+uint16_t uniffi_openarc_core_checksum_func_core_sync_pull_body(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_SYNC_PUSH_BODY
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_SYNC_PUSH_BODY
+uint16_t uniffi_openarc_core_checksum_func_core_sync_push_body(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_HOST_DISPLAY_STRING
 #define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_HOST_DISPLAY_STRING
 uint16_t uniffi_openarc_core_checksum_func_core_host_display_string(void
@@ -2011,6 +2425,222 @@ uint16_t uniffi_openarc_core_checksum_method_coresyncreplaymemo_reuses(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_METHOD_CORESYNCHOST_BASE_URL
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_METHOD_CORESYNCHOST_BASE_URL
+uint16_t uniffi_openarc_core_checksum_method_coresynchost_base_url(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_METHOD_CORESYNCHOST_LOAD_SESSION
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_METHOD_CORESYNCHOST_LOAD_SESSION
+uint16_t uniffi_openarc_core_checksum_method_coresynchost_load_session(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_METHOD_CORESYNCHOST_NOW
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_METHOD_CORESYNCHOST_NOW
+uint16_t uniffi_openarc_core_checksum_method_coresynchost_now(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_METHOD_CORESYNCHOST_APPLY_SNAPSHOT
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_METHOD_CORESYNCHOST_APPLY_SNAPSHOT
+uint16_t uniffi_openarc_core_checksum_method_coresynchost_apply_snapshot(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_METHOD_CORESYNCHOST_ARCHIVE_DID_CHANGE
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_METHOD_CORESYNCHOST_ARCHIVE_DID_CHANGE
+uint16_t uniffi_openarc_core_checksum_method_coresynchost_archive_did_change(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_METHOD_CORESYNCHOST_BOOSTS_DID_CHANGE
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_METHOD_CORESYNCHOST_BOOSTS_DID_CHANGE
+uint16_t uniffi_openarc_core_checksum_method_coresynchost_boosts_did_change(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_METHOD_CORESYNCHOST_MOBILE_TABS_DID_CHANGE
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_METHOD_CORESYNCHOST_MOBILE_TABS_DID_CHANGE
+uint16_t uniffi_openarc_core_checksum_method_coresynchost_mobile_tabs_did_change(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_METHOD_CORESYNCHOST_LOCAL_BOOSTS
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_METHOD_CORESYNCHOST_LOCAL_BOOSTS
+uint16_t uniffi_openarc_core_checksum_method_coresynchost_local_boosts(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_METHOD_CORESYNCHOST_LOCAL_MOBILE_TABS
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_METHOD_CORESYNCHOST_LOCAL_MOBILE_TABS
+uint16_t uniffi_openarc_core_checksum_method_coresynchost_local_mobile_tabs(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_METHOD_CORESYNCHOST_EXPIRY_SCHEDULING_STATE
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_METHOD_CORESYNCHOST_EXPIRY_SCHEDULING_STATE
+uint16_t uniffi_openarc_core_checksum_method_coresynchost_expiry_scheduling_state(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_METHOD_CORESYNCHOST_REFRESH_EXPIRY_ACTIVITY
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_METHOD_CORESYNCHOST_REFRESH_EXPIRY_ACTIVITY
+uint16_t uniffi_openarc_core_checksum_method_coresynchost_refresh_expiry_activity(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_METHOD_CORESYNCHOST_OPERATION_DID_SUCCEED
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_METHOD_CORESYNCHOST_OPERATION_DID_SUCCEED
+uint16_t uniffi_openarc_core_checksum_method_coresynchost_operation_did_succeed(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_METHOD_CORESYNCHOST_REPORT_FAILURE
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_METHOD_CORESYNCHOST_REPORT_FAILURE
+uint16_t uniffi_openarc_core_checksum_method_coresynchost_report_failure(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_METHOD_CORESYNCHOST_SCHEDULE_RETRY
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_METHOD_CORESYNCHOST_SCHEDULE_RETRY
+uint16_t uniffi_openarc_core_checksum_method_coresynchost_schedule_retry(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_METHOD_CORESYNCHOST_CLEAR_RETRY
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_METHOD_CORESYNCHOST_CLEAR_RETRY
+uint16_t uniffi_openarc_core_checksum_method_coresynchost_clear_retry(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_METHOD_CORESYNCJOB_PHASE
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_METHOD_CORESYNCJOB_PHASE
+uint16_t uniffi_openarc_core_checksum_method_coresyncjob_phase(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_METHOD_CORESYNCJOB_RESUME
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_METHOD_CORESYNCJOB_RESUME
+uint16_t uniffi_openarc_core_checksum_method_coresyncjob_resume(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_METHOD_CORESYNCSERVICE_ACCOUNT_SESSION_DID_CHANGE
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_METHOD_CORESYNCSERVICE_ACCOUNT_SESSION_DID_CHANGE
+uint16_t uniffi_openarc_core_checksum_method_coresyncservice_account_session_did_change(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_METHOD_CORESYNCSERVICE_BINDING_STATE
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_METHOD_CORESYNCSERVICE_BINDING_STATE
+uint16_t uniffi_openarc_core_checksum_method_coresyncservice_binding_state(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_METHOD_CORESYNCSERVICE_COMPLETE_AUTHENTICATION
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_METHOD_CORESYNCSERVICE_COMPLETE_AUTHENTICATION
+uint16_t uniffi_openarc_core_checksum_method_coresyncservice_complete_authentication(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_METHOD_CORESYNCSERVICE_CURRENT_CONTEXT
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_METHOD_CORESYNCSERVICE_CURRENT_CONTEXT
+uint16_t uniffi_openarc_core_checksum_method_coresyncservice_current_context(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_METHOD_CORESYNCSERVICE_ENABLE_SYNC
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_METHOD_CORESYNCSERVICE_ENABLE_SYNC
+uint16_t uniffi_openarc_core_checksum_method_coresyncservice_enable_sync(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_METHOD_CORESYNCSERVICE_ENQUEUE_EXPIRY
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_METHOD_CORESYNCSERVICE_ENQUEUE_EXPIRY
+uint16_t uniffi_openarc_core_checksum_method_coresyncservice_enqueue_expiry(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_METHOD_CORESYNCSERVICE_GENERATION
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_METHOD_CORESYNCSERVICE_GENERATION
+uint16_t uniffi_openarc_core_checksum_method_coresyncservice_generation(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_METHOD_CORESYNCSERVICE_HAS_PENDING_WORK
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_METHOD_CORESYNCSERVICE_HAS_PENDING_WORK
+uint16_t uniffi_openarc_core_checksum_method_coresyncservice_has_pending_work(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_METHOD_CORESYNCSERVICE_HAS_SUPPORTED_PUSH_VERSIONS
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_METHOD_CORESYNCSERVICE_HAS_SUPPORTED_PUSH_VERSIONS
+uint16_t uniffi_openarc_core_checksum_method_coresyncservice_has_supported_push_versions(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_METHOD_CORESYNCSERVICE_IS_CURRENT
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_METHOD_CORESYNCSERVICE_IS_CURRENT
+uint16_t uniffi_openarc_core_checksum_method_coresyncservice_is_current(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_METHOD_CORESYNCSERVICE_NEXT_JOB
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_METHOD_CORESYNCSERVICE_NEXT_JOB
+uint16_t uniffi_openarc_core_checksum_method_coresyncservice_next_job(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_METHOD_CORESYNCSERVICE_REQUEST_EXPIRY_SWEEP
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_METHOD_CORESYNCSERVICE_REQUEST_EXPIRY_SWEEP
+uint16_t uniffi_openarc_core_checksum_method_coresyncservice_request_expiry_sweep(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_METHOD_CORESYNCSERVICE_REQUEST_PULL
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_METHOD_CORESYNCSERVICE_REQUEST_PULL
+uint16_t uniffi_openarc_core_checksum_method_coresyncservice_request_pull(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_METHOD_CORESYNCSERVICE_REQUEST_PUSH
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_METHOD_CORESYNCSERVICE_REQUEST_PUSH
+uint16_t uniffi_openarc_core_checksum_method_coresyncservice_request_push(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_METHOD_CORESYNCSERVICE_REQUIRES_SIGN_IN
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_METHOD_CORESYNCSERVICE_REQUIRES_SIGN_IN
+uint16_t uniffi_openarc_core_checksum_method_coresyncservice_requires_sign_in(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_METHOD_CORESYNCSERVICE_RESET_EXPIRY_SCHEDULE
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_METHOD_CORESYNCSERVICE_RESET_EXPIRY_SCHEDULE
+uint16_t uniffi_openarc_core_checksum_method_coresyncservice_reset_expiry_schedule(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_METHOD_CORESYNCSERVICE_RESUME_SYNC
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_METHOD_CORESYNCSERVICE_RESUME_SYNC
+uint16_t uniffi_openarc_core_checksum_method_coresyncservice_resume_sync(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_METHOD_CORESYNCSERVICE_SET_LOCAL_PERSISTENCE_BLOCKED
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_METHOD_CORESYNCSERVICE_SET_LOCAL_PERSISTENCE_BLOCKED
+uint16_t uniffi_openarc_core_checksum_method_coresyncservice_set_local_persistence_blocked(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_METHOD_CORESYNCSERVICE_SET_RUNTIME_ACTIVE
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_METHOD_CORESYNCSERVICE_SET_RUNTIME_ACTIVE
+uint16_t uniffi_openarc_core_checksum_method_coresyncservice_set_runtime_active(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_CONSTRUCTOR_CORESESSIONSTORE_NEW
 #define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_CONSTRUCTOR_CORESESSIONSTORE_NEW
 uint16_t uniffi_openarc_core_checksum_constructor_coresessionstore_new(void
@@ -2020,6 +2650,12 @@ uint16_t uniffi_openarc_core_checksum_constructor_coresessionstore_new(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_CONSTRUCTOR_CORESYNCREPLAYMEMO_NEW
 #define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_CONSTRUCTOR_CORESYNCREPLAYMEMO_NEW
 uint16_t uniffi_openarc_core_checksum_constructor_coresyncreplaymemo_new(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_CONSTRUCTOR_CORESYNCSERVICE_NEW
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_CONSTRUCTOR_CORESYNCSERVICE_NEW
+uint16_t uniffi_openarc_core_checksum_constructor_coresyncservice_new(void
     
 );
 #endif
