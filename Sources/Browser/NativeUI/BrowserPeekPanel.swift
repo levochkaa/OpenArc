@@ -167,6 +167,8 @@ import Combine
     private var findMatchCount: Int?
     private var findActiveOrdinal: Int?
     private var findFocusRequest = 0
+    /// A typed query waits for its first match to be selected.
+    private var findSelectsFirstMatch = false
     private var searchObservation: AnyCancellable?
     private var isHandingAddressToSearch = false
 
@@ -689,6 +691,7 @@ import Combine
         guard canFind else { return }
         isFindPresented = true
         findFocusRequest += 1
+        findSelectsFirstMatch = false
         if !findQuery.isEmpty {
             onFind?(findQuery, true, false)
         }
@@ -712,6 +715,12 @@ import Combine
         }
         if activeOrdinal > 0 {
             findActiveOrdinal = activeOrdinal
+            findSelectsFirstMatch = false
+        } else if finalUpdate, count > 0, findSelectsFirstMatch {
+            // Chromium counts a new query's matches in a page that never had focus but
+            // selects none of them; a step selects the first.
+            findSelectsFirstMatch = false
+            onFind?(findQuery, true, true)
         }
         refreshFind()
     }
@@ -1029,6 +1038,7 @@ import Combine
         findQuery = query
         findMatchCount = nil
         findActiveOrdinal = nil
+        findSelectsFirstMatch = !query.isEmpty
         if query.isEmpty {
             onStopFinding?()
         } else {

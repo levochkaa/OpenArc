@@ -2991,6 +2991,42 @@ import Testing
     )
 }
 
+/// Chromium counts a new query's matches in a page that never had focus without selecting one;
+/// the bar then steps once so the first match is selected, and only for a typed query.
+@Test
+@MainActor func aTypedQueryWithoutASelectedMatchStepsToTheFirstOne() throws {
+    let driver = FakeBrowserTabDriver()
+    let model = makeModel(
+        driver: driver,
+        snapshotStore: InMemorySessionSnapshotStore(),
+        preferencesStore: InMemorySessionPreferencesStore(),
+    )
+
+    model.handleContextReady()
+    driver.flushPendingCreateEvents()
+    model.presentFindBar()
+    model.findQuery = "browser"
+    let selectedTabID = try #require(model.selectedTabID)
+    let typed = driver.findRequests.count
+
+    driver.emitFindResult(id: selectedTabID, matchCount: 2, finalUpdate: false)
+    #expect(driver.findRequests.count == typed, "Only a final count without a selected match steps")
+    driver.emitFindResult(id: selectedTabID, matchCount: 2)
+    #expect(driver.findRequests.count == typed + 1)
+    #expect(driver.findRequests.last == .init(text: "browser", forward: true, matchCase: false, findNext: true))
+    driver.emitFindResult(id: selectedTabID, matchCount: 2)
+    #expect(driver.findRequests.count == typed + 1, "The bar steps once")
+    driver.emitFindResult(id: selectedTabID, matchCount: 2, activeMatchOrdinal: 1)
+    #expect(model.findResultActiveOrdinal == 1)
+
+    // Showing the bar again searches without selecting, as Chrome does.
+    model.dismissFindBar()
+    model.presentFindBar()
+    let reopened = driver.findRequests.count
+    driver.emitFindResult(id: selectedTabID, matchCount: 2)
+    #expect(driver.findRequests.count == reopened)
+}
+
 @Test
 @MainActor func presentingFindBarAgainRefreshesFocusRequest() {
     let driver = FakeBrowserTabDriver()

@@ -63,6 +63,11 @@ import Testing
             object: panel.findBar.queryField,
         ))
         #expect(finds == ["needle true true"], "A typed query selects its first match")
+        // A page that never had focus counts the matches without selecting one; the bar steps once.
+        panel.updateFindResult(count: 3, activeOrdinal: 0, finalUpdate: true)
+        panel.updateFindResult(count: 3, activeOrdinal: 0, finalUpdate: true)
+        #expect(finds == ["needle true true", "needle true true"])
+        finds.removeLast()
 
         panel.updateFindResult(count: 3, activeOrdinal: 1, finalUpdate: true)
         panel.findBar.layoutSubtreeIfNeeded()

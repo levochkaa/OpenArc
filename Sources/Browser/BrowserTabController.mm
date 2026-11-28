@@ -25,6 +25,7 @@
 
 #include <atomic>
 #include <cctype>
+#include <cmath>
 #include <algorithm>
 #include <map>
 #include <set>
@@ -2640,6 +2641,85 @@ void PasteAndMatchStyleBrowserOnUI(CefRefPtr<CefBrowser> browser) {
       CefCreateClosureTask(base::BindOnce(&PasteAndMatchStyleBrowser, browser)));
 }
 
+// Chromium selects a find match in a CEF page but never runs its scroll to it, so the
+// page is scrolled here from the match's rectangle in the view: each scroller around
+// the match, then the window, centers it when it is out of view, as Chrome does.
+constexpr char kRevealFindMatchScript[] = R"JS((function (r) {
+  var z = r.z > 0 ? r.z : 1;
+  var m = { left: r.x / z, top: r.y / z, right: (r.x + r.w) / z, bottom: (r.y + r.h) / z };
+  var cx = (m.left + m.right) / 2, cy = (m.top + m.bottom) / 2;
+  var root = document.documentElement;
+  if (!root) return;
+  var within = function (b) {
+    return cx >= b.left - 1 && cx <= b.right + 1 && cy >= b.top - 1 && cy <= b.bottom + 1;
+  };
+  var target = null;
+  var range = document.createRange();
+  var walker = document.createTreeWalker(document.body || root, NodeFilter.SHOW_TEXT);
+  for (var n = walker.nextNode(); n && !target; n = walker.nextNode()) {
+    if (!/\S/.test(n.data)) continue;
+    range.selectNodeContents(n);
+    if (!within(range.getBoundingClientRect())) continue;
+    var rects = range.getClientRects();
+    for (var i = 0; i < rects.length; i++) {
+      if (within(rects[i])) { target = n.parentElement; break; }
+    }
+  }
+  var offset = function (lo, hi, start, size) {
+    return lo < start || hi > start + size ? (lo + hi) / 2 - (start + size / 2) : 0;
+  };
+  for (var a = target; a && a !== root; a = a.parentElement) {
+    var style = getComputedStyle(a);
+    var sx = /(auto|scroll|overlay)/.test(style.overflowX) && a.scrollWidth > a.clientWidth;
+    var sy = /(auto|scroll|overlay)/.test(style.overflowY) && a.scrollHeight > a.clientHeight;
+    if (!sx && !sy) continue;
+    var b = a.getBoundingClientRect();
+    var dx = sx ? offset(m.left, m.right, b.left + a.clientLeft, a.clientWidth) : 0;
+    var dy = sy ? offset(m.top, m.bottom, b.top + a.clientTop, a.clientHeight) : 0;
+    if (!dx && !dy) continue;
+    var x0 = a.scrollLeft, y0 = a.scrollTop;
+    a.scrollBy({ left: dx, top: dy, behavior: 'instant' });
+    dx = a.scrollLeft - x0;
+    dy = a.scrollTop - y0;
+    m.left -= dx; m.right -= dx; m.top -= dy; m.bottom -= dy;
+  }
+  var wx = offset(m.left, m.right, 0, root.clientWidth || innerWidth);
+  var wy = offset(m.top, m.bottom, 0, root.clientHeight || innerHeight);
+  if (wx || wy) window.scrollBy({ left: wx, top: wy, behavior: 'instant' });
+}))JS";
+
+// `rect` is the active match in the view, in points at the page's zoom.
+void RevealFindMatch(CefRefPtr<CefBrowser> browser, const CefRect &rect) {
+  if (!browser || rect.width <= 0 || rect.height <= 0) {
+    return;
+  }
+  CefRefPtr<CefFrame> frame = browser->GetMainFrame();
+  if (!frame) {
+    return;
+  }
+  const double zoom = std::pow(1.2, browser->GetHost()->GetZoomLevel());
+  char match[160];
+  snprintf(match, sizeof(match), "({\"x\":%d,\"y\":%d,\"w\":%d,\"h\":%d,\"z\":%.6f});", rect.x, rect.y,
+           rect.width, rect.height, zoom);
+  frame->ExecuteJavaScript(std::string(kRevealFindMatchScript) + match, frame->GetURL(), 0);
+}
+
+// Each result of a find reports its match twice (and again on a final update); the page
+// scrolls once per selected match.
+struct RevealedFindMatch {
+  int identifier = -1;
+  int ordinal = 0;
+
+  bool Take(int new_identifier, int new_ordinal) {
+    if (new_ordinal <= 0 || (new_identifier == identifier && new_ordinal == ordinal)) {
+      return false;
+    }
+    identifier = new_identifier;
+    ordinal = new_ordinal;
+    return true;
+  }
+};
+
 void FindBrowser(CefRefPtr<CefBrowser> browser,
                  NSString *text,
                  bool forward,
@@ -3798,6 +3878,7 @@ class BrowserTabClient final : public CefClient,
  private:
   __weak BrowserTabController *controller_;
   std::string tab_id_;
+  RevealedFindMatch revealed_find_match_;
   bool allow_next_chromium_internal_navigation_ = false;
   bool captures_video_ = false;
   bool captures_audio_ = false;
@@ -3854,13 +3935,16 @@ class BrowserPeekClient final : public CefClient,
   }
 
   // Find in the card's own page reports to its find bar.
-  void OnFindResult(CefRefPtr<CefBrowser>,
-                    int,
+  void OnFindResult(CefRefPtr<CefBrowser> browser,
+                    int identifier,
                     int count,
-                    const CefRect &,
+                    const CefRect &selectionRect,
                     int activeMatchOrdinal,
                     bool finalUpdate) override {
     CEF_REQUIRE_UI_THREAD();
+    if (revealed_find_match_.Take(identifier, activeMatchOrdinal)) {
+      RevealFindMatch(browser, selectionRect);
+    }
     [[controller_ peekPanelForSessionID:session_id_] updateFindResultWithCount:count
                                                                  activeOrdinal:activeMatchOrdinal
                                                                    finalUpdate:finalUpdate];
@@ -3990,6 +4074,7 @@ class BrowserPeekClient final : public CefClient,
   __weak BrowserTabController *controller_;
   // The controller looks the session up; callbacks of a finished one are dropped.
   const int session_id_;
+  RevealedFindMatch revealed_find_match_;
 
   IMPLEMENT_REFCOUNTING(BrowserPeekClient);
 };
@@ -10573,13 +10658,16 @@ bool BrowserTabClient::OnOpenURLFromTab(
                                targetDisposition:target_disposition];
 }
 
-void BrowserTabClient::OnFindResult(CefRefPtr<CefBrowser>,
-                                    int,
+void BrowserTabClient::OnFindResult(CefRefPtr<CefBrowser> browser,
+                                    int identifier,
                                     int count,
-                                    const CefRect &,
+                                    const CefRect &selectionRect,
                                     int activeMatchOrdinal,
                                     bool finalUpdate) {
   CEF_REQUIRE_UI_THREAD();
+  if (revealed_find_match_.Take(identifier, activeMatchOrdinal)) {
+    RevealFindMatch(browser, selectionRect);
+  }
 
   BrowserTabController *controller = controller_;
   if (controller == nil) {

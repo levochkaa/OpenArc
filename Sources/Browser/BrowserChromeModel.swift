@@ -649,6 +649,9 @@ enum BrowserWindowMode: Equatable {
     private let coreTabList = CoreTabList()
     private var coreTabListTabs = [Tab]()
 
+    /// A typed query waits for its first match to be selected.
+    private var findSelectsFirstMatch = false
+
     private var tabRowChangeBatchDepth = 0
     private var tabRowsChangedInBatch = false
 
@@ -8137,6 +8140,7 @@ extension BrowserChromeModel: BrowserSyncExpiryScheduling {
         if !findNext {
             findResultMatchCount = nil
         }
+        findSelectsFirstMatch = selectsMatch
 
         guard !findQuery.isEmpty else {
             tabDriver.stopFindingInActiveTab(clearSelection: true)
@@ -8166,6 +8170,11 @@ extension BrowserChromeModel: BrowserSyncExpiryScheduling {
         }
         if activeMatchOrdinal > 0 {
             findResultActiveOrdinal = activeMatchOrdinal
+            findSelectsFirstMatch = false
+        } else if finalUpdate, matchCount > 0, findSelectsFirstMatch {
+            // Chromium counts a new query's matches in a page that never had focus but
+            // selects none of them; a step selects the first.
+            runFind(forward: true, findNext: true)
         }
     }
 
