@@ -787,7 +787,8 @@ struct BrowserCommandBarAnswer: Equatable {
                 .map { $0 + 1 } ?? 0
             assembled.insert(intelligenceAnswerSuggestion(for: query), at: min(index, assembled.count))
             if assembled.count > Self.maximumSuggestions,
-               let last = assembled.lastIndex(where: { $0.kind != .command && !$0.isAction && !$0.isIntelligenceAnswer })
+               let last = assembled
+                .lastIndex(where: { $0.kind != .command && !$0.isAction && !$0.isIntelligenceAnswer })
             {
                 assembled.remove(at: last)
             }

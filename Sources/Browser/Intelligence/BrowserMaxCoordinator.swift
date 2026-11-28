@@ -35,11 +35,15 @@ struct BrowserLinkPreview: Equatable {
 /// Runs a window's Max features against its model: titles for newly pinned
 /// tabs, names for finished downloads, and the state their views show.
 @MainActor final class BrowserMaxCoordinator: ObservableObject {
-    // MARK: Lifecycle
+    // MARK: Tidy Tabs
 
-    init(model: BrowserChromeModel) {
-        self.model = model
-    }
+    /// Today tabs a Space needs before the Tidy button shows.
+    static let tidyTabsMinimumCount = 6
+
+    // MARK: Private
+
+    private static let logger = Logger(subsystem: "com.levochkaa.OpenArc", category: "Max")
+    private static let renameCardDuration: TimeInterval = 8
 
     // MARK: Internal
 
@@ -48,7 +52,78 @@ struct BrowserLinkPreview: Equatable {
     /// The link preview on screen.
     @Published private(set) var linkPreview: BrowserLinkPreview?
 
+    /// Pinned tabs Tidy Tab Titles just renamed, whose rows say how to rename them.
+    private(set) var renameHintTabIDs = Set<String>() {
+        didSet { model?.objectWillChange.send() }
+    }
+
+    /// Spaces whose Today tabs are being sorted now.
+    private(set) var tidyingSpaceIDs = Set<String>() {
+        didSet { model?.objectWillChange.send() }
+    }
+
+    // MARK: Ask on Page
+
+    /// The answer to a question asked in Find, about the page on screen.
+    @Published private(set) var pageAnswer: BrowserCommandBarAnswer? {
+        // Find is drawn from the window model.
+        didSet { model?.objectWillChange.send() }
+    }
+
+    private weak var model: BrowserChromeModel?
+    private var titleTasks = [String: Task<Void, Never>]()
+    private var renamedDownloadIDs = Set<String>()
+    private var dismissTask: Task<Void, Never>?
+    private var instantLinksTask: Task<Void, Never>?
+    private var pageAnswerTask: Task<Void, Never>?
+    private var hoveredLink: URL?
+    private var isShiftDown = false
+    private var isPreviewHeld = false
+    private var previewWork: DispatchWorkItem?
+    private var previewTask: Task<Void, Never>?
+    private var previewCache = [URL: (title: String?, summary: BrowserLinkSummary)]()
+    private var previewCacheOrder = [URL]()
+
     var preferences: BrowserUserPreferencesStore? { model?.userPreferencesStore }
+
+    init(model: BrowserChromeModel) {
+        self.model = model
+    }
+
+    // MARK: 5-Second Previews
+
+    /// Sites whose links preview on a rest, without Shift: search results and link lists.
+    static func previewsOnRest(pageURL: URL?) -> Bool {
+        guard let host = pageURL?.host?.lowercased() else { return false }
+        let path = pageURL?.path ?? ""
+        if host == "news.ycombinator.com" {
+            return true
+        }
+        if host.hasPrefix("www.google.") || host.hasPrefix("google.") {
+            return path == "/search"
+        }
+        if host == "duckduckgo.com" || host == "html.duckduckgo.com" || host == "www.bing.com" {
+            return true
+        }
+        return false
+    }
+
+    /// The name, or the name with " (1)", " (2)"… when a file already has it.
+    private static func availableURL(_ url: URL) -> URL {
+        let manager = FileManager.default
+        guard manager.fileExists(atPath: url.path) else { return url }
+        let base = url.deletingPathExtension().lastPathComponent
+        let pathExtension = url.pathExtension
+        let folder = url.deletingLastPathComponent()
+        for number in 1...99 {
+            let name = pathExtension.isEmpty ? "\(base) (\(number))" : "\(base) (\(number)).\(pathExtension)"
+            let candidate = folder.appendingPathComponent(name)
+            if !manager.fileExists(atPath: candidate.path) {
+                return candidate
+            }
+        }
+        return url
+    }
 
     /// On in Settings and runnable on this Mac now.
     func isActive(_ feature: BrowserMaxFeature) -> Bool {
@@ -72,21 +147,6 @@ struct BrowserLinkPreview: Equatable {
         }
     }
 
-    /// Pinned tabs Tidy Tab Titles just renamed, whose rows say how to rename them.
-    private(set) var renameHintTabIDs = Set<String>() {
-        didSet { model?.objectWillChange.send() }
-    }
-
-    // MARK: Tidy Tabs
-
-    /// Today tabs a Space needs before the Tidy button shows.
-    static let tidyTabsMinimumCount = 6
-
-    /// Spaces whose Today tabs are being sorted now.
-    private(set) var tidyingSpaceIDs = Set<String>() {
-        didSet { model?.objectWillChange.send() }
-    }
-
     func canTidyTabs(inSpaceID spaceID: String) -> Bool {
         guard isActive(.tidyTabs), let model else { return false }
         return model.todayTabs(inSpaceID: spaceID).count >= Self.tidyTabsMinimumCount
@@ -96,7 +156,9 @@ struct BrowserLinkPreview: Equatable {
     func tidyTabs(inSpaceID spaceID: String) {
         // A second press while it sorts does nothing.
         guard let model, !tidyingSpaceIDs.contains(spaceID) else { return }
-        let tabs = model.todayTabs(inSpaceID: spaceID)
+        // Tabs in folders are the person's own grouping and stay where they are.
+        let inFolders = Set(model.todayGroupsByTabID(inSpaceID: spaceID).filter(\.value.showsAsFolder).keys)
+        let tabs = model.todayTabs(inSpaceID: spaceID).filter { !inFolders.contains($0.id) }
         guard tabs.count >= 2 else { return }
         let entries = tabs.map { tab in
             BrowserMaxTasks.TabEntry(
@@ -168,24 +230,6 @@ struct BrowserLinkPreview: Equatable {
         }
     }
 
-    // MARK: 5-Second Previews
-
-    /// Sites whose links preview on a rest, without Shift: search results and link lists.
-    static func previewsOnRest(pageURL: URL?) -> Bool {
-        guard let host = pageURL?.host?.lowercased() else { return false }
-        let path = pageURL?.path ?? ""
-        if host == "news.ycombinator.com" {
-            return true
-        }
-        if host.hasPrefix("www.google.") || host.hasPrefix("google.") {
-            return path == "/search"
-        }
-        if host == "duckduckgo.com" || host == "html.duckduckgo.com" || host == "www.bing.com" {
-            return true
-        }
-        return false
-    }
-
     /// The pointer is on a link now, or on none.
     func linkStatusDidChange(_ status: String?) {
         hoveredLink = status.flatMap(URL.init(string:)).flatMap { url in
@@ -218,14 +262,6 @@ struct BrowserLinkPreview: Equatable {
         isPreviewHeld = false
     }
 
-    // MARK: Ask on Page
-
-    /// The answer to a question asked in Find, about the page on screen.
-    @Published private(set) var pageAnswer: BrowserCommandBarAnswer? {
-        // Find is drawn from the window model.
-        didSet { model?.objectWillChange.send() }
-    }
-
     /// Find offers Ask for text that reads as a question: three words or more, or a question mark.
     func offersAskOnPage(for query: String) -> Bool {
         guard isActive(.askOnPage) else { return false }
@@ -241,32 +277,36 @@ struct BrowserLinkPreview: Equatable {
         pageAnswerTask?.cancel()
         pageAnswer = BrowserCommandBarAnswer(question: question)
         let title = model.selectedPageTitle
-        model.evaluateJavaScript("(document.body && document.body.innerText) || ''", inTabWithID: tabID) { [weak self] text in
-            guard let self, pageAnswer?.question == question else { return }
-            let pageText = text ?? ""
-            guard !pageText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-                pageAnswer?.isFinished = true
-                pageAnswer?.error = BrowserStrings.maxAskOnPageNoText
-                return
-            }
-            pageAnswerTask = Task { [weak self] in
-                do {
-                    for try await partial in BrowserIntelligence.stream(
-                        instructions: BrowserMaxTasks.askOnPageInstructions,
-                        prompt: BrowserMaxTasks.askOnPagePrompt(question: question, title: title, text: pageText),
-                    ) {
+        model
+            .evaluateJavaScript(
+                "(document.body && document.body.innerText) || ''",
+                inTabWithID: tabID,
+            ) { [weak self] text in
+                guard let self, pageAnswer?.question == question else { return }
+                let pageText = text ?? ""
+                guard !pageText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                    pageAnswer?.isFinished = true
+                    pageAnswer?.error = BrowserStrings.maxAskOnPageNoText
+                    return
+                }
+                pageAnswerTask = Task { [weak self] in
+                    do {
+                        for try await partial in BrowserIntelligence.stream(
+                            instructions: BrowserMaxTasks.askOnPageInstructions,
+                            prompt: BrowserMaxTasks.askOnPagePrompt(question: question, title: title, text: pageText),
+                        ) {
+                            guard !Task.isCancelled else { return }
+                            self?.pageAnswer?.text = partial
+                        }
                         guard !Task.isCancelled else { return }
-                        self?.pageAnswer?.text = partial
+                        self?.pageAnswer?.isFinished = true
+                    } catch {
+                        guard !Task.isCancelled else { return }
+                        self?.pageAnswer?.isFinished = true
+                        self?.pageAnswer?.error = BrowserCommandBarAnswer.message(for: error)
                     }
-                    guard !Task.isCancelled else { return }
-                    self?.pageAnswer?.isFinished = true
-                } catch {
-                    guard !Task.isCancelled else { return }
-                    self?.pageAnswer?.isFinished = true
-                    self?.pageAnswer?.error = BrowserCommandBarAnswer.message(for: error)
                 }
             }
-        }
     }
 
     func clearPageAnswer() {
@@ -290,25 +330,6 @@ struct BrowserLinkPreview: Equatable {
         }
         return true
     }
-
-    // MARK: Private
-
-    private static let logger = Logger(subsystem: "com.levochkaa.OpenArc", category: "Max")
-    private static let renameCardDuration: TimeInterval = 8
-
-    private weak var model: BrowserChromeModel?
-    private var titleTasks = [String: Task<Void, Never>]()
-    private var renamedDownloadIDs = Set<String>()
-    private var dismissTask: Task<Void, Never>?
-    private var instantLinksTask: Task<Void, Never>?
-    private var pageAnswerTask: Task<Void, Never>?
-    private var hoveredLink: URL?
-    private var isShiftDown = false
-    private var isPreviewHeld = false
-    private var previewWork: DispatchWorkItem?
-    private var previewTask: Task<Void, Never>?
-    private var previewCache = [URL: (title: String?, summary: BrowserLinkSummary)]()
-    private var previewCacheOrder = [URL]()
 
     /// Waits for the pointer to rest: 0.3 s with Shift, 0.5 s on sites that preview on a rest.
     /// A preview on screen leaves 0.4 s after the pointer leaves the link and the card.
@@ -380,6 +401,9 @@ struct BrowserLinkPreview: Equatable {
         linkPreview?.phase = summary.map { .ready($0) } ?? .failed
     }
 
+    /// Each search loads in a tab of its own, the first in the blank tab;
+    /// each tab then goes to its first result, and further results open
+    /// below it. A search with no result stays on its results page.
     private func runInstantLinks(query: String, firstTabID: String) async {
         let plan: BrowserInstantLinksPlan
         do {
@@ -388,46 +412,83 @@ struct BrowserLinkPreview: Equatable {
             Self.logger.info("Instant Links: no plan, one search: \(String(describing: error))")
             plan = BrowserInstantLinksPlan(searches: [query], resultsPerSearch: 1, layout: .tabs, folderName: "")
         }
-        var urls = [URL]()
-        await withTaskGroup(of: (Int, [URL]).self) { group in
-            for (index, search) in plan.searches.enumerated() {
-                group.addTask { (index, await BrowserInstantLinksSearch.topResults(for: search)) }
+        guard !Task.isCancelled, let model, let spaceID = model.tabs.first(where: { $0.id == firstTabID })?.spaceID
+        else { return }
+        let engine = model.userPreferencesStore.searchEngine
+        var searchTabs = [String]()
+        for (index, search) in plan.searches.enumerated() {
+            let address = engine.searchURLString(for: search)
+            if index == 0 {
+                model.navigateTab(id: firstTabID, toURLString: address)
+                searchTabs.append(firstTabID)
+            } else if let url = URL(string: address), let tabID = model.openURLInBackgroundTab(url) {
+                placeTab(tabID, below: searchTabs.last ?? firstTabID, inSpaceID: spaceID)
+                searchTabs.append(tabID)
             }
-            var results = [Int: [URL]]()
-            for await (index, found) in group {
-                results[index] = found
+        }
+        let script = BrowserInstantLinksSearch.resultsScript(for: engine)
+        let results = await searchResults(inTabIDs: searchTabs, script: script)
+        guard !Task.isCancelled, let model = self.model else { return }
+        var opened = [String]()
+        var seen = Set<URL>()
+        for tabID in searchTabs where model.tabs.contains(where: { $0.id == tabID }) {
+            let urls = results[tabID, default: []].filter { seen.insert($0).inserted }.prefix(plan.resultsPerSearch)
+            guard let first = urls.first else {
+                opened.append(tabID)
+                continue
             }
-            for index in plan.searches.indices {
-                for url in results[index, default: []].prefix(plan.resultsPerSearch) where !urls.contains(url) {
-                    urls.append(url)
+            model.navigateTab(id: tabID, toURLString: first.absoluteString)
+            opened.append(tabID)
+            var previousID = tabID
+            for url in urls.dropFirst() {
+                guard let extraID = model.openURLInBackgroundTab(url) else { continue }
+                placeTab(extraID, below: previousID, inSpaceID: spaceID)
+                opened.append(extraID)
+                previousID = extraID
+            }
+        }
+        switch plan.layout {
+        case .split where opened.count > 1:
+            for (anchor, tabID) in zip(opened, opened.dropFirst().prefix(3)) {
+                model.openInSplitView(tabID: tabID, anchorTabID: anchor)
+            }
+        case .folder where model.supportsTodayFolders:
+            let title = plan.folderName.isEmpty ? query : plan.folderName
+            model.createTodayFolder(title: String(title.prefix(40)), tabIDs: opened, inSpaceID: spaceID)
+        default:
+            break
+        }
+    }
+
+    /// Asks each tab for its search results until it lists some, for up to 12 s.
+    private func searchResults(inTabIDs tabIDs: [String], script: String) async -> [String: [URL]] {
+        var results = [String: [URL]]()
+        try? await Task.sleep(for: .milliseconds(700))
+        let deadline = Date().addingTimeInterval(12)
+        while results.count < tabIDs.count, Date() < deadline, !Task.isCancelled {
+            for tabID in tabIDs where results[tabID] == nil {
+                guard let model, model.tabs.contains(where: { $0.id == tabID }) else {
+                    results[tabID] = []
+                    continue
+                }
+                let value = await withCheckedContinuation { (continuation: CheckedContinuation<String?, Never>) in
+                    model.evaluateJavaScript(script, inTabWithID: tabID) { continuation.resume(returning: $0) }
+                }
+                let urls = BrowserInstantLinksSearch.resultURLs(fromScriptValue: value)
+                if !urls.isEmpty {
+                    results[tabID] = urls
                 }
             }
+            try? await Task.sleep(for: .milliseconds(400))
         }
-        guard !Task.isCancelled, let model, model.tabs.contains(where: { $0.id == firstTabID }) else { return }
-        guard let first = urls.first else {
-            // Nothing found: the tab shows the search itself.
-            let search = model.userPreferencesStore.searchEngine.searchURLString(for: query)
-            model.navigateTab(id: firstTabID, toURLString: search)
-            return
-        }
-        model.navigateTab(id: firstTabID, toURLString: first.absoluteString)
-        var previousID = firstTabID
-        for url in urls.dropFirst() {
-            if plan.layout == .split {
-                guard let tabID = model.openURLInBackgroundTab(url) else { continue }
-                model.openInSplitView(tabID: tabID, anchorTabID: previousID)
-                previousID = tabID
-            } else {
-                // Each result goes below the one before it, not to the end of Today.
-                guard let tabID = model.openURLInBackgroundTab(url) else { continue }
-                if let spaceID = model.tabs.first(where: { $0.id == previousID })?.spaceID,
-                   let index = model.todayTabs(inSpaceID: spaceID).firstIndex(where: { $0.id == previousID })
-                {
-                    model.moveTab(withID: tabID, toPlacement: .temporary, atSectionIndex: index + 1)
-                }
-                previousID = tabID
-            }
-        }
+        return results
+    }
+
+    /// Each new tab goes right below the one before it, not to the end of Today.
+    private func placeTab(_ tabID: String, below previousID: String, inSpaceID spaceID: String) {
+        guard let model, let index = model.todayTabs(inSpaceID: spaceID).firstIndex(where: { $0.id == previousID })
+        else { return }
+        model.moveTab(withID: tabID, toPlacement: .temporary, atSectionIndex: index + 1)
     }
 
     private func tidyTitle(ofTabID tabID: String) {
@@ -437,8 +498,8 @@ struct BrowserLinkPreview: Equatable {
         titleTasks[tabID] = Task { [weak self] in
             defer { self?.titleTasks[tabID] = nil }
             do {
-                guard let shortTitle = try await BrowserMaxTasks.tidyTitle(title: title, url: url) else { return }
-                guard let self, let model, let current = model.tabs.first(where: { $0.id == tabID }),
+                guard let shortTitle = try await BrowserMaxTasks.tidyTitle(title: title, url: url),
+                      let self, let model, let current = model.tabs.first(where: { $0.id == tabID }),
                       current.placement != .temporary, current.userTitleOverride == nil
                 else { return }
                 model.applyTidyTitle(shortTitle, toTabID: tabID)
@@ -472,22 +533,5 @@ struct BrowserLinkPreview: Equatable {
             guard !Task.isCancelled else { return }
             self?.downloadRename = nil
         }
-    }
-
-    /// The name, or the name with " (1)", " (2)"… when a file already has it.
-    private static func availableURL(_ url: URL) -> URL {
-        let manager = FileManager.default
-        guard manager.fileExists(atPath: url.path) else { return url }
-        let base = url.deletingPathExtension().lastPathComponent
-        let pathExtension = url.pathExtension
-        let folder = url.deletingLastPathComponent()
-        for number in 1 ... 99 {
-            let name = pathExtension.isEmpty ? "\(base) (\(number))" : "\(base) (\(number)).\(pathExtension)"
-            let candidate = folder.appendingPathComponent(name)
-            if !manager.fileExists(atPath: candidate.path) {
-                return candidate
-            }
-        }
-        return url
     }
 }

@@ -7,7 +7,7 @@ import FoundationModels
 // MARK: - BrowserIntelligenceAvailability
 
 /// Whether the Apple Intelligence model can answer on this Mac now.
-enum BrowserIntelligenceAvailability: Equatable, Sendable {
+enum BrowserIntelligenceAvailability: Equatable {
     case available
     /// Apple Intelligence is off in System Settings.
     case notEnabled
@@ -45,11 +45,19 @@ enum BrowserIntelligenceError: Error, Equatable {
 /// The on-device language model behind the Max features. Every request runs
 /// in its own session on this Mac; nothing is sent anywhere.
 @MainActor final class BrowserIntelligence: ObservableObject {
-    // MARK: Lifecycle
+    // MARK: Internal
+
+    static let shared = BrowserIntelligence()
+
+    @Published private(set) var availability: BrowserIntelligenceAvailability
+
+    // MARK: Private
+
+    private var activationObserver: NSObjectProtocol?
 
     private init() {
-        availability = Self.currentAvailability()
-        activationObserver = NotificationCenter.default.addObserver(
+        self.availability = Self.currentAvailability()
+        self.activationObserver = NotificationCenter.default.addObserver(
             forName: NSApplication.didBecomeActiveNotification,
             object: nil,
             queue: .main,
@@ -57,12 +65,6 @@ enum BrowserIntelligenceError: Error, Equatable {
             MainActor.assumeIsolated { BrowserIntelligence.shared.refreshAvailability() }
         }
     }
-
-    // MARK: Internal
-
-    static let shared = BrowserIntelligence()
-
-    @Published private(set) var availability: BrowserIntelligenceAvailability
 
     /// Opens System Settings at Apple Intelligence & Siri.
     static func openSystemSettings() {
@@ -148,17 +150,6 @@ enum BrowserIntelligenceError: Error, Equatable {
         }
     }
 
-    func refreshAvailability() {
-        let current = Self.currentAvailability()
-        if current != availability {
-            availability = current
-        }
-    }
-
-    // MARK: Private
-
-    private var activationObserver: NSObjectProtocol?
-
     private nonisolated static func availableModel(useCase: SystemLanguageModel.UseCase) throws
         -> SystemLanguageModel
     {
@@ -184,5 +175,12 @@ enum BrowserIntelligenceError: Error, Equatable {
             }
         }
         return BrowserIntelligenceError.failed(error.localizedDescription)
+    }
+
+    func refreshAvailability() {
+        let current = Self.currentAvailability()
+        if current != availability {
+            availability = current
+        }
     }
 }

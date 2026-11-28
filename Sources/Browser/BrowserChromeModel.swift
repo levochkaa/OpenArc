@@ -216,7 +216,7 @@ enum BrowserWindowMode: Equatable {
         didSet {
             validatedSplitGroupsCache = nil
             maxFeatures.tabsDidChange(from: oldValue, to: tabs)
-            pruneTodayGroups()
+            pruneTodayGroups(previous: oldValue)
         }
     }
 
@@ -641,6 +641,10 @@ enum BrowserWindowMode: Equatable {
     /// The section the Library opens on again, however it was closed.
     private(set) var lastLibrarySection = BrowserLibrarySection.archive
 
+    private(set) var isRestoringSession = false
+    private(set) var isApplyingRemoteSync = false
+    private(set) var isReconcilingRemoteProjection = false
+
     /// The core's copy of `tabs`, and the tabs it was last brought up to date with.
     private let coreTabList = CoreTabList()
     private var coreTabListTabs = [Tab]()
@@ -706,12 +710,9 @@ enum BrowserWindowMode: Equatable {
     private var isSessionClosurePrepared = false
     /// A tab switch waiting to be saved.
     private var pendingSelectionPersist: Timer?
-    private(set) var isRestoringSession = false
-    private(set) var isApplyingRemoteSync = false
     private var deferredRemoteSyncSnapshot: BrowserTabSessionSnapshot?
     private var remoteProjectionSnapshot: BrowserTabSessionSnapshot?
     private var remoteProjectionGeneration = 0
-    private(set) var isReconcilingRemoteProjection = false
     private var hasLocalChangesDuringRemoteProjection = false
     private var needsRemoteFallbackPublication = false
     private var pendingRemoteTabCreations = [String: RemoteTabCreation]()
@@ -1633,8 +1634,8 @@ enum BrowserWindowMode: Equatable {
     }
 
     /// Tidy Tabs: the Space's Today tabs go into the given groups, in their
-    /// order and under their headings; the rest stay above them as they were.
-    /// One Undo puts the order back.
+    /// order and under their headings; the rest, folders included, stay above
+    /// them as they were. One Undo puts the order back.
     func applyTodayGroups(_ groups: [(title: String, tabIDs: [String])], inSpaceID spaceID: String) {
         let temporary = tabs(for: .temporary, inSpaceID: spaceID)
         let grouped = Set(groups.flatMap(\.tabIDs))
@@ -1653,7 +1654,25 @@ enum BrowserWindowMode: Equatable {
             ))
         }
         guard ordered.count == temporary.count else { return }
-        withArrangementUndo(BrowserStrings.maxTidyTabs) {
+        reorderTodayTabs(ordered.map(\.id), inSpaceID: spaceID, undoActionName: BrowserStrings.maxTidyTabs)
+        let regrouped = Set(newGroups.flatMap(\.tabSyncIDs))
+        todayGroups = todayGroups.compactMap { group in
+            // Headings Tidy made before go; folders stay, without the tabs it moved.
+            guard group.spaceID != spaceID || group.showsAsFolder else { return nil }
+            var group = group
+            group.tabSyncIDs.removeAll { regrouped.contains($0) }
+            return group.tabSyncIDs.isEmpty ? nil : group
+        } + newGroups
+        saveTodayGroups()
+    }
+
+    /// Puts a Space's Today tabs in the given order, as one Undo step.
+    func reorderTodayTabs(_ orderedIDs: [String], inSpaceID spaceID: String, undoActionName: String) {
+        let temporary = tabs(for: .temporary, inSpaceID: spaceID)
+        let byID = Dictionary(temporary.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let ordered = orderedIDs.compactMap { byID[$0] }
+        guard ordered.count == temporary.count, ordered.map(\.id) != temporary.map(\.id) else { return }
+        withArrangementUndo(undoActionName) {
             // The Space's Today tabs take their new order in the same slots.
             var remaining = ordered[...]
             tabs = tabs.map { tab in
@@ -1664,8 +1683,6 @@ enum BrowserWindowMode: Equatable {
             }
             persistCurrentSessionIfAllowed()
         }
-        todayGroups = todayGroups.filter { $0.spaceID != spaceID } + newGroups
-        saveTodayGroups()
     }
 
     /// Instant Links' tab: blank and selected at the top of Today until the

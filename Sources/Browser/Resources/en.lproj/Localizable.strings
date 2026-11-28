@@ -1352,6 +1352,18 @@
 "browser.webkit_addon.remove.title" = "Remove “%@” from WebKit pages?";
 "browser.webkit_addon.remove" = "Remove";
 
+"browser.today_folder.move_to" = "Move to Folder";
+"browser.today_folder.remove_tab" = "Remove from Folder";
+"browser.today_folder.remove_from_group" = "Remove from Group";
+"browser.today_folder.remove" = "Remove Folder";
+"browser.today_folder.archive" = "Archive Tabs in Folder";
+
+"browser.today_folder.move_to" = "Move to Folder";
+"browser.today_folder.remove_tab" = "Remove from Folder";
+"browser.today_folder.remove_from_group" = "Remove from Group";
+"browser.today_folder.remove" = "Remove Folder";
+"browser.today_folder.archive" = "Archive Tabs in Folder";
+
 /* Max */
 "browser.max.title" = "Max";
 "browser.max.banner" = "Max, powered by Apple Intelligence";
@@ -1368,7 +1380,7 @@
 "browser.max.tidy_tabs" = "Tidy Tabs";
 "browser.max.tidy_tabs.detail" = "Click Tidy over your Today tabs to sort them into groups by topic. Appears once you have six or more.";
 "browser.max.instant_links" = "Instant Links";
-"browser.max.instant_links.detail" = "Press Shift-Return in the command bar to open the top DuckDuckGo result, or several at once (like “top 3 pizza places in Rome”).";
+"browser.max.instant_links.detail" = "Press Shift-Return on a command bar search to open your search engine’s top result. Ask for several, in a folder or side by side.";
 "browser.max.previews" = "5-Second Previews";
 "browser.max.previews.detail" = "Hold Shift while pointing at a link to preview a summary. On Google results and Hacker News, hovering is enough.";
 "browser.max.ask_on_page" = "Ask on Page";
@@ -1404,3 +1416,8 @@
 "browser.max.picture.renamed_file" = "Trip to Lisbon.pdf";
 "browser.max.picture.chip" = "Apple Intelligence";
 "browser.max.picture.ask" = "Ask anything";
+"browser.today_folder.move_to" = "Move to Folder";
+"browser.today_folder.remove_tab" = "Remove from Folder";
+"browser.today_folder.remove_from_group" = "Remove from Group";
+"browser.today_folder.remove" = "Remove Folder";
+"browser.today_folder.archive" = "Archive Tabs in Folder";

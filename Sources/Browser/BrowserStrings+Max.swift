@@ -261,4 +261,29 @@ extension BrowserStrings {
         "browser.max.picture.ask",
         comment: "Tiny placeholder after the chip in the command bar picture.",
     )
+
+    static let tabMoveToFolderAction = NSLocalizedString(
+        "browser.today_folder.move_to",
+        comment: "Tab menu: submenu listing the Space's folders in Today to move the tab into.",
+    )
+
+    static let tabRemoveFromFolderAction = NSLocalizedString(
+        "browser.today_folder.remove_tab",
+        comment: "Tab menu: take the tab out of its folder in Today.",
+    )
+
+    static let tabRemoveFromGroupAction = NSLocalizedString(
+        "browser.today_folder.remove_from_group",
+        comment: "Tab menu: take the tab out of its Tidy Tabs group in Today.",
+    )
+
+    static let sidebarRemoveTodayFolder = NSLocalizedString(
+        "browser.today_folder.remove",
+        comment: "Folder menu in Today: remove the folder and keep its tabs.",
+    )
+
+    static let sidebarArchiveFolderTabs = NSLocalizedString(
+        "browser.today_folder.archive",
+        comment: "Folder menu in Today: archive the folder's tabs.",
+    )
 }

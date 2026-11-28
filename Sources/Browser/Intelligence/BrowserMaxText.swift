@@ -5,7 +5,7 @@ import Foundation
 // MARK: - BrowserPageContent
 
 /// What a fetched page says about itself, read from its HTML.
-struct BrowserPageContent: Equatable, Sendable {
+struct BrowserPageContent: Equatable {
     var title: String?
     var description: String?
     var siteName: String?
@@ -72,7 +72,7 @@ enum BrowserMaxText {
         var blocks = [String]()
         let pattern = #"<(p|h[1-3]|li|blockquote|dd)\b[^>]*>([\s\S]*?)</\1>"#
         if let expression = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive]) {
-            let range = NSRange(html.startIndex ..< html.endIndex, in: html)
+            let range = NSRange(html.startIndex..<html.endIndex, in: html)
             for match in expression.matches(in: html, range: range) {
                 guard let tagRange = Range(match.range(at: 1), in: html),
                       let bodyRange = Range(match.range(at: 2), in: html) else { continue }
@@ -123,7 +123,9 @@ enum BrowserMaxText {
     static func trimmed(_ text: String, maximumCharacters: Int = pageCharacterLimit) -> String {
         guard text.count > maximumCharacters else { return text }
         let prefix = String(text.prefix(maximumCharacters))
-        if let cut = prefix.lastIndex(of: "\n"), prefix.distance(from: prefix.startIndex, to: cut) > maximumCharacters / 2 {
+        if let cut = prefix.lastIndex(of: "\n"),
+           prefix.distance(from: prefix.startIndex, to: cut) > maximumCharacters / 2
+        {
             return String(prefix[..<cut])
         }
         if let cut = prefix.lastIndex(of: " ") {
@@ -142,8 +144,9 @@ enum BrowserMaxText {
             cleaned.removeLast()
         }
         cleaned = cleaned.replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression)
-        guard !cleaned.isEmpty, cleaned.count <= 60 else { return nil }
-        guard cleaned.caseInsensitiveCompare(original.trimmingCharacters(in: .whitespaces)) != .orderedSame else {
+        guard !cleaned.isEmpty, cleaned.count <= 60,
+              cleaned.caseInsensitiveCompare(original.trimmingCharacters(in: .whitespaces)) != .orderedSame
+        else {
             return nil
         }
         return cleaned
@@ -171,33 +174,6 @@ enum BrowserMaxText {
         return name == originalURL.lastPathComponent ? nil : name
     }
 
-    /// Result links of DuckDuckGo's HTML search page, in order, without its
-    /// ads and own pages.
-    static func searchResultURLs(fromDuckDuckGoHTML html: String) -> [URL] {
-        var urls = [URL]()
-        let pattern = #"<a[^>]*class="[^"]*result__a[^"]*"[^>]*href="([^"]+)""#
-        let alternate = #"<a[^>]*href="([^"]+)"[^>]*class="[^"]*result__a[^"]*""#
-        for match in allMatches(pattern, in: html) + allMatches(alternate, in: html) {
-            var link = decodedText(match)
-            if link.hasPrefix("//") {
-                link = "https:" + link
-            }
-            guard var components = URLComponents(string: link) else { continue }
-            if components.host?.hasSuffix("duckduckgo.com") == true {
-                guard components.path == "/l/",
-                      let target = components.queryItems?.first(where: { $0.name == "uddg" })?.value,
-                      let targetComponents = URLComponents(string: target)
-                else { continue }
-                components = targetComponents
-            }
-            guard let url = components.url, ["http", "https"].contains(url.scheme?.lowercased()),
-                  !urls.contains(url)
-            else { continue }
-            urls.append(url)
-        }
-        return urls
-    }
-
     /// The model's tab groups made safe: names cleaned, unknown and repeated
     /// tabs dropped, groups of one tab left ungrouped, at most `maximumGroups`.
     static func tidyGroups(
@@ -211,7 +187,7 @@ enum BrowserMaxText {
         for group in groups {
             guard let name = cleanedTitle(group.name, original: ""), name.count <= 32 else { continue }
             let key = name.lowercased()
-            let tabs = group.tabs.filter { (0 ..< tabCount).contains($0) && used.insert($0).inserted }
+            let tabs = group.tabs.filter { (0..<tabCount).contains($0) && used.insert($0).inserted }
             guard tabs.count >= 2 else {
                 tabs.forEach { used.remove($0) }
                 continue
@@ -294,7 +270,7 @@ enum BrowserMaxText {
         guard let expression = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive]) else {
             return []
         }
-        let range = NSRange(text.startIndex ..< text.endIndex, in: text)
+        let range = NSRange(text.startIndex..<text.endIndex, in: text)
         var values = [String]()
         for match in expression.matches(in: text, range: range) {
             guard match.numberOfRanges > 1, let captured = Range(match.range(at: 1), in: text) else { continue }
@@ -316,7 +292,7 @@ enum BrowserMaxText {
                 index = text.index(after: index)
                 continue
             }
-            let entity = String(text[text.index(after: index) ..< semicolon])
+            let entity = String(text[text.index(after: index)..<semicolon])
             if let decoded = decodedEntity(entity) {
                 result.append(decoded)
                 index = text.index(after: semicolon)
@@ -334,7 +310,7 @@ enum BrowserMaxText {
         case "lt": return "<"
         case "gt": return ">"
         case "quot": return "\""
-        case "apos", "#39": return "'"
+        case "#39", "apos": return "'"
         case "nbsp": return " "
         case "mdash": return "—"
         case "ndash": return "–"

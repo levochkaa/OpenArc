@@ -8,7 +8,8 @@ import Testing
 
 struct BrowserMaxSettingsTests {
     @Test func everyFeatureStartsOff() throws {
-        let defaults = try #require(UserDefaults(suiteName: BrowserTestDefaults.suiteName("BrowserMaxSettingsTests.off")))
+        let defaults =
+            try #require(UserDefaults(suiteName: BrowserTestDefaults.suiteName("BrowserMaxSettingsTests.off")))
         let store = BrowserUserPreferencesStore(userDefaults: defaults)
         #expect(store.maxSettings.enabledFeatures.isEmpty)
         #expect(!store.maxSettings.enablesFutureFeatures)
@@ -18,7 +19,8 @@ struct BrowserMaxSettingsTests {
     }
 
     @Test func turnedOnFeaturesPersist() throws {
-        let defaults = try #require(UserDefaults(suiteName: BrowserTestDefaults.suiteName("BrowserMaxSettingsTests.persist")))
+        let defaults =
+            try #require(UserDefaults(suiteName: BrowserTestDefaults.suiteName("BrowserMaxSettingsTests.persist")))
         let store = BrowserUserPreferencesStore(userDefaults: defaults)
         store.maxSettings.enabledFeatures = [.tidyTabs, .tidyDownloads]
         let reloaded = BrowserUserPreferencesStore(userDefaults: defaults)
@@ -83,32 +85,34 @@ struct BrowserMaxTextTests {
     }
 
     @Test func cleanedTitleDropsQuotesAndRejectsTheSameTitle() {
-        #expect(BrowserMaxText.cleanedTitle("\"Swift Forums.\"", original: "Swift Forums - Using Swift") == "Swift Forums")
+        #expect(BrowserMaxText
+            .cleanedTitle("\"Swift Forums.\"", original: "Swift Forums - Using Swift") == "Swift Forums")
         #expect(BrowserMaxText.cleanedTitle("Paris", original: "paris") == nil)
         #expect(BrowserMaxText.cleanedTitle("   ", original: "x") == nil)
         #expect(BrowserMaxText.cleanedTitle(String(repeating: "w", count: 61), original: "x") == nil)
     }
 
     @Test func downloadFileNameKeepsTheExtensionAndIsSafe() {
-        #expect(BrowserMaxText.downloadFileName(suggested: "Trip to Lisbon", original: "387404876.pdf") == "Trip to Lisbon.pdf")
-        #expect(BrowserMaxText.downloadFileName(suggested: "Trip to Lisbon.PDF", original: "a.pdf") == "Trip to Lisbon.pdf")
+        #expect(BrowserMaxText
+            .downloadFileName(suggested: "Trip to Lisbon", original: "387404876.pdf") == "Trip to Lisbon.pdf")
+        #expect(BrowserMaxText
+            .downloadFileName(suggested: "Trip to Lisbon.PDF", original: "a.pdf") == "Trip to Lisbon.pdf")
         #expect(BrowserMaxText.downloadFileName(suggested: "a/b:c", original: "x.txt") == "a b c.txt")
         #expect(BrowserMaxText.downloadFileName(suggested: "report", original: "report.pdf") == nil)
         #expect(BrowserMaxText.downloadFileName(suggested: "..", original: "x.pdf") == nil)
         #expect(BrowserMaxText.downloadFileName(suggested: "Notes", original: "README") == "Notes")
     }
 
-    @Test func searchResultsSkipAdsAndUnwrapRedirects() {
-        let html = """
-        <a rel="nofollow" class="result__a" href="https://duckduckgo.com/y.js?ad_domain=x">Ad</a>
-        <a rel="nofollow" class="result__a" href="//duckduckgo.com/l/?uddg=https%3A%2F%2Fexample.com%2Fa&amp;rut=1">A</a>
-        <a rel="nofollow" class="result__a" href="https://example.org/b">B</a>
-        <a rel="nofollow" class="result__a" href="https://example.org/b">B again</a>
-        """
-        #expect(BrowserMaxText.searchResultURLs(fromDuckDuckGoHTML: html).map(\.absoluteString) == [
-            "https://example.com/a",
-            "https://example.org/b",
-        ])
+    @Test func scriptAnswersBecomeResultLinks() {
+        #expect(BrowserInstantLinksSearch
+            .resultURLs(fromScriptValue: #"["https://a.example/x","javascript:void(0)","ftp://b"]"#)
+            .map(\.absoluteString) == ["https://a.example/x"])
+        #expect(BrowserInstantLinksSearch.resultURLs(fromScriptValue: nil).isEmpty)
+        #expect(BrowserInstantLinksSearch.resultURLs(fromScriptValue: "not json").isEmpty)
+        for engine in BrowserSearchEngine.allCases {
+            #expect(!BrowserInstantLinksSearch.resultSelectors(for: engine).isEmpty)
+            #expect(BrowserInstantLinksSearch.resultsScript(for: engine).contains("JSON.stringify"))
+        }
     }
 
     @Test func tidyGroupsDropUnknownRepeatedAndLoneTabs() {
@@ -166,17 +170,6 @@ struct BrowserMaxTextTests {
 // MARK: - BrowserMaxCommandBarTests
 
 @MainActor struct BrowserMaxCommandBarTests {
-    private func makeModel(answers: Bool, submit: @escaping (String) -> Void = { _ in }) -> BrowserCommandBarModel {
-        let model = BrowserCommandBarModel(
-            suggestionProvider: FakeSuggestionProvider(),
-            suggestionDebounceNanoseconds: 0,
-            aiSearchEnabledProvider: { false },
-            submitHandler: submit,
-        )
-        model.answersQuestionsProvider = { answers }
-        return model
-    }
-
     @Test func theAnswerRowFollowsTheSearchWhenOn() async {
         let model = makeModel(answers: true)
         model.present()
@@ -254,6 +247,17 @@ struct BrowserMaxTextTests {
         #expect(addressInstant.isEmpty)
         #expect(submitted.count == 2)
     }
+
+    private func makeModel(answers: Bool, submit: @escaping (String) -> Void = { _ in }) -> BrowserCommandBarModel {
+        let model = BrowserCommandBarModel(
+            suggestionProvider: FakeSuggestionProvider(),
+            suggestionDebounceNanoseconds: 0,
+            aiSearchEnabledProvider: { false },
+            submitHandler: submit,
+        )
+        model.answersQuestionsProvider = { answers }
+        return model
+    }
 }
 
 // MARK: - BrowserTodayGroupsTests
@@ -326,10 +330,119 @@ struct BrowserMaxTextTests {
     }
 
     @Test func tidyIsOffUntilTurnedOn() throws {
-        let (model, _) = Self.makeModel(urls: (0 ..< 7).map { "https://\($0).example/" })
+        let (model, _) = Self.makeModel(urls: (0..<7).map { "https://\($0).example/" })
         let spaceID = try #require(model.selectedSpaceID)
         #expect(!model.maxFeatures.canTidyTabs(inSpaceID: spaceID))
         #expect(!model.isCommandBarActionAvailable(.tidyTodayTabs))
+    }
+}
+
+// MARK: - BrowserTodayFoldersTests
+
+@MainActor struct BrowserTodayFoldersTests {
+    private static func makeModel(count: Int) -> (BrowserChromeModel, String, [String]) {
+        let driver = FakeBrowserTabDriver()
+        let defaults = UserDefaults(suiteName: BrowserTestDefaults.suiteName("BrowserTodayFoldersTests"))!
+        let model = BrowserChromeModel(
+            tabDriver: driver,
+            sessionSnapshotStore: InMemorySessionSnapshotStore(loadedSnapshot: BrowserTabSessionSnapshot(
+                tabs: (0..<count).map { .init(urlString: "https://\($0).example/") },
+            )),
+            sessionPreferencesStore: InMemorySessionPreferencesStore(storedSelectedTabIndex: 0),
+            commandBarSuggestionProvider: FakeSuggestionProvider(),
+            userPreferencesStore: BrowserUserPreferencesStore(userDefaults: defaults),
+            shortcutStore: BrowserShortcutStore(userDefaults: defaults),
+            extensionManager: FakeBrowserExtensionManager(),
+            windowTitleHandler: { _ in },
+            allTabsClosedHandler: {},
+        )
+        model.handleContextReady()
+        driver.flushPendingCreateEvents()
+        for tab in model.tabs {
+            driver.emitTabCreationState(id: tab.id, state: .ready)
+        }
+        let spaceID = model.selectedSpaceID ?? ""
+        return (model, spaceID, model.todayTabs(inSpaceID: spaceID).map(\.id))
+    }
+
+    @Test func aFolderGathersItsTabsWhereTheFirstWas() throws {
+        let (model, spaceID, ids) = Self.makeModel(count: 5)
+        let folderID = try #require(model.createTodayFolder(
+            title: "Trip",
+            tabIDs: [ids[3], ids[1]],
+            inSpaceID: spaceID,
+        ))
+        #expect(model.todayTabs(inSpaceID: spaceID).map(\.id) == [ids[0], ids[3], ids[1], ids[2], ids[4]])
+        let folder = try #require(model.todayFolders(inSpaceID: spaceID).first)
+        #expect(folder.id == folderID)
+        #expect(folder.showsAsFolder && folder.isExpanded)
+        model.toggleTodayFolderExpanded(id: folderID)
+        #expect(model.todayFolders(inSpaceID: spaceID).first?.isExpanded == false)
+    }
+
+    @Test func movingAndRemovingTabsKeepsTheFolderTogether() throws {
+        let (model, spaceID, ids) = Self.makeModel(count: 5)
+        let folderID = try #require(model.createTodayFolder(tabIDs: [ids[0], ids[1]], inSpaceID: spaceID))
+        model.moveTabToTodayFolder(tabID: ids[4], folderID: folderID)
+        #expect(model.todayTabs(inSpaceID: spaceID).map(\.id) == [ids[0], ids[1], ids[4], ids[2], ids[3]])
+        #expect(model.todayGroupsByTabID(inSpaceID: spaceID)[ids[4]]?.id == folderID)
+        model.removeTabFromTodayGroup(tabID: ids[0])
+        #expect(model.todayTabs(inSpaceID: spaceID).map(\.id) == [ids[1], ids[4], ids[0], ids[2], ids[3]])
+        #expect(model.todayGroupsByTabID(inSpaceID: spaceID)[ids[0]] == nil)
+        #expect(model.todayGroupsByTabID(inSpaceID: spaceID)[ids[1]]?.id == folderID)
+    }
+
+    @Test func tidyLeavesFoldersAlone() throws {
+        let (model, spaceID, ids) = Self.makeModel(count: 4)
+        let folderID = try #require(model.createTodayFolder(tabIDs: [ids[0]], inSpaceID: spaceID))
+        model.applyTodayGroups([(title: "Rest", tabIDs: [ids[2], ids[3]])], inSpaceID: spaceID)
+        let groups = model.todayGroupsByTabID(inSpaceID: spaceID)
+        #expect(groups[ids[0]]?.id == folderID)
+        #expect(groups[ids[2]]?.title == "Rest")
+        #expect(groups[ids[1]] == nil)
+    }
+
+    @Test func groupsSavedBeforeFoldersAreHeadings() throws {
+        let json = #"[{"id":"g","spaceID":"s","title":"Apple","tabSyncIDs":["a"]}]"#
+        let groups = try JSONDecoder().decode([BrowserTodayGroup].self, from: Data(json.utf8))
+        #expect(groups.first?.showsAsFolder == false)
+        #expect(groups.first?.isExpanded == true)
+    }
+
+    @Test func aReorderingFindsTheMovedTabs() {
+        #expect(BrowserTodayGroupOrder.movedSyncIDs(from: ["a", "b", "c", "d"], to: ["a", "c", "d", "b"]) == ["b"])
+        #expect(BrowserTodayGroupOrder.movedSyncIDs(from: ["a", "b"], to: ["n", "a", "b"]).isEmpty)
+    }
+
+    @Test func aTabDroppedBetweenMembersJoinsAndOneDraggedAwayLeaves() {
+        // x dropped between b and c joins.
+        #expect(BrowserTodayGroupOrder.folderMembers(
+            ["b", "c"],
+            order: ["a", "b", "x", "c", "d"],
+            moved: ["x"],
+            otherGroupMembers: [],
+        ) == ["b", "x", "c"])
+        // c dragged to the end leaves.
+        #expect(BrowserTodayGroupOrder.folderMembers(
+            ["b", "c"],
+            order: ["a", "b", "d", "c"],
+            moved: ["c"],
+            otherGroupMembers: [],
+        ) == ["b"])
+        // A member moved within the folder stays.
+        #expect(BrowserTodayGroupOrder.folderMembers(
+            ["b", "c", "d"],
+            order: ["a", "d", "b", "c"],
+            moved: ["d"],
+            otherGroupMembers: [],
+        ) == ["d", "b", "c"])
+        // A tab dropped just below the folder stays out.
+        #expect(BrowserTodayGroupOrder.folderMembers(
+            ["b", "c"],
+            order: ["b", "c", "x", "a"],
+            moved: ["x"],
+            otherGroupMembers: [],
+        ) == ["b", "c"])
     }
 }
 

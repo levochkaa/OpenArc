@@ -6,7 +6,7 @@ import Foundation
 
 /// A Max feature: browser help that runs on the Apple Intelligence model on
 /// this Mac. Every feature is off until the person turns it on in Settings.
-enum BrowserMaxFeature: String, CaseIterable, Codable, Hashable, Sendable {
+enum BrowserMaxFeature: String, CaseIterable, Codable, Hashable {
     case tidyTabs
     case instantLinks
     case fiveSecondPreviews
@@ -59,8 +59,24 @@ enum BrowserMaxFeature: String, CaseIterable, Codable, Hashable, Sendable {
 
 /// Which Max features are on. Features added in a later version stay off
 /// unless the person asked for future features to turn on by themselves.
-struct BrowserMaxSettings: Codable, Equatable, Sendable {
-    // MARK: Lifecycle
+struct BrowserMaxSettings: Codable, Equatable {
+    // MARK: Private
+
+    private enum CodingKeys: String, CodingKey {
+        case enabledFeatures
+        case enablesFutureFeatures
+        case knownFeatures
+    }
+
+    // MARK: Internal
+
+    var enabledFeatures: Set<BrowserMaxFeature>
+    var enablesFutureFeatures: Bool
+    /// Every feature this Mac has offered so far, including ones a newer
+    /// version added, so a feature is only "new" once.
+    var knownFeatures: Set<String>
+
+    var allEnabled: Bool { enabledFeatures.count == BrowserMaxFeature.allCases.count }
 
     init(
         enabledFeatures: Set<BrowserMaxFeature> = [],
@@ -80,16 +96,6 @@ struct BrowserMaxSettings: Codable, Equatable, Sendable {
         self.enablesFutureFeatures = try container.decodeIfPresent(Bool.self, forKey: .enablesFutureFeatures) ?? false
         self.knownFeatures = try Set(container.decodeIfPresent([String].self, forKey: .knownFeatures) ?? [])
     }
-
-    // MARK: Internal
-
-    var enabledFeatures: Set<BrowserMaxFeature>
-    var enablesFutureFeatures: Bool
-    /// Every feature this Mac has offered so far, including ones a newer
-    /// version added, so a feature is only "new" once.
-    var knownFeatures: Set<String>
-
-    var allEnabled: Bool { enabledFeatures.count == BrowserMaxFeature.allCases.count }
 
     func isEnabled(_ feature: BrowserMaxFeature) -> Bool {
         enabledFeatures.contains(feature)
@@ -113,13 +119,5 @@ struct BrowserMaxSettings: Codable, Equatable, Sendable {
             }
         }
         return settings
-    }
-
-    // MARK: Private
-
-    private enum CodingKeys: String, CodingKey {
-        case enabledFeatures
-        case enablesFutureFeatures
-        case knownFeatures
     }
 }

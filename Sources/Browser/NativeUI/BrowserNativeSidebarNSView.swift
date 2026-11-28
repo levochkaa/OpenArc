@@ -1239,12 +1239,28 @@ final class BrowserNativeSidebarNSView: NSView {
         for (offset, tab) in temporary.enumerated() where showsRow(for: tab) {
             let group = groupsByTabID[tab.id]
             if let group, group.id != previousGroupID {
-                let run = runs[group.id, default: 0]
-                runs[group.id] = run + 1
-                entries.append(.groupHeader(group, run: run))
+                if group.showsAsFolder {
+                    entries.append(.todayFolder(group))
+                } else {
+                    let run = runs[group.id, default: 0]
+                    runs[group.id] = run + 1
+                    entries.append(.groupHeader(group, run: run))
+                }
             }
             previousGroupID = group?.id
-            entries.append(.tab(tab, section: .temporary, index: offset, folderID: nil, folderChildIndex: nil, indent: 0))
+            let inFolder = group?.showsAsFolder == true
+            // A closed folder still shows the tab on screen.
+            if inFolder, group?.isExpanded == false, tab.id != snapshot.selectedTabID {
+                continue
+            }
+            entries.append(.tab(
+                tab,
+                section: .temporary,
+                index: offset,
+                folderID: nil,
+                folderChildIndex: nil,
+                indent: inFolder ? 1 : 0,
+            ))
         }
         page.entries = entries
         let headerIDs = Set(entries.compactMap { entry -> String? in
@@ -1395,6 +1411,8 @@ final class BrowserNativeSidebarNSView: NSView {
                 page.divider.onTidy = { [weak model] in model?.maxFeatures.tidyTabs(inSpaceID: space.id) }
                 page.divider.isHidden = false
             case .incognito, .groupHeader: break
+            case .todayFolder(let group):
+                configureTodayFolder(page.row(for: entry.id), group: group)
             }
         }
         page.divider.isHidden = !entries.contains {
@@ -1530,6 +1548,57 @@ final class BrowserNativeSidebarNSView: NSView {
             guard let self, let row else { return false }
             return beginDragging(item: .tab(tab.id), from: row, value: value)
         }
+    }
+
+    /// A Today folder's row: opens and closes, renames in place, and its menu
+    /// removes the folder or archives its tabs.
+    private func configureTodayFolder(_ row: BrowserNativeSidebarRowNSView, group: BrowserTodayGroup) {
+        let model = state.model
+        let state = state
+        let folder = BrowserChromeModel.PinnedTabFolder(
+            id: BrowserChromeModel.todayFolderRowPrefix + group.id,
+            spaceID: group.spaceID,
+            parentFolderID: nil,
+            title: group.title,
+            systemImageName: nil,
+            isExpanded: group.isExpanded,
+        )
+        row.update(
+            folder: folder,
+            showsOpenTabs: false,
+            renaming: state.renamingPinnedTabFolderID == folder.id,
+            indentLevel: 0,
+            dropTargeted: false,
+            isResizing: state.isSidebarResizing,
+            resetID: state.tabRowInteractionResetID,
+        )
+        row.dragOpacity = 1
+        row.onHoverChanged = { _ in }
+        row.onToggle = { [weak state] in
+            guard let state else { return }
+            state.dismissRenamingIfNeeded()
+            state.animateRows(with: group.isExpanded ? .folderCollapse : .standard)
+            state.withSidebarAnimation { model.toggleTodayFolderExpanded(id: group.id) }
+        }
+        row.onBeginRename = { [weak state] in state?.beginRenamingPinnedTabFolder(id: folder.id) }
+        row.onCommitRename = { [weak state] title in
+            model.renameTodayGroup(id: group.id, title: title)
+            state?.renamingPinnedTabFolderID = nil
+        }
+        row.onCancelRename = { [weak state] in state?.renamingPinnedTabFolderID = nil }
+        row.menuProvider = { [weak row, weak state] in
+            let menu = BrowserNativeMenus.menu()
+            BrowserNativeMenus.add(BrowserStrings.tabRenameAction, to: menu) { row?.onBeginRename() }
+            menu.addItem(.separator())
+            BrowserNativeMenus.add(BrowserStrings.sidebarRemoveTodayFolder, to: menu) { [weak state] in
+                state?.withSidebarAnimation { model.ungroupTodayGroup(id: group.id) }
+            }
+            BrowserNativeMenus.add(BrowserStrings.sidebarArchiveFolderTabs, to: menu) { [weak state] in
+                state?.withSidebarAnimation { model.archiveTodayGroup(id: group.id) }
+            }
+            return menu
+        }
+        row.onBeginDragSession = { _ in false }
     }
 
     private func configureSplit(
@@ -1701,11 +1770,45 @@ final class BrowserNativeSidebarNSView: NSView {
             noIconTitle: BrowserStrings.tabSiteIconAction,
         ) { model.setIcon($0, forTabID: tab.id) }
         let folderIDs = state.pinnedTabFolderCreationTabIDs(fromTabID: tab.id, in: section)
-        if !folderIDs.isEmpty {
+        if !folderIDs.isEmpty, section == .temporary, model.supportsTodayFolders {
+            // Today tabs get a folder in Today, in the order they are listed.
+            let ordered = model.todayTabs(inSpaceID: tab.spaceID).map(\.id).filter(folderIDs.contains)
+            BrowserNativeMenus.add(BrowserStrings.pinnedTabFolderNewAction, to: menu) { [weak state] in
+                state?.dismissRenamingIfNeeded()
+                state?.clearSidebarTabSelection()
+                var folderID: String?
+                state?.withSidebarAnimation {
+                    folderID = model.createTodayFolder(tabIDs: ordered, inSpaceID: tab.spaceID)
+                }
+                if let folderID {
+                    state?.beginRenamingPinnedTabFolder(id: BrowserChromeModel.todayFolderRowPrefix + folderID)
+                }
+            }
+        } else if !folderIDs.isEmpty {
             BrowserNativeMenus
                 .add(BrowserStrings.pinnedTabFolderNewAction, to: menu) { [weak state] in
                     state?.createPinnedTabFolder(containingTabIDs: folderIDs)
                 }
+        }
+        if section == .temporary, model.supportsTodayFolders {
+            let current = model.todayGroupsByTabID(inSpaceID: tab.spaceID)[tab.id]
+            let folders = model.todayFolders(inSpaceID: tab.spaceID).filter { $0.id != current?.id }
+            if !folders.isEmpty {
+                let move = BrowserNativeMenus.submenu(BrowserStrings.tabMoveToFolderAction, in: menu)
+                for folder in folders {
+                    BrowserNativeMenus.add(folder.title, to: move) { [weak state] in
+                        state?.withSidebarAnimation { model.moveTabToTodayFolder(tabID: tab.id, folderID: folder.id) }
+                    }
+                }
+            }
+            if let current {
+                BrowserNativeMenus.add(
+                    current.showsAsFolder ? BrowserStrings.tabRemoveFromFolderAction : BrowserStrings.tabRemoveFromGroupAction,
+                    to: menu,
+                ) { [weak state] in
+                    state?.withSidebarAnimation { model.removeTabFromTodayGroup(tabID: tab.id) }
+                }
+            }
         }
         BrowserNativeMenus.add(BrowserStrings.tabRenameAction, to: menu, action: row.onBeginRename)
         let muted = model.isTabMuted(id: tab.id)
@@ -2488,6 +2591,8 @@ private final class BrowserNativeSidebarPage: NSView, BrowserSpaceThemedChrome {
         case incognito
         /// A Tidy Tabs heading over a run of Today tabs; `run` tells repeated runs apart.
         case groupHeader(BrowserTodayGroup, run: Int)
+        /// A folder in Today, over its tabs.
+        case todayFolder(BrowserTodayGroup)
 
         // MARK: Internal
 
@@ -2499,6 +2604,7 @@ private final class BrowserNativeSidebarPage: NSView, BrowserSpaceThemedChrome {
             case .divider: "divider"
             case .incognito: "incognito"
             case .groupHeader(let group, let run): "group:\(group.id):\(run)"
+            case .todayFolder(let group): "todayfolder:\(group.id)"
             }
         }
 
