@@ -3,5 +3,6 @@
 
 uniffi::setup_scaffolding!("openarc_core");
 
+pub mod store;
 pub mod sync;
 pub mod web;

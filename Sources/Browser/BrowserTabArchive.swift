@@ -22,10 +22,7 @@ struct BrowserTabArchiveEntry: Codable, Equatable {
     }
 
     func validate() throws {
-        guard !id.isEmpty, let tabID = tab.id, !tabID.isEmpty,
-              tab.placement == .temporary, !tab.urlString.isEmpty,
-              archivedAt.isFinite
-        else { throw BrowserTabArchiveError.invalidEntry }
+        guard coreTabArchiveEntryIsValid(entry: core) else { throw BrowserTabArchiveError.invalidEntry }
     }
 }
 

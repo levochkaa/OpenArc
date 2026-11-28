@@ -482,7 +482,13 @@ fileprivate final class UniffiHandleMap<T>: @unchecked Sendable {
 
 
 // Public interface members begin here.
-
+// Magic number for the Rust proxy to call using the same mechanism as every other method,
+// to free the callback once it's dropped by Rust.
+private let IDX_CALLBACK_FREE: Int32 = 0
+// Callback return codes
+private let UNIFFI_CALLBACK_SUCCESS: Int32 = 0
+private let UNIFFI_CALLBACK_ERROR: Int32 = 1
+private let UNIFFI_CALLBACK_UNEXPECTED_ERROR: Int32 = 2
 
 #if swift(>=5.8)
 @_documentation(visibility: private)
@@ -496,6 +502,22 @@ fileprivate struct FfiConverterUInt32: FfiConverterPrimitive {
     }
 
     public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterInt32: FfiConverterPrimitive {
+    typealias FfiType = Int32
+    typealias SwiftType = Int32
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> Int32 {
+        return try lift(readInt(&buf))
+    }
+
+    public static func write(_ value: Int32, into buf: inout [UInt8]) {
         writeInt(&buf, lower(value))
     }
 }
@@ -640,6 +662,1180 @@ fileprivate struct FfiConverterData: FfiConverterRustBuffer {
 
 
 /**
+ * Builds the session an import adds, inside the import's transaction.
+ */
+public protocol CoreSessionImport: AnyObject, Sendable {
+    
+    /**
+     * The session to store, given the stored one. An error cancels the import.
+     */
+    func snapshot(stored: CoreSessionSnapshot?) throws  -> CoreSessionSnapshot
+    
+}
+/**
+ * Builds the session an import adds, inside the import's transaction.
+ */
+open class CoreSessionImportImpl: CoreSessionImport, @unchecked Sendable {
+    fileprivate let handle: UInt64
+
+    /// Used to instantiate a [FFIObject] without an actual handle, for fakes in tests, mostly.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public struct NoHandle {
+        public init() {}
+    }
+
+    // TODO: We'd like this to be `private` but for Swifty reasons,
+    // we can't implement `FfiConverter` without making this `required` and we can't
+    // make it `required` without making it `public`.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    required public init(unsafeFromHandle handle: UInt64) {
+        self.handle = handle
+    }
+
+    // This constructor can be used to instantiate a fake object.
+    // - Parameter noHandle: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
+    //
+    // - Warning:
+    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing handle the FFI lower functions will crash.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public init(noHandle: NoHandle) {
+        self.handle = 0
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public func uniffiCloneHandle() -> UInt64 {
+        return try! rustCall { uniffi_openarc_core_fn_clone_coresessionimport(self.handle, $0) }
+    }
+    // No primary constructor declared for this class.
+
+    deinit {
+        if handle == 0 {
+            // Mock objects have handle=0 don't try to free them
+            return
+        }
+
+        try! rustCall { uniffi_openarc_core_fn_free_coresessionimport(handle, $0) }
+    }
+
+    
+
+    
+    /**
+     * The session to store, given the stored one. An error cancels the import.
+     */
+open func snapshot(stored: CoreSessionSnapshot?)throws  -> CoreSessionSnapshot  {
+    return try  FfiConverterTypeCoreSessionSnapshot_lift(try rustCallWithError(FfiConverterTypeCoreStoreError_lift) {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_method_coresessionimport_snapshot(
+            self.uniffiCloneHandle(),
+        FfiConverterOptionTypeCoreSessionSnapshot.lower(stored),uniffiCallStatus
+    )
+})
+}
+    
+
+    
+}
+
+
+
+// Put the implementation in a struct so we don't pollute the top-level namespace
+fileprivate struct UniffiCallbackInterfaceCoreSessionImport {
+
+    // Create the VTable using a series of closures.
+    // Swift automatically converts these into C callback functions.
+    //
+    // Store the vtable directly.
+    static let vtable: UniffiVTableCallbackInterfaceCoreSessionImport = UniffiVTableCallbackInterfaceCoreSessionImport(
+        uniffiFree: { (uniffiHandle: UInt64) -> () in
+            do {
+                try FfiConverterTypeCoreSessionImport.handleMap.remove(handle: uniffiHandle)
+            } catch {
+                print("Uniffi callback interface CoreSessionImport: handle missing in uniffiFree")
+            }
+        },
+        uniffiClone: { (uniffiHandle: UInt64) -> UInt64 in
+            do {
+                return try FfiConverterTypeCoreSessionImport.handleMap.clone(handle: uniffiHandle)
+            } catch {
+                fatalError("Uniffi callback interface CoreSessionImport: handle missing in uniffiClone")
+            }
+        },
+        snapshot: { (
+            uniffiHandle: UInt64,
+            stored: RustBuffer,
+            uniffiOutReturn: UnsafeMutablePointer<RustBuffer>,
+            uniffiCallStatus: UnsafeMutablePointer<RustCallStatus>
+        ) in
+            nonisolated(unsafe) let stored = stored
+
+            let makeCall: @Sendable () throws -> CoreSessionSnapshot = {
+                () throws -> CoreSessionSnapshot in
+                guard let uniffiObj = try? FfiConverterTypeCoreSessionImport.handleMap.get(handle: uniffiHandle) else {
+                    throw UniffiInternalError.unexpectedStaleHandle
+                }
+                return try uniffiObj.snapshot(
+                     stored: try FfiConverterOptionTypeCoreSessionSnapshot.lift(stored)
+                )
+            }
+
+            
+            let writeReturn = { uniffiOutReturn.pointee = FfiConverterTypeCoreSessionSnapshot_lower($0) }
+            uniffiTraitInterfaceCallWithError(
+                callStatus: uniffiCallStatus,
+                makeCall: makeCall,
+                writeReturn: writeReturn,
+                lowerError: FfiConverterTypeCoreStoreError_lower
+            )
+        }
+    )
+
+    // Rust stores this pointer for future callback invocations, so it must live
+    // for the process lifetime (not just for the init function call).
+    //
+    // `nonisolated(unsafe)` is needed under Swift 6 strict concurrency.
+    // This is safe because the pointee is initialized once during static init
+    // and never mutated by either side of the FFI.  Its fields are C function pointers.
+    nonisolated(unsafe) static let vtablePtr: UnsafePointer<UniffiVTableCallbackInterfaceCoreSessionImport> = {
+        let ptr = UnsafeMutablePointer<UniffiVTableCallbackInterfaceCoreSessionImport>.allocate(capacity: 1)
+        ptr.initialize(to: vtable)
+        return UnsafePointer(ptr)
+    }()
+}
+
+private func uniffiCallbackInitCoreSessionImport() {
+    uniffi_openarc_core_fn_init_callback_vtable_coresessionimport(UniffiCallbackInterfaceCoreSessionImport.vtablePtr)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreSessionImport: FfiConverter {
+    fileprivate static let handleMap = UniffiHandleMap<CoreSessionImport>()
+
+    typealias FfiType = UInt64
+    typealias SwiftType = CoreSessionImport
+
+    public static func lift(_ handle: UInt64) throws -> CoreSessionImport {
+        if ((handle & 1) == 0) {
+            // Rust-generated handle, construct a new class that uses the handle to implement the
+            // interface
+            return CoreSessionImportImpl(unsafeFromHandle: handle)
+        } else {
+            // Swift-generated handle, get the object from the handle map
+            return try handleMap.remove(handle: handle)
+        }
+    }
+
+    public static func lower(_ value: CoreSessionImport) -> UInt64 {
+         if let rustImpl = value as? CoreSessionImportImpl {
+             // Rust-implemented object.  Clone the handle and return it
+            return rustImpl.uniffiCloneHandle()
+         } else {
+            // Swift object, generate a new vtable handle and return that.
+            return handleMap.insert(obj: value)
+         }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreSessionImport {
+        let handle: UInt64 = try readInt(&buf)
+        return try lift(handle)
+    }
+
+    public static func write(_ value: CoreSessionImport, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreSessionImport_lift(_ handle: UInt64) throws -> CoreSessionImport {
+    return try FfiConverterTypeCoreSessionImport.lift(handle)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreSessionImport_lower(_ value: CoreSessionImport) -> UInt64 {
+    return FfiConverterTypeCoreSessionImport.lower(value)
+}
+
+
+
+
+
+
+/**
+ * A profile's database, open for one process. Calls run one at a time.
+ */
+public protocol CoreSessionStoreProtocol: AnyObject, Sendable {
+    
+    /**
+     * Takes an acknowledged row off the queue with the events its receipt carried, and returns the
+     * session to show. A duplicate ACK after the row is gone changes nothing.
+     */
+    func acknowledgeSyncMutation(id: String, protocolVersion: Int64, events: [CoreSyncEvent], owner: CoreSyncOwner) throws  -> CoreSessionSnapshot
+    
+    /**
+     * Ends the sign-in requirement of a profile no account owns, once its credentials are removed.
+     */
+    func allowSyncSignIn() throws 
+    
+    /**
+     * Applies pulled events, moves the cursor, and returns the session to show.
+     */
+    func applyRemoteSyncEvents(events: [CoreSyncEvent], cursor: Int64, owner: CoreSyncOwner, enableSemanticMutations: Bool) throws  -> CoreSessionSnapshot
+    
+    /**
+     * The durable insertion high-water mark, captured before Clear is confirmed.
+     */
+    func archiveClearBoundary() throws  -> Int64
+    
+    func automaticExpiryNeedsValidation(id: String, owner: CoreSyncOwner) throws  -> Bool
+    
+    /**
+     * Binds the profile to an account; the first binding seeds the outbox with the stored session.
+     */
+    func bindSyncOwner(owner: CoreSyncOwner) throws 
+    
+    func clearArchive(boundary: Int64) throws  -> Int64
+    
+    /**
+     * Only a newly authenticated, durably saved credential clears a logout. It never adopts an unbound
+     * local profile.
+     */
+    func completeSyncAuthentication(owner: CoreSyncOwner) throws 
+    
+    /**
+     * After every page of an explicit pull from cursor zero at `protocol_version` (4 to 7). Local boosts
+     * and mobile tabs the server has not seen are queued in the same transaction.
+     */
+    func completeSyncBootstrap(events: [CoreSyncEvent], cursor: Int64, owner: CoreSyncOwner, protocolVersion: Int64, localBoosts: [CoreSyncBoostEntry], localMobileTabs: [CoreSyncMobileTabEntry]) throws  -> CoreSessionSnapshot
+    
+    func deleteNote(id: String) throws 
+    
+    func deleteNoteImages(noteId: String, keeping: [String]) throws 
+    
+    func enableSemanticSyncMutations(owner: CoreSyncOwner) throws 
+    
+    /**
+     * Queues boost writes. False, writing nothing, until boost sync started: its first upload takes every
+     * local boost.
+     */
+    func enqueueSyncBoosts(operations: [CoreSyncBoostOperation]) throws  -> Bool
+    
+    /**
+     * Queues an expiry request without hiding its tab or changing the baseline. A retry reuses the
+     * queued row unchanged; once an ACK removes it, each new sweep needs a fresh identity.
+     */
+    func enqueueSyncExpiry(id: String, operations: [CoreSyncExpiryOperation], owner: CoreSyncOwner, automaticBaseline: Data?) throws 
+    
+    /**
+     * Unbinds the profile from a deleted account: its owner, cursor, outbox and baselines go, so the next
+     * account adopts the profile from scratch. Spaces, tabs, folders, boosts and the archive stay. Sign-in
+     * stays required until `allow_sync_sign_in` confirms the credentials are gone.
+     */
+    func forgetSyncAccount() throws 
+    
+    func hasCompletedSessionImport(identifier: String) throws  -> Bool
+    
+    /**
+     * Imports a session once: the marker and the imported state commit together, so a retry after a
+     * crash cannot bring back tabs the user has since closed. Returns whether it imported.
+     */
+    func importSessionOnce(identifier: String, `import`: CoreSessionImport) throws  -> Bool
+    
+    func isSyncPaused(owner: CoreSyncOwner) throws  -> Bool
+    
+    func loadArchiveEntry(id: String) throws  -> CoreTabArchiveEntry?
+    
+    func loadArchivePage(query: String, cursor: CoreTabArchiveCursor?, limit: Int64) throws  -> CoreTabArchivePage
+    
+    func loadAutomaticTabArchivalSettings() throws  -> CoreAutomaticArchivalSettings
+    
+    /**
+     * This device's own mobile tabs; `None` before the first save.
+     */
+    func loadMobileTabs() throws  -> [CoreSyncMobileTabEntry]?
+    
+    func loadNoteImage(id: String) throws  -> Data?
+    
+    func loadNotes() throws  -> [CoreNote]
+    
+    func loadSnapshot() throws  -> CoreSessionSnapshot?
+    
+    func loadSnapshotForSync(owner: CoreSyncOwner) throws  -> CoreSessionSnapshot?
+    
+    /**
+     * The synced boosts with queued writes on top; `None` until the account's server carries boosts.
+     */
+    func loadSyncBoostState() throws  -> CoreSyncBoostState?
+    
+    /**
+     * The synced mobile tabs with queued writes on top; `None` until the account's server carries them.
+     */
+    func loadSyncMobileTabState() throws  -> CoreSyncMobileTabState?
+    
+    func pauseSync() throws 
+    
+    func pendingSyncQueue(owner: CoreSyncOwner, limit: Int64) throws  -> [CoreQueuedMutation]
+    
+    func preference(key: String) throws  -> String?
+    
+    /**
+     * Only never-attempted automatic requests can go without an ACK; invalidating any member cancels the
+     * batch. Returns whether the request stays to be sent.
+     */
+    func prepareAutomaticExpiry(id: String, baseline: Data?, owner: CoreSyncOwner) throws  -> Bool
+    
+    func removeArchiveEntry(id: String) throws  -> Bool
+    
+    func requireSyncSignIn() throws 
+    
+    /**
+     * Independent of the account: a logout before adoption must also quarantine credentials the
+     * keychain failed to remove.
+     */
+    func requiresSyncSignIn() throws  -> Bool
+    
+    func resumeSync(owner: CoreSyncOwner) throws 
+    
+    func saveAutomaticTabArchival(enabled: Bool, lifetime: String) throws 
+    
+    /**
+     * The pre-account cursor; once an account is bound, only a response proven to be its own moves it.
+     */
+    func saveLegacySyncCursor(cursor: Int64) throws 
+    
+    /**
+     * Saves this device's mobile tabs and, in the same transaction, queues their sync writes and archives
+     * or restores a closed tab. Writes are queued only once mobile tab sync started. Returns whether
+     * anything was queued.
+     */
+    func saveMobileTabs(tabs: [CoreSyncMobileTabEntry], operations: [CoreSyncMobileTabOperation], archiving: CoreTabArchiveEntry?, restoringArchiveId: String?) throws  -> Bool
+    
+    func saveNote(note: CoreNote) throws 
+    
+    func saveNoteImages(images: [String: Data], noteId: String) throws 
+    
+    func saveSyncCursor(cursor: Int64, owner: CoreSyncOwner) throws 
+    
+    func saveSyncSnapshot(snapshot: CoreSessionSnapshot, cursor: Int64?, owner: CoreSyncOwner) throws 
+    
+    /**
+     * Sets or, with `None`, removes a preference.
+     */
+    func setPreference(key: String, value: String?) throws 
+    
+    /**
+     * The server no longer offers boosts: pulls read at version 5 until it does, then bootstrap boosts
+     * again. The boost baseline and queued rows stay.
+     */
+    func suspendBoostSync(owner: CoreSyncOwner) throws 
+    
+    func suspendMobileTabSync(owner: CoreSyncOwner) throws 
+    
+    func syncArchiveRevision(owner: CoreSyncOwner) throws  -> Int64
+    
+    func syncBoostRevision(owner: CoreSyncOwner) throws  -> Int64
+    
+    func syncCursor(owner: CoreSyncOwner) throws  -> Int64
+    
+    /**
+     * Tabs that automatic expiry may ask the server to expire: canonical temporary tabs inactive both on
+     * the server and here for the whole interval, a hundred at most, starting after `after`.
+     */
+    func syncExpiryCandidates(owner: CoreSyncOwner, state: CoreSyncExpirySchedulingState, now: Double, ignoringMutationId: String?, after: CoreSyncExpiryCandidateCursor?, excluding: [CoreSyncExpiryCandidateCursor], validatingEntityIds: [String]?) throws  -> CoreSyncExpiryCandidateBatch
+    
+    func syncMobileTabRevision(owner: CoreSyncOwner) throws  -> Int64
+    
+    func syncOwner() throws  -> CoreSyncOwner?
+    
+    /**
+     * The protocol version pulls read at: the newest bootstrap this profile completed.
+     */
+    func syncPullProtocolVersion(owner: CoreSyncOwner) throws  -> Int64
+    
+    /**
+     * How many queue replays this store skipped; tests read it.
+     */
+    func syncReplayReuses()  -> UInt64
+    
+    /**
+     * Commits the whole ordered batch or nothing.
+     */
+    func writeSessionBatch(writes: [CoreSessionWrite]) throws 
+    
+}
+/**
+ * A profile's database, open for one process. Calls run one at a time.
+ */
+open class CoreSessionStore: CoreSessionStoreProtocol, @unchecked Sendable {
+    fileprivate let handle: UInt64
+
+    /// Used to instantiate a [FFIObject] without an actual handle, for fakes in tests, mostly.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public struct NoHandle {
+        public init() {}
+    }
+
+    // TODO: We'd like this to be `private` but for Swifty reasons,
+    // we can't implement `FfiConverter` without making this `required` and we can't
+    // make it `required` without making it `public`.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    required public init(unsafeFromHandle handle: UInt64) {
+        self.handle = handle
+    }
+
+    // This constructor can be used to instantiate a fake object.
+    // - Parameter noHandle: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
+    //
+    // - Warning:
+    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing handle the FFI lower functions will crash.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public init(noHandle: NoHandle) {
+        self.handle = 0
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public func uniffiCloneHandle() -> UInt64 {
+        return try! rustCall { uniffi_openarc_core_fn_clone_coresessionstore(self.handle, $0) }
+    }
+    /**
+     * Opens or creates the database at `path` and brings its schema up to date. `default_space_title`
+     * names the Space that tabs without one belong to, in the app's language.
+     */
+public convenience init(path: String, defaultSpaceTitle: String)throws  {
+    let handle =
+        try rustCallWithError(FfiConverterTypeCoreStoreError_lift) {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_constructor_coresessionstore_new(
+        FfiConverterString.lower(path),
+        FfiConverterString.lower(defaultSpaceTitle),uniffiCallStatus
+    )
+}
+    self.init(unsafeFromHandle: handle)
+}
+
+    deinit {
+        if handle == 0 {
+            // Mock objects have handle=0 don't try to free them
+            return
+        }
+
+        try! rustCall { uniffi_openarc_core_fn_free_coresessionstore(handle, $0) }
+    }
+
+    
+
+    
+    /**
+     * Takes an acknowledged row off the queue with the events its receipt carried, and returns the
+     * session to show. A duplicate ACK after the row is gone changes nothing.
+     */
+open func acknowledgeSyncMutation(id: String, protocolVersion: Int64, events: [CoreSyncEvent], owner: CoreSyncOwner)throws  -> CoreSessionSnapshot  {
+    return try  FfiConverterTypeCoreSessionSnapshot_lift(try rustCallWithError(FfiConverterTypeCoreStoreError_lift) {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_method_coresessionstore_acknowledge_sync_mutation(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(id),
+        FfiConverterInt64.lower(protocolVersion),
+        FfiConverterSequenceTypeCoreSyncEvent.lower(events),
+        FfiConverterTypeCoreSyncOwner_lower(owner),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Ends the sign-in requirement of a profile no account owns, once its credentials are removed.
+     */
+open func allowSyncSignIn()throws   {try rustCallWithError(FfiConverterTypeCoreStoreError_lift) {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_method_coresessionstore_allow_sync_sign_in(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * Applies pulled events, moves the cursor, and returns the session to show.
+     */
+open func applyRemoteSyncEvents(events: [CoreSyncEvent], cursor: Int64, owner: CoreSyncOwner, enableSemanticMutations: Bool)throws  -> CoreSessionSnapshot  {
+    return try  FfiConverterTypeCoreSessionSnapshot_lift(try rustCallWithError(FfiConverterTypeCoreStoreError_lift) {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_method_coresessionstore_apply_remote_sync_events(
+            self.uniffiCloneHandle(),
+        FfiConverterSequenceTypeCoreSyncEvent.lower(events),
+        FfiConverterInt64.lower(cursor),
+        FfiConverterTypeCoreSyncOwner_lower(owner),
+        FfiConverterBool.lower(enableSemanticMutations),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * The durable insertion high-water mark, captured before Clear is confirmed.
+     */
+open func archiveClearBoundary()throws  -> Int64  {
+    return try  FfiConverterInt64.lift(try rustCallWithError(FfiConverterTypeCoreStoreError_lift) {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_method_coresessionstore_archive_clear_boundary(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+open func automaticExpiryNeedsValidation(id: String, owner: CoreSyncOwner)throws  -> Bool  {
+    return try  FfiConverterBool.lift(try rustCallWithError(FfiConverterTypeCoreStoreError_lift) {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_method_coresessionstore_automatic_expiry_needs_validation(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(id),
+        FfiConverterTypeCoreSyncOwner_lower(owner),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Binds the profile to an account; the first binding seeds the outbox with the stored session.
+     */
+open func bindSyncOwner(owner: CoreSyncOwner)throws   {try rustCallWithError(FfiConverterTypeCoreStoreError_lift) {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_method_coresessionstore_bind_sync_owner(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeCoreSyncOwner_lower(owner),uniffiCallStatus
+    )
+}
+}
+    
+open func clearArchive(boundary: Int64)throws  -> Int64  {
+    return try  FfiConverterInt64.lift(try rustCallWithError(FfiConverterTypeCoreStoreError_lift) {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_method_coresessionstore_clear_archive(
+            self.uniffiCloneHandle(),
+        FfiConverterInt64.lower(boundary),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Only a newly authenticated, durably saved credential clears a logout. It never adopts an unbound
+     * local profile.
+     */
+open func completeSyncAuthentication(owner: CoreSyncOwner)throws   {try rustCallWithError(FfiConverterTypeCoreStoreError_lift) {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_method_coresessionstore_complete_sync_authentication(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeCoreSyncOwner_lower(owner),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * After every page of an explicit pull from cursor zero at `protocol_version` (4 to 7). Local boosts
+     * and mobile tabs the server has not seen are queued in the same transaction.
+     */
+open func completeSyncBootstrap(events: [CoreSyncEvent], cursor: Int64, owner: CoreSyncOwner, protocolVersion: Int64, localBoosts: [CoreSyncBoostEntry], localMobileTabs: [CoreSyncMobileTabEntry])throws  -> CoreSessionSnapshot  {
+    return try  FfiConverterTypeCoreSessionSnapshot_lift(try rustCallWithError(FfiConverterTypeCoreStoreError_lift) {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_method_coresessionstore_complete_sync_bootstrap(
+            self.uniffiCloneHandle(),
+        FfiConverterSequenceTypeCoreSyncEvent.lower(events),
+        FfiConverterInt64.lower(cursor),
+        FfiConverterTypeCoreSyncOwner_lower(owner),
+        FfiConverterInt64.lower(protocolVersion),
+        FfiConverterSequenceTypeCoreSyncBoostEntry.lower(localBoosts),
+        FfiConverterSequenceTypeCoreSyncMobileTabEntry.lower(localMobileTabs),uniffiCallStatus
+    )
+})
+}
+    
+open func deleteNote(id: String)throws   {try rustCallWithError(FfiConverterTypeCoreStoreError_lift) {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_method_coresessionstore_delete_note(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(id),uniffiCallStatus
+    )
+}
+}
+    
+open func deleteNoteImages(noteId: String, keeping: [String])throws   {try rustCallWithError(FfiConverterTypeCoreStoreError_lift) {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_method_coresessionstore_delete_note_images(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(noteId),
+        FfiConverterSequenceString.lower(keeping),uniffiCallStatus
+    )
+}
+}
+    
+open func enableSemanticSyncMutations(owner: CoreSyncOwner)throws   {try rustCallWithError(FfiConverterTypeCoreStoreError_lift) {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_method_coresessionstore_enable_semantic_sync_mutations(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeCoreSyncOwner_lower(owner),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * Queues boost writes. False, writing nothing, until boost sync started: its first upload takes every
+     * local boost.
+     */
+open func enqueueSyncBoosts(operations: [CoreSyncBoostOperation])throws  -> Bool  {
+    return try  FfiConverterBool.lift(try rustCallWithError(FfiConverterTypeCoreStoreError_lift) {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_method_coresessionstore_enqueue_sync_boosts(
+            self.uniffiCloneHandle(),
+        FfiConverterSequenceTypeCoreSyncBoostOperation.lower(operations),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Queues an expiry request without hiding its tab or changing the baseline. A retry reuses the
+     * queued row unchanged; once an ACK removes it, each new sweep needs a fresh identity.
+     */
+open func enqueueSyncExpiry(id: String, operations: [CoreSyncExpiryOperation], owner: CoreSyncOwner, automaticBaseline: Data?)throws   {try rustCallWithError(FfiConverterTypeCoreStoreError_lift) {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_method_coresessionstore_enqueue_sync_expiry(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(id),
+        FfiConverterSequenceTypeCoreSyncExpiryOperation.lower(operations),
+        FfiConverterTypeCoreSyncOwner_lower(owner),
+        FfiConverterOptionData.lower(automaticBaseline),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * Unbinds the profile from a deleted account: its owner, cursor, outbox and baselines go, so the next
+     * account adopts the profile from scratch. Spaces, tabs, folders, boosts and the archive stay. Sign-in
+     * stays required until `allow_sync_sign_in` confirms the credentials are gone.
+     */
+open func forgetSyncAccount()throws   {try rustCallWithError(FfiConverterTypeCoreStoreError_lift) {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_method_coresessionstore_forget_sync_account(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+}
+}
+    
+open func hasCompletedSessionImport(identifier: String)throws  -> Bool  {
+    return try  FfiConverterBool.lift(try rustCallWithError(FfiConverterTypeCoreStoreError_lift) {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_method_coresessionstore_has_completed_session_import(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(identifier),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Imports a session once: the marker and the imported state commit together, so a retry after a
+     * crash cannot bring back tabs the user has since closed. Returns whether it imported.
+     */
+open func importSessionOnce(identifier: String, `import`: CoreSessionImport)throws  -> Bool  {
+    return try  FfiConverterBool.lift(try rustCallWithError(FfiConverterTypeCoreStoreError_lift) {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_method_coresessionstore_import_session_once(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(identifier),
+        FfiConverterTypeCoreSessionImport_lower(`import`),uniffiCallStatus
+    )
+})
+}
+    
+open func isSyncPaused(owner: CoreSyncOwner)throws  -> Bool  {
+    return try  FfiConverterBool.lift(try rustCallWithError(FfiConverterTypeCoreStoreError_lift) {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_method_coresessionstore_is_sync_paused(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeCoreSyncOwner_lower(owner),uniffiCallStatus
+    )
+})
+}
+    
+open func loadArchiveEntry(id: String)throws  -> CoreTabArchiveEntry?  {
+    return try  FfiConverterOptionTypeCoreTabArchiveEntry.lift(try rustCallWithError(FfiConverterTypeCoreStoreError_lift) {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_method_coresessionstore_load_archive_entry(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(id),uniffiCallStatus
+    )
+})
+}
+    
+open func loadArchivePage(query: String, cursor: CoreTabArchiveCursor?, limit: Int64)throws  -> CoreTabArchivePage  {
+    return try  FfiConverterTypeCoreTabArchivePage_lift(try rustCallWithError(FfiConverterTypeCoreStoreError_lift) {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_method_coresessionstore_load_archive_page(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(query),
+        FfiConverterOptionTypeCoreTabArchiveCursor.lower(cursor),
+        FfiConverterInt64.lower(limit),uniffiCallStatus
+    )
+})
+}
+    
+open func loadAutomaticTabArchivalSettings()throws  -> CoreAutomaticArchivalSettings  {
+    return try  FfiConverterTypeCoreAutomaticArchivalSettings_lift(try rustCallWithError(FfiConverterTypeCoreStoreError_lift) {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_method_coresessionstore_load_automatic_tab_archival_settings(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * This device's own mobile tabs; `None` before the first save.
+     */
+open func loadMobileTabs()throws  -> [CoreSyncMobileTabEntry]?  {
+    return try  FfiConverterOptionSequenceTypeCoreSyncMobileTabEntry.lift(try rustCallWithError(FfiConverterTypeCoreStoreError_lift) {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_method_coresessionstore_load_mobile_tabs(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+open func loadNoteImage(id: String)throws  -> Data?  {
+    return try  FfiConverterOptionData.lift(try rustCallWithError(FfiConverterTypeCoreStoreError_lift) {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_method_coresessionstore_load_note_image(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(id),uniffiCallStatus
+    )
+})
+}
+    
+open func loadNotes()throws  -> [CoreNote]  {
+    return try  FfiConverterSequenceTypeCoreNote.lift(try rustCallWithError(FfiConverterTypeCoreStoreError_lift) {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_method_coresessionstore_load_notes(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+open func loadSnapshot()throws  -> CoreSessionSnapshot?  {
+    return try  FfiConverterOptionTypeCoreSessionSnapshot.lift(try rustCallWithError(FfiConverterTypeCoreStoreError_lift) {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_method_coresessionstore_load_snapshot(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+open func loadSnapshotForSync(owner: CoreSyncOwner)throws  -> CoreSessionSnapshot?  {
+    return try  FfiConverterOptionTypeCoreSessionSnapshot.lift(try rustCallWithError(FfiConverterTypeCoreStoreError_lift) {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_method_coresessionstore_load_snapshot_for_sync(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeCoreSyncOwner_lower(owner),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * The synced boosts with queued writes on top; `None` until the account's server carries boosts.
+     */
+open func loadSyncBoostState()throws  -> CoreSyncBoostState?  {
+    return try  FfiConverterOptionTypeCoreSyncBoostState.lift(try rustCallWithError(FfiConverterTypeCoreStoreError_lift) {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_method_coresessionstore_load_sync_boost_state(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * The synced mobile tabs with queued writes on top; `None` until the account's server carries them.
+     */
+open func loadSyncMobileTabState()throws  -> CoreSyncMobileTabState?  {
+    return try  FfiConverterOptionTypeCoreSyncMobileTabState.lift(try rustCallWithError(FfiConverterTypeCoreStoreError_lift) {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_method_coresessionstore_load_sync_mobile_tab_state(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+open func pauseSync()throws   {try rustCallWithError(FfiConverterTypeCoreStoreError_lift) {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_method_coresessionstore_pause_sync(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+}
+}
+    
+open func pendingSyncQueue(owner: CoreSyncOwner, limit: Int64)throws  -> [CoreQueuedMutation]  {
+    return try  FfiConverterSequenceTypeCoreQueuedMutation.lift(try rustCallWithError(FfiConverterTypeCoreStoreError_lift) {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_method_coresessionstore_pending_sync_queue(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeCoreSyncOwner_lower(owner),
+        FfiConverterInt64.lower(limit),uniffiCallStatus
+    )
+})
+}
+    
+open func preference(key: String)throws  -> String?  {
+    return try  FfiConverterOptionString.lift(try rustCallWithError(FfiConverterTypeCoreStoreError_lift) {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_method_coresessionstore_preference(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(key),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Only never-attempted automatic requests can go without an ACK; invalidating any member cancels the
+     * batch. Returns whether the request stays to be sent.
+     */
+open func prepareAutomaticExpiry(id: String, baseline: Data?, owner: CoreSyncOwner)throws  -> Bool  {
+    return try  FfiConverterBool.lift(try rustCallWithError(FfiConverterTypeCoreStoreError_lift) {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_method_coresessionstore_prepare_automatic_expiry(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(id),
+        FfiConverterOptionData.lower(baseline),
+        FfiConverterTypeCoreSyncOwner_lower(owner),uniffiCallStatus
+    )
+})
+}
+    
+open func removeArchiveEntry(id: String)throws  -> Bool  {
+    return try  FfiConverterBool.lift(try rustCallWithError(FfiConverterTypeCoreStoreError_lift) {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_method_coresessionstore_remove_archive_entry(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(id),uniffiCallStatus
+    )
+})
+}
+    
+open func requireSyncSignIn()throws   {try rustCallWithError(FfiConverterTypeCoreStoreError_lift) {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_method_coresessionstore_require_sync_sign_in(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * Independent of the account: a logout before adoption must also quarantine credentials the
+     * keychain failed to remove.
+     */
+open func requiresSyncSignIn()throws  -> Bool  {
+    return try  FfiConverterBool.lift(try rustCallWithError(FfiConverterTypeCoreStoreError_lift) {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_method_coresessionstore_requires_sync_sign_in(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+open func resumeSync(owner: CoreSyncOwner)throws   {try rustCallWithError(FfiConverterTypeCoreStoreError_lift) {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_method_coresessionstore_resume_sync(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeCoreSyncOwner_lower(owner),uniffiCallStatus
+    )
+}
+}
+    
+open func saveAutomaticTabArchival(enabled: Bool, lifetime: String)throws   {try rustCallWithError(FfiConverterTypeCoreStoreError_lift) {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_method_coresessionstore_save_automatic_tab_archival(
+            self.uniffiCloneHandle(),
+        FfiConverterBool.lower(enabled),
+        FfiConverterString.lower(lifetime),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * The pre-account cursor; once an account is bound, only a response proven to be its own moves it.
+     */
+open func saveLegacySyncCursor(cursor: Int64)throws   {try rustCallWithError(FfiConverterTypeCoreStoreError_lift) {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_method_coresessionstore_save_legacy_sync_cursor(
+            self.uniffiCloneHandle(),
+        FfiConverterInt64.lower(cursor),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * Saves this device's mobile tabs and, in the same transaction, queues their sync writes and archives
+     * or restores a closed tab. Writes are queued only once mobile tab sync started. Returns whether
+     * anything was queued.
+     */
+open func saveMobileTabs(tabs: [CoreSyncMobileTabEntry], operations: [CoreSyncMobileTabOperation], archiving: CoreTabArchiveEntry?, restoringArchiveId: String?)throws  -> Bool  {
+    return try  FfiConverterBool.lift(try rustCallWithError(FfiConverterTypeCoreStoreError_lift) {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_method_coresessionstore_save_mobile_tabs(
+            self.uniffiCloneHandle(),
+        FfiConverterSequenceTypeCoreSyncMobileTabEntry.lower(tabs),
+        FfiConverterSequenceTypeCoreSyncMobileTabOperation.lower(operations),
+        FfiConverterOptionTypeCoreTabArchiveEntry.lower(archiving),
+        FfiConverterOptionString.lower(restoringArchiveId),uniffiCallStatus
+    )
+})
+}
+    
+open func saveNote(note: CoreNote)throws   {try rustCallWithError(FfiConverterTypeCoreStoreError_lift) {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_method_coresessionstore_save_note(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeCoreNote_lower(note),uniffiCallStatus
+    )
+}
+}
+    
+open func saveNoteImages(images: [String: Data], noteId: String)throws   {try rustCallWithError(FfiConverterTypeCoreStoreError_lift) {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_method_coresessionstore_save_note_images(
+            self.uniffiCloneHandle(),
+        FfiConverterDictionaryStringData.lower(images),
+        FfiConverterString.lower(noteId),uniffiCallStatus
+    )
+}
+}
+    
+open func saveSyncCursor(cursor: Int64, owner: CoreSyncOwner)throws   {try rustCallWithError(FfiConverterTypeCoreStoreError_lift) {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_method_coresessionstore_save_sync_cursor(
+            self.uniffiCloneHandle(),
+        FfiConverterInt64.lower(cursor),
+        FfiConverterTypeCoreSyncOwner_lower(owner),uniffiCallStatus
+    )
+}
+}
+    
+open func saveSyncSnapshot(snapshot: CoreSessionSnapshot, cursor: Int64?, owner: CoreSyncOwner)throws   {try rustCallWithError(FfiConverterTypeCoreStoreError_lift) {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_method_coresessionstore_save_sync_snapshot(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeCoreSessionSnapshot_lower(snapshot),
+        FfiConverterOptionInt64.lower(cursor),
+        FfiConverterTypeCoreSyncOwner_lower(owner),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * Sets or, with `None`, removes a preference.
+     */
+open func setPreference(key: String, value: String?)throws   {try rustCallWithError(FfiConverterTypeCoreStoreError_lift) {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_method_coresessionstore_set_preference(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(key),
+        FfiConverterOptionString.lower(value),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * The server no longer offers boosts: pulls read at version 5 until it does, then bootstrap boosts
+     * again. The boost baseline and queued rows stay.
+     */
+open func suspendBoostSync(owner: CoreSyncOwner)throws   {try rustCallWithError(FfiConverterTypeCoreStoreError_lift) {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_method_coresessionstore_suspend_boost_sync(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeCoreSyncOwner_lower(owner),uniffiCallStatus
+    )
+}
+}
+    
+open func suspendMobileTabSync(owner: CoreSyncOwner)throws   {try rustCallWithError(FfiConverterTypeCoreStoreError_lift) {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_method_coresessionstore_suspend_mobile_tab_sync(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeCoreSyncOwner_lower(owner),uniffiCallStatus
+    )
+}
+}
+    
+open func syncArchiveRevision(owner: CoreSyncOwner)throws  -> Int64  {
+    return try  FfiConverterInt64.lift(try rustCallWithError(FfiConverterTypeCoreStoreError_lift) {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_method_coresessionstore_sync_archive_revision(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeCoreSyncOwner_lower(owner),uniffiCallStatus
+    )
+})
+}
+    
+open func syncBoostRevision(owner: CoreSyncOwner)throws  -> Int64  {
+    return try  FfiConverterInt64.lift(try rustCallWithError(FfiConverterTypeCoreStoreError_lift) {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_method_coresessionstore_sync_boost_revision(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeCoreSyncOwner_lower(owner),uniffiCallStatus
+    )
+})
+}
+    
+open func syncCursor(owner: CoreSyncOwner)throws  -> Int64  {
+    return try  FfiConverterInt64.lift(try rustCallWithError(FfiConverterTypeCoreStoreError_lift) {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_method_coresessionstore_sync_cursor(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeCoreSyncOwner_lower(owner),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Tabs that automatic expiry may ask the server to expire: canonical temporary tabs inactive both on
+     * the server and here for the whole interval, a hundred at most, starting after `after`.
+     */
+open func syncExpiryCandidates(owner: CoreSyncOwner, state: CoreSyncExpirySchedulingState, now: Double, ignoringMutationId: String?, after: CoreSyncExpiryCandidateCursor?, excluding: [CoreSyncExpiryCandidateCursor], validatingEntityIds: [String]?)throws  -> CoreSyncExpiryCandidateBatch  {
+    return try  FfiConverterTypeCoreSyncExpiryCandidateBatch_lift(try rustCallWithError(FfiConverterTypeCoreStoreError_lift) {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_method_coresessionstore_sync_expiry_candidates(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeCoreSyncOwner_lower(owner),
+        FfiConverterTypeCoreSyncExpirySchedulingState_lower(state),
+        FfiConverterDouble.lower(now),
+        FfiConverterOptionString.lower(ignoringMutationId),
+        FfiConverterOptionTypeCoreSyncExpiryCandidateCursor.lower(after),
+        FfiConverterSequenceTypeCoreSyncExpiryCandidateCursor.lower(excluding),
+        FfiConverterOptionSequenceString.lower(validatingEntityIds),uniffiCallStatus
+    )
+})
+}
+    
+open func syncMobileTabRevision(owner: CoreSyncOwner)throws  -> Int64  {
+    return try  FfiConverterInt64.lift(try rustCallWithError(FfiConverterTypeCoreStoreError_lift) {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_method_coresessionstore_sync_mobile_tab_revision(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeCoreSyncOwner_lower(owner),uniffiCallStatus
+    )
+})
+}
+    
+open func syncOwner()throws  -> CoreSyncOwner?  {
+    return try  FfiConverterOptionTypeCoreSyncOwner.lift(try rustCallWithError(FfiConverterTypeCoreStoreError_lift) {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_method_coresessionstore_sync_owner(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * The protocol version pulls read at: the newest bootstrap this profile completed.
+     */
+open func syncPullProtocolVersion(owner: CoreSyncOwner)throws  -> Int64  {
+    return try  FfiConverterInt64.lift(try rustCallWithError(FfiConverterTypeCoreStoreError_lift) {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_method_coresessionstore_sync_pull_protocol_version(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeCoreSyncOwner_lower(owner),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * How many queue replays this store skipped; tests read it.
+     */
+open func syncReplayReuses() -> UInt64  {
+    return try!  FfiConverterUInt64.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_method_coresessionstore_sync_replay_reuses(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Commits the whole ordered batch or nothing.
+     */
+open func writeSessionBatch(writes: [CoreSessionWrite])throws   {try rustCallWithError(FfiConverterTypeCoreStoreError_lift) {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_method_coresessionstore_write_session_batch(
+            self.uniffiCloneHandle(),
+        FfiConverterSequenceTypeCoreSessionWrite.lower(writes),uniffiCallStatus
+    )
+}
+}
+    
+
+    
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreSessionStore: FfiConverter {
+    typealias FfiType = UInt64
+    typealias SwiftType = CoreSessionStore
+
+    public static func lift(_ handle: UInt64) throws -> CoreSessionStore {
+        return CoreSessionStore(unsafeFromHandle: handle)
+    }
+
+    public static func lower(_ value: CoreSessionStore) -> UInt64 {
+        return value.uniffiCloneHandle()
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreSessionStore {
+        let handle: UInt64 = try readInt(&buf)
+        return try lift(handle)
+    }
+
+    public static func write(_ value: CoreSessionStore, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreSessionStore_lift(_ handle: UInt64) throws -> CoreSessionStore {
+    return try FfiConverterTypeCoreSessionStore.lift(handle)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreSessionStore_lower(_ value: CoreSessionStore) -> UInt64 {
+    return FfiConverterTypeCoreSessionStore.lower(value)
+}
+
+
+
+
+
+
+/**
  * The last queue replay, kept so an ACK need not replay the rest of the queue. It holds only facts
  * about the pure replay: for the exact rows in `rows`, the state after the first row and the state after
  * all of them, reached from one start. A rolled-back transaction, another account or another writer can
@@ -778,6 +1974,66 @@ public func FfiConverterTypeCoreSyncReplayMemo_lift(_ handle: UInt64) throws -> 
 }
 
 
+
+
+public struct CoreAutomaticArchivalSettings: Equatable, Hashable {
+    public var enabled: Bool
+    /**
+     * The stored lifetime's raw value; `None` when none is stored.
+     */
+    public var lifetime: String?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(enabled: Bool, 
+        /**
+         * The stored lifetime's raw value; `None` when none is stored.
+         */lifetime: String?) {
+        self.enabled = enabled
+        self.lifetime = lifetime
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreAutomaticArchivalSettings: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreAutomaticArchivalSettings: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreAutomaticArchivalSettings {
+        return
+            try CoreAutomaticArchivalSettings(
+                enabled: FfiConverterBool.read(from: &buf), 
+                lifetime: FfiConverterOptionString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreAutomaticArchivalSettings, into buf: inout [UInt8]) {
+        FfiConverterBool.write(value.enabled, into: &buf)
+        FfiConverterOptionString.write(value.lifetime, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreAutomaticArchivalSettings_lift(_ buf: RustBuffer) throws -> CoreAutomaticArchivalSettings {
+    return try FfiConverterTypeCoreAutomaticArchivalSettings.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreAutomaticArchivalSettings_lower(_ value: CoreAutomaticArchivalSettings) -> RustBuffer {
+    return FfiConverterTypeCoreAutomaticArchivalSettings.lower(value)
+}
 
 
 public struct CoreBoostColors: Equatable, Hashable {
@@ -1049,6 +2305,75 @@ public func FfiConverterTypeCoreNavigationResolution_lift(_ buf: RustBuffer) thr
 
 
 /**
+ * A note; dates are seconds since 1970.
+ */
+public struct CoreNote: Equatable, Hashable {
+    public var id: String
+    public var title: String
+    public var markdown: String
+    public var createdAt: Double
+    public var updatedAt: Double
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(id: String, title: String, markdown: String, createdAt: Double, updatedAt: Double) {
+        self.id = id
+        self.title = title
+        self.markdown = markdown
+        self.createdAt = createdAt
+        self.updatedAt = updatedAt
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreNote: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreNote: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreNote {
+        return
+            try CoreNote(
+                id: FfiConverterString.read(from: &buf), 
+                title: FfiConverterString.read(from: &buf), 
+                markdown: FfiConverterString.read(from: &buf), 
+                createdAt: FfiConverterDouble.read(from: &buf), 
+                updatedAt: FfiConverterDouble.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreNote, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.id, into: &buf)
+        FfiConverterString.write(value.title, into: &buf)
+        FfiConverterString.write(value.markdown, into: &buf)
+        FfiConverterDouble.write(value.createdAt, into: &buf)
+        FfiConverterDouble.write(value.updatedAt, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreNote_lift(_ buf: RustBuffer) throws -> CoreNote {
+    return try FfiConverterTypeCoreNote.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreNote_lower(_ value: CoreNote) -> RustBuffer {
+    return FfiConverterTypeCoreNote.lower(value)
+}
+
+
+/**
  * A host's public suffix and, below it, the registrable domain (`example.co.uk` for `www.example.co.uk`).
  */
 public struct CoreParsedHost: Equatable, Hashable {
@@ -1174,6 +2499,77 @@ public func FfiConverterTypeCoreSessionSnapshot_lift(_ buf: RustBuffer) throws -
 #endif
 @Sendable public func FfiConverterTypeCoreSessionSnapshot_lower(_ value: CoreSessionSnapshot) -> RustBuffer {
     return FfiConverterTypeCoreSessionSnapshot.lower(value)
+}
+
+
+/**
+ * One ordered persistence action.
+ */
+public struct CoreSessionWrite: Equatable, Hashable {
+    public var snapshot: CoreSessionSnapshot
+    public var origin: CoreSessionWriteOrigin
+    public var archiveAction: CoreTabArchiveAction?
+    /**
+     * Normalizes an unfinished engine projection before the archive checks its preimage.
+     */
+    public var archiveProjectionSnapshot: CoreSessionSnapshot?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(snapshot: CoreSessionSnapshot, origin: CoreSessionWriteOrigin, archiveAction: CoreTabArchiveAction?, 
+        /**
+         * Normalizes an unfinished engine projection before the archive checks its preimage.
+         */archiveProjectionSnapshot: CoreSessionSnapshot?) {
+        self.snapshot = snapshot
+        self.origin = origin
+        self.archiveAction = archiveAction
+        self.archiveProjectionSnapshot = archiveProjectionSnapshot
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreSessionWrite: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreSessionWrite: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreSessionWrite {
+        return
+            try CoreSessionWrite(
+                snapshot: FfiConverterTypeCoreSessionSnapshot.read(from: &buf), 
+                origin: FfiConverterTypeCoreSessionWriteOrigin.read(from: &buf), 
+                archiveAction: FfiConverterOptionTypeCoreTabArchiveAction.read(from: &buf), 
+                archiveProjectionSnapshot: FfiConverterOptionTypeCoreSessionSnapshot.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreSessionWrite, into buf: inout [UInt8]) {
+        FfiConverterTypeCoreSessionSnapshot.write(value.snapshot, into: &buf)
+        FfiConverterTypeCoreSessionWriteOrigin.write(value.origin, into: &buf)
+        FfiConverterOptionTypeCoreTabArchiveAction.write(value.archiveAction, into: &buf)
+        FfiConverterOptionTypeCoreSessionSnapshot.write(value.archiveProjectionSnapshot, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreSessionWrite_lift(_ buf: RustBuffer) throws -> CoreSessionWrite {
+    return try FfiConverterTypeCoreSessionWrite.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreSessionWrite_lower(_ value: CoreSessionWrite) -> RustBuffer {
+    return FfiConverterTypeCoreSessionWrite.lower(value)
 }
 
 
@@ -2556,6 +3952,117 @@ public func FfiConverterTypeCoreSyncEventTabData_lift(_ buf: RustBuffer) throws 
 
 
 /**
+ * Expiry candidates and the baseline bytes they were read from.
+ */
+public struct CoreSyncExpiryCandidateBatch: Equatable, Hashable {
+    public var baseline: Data
+    public var operations: [CoreSyncExpiryOperation]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(baseline: Data, operations: [CoreSyncExpiryOperation]) {
+        self.baseline = baseline
+        self.operations = operations
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreSyncExpiryCandidateBatch: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreSyncExpiryCandidateBatch: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreSyncExpiryCandidateBatch {
+        return
+            try CoreSyncExpiryCandidateBatch(
+                baseline: FfiConverterData.read(from: &buf), 
+                operations: FfiConverterSequenceTypeCoreSyncExpiryOperation.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreSyncExpiryCandidateBatch, into buf: inout [UInt8]) {
+        FfiConverterData.write(value.baseline, into: &buf)
+        FfiConverterSequenceTypeCoreSyncExpiryOperation.write(value.operations, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreSyncExpiryCandidateBatch_lift(_ buf: RustBuffer) throws -> CoreSyncExpiryCandidateBatch {
+    return try FfiConverterTypeCoreSyncExpiryCandidateBatch.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreSyncExpiryCandidateBatch_lower(_ value: CoreSyncExpiryCandidateBatch) -> RustBuffer {
+    return FfiConverterTypeCoreSyncExpiryCandidateBatch.lower(value)
+}
+
+
+public struct CoreSyncExpiryCandidateCursor: Equatable, Hashable {
+    public var serverSeq: Int64
+    public var entityId: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(serverSeq: Int64, entityId: String) {
+        self.serverSeq = serverSeq
+        self.entityId = entityId
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreSyncExpiryCandidateCursor: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreSyncExpiryCandidateCursor: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreSyncExpiryCandidateCursor {
+        return
+            try CoreSyncExpiryCandidateCursor(
+                serverSeq: FfiConverterInt64.read(from: &buf), 
+                entityId: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreSyncExpiryCandidateCursor, into buf: inout [UInt8]) {
+        FfiConverterInt64.write(value.serverSeq, into: &buf)
+        FfiConverterString.write(value.entityId, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreSyncExpiryCandidateCursor_lift(_ buf: RustBuffer) throws -> CoreSyncExpiryCandidateCursor {
+    return try FfiConverterTypeCoreSyncExpiryCandidateCursor.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreSyncExpiryCandidateCursor_lower(_ value: CoreSyncExpiryCandidateCursor) -> RustBuffer {
+    return FfiConverterTypeCoreSyncExpiryCandidateCursor.lower(value)
+}
+
+
+/**
  * A conditional request to expire one temporary tab: never a client cutoff or archive content.
  */
 public struct CoreSyncExpiryOperation: Equatable, Hashable {
@@ -2613,6 +4120,63 @@ public func FfiConverterTypeCoreSyncExpiryOperation_lift(_ buf: RustBuffer) thro
 #endif
 @Sendable public func FfiConverterTypeCoreSyncExpiryOperation_lower(_ value: CoreSyncExpiryOperation) -> RustBuffer {
     return FfiConverterTypeCoreSyncExpiryOperation.lower(value)
+}
+
+
+/**
+ * What automatic expiry may do now: the inactivity interval, if any, and the tabs it must leave be.
+ */
+public struct CoreSyncExpirySchedulingState: Equatable, Hashable {
+    public var inactiveForSeconds: Int64?
+    public var protectedTabIds: [String]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(inactiveForSeconds: Int64?, protectedTabIds: [String]) {
+        self.inactiveForSeconds = inactiveForSeconds
+        self.protectedTabIds = protectedTabIds
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreSyncExpirySchedulingState: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreSyncExpirySchedulingState: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreSyncExpirySchedulingState {
+        return
+            try CoreSyncExpirySchedulingState(
+                inactiveForSeconds: FfiConverterOptionInt64.read(from: &buf), 
+                protectedTabIds: FfiConverterSequenceString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreSyncExpirySchedulingState, into buf: inout [UInt8]) {
+        FfiConverterOptionInt64.write(value.inactiveForSeconds, into: &buf)
+        FfiConverterSequenceString.write(value.protectedTabIds, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreSyncExpirySchedulingState_lift(_ buf: RustBuffer) throws -> CoreSyncExpirySchedulingState {
+    return try FfiConverterTypeCoreSyncExpirySchedulingState.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreSyncExpirySchedulingState_lower(_ value: CoreSyncExpirySchedulingState) -> RustBuffer {
+    return FfiConverterTypeCoreSyncExpirySchedulingState.lower(value)
 }
 
 
@@ -3197,6 +4761,64 @@ public func FfiConverterTypeCoreSyncOutcome_lift(_ buf: RustBuffer) throws -> Co
 #endif
 @Sendable public func FfiConverterTypeCoreSyncOutcome_lower(_ value: CoreSyncOutcome) -> RustBuffer {
     return FfiConverterTypeCoreSyncOutcome.lower(value)
+}
+
+
+/**
+ * The account a profile's synced data belongs to: the server address as `BrowserSyncOwner` spells it,
+ * and the user.
+ */
+public struct CoreSyncOwner: Equatable, Hashable {
+    public var baseUrl: String
+    public var userId: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(baseUrl: String, userId: String) {
+        self.baseUrl = baseUrl
+        self.userId = userId
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreSyncOwner: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreSyncOwner: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreSyncOwner {
+        return
+            try CoreSyncOwner(
+                baseUrl: FfiConverterString.read(from: &buf), 
+                userId: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreSyncOwner, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.baseUrl, into: &buf)
+        FfiConverterString.write(value.userId, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreSyncOwner_lift(_ buf: RustBuffer) throws -> CoreSyncOwner {
+    return try FfiConverterTypeCoreSyncOwner.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreSyncOwner_lower(_ value: CoreSyncOwner) -> RustBuffer {
+    return FfiConverterTypeCoreSyncOwner.lower(value)
 }
 
 
@@ -3989,6 +5611,60 @@ public func FfiConverterTypeCoreSyncTabPayload_lift(_ buf: RustBuffer) throws ->
 }
 
 
+public struct CoreTabArchiveCursor: Equatable, Hashable {
+    public var archivedAt: Double
+    public var id: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(archivedAt: Double, id: String) {
+        self.archivedAt = archivedAt
+        self.id = id
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreTabArchiveCursor: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreTabArchiveCursor: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreTabArchiveCursor {
+        return
+            try CoreTabArchiveCursor(
+                archivedAt: FfiConverterDouble.read(from: &buf), 
+                id: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreTabArchiveCursor, into buf: inout [UInt8]) {
+        FfiConverterDouble.write(value.archivedAt, into: &buf)
+        FfiConverterString.write(value.id, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreTabArchiveCursor_lift(_ buf: RustBuffer) throws -> CoreTabArchiveCursor {
+    return try FfiConverterTypeCoreTabArchiveCursor.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreTabArchiveCursor_lower(_ value: CoreTabArchiveCursor) -> RustBuffer {
+    return FfiConverterTypeCoreTabArchiveCursor.lower(value)
+}
+
+
 /**
  * A profile-local recovery record of a closed tab.
  */
@@ -4051,6 +5727,60 @@ public func FfiConverterTypeCoreTabArchiveEntry_lift(_ buf: RustBuffer) throws -
 #endif
 @Sendable public func FfiConverterTypeCoreTabArchiveEntry_lower(_ value: CoreTabArchiveEntry) -> RustBuffer {
     return FfiConverterTypeCoreTabArchiveEntry.lower(value)
+}
+
+
+public struct CoreTabArchivePage: Equatable, Hashable {
+    public var entries: [CoreTabArchiveEntry]
+    public var nextCursor: CoreTabArchiveCursor?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(entries: [CoreTabArchiveEntry], nextCursor: CoreTabArchiveCursor?) {
+        self.entries = entries
+        self.nextCursor = nextCursor
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreTabArchivePage: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreTabArchivePage: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreTabArchivePage {
+        return
+            try CoreTabArchivePage(
+                entries: FfiConverterSequenceTypeCoreTabArchiveEntry.read(from: &buf), 
+                nextCursor: FfiConverterOptionTypeCoreTabArchiveCursor.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreTabArchivePage, into buf: inout [UInt8]) {
+        FfiConverterSequenceTypeCoreTabArchiveEntry.write(value.entries, into: &buf)
+        FfiConverterOptionTypeCoreTabArchiveCursor.write(value.nextCursor, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreTabArchivePage_lift(_ buf: RustBuffer) throws -> CoreTabArchivePage {
+    return try FfiConverterTypeCoreTabArchivePage.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreTabArchivePage_lower(_ value: CoreTabArchivePage) -> RustBuffer {
+    return FfiConverterTypeCoreTabArchivePage.lower(value)
 }
 
 
@@ -5020,6 +6750,385 @@ public func FfiConverterTypeCoreSemanticOperation_lift(_ buf: RustBuffer) throws
 
 
 
+
+public enum CoreSessionWriteOrigin: Equatable, Hashable {
+    
+    /**
+     * An edit on this device; a move names the roots acted on, in their final order.
+     */
+    case local(syncMove: [CoreSyncEntityRef]?
+    )
+    /**
+     * The sync projection, which never becomes a local mutation.
+     */
+    case remoteProjection
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension CoreSessionWriteOrigin: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreSessionWriteOrigin: FfiConverterRustBuffer {
+    typealias SwiftType = CoreSessionWriteOrigin
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreSessionWriteOrigin {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .local(syncMove: try FfiConverterOptionSequenceTypeCoreSyncEntityRef.read(from: &buf)
+        )
+        
+        case 2: return .remoteProjection
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: CoreSessionWriteOrigin, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case let .local(syncMove):
+            writeInt(&buf, Int32(1))
+            FfiConverterOptionSequenceTypeCoreSyncEntityRef.write(syncMove, into: &buf)
+            
+        
+        case .remoteProjection:
+            writeInt(&buf, Int32(2))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreSessionWriteOrigin_lift(_ buf: RustBuffer) throws -> CoreSessionWriteOrigin {
+    return try FfiConverterTypeCoreSessionWriteOrigin.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreSessionWriteOrigin_lower(_ value: CoreSessionWriteOrigin) -> RustBuffer {
+    return FfiConverterTypeCoreSessionWriteOrigin.lower(value)
+}
+
+
+
+/**
+ * Why a store call failed. The apps map each case to their own error types.
+ */
+public 
+enum CoreStoreError: Swift.Error, Equatable, Hashable, Foundation.LocalizedError {
+
+    
+    
+    case OwnerNotBound
+    case OwnerMismatch
+    case InvalidCursor
+    case InvalidStoredOwner
+    case AuthenticationRequired
+    case InvalidAuthenticationState
+    case UnsupportedProtocolVersion(version: Int64
+    )
+    case ProtocolVersionMismatch
+    case InvalidMutationIdentity
+    case MutationTooLarge
+    case BootstrapRequiresLegacyDrain
+    case ExpiryBootstrapRequired
+    case MutationIdentityConflict
+    case InvalidLimit
+    case InvalidEvent
+    case InvalidExpiry
+    case CandidatesChanged
+    case InvalidBoost
+    case InvalidMobileTab
+    case ArchiveAlreadyRestored
+    case ArchiveIdConflict
+    case ArchiveEntryMissing
+    case InvalidArchiveEntry
+    case InvalidArchiveTransition
+    case InvalidArchiveCursor
+    case InvalidArchiveLimit
+    case InvalidArchiveQuery
+    case InvalidArchiveBoundary
+    case RestoredTabIdNotFresh
+    case ArchiveRequiresLocalWrite
+    case DuplicateMoveIds
+    case SyncedProfile
+    case InvalidSettings
+    /**
+     * The app's import callback failed; the app keeps its own error.
+     */
+    case ImportFailed
+    case InvalidStoredData(message: String
+    )
+    /**
+     * SQLite's extended result code and message.
+     */
+    case Database(code: Int32, message: String
+    )
+
+    
+
+    
+
+    
+    public var errorDescription: String? {
+        String(reflecting: self)
+    }
+    
+}
+
+#if compiler(>=6)
+extension CoreStoreError: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreStoreError: FfiConverterRustBuffer {
+    typealias SwiftType = CoreStoreError
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreStoreError {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+
+        
+
+        
+        case 1: return .OwnerNotBound
+        case 2: return .OwnerMismatch
+        case 3: return .InvalidCursor
+        case 4: return .InvalidStoredOwner
+        case 5: return .AuthenticationRequired
+        case 6: return .InvalidAuthenticationState
+        case 7: return .UnsupportedProtocolVersion(
+            version: try FfiConverterInt64.read(from: &buf)
+            )
+        case 8: return .ProtocolVersionMismatch
+        case 9: return .InvalidMutationIdentity
+        case 10: return .MutationTooLarge
+        case 11: return .BootstrapRequiresLegacyDrain
+        case 12: return .ExpiryBootstrapRequired
+        case 13: return .MutationIdentityConflict
+        case 14: return .InvalidLimit
+        case 15: return .InvalidEvent
+        case 16: return .InvalidExpiry
+        case 17: return .CandidatesChanged
+        case 18: return .InvalidBoost
+        case 19: return .InvalidMobileTab
+        case 20: return .ArchiveAlreadyRestored
+        case 21: return .ArchiveIdConflict
+        case 22: return .ArchiveEntryMissing
+        case 23: return .InvalidArchiveEntry
+        case 24: return .InvalidArchiveTransition
+        case 25: return .InvalidArchiveCursor
+        case 26: return .InvalidArchiveLimit
+        case 27: return .InvalidArchiveQuery
+        case 28: return .InvalidArchiveBoundary
+        case 29: return .RestoredTabIdNotFresh
+        case 30: return .ArchiveRequiresLocalWrite
+        case 31: return .DuplicateMoveIds
+        case 32: return .SyncedProfile
+        case 33: return .InvalidSettings
+        case 34: return .ImportFailed
+        case 35: return .InvalidStoredData(
+            message: try FfiConverterString.read(from: &buf)
+            )
+        case 36: return .Database(
+            code: try FfiConverterInt32.read(from: &buf), 
+            message: try FfiConverterString.read(from: &buf)
+            )
+
+         default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: CoreStoreError, into buf: inout [UInt8]) {
+        switch value {
+
+        
+
+        
+        
+        case .OwnerNotBound:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .OwnerMismatch:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .InvalidCursor:
+            writeInt(&buf, Int32(3))
+        
+        
+        case .InvalidStoredOwner:
+            writeInt(&buf, Int32(4))
+        
+        
+        case .AuthenticationRequired:
+            writeInt(&buf, Int32(5))
+        
+        
+        case .InvalidAuthenticationState:
+            writeInt(&buf, Int32(6))
+        
+        
+        case let .UnsupportedProtocolVersion(version):
+            writeInt(&buf, Int32(7))
+            FfiConverterInt64.write(version, into: &buf)
+            
+        
+        case .ProtocolVersionMismatch:
+            writeInt(&buf, Int32(8))
+        
+        
+        case .InvalidMutationIdentity:
+            writeInt(&buf, Int32(9))
+        
+        
+        case .MutationTooLarge:
+            writeInt(&buf, Int32(10))
+        
+        
+        case .BootstrapRequiresLegacyDrain:
+            writeInt(&buf, Int32(11))
+        
+        
+        case .ExpiryBootstrapRequired:
+            writeInt(&buf, Int32(12))
+        
+        
+        case .MutationIdentityConflict:
+            writeInt(&buf, Int32(13))
+        
+        
+        case .InvalidLimit:
+            writeInt(&buf, Int32(14))
+        
+        
+        case .InvalidEvent:
+            writeInt(&buf, Int32(15))
+        
+        
+        case .InvalidExpiry:
+            writeInt(&buf, Int32(16))
+        
+        
+        case .CandidatesChanged:
+            writeInt(&buf, Int32(17))
+        
+        
+        case .InvalidBoost:
+            writeInt(&buf, Int32(18))
+        
+        
+        case .InvalidMobileTab:
+            writeInt(&buf, Int32(19))
+        
+        
+        case .ArchiveAlreadyRestored:
+            writeInt(&buf, Int32(20))
+        
+        
+        case .ArchiveIdConflict:
+            writeInt(&buf, Int32(21))
+        
+        
+        case .ArchiveEntryMissing:
+            writeInt(&buf, Int32(22))
+        
+        
+        case .InvalidArchiveEntry:
+            writeInt(&buf, Int32(23))
+        
+        
+        case .InvalidArchiveTransition:
+            writeInt(&buf, Int32(24))
+        
+        
+        case .InvalidArchiveCursor:
+            writeInt(&buf, Int32(25))
+        
+        
+        case .InvalidArchiveLimit:
+            writeInt(&buf, Int32(26))
+        
+        
+        case .InvalidArchiveQuery:
+            writeInt(&buf, Int32(27))
+        
+        
+        case .InvalidArchiveBoundary:
+            writeInt(&buf, Int32(28))
+        
+        
+        case .RestoredTabIdNotFresh:
+            writeInt(&buf, Int32(29))
+        
+        
+        case .ArchiveRequiresLocalWrite:
+            writeInt(&buf, Int32(30))
+        
+        
+        case .DuplicateMoveIds:
+            writeInt(&buf, Int32(31))
+        
+        
+        case .SyncedProfile:
+            writeInt(&buf, Int32(32))
+        
+        
+        case .InvalidSettings:
+            writeInt(&buf, Int32(33))
+        
+        
+        case .ImportFailed:
+            writeInt(&buf, Int32(34))
+        
+        
+        case let .InvalidStoredData(message):
+            writeInt(&buf, Int32(35))
+            FfiConverterString.write(message, into: &buf)
+            
+        
+        case let .Database(code,message):
+            writeInt(&buf, Int32(36))
+            FfiConverterInt32.write(code, into: &buf)
+            FfiConverterString.write(message, into: &buf)
+            
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreStoreError_lift(_ buf: RustBuffer) throws -> CoreStoreError {
+    return try FfiConverterTypeCoreStoreError.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreStoreError_lower(_ value: CoreStoreError) -> RustBuffer {
+    return FfiConverterTypeCoreStoreError.lower(value)
+}
+
+
 /**
  * An upsert replaces the whole boost; a delete is permanent.
  */
@@ -5516,6 +7625,82 @@ public func FfiConverterTypeCoreSyncMobileTabOperation_lift(_ buf: RustBuffer) t
 
 
 
+/**
+ * A queued row's check: whether its identity and its content are valid.
+ */
+
+public enum CoreSyncMutationCheck: Equatable, Hashable {
+    
+    case valid
+    case invalidIdentity
+    case invalidContent
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension CoreSyncMutationCheck: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreSyncMutationCheck: FfiConverterRustBuffer {
+    typealias SwiftType = CoreSyncMutationCheck
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreSyncMutationCheck {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .valid
+        
+        case 2: return .invalidIdentity
+        
+        case 3: return .invalidContent
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: CoreSyncMutationCheck, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .valid:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .invalidIdentity:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .invalidContent:
+            writeInt(&buf, Int32(3))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreSyncMutationCheck_lift(_ buf: RustBuffer) throws -> CoreSyncMutationCheck {
+    return try FfiConverterTypeCoreSyncMutationCheck.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreSyncMutationCheck_lower(_ value: CoreSyncMutationCheck) -> RustBuffer {
+    return FfiConverterTypeCoreSyncMutationCheck.lower(value)
+}
+
+
+
 
 public enum CoreSyncOp: Equatable, Hashable {
     
@@ -5651,6 +7836,79 @@ public func FfiConverterTypeCoreSyncOutcomeStatus_lift(_ buf: RustBuffer) throws
 #endif
 @Sendable public func FfiConverterTypeCoreSyncOutcomeStatus_lower(_ value: CoreSyncOutcomeStatus) -> RustBuffer {
     return FfiConverterTypeCoreSyncOutcomeStatus.lower(value)
+}
+
+
+
+
+public enum CoreTabArchiveAction: Equatable, Hashable {
+    
+    case insert(entry: CoreTabArchiveEntry
+    )
+    case restore(archiveId: String, tabId: String
+    )
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension CoreTabArchiveAction: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreTabArchiveAction: FfiConverterRustBuffer {
+    typealias SwiftType = CoreTabArchiveAction
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreTabArchiveAction {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .insert(entry: try FfiConverterTypeCoreTabArchiveEntry.read(from: &buf)
+        )
+        
+        case 2: return .restore(archiveId: try FfiConverterString.read(from: &buf), tabId: try FfiConverterString.read(from: &buf)
+        )
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: CoreTabArchiveAction, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case let .insert(entry):
+            writeInt(&buf, Int32(1))
+            FfiConverterTypeCoreTabArchiveEntry.write(entry, into: &buf)
+            
+        
+        case let .restore(archiveId,tabId):
+            writeInt(&buf, Int32(2))
+            FfiConverterString.write(archiveId, into: &buf)
+            FfiConverterString.write(tabId, into: &buf)
+            
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreTabArchiveAction_lift(_ buf: RustBuffer) throws -> CoreTabArchiveAction {
+    return try FfiConverterTypeCoreTabArchiveAction.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreTabArchiveAction_lower(_ value: CoreTabArchiveAction) -> RustBuffer {
+    return FfiConverterTypeCoreTabArchiveAction.lower(value)
 }
 
 
@@ -5892,6 +8150,30 @@ fileprivate struct FfiConverterOptionString: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionData: FfiConverterRustBuffer {
+    typealias SwiftType = Data?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterData.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterData.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypeCoreSyncReplayMemo: FfiConverterRustBuffer {
     typealias SwiftType = CoreSyncReplayMemo?
 
@@ -6084,6 +8366,30 @@ fileprivate struct FfiConverterOptionTypeCoreSyncBoostRecord: FfiConverterRustBu
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeCoreSyncBoostState: FfiConverterRustBuffer {
+    typealias SwiftType = CoreSyncBoostState?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeCoreSyncBoostState.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeCoreSyncBoostState.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypeCoreSyncBoostStyle: FfiConverterRustBuffer {
     typealias SwiftType = CoreSyncBoostStyle?
 
@@ -6124,6 +8430,30 @@ fileprivate struct FfiConverterOptionTypeCoreSyncEntityRef: FfiConverterRustBuff
         switch try readInt(&buf) as Int8 {
         case 0: return nil
         case 1: return try FfiConverterTypeCoreSyncEntityRef.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionTypeCoreSyncExpiryCandidateCursor: FfiConverterRustBuffer {
+    typealias SwiftType = CoreSyncExpiryCandidateCursor?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeCoreSyncExpiryCandidateCursor.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeCoreSyncExpiryCandidateCursor.read(from: &buf)
         default: throw UniffiInternalError.unexpectedOptionalTag
         }
     }
@@ -6180,6 +8510,54 @@ fileprivate struct FfiConverterOptionTypeCoreSyncMobileTabRecord: FfiConverterRu
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeCoreSyncMobileTabState: FfiConverterRustBuffer {
+    typealias SwiftType = CoreSyncMobileTabState?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeCoreSyncMobileTabState.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeCoreSyncMobileTabState.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionTypeCoreSyncOwner: FfiConverterRustBuffer {
+    typealias SwiftType = CoreSyncOwner?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeCoreSyncOwner.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeCoreSyncOwner.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypeCoreSyncSpacePayload: FfiConverterRustBuffer {
     typealias SwiftType = CoreSyncSpacePayload?
 
@@ -6228,6 +8606,54 @@ fileprivate struct FfiConverterOptionTypeCoreSyncTabPayload: FfiConverterRustBuf
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeCoreTabArchiveCursor: FfiConverterRustBuffer {
+    typealias SwiftType = CoreTabArchiveCursor?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeCoreTabArchiveCursor.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeCoreTabArchiveCursor.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionTypeCoreTabArchiveEntry: FfiConverterRustBuffer {
+    typealias SwiftType = CoreTabArchiveEntry?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeCoreTabArchiveEntry.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeCoreTabArchiveEntry.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypeCoreBoostTextCase: FfiConverterRustBuffer {
     typealias SwiftType = CoreBoostTextCase?
 
@@ -6244,6 +8670,30 @@ fileprivate struct FfiConverterOptionTypeCoreBoostTextCase: FfiConverterRustBuff
         switch try readInt(&buf) as Int8 {
         case 0: return nil
         case 1: return try FfiConverterTypeCoreBoostTextCase.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionTypeCoreTabArchiveAction: FfiConverterRustBuffer {
+    typealias SwiftType = CoreTabArchiveAction?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeCoreTabArchiveAction.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeCoreTabArchiveAction.read(from: &buf)
         default: throw UniffiInternalError.unexpectedOptionalTag
         }
     }
@@ -6412,6 +8862,30 @@ fileprivate struct FfiConverterOptionSequenceTypeCoreSyncEntityRef: FfiConverter
         switch try readInt(&buf) as Int8 {
         case 0: return nil
         case 1: return try FfiConverterSequenceTypeCoreSyncEntityRef.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionSequenceTypeCoreSyncMobileTabEntry: FfiConverterRustBuffer {
+    typealias SwiftType = [CoreSyncMobileTabEntry]?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterSequenceTypeCoreSyncMobileTabEntry.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterSequenceTypeCoreSyncMobileTabEntry.read(from: &buf)
         default: throw UniffiInternalError.unexpectedOptionalTag
         }
     }
@@ -6593,6 +9067,56 @@ fileprivate struct FfiConverterSequenceTypeCoreFolderSnapshot: FfiConverterRustB
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeCoreNote: FfiConverterRustBuffer {
+    typealias SwiftType = [CoreNote]
+
+    public static func write(_ value: [CoreNote], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeCoreNote.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [CoreNote] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [CoreNote]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeCoreNote.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeCoreSessionWrite: FfiConverterRustBuffer {
+    typealias SwiftType = [CoreSessionWrite]
+
+    public static func write(_ value: [CoreSessionWrite], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeCoreSessionWrite.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [CoreSessionWrite] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [CoreSessionWrite]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeCoreSessionWrite.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeCoreSpaceSnapshot: FfiConverterRustBuffer {
     typealias SwiftType = [CoreSpaceSnapshot]
 
@@ -6610,6 +9134,31 @@ fileprivate struct FfiConverterSequenceTypeCoreSpaceSnapshot: FfiConverterRustBu
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypeCoreSpaceSnapshot.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeCoreSyncBoostEntry: FfiConverterRustBuffer {
+    typealias SwiftType = [CoreSyncBoostEntry]
+
+    public static func write(_ value: [CoreSyncBoostEntry], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeCoreSyncBoostEntry.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [CoreSyncBoostEntry] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [CoreSyncBoostEntry]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeCoreSyncBoostEntry.read(from: &buf))
         }
         return seq
     }
@@ -6693,6 +9242,31 @@ fileprivate struct FfiConverterSequenceTypeCoreSyncEvent: FfiConverterRustBuffer
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeCoreSyncExpiryCandidateCursor: FfiConverterRustBuffer {
+    typealias SwiftType = [CoreSyncExpiryCandidateCursor]
+
+    public static func write(_ value: [CoreSyncExpiryCandidateCursor], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeCoreSyncExpiryCandidateCursor.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [CoreSyncExpiryCandidateCursor] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [CoreSyncExpiryCandidateCursor]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeCoreSyncExpiryCandidateCursor.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeCoreSyncExpiryOperation: FfiConverterRustBuffer {
     typealias SwiftType = [CoreSyncExpiryOperation]
 
@@ -6710,6 +9284,31 @@ fileprivate struct FfiConverterSequenceTypeCoreSyncExpiryOperation: FfiConverter
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypeCoreSyncExpiryOperation.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeCoreSyncMobileTabEntry: FfiConverterRustBuffer {
+    typealias SwiftType = [CoreSyncMobileTabEntry]
+
+    public static func write(_ value: [CoreSyncMobileTabEntry], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeCoreSyncMobileTabEntry.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [CoreSyncMobileTabEntry] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [CoreSyncMobileTabEntry]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeCoreSyncMobileTabEntry.read(from: &buf))
         }
         return seq
     }
@@ -6760,6 +9359,31 @@ fileprivate struct FfiConverterSequenceTypeCoreSyncQueuedRowIdentity: FfiConvert
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypeCoreSyncQueuedRowIdentity.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeCoreTabArchiveEntry: FfiConverterRustBuffer {
+    typealias SwiftType = [CoreTabArchiveEntry]
+
+    public static func write(_ value: [CoreTabArchiveEntry], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeCoreTabArchiveEntry.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [CoreTabArchiveEntry] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [CoreTabArchiveEntry]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeCoreTabArchiveEntry.read(from: &buf))
         }
         return seq
     }
@@ -6943,6 +9567,32 @@ fileprivate struct FfiConverterSequenceTypeCoreSyncMobileTabOperation: FfiConver
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterDictionaryStringData: FfiConverterRustBuffer {
+    public static func write(_ value: [String: Data], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for (key, value) in value {
+            FfiConverterString.write(key, into: &buf)
+            FfiConverterData.write(value, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [String: Data] {
+        let len: Int32 = try readInt(&buf)
+        var dict = [String: Data]()
+        dict.reserveCapacity(Int(len))
+        for _ in 0..<len {
+            let key = try FfiConverterString.read(from: &buf)
+            let value = try FfiConverterData.read(from: &buf)
+            dict[key] = value
+        }
+        return dict
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterDictionaryStringTypeCoreSyncBaselineEntity: FfiConverterRustBuffer {
     public static func write(_ value: [String: CoreSyncBaselineEntity], into buf: inout [UInt8]) {
         let len = Int32(value.count)
@@ -7094,6 +9744,28 @@ fileprivate struct FfiConverterDictionaryStringTypeCoreSyncMobileTabRecord: FfiC
         }
         return dict
     }
+}
+/**
+ * The migration identifiers, in order; tests read them.
+ */
+public func coreSessionStoreMigrations() -> [String]  {
+    return try!  FfiConverterSequenceString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_session_store_migrations(uniffiCallStatus
+    )
+})
+}
+/**
+ * Whether a session would show differently after storing `projection` over `previous`.
+ */
+public func coreSessionUnchangedByProjection(previous: CoreSessionSnapshot, projection: CoreSessionSnapshot) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_session_unchanged_by_projection(
+        FfiConverterTypeCoreSessionSnapshot_lower(previous),
+        FfiConverterTypeCoreSessionSnapshot_lower(projection),uniffiCallStatus
+    )
+})
 }
 /**
  * Whether automatic expiry may use `seconds` as its inactivity interval.
@@ -7384,6 +10056,125 @@ public func coreSyncSupportedPushVersions() -> [UInt32]  {
     )
 })
 }
+/**
+ * Foundation's case- and diacritic-insensitive folding of archive search text.
+ */
+public func coreFoldSearch(text: String) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_fold_search(
+        FfiConverterString.lower(text),uniffiCallStatus
+    )
+})
+}
+public func coreTabArchiveEntryIsValid(entry: CoreTabArchiveEntry) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_tab_archive_entry_is_valid(
+        FfiConverterTypeCoreTabArchiveEntry_lower(entry),uniffiCallStatus
+    )
+})
+}
+/**
+ * Valid pane fractions, scaled to sum to 1, or `None`.
+ */
+public func coreTabSplitValidFractions(fractions: [Double]?, count: UInt32) -> [Double]?  {
+    return try!  FfiConverterOptionSequenceDouble.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_tab_split_valid_fractions(
+        FfiConverterOptionSequenceDouble.lower(fractions),
+        FfiConverterUInt32.lower(count),uniffiCallStatus
+    )
+})
+}
+public func coreSyncBoostAdoptionOperations(state: CoreSyncBoostState, local: [CoreSyncBoostEntry]) -> [CoreSyncBoostOperation]  {
+    return try!  FfiConverterSequenceTypeCoreSyncBoostOperation.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_sync_boost_adoption_operations(
+        FfiConverterTypeCoreSyncBoostState_lower(state),
+        FfiConverterSequenceTypeCoreSyncBoostEntry.lower(local),uniffiCallStatus
+    )
+})
+}
+public func coreSyncBoostBaselineApply(baseline: CoreSyncBoostBaseline, events: [CoreSyncEvent])throws  -> CoreSyncBoostBaseline  {
+    return try  FfiConverterTypeCoreSyncBoostBaseline_lift(try rustCallWithError(FfiConverterTypeCoreSyncError_lift) {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_sync_boost_baseline_apply(
+        FfiConverterTypeCoreSyncBoostBaseline_lower(baseline),
+        FfiConverterSequenceTypeCoreSyncEvent.lower(events),uniffiCallStatus
+    )
+})
+}
+public func coreSyncBoostEventRecord(data: CoreSyncEventBoostData) -> CoreSyncBoostRecord?  {
+    return try!  FfiConverterOptionTypeCoreSyncBoostRecord.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_sync_boost_event_record(
+        FfiConverterTypeCoreSyncEventBoostData_lower(data),uniffiCallStatus
+    )
+})
+}
+public func coreSyncBoostLiveIds(state: CoreSyncBoostState, host: String) -> [String]  {
+    return try!  FfiConverterSequenceString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_sync_boost_live_ids(
+        FfiConverterTypeCoreSyncBoostState_lower(state),
+        FfiConverterString.lower(host),uniffiCallStatus
+    )
+})
+}
+/**
+ * Whether a boost row's identity is a UUID, and whether its content is valid.
+ */
+public func coreSyncBoostMutationCheck(id: String, operations: [CoreSyncBoostOperation]) -> CoreSyncMutationCheck  {
+    return try!  FfiConverterTypeCoreSyncMutationCheck_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_sync_boost_mutation_check(
+        FfiConverterString.lower(id),
+        FfiConverterSequenceTypeCoreSyncBoostOperation.lower(operations),uniffiCallStatus
+    )
+})
+}
+public func coreSyncBoostOperationIsValid(operation: CoreSyncBoostOperation) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_sync_boost_operation_is_valid(
+        FfiConverterTypeCoreSyncBoostOperation_lower(operation),uniffiCallStatus
+    )
+})
+}
+public func coreSyncBoostRecordIsSyncable(record: CoreSyncBoostRecord) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_sync_boost_record_is_syncable(
+        FfiConverterTypeCoreSyncBoostRecord_lower(record),uniffiCallStatus
+    )
+})
+}
+public func coreSyncBoostState(baseline: CoreSyncBoostBaseline, pending: [CoreQueuedMutation]) -> CoreSyncBoostState  {
+    return try!  FfiConverterTypeCoreSyncBoostState_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_sync_boost_state(
+        FfiConverterTypeCoreSyncBoostBaseline_lower(baseline),
+        FfiConverterSequenceTypeCoreQueuedMutation.lower(pending),uniffiCallStatus
+    )
+})
+}
+public func coreSyncBoostStyleIsSyncable(style: CoreSyncBoostStyle) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_sync_boost_style_is_syncable(
+        FfiConverterTypeCoreSyncBoostStyle_lower(style),uniffiCallStatus
+    )
+})
+}
+public func coreSyncBoostWinners(state: CoreSyncBoostState) -> [CoreSyncBoostEntry]  {
+    return try!  FfiConverterSequenceTypeCoreSyncBoostEntry.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_sync_boost_winners(
+        FfiConverterTypeCoreSyncBoostState_lower(state),uniffiCallStatus
+    )
+})
+}
 public func coreSyncFormatActivity(seconds: Double) -> String  {
     return try!  FfiConverterString.lift(try! rustCall() {
         uniffiCallStatus in
@@ -7407,6 +10198,133 @@ public func coreSyncProjectedActivity(incoming: String?, local: Double?) -> Doub
     uniffi_openarc_core_fn_func_core_sync_projected_activity(
         FfiConverterOptionString.lower(incoming),
         FfiConverterOptionDouble.lower(local),uniffiCallStatus
+    )
+})
+}
+public func coreSyncExpiryArchiveEntry(recovery: CoreSyncAutoArchive, event: CoreSyncEvent, id: String)throws  -> CoreTabArchiveEntry  {
+    return try  FfiConverterTypeCoreTabArchiveEntry_lift(try rustCallWithError(FfiConverterTypeCoreSyncError_lift) {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_sync_expiry_archive_entry(
+        FfiConverterTypeCoreSyncAutoArchive_lower(recovery),
+        FfiConverterTypeCoreSyncEvent_lower(event),
+        FfiConverterString.lower(id),uniffiCallStatus
+    )
+})
+}
+public func coreSyncExpiryLocalEntries(canonical: CoreTabArchiveEntry, pending: [CoreQueuedMutation], local: CoreSessionSnapshot?) -> [CoreTabArchiveEntry]  {
+    return try!  FfiConverterSequenceTypeCoreTabArchiveEntry.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_sync_expiry_local_entries(
+        FfiConverterTypeCoreTabArchiveEntry_lower(canonical),
+        FfiConverterSequenceTypeCoreQueuedMutation.lower(pending),
+        FfiConverterOptionTypeCoreSessionSnapshot.lower(local),uniffiCallStatus
+    )
+})
+}
+public func coreSyncExpiryMutationCheck(id: String, operations: [CoreSyncExpiryOperation]) -> CoreSyncMutationCheck  {
+    return try!  FfiConverterTypeCoreSyncMutationCheck_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_sync_expiry_mutation_check(
+        FfiConverterString.lower(id),
+        FfiConverterSequenceTypeCoreSyncExpiryOperation.lower(operations),uniffiCallStatus
+    )
+})
+}
+public func coreSyncExpiryOperationIsValid(operation: CoreSyncExpiryOperation) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_sync_expiry_operation_is_valid(
+        FfiConverterTypeCoreSyncExpiryOperation_lower(operation),uniffiCallStatus
+    )
+})
+}
+public func coreSyncMobileTabAdoptionOperations(state: CoreSyncMobileTabState, local: [CoreSyncMobileTabEntry]) -> [CoreSyncMobileTabOperation]  {
+    return try!  FfiConverterSequenceTypeCoreSyncMobileTabOperation.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_sync_mobile_tab_adoption_operations(
+        FfiConverterTypeCoreSyncMobileTabState_lower(state),
+        FfiConverterSequenceTypeCoreSyncMobileTabEntry.lower(local),uniffiCallStatus
+    )
+})
+}
+public func coreSyncMobileTabBaselineApply(baseline: CoreSyncMobileTabBaseline, events: [CoreSyncEvent])throws  -> CoreSyncMobileTabBaseline  {
+    return try  FfiConverterTypeCoreSyncMobileTabBaseline_lift(try rustCallWithError(FfiConverterTypeCoreSyncError_lift) {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_sync_mobile_tab_baseline_apply(
+        FfiConverterTypeCoreSyncMobileTabBaseline_lower(baseline),
+        FfiConverterSequenceTypeCoreSyncEvent.lower(events),uniffiCallStatus
+    )
+})
+}
+/**
+ * `ISO8601DateFormatter`'s reading of a mobile tab date, in seconds since 2001.
+ */
+public func coreSyncMobileTabDate(text: String) -> Double?  {
+    return try!  FfiConverterOptionDouble.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_sync_mobile_tab_date(
+        FfiConverterString.lower(text),uniffiCallStatus
+    )
+})
+}
+/**
+ * A mobile tab date as the wire carries it: whole seconds, UTC.
+ */
+public func coreSyncMobileTabDateString(date: Double) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_sync_mobile_tab_date_string(
+        FfiConverterDouble.lower(date),uniffiCallStatus
+    )
+})
+}
+public func coreSyncMobileTabEntries(state: CoreSyncMobileTabState) -> [CoreSyncMobileTabEntry]  {
+    return try!  FfiConverterSequenceTypeCoreSyncMobileTabEntry.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_sync_mobile_tab_entries(
+        FfiConverterTypeCoreSyncMobileTabState_lower(state),uniffiCallStatus
+    )
+})
+}
+public func coreSyncMobileTabEventRecord(data: CoreSyncEventMobileTabData) -> CoreSyncMobileTabRecord?  {
+    return try!  FfiConverterOptionTypeCoreSyncMobileTabRecord.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_sync_mobile_tab_event_record(
+        FfiConverterTypeCoreSyncEventMobileTabData_lower(data),uniffiCallStatus
+    )
+})
+}
+public func coreSyncMobileTabMutationCheck(id: String, operations: [CoreSyncMobileTabOperation]) -> CoreSyncMutationCheck  {
+    return try!  FfiConverterTypeCoreSyncMutationCheck_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_sync_mobile_tab_mutation_check(
+        FfiConverterString.lower(id),
+        FfiConverterSequenceTypeCoreSyncMobileTabOperation.lower(operations),uniffiCallStatus
+    )
+})
+}
+public func coreSyncMobileTabOperationIsValid(operation: CoreSyncMobileTabOperation) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_sync_mobile_tab_operation_is_valid(
+        FfiConverterTypeCoreSyncMobileTabOperation_lower(operation),uniffiCallStatus
+    )
+})
+}
+public func coreSyncMobileTabRecordIsSyncable(record: CoreSyncMobileTabRecord) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_sync_mobile_tab_record_is_syncable(
+        FfiConverterTypeCoreSyncMobileTabRecord_lower(record),uniffiCallStatus
+    )
+})
+}
+public func coreSyncMobileTabState(baseline: CoreSyncMobileTabBaseline, pending: [CoreQueuedMutation]) -> CoreSyncMobileTabState  {
+    return try!  FfiConverterTypeCoreSyncMobileTabState_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_sync_mobile_tab_state(
+        FfiConverterTypeCoreSyncMobileTabBaseline_lower(baseline),
+        FfiConverterSequenceTypeCoreQueuedMutation.lower(pending),uniffiCallStatus
     )
 })
 }
@@ -7574,6 +10492,14 @@ public func coreResolveNavigation(input: String, searchEngine: CoreSearchEngine)
     )
 })
 }
+public func coreSyncOwnerBaseUrl(text: String) -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_sync_owner_base_url(
+        FfiConverterString.lower(text),uniffiCallStatus
+    )
+})
+}
 /**
  * The engine's results page for `query`.
  */
@@ -7612,6 +10538,12 @@ private let initializationResult: InitializationResult = {
     let scaffolding_contract_version = ffi_openarc_core_uniffi_contract_version()
     if bindings_contract_version != scaffolding_contract_version {
         return InitializationResult.contractVersionMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_session_store_migrations() != 24446) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_session_unchanged_by_projection() != 27138) {
+        return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_is_sync_expiry_interval() != 30971) {
         return InitializationResult.apiChecksumMismatch
@@ -7685,6 +10617,45 @@ private let initializationResult: InitializationResult = {
     if (uniffi_openarc_core_checksum_func_core_sync_supported_push_versions() != 25738) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_openarc_core_checksum_func_core_fold_search() != 34326) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_tab_archive_entry_is_valid() != 46608) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_tab_split_valid_fractions() != 24574) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_sync_boost_adoption_operations() != 9676) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_sync_boost_baseline_apply() != 16200) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_sync_boost_event_record() != 22373) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_sync_boost_live_ids() != 18450) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_sync_boost_mutation_check() != 60613) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_sync_boost_operation_is_valid() != 4614) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_sync_boost_record_is_syncable() != 36854) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_sync_boost_state() != 23923) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_sync_boost_style_is_syncable() != 59417) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_sync_boost_winners() != 56992) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_openarc_core_checksum_func_core_sync_format_activity() != 33788) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -7692,6 +10663,48 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_sync_projected_activity() != 2587) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_sync_expiry_archive_entry() != 25278) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_sync_expiry_local_entries() != 16537) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_sync_expiry_mutation_check() != 4864) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_sync_expiry_operation_is_valid() != 32920) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_sync_mobile_tab_adoption_operations() != 21201) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_sync_mobile_tab_baseline_apply() != 65461) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_sync_mobile_tab_date() != 32694) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_sync_mobile_tab_date_string() != 7970) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_sync_mobile_tab_entries() != 47673) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_sync_mobile_tab_event_record() != 611) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_sync_mobile_tab_mutation_check() != 34682) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_sync_mobile_tab_operation_is_valid() != 41689) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_sync_mobile_tab_record_is_syncable() != 56305) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_sync_mobile_tab_state() != 60080) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_default_space_icon() != 30404) {
@@ -7739,19 +10752,194 @@ private let initializationResult: InitializationResult = {
     if (uniffi_openarc_core_checksum_func_core_resolve_navigation() != 33365) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_openarc_core_checksum_func_core_sync_owner_base_url() != 5801) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_openarc_core_checksum_func_core_search_url() != 8298) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_remove_tracking_parameters() != 24395) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_openarc_core_checksum_method_coresessionimport_snapshot() != 13962) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_method_coresessionstore_acknowledge_sync_mutation() != 36828) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_method_coresessionstore_allow_sync_sign_in() != 12437) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_method_coresessionstore_apply_remote_sync_events() != 37798) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_method_coresessionstore_archive_clear_boundary() != 24432) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_method_coresessionstore_automatic_expiry_needs_validation() != 12053) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_method_coresessionstore_bind_sync_owner() != 22170) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_method_coresessionstore_clear_archive() != 45469) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_method_coresessionstore_complete_sync_authentication() != 61669) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_method_coresessionstore_complete_sync_bootstrap() != 62302) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_method_coresessionstore_delete_note() != 36938) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_method_coresessionstore_delete_note_images() != 32699) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_method_coresessionstore_enable_semantic_sync_mutations() != 52636) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_method_coresessionstore_enqueue_sync_boosts() != 37458) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_method_coresessionstore_enqueue_sync_expiry() != 23357) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_method_coresessionstore_forget_sync_account() != 21814) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_method_coresessionstore_has_completed_session_import() != 20411) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_method_coresessionstore_import_session_once() != 36800) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_method_coresessionstore_is_sync_paused() != 55874) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_method_coresessionstore_load_archive_entry() != 22506) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_method_coresessionstore_load_archive_page() != 40664) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_method_coresessionstore_load_automatic_tab_archival_settings() != 43061) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_method_coresessionstore_load_mobile_tabs() != 22497) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_method_coresessionstore_load_note_image() != 44057) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_method_coresessionstore_load_notes() != 22126) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_method_coresessionstore_load_snapshot() != 64706) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_method_coresessionstore_load_snapshot_for_sync() != 2910) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_method_coresessionstore_load_sync_boost_state() != 27911) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_method_coresessionstore_load_sync_mobile_tab_state() != 62633) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_method_coresessionstore_pause_sync() != 57380) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_method_coresessionstore_pending_sync_queue() != 61158) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_method_coresessionstore_preference() != 25982) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_method_coresessionstore_prepare_automatic_expiry() != 55477) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_method_coresessionstore_remove_archive_entry() != 43178) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_method_coresessionstore_require_sync_sign_in() != 18315) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_method_coresessionstore_requires_sync_sign_in() != 8843) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_method_coresessionstore_resume_sync() != 28485) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_method_coresessionstore_save_automatic_tab_archival() != 403) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_method_coresessionstore_save_legacy_sync_cursor() != 37611) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_method_coresessionstore_save_mobile_tabs() != 20277) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_method_coresessionstore_save_note() != 48242) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_method_coresessionstore_save_note_images() != 19121) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_method_coresessionstore_save_sync_cursor() != 6745) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_method_coresessionstore_save_sync_snapshot() != 10646) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_method_coresessionstore_set_preference() != 26830) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_method_coresessionstore_suspend_boost_sync() != 21802) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_method_coresessionstore_suspend_mobile_tab_sync() != 5530) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_method_coresessionstore_sync_archive_revision() != 58104) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_method_coresessionstore_sync_boost_revision() != 47409) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_method_coresessionstore_sync_cursor() != 46202) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_method_coresessionstore_sync_expiry_candidates() != 29923) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_method_coresessionstore_sync_mobile_tab_revision() != 48888) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_method_coresessionstore_sync_owner() != 20926) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_method_coresessionstore_sync_pull_protocol_version() != 7867) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_method_coresessionstore_sync_replay_reuses() != 56382) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_method_coresessionstore_write_session_batch() != 59311) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_openarc_core_checksum_method_coresyncreplaymemo_reuses() != 20915) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_constructor_coresessionstore_new() != 47502) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_constructor_coresyncreplaymemo_new() != 13712) {
         return InitializationResult.apiChecksumMismatch
     }
 
+    uniffiCallbackInitCoreSessionImport()
     return InitializationResult.ok
 }()
 

@@ -32,22 +32,10 @@ struct BrowserSyncOwner: Codable, Equatable {
         )
     }
 
+    /// The scheme and host in lower case, without a default port, trailing slashes or a fragment
+    /// (`web::owner`).
     private static func normalized(_ url: URL) -> URL {
-        guard var components = URLComponents(url: url.absoluteURL, resolvingAgainstBaseURL: true) else {
-            return url.absoluteURL
-        }
-        components.scheme = components.scheme?.lowercased()
-        components.host = components.host?.lowercased()
-        if (components.scheme == "https" && components.port == 443)
-            || (components.scheme == "http" && components.port == 80)
-        {
-            components.port = nil
-        }
-        while components.percentEncodedPath.hasSuffix("/") {
-            components.percentEncodedPath.removeLast()
-        }
-        components.fragment = nil
-        return components.url ?? url.absoluteURL
+        coreSyncOwnerBaseUrl(text: url.absoluteURL.absoluteString).flatMap(URL.init(string:)) ?? url.absoluteURL
     }
 }
 

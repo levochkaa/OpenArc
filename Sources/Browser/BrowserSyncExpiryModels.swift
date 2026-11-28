@@ -36,9 +36,7 @@ struct BrowserSyncExpiryOperation: Codable, Equatable {
     }
 
     func validate() throws {
-        guard !entityID.isEmpty, expectedServerSeq > 0, expectedServerSeq <= 9_007_199_254_740_991,
-              coreIsSyncExpiryInterval(seconds: Int64(inactiveForSeconds))
-        else { throw BrowserSyncExpiryError.invalidOperation }
+        guard coreSyncExpiryOperationIsValid(operation: core) else { throw BrowserSyncExpiryError.invalidOperation }
     }
 
     func encode(to encoder: any Encoder) throws {
@@ -59,12 +57,10 @@ struct BrowserSyncExpiryMutation: Codable, Equatable {
     let operations: [BrowserSyncExpiryOperation]
 
     func validate() throws {
-        guard UUID(uuidString: id) != nil else { throw BrowserSyncQueueError.invalidMutationIdentity }
-        guard !operations.isEmpty, operations.count <= 100,
-              Set(operations.map(\.entityID)).count == operations.count
-        else { throw BrowserSyncExpiryError.invalidOperation }
-        for operation in operations {
-            try operation.validate()
+        switch coreSyncExpiryMutationCheck(id: id, operations: operations.map(\.core)) {
+        case .valid: return
+        case .invalidIdentity: throw BrowserSyncQueueError.invalidMutationIdentity
+        case .invalidContent: throw BrowserSyncExpiryError.invalidOperation
         }
     }
 }

@@ -36,6 +36,7 @@ What the core does today:
   (`BrowserSessionDefaults`).
 - `sync::codec`, `sync::json`: reads and writes JSON matching the app's `Codable` types for queue rows (protocol versions 2 to 7), server events, push and pull bodies and receipts, the outbox, boost and mobile tab baselines, archive entries, tabs, and Split View groups.
 - `sync::boosts`, `sync::mobile_tabs`, `sync::expiry`, `sync::archive`: computes boost and mobile tab baselines with queued writes applied (`BrowserSyncBoostState`, `BrowserSyncMobileTabState`), builds expiry requests and archive entries from a server recovery copy (`BrowserSyncExpiryRecovery`), computes archive entry digests, and enforces Split View group rules.
+- `store`: the profile's SQLite database (session, preferences, tab archive, notes, sync account, outbox, and baselines) on `rusqlite` (`BrowserSQLiteSessionStore`).
 - `sync` (module root): the protocol constants above, for `BrowserSyncService`, the expiry models, and boost records.
 
 The Swift types in parentheses keep their API and call the core, so callers did not change.
@@ -56,8 +57,7 @@ empty label, which now have no registrable domain.
 
 ## Sync projections as Swift computed them
 
-The app keeps its `Codable` types for SQLite and the wire; `Sources/Browser/BrowserSyncCoreBridge.swift` converts
-them to the core's records and back. The JSON codecs stay in Swift for now.
+`Sources/Browser/BrowserSyncCoreBridge.swift` converts between the app's types and the core's records. Database rows use the core's codecs; the wire still uses the app's `Codable` types until the network loop moves.
 
 Strings compare as Swift compares them (`sync::text`): by canonical equivalence, so a title or address that changed
 only its Unicode normalization ("é" as `U+00E9` or as `e` + `U+0301`) is not an edit, and ties in sibling order break
@@ -84,7 +84,17 @@ Decoding matches each `init(from:)`: which keys are required, which may be `null
 
 Mobile tab dates parse as `ISO8601DateFormatter` parses them on macOS 26 through ICU: fields of one or more digits, hour `24`, days that overflow their month, Julian days before 15 October 1582, milliseconds (extra fractional digits are truncated), and `Z`, `GMT`, `UTC`, or an offset.
 
-`Core/openarc-core/tests/fixtures/sync-codecs.json.gz` stores 5,456 valid and broken inputs across every record type with Swift's expected output: re-encoded JSON (sorted keys, with slashes escaped and unescaped) or an error. `src/sync/codec_tests.rs` checks the core against this fixture, and `OPENARC_CODEC_FIXTURES` names extra fixture files. Two differences remain: Swift dictionaries merge keys that differ only in Unicode normalization, and mobile tab dates with a year outside `1` to `99999` diverge.
+`Core/openarc-core/tests/fixtures/sync-codecs.json.gz` stores 6,656 inputs with Swift's expected output: valid and broken records of every type, re-encoded (sorted keys, with slashes escaped and unescaped) or refused, and 1,200 archive search strings, folded. `src/sync/codec_tests.rs` checks the core against this fixture, and `OPENARC_CODEC_FIXTURES` names extra fixture files. Two differences remain: Swift dictionaries merge keys that differ only in Unicode normalization, and mobile tab dates with a year outside `1` to `99999` diverge.
+
+## The profile database
+
+`store` keeps `OpenArc.sqlite` on the schema and migrations GRDB created: the same migration identifiers in `grdb_migrations`, the same SQL, and GRDB's rules (each migration commits alone with foreign keys off and checks them first; foreign keys on; a busy database fails at once). Every call runs in one transaction, so a session and the sync rows it queues commit together or not at all.
+
+On Apple platforms, `rusqlite` links the system SQLite that GRDB uses. Two SQLite copies in one process would drop each other's file locks, and the importers still read other browsers' databases with GRDB while tests open the profile file with GRDB next to the core's connection. The `bundled-sqlite` feature builds SQLite in for platforms without one.
+
+Archive search folds text like Foundation's `folding(options: [.caseInsensitive, .diacriticInsensitive])` (`sync::text::fold_search`): decompose, drop marks after Latin, Greek, and Cyrillic letters, drop only combining diacritical marks after other letters and none after an uppercase letter of another script, case-fold, and recompose. Marks after letters of other scripts and leading marks can fold differently; the codec fixture holds 1,200 realistic strings that match.
+
+`Core/openarc-core/tests/fixtures/session-schema.txt` records the schema the app's GRDB migrator leaves. `src/store/tests.rs` checks a new database against it, and `OPENARC_SCHEMA_STEPS` points to a folder of databases left after each of the 22 migrations, each of which must upgrade to the same schema. The Swift store tests, which open the file with GRDB, inject failing triggers, and check rollbacks, run against the core.
 
 ## Building
 
@@ -117,4 +127,4 @@ SwiftFormat skips `Sources/Core/Generated`.
 
 ## Next
 
-Storage comes next: `BrowserSQLiteSessionStore` moves from `GRDB` to `rusqlite` in the core with the same schema and migrations. After that come the sync service's network loop (`BrowserSyncService`) and importers for other browsers' data. Each step keeps the Swift API and checks the Rust code against recorded Swift outputs.
+The sync service's network loop (`BrowserSyncService`) comes next: wire JSON through the core's codecs, with the pull, push, and expiry steps in the core and the transport and timers on the platform. Importers for other browsers' data follow. Each step keeps the Swift API and checks the Rust code against recorded Swift outputs.

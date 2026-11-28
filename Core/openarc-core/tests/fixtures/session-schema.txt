@@ -1,0 +1,111 @@
+index browser_note_images_note_id browser_note_images
+CREATE INDEX browser_note_images_note_id ON browser_note_images (note_id)
+
+index browser_tab_archive_active_order browser_tab_archive
+CREATE INDEX browser_tab_archive_active_order ON browser_tab_archive (archived_at DESC, id DESC)
+
+table browser_mobile_tabs browser_mobile_tabs
+CREATE TABLE browser_mobile_tabs (
+    id INTEGER PRIMARY KEY CHECK (id = 1), payload BLOB NOT NULL
+)
+
+table browser_note_images browser_note_images
+CREATE TABLE browser_note_images (
+    id TEXT PRIMARY KEY NOT NULL,
+    note_id TEXT NOT NULL,
+    data BLOB NOT NULL
+)
+
+table browser_notes browser_notes
+CREATE TABLE browser_notes (
+    id TEXT PRIMARY KEY NOT NULL,
+    title TEXT NOT NULL,
+    markdown TEXT NOT NULL,
+    created_at DOUBLE NOT NULL,
+    updated_at DOUBLE NOT NULL
+)
+
+table browser_pinned_tab_folders browser_pinned_tab_folders
+CREATE TABLE "browser_pinned_tab_folders" ("id" TEXT PRIMARY KEY, "space_id" TEXT NOT NULL, "title" TEXT NOT NULL, "system_image_name" TEXT, "is_expanded" BOOLEAN NOT NULL DEFAULT 1, "position" INTEGER NOT NULL, parent_folder_id TEXT, pinned_sibling_rank DOUBLE)
+
+table browser_preferences browser_preferences
+CREATE TABLE "browser_preferences" ("key" TEXT PRIMARY KEY, "value" TEXT NOT NULL)
+
+table browser_spaces browser_spaces
+CREATE TABLE "browser_spaces" ("id" TEXT PRIMARY KEY, "title" TEXT NOT NULL, "system_image_name" TEXT NOT NULL, "is_pinned_section_collapsed" BOOLEAN NOT NULL DEFAULT 0, "selected_tab_index" INTEGER, "position" INTEGER NOT NULL, color_name TEXT, profile_directory TEXT)
+
+table browser_sync_automatic_expiry browser_sync_automatic_expiry
+CREATE TABLE browser_sync_automatic_expiry (
+    mutation_id TEXT PRIMARY KEY NOT NULL,
+    attempted INTEGER NOT NULL CHECK(attempted IN (0,1))
+)
+
+table browser_sync_baseline browser_sync_baseline
+CREATE TABLE browser_sync_baseline (
+    id INTEGER PRIMARY KEY CHECK (id = 1), payload BLOB NOT NULL
+)
+
+table browser_sync_boost_baseline browser_sync_boost_baseline
+CREATE TABLE browser_sync_boost_baseline (
+    id INTEGER PRIMARY KEY CHECK (id = 1), payload BLOB NOT NULL
+)
+
+table browser_sync_expiry_imports browser_sync_expiry_imports
+CREATE TABLE browser_sync_expiry_imports (
+    event_id TEXT PRIMARY KEY NOT NULL, payload_digest BLOB NOT NULL
+)
+
+table browser_sync_mobile_tab_baseline browser_sync_mobile_tab_baseline
+CREATE TABLE browser_sync_mobile_tab_baseline (
+    id INTEGER PRIMARY KEY CHECK (id = 1), payload BLOB NOT NULL
+)
+
+table browser_sync_outbox browser_sync_outbox
+CREATE TABLE "browser_sync_outbox" (
+    position INTEGER PRIMARY KEY AUTOINCREMENT,
+    mutation_id TEXT NOT NULL UNIQUE,
+    payload BLOB NOT NULL,
+    protocol_version INTEGER NOT NULL DEFAULT 2 CHECK (protocol_version IN (2, 3, 4, 5, 6, 7))
+)
+
+table browser_sync_state browser_sync_state
+CREATE TABLE "browser_sync_state" (
+    id INTEGER PRIMARY KEY CHECK (id = 1), base_url TEXT NOT NULL, user_id TEXT NOT NULL,
+    cursor INTEGER NOT NULL DEFAULT 0 CHECK (cursor >= 0),
+    paused INTEGER NOT NULL DEFAULT 0 CHECK (paused IN (0, 1)),
+    new_mutation_version INTEGER NOT NULL DEFAULT 2 CHECK (new_mutation_version IN (2, 3, 4))
+, expiry_recovery_enabled INTEGER NOT NULL DEFAULT 0 CHECK (expiry_recovery_enabled IN (0, 1)), archive_revision INTEGER NOT NULL DEFAULT 0, boost_sync_enabled INTEGER NOT NULL DEFAULT 0 CHECK (boost_sync_enabled IN (0, 1)), boost_revision INTEGER NOT NULL DEFAULT 0, mobile_tab_sync_enabled INTEGER NOT NULL DEFAULT 0 CHECK (mobile_tab_sync_enabled IN (0, 1)), mobile_tab_revision INTEGER NOT NULL DEFAULT 0)
+
+table browser_tab_archive browser_tab_archive
+CREATE TABLE browser_tab_archive (
+    insertion_sequence INTEGER PRIMARY KEY AUTOINCREMENT,
+    id TEXT NOT NULL UNIQUE REFERENCES browser_tab_archive_receipts(id),
+    payload BLOB NOT NULL,
+    archived_at DOUBLE NOT NULL,
+    search_url TEXT NOT NULL,
+    search_user_title TEXT NOT NULL,
+    search_title TEXT NOT NULL
+)
+
+table browser_tab_archive_receipts browser_tab_archive_receipts
+CREATE TABLE browser_tab_archive_receipts (
+    id TEXT PRIMARY KEY NOT NULL,
+    entry_digest BLOB NOT NULL CHECK (length(entry_digest) = 32),
+    restored_tab_id TEXT CHECK (restored_tab_id IS NULL OR length(restored_tab_id) > 0)
+)
+
+table browser_tab_split_groups browser_tab_split_groups
+CREATE TABLE browser_tab_split_groups (
+    id TEXT PRIMARY KEY NOT NULL,
+    position INTEGER NOT NULL,
+    payload BLOB NOT NULL
+)
+
+table browser_tabs browser_tabs
+CREATE TABLE "browser_tabs" ("id" TEXT PRIMARY KEY, "url_string" TEXT NOT NULL, "user_title_override" TEXT, "placement" TEXT NOT NULL, "space_id" TEXT, "last_activity_timestamp" DOUBLE, "position" INTEGER NOT NULL, pinned_folder_id TEXT, pinned_url_string TEXT, pinned_sibling_rank DOUBLE, page_title TEXT, system_image_name TEXT)
+
+table grdb_migrations grdb_migrations
+CREATE TABLE grdb_migrations (identifier TEXT NOT NULL PRIMARY KEY)
+
+table sqlite_sequence sqlite_sequence
+CREATE TABLE sqlite_sequence(name,seq)

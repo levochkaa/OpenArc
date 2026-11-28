@@ -10,7 +10,7 @@ use serde_json::Value;
 use super::codec::{self, CoreSyncPullResponse, CoreSyncPushResponse};
 use super::json::{self, Format, Json, Object};
 use super::model::*;
-use super::{archive, expiry, mobile_tabs, uuid};
+use super::{archive, expiry, mobile_tabs, text, uuid};
 
 const CHECKED_IN: &[u8] = include_bytes!("../../tests/fixtures/sync-codecs.json.gz");
 
@@ -167,6 +167,7 @@ fn answer(kind: &str, input: &str, extra: &Value) -> Value {
             }),
         },
         "uuid" => serde_json::json!({ "valid": uuid::is_valid(parsed().as_str().unwrap()) }),
+        "fold" => serde_json::json!({ "folded": text::fold_search(parsed().as_str().unwrap()) }),
         "autoArchiveEntry" => {
             let event = or_refuse!(codec::event(&parsed()));
             let CoreSyncEventData::Deleted { auto_archive: Some(recovery), .. } = &event.data else {

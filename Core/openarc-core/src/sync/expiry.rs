@@ -218,3 +218,36 @@ pub fn local_entries(
         })
         .collect()
 }
+
+// MARK: - Exports
+
+#[uniffi::export(name = "core_sync_expiry_operation_is_valid")]
+pub fn sync_expiry_operation_is_valid(operation: CoreSyncExpiryOperation) -> bool {
+    validate_operation(&operation).is_ok()
+}
+
+#[uniffi::export(name = "core_sync_expiry_mutation_check")]
+pub fn sync_expiry_mutation_check(
+    id: String,
+    operations: Vec<CoreSyncExpiryOperation>,
+) -> super::boosts::CoreSyncMutationCheck {
+    super::boosts::CoreSyncMutationCheck::of(validate_mutation(&id, &operations))
+}
+
+#[uniffi::export(name = "core_sync_expiry_archive_entry")]
+pub fn sync_expiry_archive_entry(
+    recovery: CoreSyncAutoArchive,
+    event: CoreSyncEvent,
+    id: String,
+) -> Result<CoreTabArchiveEntry, CoreSyncError> {
+    archive_entry(&recovery, &event, &id)
+}
+
+#[uniffi::export(name = "core_sync_expiry_local_entries")]
+pub fn sync_expiry_local_entries(
+    canonical: CoreTabArchiveEntry,
+    pending: Vec<CoreQueuedMutation>,
+    local: Option<CoreSessionSnapshot>,
+) -> Vec<CoreTabArchiveEntry> {
+    local_entries(&canonical, &pending, local.as_ref())
+}

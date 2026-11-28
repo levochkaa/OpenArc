@@ -287,3 +287,82 @@ impl CoreSyncBoostState {
         operations
     }
 }
+
+// MARK: - Exports
+
+#[uniffi::export(name = "core_sync_boost_record_is_syncable")]
+pub fn sync_boost_record_is_syncable(record: CoreSyncBoostRecord) -> bool {
+    record_is_syncable(&record)
+}
+
+#[uniffi::export(name = "core_sync_boost_style_is_syncable")]
+pub fn sync_boost_style_is_syncable(style: CoreSyncBoostStyle) -> bool {
+    style_is_syncable(&style)
+}
+
+#[uniffi::export(name = "core_sync_boost_operation_is_valid")]
+pub fn sync_boost_operation_is_valid(operation: CoreSyncBoostOperation) -> bool {
+    validate_operation(&operation).is_ok()
+}
+
+/// Whether a boost row's identity is a UUID, and whether its content is valid.
+#[uniffi::export(name = "core_sync_boost_mutation_check")]
+pub fn sync_boost_mutation_check(id: String, operations: Vec<CoreSyncBoostOperation>) -> CoreSyncMutationCheck {
+    CoreSyncMutationCheck::of(validate_mutation(&id, &operations))
+}
+
+#[uniffi::export(name = "core_sync_boost_event_record")]
+pub fn sync_boost_event_record(data: CoreSyncEventBoostData) -> Option<CoreSyncBoostRecord> {
+    event_record(&data)
+}
+
+#[uniffi::export(name = "core_sync_boost_baseline_apply")]
+pub fn sync_boost_baseline_apply(
+    baseline: CoreSyncBoostBaseline,
+    events: Vec<CoreSyncEvent>,
+) -> Result<CoreSyncBoostBaseline, super::outbox::CoreSyncError> {
+    let mut baseline = baseline;
+    baseline.apply(&events)?;
+    Ok(baseline)
+}
+
+#[uniffi::export(name = "core_sync_boost_state")]
+pub fn sync_boost_state(baseline: CoreSyncBoostBaseline, pending: Vec<CoreQueuedMutation>) -> CoreSyncBoostState {
+    CoreSyncBoostState::new(&baseline, &pending)
+}
+
+#[uniffi::export(name = "core_sync_boost_winners")]
+pub fn sync_boost_winners(state: CoreSyncBoostState) -> Vec<CoreSyncBoostEntry> {
+    state.winners()
+}
+
+#[uniffi::export(name = "core_sync_boost_live_ids")]
+pub fn sync_boost_live_ids(state: CoreSyncBoostState, host: String) -> Vec<String> {
+    state.live_ids(&host)
+}
+
+#[uniffi::export(name = "core_sync_boost_adoption_operations")]
+pub fn sync_boost_adoption_operations(
+    state: CoreSyncBoostState,
+    local: Vec<CoreSyncBoostEntry>,
+) -> Vec<CoreSyncBoostOperation> {
+    state.adoption_operations(&local)
+}
+
+/// A queued row's check: whether its identity and its content are valid.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]
+pub enum CoreSyncMutationCheck {
+    Valid,
+    InvalidIdentity,
+    InvalidContent,
+}
+
+impl CoreSyncMutationCheck {
+    pub fn of(result: Result<(), InvalidMutation>) -> Self {
+        match result {
+            Ok(()) => Self::Valid,
+            Err(InvalidMutation::Identity) => Self::InvalidIdentity,
+            Err(InvalidMutation::Content) => Self::InvalidContent,
+        }
+    }
+}

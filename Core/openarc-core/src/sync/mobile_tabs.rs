@@ -347,3 +347,71 @@ mod tests {
         assert_eq!(date_string(base + 0.75), "2026-11-28T12:00:00Z");
     }
 }
+
+// MARK: - Exports
+
+#[uniffi::export(name = "core_sync_mobile_tab_record_is_syncable")]
+pub fn sync_mobile_tab_record_is_syncable(record: CoreSyncMobileTabRecord) -> bool {
+    record_is_syncable(&record)
+}
+
+#[uniffi::export(name = "core_sync_mobile_tab_operation_is_valid")]
+pub fn sync_mobile_tab_operation_is_valid(operation: CoreSyncMobileTabOperation) -> bool {
+    validate_operation(&operation).is_ok()
+}
+
+#[uniffi::export(name = "core_sync_mobile_tab_mutation_check")]
+pub fn sync_mobile_tab_mutation_check(
+    id: String,
+    operations: Vec<CoreSyncMobileTabOperation>,
+) -> super::boosts::CoreSyncMutationCheck {
+    super::boosts::CoreSyncMutationCheck::of(validate_mutation(&id, &operations))
+}
+
+#[uniffi::export(name = "core_sync_mobile_tab_event_record")]
+pub fn sync_mobile_tab_event_record(data: CoreSyncEventMobileTabData) -> Option<CoreSyncMobileTabRecord> {
+    event_record(&data)
+}
+
+/// `ISO8601DateFormatter`'s reading of a mobile tab date, in seconds since 2001.
+#[uniffi::export(name = "core_sync_mobile_tab_date")]
+pub fn sync_mobile_tab_date(text: String) -> Option<f64> {
+    date(&text)
+}
+
+/// A mobile tab date as the wire carries it: whole seconds, UTC.
+#[uniffi::export(name = "core_sync_mobile_tab_date_string")]
+pub fn sync_mobile_tab_date_string(date: f64) -> String {
+    date_string(date)
+}
+
+#[uniffi::export(name = "core_sync_mobile_tab_baseline_apply")]
+pub fn sync_mobile_tab_baseline_apply(
+    baseline: CoreSyncMobileTabBaseline,
+    events: Vec<CoreSyncEvent>,
+) -> Result<CoreSyncMobileTabBaseline, CoreSyncError> {
+    let mut baseline = baseline;
+    baseline.apply(&events)?;
+    Ok(baseline)
+}
+
+#[uniffi::export(name = "core_sync_mobile_tab_state")]
+pub fn sync_mobile_tab_state(
+    baseline: CoreSyncMobileTabBaseline,
+    pending: Vec<CoreQueuedMutation>,
+) -> CoreSyncMobileTabState {
+    CoreSyncMobileTabState::new(&baseline, &pending)
+}
+
+#[uniffi::export(name = "core_sync_mobile_tab_entries")]
+pub fn sync_mobile_tab_entries(state: CoreSyncMobileTabState) -> Vec<CoreSyncMobileTabEntry> {
+    state.entries()
+}
+
+#[uniffi::export(name = "core_sync_mobile_tab_adoption_operations")]
+pub fn sync_mobile_tab_adoption_operations(
+    state: CoreSyncMobileTabState,
+    local: Vec<CoreSyncMobileTabEntry>,
+) -> Vec<CoreSyncMobileTabOperation> {
+    state.adoption_operations(&local)
+}

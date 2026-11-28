@@ -12,13 +12,20 @@ crate-type = ["lib", "staticlib"]
 [dependencies]
 getrandom = "0.3.4"
 icu_normalizer = { version = "2.4.0", default-features = false, features = ["compiled_data"] }
+icu_properties = { version = "2.4.0", default-features = false, features = ["compiled_data"] }
 idna = "1.1.0"
 openarc-sync-protocol = { path = "../openarc-sync-protocol" }
 psl = "2.1.265"
+# Apple platforms link the system SQLite, as GRDB does: two SQLite copies in one process would drop each
+# other's file locks. `bundled-sqlite` builds SQLite in for platforms without one.
+rusqlite = "0.37.0"
 serde_json = { version = "1.0.154", features = ["float_roundtrip"] }
 sha2 = "0.10.9"
 thiserror = "2.0.17"
 uniffi = { workspace = true, features = ["macro-scaffolding"] }
+
+[features]
+bundled-sqlite = ["rusqlite/bundled"]
 
 [dev-dependencies]
 serde = { version = "1.0.229", features = ["derive"] }

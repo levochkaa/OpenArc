@@ -574,7 +574,22 @@ impl UrlComponents {
         }
     }
 
-    fn percent_encoded_path(&self) -> String {
+    pub fn set_port(&mut self, port: Option<i64>) {
+        self.changed = true;
+        self.port = Some(port);
+    }
+
+    pub fn set_percent_encoded_path(&mut self, path: &str) {
+        self.changed = true;
+        self.path = Some(path.to_owned());
+    }
+
+    pub fn clear_fragment(&mut self) {
+        self.changed = true;
+        self.fragment = Some(None);
+    }
+
+    pub fn percent_encoded_path(&self) -> String {
         match &self.path {
             Some(path) => path.clone(),
             None => {

@@ -81,3 +81,20 @@ pub fn keeping(group: &CoreTabSplitGroup, existing: &HashSet<String>) -> Option<
         system_image_name: group.system_image_name.clone(),
     }))
 }
+
+#[uniffi::export(name = "core_tab_archive_entry_is_valid")]
+pub fn tab_archive_entry_is_valid(entry: CoreTabArchiveEntry) -> bool {
+    validate(&entry).is_ok()
+}
+
+/// Valid pane fractions, scaled to sum to 1, or `None`.
+#[uniffi::export(name = "core_tab_split_valid_fractions")]
+pub fn tab_split_valid_fractions(fractions: Option<Vec<f64>>, count: u32) -> Option<Vec<f64>> {
+    valid_fractions(fractions, count as usize)
+}
+
+/// Foundation's case- and diacritic-insensitive folding of archive search text.
+#[uniffi::export(name = "core_fold_search")]
+pub fn core_fold_search(text: String) -> String {
+    super::text::fold_search(&text)
+}

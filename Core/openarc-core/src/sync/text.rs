@@ -6,7 +6,9 @@
 use std::borrow::Cow;
 use std::cmp::Ordering;
 
-use icu_normalizer::ComposingNormalizerBorrowed;
+use icu_normalizer::{ComposingNormalizerBorrowed, DecomposingNormalizerBorrowed};
+use icu_properties::CodePointMapData;
+use icu_properties::props::GeneralCategory;
 
 fn nfc(text: &str) -> Cow<'_, str> {
     ComposingNormalizerBorrowed::new_nfc().normalize(text)
@@ -34,6 +36,76 @@ pub fn order(left: &str, right: &str) -> Ordering {
 /// `left.utf16.lexicographicallyPrecedes(right.utf16)`, as an ordering.
 pub fn order_utf16(left: &str, right: &str) -> Ordering {
     if left.is_ascii() && right.is_ascii() { left.cmp(right) } else { left.encode_utf16().cmp(right.encode_utf16()) }
+}
+
+/// Case folds Foundation makes that differ from the lowercase mapping, for characters without a
+/// canonical decomposition (the others decompose first).
+const FOLDS: &[(char, &str)] = &[
+    ('\u{B5}', "\u{3BC}"),
+    ('\u{DF}', "ss"),
+    ('\u{149}', "\u{2BC}n"),
+    ('\u{17F}', "s"),
+    ('\u{345}', "\u{3B9}"),
+    ('\u{3C2}', "\u{3C3}"),
+    ('\u{3D0}', "\u{3B2}"),
+    ('\u{3D1}', "\u{3B8}"),
+    ('\u{3D5}', "\u{3C6}"),
+    ('\u{3D6}', "\u{3C0}"),
+    ('\u{3F0}', "\u{3BA}"),
+    ('\u{3F1}', "\u{3C1}"),
+    ('\u{3F5}', "\u{3B5}"),
+    ('\u{587}', "\u{565}\u{582}"),
+    ('\u{1E9A}', "a\u{2BE}"),
+    ('\u{1E9E}', "ss"),
+    ('\u{FB00}', "ff"),
+    ('\u{FB01}', "fi"),
+    ('\u{FB02}', "fl"),
+    ('\u{FB03}', "ffi"),
+    ('\u{FB04}', "ffl"),
+    ('\u{FB05}', "st"),
+    ('\u{FB06}', "st"),
+    ('\u{FB13}', "\u{574}\u{576}"),
+    ('\u{FB14}', "\u{574}\u{565}"),
+    ('\u{FB15}', "\u{574}\u{56B}"),
+    ('\u{FB16}', "\u{57E}\u{576}"),
+    ('\u{FB17}', "\u{574}\u{56D}"),
+];
+
+/// Bases after which Foundation drops every nonspacing or enclosing mark: Latin, Greek and Cyrillic.
+fn drops_every_mark_after(base: char) -> bool {
+    matches!(u32::from(base), 0..=0x52F | 0x1E00..=0x1FFF | 0xFB00..=0xFB06)
+}
+
+/// `text.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: en_US_POSIX)` as Foundation
+/// folds the archive's search fields: decomposed, marks dropped after their base, case folded, composed
+/// again. After a Latin, Greek or Cyrillic base every nonspacing or enclosing mark goes; after another
+/// base only the combining diacritical marks (U+0300 to U+036F) go, and none after an uppercase letter of
+/// another script. A mark that starts the text stays.
+pub fn fold_search(text: &str) -> String {
+    let categories = CodePointMapData::<GeneralCategory>::new();
+    let decomposed = DecomposingNormalizerBorrowed::new_nfd().normalize(text);
+    let mut kept = String::with_capacity(decomposed.len());
+    let mut base: Option<char> = None;
+    for character in decomposed.chars() {
+        let category = categories.get(character);
+        let is_mark = matches!(category, GeneralCategory::NonspacingMark | GeneralCategory::EnclosingMark);
+        if is_mark && let Some(base) = base {
+            let diacritical = (0x300..=0x36F).contains(&u32::from(character));
+            let cased_elsewhere = categories.get(base) == GeneralCategory::UppercaseLetter
+                && base.to_lowercase().ne(std::iter::once(base));
+            if drops_every_mark_after(base) || (diacritical && !cased_elsewhere) {
+                continue;
+            }
+        }
+        if !is_mark {
+            base = Some(character);
+        }
+        match FOLDS.binary_search_by_key(&character, |entry| entry.0) {
+            Ok(index) => kept.push_str(FOLDS[index].1),
+            Err(_) => kept.extend(character.to_lowercase()),
+        }
+    }
+    nfc(&kept).into_owned()
 }
 
 #[cfg(test)]

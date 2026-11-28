@@ -26,13 +26,8 @@ struct BrowserSyncMobileTabRecord: Codable, Equatable {
     /// The last time a device showed the tab. The server keeps the latest it hears of.
     var lastActivityAt: Date?
 
-    /// A blank tab stays on its device until it opens a page.
-    var isSyncable: Bool {
-        (1...Self.urlLimit).contains(urlString.utf16.count) && urlString != "about:blank"
-            && title.map { (1...Self.titleLimit).contains($0.utf16.count) } ?? true
-            && createdAt.timeIntervalSince1970.isFinite
-            && lastActivityAt.map { $0.timeIntervalSince1970.isFinite } ?? true
-    }
+    /// A blank tab stays on its device until it opens a page (`sync::mobile_tabs`).
+    var isSyncable: Bool { coreSyncMobileTabRecordIsSyncable(record: core) }
 
     init(urlString: String, title: String? = nil, createdAt: Date, lastActivityAt: Date? = nil) {
         self.urlString = urlString
@@ -54,29 +49,13 @@ struct BrowserSyncMobileTabRecord: Codable, Equatable {
 
     /// Dates go out in whole seconds, UTC.
     static func string(_ date: Date) -> String {
-        let formatter = ISO8601DateFormatter()
-        formatter.formatOptions = [.withInternetDateTime]
-        return formatter.string(from: wholeSecond(date))
+        coreSyncMobileTabDateString(date: date.timeIntervalSinceReferenceDate)
     }
 
-    /// Reads the server's six fractional digits as well as whole seconds.
+    /// Reads the server's fractional seconds as well as whole seconds, as `ISO8601DateFormatter` reads them
+    /// (`sync::mobile_tabs`).
     static func date(_ text: String) -> Date? {
-        let plain = ISO8601DateFormatter()
-        plain.formatOptions = [.withInternetDateTime]
-        if let date = plain.date(from: text) {
-            return date
-        }
-        let fractional = ISO8601DateFormatter()
-        fractional.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        if let date = fractional.date(from: text) {
-            return date
-        }
-        // ISO8601DateFormatter reads at most three fractional digits.
-        guard let dot = text.firstIndex(of: "."), let end = text[dot...].firstIndex(where: { !$0.isNumber && $0 != "." })
-        else { return nil }
-        let digits = text[text.index(after: dot)..<end]
-        let trimmed = String(text[..<dot]) + "." + digits.prefix(3) + String(text[end...])
-        return fractional.date(from: trimmed)
+        coreSyncMobileTabDate(text: text).map(Date.init(timeIntervalSinceReferenceDate:))
     }
 
     static func latest(_ lhs: Date?, _ rhs: Date?) -> Date? {
@@ -150,8 +129,7 @@ enum BrowserSyncMobileTabOperation: Codable, Equatable {
     }
 
     func validate() throws {
-        guard (1...200).contains(entityID.utf16.count) else { throw BrowserSyncMobileTabError.invalidOperation }
-        if case .upsert(_, let record) = self, !record.isSyncable {
+        guard coreSyncMobileTabOperationIsValid(operation: core) else {
             throw BrowserSyncMobileTabError.invalidOperation
         }
     }
@@ -180,10 +158,10 @@ struct BrowserSyncMobileTabMutation: Codable, Equatable {
     let operations: [BrowserSyncMobileTabOperation]
 
     func validate() throws {
-        guard UUID(uuidString: id) != nil else { throw BrowserSyncQueueError.invalidMutationIdentity }
-        guard (1...1000).contains(operations.count) else { throw BrowserSyncMobileTabError.invalidOperation }
-        for operation in operations {
-            try operation.validate()
+        switch coreSyncMobileTabMutationCheck(id: id, operations: operations.map(\.core)) {
+        case .valid: return
+        case .invalidIdentity: throw BrowserSyncQueueError.invalidMutationIdentity
+        case .invalidContent: throw BrowserSyncMobileTabError.invalidOperation
         }
     }
 }
@@ -239,13 +217,9 @@ struct BrowserSyncEventMobileTabData: Codable, Equatable {
     let lastActivityAt: String?
 
     var record: BrowserSyncMobileTabRecord? {
-        guard let urlString, let createdAt, let created = BrowserSyncMobileTabRecord.date(createdAt) else {
-            return nil
-        }
-        return BrowserSyncMobileTabRecord(
-            urlString: urlString, title: title, createdAt: created,
-            lastActivityAt: lastActivityAt.flatMap(BrowserSyncMobileTabRecord.date),
-        )
+        coreSyncMobileTabEventRecord(data: .init(
+            id: id, urlString: urlString, title: title, createdAt: createdAt, lastActivityAt: lastActivityAt,
+        )).map(BrowserSyncMobileTabRecord.init)
     }
 
     init(id: String, urlString: String?, title: String?, createdAt: String?, lastActivityAt: String?) {
@@ -282,24 +256,12 @@ struct BrowserSyncMobileTabBaseline: Codable, Equatable {
         Self(entries: entries.filter { $0.value.record == nil })
     }
 
+    /// Applies mobile tab events in sequence order; a tombstone is permanent (`sync::mobile_tabs`).
     mutating func apply(_ events: [BrowserSyncEvent]) throws {
-        for event in events.sorted(by: { $0.serverSeq < $1.serverSeq })
-            where event.entityType == BrowserSyncMobileTabOperation.entityType
-        {
-            guard event.serverSeq >= 0 else { throw BrowserSyncOutboxError.invalidEvent }
-            let current = entries[event.entityID]
-            guard event.serverSeq > (current?.serverSeq ?? -1) else { continue }
-            switch (event.op, event.data) {
-            case ("delete", .deleted):
-                entries[event.entityID] = Entry(serverSeq: event.serverSeq, record: nil)
-            case ("upsert", .mobileTab(let data)):
-                guard let record = data.record else { throw BrowserSyncOutboxError.invalidEvent }
-                // A tombstone is permanent even against a later upsert event.
-                guard current == nil || current?.record != nil else { continue }
-                entries[event.entityID] = Entry(serverSeq: event.serverSeq, record: record)
-            default:
-                throw BrowserSyncOutboxError.invalidEvent
-            }
+        do {
+            self = try .init(coreSyncMobileTabBaselineApply(baseline: core, events: events.map(\.core)))
+        } catch is CoreSyncError {
+            throw BrowserSyncOutboxError.invalidEvent
         }
     }
 }
@@ -314,33 +276,17 @@ struct BrowserSyncMobileTabState: Equatable {
 
     /// Live tabs, the oldest first.
     var entries: [BrowserSyncMobileTabEntry] {
-        live.map { BrowserSyncMobileTabEntry(id: $0.key, record: $0.value) }
-            .sorted { $0.record.createdAt == $1.record.createdAt ? $0.id < $1.id : $0.record.createdAt < $1.record.createdAt }
+        coreSyncMobileTabEntries(state: core).map(BrowserSyncMobileTabEntry.init)
     }
 
+    init(live: [String: BrowserSyncMobileTabRecord], deleted: Set<String>) {
+        self.live = live
+        self.deleted = deleted
+    }
+
+    /// The server's mobile tabs with the queued writes applied in order; activity only moves forward.
     init(baseline: BrowserSyncMobileTabBaseline, pending: [BrowserSyncQueuedMutation]) {
-        for (id, entry) in baseline.entries {
-            if let record = entry.record {
-                live[id] = record
-            } else {
-                deleted.insert(id)
-            }
-        }
-        for case .mobileTabs(let mutation) in pending {
-            for operation in mutation.operations {
-                switch operation {
-                case .upsert(let id, var record):
-                    guard !deleted.contains(id) else { continue }
-                    record.lastActivityAt = BrowserSyncMobileTabRecord.latest(
-                        record.lastActivityAt, live[id]?.lastActivityAt,
-                    )
-                    live[id] = record
-                case .delete(let id):
-                    live[id] = nil
-                    deleted.insert(id)
-                }
-            }
-        }
+        self.init(coreSyncMobileTabState(baseline: baseline.core, pending: pending.map(\.core)))
     }
 
     func knows(_ id: String) -> Bool {
@@ -349,7 +295,8 @@ struct BrowserSyncMobileTabState: Equatable {
 
     /// Uploads local tabs the server has not seen, when mobile tab sync starts.
     func adoptionOperations(for local: [BrowserSyncMobileTabEntry]) -> [BrowserSyncMobileTabOperation] {
-        local.filter { !knows($0.id) && $0.record.isSyncable }.map { .upsert(id: $0.id, record: $0.record) }
+        coreSyncMobileTabAdoptionOperations(state: core, local: local.map(\.core))
+            .map(BrowserSyncMobileTabOperation.init)
     }
 }
 

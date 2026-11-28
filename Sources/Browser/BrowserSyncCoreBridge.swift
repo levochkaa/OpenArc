@@ -771,3 +771,101 @@ extension BrowserSyncOutboxReplayState {
 
     var core: CoreSyncReplayState { .init(values: values.mapValues(\.core), deleted: Array(deleted)) }
 }
+
+// MARK: - Store records
+
+extension BrowserSyncOwner {
+    var core: CoreSyncOwner { .init(baseUrl: baseURL.absoluteString, userId: userID) }
+}
+
+extension BrowserSessionWrite {
+    var core: CoreSessionWrite {
+        let origin: CoreSessionWriteOrigin =
+            switch self.origin {
+            case .local(let syncMove): .local(syncMove: syncMove.map { $0.items.map(\.core) })
+            case .remoteProjection: .remoteProjection
+            }
+        let action: CoreTabArchiveAction? = archiveAction.map { action in
+            switch action {
+            case .insert(let entry): .insert(entry: entry.core)
+            case .restore(let archiveID, let tabID): .restore(archiveId: archiveID, tabId: tabID)
+            }
+        }
+        return .init(
+            snapshot: snapshot.core, origin: origin, archiveAction: action,
+            archiveProjectionSnapshot: archiveProjectionSnapshot?.core,
+        )
+    }
+}
+
+extension BrowserTabArchiveCursor {
+    init(_ core: CoreTabArchiveCursor) { self.init(archivedAt: core.archivedAt, id: core.id) }
+
+    var core: CoreTabArchiveCursor { .init(archivedAt: archivedAt, id: id) }
+}
+
+extension BrowserTabArchivePage {
+    init(_ core: CoreTabArchivePage) {
+        self.init(
+            entries: core.entries.map(BrowserTabArchiveEntry.init),
+            nextCursor: core.nextCursor.map(BrowserTabArchiveCursor.init),
+        )
+    }
+}
+
+extension BrowserSyncExpirySchedulingState {
+    var core: CoreSyncExpirySchedulingState {
+        .init(inactiveForSeconds: inactiveForSeconds.map(Int64.init), protectedTabIds: Array(protectedTabIDs))
+    }
+}
+
+extension BrowserSyncExpiryCandidateCursor {
+    var core: CoreSyncExpiryCandidateCursor { .init(serverSeq: Int64(serverSeq), entityId: entityID) }
+}
+
+extension BrowserSyncBoostBaseline {
+    init(_ core: CoreSyncBoostBaseline) {
+        self.init(entries: core.entries.mapValues {
+            Entry(serverSeq: Int($0.serverSeq), record: $0.record.map(BrowserSyncBoostRecord.init))
+        })
+    }
+
+    var core: CoreSyncBoostBaseline {
+        .init(entries: entries.mapValues { .init(serverSeq: Int64($0.serverSeq), record: $0.record?.core) })
+    }
+}
+
+extension BrowserSyncBoostState {
+    init(_ core: CoreSyncBoostState) {
+        self.init(
+            live: core.live.mapValues { Live(rank: Int($0.rank), record: .init($0.record)) },
+            deleted: Set(core.deleted),
+        )
+    }
+
+    var core: CoreSyncBoostState {
+        .init(live: live.mapValues { .init(rank: Int64($0.rank), record: $0.record.core) }, deleted: Array(deleted))
+    }
+}
+
+extension BrowserSyncMobileTabBaseline {
+    init(_ core: CoreSyncMobileTabBaseline) {
+        self.init(entries: core.entries.mapValues {
+            Entry(serverSeq: Int($0.serverSeq), record: $0.record.map(BrowserSyncMobileTabRecord.init))
+        })
+    }
+
+    var core: CoreSyncMobileTabBaseline {
+        .init(entries: entries.mapValues { .init(serverSeq: Int64($0.serverSeq), record: $0.record?.core) })
+    }
+}
+
+extension BrowserSyncMobileTabState {
+    init(_ core: CoreSyncMobileTabState) {
+        self.init(live: core.live.mapValues(BrowserSyncMobileTabRecord.init), deleted: Set(core.deleted))
+    }
+
+    var core: CoreSyncMobileTabState {
+        .init(live: live.mapValues(\.core), deleted: Array(deleted))
+    }
+}

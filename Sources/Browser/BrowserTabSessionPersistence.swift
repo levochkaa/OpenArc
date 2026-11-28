@@ -393,24 +393,8 @@ struct BrowserTabSplitGroupSessionSnapshot: Codable, Equatable {
 
     /// Pane fractions must name every pane, be finite and positive, and sum to 1.
     static func validFractions(_ fractions: [Double]?, count: Int) -> [Double]? {
-        guard let fractions, fractions.count == count, count > 1,
-              fractions.allSatisfy({ $0.isFinite && $0 > 0 })
-        else { return nil }
-        let total = fractions.reduce(0, +)
-        guard total.isFinite, total > 0 else { return nil }
-        return fractions.map { $0 / total }
-    }
-
-    /// Drops members the stored tree no longer contains. A group needs two panes.
-    func keeping(tabIDs existing: Set<String>) -> Self? {
-        var seen = Set<String>()
-        let members = tabIDs.filter { existing.contains($0) && seen.insert($0).inserted }
-        guard members.count >= 2 else { return nil }
-        guard members != tabIDs else { return self }
-        return Self(
-            id: id, tabIDs: members, orientation: orientation, focusedTabID: focusedTabID,
-            title: title, systemImageName: systemImageName,
-        )
+        guard count >= 0 else { return nil }
+        return coreTabSplitValidFractions(fractions: fractions, count: UInt32(count))
     }
 
     func encode(to encoder: Encoder) throws {
