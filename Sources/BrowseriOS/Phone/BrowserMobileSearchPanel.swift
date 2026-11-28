@@ -141,6 +141,8 @@ final class BrowserMobileSearchPanel: UIView, UITextFieldDelegate, UITableViewDa
     /// The distance between the microphone's and the eyes' centers.
     static let accessorySpacing: CGFloat = 44
 
+    private static let caretColor = UIColor(red: 114 / 255, green: 135 / 255, blue: 242 / 255, alpha: 1)
+
     let field = BrowserMobileCompletingField()
     var candidates = [BrowserMobileSearchSuggestions.Candidate]() {
         didSet { refresh(complete: false) }
@@ -211,6 +213,19 @@ final class BrowserMobileSearchPanel: UIView, UITextFieldDelegate, UITableViewDa
     /// The text before dictation started; what is heard goes after it.
     private var dictationPrefix = ""
 
+    /// The suggestions scroll up through the field like a picker's wheel:
+    /// slot 0 is the typed text, slot n the n-th suggestion, whose row sits
+    /// behind the field. The field holds the text of the slot it rests on.
+    private var slot = 0
+    /// The typed text the suggestions are listed for while another slot
+    /// fills the field.
+    private var slotQuery: String?
+    /// The slots' texts, in the field's font, scrolling through the field
+    /// with the list while it moves.
+    private let slotStrip = UIView()
+    private var slotLabels = [UILabel]()
+    private let slotHaptics = UISelectionFeedbackGenerator()
+
     /// When a finger last let go of the suggestions.
     private var suggestionsReleaseTime = -CFTimeInterval.infinity
     /// Where the finger was, in the pan's translation, when the list reached
@@ -227,6 +242,14 @@ final class BrowserMobileSearchPanel: UIView, UITextFieldDelegate, UITableViewDa
     /// let it go: the keyboard leaves a moment after the release.
     var isPullingKeyboard: Bool {
         table.isTracking || CACurrentMediaTime() - suggestionsReleaseTime < 0.5
+    }
+
+    /// The text the suggestions are for.
+    private var query: String { slotQuery ?? field.typedText }
+
+    /// Typed text has suggestions to scroll through the field.
+    private var hasSlots: Bool {
+        !isIncognito && !suggestions.items.isEmpty && !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
     private var hasText: Bool { field.text?.isEmpty == false }
@@ -254,7 +277,7 @@ final class BrowserMobileSearchPanel: UIView, UITextFieldDelegate, UITableViewDa
         field.font = .systemFont(ofSize: 19)
         field.textColor = .white
         // A blue caret, as on the system's own fields over dark glass.
-        field.tintColor = UIColor(red: 114 / 255, green: 135 / 255, blue: 242 / 255, alpha: 1)
+        field.tintColor = Self.caretColor
         field.keyboardType = .webSearch
         field.keyboardAppearance = .dark
         field.returnKeyType = .go
@@ -292,6 +315,10 @@ final class BrowserMobileSearchPanel: UIView, UITextFieldDelegate, UITableViewDa
         capsuleCutout.fillRule = .evenOdd
         suggestionsClip.layer.mask = capsuleCutout
         insertSubview(suggestionsClip, belowSubview: fieldBackground)
+        slotStrip.clipsToBounds = true
+        slotStrip.isUserInteractionEnabled = false
+        slotStrip.isHidden = true
+        addSubview(slotStrip)
         // Holding a suggested search puts it in the field to go on typing.
         holdGesture.addTarget(self, action: #selector(heldSuggestion(_:)))
         holdGesture.delegate = self
@@ -304,7 +331,11 @@ final class BrowserMobileSearchPanel: UIView, UITextFieldDelegate, UITableViewDa
         addSubview(incognitoNote)
         updateAccessories(animated: false)
         applyFieldLook()
-        webSuggestions.onChange = { [weak self] in self?.refresh(complete: false, asks: false) }
+        webSuggestions.onChange = { [weak self] in
+            // A suggestion in the field keeps the list it came from.
+            guard let self, slot == 0 else { return }
+            refresh(complete: false, asks: false)
+        }
         NotificationCenter.default.addObserver(
             self, selector: #selector(stopDictation), name: UIApplication.didEnterBackgroundNotification, object: nil,
         )
@@ -370,6 +401,10 @@ final class BrowserMobileSearchPanel: UIView, UITextFieldDelegate, UITableViewDa
         capsuleCutout.frame = maskBounds
         capsuleCutout.path = cutout.cgPath
         CATransaction.commit()
+        // Room under the last row, so it too can scroll up behind the field.
+        let bottomInset = hasSlots ? max(table.bounds.height - Self.rowHeight / 2, 0) : 0
+        if table.contentInset.bottom != bottomInset { table.contentInset.bottom = bottomInset }
+        layoutSlots()
         let listTop = full.maxY + Self.suggestionsTopInset
         incognitoNote.frame = CGRect(
             x: Self.margin, y: listTop, width: bounds.width - Self.margin * 2, height: max(bounds.height - listTop, 0),
@@ -381,6 +416,20 @@ final class BrowserMobileSearchPanel: UIView, UITextFieldDelegate, UITableViewDa
         // Only on a suggested search, so the tabs' rows keep their menu.
         guard gesture === holdGesture else { return super.gestureRecognizerShouldBegin(gesture) }
         return fillableSearch(at: gesture.location(in: table)) != nil
+    }
+
+    /// What a suggestion puts in the field: its search or address, or a
+    /// tab's page address.
+    static func slotText(_ item: BrowserMobileSearchSuggestions.Item) -> String {
+        switch item.kind {
+        case .address(let text), .search(let text): return text
+        case .tab:
+            guard var page = item.iconPage else { return item.title }
+            for scheme in ["https://", "http://"] where page.hasPrefix(scheme) {
+                page.removeFirst(scheme.count)
+            }
+            return page
+        }
     }
 
     /// Lays the field out as the full-width field or as the New Tab capsule;
@@ -424,6 +473,7 @@ final class BrowserMobileSearchPanel: UIView, UITextFieldDelegate, UITableViewDa
 
     /// Fills the field and the suggestions without focusing it.
     func prepare(text: String) {
+        resetSlots()
         field.replaceText(text)
         refresh(complete: false)
         updateAccessories(animated: false)
@@ -456,12 +506,19 @@ final class BrowserMobileSearchPanel: UIView, UITextFieldDelegate, UITableViewDa
         let text = (textField.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return false }
         dictation.stop()
+        if slot > 0, suggestions.items.indices.contains(slot - 1),
+           textField.text == Self.slotText(suggestions.items[slot - 1])
+        {
+            onSelect?(suggestions.items[slot - 1])
+            return true
+        }
         onSubmit?(text)
         return true
     }
 
     func scrollViewWillBeginDragging(_: UIScrollView) {
         panelPullStart = nil
+        if hasSlots { slotHaptics.prepare() }
     }
 
     /// With the keyboard up, a drag scrolls the suggestions until they reach
@@ -469,6 +526,10 @@ final class BrowserMobileSearchPanel: UIView, UITextFieldDelegate, UITableViewDa
     /// place, while the list holds still.
     func scrollViewDidScroll(_ scrollView: UIScrollView) {
         let top = -scrollView.adjustedContentInset.top
+        if hasSlots, panelPullStart == nil {
+            setSlot(nearestSlot(to: scrollView.contentOffset.y))
+        }
+        layoutSlots()
         guard scrollView.isTracking, field.isFirstResponder else {
             // The list stays put through the release of a drag that moved the panel.
             if panelPullStart != nil, scrollView.contentOffset.y < top { scrollView.contentOffset.y = top }
@@ -490,8 +551,15 @@ final class BrowserMobileSearchPanel: UIView, UITextFieldDelegate, UITableViewDa
         _ scrollView: UIScrollView, withVelocity _: CGPoint, targetContentOffset: UnsafeMutablePointer<CGPoint>,
     ) {
         suggestionsReleaseVelocity = scrollView.panGestureRecognizer.velocity(in: nil).y
-        guard panelPullStart != nil else { return }
-        targetContentOffset.pointee.y = -scrollView.adjustedContentInset.top
+        guard panelPullStart == nil else {
+            targetContentOffset.pointee.y = -scrollView.adjustedContentInset.top
+            return
+        }
+        // The list comes to rest with a slot's text centered in the field.
+        let target = targetContentOffset.pointee.y
+        if hasSlots, target > -scrollView.adjustedContentInset.top {
+            targetContentOffset.pointee.y = slotOffset(nearestSlot(to: target))
+        }
     }
 
     func scrollViewDidEndDragging(_: UIScrollView, willDecelerate _: Bool) {
@@ -505,9 +573,7 @@ final class BrowserMobileSearchPanel: UIView, UITextFieldDelegate, UITableViewDa
 
     func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
         let cell = tableView.dequeueReusableCell(withIdentifier: "Suggestion", for: indexPath) as! Cell
-        cell.show(
-            suggestions.items[indexPath.row], typed: field.typedText.trimmingCharacters(in: .whitespacesAndNewlines),
-        )
+        cell.show(suggestions.items[indexPath.row], typed: query.trimmingCharacters(in: .whitespacesAndNewlines))
         return cell
     }
 
@@ -581,6 +647,7 @@ final class BrowserMobileSearchPanel: UIView, UITextFieldDelegate, UITableViewDa
         dictation.onListeningChange = { [weak self] _ in self?.updateAccessories(animated: false) }
         dictation.onText = { [weak self] text in
             guard let self else { return }
+            resetSlots()
             field.replaceText(dictationPrefix + text)
             refresh(complete: false)
             updateAccessories(animated: true)
@@ -669,6 +736,89 @@ final class BrowserMobileSearchPanel: UIView, UITextFieldDelegate, UITableViewDa
         }
     }
 
+    /// The list's offset with `slot` resting in the field: its row's middle
+    /// at the list's top edge, which runs through the field's middle.
+    private func slotOffset(_ slot: Int) -> CGFloat {
+        guard slot > 0 else { return -table.adjustedContentInset.top }
+        return CGFloat(slot - 1) * Self.rowHeight + Self.rowHeight / 2
+    }
+
+    private func nearestSlot(to offset: CGFloat) -> Int {
+        let first = slotOffset(1)
+        guard offset > (slotOffset(0) + first) / 2 else { return 0 }
+        let row = ((offset - first) / Self.rowHeight).rounded()
+        return min(max(Int(row) + 1, 1), suggestions.items.count)
+    }
+
+    /// Puts the slot's text in the field, with a tick as it arrives.
+    private func setSlot(_ newSlot: Int) {
+        guard newSlot != slot, newSlot <= suggestions.items.count else { return }
+        if slot == 0 { slotQuery = field.typedText }
+        slot = newSlot
+        slotHaptics.selectionChanged()
+        slotHaptics.prepare()
+        if newSlot == 0 {
+            field.replaceText(slotQuery ?? "")
+            slotQuery = nil
+        } else {
+            field.replaceText(Self.slotText(suggestions.items[newSlot - 1]))
+        }
+    }
+
+    /// Back to the typed text, as when it is edited.
+    private func resetSlots() {
+        guard slot > 0 else { return }
+        field.replaceText(slotQuery ?? field.typedText)
+        slot = 0
+        slotQuery = nil
+        scrollToFirstSlot()
+    }
+
+    private func scrollToFirstSlot() {
+        let top = -table.adjustedContentInset.top
+        if table.contentOffset.y > top { table.setContentOffset(CGPoint(x: 0, y: top), animated: false) }
+    }
+
+    private func rebuildSlotLabels() {
+        let count = hasSlots ? suggestions.items.count + 1 : 0
+        while slotLabels.count < count {
+            let label = UILabel()
+            label.font = field.font
+            label.textColor = .white
+            label.lineBreakMode = .byClipping
+            slotStrip.addSubview(label)
+            slotLabels.append(label)
+        }
+        while slotLabels.count > count {
+            slotLabels.removeLast().removeFromSuperview()
+        }
+        for (index, label) in slotLabels.enumerated() {
+            label.text = index == 0 ? query : Self.slotText(suggestions.items[index - 1])
+        }
+    }
+
+    /// While the list moves off a resting slot, the field's own text gives
+    /// way to the slots' texts, which ride the rows through the field; above
+    /// it they show up to the panel's top, below it the field cuts them off.
+    private func layoutSlots() {
+        let offset = table.contentOffset.y
+        let moving = hasSlots && panelPullStart == nil && slotLabels.count == suggestions.items.count + 1
+            && abs(offset - slotOffset(slot)) > 0.5
+        if slotStrip.isHidden == moving {
+            slotStrip.isHidden = !moving
+            field.textColor = moving ? .clear : .white
+            field.tintColor = moving ? .clear : Self.caretColor
+        }
+        guard moving else { return }
+        let box = fieldBackground.frame
+        slotStrip.frame = CGRect(x: box.minX + field.frame.minX, y: 0, width: field.frame.width, height: box.maxY)
+        for (index, label) in slotLabels.enumerated() {
+            label.frame = CGRect(
+                x: 0, y: box.minY + slotOffset(index) - offset, width: slotStrip.bounds.width, height: box.height,
+            )
+        }
+    }
+
     /// The field's fill over the dark panel, or the bar's New Tab button.
     private func applyFieldLook() {
         let bar = UITraitCollection(userInterfaceStyle: collapsedStyle)
@@ -686,7 +836,7 @@ final class BrowserMobileSearchPanel: UIView, UITextFieldDelegate, UITableViewDa
     private func fillableSearch(at point: CGPoint) -> String? {
         guard let indexPath = table.indexPathForRow(at: point), suggestions.items.indices.contains(indexPath.row),
               case .search(let text) = suggestions.items[indexPath.row].kind,
-              text != field.typedText.trimmingCharacters(in: .whitespacesAndNewlines)
+              text != query.trimmingCharacters(in: .whitespacesAndNewlines)
         else { return nil }
         return text
     }
@@ -695,6 +845,7 @@ final class BrowserMobileSearchPanel: UIView, UITextFieldDelegate, UITableViewDa
         guard gesture.state == .began, let text = fillableSearch(at: gesture.location(in: table)) else { return }
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
         dictation.stop()
+        resetSlots()
         field.replaceText(text)
         refresh(complete: false)
         updateAccessories(animated: true)
@@ -702,12 +853,14 @@ final class BrowserMobileSearchPanel: UIView, UITextFieldDelegate, UITableViewDa
 
     private func clearText() {
         dictation.stop()
+        resetSlots()
         field.replaceText("")
         refresh(complete: false)
         updateAccessories(animated: true)
     }
 
     private func toggleDictation() {
+        resetSlots()
         if dictation.isListening {
             dictation.stop()
             return
@@ -725,6 +878,12 @@ final class BrowserMobileSearchPanel: UIView, UITextFieldDelegate, UITableViewDa
     }
 
     @objc private func textChanged() {
+        // Edited, the text in the field is what is typed now.
+        if slot > 0 {
+            slot = 0
+            slotQuery = nil
+            scrollToFirstSlot()
+        }
         field.noteEdit()
         refresh(complete: !field.lastEditDeleted)
         updateAccessories(animated: true)
@@ -734,7 +893,7 @@ final class BrowserMobileSearchPanel: UIView, UITextFieldDelegate, UITableViewDa
     /// it also fills in the rest of a known host, which the next keystroke
     /// replaces. An edit in the middle fills nothing in, so the caret stays.
     private func refresh(complete: Bool, asks: Bool = true) {
-        let typed = field.typedText
+        let typed = query
         // Private browsing and other search engines send nothing out.
         let asksWeb = !isIncognito && BrowserMobileSearchEngineSetting.current() == .google
         if asks { webSuggestions.request(asksWeb ? typed : nil) }
@@ -745,6 +904,8 @@ final class BrowserMobileSearchPanel: UIView, UITextFieldDelegate, UITableViewDa
                 : [],
         )
         table.reloadData()
+        rebuildSlotLabels()
+        setNeedsLayout()
         let fill = suggestions.completion.flatMap { completion in
             completion.hasPrefix(typed.lowercased()) && !typed.isEmpty && field.markedTextRange == nil
                 ? String(completion.dropFirst(typed.count))

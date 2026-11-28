@@ -95,6 +95,23 @@ import UIKit
     #expect(defaults.stringArray(forKey: "BrowserMobileRemovedSuggestions")?.count == 2)
 }
 
+@MainActor @Test func mobileSearchSuggestionPutsItsSearchOrAddressInTheField() {
+    let search = BrowserMobileSearchSuggestions.Item(
+        kind: .search("weather today"), title: "weather today", subtitle: nil, iconPage: nil,
+    )
+    let address = BrowserMobileSearchSuggestions.Item(
+        kind: .address("apple.com"), title: "Apple", subtitle: nil, iconPage: "https://www.apple.com/",
+    )
+    let tab = BrowserMobileSearchSuggestions.Item(
+        kind: .tab("tab-1"), title: "Swift", subtitle: "Tab in Work", iconPage: "https://www.swift.org/blog/",
+    )
+    let blank = BrowserMobileSearchSuggestions.Item(kind: .tab("tab-2"), title: "Notes", subtitle: nil, iconPage: nil)
+    #expect(BrowserMobileSearchPanel.slotText(search) == "weather today")
+    #expect(BrowserMobileSearchPanel.slotText(address) == "apple.com")
+    #expect(BrowserMobileSearchPanel.slotText(tab) == "www.swift.org/blog/")
+    #expect(BrowserMobileSearchPanel.slotText(blank) == "Notes")
+}
+
 // MARK: - Bar backdrop
 
 @MainActor @Test func mobileCompletingFieldReplacesOrKeepsTheFilledInPart() {
