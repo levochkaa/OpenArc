@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Smoke Find</title>
+<style>
+  body { margin: 0; font: 16px -apple-system, sans-serif; }
+  .gap { height: 4000px; }
+</style>
+</head>
+<body>
+<p>The matches sit 4000 px apart, out of view until the find bar shows them.</p>
+<div class="gap"></div>
+<p id="first">zebrafinch first</p>
+<div class="gap"></div>
+<p id="second">zebrafinch second</p>
+<div class="gap"></div>
+<script>
+  // Which match the page shows, read back by the find-in-page check.
+  window.smokeFind = () => {
+    const shown = (id) => {
+      const box = document.getElementById(id).getBoundingClientRect();
+      return box.bottom > 0 && box.top < innerHeight;
+    };
+    return JSON.stringify({scrollY: Math.round(scrollY), first: shown("first"), second: shown("second")});
+  };
+</script>
+</body>
+</html>

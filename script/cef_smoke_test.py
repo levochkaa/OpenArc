@@ -715,6 +715,8 @@ class SmokeTest:
         return f"{ENGINE_GAP_PREFIX[self.options.engine]}: {'; '.join(missing)}" if missing else None
 
     def check(self, name: str, function, needs: tuple[str, ...] = ()) -> None:
+        if self.options.only and name not in self.options.only:
+            return
         if reason := self.lacks(*needs):
             log(f"• {name}: SKIP, {reason}")
             self.results.append({"name": name, "status": "skip", "evidence": reason, "details": {}})
@@ -770,6 +772,12 @@ class SmokeTest:
         self.tabs[key] = tab
         return tab
 
+    def start_tab(self) -> str:
+        """The fixture's start page, which the launch check opens; --only can leave that check out."""
+        if "start" not in self.tabs:
+            self.open_tab("start", self.server.url("index.html"))
+        return self.tabs["start"]
+
     def select(self, tab: str) -> None:
         self.instance.cli("select", tab)
         time.sleep(0.5)
@@ -817,6 +825,7 @@ class SmokeTest:
         self.check("history", self.check_history)
         self.check("webkit-engine", self.check_webkit)
         gui_checks = [
+            ("find-in-page", self.check_find, ()),
             ("print-preview", self.check_print_preview, ()),
             ("screen-share-picker", lambda: self.check_screen_share(screen_capture_before),
              ("display-capture", "screen-share-picker")),
@@ -825,6 +834,8 @@ class SmokeTest:
              ("notifications", "site-permission-prompts")),
         ]
         for name, function, needs in gui_checks:
+            if self.options.only and name not in self.options.only:
+                continue
             if self.options.no_gui:
                 self.results.append({"name": name, "status": "skip", "evidence": "--no-gui", "details": {}})
             else:
@@ -1087,7 +1098,7 @@ class SmokeTest:
                             "the sandbox", **details}
 
     def check_ladybird_version(self) -> dict:
-        tab = self.tabs["start"]
+        tab = self.start_tab()
         user_agent = self.instance.eval("navigator.userAgent", tab)
         details = {"userAgent": user_agent}
         if "Ladybird/" not in (user_agent or ""):
@@ -1095,7 +1106,7 @@ class SmokeTest:
         return {"evidence": f"Ladybird's user agent: {user_agent}", **details}
 
     def check_webkit_version(self) -> dict:
-        tab = self.tabs["start"]
+        tab = self.start_tab()
         user_agent = self.instance.eval("navigator.userAgent", tab)
         details = {"userAgent": user_agent}
         if "Chrome/" in (user_agent or "") or not re.search(r"AppleWebKit/[\d.]+.*Version/[\d.]+ Safari/",
@@ -1108,7 +1119,7 @@ class SmokeTest:
             return self.check_webkit_version()
         if self.options.engine == "ladybird":
             return self.check_ladybird_version()
-        tab = self.tabs["start"]
+        tab = self.start_tab()
         user_agent = self.instance.eval("navigator.userAgent", tab)
         brands = self.instance.eval(
             "navigator.userAgentData ? navigator.userAgentData.getHighEntropyValues(['fullVersionList'])"
@@ -1131,7 +1142,7 @@ class SmokeTest:
                 **details}
 
     def check_navigation(self) -> dict:
-        tab = self.tabs["start"]
+        tab = self.start_tab()
         steps = {}
         steps["script"] = self.instance.eval("document.getElementById('sum').textContent", tab)
         steps["navigate"] = self.instance.cli("navigate", "--tab", tab, self.server.url("two.html"))
@@ -1265,7 +1276,7 @@ class SmokeTest:
                             "trusted events", **details}
 
     def check_extension_tabs(self) -> dict:
-        tab = self.tabs["start"]
+        tab = self.start_tab()
         # A tab that was never shown must be visible to extensions too.
         self.open_tab("extra", self.server.url("two.html?extra"))
         self.select(tab)
@@ -1293,7 +1304,7 @@ class SmokeTest:
                             f"lists, including the {len(fixtures)} fixture tabs, one never shown", **details}
 
     def check_passkeys(self) -> dict:
-        tab = self.tabs["start"]
+        tab = self.start_tab()
         values = self.instance.eval(
             "(async () => { const out = {hasPublicKeyCredential: typeof PublicKeyCredential === 'function'};"
             " try { out.uvpaa = await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable(); }"
@@ -1311,7 +1322,7 @@ class SmokeTest:
                 **values}
 
     def check_media_devices(self) -> dict:
-        tab = self.tabs["start"]
+        tab = self.start_tab()
         # Device enumeration waits for a page in view; Ladybird keeps it waiting in a background tab.
         self.select(tab)
         values = self.instance.eval(
@@ -1426,6 +1437,85 @@ class SmokeTest:
         self.select(tab)
         return tab
 
+    def find_bar(self, window_id: int) -> dict:
+        """The find bar's query and what it says about the matches, read through accessibility."""
+        tree = self.cua.state(self.instance.pid, window_id, max_elements=800).get("tree_markdown", "")
+        query = re.search(r'AXTextField = "([^"]*)" \(Find in page', tree)
+        if query is None and "browser.find.query" in tree:
+            query = re.search(r'AXTextField \(Find in page', tree)
+        result = re.findall(r'AXStaticText = "(\d+/\d+|\d+|NOT FOUND)"', tree)
+        return {"shown": "browser.find.query" in tree,
+                "query": query.group(1) if query and query.groups() else "",
+                "result": result[0] if result else None}
+
+    def check_find(self) -> dict:
+        """Find in page on every engine: a typed query selects its first match and scrolls to it, Return steps to
+        the next, and the bar counts both."""
+        self.require_window()
+        pid = self.instance.pid
+        tab = self.open_tab("find", self.server.url("find.html"))
+        self.select(tab)
+        wait_until(lambda: self.instance.eval("typeof smokeFind", tab) == "function", 15, 0.5)
+        # The browser window takes the shown tab's title; the Chrome engine's hidden window has the same size.
+        window = wait_until(lambda: next((w for w in self.copy_windows().values()
+                                          if w.get("title") == "Smoke Find" and w.get("is_on_screen")), None), 10, 0.5)
+        if not window:
+            raise CheckFailed("no browser window titled Smoke Find showed the fixture")
+        window_id = window["window_id"]
+        steps: dict = {}
+        details = {"method": "find.html holds two matches 4000 px apart; Edit > Find > Find… through accessibility, "
+                             "the query typed and Return pressed in the background (cua-driver); the page reports "
+                             "which match is in view, the bar's count is read through accessibility",
+                   "steps": steps}
+
+        def page() -> dict:
+            return json.loads(self.instance.eval("smokeFind()", tab))
+
+        # The menu can land before the page is ready to search; the bar shows once it does.
+        for attempt in range(4):
+            try:
+                if attempt < 3:
+                    self.cua.call("invoke_menu", {"pid": pid, "path": ["Edit", "Find", "Find…"]})
+                else:
+                    self.cua.call("hotkey", {"pid": pid, "window_id": window_id, "keys": ["cmd", "f"]})
+            except RuntimeError as error:  # the menu has no window context yet
+                steps.setdefault("menu_errors", []).append(str(error)[:200])
+                time.sleep(1)
+                continue
+            if wait_until(lambda: self.find_bar(window_id)["shown"], 5, 0.5):
+                break
+        else:
+            details["screenshots"] = [self.shot("find-bar-missing", window_id)]
+            raise CheckFailed("Edit > Find > Find… showed no find bar", details)
+        self.cua.call("type_text", {"pid": pid, "window_id": window_id, "text": "zebrafinch"})
+        typed = wait_until(lambda: (lambda p: p if p["first"] else None)(page()), 10, 0.5)
+        steps["typed"] = {"page": page(), "bar": self.find_bar(window_id)}
+        self.cua.call("press_key", {"pid": pid, "window_id": window_id, "key": "return"})
+        stepped = wait_until(lambda: (lambda p: p if p["second"] else None)(page()), 10, 0.5)
+        steps["return"] = {"page": page(), "bar": self.find_bar(window_id)}
+        details["screenshots"] = [self.shot("find-in-page", window_id)]
+        self.cua.call("press_key", {"pid": pid, "window_id": window_id, "key": "escape"})
+        closed = wait_until(lambda: not self.find_bar(window_id)["shown"], 5, 0.5)
+        steps["closed"] = bool(closed)
+        self.instance.cli("close", tab)
+        if steps["typed"]["bar"]["query"] != "zebrafinch":
+            raise CheckFailed(f"the query did not reach the find bar: {steps['typed']['bar']}", details)
+        if not typed:
+            raise CheckFailed(f"typing the query left the first match out of view: {steps['typed']}", details)
+        if steps["typed"]["bar"]["result"] != "1/2":
+            raise CheckFailed(f"the bar counted {steps['typed']['bar']['result']!r} for the typed query, "
+                              "expected 1/2", details)
+        if not stepped:
+            raise CheckFailed(f"Return left the second match out of view: {steps['return']}", details)
+        if steps["return"]["bar"]["result"] != "2/2":
+            raise CheckFailed(f"the bar counted {steps['return']['bar']['result']!r} after Return, expected 2/2",
+                              details)
+        if not closed:
+            raise CheckFailed("Escape did not close the find bar", details)
+        return {"evidence": f"the typed query showed the first match (scrolled to {typed['scrollY']}, 1/2), "
+                            f"Return the second (scrolled to {stepped['scrollY']}, 2/2); Escape closed the bar",
+                **details}
+
     def check_print_preview(self) -> dict:
         window = self.require_window()
         tab = self.permissions_tab()
@@ -1523,7 +1613,7 @@ class SmokeTest:
 
     def check_extension_popup(self) -> dict:
         window = self.require_window()
-        tab = self.tabs["start"]
+        tab = self.start_tab()
         self.select(tab)
         title = self.instance.eval("document.title", tab)
         before = set(self.copy_windows())
@@ -1760,6 +1850,8 @@ def main() -> int:
                              "for it and no-notification-request-at-launch is conclusive; the screen-share check "
                              "then skips, and macOS keeps a notification settings entry for that id")
     parser.add_argument("--keep", action="store_true", help="leave the copy running and its data in place")
+    parser.add_argument("--only", action="append", metavar="CHECK",
+                        help="run only this check (repeat for more), e.g. --only find-in-page")
     parser.add_argument("--wait", type=float, default=30, metavar="MINUTES",
                         help="how long to wait while a run from another checkout uses the copy (default 30)")
     parser.add_argument("--engine", choices=("cef", "chrome", "webkit", "ladybird"), default="cef",

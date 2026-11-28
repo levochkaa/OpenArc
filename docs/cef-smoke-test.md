@@ -25,6 +25,8 @@ for the other.
     ./script/ladybird_engine.sh all && ./build.sh build
     script/cef_smoke_test.sh .build/xcode/Build/Products/Debug/OpenArc.app --engine ladybird
 
+`--only CHECK` (repeatable) runs just that check, for example `--only find-in-page`.
+
 It prints a report and a JSON summary, and writes `report.json`, `app.log`, `notification-log.txt` and screenshots to the report folder (`--out DIR`, by default a new folder in `$TMPDIR`). Exit status: 0 when no check failed, 1 when one did, 2 when the copy did not start. A check is PASS, WARN (works, with a note on what it could not prove), FAIL or SKIP (with the reason). `--help` lists the options.
 
 Needs: an Apple Development signing identity, `cua-driver` with Accessibility and Screen Recording (without it, `--no-gui` runs the rest), and the network for translation.
@@ -75,6 +77,7 @@ is built (chromium-engine, sandbox, engine-version, webkit-engine) expect what e
 | media-devices | `navigator.mediaDevices` exists, `getUserMedia` and `getDisplayMedia` are functions, `enumerateDevices` resolves. |
 | history | `openarc history` lists the visited fixture pages on every engine. On Chromium engines they are also in the profile's `History` database, which the history page reads. |
 | webkit-engine | The copy's `browser.settings.siteEngines` sends a second fixture port to WebKit. The fixture writes the engine it sees into its title, which `openarc tabs` lists: `Engine webkit 42` there, `Engine chromium 42` on the other port. |
+| find-in-page | `fixtures/find.html` holds two matches 4000 px apart. Edit > Find > Find… (pressed through accessibility, with Command-F as a fallback), the query typed and Return pressed in the background: the typed query brings the first match into view and the bar reads 1/2, Return brings the second and 2/2, Escape closes the bar. On CEF, Chromium selects a match but never runs its scroll to it, so `RevealFindMatch` in `BrowserTabController.mm` scrolls the page from the match's rectangle; WebKit counts through its private `_findString:options:maxCount:`. |
 | print-preview | `window.print()` opens Chromium's "Print" window, or macOS's print panel on WebKit and Ladybird, over the browser window; Escape, sent in the background, closes it and the page still runs scripts. |
 | screen-share-picker | `getDisplayMedia` from a click opens OpenArc's picker sheet. With Screen Recording allowed for the copy it shares the first source and checks the track, then stops it; otherwise it presses Cancel and expects `NotAllowedError`. |
 | extension-popup | Extensions > OpenArc Smoke Test, pressed through accessibility, opens the popup; its `chrome.tabs.query({active: true, currentWindow: true})` sees the selected tab. |
