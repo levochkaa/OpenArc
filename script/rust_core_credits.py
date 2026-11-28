@@ -44,7 +44,11 @@ def license_text(package):
     """The MIT text of a dual-licensed crate, otherwise its only license."""
     directory = pathlib.Path(package["manifest_path"]).parent
     expression = package.get("license") or ""
-    candidates = ["LICENSE-MIT", "LICENSE"] if "MIT" in expression else ["LICENSE", "LICENSE.md", "LICENSE-APACHE"]
+    candidates = (
+        ["LICENSE-MIT", "LICENSE-MIT.md", "LICENSE", "LICENSE.md"]
+        if "MIT" in expression
+        else ["LICENSE", "LICENSE.md", "LICENSE-APACHE"]
+    )
     for name in candidates:
         path = directory / name
         if path.is_file():
