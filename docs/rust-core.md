@@ -201,4 +201,11 @@ SwiftFormat skips `Sources/Core/Generated`.
 
 ## Next
 
-Step 3 continues with the rest of `BrowserChromeModel`: tab actions, closed-tab undo, and the Space and folder edits. Each step keeps the Swift API and checks the Rust code against recorded Swift outputs.
+Step 3 (Spaces, tabs, and folders) leaves these in Swift:
+
+- **Tab titles (`Tab.displayTitle`, `pageTitle`)**: Every sidebar row reads a title on every draw, and a bridge call costs 0.37 µs compared to 0.12 µs in Swift. These will move once the sidebar snapshot fetches all titles in one call.
+- **Undo session writes after a restore**: The core builds the restored tab, but sending a 3,000-tab session across the bridge costs about 1 ms each way.
+- **Command availability (`isCommandBarActionAvailable`)**: Maps commands to flags the window computes from engine and window state, so it stays with that state.
+- **Applying imported sidebars, copying folders, and deleting or exporting Spaces**: Ordered engine calls around rules already in the core (fallback Space, folder ties, index moves).
+
+Step 4 moves content blocking next: filter lists, the filter engine, and the rule list compiler.
