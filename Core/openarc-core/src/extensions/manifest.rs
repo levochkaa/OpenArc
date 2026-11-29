@@ -522,7 +522,7 @@ pub(crate) fn split_characters(text: &str, separator: &str, max_splits: usize, o
 
 /// `sorted(by:)` as Swift sorts fewer than 64 elements, by insertion, which an order that is not transitive
 /// also gives the same answer to; longer lists sort stably.
-fn swift_sorted<T>(mut items: Vec<T>, less: impl Fn(&T, &T) -> bool) -> Vec<T> {
+pub(crate) fn swift_sorted<T>(mut items: Vec<T>, less: impl Fn(&T, &T) -> bool) -> Vec<T> {
     if items.len() >= 64 {
         items.sort_by(|left, right| {
             if less(left, right) {

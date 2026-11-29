@@ -39,7 +39,10 @@ import UIKit
 
     // MARK: Internal
 
-    /// The host an icon belongs to: `www.` is the same site.
+    /// The host an icon belongs to: `www.` is the same site. Every icon shown asks
+    /// for it, so it stays in Swift: a bridge call would take 0.9 µs instead of
+    /// 0.4 µs. Ranking icons and judging them live in the Rust core (`favicons`,
+    /// docs/rust-core.md).
     nonisolated static func host(forPage urlString: String?) -> String? {
         guard let urlString, let components = URLComponents(string: urlString),
               let scheme = components.scheme?.lowercased(), scheme == "http" || scheme == "https",
@@ -52,64 +55,18 @@ import UIKit
     /// 64 px first, then touch icons, then the rest; SVG last since UIKit
     /// cannot draw it.
     nonisolated static func rankedIconURLs(_ rows: [[String]], pageURL: URL?) -> [URL] {
-        func score(_ row: [String]) -> Double {
-            let rel = row.count > 1 ? row[1].lowercased() : ""
-            let sizes = row.count > 2 ? row[2].lowercased() : ""
-            let type = row.count > 3 ? row[3].lowercased() : ""
-            let href = row[0].lowercased()
-            if type.contains("svg") || href.hasSuffix(".svg") { return -1 }
-            // An icon drawn by the page is already the right size.
-            if href.hasPrefix("data:image/png") { return 100 }
-            let side = sizes.split(separator: " ")
-                .compactMap { size -> Double? in
-                    let parts = size.split(separator: "x")
-                    return parts.count == 2 ? Double(parts[0]) : nil
-                }
-                .max()
-            var value = rel.contains("apple-touch-icon") ? 50.0 : 60.0
-            if let side { value += 40 - min(abs(side - 64), 64) / 64 * 40 }
-            return value
-        }
-        var seen = Set<String>()
-        var result = rows.filter { !$0.isEmpty }
-            .sorted { score($0) > score($1) }
-            .compactMap { row -> URL? in
-                guard let url = URL(string: row[0]), ["http", "https", "data"].contains(url.scheme?.lowercased() ?? ""),
-                      seen.insert(url.absoluteString).inserted else { return nil }
-                return url
-            }
-        if let pageURL, var components = URLComponents(url: pageURL, resolvingAgainstBaseURL: false),
-           ["http", "https"].contains(components.scheme?.lowercased() ?? "")
-        {
-            components.path = "/favicon.ico"
-            components.query = nil
-            components.fragment = nil
-            if let fallback = components.url, seen.insert(fallback.absoluteString).inserted {
-                result.append(fallback)
-            }
-        }
-        return result
+        coreFaviconRankedUrls(rows: rows, pageUrlString: pageURL?.absoluteString).compactMap(URL.init(string:))
     }
 
     /// Whether the opaque part of an icon is dark throughout, like a black
     /// logo on a transparent background.
     nonisolated static func isTooDarkForDarkBackground(_ image: CGImage) -> Bool {
-        guard let pixels = samplePixels(image) else { return false }
-        var opaque = 0, light = 0
-        for index in stride(from: 0, to: pixels.count, by: 4) where pixels[index + 3] > 128 {
-            opaque += 1
-            let alpha = Double(pixels[index + 3])
-            let value = (0.2126 * Double(pixels[index]) + 0.7152 * Double(pixels[index + 1])
-                + 0.0722 * Double(pixels[index + 2])) / alpha
-            if value > 0.35 { light += 1 }
-        }
-        return opaque > 0 && Double(light) / Double(opaque) < 0.1
+        samplePixels(image).map { coreFaviconIsTooDark(pixels: Data($0)) } ?? false
     }
 
     /// Whether nothing of an icon shows, like a canvas a page failed to draw on.
     nonisolated static func isBlank(_ image: CGImage) -> Bool {
-        guard let pixels = samplePixels(image) else { return true }
-        return !stride(from: 3, to: pixels.count, by: 4).contains { pixels[$0] > 24 }
+        coreFaviconIsBlank(pixels: samplePixels(image).map { Data($0) })
     }
 
     // MARK: Private

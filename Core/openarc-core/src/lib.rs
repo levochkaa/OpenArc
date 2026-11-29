@@ -17,6 +17,7 @@ pub mod content_blocking;
 pub mod downloads;
 pub mod extensions;
 mod fasthash;
+pub mod favicons;
 mod foundation_json;
 pub mod import;
 pub mod link_routing;

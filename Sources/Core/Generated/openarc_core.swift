@@ -32258,6 +32258,43 @@ public func coreWebExtensionUpdateIsDue(lastCheck: Double?, now: Double, interva
 })
 }
 /**
+ * Whether nothing of an icon shows, like a canvas a page failed to draw on; an icon that could not be drawn
+ * counts as blank.
+ */
+public func coreFaviconIsBlank(pixels: Data?) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_favicon_is_blank(
+        FfiConverterOptionData.lower(pixels),uniffiCallStatus
+    )
+})
+}
+/**
+ * Whether the opaque part of an icon, drawn as premultiplied RGBA, is dark throughout, like a black logo on a
+ * transparent background.
+ */
+public func coreFaviconIsTooDark(pixels: Data) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_favicon_is_too_dark(
+        FfiConverterData.lower(pixels),uniffiCallStatus
+    )
+})
+}
+/**
+ * The page's declared icons as `[href, rel, sizes, type]` rows, best first, then `/favicon.ico` of the page's
+ * site; each address once.
+ */
+public func coreFaviconRankedUrls(rows: [[String]], pageUrlString: String?) -> [String]  {
+    return try!  FfiConverterSequenceString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_favicon_ranked_urls(
+        FfiConverterSequenceSequenceString.lower(rows),
+        FfiConverterOptionString.lower(pageUrlString),uniffiCallStatus
+    )
+})
+}
+/**
  * The bar, Other and Mobile bookmarks of a Chromium `Bookmarks` file.
  */
 public func coreImportChromiumBookmarks(file: String) -> [CoreBookmarkImportItem]  {
@@ -35701,6 +35738,15 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_web_extension_update_is_due() != 22871) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_favicon_is_blank() != 52959) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_favicon_is_too_dark() != 54073) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_favicon_ranked_urls() != 35463) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_import_chromium_bookmarks() != 47984) {
