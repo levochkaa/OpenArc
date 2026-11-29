@@ -2180,6 +2180,52 @@ RustBuffer uniffi_openarc_core_fn_func_core_mobile_download_safe_filename(RustBu
 RustBuffer uniffi_openarc_core_fn_func_core_mobile_download_source_url(RustBuffer source_url, RustBuffer request_url, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_EASEL_DOCUMENT_READ
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_EASEL_DOCUMENT_READ
+RustBuffer uniffi_openarc_core_fn_func_core_easel_document_read(RustBuffer data, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_EASEL_DOCUMENT_WRITE
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_EASEL_DOCUMENT_WRITE
+RustBuffer uniffi_openarc_core_fn_func_core_easel_document_write(RustBuffer document, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_EASEL_FILE_NAMES
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_EASEL_FILE_NAMES
+RustBuffer uniffi_openarc_core_fn_func_core_easel_file_names(RustBuffer document, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_EASEL_ID
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_EASEL_ID
+RustBuffer uniffi_openarc_core_fn_func_core_easel_id(RustBuffer url_string, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_EASEL_NEW
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_EASEL_NEW
+RustBuffer uniffi_openarc_core_fn_func_core_easel_new(RustBuffer id, RustBuffer title_object_id, RustBuffer title, double now, RustBuffer default_title, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_EASEL_TITLE
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_EASEL_TITLE
+RustBuffer uniffi_openarc_core_fn_func_core_easel_title(RustBuffer title_text, RustBuffer default_title, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_EASEL_UNUSED_FILES
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_EASEL_UNUSED_FILES
+RustBuffer uniffi_openarc_core_fn_func_core_easel_unused_files(RustBuffer document, RustBuffer files, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_EASEL_URL
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_EASEL_URL
+RustBuffer uniffi_openarc_core_fn_func_core_easel_url(RustBuffer easel_id, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_EASEL_WIDTH
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_EASEL_WIDTH
+double uniffi_openarc_core_fn_func_core_easel_width(RustCallStatus *_Nonnull out_status
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_CHROMIUM_EXTENSION_RESOURCE_URL
 #define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_CHROMIUM_EXTENSION_RESOURCE_URL
 RustBuffer uniffi_openarc_core_fn_func_core_chromium_extension_resource_url(RustBuffer extension_id, RustBuffer path, RustCallStatus *_Nonnull out_status
@@ -4660,6 +4706,60 @@ uint16_t uniffi_openarc_core_checksum_func_core_mobile_download_safe_filename(vo
 #ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_MOBILE_DOWNLOAD_SOURCE_URL
 #define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_MOBILE_DOWNLOAD_SOURCE_URL
 uint16_t uniffi_openarc_core_checksum_func_core_mobile_download_source_url(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_EASEL_DOCUMENT_READ
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_EASEL_DOCUMENT_READ
+uint16_t uniffi_openarc_core_checksum_func_core_easel_document_read(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_EASEL_DOCUMENT_WRITE
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_EASEL_DOCUMENT_WRITE
+uint16_t uniffi_openarc_core_checksum_func_core_easel_document_write(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_EASEL_FILE_NAMES
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_EASEL_FILE_NAMES
+uint16_t uniffi_openarc_core_checksum_func_core_easel_file_names(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_EASEL_ID
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_EASEL_ID
+uint16_t uniffi_openarc_core_checksum_func_core_easel_id(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_EASEL_NEW
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_EASEL_NEW
+uint16_t uniffi_openarc_core_checksum_func_core_easel_new(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_EASEL_TITLE
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_EASEL_TITLE
+uint16_t uniffi_openarc_core_checksum_func_core_easel_title(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_EASEL_UNUSED_FILES
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_EASEL_UNUSED_FILES
+uint16_t uniffi_openarc_core_checksum_func_core_easel_unused_files(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_EASEL_URL
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_EASEL_URL
+uint16_t uniffi_openarc_core_checksum_func_core_easel_url(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_EASEL_WIDTH
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_EASEL_WIDTH
+uint16_t uniffi_openarc_core_checksum_func_core_easel_width(void
     
 );
 #endif

@@ -15,6 +15,7 @@ pub mod captures;
 pub mod command_bar;
 pub mod content_blocking;
 pub mod downloads;
+pub mod easels;
 pub mod extensions;
 mod fasthash;
 pub mod favicons;

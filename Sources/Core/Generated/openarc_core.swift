@@ -9930,6 +9930,607 @@ public func FfiConverterTypeCoreDropTarget_lift(_ buf: RustBuffer) throws -> Cor
 
 
 /**
+ * Part of a page: its picture, where it came from, and whether it refreshes from the open page.
+ */
+public struct CoreEaselCapture: Equatable, Hashable {
+    public var fileName: String
+    public var urlString: String
+    public var title: String
+    /**
+     * The outlined part of the page's visible area, each value from 0 to 1.
+     */
+    public var region: CoreEaselRect
+    public var isLive: Bool
+    /**
+     * Seconds since 2001.
+     */
+    public var capturedAt: Double
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(fileName: String, urlString: String, title: String, 
+        /**
+         * The outlined part of the page's visible area, each value from 0 to 1.
+         */region: CoreEaselRect, isLive: Bool, 
+        /**
+         * Seconds since 2001.
+         */capturedAt: Double) {
+        self.fileName = fileName
+        self.urlString = urlString
+        self.title = title
+        self.region = region
+        self.isLive = isLive
+        self.capturedAt = capturedAt
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreEaselCapture: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreEaselCapture: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreEaselCapture {
+        return
+            try CoreEaselCapture(
+                fileName: FfiConverterString.read(from: &buf), 
+                urlString: FfiConverterString.read(from: &buf), 
+                title: FfiConverterString.read(from: &buf), 
+                region: FfiConverterTypeCoreEaselRect.read(from: &buf), 
+                isLive: FfiConverterBool.read(from: &buf), 
+                capturedAt: FfiConverterDouble.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreEaselCapture, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.fileName, into: &buf)
+        FfiConverterString.write(value.urlString, into: &buf)
+        FfiConverterString.write(value.title, into: &buf)
+        FfiConverterTypeCoreEaselRect.write(value.region, into: &buf)
+        FfiConverterBool.write(value.isLive, into: &buf)
+        FfiConverterDouble.write(value.capturedAt, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreEaselCapture_lift(_ buf: RustBuffer) throws -> CoreEaselCapture {
+    return try FfiConverterTypeCoreEaselCapture.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreEaselCapture_lower(_ value: CoreEaselCapture) -> RustBuffer {
+    return FfiConverterTypeCoreEaselCapture.lower(value)
+}
+
+
+/**
+ * An Easel; dates are seconds since 2001, and objects run back to front.
+ */
+public struct CoreEaselDocument: Equatable, Hashable {
+    public var id: String
+    public var palette: CoreEaselPalette
+    public var usesAlignmentGuides: Bool
+    public var createdAt: Double
+    public var modifiedAt: Double
+    public var objects: [CoreEaselObject]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(id: String, palette: CoreEaselPalette, usesAlignmentGuides: Bool, createdAt: Double, modifiedAt: Double, objects: [CoreEaselObject]) {
+        self.id = id
+        self.palette = palette
+        self.usesAlignmentGuides = usesAlignmentGuides
+        self.createdAt = createdAt
+        self.modifiedAt = modifiedAt
+        self.objects = objects
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreEaselDocument: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreEaselDocument: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreEaselDocument {
+        return
+            try CoreEaselDocument(
+                id: FfiConverterString.read(from: &buf), 
+                palette: FfiConverterTypeCoreEaselPalette.read(from: &buf), 
+                usesAlignmentGuides: FfiConverterBool.read(from: &buf), 
+                createdAt: FfiConverterDouble.read(from: &buf), 
+                modifiedAt: FfiConverterDouble.read(from: &buf), 
+                objects: FfiConverterSequenceTypeCoreEaselObject.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreEaselDocument, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.id, into: &buf)
+        FfiConverterTypeCoreEaselPalette.write(value.palette, into: &buf)
+        FfiConverterBool.write(value.usesAlignmentGuides, into: &buf)
+        FfiConverterDouble.write(value.createdAt, into: &buf)
+        FfiConverterDouble.write(value.modifiedAt, into: &buf)
+        FfiConverterSequenceTypeCoreEaselObject.write(value.objects, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreEaselDocument_lift(_ buf: RustBuffer) throws -> CoreEaselDocument {
+    return try FfiConverterTypeCoreEaselDocument.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreEaselDocument_lower(_ value: CoreEaselDocument) -> RustBuffer {
+    return FfiConverterTypeCoreEaselDocument.lower(value)
+}
+
+
+/**
+ * A picture file in an Easel's folder and how long ago it was made, in seconds.
+ */
+public struct CoreEaselFile: Equatable, Hashable {
+    public var name: String
+    public var age: Double
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(name: String, age: Double) {
+        self.name = name
+        self.age = age
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreEaselFile: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreEaselFile: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreEaselFile {
+        return
+            try CoreEaselFile(
+                name: FfiConverterString.read(from: &buf), 
+                age: FfiConverterDouble.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreEaselFile, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.name, into: &buf)
+        FfiConverterDouble.write(value.age, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreEaselFile_lift(_ buf: RustBuffer) throws -> CoreEaselFile {
+    return try FfiConverterTypeCoreEaselFile.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreEaselFile_lower(_ value: CoreEaselFile) -> RustBuffer {
+    return FfiConverterTypeCoreEaselFile.lower(value)
+}
+
+
+public struct CoreEaselImage: Equatable, Hashable {
+    /**
+     * The picture's file in the Easel's folder.
+     */
+    public var fileName: String
+    public var altText: String?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * The picture's file in the Easel's folder.
+         */fileName: String, altText: String?) {
+        self.fileName = fileName
+        self.altText = altText
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreEaselImage: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreEaselImage: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreEaselImage {
+        return
+            try CoreEaselImage(
+                fileName: FfiConverterString.read(from: &buf), 
+                altText: FfiConverterOptionString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreEaselImage, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.fileName, into: &buf)
+        FfiConverterOptionString.write(value.altText, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreEaselImage_lift(_ buf: RustBuffer) throws -> CoreEaselImage {
+    return try FfiConverterTypeCoreEaselImage.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreEaselImage_lower(_ value: CoreEaselImage) -> RustBuffer {
+    return FfiConverterTypeCoreEaselImage.lower(value)
+}
+
+
+public struct CoreEaselObject: Equatable, Hashable {
+    public var id: String
+    /**
+     * In Easel points.
+     */
+    public var frame: CoreEaselRect
+    public var content: CoreEaselContent
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(id: String, 
+        /**
+         * In Easel points.
+         */frame: CoreEaselRect, content: CoreEaselContent) {
+        self.id = id
+        self.frame = frame
+        self.content = content
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreEaselObject: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreEaselObject: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreEaselObject {
+        return
+            try CoreEaselObject(
+                id: FfiConverterString.read(from: &buf), 
+                frame: FfiConverterTypeCoreEaselRect.read(from: &buf), 
+                content: FfiConverterTypeCoreEaselContent.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreEaselObject, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.id, into: &buf)
+        FfiConverterTypeCoreEaselRect.write(value.frame, into: &buf)
+        FfiConverterTypeCoreEaselContent.write(value.content, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreEaselObject_lift(_ buf: RustBuffer) throws -> CoreEaselObject {
+    return try FfiConverterTypeCoreEaselObject.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreEaselObject_lower(_ value: CoreEaselObject) -> RustBuffer {
+    return FfiConverterTypeCoreEaselObject.lower(value)
+}
+
+
+public struct CoreEaselPoint: Equatable, Hashable {
+    public var x: Double
+    public var y: Double
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(x: Double, y: Double) {
+        self.x = x
+        self.y = y
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreEaselPoint: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreEaselPoint: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreEaselPoint {
+        return
+            try CoreEaselPoint(
+                x: FfiConverterDouble.read(from: &buf), 
+                y: FfiConverterDouble.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreEaselPoint, into buf: inout [UInt8]) {
+        FfiConverterDouble.write(value.x, into: &buf)
+        FfiConverterDouble.write(value.y, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreEaselPoint_lift(_ buf: RustBuffer) throws -> CoreEaselPoint {
+    return try FfiConverterTypeCoreEaselPoint.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreEaselPoint_lower(_ value: CoreEaselPoint) -> RustBuffer {
+    return FfiConverterTypeCoreEaselPoint.lower(value)
+}
+
+
+public struct CoreEaselRect: Equatable, Hashable {
+    public var x: Double
+    public var y: Double
+    public var width: Double
+    public var height: Double
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(x: Double, y: Double, width: Double, height: Double) {
+        self.x = x
+        self.y = y
+        self.width = width
+        self.height = height
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreEaselRect: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreEaselRect: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreEaselRect {
+        return
+            try CoreEaselRect(
+                x: FfiConverterDouble.read(from: &buf), 
+                y: FfiConverterDouble.read(from: &buf), 
+                width: FfiConverterDouble.read(from: &buf), 
+                height: FfiConverterDouble.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreEaselRect, into buf: inout [UInt8]) {
+        FfiConverterDouble.write(value.x, into: &buf)
+        FfiConverterDouble.write(value.y, into: &buf)
+        FfiConverterDouble.write(value.width, into: &buf)
+        FfiConverterDouble.write(value.height, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreEaselRect_lift(_ buf: RustBuffer) throws -> CoreEaselRect {
+    return try FfiConverterTypeCoreEaselRect.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreEaselRect_lower(_ value: CoreEaselRect) -> RustBuffer {
+    return FfiConverterTypeCoreEaselRect.lower(value)
+}
+
+
+public struct CoreEaselShape: Equatable, Hashable {
+    public var kind: CoreEaselShapeKind
+    public var color: CoreEaselColor
+    /**
+     * A drawing's points, each from 0 to 1 within the frame.
+     */
+    public var points: [CoreEaselPoint]
+    /**
+     * An arrow's tail and tip, each from 0 to 1 within the frame.
+     */
+    public var arrowStart: CoreEaselPoint
+    public var arrowEnd: CoreEaselPoint
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(kind: CoreEaselShapeKind, color: CoreEaselColor, 
+        /**
+         * A drawing's points, each from 0 to 1 within the frame.
+         */points: [CoreEaselPoint], 
+        /**
+         * An arrow's tail and tip, each from 0 to 1 within the frame.
+         */arrowStart: CoreEaselPoint, arrowEnd: CoreEaselPoint) {
+        self.kind = kind
+        self.color = color
+        self.points = points
+        self.arrowStart = arrowStart
+        self.arrowEnd = arrowEnd
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreEaselShape: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreEaselShape: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreEaselShape {
+        return
+            try CoreEaselShape(
+                kind: FfiConverterTypeCoreEaselShapeKind.read(from: &buf), 
+                color: FfiConverterTypeCoreEaselColor.read(from: &buf), 
+                points: FfiConverterSequenceTypeCoreEaselPoint.read(from: &buf), 
+                arrowStart: FfiConverterTypeCoreEaselPoint.read(from: &buf), 
+                arrowEnd: FfiConverterTypeCoreEaselPoint.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreEaselShape, into buf: inout [UInt8]) {
+        FfiConverterTypeCoreEaselShapeKind.write(value.kind, into: &buf)
+        FfiConverterTypeCoreEaselColor.write(value.color, into: &buf)
+        FfiConverterSequenceTypeCoreEaselPoint.write(value.points, into: &buf)
+        FfiConverterTypeCoreEaselPoint.write(value.arrowStart, into: &buf)
+        FfiConverterTypeCoreEaselPoint.write(value.arrowEnd, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreEaselShape_lift(_ buf: RustBuffer) throws -> CoreEaselShape {
+    return try FfiConverterTypeCoreEaselShape.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreEaselShape_lower(_ value: CoreEaselShape) -> RustBuffer {
+    return FfiConverterTypeCoreEaselShape.lower(value)
+}
+
+
+public struct CoreEaselText: Equatable, Hashable {
+    public var string: String
+    public var style: CoreEaselTextStyle
+    public var font: CoreEaselFont
+    /**
+     * The text that names the Easel.
+     */
+    public var isTitle: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(string: String, style: CoreEaselTextStyle, font: CoreEaselFont, 
+        /**
+         * The text that names the Easel.
+         */isTitle: Bool) {
+        self.string = string
+        self.style = style
+        self.font = font
+        self.isTitle = isTitle
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreEaselText: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreEaselText: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreEaselText {
+        return
+            try CoreEaselText(
+                string: FfiConverterString.read(from: &buf), 
+                style: FfiConverterTypeCoreEaselTextStyle.read(from: &buf), 
+                font: FfiConverterTypeCoreEaselFont.read(from: &buf), 
+                isTitle: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreEaselText, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.string, into: &buf)
+        FfiConverterTypeCoreEaselTextStyle.write(value.style, into: &buf)
+        FfiConverterTypeCoreEaselFont.write(value.font, into: &buf)
+        FfiConverterBool.write(value.isTitle, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreEaselText_lift(_ buf: RustBuffer) throws -> CoreEaselText {
+    return try FfiConverterTypeCoreEaselText.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreEaselText_lower(_ value: CoreEaselText) -> RustBuffer {
+    return FfiConverterTypeCoreEaselText.lower(value)
+}
+
+
+/**
  * What the install prompt and Settings read from a manifest.
  */
 public struct CoreExtensionManifest: Equatable, Hashable {
@@ -19922,6 +20523,543 @@ public func FfiConverterTypeCoreDropPosition_lift(_ buf: RustBuffer) throws -> C
 
 
 
+
+public enum CoreEaselColor: Equatable, Hashable {
+    
+    case black
+    case yellow
+    case pink
+    case red
+    case lightGreen
+    case darkGreen
+    case white
+    case gray
+    case purple
+    case lightBlue
+    case darkBlue
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension CoreEaselColor: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreEaselColor: FfiConverterRustBuffer {
+    typealias SwiftType = CoreEaselColor
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreEaselColor {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .black
+        
+        case 2: return .yellow
+        
+        case 3: return .pink
+        
+        case 4: return .red
+        
+        case 5: return .lightGreen
+        
+        case 6: return .darkGreen
+        
+        case 7: return .white
+        
+        case 8: return .gray
+        
+        case 9: return .purple
+        
+        case 10: return .lightBlue
+        
+        case 11: return .darkBlue
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: CoreEaselColor, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .black:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .yellow:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .pink:
+            writeInt(&buf, Int32(3))
+        
+        
+        case .red:
+            writeInt(&buf, Int32(4))
+        
+        
+        case .lightGreen:
+            writeInt(&buf, Int32(5))
+        
+        
+        case .darkGreen:
+            writeInt(&buf, Int32(6))
+        
+        
+        case .white:
+            writeInt(&buf, Int32(7))
+        
+        
+        case .gray:
+            writeInt(&buf, Int32(8))
+        
+        
+        case .purple:
+            writeInt(&buf, Int32(9))
+        
+        
+        case .lightBlue:
+            writeInt(&buf, Int32(10))
+        
+        
+        case .darkBlue:
+            writeInt(&buf, Int32(11))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreEaselColor_lift(_ buf: RustBuffer) throws -> CoreEaselColor {
+    return try FfiConverterTypeCoreEaselColor.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreEaselColor_lower(_ value: CoreEaselColor) -> RustBuffer {
+    return FfiConverterTypeCoreEaselColor.lower(value)
+}
+
+
+
+
+public enum CoreEaselContent: Equatable, Hashable {
+    
+    case text(text: CoreEaselText
+    )
+    case shape(shape: CoreEaselShape
+    )
+    case image(image: CoreEaselImage
+    )
+    case capture(capture: CoreEaselCapture
+    )
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension CoreEaselContent: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreEaselContent: FfiConverterRustBuffer {
+    typealias SwiftType = CoreEaselContent
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreEaselContent {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .text(text: try FfiConverterTypeCoreEaselText.read(from: &buf)
+        )
+        
+        case 2: return .shape(shape: try FfiConverterTypeCoreEaselShape.read(from: &buf)
+        )
+        
+        case 3: return .image(image: try FfiConverterTypeCoreEaselImage.read(from: &buf)
+        )
+        
+        case 4: return .capture(capture: try FfiConverterTypeCoreEaselCapture.read(from: &buf)
+        )
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: CoreEaselContent, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case let .text(text):
+            writeInt(&buf, Int32(1))
+            FfiConverterTypeCoreEaselText.write(text, into: &buf)
+            
+        
+        case let .shape(shape):
+            writeInt(&buf, Int32(2))
+            FfiConverterTypeCoreEaselShape.write(shape, into: &buf)
+            
+        
+        case let .image(image):
+            writeInt(&buf, Int32(3))
+            FfiConverterTypeCoreEaselImage.write(image, into: &buf)
+            
+        
+        case let .capture(capture):
+            writeInt(&buf, Int32(4))
+            FfiConverterTypeCoreEaselCapture.write(capture, into: &buf)
+            
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreEaselContent_lift(_ buf: RustBuffer) throws -> CoreEaselContent {
+    return try FfiConverterTypeCoreEaselContent.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreEaselContent_lower(_ value: CoreEaselContent) -> RustBuffer {
+    return FfiConverterTypeCoreEaselContent.lower(value)
+}
+
+
+
+
+public enum CoreEaselFont: Equatable, Hashable {
+    
+    case clean
+    case hip
+    case fancy
+    case mono
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension CoreEaselFont: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreEaselFont: FfiConverterRustBuffer {
+    typealias SwiftType = CoreEaselFont
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreEaselFont {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .clean
+        
+        case 2: return .hip
+        
+        case 3: return .fancy
+        
+        case 4: return .mono
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: CoreEaselFont, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .clean:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .hip:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .fancy:
+            writeInt(&buf, Int32(3))
+        
+        
+        case .mono:
+            writeInt(&buf, Int32(4))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreEaselFont_lift(_ buf: RustBuffer) throws -> CoreEaselFont {
+    return try FfiConverterTypeCoreEaselFont.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreEaselFont_lower(_ value: CoreEaselFont) -> RustBuffer {
+    return FfiConverterTypeCoreEaselFont.lower(value)
+}
+
+
+
+
+public enum CoreEaselPalette: Equatable, Hashable {
+    
+    case vibrant
+    case chill
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension CoreEaselPalette: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreEaselPalette: FfiConverterRustBuffer {
+    typealias SwiftType = CoreEaselPalette
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreEaselPalette {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .vibrant
+        
+        case 2: return .chill
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: CoreEaselPalette, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .vibrant:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .chill:
+            writeInt(&buf, Int32(2))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreEaselPalette_lift(_ buf: RustBuffer) throws -> CoreEaselPalette {
+    return try FfiConverterTypeCoreEaselPalette.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreEaselPalette_lower(_ value: CoreEaselPalette) -> RustBuffer {
+    return FfiConverterTypeCoreEaselPalette.lower(value)
+}
+
+
+
+
+public enum CoreEaselShapeKind: Equatable, Hashable {
+    
+    case rectangle
+    case circle
+    case arrow
+    case freehand
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension CoreEaselShapeKind: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreEaselShapeKind: FfiConverterRustBuffer {
+    typealias SwiftType = CoreEaselShapeKind
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreEaselShapeKind {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .rectangle
+        
+        case 2: return .circle
+        
+        case 3: return .arrow
+        
+        case 4: return .freehand
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: CoreEaselShapeKind, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .rectangle:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .circle:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .arrow:
+            writeInt(&buf, Int32(3))
+        
+        
+        case .freehand:
+            writeInt(&buf, Int32(4))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreEaselShapeKind_lift(_ buf: RustBuffer) throws -> CoreEaselShapeKind {
+    return try FfiConverterTypeCoreEaselShapeKind.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreEaselShapeKind_lower(_ value: CoreEaselShapeKind) -> RustBuffer {
+    return FfiConverterTypeCoreEaselShapeKind.lower(value)
+}
+
+
+
+/**
+ * Paragraph styles from the largest to body text.
+ */
+
+public enum CoreEaselTextStyle: Equatable, Hashable {
+    
+    case ultra
+    case h0
+    case h1
+    case h2
+    case body
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension CoreEaselTextStyle: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreEaselTextStyle: FfiConverterRustBuffer {
+    typealias SwiftType = CoreEaselTextStyle
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreEaselTextStyle {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .ultra
+        
+        case 2: return .h0
+        
+        case 3: return .h1
+        
+        case 4: return .h2
+        
+        case 5: return .body
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: CoreEaselTextStyle, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .ultra:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .h0:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .h1:
+            writeInt(&buf, Int32(3))
+        
+        
+        case .h2:
+            writeInt(&buf, Int32(4))
+        
+        
+        case .body:
+            writeInt(&buf, Int32(5))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreEaselTextStyle_lift(_ buf: RustBuffer) throws -> CoreEaselTextStyle {
+    return try FfiConverterTypeCoreEaselTextStyle.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreEaselTextStyle_lower(_ value: CoreEaselTextStyle) -> RustBuffer {
+    return FfiConverterTypeCoreEaselTextStyle.lower(value)
+}
+
+
+
 /**
  * What becomes of a manifest's background where background pages must load on events and service workers
  * do not run.
@@ -26499,6 +27637,30 @@ fileprivate struct FfiConverterOptionTypeCoreDropTarget: FfiConverterRustBuffer 
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeCoreEaselDocument: FfiConverterRustBuffer {
+    typealias SwiftType = CoreEaselDocument?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeCoreEaselDocument.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeCoreEaselDocument.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypeCoreExtensionManifest: FfiConverterRustBuffer {
     typealias SwiftType = CoreExtensionManifest?
 
@@ -28653,6 +29815,81 @@ fileprivate struct FfiConverterSequenceTypeCoreDropItem: FfiConverterRustBuffer 
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypeCoreDropItem.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeCoreEaselFile: FfiConverterRustBuffer {
+    typealias SwiftType = [CoreEaselFile]
+
+    public static func write(_ value: [CoreEaselFile], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeCoreEaselFile.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [CoreEaselFile] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [CoreEaselFile]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeCoreEaselFile.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeCoreEaselObject: FfiConverterRustBuffer {
+    typealias SwiftType = [CoreEaselObject]
+
+    public static func write(_ value: [CoreEaselObject], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeCoreEaselObject.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [CoreEaselObject] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [CoreEaselObject]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeCoreEaselObject.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeCoreEaselPoint: FfiConverterRustBuffer {
+    typealias SwiftType = [CoreEaselPoint]
+
+    public static func write(_ value: [CoreEaselPoint], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeCoreEaselPoint.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [CoreEaselPoint] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [CoreEaselPoint]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeCoreEaselPoint.read(from: &buf))
         }
         return seq
     }
@@ -31921,6 +33158,112 @@ public func coreMobileDownloadSourceUrl(sourceUrl: String?, requestUrl: String?)
     uniffi_openarc_core_fn_func_core_mobile_download_source_url(
         FfiConverterOptionString.lower(sourceUrl),
         FfiConverterOptionString.lower(requestUrl),uniffiCallStatus
+    )
+})
+}
+/**
+ * An Easel as stored; `None` when it does not read.
+ */
+public func coreEaselDocumentRead(data: Data) -> CoreEaselDocument?  {
+    return try!  FfiConverterOptionTypeCoreEaselDocument.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_easel_document_read(
+        FfiConverterData.lower(data),uniffiCallStatus
+    )
+})
+}
+/**
+ * The Easel as `JSONEncoder` with sorted keys and ISO 8601 dates writes it; `None` for a number that is not
+ * finite, which `JSONEncoder` refuses.
+ */
+public func coreEaselDocumentWrite(document: CoreEaselDocument) -> Data?  {
+    return try!  FfiConverterOptionData.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_easel_document_write(
+        FfiConverterTypeCoreEaselDocument_lower(document),uniffiCallStatus
+    )
+})
+}
+/**
+ * The pictures the Easel keeps in its folder, sorted.
+ */
+public func coreEaselFileNames(document: CoreEaselDocument) -> [String]  {
+    return try!  FfiConverterSequenceString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_easel_file_names(
+        FfiConverterTypeCoreEaselDocument_lower(document),uniffiCallStatus
+    )
+})
+}
+/**
+ * The Easel's identity in an address: up to 64 letters, digits and dashes; `None` for any other address.
+ */
+public func coreEaselId(urlString: String?) -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_easel_id(
+        FfiConverterOptionString.lower(urlString),uniffiCallStatus
+    )
+})
+}
+/**
+ * A new Easel at `now` (seconds since 2001) holding only its title, `default_title` without one.
+ */
+public func coreEaselNew(id: String, titleObjectId: String, title: String?, now: Double, defaultTitle: String) -> CoreEaselDocument  {
+    return try!  FfiConverterTypeCoreEaselDocument_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_easel_new(
+        FfiConverterString.lower(id),
+        FfiConverterString.lower(titleObjectId),
+        FfiConverterOptionString.lower(title),
+        FfiConverterDouble.lower(now),
+        FfiConverterString.lower(defaultTitle),uniffiCallStatus
+    )
+})
+}
+/**
+ * The Easel's name: its title text's words, trimmed, or `default_title`.
+ */
+public func coreEaselTitle(titleText: String?, defaultTitle: String) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_easel_title(
+        FfiConverterOptionString.lower(titleText),
+        FfiConverterString.lower(defaultTitle),uniffiCallStatus
+    )
+})
+}
+/**
+ * The pictures to delete: ones the Easel no longer names, older than ten minutes, since an undo may bring back
+ * the object of a newer one.
+ */
+public func coreEaselUnusedFiles(document: CoreEaselDocument, files: [CoreEaselFile]) -> [String]  {
+    return try!  FfiConverterSequenceString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_easel_unused_files(
+        FfiConverterTypeCoreEaselDocument_lower(document),
+        FfiConverterSequenceTypeCoreEaselFile.lower(files),uniffiCallStatus
+    )
+})
+}
+/**
+ * The Easel's address.
+ */
+public func coreEaselUrl(easelId: String) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_easel_url(
+        FfiConverterString.lower(easelId),uniffiCallStatus
+    )
+})
+}
+/**
+ * The document's width in Easel points.
+ */
+public func coreEaselWidth() -> Double  {
+    return try!  FfiConverterDouble.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_easel_width(uniffiCallStatus
     )
 })
 }
@@ -35636,6 +36979,33 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_mobile_download_source_url() != 10613) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_easel_document_read() != 1406) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_easel_document_write() != 24979) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_easel_file_names() != 60810) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_easel_id() != 24594) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_easel_new() != 52736) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_easel_title() != 52856) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_easel_unused_files() != 52762) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_easel_url() != 22656) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_easel_width() != 30649) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_chromium_extension_resource_url() != 41599) {

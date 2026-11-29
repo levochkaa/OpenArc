@@ -1,0 +1,484 @@
+//! Easels: canvases of text, shapes, pictures and page captures that live in the sidebar as pinned tabs at
+//! `openarc://easel/<id>`. The core keeps the document, its stored format (`Easels/<id>/easel.json`, as Swift's
+//! synthesized `Codable` and `JSONEncoder` wrote it with ISO 8601 dates), and the store's file rules. The
+//! platform draws the canvas, with its palette and type, and keeps the files.
+
+use serde_json::Value;
+
+use crate::bytes::Bytes;
+use crate::sync::json::{self, Json, Keyed, Object};
+use crate::sync::mobile_tabs::{date, date_string};
+use crate::sync::text::trim;
+
+const SCHEME: &str = "openarc";
+const HOST: &str = "easel";
+/// The document is this many points wide and scales with the view.
+const WIDTH: f64 = 1000.0;
+
+// MARK: - Model
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]
+pub enum CoreEaselColor {
+    Black,
+    Yellow,
+    Pink,
+    Red,
+    LightGreen,
+    DarkGreen,
+    White,
+    Gray,
+    Purple,
+    LightBlue,
+    DarkBlue,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]
+pub enum CoreEaselPalette {
+    Vibrant,
+    Chill,
+}
+
+/// Paragraph styles from the largest to body text.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]
+pub enum CoreEaselTextStyle {
+    Ultra,
+    H0,
+    H1,
+    H2,
+    Body,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]
+pub enum CoreEaselFont {
+    Clean,
+    Hip,
+    Fancy,
+    Mono,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]
+pub enum CoreEaselShapeKind {
+    Rectangle,
+    Circle,
+    Arrow,
+    Freehand,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, uniffi::Record)]
+pub struct CoreEaselPoint {
+    pub x: f64,
+    pub y: f64,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, uniffi::Record)]
+pub struct CoreEaselRect {
+    pub x: f64,
+    pub y: f64,
+    pub width: f64,
+    pub height: f64,
+}
+
+#[derive(Clone, Debug, PartialEq, uniffi::Record)]
+pub struct CoreEaselText {
+    pub string: String,
+    pub style: CoreEaselTextStyle,
+    pub font: CoreEaselFont,
+    /// The text that names the Easel.
+    pub is_title: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, uniffi::Record)]
+pub struct CoreEaselShape {
+    pub kind: CoreEaselShapeKind,
+    pub color: CoreEaselColor,
+    /// A drawing's points, each from 0 to 1 within the frame.
+    pub points: Vec<CoreEaselPoint>,
+    /// An arrow's tail and tip, each from 0 to 1 within the frame.
+    pub arrow_start: CoreEaselPoint,
+    pub arrow_end: CoreEaselPoint,
+}
+
+#[derive(Clone, Debug, PartialEq, uniffi::Record)]
+pub struct CoreEaselImage {
+    /// The picture's file in the Easel's folder.
+    pub file_name: String,
+    pub alt_text: Option<String>,
+}
+
+/// Part of a page: its picture, where it came from, and whether it refreshes from the open page.
+#[derive(Clone, Debug, PartialEq, uniffi::Record)]
+pub struct CoreEaselCapture {
+    pub file_name: String,
+    pub url_string: String,
+    pub title: String,
+    /// The outlined part of the page's visible area, each value from 0 to 1.
+    pub region: CoreEaselRect,
+    pub is_live: bool,
+    /// Seconds since 2001.
+    pub captured_at: f64,
+}
+
+#[derive(Clone, Debug, PartialEq, uniffi::Enum)]
+pub enum CoreEaselContent {
+    Text { text: CoreEaselText },
+    Shape { shape: CoreEaselShape },
+    Image { image: CoreEaselImage },
+    Capture { capture: CoreEaselCapture },
+}
+
+#[derive(Clone, Debug, PartialEq, uniffi::Record)]
+pub struct CoreEaselObject {
+    pub id: String,
+    /// In Easel points.
+    pub frame: CoreEaselRect,
+    pub content: CoreEaselContent,
+}
+
+/// An Easel; dates are seconds since 2001, and objects run back to front.
+#[derive(Clone, Debug, PartialEq, uniffi::Record)]
+pub struct CoreEaselDocument {
+    pub id: String,
+    pub palette: CoreEaselPalette,
+    pub uses_alignment_guides: bool,
+    pub created_at: f64,
+    pub modified_at: f64,
+    pub objects: Vec<CoreEaselObject>,
+}
+
+macro_rules! raw_names {
+    ($type:ty, $($case:ident => $name:literal),+ $(,)?) => {
+        impl $type {
+            fn raw(self) -> &'static str {
+                match self { $(Self::$case => $name),+ }
+            }
+
+            fn of(raw: &str) -> Option<Self> {
+                match raw { $($name => Some(Self::$case),)+ _ => None }
+            }
+        }
+    };
+}
+
+raw_names!(CoreEaselColor, Black => "black", Yellow => "yellow", Pink => "pink", Red => "red", LightGreen => "lightGreen",
+    DarkGreen => "darkGreen", White => "white", Gray => "gray", Purple => "purple", LightBlue => "lightBlue",
+    DarkBlue => "darkBlue");
+raw_names!(CoreEaselPalette, Vibrant => "vibrant", Chill => "chill");
+raw_names!(CoreEaselTextStyle, Ultra => "ultra", H0 => "h0", H1 => "h1", H2 => "h2", Body => "body");
+raw_names!(CoreEaselFont, Clean => "clean", Hip => "hip", Fancy => "fancy", Mono => "mono");
+raw_names!(CoreEaselShapeKind, Rectangle => "rectangle", Circle => "circle", Arrow => "arrow", Freehand => "freehand");
+
+// MARK: - Addresses
+
+/// The Easel's address.
+#[uniffi::export(name = "core_easel_url")]
+pub fn easel_url(easel_id: String) -> String {
+    format!("{SCHEME}://{HOST}/{easel_id}")
+}
+
+/// The Easel's identity in an address: up to 64 letters, digits and dashes; `None` for any other address.
+#[uniffi::export(name = "core_easel_id")]
+pub fn easel_id(url_string: Option<String>) -> Option<String> {
+    let url_string = url_string?;
+    // Most addresses are web pages: the scheme, everything before the first colon, settles them unparsed.
+    let scheme = url_string.as_bytes().get(..=SCHEME.len())?;
+    if !scheme[..SCHEME.len()].eq_ignore_ascii_case(SCHEME.as_bytes()) || scheme[SCHEME.len()] != b':' {
+        return None;
+    }
+    let components = crate::web::components::UrlComponents::parse(&url_string)?;
+    if components.scheme()?.to_lowercase() != SCHEME || components.host()?.to_lowercase() != HOST {
+        return None;
+    }
+    let path = components.path();
+    let id = path.trim_matches('/');
+    let characters = crate::import::foundation::characters(id);
+    let valid = !id.is_empty()
+        && !id.contains('/')
+        && characters.len() <= 64
+        && characters.iter().all(|character| character == &"-" || is_letter_or_number(character));
+    valid.then(|| id.to_owned())
+}
+
+/// Swift's `Character.isLetter || isNumber`: the first scalar's general category is a letter or a number.
+fn is_letter_or_number(character: &str) -> bool {
+    use icu_properties::CodePointMapData;
+    use icu_properties::props::GeneralCategory::*;
+    let Some(first) = character.chars().next() else { return false };
+    matches!(
+        CodePointMapData::<icu_properties::props::GeneralCategory>::new().get(first),
+        UppercaseLetter
+            | LowercaseLetter
+            | TitlecaseLetter
+            | ModifierLetter
+            | OtherLetter
+            | DecimalNumber
+            | LetterNumber
+            | OtherNumber
+    )
+}
+
+// MARK: - Document
+
+/// Where a new Easel puts its title, in Easel points.
+const TITLE_FRAME: CoreEaselRect = CoreEaselRect { x: 200.0, y: 35.0, width: 600.0, height: 72.0 };
+
+/// The document's width in Easel points.
+#[uniffi::export(name = "core_easel_width")]
+pub fn easel_width() -> f64 {
+    WIDTH
+}
+
+/// A new Easel at `now` (seconds since 2001) holding only its title, `default_title` without one.
+#[uniffi::export(name = "core_easel_new")]
+pub fn easel_new(
+    id: String,
+    title_object_id: String,
+    title: Option<String>,
+    now: f64,
+    default_title: String,
+) -> CoreEaselDocument {
+    CoreEaselDocument {
+        id,
+        palette: CoreEaselPalette::Vibrant,
+        uses_alignment_guides: true,
+        created_at: now,
+        modified_at: now,
+        objects: vec![CoreEaselObject {
+            id: title_object_id,
+            frame: TITLE_FRAME,
+            content: CoreEaselContent::Text {
+                text: CoreEaselText {
+                    string: title.unwrap_or(default_title),
+                    style: CoreEaselTextStyle::H2,
+                    font: CoreEaselFont::Clean,
+                    is_title: true,
+                },
+            },
+        }],
+    }
+}
+
+/// The Easel's name: its title text's words, trimmed, or `default_title`.
+#[uniffi::export(name = "core_easel_title")]
+pub fn easel_title(title_text: Option<String>, default_title: String) -> String {
+    let title = title_text.as_deref().map(trim).unwrap_or_default();
+    if title.is_empty() { default_title } else { title.to_owned() }
+}
+
+fn file_names(content: &CoreEaselContent) -> Vec<&str> {
+    match content {
+        CoreEaselContent::Image { image } => vec![image.file_name.as_str()],
+        CoreEaselContent::Capture { capture } => vec![capture.file_name.as_str()],
+        _ => Vec::new(),
+    }
+}
+
+/// The pictures the Easel keeps in its folder, sorted.
+#[uniffi::export(name = "core_easel_file_names")]
+pub fn easel_file_names(document: CoreEaselDocument) -> Vec<String> {
+    let mut names: Vec<String> =
+        document.objects.iter().flat_map(|object| file_names(&object.content)).map(str::to_owned).collect();
+    names.sort();
+    names.dedup();
+    names
+}
+
+/// A picture file in an Easel's folder and how long ago it was made, in seconds.
+#[derive(Clone, Debug, PartialEq, uniffi::Record)]
+pub struct CoreEaselFile {
+    pub name: String,
+    pub age: f64,
+}
+
+/// The pictures to delete: ones the Easel no longer names, older than ten minutes, since an undo may bring back
+/// the object of a newer one.
+#[uniffi::export(name = "core_easel_unused_files")]
+pub fn easel_unused_files(document: CoreEaselDocument, files: Vec<CoreEaselFile>) -> Vec<String> {
+    let used = easel_file_names(document);
+    files.into_iter().filter(|file| !used.contains(&file.name) && file.age > 600.0).map(|file| file.name).collect()
+}
+
+// MARK: - Stored format
+
+fn number(value: &Value) -> json::Decoded<f64> {
+    json::double(value)
+}
+
+/// `CGPoint`'s `Codable`: `[x, y]`.
+fn point(value: &Value) -> json::Decoded<CoreEaselPoint> {
+    let items = value.as_array().map_or_else(|| json::error("expected a point"), Ok)?;
+    let (Some(x), Some(y)) = (items.first(), items.get(1)) else { return json::error("short point") };
+    Ok(CoreEaselPoint { x: number(x)?, y: number(y)? })
+}
+
+/// `CGRect`'s `Codable`: `[[x, y], [width, height]]`.
+fn rect(value: &Value) -> json::Decoded<CoreEaselRect> {
+    let items = value.as_array().map_or_else(|| json::error("expected a rectangle"), Ok)?;
+    let (Some(origin), Some(size)) = (items.first(), items.get(1)) else { return json::error("short rectangle") };
+    let (origin, size) = (point(origin)?, point(size)?);
+    Ok(CoreEaselRect { x: origin.x, y: origin.y, width: size.x, height: size.y })
+}
+
+fn raw<T>(of: fn(&str) -> Option<T>) -> impl Fn(&Value) -> json::Decoded<T> {
+    move |value| value.as_str().and_then(of).map_or_else(|| json::error("unknown case"), Ok)
+}
+
+/// An ISO 8601 date as `JSONDecoder`'s `.iso8601` reads it on macOS 26, in seconds since 2001.
+fn iso_date(value: &Value) -> json::Decoded<f64> {
+    date(&json::string(value)?).map_or_else(|| json::error("bad date"), Ok)
+}
+
+/// A synthesized `Codable` case: a single key naming the case, holding `{"_0": value}`.
+fn case(value: &Value) -> json::Decoded<(&str, &Value)> {
+    let object = value.as_object().map_or_else(|| json::error("expected an object"), Ok)?;
+    let mut entries = object.iter();
+    let (Some((name, payload)), None) = (entries.next(), entries.next()) else {
+        return json::error("one case expected");
+    };
+    Ok((name.as_str(), Keyed::of(payload)?.decode("_0", Ok)?))
+}
+
+fn content(value: &Value) -> json::Decoded<CoreEaselContent> {
+    let (name, payload) = case(value)?;
+    let keys = Keyed::of(payload)?;
+    Ok(match name {
+        "text" => CoreEaselContent::Text {
+            text: CoreEaselText {
+                string: keys.decode("string", json::string)?,
+                style: keys.decode("style", raw(CoreEaselTextStyle::of))?,
+                font: keys.decode("font", raw(CoreEaselFont::of))?,
+                is_title: keys.decode("isTitle", json::boolean)?,
+            },
+        },
+        "shape" => CoreEaselContent::Shape {
+            shape: CoreEaselShape {
+                kind: keys.decode("kind", raw(CoreEaselShapeKind::of))?,
+                color: keys.decode("color", raw(CoreEaselColor::of))?,
+                points: keys.decode("points", |value| json::array(value, point))?,
+                arrow_start: keys.decode("arrowStart", point)?,
+                arrow_end: keys.decode("arrowEnd", point)?,
+            },
+        },
+        "image" => CoreEaselContent::Image {
+            image: CoreEaselImage {
+                file_name: keys.decode("fileName", json::string)?,
+                alt_text: keys.decode_if_present("altText", json::string)?,
+            },
+        },
+        "capture" => CoreEaselContent::Capture {
+            capture: CoreEaselCapture {
+                file_name: keys.decode("fileName", json::string)?,
+                url_string: keys.decode("urlString", json::string)?,
+                title: keys.decode("title", json::string)?,
+                region: keys.decode("region", rect)?,
+                is_live: keys.decode("isLive", json::boolean)?,
+                captured_at: keys.decode("capturedAt", iso_date)?,
+            },
+        },
+        _ => return json::error("unknown content"),
+    })
+}
+
+fn object(value: &Value) -> json::Decoded<CoreEaselObject> {
+    let keys = Keyed::of(value)?;
+    Ok(CoreEaselObject {
+        id: keys.decode("id", json::string)?,
+        frame: keys.decode("frame", rect)?,
+        content: keys.decode("content", content)?,
+    })
+}
+
+/// An Easel as stored; `None` when it does not read.
+#[uniffi::export(name = "core_easel_document_read")]
+pub fn easel_document_read(data: Bytes) -> Option<CoreEaselDocument> {
+    let value = json::parse(&data).ok()?;
+    let keys = Keyed::of(&value).ok()?;
+    Some(CoreEaselDocument {
+        id: keys.decode("id", json::string).ok()?,
+        palette: keys.decode("palette", raw(CoreEaselPalette::of)).ok()?,
+        uses_alignment_guides: keys.decode("usesAlignmentGuides", json::boolean).ok()?,
+        created_at: keys.decode("createdAt", iso_date).ok()?,
+        modified_at: keys.decode("modifiedAt", iso_date).ok()?,
+        objects: keys.decode("objects", |value| json::array(value, object)).ok()?,
+    })
+}
+
+fn point_json(point: &CoreEaselPoint) -> Json {
+    Json::Array(vec![Json::Double(point.x), Json::Double(point.y)])
+}
+
+fn rect_json(rect: &CoreEaselRect) -> Json {
+    Json::Array(vec![
+        point_json(&CoreEaselPoint { x: rect.x, y: rect.y }),
+        point_json(&CoreEaselPoint { x: rect.width, y: rect.height }),
+    ])
+}
+
+fn content_json(content: &CoreEaselContent) -> Json {
+    let (name, payload) = match content {
+        CoreEaselContent::Text { text } => (
+            "text",
+            Object::new()
+                .put("string", Json::string(&text.string))
+                .put("style", Json::string(text.style.raw()))
+                .put("font", Json::string(text.font.raw()))
+                .put("isTitle", Json::Bool(text.is_title))
+                .build(),
+        ),
+        CoreEaselContent::Shape { shape } => (
+            "shape",
+            Object::new()
+                .put("kind", Json::string(shape.kind.raw()))
+                .put("color", Json::string(shape.color.raw()))
+                .put("points", Json::Array(shape.points.iter().map(point_json).collect()))
+                .put("arrowStart", point_json(&shape.arrow_start))
+                .put("arrowEnd", point_json(&shape.arrow_end))
+                .build(),
+        ),
+        CoreEaselContent::Image { image } => (
+            "image",
+            Object::new()
+                .put("fileName", Json::string(&image.file_name))
+                .put_some("altText", image.alt_text.as_deref().map(Json::string))
+                .build(),
+        ),
+        CoreEaselContent::Capture { capture } => (
+            "capture",
+            Object::new()
+                .put("fileName", Json::string(&capture.file_name))
+                .put("urlString", Json::string(&capture.url_string))
+                .put("title", Json::string(&capture.title))
+                .put("region", rect_json(&capture.region))
+                .put("isLive", Json::Bool(capture.is_live))
+                .put("capturedAt", Json::string(&date_string(capture.captured_at)))
+                .build(),
+        ),
+    };
+    Object::new().put(name, Object::new().put("_0", payload).build()).build()
+}
+
+/// The Easel as `JSONEncoder` with sorted keys and ISO 8601 dates writes it; `None` for a number that is not
+/// finite, which `JSONEncoder` refuses.
+#[uniffi::export(name = "core_easel_document_write")]
+pub fn easel_document_write(document: CoreEaselDocument) -> Option<Bytes> {
+    let objects = document.objects.iter().map(|object| {
+        Object::new()
+            .put("id", Json::string(&object.id))
+            .put("frame", rect_json(&object.frame))
+            .put("content", content_json(&object.content))
+            .build()
+    });
+    Object::new()
+        .put("id", Json::string(&document.id))
+        .put("palette", Json::string(document.palette.raw()))
+        .put("usesAlignmentGuides", Json::Bool(document.uses_alignment_guides))
+        .put("createdAt", Json::string(&date_string(document.created_at)))
+        .put("modifiedAt", Json::string(&date_string(document.modified_at)))
+        .put("objects", Json::Array(objects.collect()))
+        .build()
+        .write(json::Format::SORTED)
+        .ok()
+        .map(Bytes)
+}
+
+#[cfg(test)]
+mod fixture_tests;

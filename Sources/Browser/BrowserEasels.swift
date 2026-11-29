@@ -11,20 +11,12 @@ enum BrowserEaselURL {
     static let host = "easel"
 
     static func urlString(forEaselID id: String) -> String {
-        "\(BrowserInternalURLNormalizer.canonicalScheme)://\(host)/\(id)"
+        coreEaselUrl(easelId: id)
     }
 
     /// The Easel's ID, or nil for any other address.
     static func easelID(from urlString: String?) -> String? {
-        guard let urlString, let components = URLComponents(string: urlString),
-              components.scheme?.lowercased() == BrowserInternalURLNormalizer.canonicalScheme,
-              components.host?.lowercased() == host
-        else { return nil }
-        let id = components.path.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
-        guard !id.isEmpty, !id.contains("/"), id.count <= 64,
-              id.allSatisfy({ $0.isLetter || $0.isNumber || $0 == "-" })
-        else { return nil }
-        return id
+        coreEaselId(urlString: urlString)
     }
 
     static func isEasel(_ urlString: String?) -> Bool {
@@ -343,8 +335,7 @@ struct BrowserEaselDocument: Codable, Equatable, Identifiable {
 
     /// The title text's words, or the default name.
     var title: String {
-        let string = titleObject?.content.text?.string.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        return string.isEmpty ? BrowserStrings.easelUntitled : string
+        coreEaselTitle(titleText: titleObject?.content.text?.string, defaultTitle: BrowserStrings.easelUntitled)
     }
 
     var titleObject: BrowserEaselObject? {
@@ -362,19 +353,10 @@ struct BrowserEaselDocument: Codable, Equatable, Identifiable {
 
     /// A new Easel holds only its title.
     static func new(id: String = UUID().uuidString, title: String? = nil, now: Date = Date()) -> Self {
-        Self(
-            id: id,
-            createdAt: now,
-            modifiedAt: now,
-            objects: [BrowserEaselObject(
-                frame: titleFrame,
-                content: .text(BrowserEaselText(
-                    string: title ?? BrowserStrings.easelUntitled,
-                    style: .h2,
-                    isTitle: true,
-                )),
-            )],
-        )
+        Self(coreEaselNew(
+            id: id, titleObjectId: UUID().uuidString, title: title, now: now.timeIntervalSinceReferenceDate,
+            defaultTitle: BrowserStrings.easelUntitled,
+        ))
     }
 
     func index(of id: String) -> Int? {
@@ -400,19 +382,6 @@ struct BrowserEaselDocument: Codable, Equatable, Identifiable {
 
     // MARK: Private
 
-    private static let encoder: JSONEncoder = {
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.sortedKeys]
-        encoder.dateEncodingStrategy = .iso8601
-        return encoder
-    }()
-
-    private static let decoder: JSONDecoder = {
-        let decoder = JSONDecoder()
-        decoder.dateDecodingStrategy = .iso8601
-        return decoder
-    }()
-
     let directory: URL?
 
     private var documents = [String: BrowserEaselDocument]()
@@ -434,7 +403,7 @@ struct BrowserEaselDocument: Codable, Equatable, Identifiable {
     func document(id: String) -> BrowserEaselDocument? {
         if let document = documents[id] { return document }
         guard let url = documentURL(id), let data = try? Data(contentsOf: url),
-              let document = try? Self.decoder.decode(BrowserEaselDocument.self, from: data)
+              let document = coreEaselDocumentRead(data: data).map(BrowserEaselDocument.init)
         else { return nil }
         documents[id] = document
         return document
@@ -443,7 +412,7 @@ struct BrowserEaselDocument: Codable, Equatable, Identifiable {
     func save(_ document: BrowserEaselDocument) {
         guard documents[document.id] != document else { return }
         documents[document.id] = document
-        if let url = documentURL(document.id), let data = try? Self.encoder.encode(document) {
+        if let url = documentURL(document.id), let data = coreEaselDocumentWrite(document: document.core) {
             try? FileManager.default.createDirectory(
                 at: url.deletingLastPathComponent(),
                 withIntermediateDirectories: true,
@@ -525,14 +494,15 @@ struct BrowserEaselDocument: Codable, Equatable, Identifiable {
         guard let images = folderURL(document.id)?.appendingPathComponent("images", isDirectory: true),
               let files = try? FileManager.default.contentsOfDirectory(atPath: images.path)
         else { return }
-        let used = document.fileNames
-        for file in files where !used.contains(file) {
-            // A picture added moments ago may belong to an object an undo brings back.
+        let now = Date()
+        let ages = files.map { file -> CoreEaselFile in
             let url = images.appendingPathComponent(file)
             let created = (try? url.resourceValues(forKeys: [.creationDateKey]))?.creationDate ?? .distantPast
-            if Date().timeIntervalSince(created) > 600 {
-                try? FileManager.default.removeItem(at: url)
-            }
+            return CoreEaselFile(name: file, age: now.timeIntervalSince(created))
+        }
+        // A picture added moments ago may belong to an object an undo brings back.
+        for file in coreEaselUnusedFiles(document: document.core, files: ages) {
+            try? FileManager.default.removeItem(at: images.appendingPathComponent(file))
         }
     }
 }
