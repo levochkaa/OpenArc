@@ -6085,6 +6085,257 @@ public func FfiConverterTypeCoreChromiumKeyword_lift(_ buf: RustBuffer) throws -
 
 
 /**
+ * The text and candidates the list is made from.
+ */
+public struct CoreCommandBarInput: Equatable, Hashable {
+    /**
+     * The typed text, trimmed.
+     */
+    public var query: String
+    /**
+     * The field as it is: a space at its end makes the text a search.
+     */
+    public var field: String
+    /**
+     * Delete just removed the completion of this very field, so the search comes first.
+     */
+    public var completionRemoved: Bool
+    public var local: [CoreCommandSuggestion]
+    public var primary: CoreCommandSuggestion?
+    public var aiSearch: CoreCommandSuggestion?
+    /**
+     * The engine's suggestions as rows, already resolved.
+     */
+    public var remote: [CoreCommandSuggestion]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * The typed text, trimmed.
+         */query: String, 
+        /**
+         * The field as it is: a space at its end makes the text a search.
+         */field: String, 
+        /**
+         * Delete just removed the completion of this very field, so the search comes first.
+         */completionRemoved: Bool, local: [CoreCommandSuggestion], primary: CoreCommandSuggestion?, aiSearch: CoreCommandSuggestion?, 
+        /**
+         * The engine's suggestions as rows, already resolved.
+         */remote: [CoreCommandSuggestion]) {
+        self.query = query
+        self.field = field
+        self.completionRemoved = completionRemoved
+        self.local = local
+        self.primary = primary
+        self.aiSearch = aiSearch
+        self.remote = remote
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreCommandBarInput: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreCommandBarInput: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreCommandBarInput {
+        return
+            try CoreCommandBarInput(
+                query: FfiConverterString.read(from: &buf), 
+                field: FfiConverterString.read(from: &buf), 
+                completionRemoved: FfiConverterBool.read(from: &buf), 
+                local: FfiConverterSequenceTypeCoreCommandSuggestion.read(from: &buf), 
+                primary: FfiConverterOptionTypeCoreCommandSuggestion.read(from: &buf), 
+                aiSearch: FfiConverterOptionTypeCoreCommandSuggestion.read(from: &buf), 
+                remote: FfiConverterSequenceTypeCoreCommandSuggestion.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreCommandBarInput, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.query, into: &buf)
+        FfiConverterString.write(value.field, into: &buf)
+        FfiConverterBool.write(value.completionRemoved, into: &buf)
+        FfiConverterSequenceTypeCoreCommandSuggestion.write(value.local, into: &buf)
+        FfiConverterOptionTypeCoreCommandSuggestion.write(value.primary, into: &buf)
+        FfiConverterOptionTypeCoreCommandSuggestion.write(value.aiSearch, into: &buf)
+        FfiConverterSequenceTypeCoreCommandSuggestion.write(value.remote, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreCommandBarInput_lift(_ buf: RustBuffer) throws -> CoreCommandBarInput {
+    return try FfiConverterTypeCoreCommandBarInput.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreCommandBarInput_lower(_ value: CoreCommandBarInput) -> RustBuffer {
+    return FfiConverterTypeCoreCommandBarInput.lower(value)
+}
+
+
+/**
+ * A row of the list: its candidate, with the tabs that share it and the address it completes the field to.
+ */
+public struct CoreCommandRow: Equatable, Hashable {
+    public var source: CoreCommandSuggestionSource
+    public var tabIds: [String]
+    public var completionText: String?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(source: CoreCommandSuggestionSource, tabIds: [String], completionText: String?) {
+        self.source = source
+        self.tabIds = tabIds
+        self.completionText = completionText
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreCommandRow: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreCommandRow: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreCommandRow {
+        return
+            try CoreCommandRow(
+                source: FfiConverterTypeCoreCommandSuggestionSource.read(from: &buf), 
+                tabIds: FfiConverterSequenceString.read(from: &buf), 
+                completionText: FfiConverterOptionString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreCommandRow, into buf: inout [UInt8]) {
+        FfiConverterTypeCoreCommandSuggestionSource.write(value.source, into: &buf)
+        FfiConverterSequenceString.write(value.tabIds, into: &buf)
+        FfiConverterOptionString.write(value.completionText, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreCommandRow_lift(_ buf: RustBuffer) throws -> CoreCommandRow {
+    return try FfiConverterTypeCoreCommandRow.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreCommandRow_lower(_ value: CoreCommandRow) -> RustBuffer {
+    return FfiConverterTypeCoreCommandRow.lower(value)
+}
+
+
+/**
+ * What the list reads of a suggestion.
+ */
+public struct CoreCommandSuggestion: Equatable, Hashable {
+    public var kind: CoreCommandSuggestionKind
+    public var displayText: String
+    public var resolvedUrl: String
+    public var commandId: String?
+    public var tabIds: [String]
+    /**
+     * Does something, as a command does, and leaves the typed text in the field.
+     */
+    public var isAction: Bool
+    /**
+     * The page's address as the field completes the typed text to it.
+     */
+    public var completionText: String?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(kind: CoreCommandSuggestionKind, displayText: String, resolvedUrl: String, commandId: String?, tabIds: [String], 
+        /**
+         * Does something, as a command does, and leaves the typed text in the field.
+         */isAction: Bool, 
+        /**
+         * The page's address as the field completes the typed text to it.
+         */completionText: String?) {
+        self.kind = kind
+        self.displayText = displayText
+        self.resolvedUrl = resolvedUrl
+        self.commandId = commandId
+        self.tabIds = tabIds
+        self.isAction = isAction
+        self.completionText = completionText
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreCommandSuggestion: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreCommandSuggestion: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreCommandSuggestion {
+        return
+            try CoreCommandSuggestion(
+                kind: FfiConverterTypeCoreCommandSuggestionKind.read(from: &buf), 
+                displayText: FfiConverterString.read(from: &buf), 
+                resolvedUrl: FfiConverterString.read(from: &buf), 
+                commandId: FfiConverterOptionString.read(from: &buf), 
+                tabIds: FfiConverterSequenceString.read(from: &buf), 
+                isAction: FfiConverterBool.read(from: &buf), 
+                completionText: FfiConverterOptionString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreCommandSuggestion, into buf: inout [UInt8]) {
+        FfiConverterTypeCoreCommandSuggestionKind.write(value.kind, into: &buf)
+        FfiConverterString.write(value.displayText, into: &buf)
+        FfiConverterString.write(value.resolvedUrl, into: &buf)
+        FfiConverterOptionString.write(value.commandId, into: &buf)
+        FfiConverterSequenceString.write(value.tabIds, into: &buf)
+        FfiConverterBool.write(value.isAction, into: &buf)
+        FfiConverterOptionString.write(value.completionText, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreCommandSuggestion_lift(_ buf: RustBuffer) throws -> CoreCommandSuggestion {
+    return try FfiConverterTypeCoreCommandSuggestion.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreCommandSuggestion_lower(_ value: CoreCommandSuggestion) -> RustBuffer {
+    return FfiConverterTypeCoreCommandSuggestion.lower(value)
+}
+
+
+/**
  * A browser found on this device, on its newest profile.
  */
 public struct CoreDetectedImport: Equatable, Hashable {
@@ -12344,6 +12595,210 @@ public func FfiConverterTypeCoreCaptureKind_lift(_ buf: RustBuffer) throws -> Co
 
 
 
+
+public enum CoreCommandSuggestionKind: Equatable, Hashable {
+    
+    case bookmark
+    case history
+    case openTab
+    case url
+    case search
+    case googleSuggestion
+    case aiSearch
+    case command
+    case note
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension CoreCommandSuggestionKind: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreCommandSuggestionKind: FfiConverterRustBuffer {
+    typealias SwiftType = CoreCommandSuggestionKind
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreCommandSuggestionKind {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .bookmark
+        
+        case 2: return .history
+        
+        case 3: return .openTab
+        
+        case 4: return .url
+        
+        case 5: return .search
+        
+        case 6: return .googleSuggestion
+        
+        case 7: return .aiSearch
+        
+        case 8: return .command
+        
+        case 9: return .note
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: CoreCommandSuggestionKind, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .bookmark:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .history:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .openTab:
+            writeInt(&buf, Int32(3))
+        
+        
+        case .url:
+            writeInt(&buf, Int32(4))
+        
+        
+        case .search:
+            writeInt(&buf, Int32(5))
+        
+        
+        case .googleSuggestion:
+            writeInt(&buf, Int32(6))
+        
+        
+        case .aiSearch:
+            writeInt(&buf, Int32(7))
+        
+        
+        case .command:
+            writeInt(&buf, Int32(8))
+        
+        
+        case .note:
+            writeInt(&buf, Int32(9))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreCommandSuggestionKind_lift(_ buf: RustBuffer) throws -> CoreCommandSuggestionKind {
+    return try FfiConverterTypeCoreCommandSuggestionKind.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreCommandSuggestionKind_lower(_ value: CoreCommandSuggestionKind) -> RustBuffer {
+    return FfiConverterTypeCoreCommandSuggestionKind.lower(value)
+}
+
+
+
+/**
+ * Where a row of the list comes from.
+ */
+
+public enum CoreCommandSuggestionSource: Equatable, Hashable {
+    
+    case local(index: UInt32
+    )
+    case primary
+    case aiSearch
+    case remote(index: UInt32
+    )
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension CoreCommandSuggestionSource: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreCommandSuggestionSource: FfiConverterRustBuffer {
+    typealias SwiftType = CoreCommandSuggestionSource
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreCommandSuggestionSource {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .local(index: try FfiConverterUInt32.read(from: &buf)
+        )
+        
+        case 2: return .primary
+        
+        case 3: return .aiSearch
+        
+        case 4: return .remote(index: try FfiConverterUInt32.read(from: &buf)
+        )
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: CoreCommandSuggestionSource, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case let .local(index):
+            writeInt(&buf, Int32(1))
+            FfiConverterUInt32.write(index, into: &buf)
+            
+        
+        case .primary:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .aiSearch:
+            writeInt(&buf, Int32(3))
+        
+        
+        case let .remote(index):
+            writeInt(&buf, Int32(4))
+            FfiConverterUInt32.write(index, into: &buf)
+            
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreCommandSuggestionSource_lift(_ buf: RustBuffer) throws -> CoreCommandSuggestionSource {
+    return try FfiConverterTypeCoreCommandSuggestionSource.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreCommandSuggestionSource_lower(_ value: CoreCommandSuggestionSource) -> RustBuffer {
+    return FfiConverterTypeCoreCommandSuggestionSource.lower(value)
+}
+
+
+
 /**
  * A protocol version 4 operation.
  */
@@ -16861,6 +17316,30 @@ fileprivate struct FfiConverterOptionTypeCoreCapture: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeCoreCommandSuggestion: FfiConverterRustBuffer {
+    typealias SwiftType = CoreCommandSuggestion?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeCoreCommandSuggestion.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeCoreCommandSuggestion.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypeCoreImportedTheme: FfiConverterRustBuffer {
     typealias SwiftType = CoreImportedTheme?
 
@@ -18182,6 +18661,56 @@ fileprivate struct FfiConverterSequenceTypeCoreChromiumKeyword: FfiConverterRust
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypeCoreChromiumKeyword.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeCoreCommandRow: FfiConverterRustBuffer {
+    typealias SwiftType = [CoreCommandRow]
+
+    public static func write(_ value: [CoreCommandRow], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeCoreCommandRow.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [CoreCommandRow] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [CoreCommandRow]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeCoreCommandRow.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeCoreCommandSuggestion: FfiConverterRustBuffer {
+    typealias SwiftType = [CoreCommandSuggestion]
+
+    public static func write(_ value: [CoreCommandSuggestion], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeCoreCommandSuggestion.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [CoreCommandSuggestion] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [CoreCommandSuggestion]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeCoreCommandSuggestion.read(from: &buf))
         }
         return seq
     }
@@ -19615,6 +20144,55 @@ public func coreBookmarkNormalizedUrl(url: String) -> String  {
         uniffiCallStatus in
     uniffi_openarc_core_fn_func_core_bookmark_normalized_url(
         FfiConverterString.lower(url),uniffiCallStatus
+    )
+})
+}
+public func coreCommandBarAssemble(input: CoreCommandBarInput) -> [CoreCommandRow]  {
+    return try!  FfiConverterSequenceTypeCoreCommandRow.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_command_bar_assemble(
+        FfiConverterTypeCoreCommandBarInput_lower(input),uniffiCallStatus
+    )
+})
+}
+public func coreCommandBarCarriedRemote(texts: [String], query: String) -> [String]  {
+    return try!  FfiConverterSequenceString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_command_bar_carried_remote(
+        FfiConverterSequenceString.lower(texts),
+        FfiConverterString.lower(query),uniffiCallStatus
+    )
+})
+}
+public func coreCommandBarDuplicateKey(suggestion: CoreCommandSuggestion) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_command_bar_duplicate_key(
+        FfiConverterTypeCoreCommandSuggestion_lower(suggestion),uniffiCallStatus
+    )
+})
+}
+public func coreCommandBarFieldText(suggestion: CoreCommandSuggestion) -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_command_bar_field_text(
+        FfiConverterTypeCoreCommandSuggestion_lower(suggestion),uniffiCallStatus
+    )
+})
+}
+public func coreCommandBarInlineCompletionSuffix(suggestion: CoreCommandSuggestion, query: String) -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_command_bar_inline_completion_suffix(
+        FfiConverterTypeCoreCommandSuggestion_lower(suggestion),
+        FfiConverterString.lower(query),uniffiCallStatus
+    )
+})
+}
+public func coreCommandBarLimits() -> [UInt32]  {
+    return try!  FfiConverterSequenceUInt32.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_command_bar_limits(uniffiCallStatus
     )
 })
 }
@@ -21611,6 +22189,24 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_bookmark_normalized_url() != 59635) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_command_bar_assemble() != 48862) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_command_bar_carried_remote() != 62960) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_command_bar_duplicate_key() != 13943) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_command_bar_field_text() != 63784) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_command_bar_inline_completion_suffix() != 57905) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_command_bar_limits() != 39810) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_web_extension_amo_addon() != 48008) {

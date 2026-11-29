@@ -1,0 +1,537 @@
+//! The command bar's list: one top hit, the search for the text, then pages, those whose address or title
+//! starts with the text first and the others taking turns with the search engine's suggestions, and the
+//! commands and actions that did not make the top. Open tabs of one page share a row. The platform supplies
+//! the candidates, resolves typed text and the engine's suggestions, and loads them.
+
+use unicode_segmentation::UnicodeSegmentation;
+
+use crate::fasthash::FastSet;
+use crate::import::foundation as f;
+use crate::search::{normalized, words};
+use crate::sync::text::{canonical, has_prefix};
+use crate::web::components::UrlComponents;
+
+/// The list scrolls past the first five rows.
+pub const MAXIMUM_SUGGESTIONS: usize = 18;
+/// Pages from tabs, bookmarks and history, besides the top hit.
+pub const MAXIMUM_PAGES: usize = 9;
+/// The search engine's suggestions.
+pub const MAXIMUM_REMOTE_SUGGESTIONS: usize = 8;
+/// Commands and actions listed after the pages and searches.
+pub const MAXIMUM_TRAILING_ACTIONS: usize = 5;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]
+pub enum CoreCommandSuggestionKind {
+    Bookmark,
+    History,
+    OpenTab,
+    Url,
+    Search,
+    GoogleSuggestion,
+    AiSearch,
+    Command,
+    Note,
+}
+
+/// What the list reads of a suggestion.
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct CoreCommandSuggestion {
+    pub kind: CoreCommandSuggestionKind,
+    pub display_text: String,
+    pub resolved_url: String,
+    pub command_id: Option<String>,
+    pub tab_ids: Vec<String>,
+    /// Does something, as a command does, and leaves the typed text in the field.
+    pub is_action: bool,
+    /// The page's address as the field completes the typed text to it.
+    pub completion_text: Option<String>,
+}
+
+/// Where a row of the list comes from.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]
+pub enum CoreCommandSuggestionSource {
+    Local { index: u32 },
+    Primary,
+    AiSearch,
+    Remote { index: u32 },
+}
+
+/// A row of the list: its candidate, with the tabs that share it and the address it completes the field to.
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct CoreCommandRow {
+    pub source: CoreCommandSuggestionSource,
+    pub tab_ids: Vec<String>,
+    pub completion_text: Option<String>,
+}
+
+/// The text and candidates the list is made from.
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct CoreCommandBarInput {
+    /// The typed text, trimmed.
+    pub query: String,
+    /// The field as it is: a space at its end makes the text a search.
+    pub field: String,
+    /// Delete just removed the completion of this very field, so the search comes first.
+    pub completion_removed: bool,
+    pub local: Vec<CoreCommandSuggestion>,
+    pub primary: Option<CoreCommandSuggestion>,
+    pub ai_search: Option<CoreCommandSuggestion>,
+    /// The engine's suggestions as rows, already resolved.
+    pub remote: Vec<CoreCommandSuggestion>,
+}
+
+/// A page is shown in the field by its address, a search by its text. Commands and actions leave the typed
+/// text, so they have none.
+pub fn field_text(suggestion: &CoreCommandSuggestion) -> Option<String> {
+    if let Some(completion) = &suggestion.completion_text {
+        return Some(completion.clone());
+    }
+    use CoreCommandSuggestionKind::*;
+    match suggestion.kind {
+        AiSearch | Command => None,
+        Bookmark | History | OpenTab => Some(
+            crate::search::text::address(&suggestion.resolved_url).unwrap_or_else(|| suggestion.display_text.clone()),
+        ),
+        GoogleSuggestion | Search | Url => (!suggestion.is_action).then(|| suggestion.display_text.clone()),
+        Note => Some(suggestion.display_text.clone()),
+    }
+}
+
+/// What the field adds after the typed text when it starts the suggestion's field text, as
+/// `range(of:options: [.anchored, .caseInsensitive, .diacriticInsensitive])` finds it.
+pub fn inline_completion_suffix(suggestion: &CoreCommandSuggestion, query: &str) -> Option<String> {
+    let text = field_text(suggestion)?;
+    if query.is_empty() {
+        return None;
+    }
+    let wanted = crate::sync::text::fold_search(query);
+    let characters: Vec<&str> = text.graphemes(true).collect();
+    let mut matched = String::new();
+    for (count, character) in characters.iter().enumerate() {
+        matched.push_str(character);
+        let folded = crate::sync::text::fold_search(&matched);
+        if folded == wanted {
+            let suffix = characters[count + 1..].concat();
+            return (!suffix.is_empty()).then_some(suffix);
+        }
+        if !wanted.starts_with(&folded) {
+            return None;
+        }
+    }
+    None
+}
+
+/// One page whatever its scheme, "www." or the part after "#".
+pub fn normalized_url(url: &str) -> String {
+    if let Some(canonical) = crate::web::internal_urls::canonical_internal_url(url.to_owned()) {
+        return f::lowercased(&canonical);
+    }
+    let Some(mut components) = UrlComponents::parse(url) else { return f::lowercased(url) };
+    if let Some(scheme) = components.scheme() {
+        let scheme = f::lowercased(&scheme);
+        components.set_scheme(if scheme == "http" { "https" } else { &scheme });
+    }
+    if let Some(host) = components.host() {
+        let host = f::lowercased(&host);
+        let host = host.strip_prefix("www.").unwrap_or(&host).to_owned();
+        components.set_host(Some(&host));
+    }
+    components.clear_fragment();
+    if components.path() == "/" {
+        components.set_path("");
+    }
+    components.string().unwrap_or_else(|| f::lowercased(url))
+}
+
+/// Rows of one page share a key; a command's key is its own.
+pub fn duplicate_key(suggestion: &CoreCommandSuggestion) -> String {
+    match suggestion.kind {
+        CoreCommandSuggestionKind::OpenTab => format!("open-tab|{}", normalized_url(&suggestion.resolved_url)),
+        CoreCommandSuggestionKind::Command => format!(
+            "command|{}",
+            suggestion.command_id.clone().unwrap_or_else(|| f::lowercased(&suggestion.display_text))
+        ),
+        _ => format!("url|{}", normalized_url(&suggestion.resolved_url)),
+    }
+}
+
+fn is_page(kind: CoreCommandSuggestionKind) -> bool {
+    matches!(
+        kind,
+        CoreCommandSuggestionKind::OpenTab | CoreCommandSuggestionKind::History | CoreCommandSuggestionKind::Bookmark
+    )
+}
+
+/// The first page whose address, without its scheme and "www.", starts with the text.
+fn address_completion(query: &str, pages: &[(usize, &CoreCommandSuggestion)]) -> Option<(usize, String)> {
+    let needle = f::lowercased(query);
+    if f::character_count(&needle) < 2
+        || needle.graphemes(true).any(|character| character.chars().next().is_some_and(char::is_whitespace))
+    {
+        return None;
+    }
+    for (index, suggestion) in pages.iter().filter(|(_, suggestion)| is_page(suggestion.kind)) {
+        let Some(address) = crate::search::text::address(&suggestion.resolved_url) else { continue };
+        if has_prefix(&f::lowercased(&address), &needle) && f::character_count(&address) > f::character_count(&needle) {
+            return Some((*index, address));
+        }
+    }
+    None
+}
+
+/// The page's address or title starts with the text.
+pub fn starts_with(query: &str, suggestion: &CoreCommandSuggestion) -> bool {
+    let needle = normalized(query);
+    if needle.is_empty() {
+        return false;
+    }
+    if let Some(address) = crate::search::text::address(&suggestion.resolved_url)
+        && has_prefix(&normalized(&address), &needle)
+    {
+        return true;
+    }
+    has_prefix(&normalized(&suggestion.display_text), &needle)
+}
+
+fn every_term_starts_a_word(query: &str, words_in: &[String]) -> bool {
+    let terms = words(query);
+    if terms.is_empty() || f::character_count(&terms.concat()) < 2 {
+        return false;
+    }
+    terms.iter().all(|term| words_in.iter().any(|word| has_prefix(word, term)))
+}
+
+/// Every word of the text starts a word of the page's title or address.
+pub fn word_starts(query: &str, suggestion: &CoreCommandSuggestion) -> bool {
+    let mut page_words = words(&suggestion.display_text);
+    page_words.extend(words(&crate::search::text::address(&suggestion.resolved_url).unwrap_or_default()));
+    every_term_starts_a_word(query, &page_words)
+}
+
+/// Every word of the text starts a word of the command's title.
+fn command_answers(suggestion: &CoreCommandSuggestion, query: &str) -> bool {
+    suggestion.kind == CoreCommandSuggestionKind::Command
+        && every_term_starts_a_word(query, &words(&suggestion.display_text))
+}
+
+struct Assembly<'a> {
+    input: &'a CoreCommandBarInput,
+    rows: Vec<CoreCommandRow>,
+    keys: Vec<String>,
+    kinds: Vec<CoreCommandSuggestionKind>,
+    seen_texts: FastSet<String>,
+    seen_keys: FastSet<String>,
+    limit: usize,
+}
+
+impl Assembly<'_> {
+    fn candidate(&self, source: CoreCommandSuggestionSource) -> &CoreCommandSuggestion {
+        match source {
+            CoreCommandSuggestionSource::Local { index } => &self.input.local[index as usize],
+            CoreCommandSuggestionSource::Primary => self.input.primary.as_ref().expect("a primary suggestion"),
+            CoreCommandSuggestionSource::AiSearch => self.input.ai_search.as_ref().expect("an Ask suggestion"),
+            CoreCommandSuggestionSource::Remote { index } => &self.input.remote[index as usize],
+        }
+    }
+
+    fn append(&mut self, source: CoreCommandSuggestionSource, completion: Option<String>) -> bool {
+        let suggestion = self.candidate(source).clone();
+        let key = duplicate_key(&suggestion);
+        if suggestion.kind == CoreCommandSuggestionKind::OpenTab
+            && let Some(existing) = (0..self.rows.len())
+                .find(|&index| self.kinds[index] == CoreCommandSuggestionKind::OpenTab && self.keys[index] == key)
+        {
+            let tabs = &mut self.rows[existing].tab_ids;
+            for id in &suggestion.tab_ids {
+                if !id.is_empty() && !tabs.contains(id) {
+                    tabs.push(id.clone());
+                }
+            }
+            return false;
+        }
+        // Pages with one title on different sites stay apart; they share an address key only when they are the
+        // same page. A command keeps the search for its own name.
+        let text_key = canonical(&f::lowercased(&suggestion.display_text)).into_owned();
+        let dedupes_text = !matches!(
+            suggestion.kind,
+            CoreCommandSuggestionKind::OpenTab
+                | CoreCommandSuggestionKind::History
+                | CoreCommandSuggestionKind::Bookmark
+                | CoreCommandSuggestionKind::Command
+        );
+        let key_text = canonical(&key).into_owned();
+        if (dedupes_text && self.seen_texts.contains(&text_key))
+            || self.seen_keys.contains(&key_text)
+            || self.rows.len() >= self.limit
+        {
+            return false;
+        }
+        self.rows.push(CoreCommandRow {
+            source,
+            tab_ids: suggestion.tab_ids.clone(),
+            completion_text: completion.or(suggestion.completion_text.clone()),
+        });
+        self.keys.push(key);
+        self.kinds.push(suggestion.kind);
+        if suggestion.kind != CoreCommandSuggestionKind::Command {
+            self.seen_texts.insert(text_key);
+        }
+        self.seen_keys.insert(key_text);
+        true
+    }
+}
+
+/// The list for the typed text.
+pub fn assemble(input: &CoreCommandBarInput) -> Vec<CoreCommandRow> {
+    let query = input.query.as_str();
+    if query.is_empty() {
+        return Vec::new();
+    }
+    let mut assembly = Assembly {
+        input,
+        rows: Vec::new(),
+        keys: Vec::new(),
+        kinds: Vec::new(),
+        seen_texts: FastSet::default(),
+        seen_keys: FastSet::default(),
+        limit: MAXIMUM_SUGGESTIONS,
+    };
+    let local = |index: usize| CoreCommandSuggestionSource::Local { index: index as u32 };
+    let pages: Vec<(usize, &CoreCommandSuggestion)> = input
+        .local
+        .iter()
+        .enumerate()
+        .filter(|(_, suggestion)| suggestion.kind != CoreCommandSuggestionKind::Command && !suggestion.is_action)
+        .collect();
+    let actions: Vec<(usize, &CoreCommandSuggestion)> = input
+        .local
+        .iter()
+        .enumerate()
+        .filter(|(_, suggestion)| suggestion.kind == CoreCommandSuggestionKind::Command || suggestion.is_action)
+        .collect();
+    let ends_word = input
+        .field
+        .graphemes(true)
+        .next_back()
+        .is_some_and(|last| last.chars().next().is_some_and(char::is_whitespace));
+
+    // The top hit. A visited page whose address starts with the text completes the field to that address. A
+    // typed space ends the word, so the text is a search, not the start of an address; Delete over the
+    // completion keeps the search first as well.
+    if !input.completion_removed {
+        let completed = if ends_word { None } else { address_completion(query, &pages) };
+        if let Some((index, address)) = completed {
+            assembly.append(local(index), Some(address));
+        } else if input.primary.as_ref().map(|primary| primary.kind) != Some(CoreCommandSuggestionKind::Url) {
+            let tab = if ends_word {
+                None
+            } else {
+                pages
+                    .iter()
+                    .find(|(_, page)| page.kind == CoreCommandSuggestionKind::OpenTab && word_starts(query, page))
+            };
+            if let Some((index, _)) = tab {
+                assembly.append(local(*index), None);
+            } else if let Some((index, _)) = actions.iter().find(|(_, action)| command_answers(action, query)) {
+                assembly.append(local(*index), None);
+            }
+        }
+    }
+    if input.primary.is_some() {
+        assembly.append(CoreCommandSuggestionSource::Primary, None);
+    }
+    if input.ai_search.is_some() {
+        assembly.append(CoreCommandSuggestionSource::AiSearch, None);
+    }
+    // The commands that did not make the top keep their rows at the end.
+    let remaining: Vec<usize> = actions
+        .iter()
+        .filter(|(_, action)| {
+            let key = duplicate_key(action);
+            !assembly.keys.contains(&key)
+        })
+        .map(|(index, _)| *index)
+        .collect();
+    assembly.limit = MAXIMUM_SUGGESTIONS - remaining.len().min(MAXIMUM_TRAILING_ACTIONS);
+    let mut page_count = 0;
+    let mut append_page = |assembly: &mut Assembly, index: usize| {
+        if page_count < MAXIMUM_PAGES && assembly.append(local(index), None) {
+            page_count += 1;
+        }
+    };
+    let strong: Vec<usize> =
+        pages.iter().filter(|(_, page)| starts_with(query, page)).map(|(index, _)| *index).collect();
+    let weak: Vec<usize> =
+        pages.iter().filter(|(_, page)| !starts_with(query, page)).map(|(index, _)| *index).collect();
+    for index in strong {
+        append_page(&mut assembly, index);
+    }
+    let remote_count = input.remote.len().min(MAXIMUM_REMOTE_SUGGESTIONS);
+    for turn in 0..weak.len().max(remote_count) {
+        if let Some(&index) = weak.get(turn) {
+            append_page(&mut assembly, index);
+        }
+        if turn < remote_count {
+            assembly.append(CoreCommandSuggestionSource::Remote { index: turn as u32 }, None);
+        }
+    }
+    assembly.limit = MAXIMUM_SUGGESTIONS;
+    for index in remaining {
+        assembly.append(local(index), None);
+    }
+    assembly.rows
+}
+
+/// The engine's last suggestions that still start with the text, kept while the next ones load.
+pub fn carried_remote(texts: &[String], query: &str) -> Vec<String> {
+    let query = f::lowercased(query);
+    texts.iter().filter(|text| has_prefix(&f::lowercased(text), &query)).cloned().collect()
+}
+
+#[uniffi::export(name = "core_command_bar_assemble")]
+pub fn command_bar_assemble(input: CoreCommandBarInput) -> Vec<CoreCommandRow> {
+    assemble(&input)
+}
+
+#[uniffi::export(name = "core_command_bar_field_text")]
+pub fn command_bar_field_text(suggestion: CoreCommandSuggestion) -> Option<String> {
+    field_text(&suggestion)
+}
+
+#[uniffi::export(name = "core_command_bar_inline_completion_suffix")]
+pub fn command_bar_inline_completion_suffix(suggestion: CoreCommandSuggestion, query: String) -> Option<String> {
+    inline_completion_suffix(&suggestion, &query)
+}
+
+#[uniffi::export(name = "core_command_bar_duplicate_key")]
+pub fn command_bar_duplicate_key(suggestion: CoreCommandSuggestion) -> String {
+    duplicate_key(&suggestion)
+}
+
+#[uniffi::export(name = "core_command_bar_carried_remote")]
+pub fn command_bar_carried_remote(texts: Vec<String>, query: String) -> Vec<String> {
+    carried_remote(&texts, &query)
+}
+
+#[uniffi::export(name = "core_command_bar_limits")]
+pub fn command_bar_limits() -> Vec<u32> {
+    vec![
+        MAXIMUM_SUGGESTIONS as u32,
+        MAXIMUM_PAGES as u32,
+        MAXIMUM_REMOTE_SUGGESTIONS as u32,
+        MAXIMUM_TRAILING_ACTIONS as u32,
+    ]
+}
+
+#[cfg(test)]
+mod tests {
+    use std::io::Read;
+
+    use serde_json::{Value, json};
+
+    use super::*;
+
+    fn kind(name: &str) -> CoreCommandSuggestionKind {
+        use CoreCommandSuggestionKind::*;
+        match name {
+            "bookmark" => Bookmark,
+            "history" => History,
+            "openTab" => OpenTab,
+            "url" => Url,
+            "search" => Search,
+            "googleSuggestion" => GoogleSuggestion,
+            "aiSearch" => AiSearch,
+            "command" => Command,
+            _ => Note,
+        }
+    }
+
+    /// A candidate as the Swift suggestion's initializer keeps it: tab ids without empty or repeated ones.
+    fn suggestion(value: &Value) -> CoreCommandSuggestion {
+        let mut tab_ids: Vec<String> = Vec::new();
+        for id in value["tabs"].as_array().into_iter().flatten().filter_map(Value::as_str) {
+            if !id.is_empty() && !tab_ids.iter().any(|existing| existing == id) {
+                tab_ids.push(id.to_owned());
+            }
+        }
+        CoreCommandSuggestion {
+            kind: kind(value["kind"].as_str().unwrap()),
+            display_text: value["text"].as_str().unwrap().to_owned(),
+            resolved_url: value["url"].as_str().unwrap_or_default().to_owned(),
+            command_id: value["command"].as_str().map(str::to_owned),
+            tab_ids,
+            is_action: value["action"].as_bool().unwrap_or(false),
+            completion_text: value["completion"].as_str().map(str::to_owned),
+        }
+    }
+
+    /// The lists the Swift command bar assembled for made-up candidates (`tests/fixtures/command-bar-cases.json.gz`).
+    #[test]
+    fn lists_match_the_swift_command_bar() {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/command-bar-cases.json.gz");
+        let mut text = String::new();
+        flate2::read::GzDecoder::new(std::fs::File::open(path).unwrap()).read_to_string(&mut text).unwrap();
+        let fixture: Value = serde_json::from_str(&text).unwrap();
+        let mut failures = Vec::new();
+        for (number, (case, want)) in fixture["cases"]["cases"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .zip(fixture["expected"].as_array().unwrap())
+            .enumerate()
+        {
+            let list = |key: &str| -> Vec<CoreCommandSuggestion> {
+                case[key].as_array().unwrap().iter().map(suggestion).collect()
+            };
+            let input = CoreCommandBarInput {
+                query: case["query"].as_str().unwrap().to_owned(),
+                field: case["field"].as_str().unwrap().to_owned(),
+                completion_removed: case["removed"].as_bool().unwrap(),
+                local: list("local"),
+                primary: case.get("primary").map(suggestion),
+                ai_search: case.get("ai").map(suggestion),
+                remote: list("remote"),
+            };
+            let rows: Vec<Value> = assemble(&input)
+                .iter()
+                .map(|row| {
+                    let tag = match row.source {
+                        CoreCommandSuggestionSource::Local { index } => format!("L{index}"),
+                        CoreCommandSuggestionSource::Remote { index } => format!("R{index}"),
+                        CoreCommandSuggestionSource::Primary => "P".to_owned(),
+                        CoreCommandSuggestionSource::AiSearch => "A".to_owned(),
+                    };
+                    json!({"tag": tag, "tabs": row.tab_ids, "completion": row.completion_text})
+                })
+                .collect();
+            let all: Vec<CoreCommandSuggestion> = input
+                .local
+                .iter()
+                .chain(&input.remote)
+                .chain(input.primary.iter())
+                .chain(input.ai_search.iter())
+                .cloned()
+                .collect();
+            let texts: Vec<String> =
+                case["texts"].as_array().unwrap().iter().map(|text| text.as_str().unwrap().to_owned()).collect();
+            let got = json!({
+                "rows": rows,
+                "fields": all.iter().map(field_text).collect::<Vec<_>>(),
+                "suffixes": all.iter().map(|suggestion| inline_completion_suffix(suggestion, &input.field)).collect::<Vec<_>>(),
+                "keys": all.iter().map(duplicate_key).collect::<Vec<_>>(),
+                "carried": carried_remote(&texts, &input.query),
+            });
+            for field in ["rows", "fields", "suffixes", "keys", "carried"] {
+                if got[field] != want[field] {
+                    failures.push(format!("case {number} {field}: {} != {}", got[field], want[field]));
+                }
+            }
+        }
+        assert!(
+            failures.is_empty(),
+            "{} differences:\n{}",
+            failures.len(),
+            failures.iter().take(8).cloned().collect::<Vec<_>>().join("\n")
+        );
+    }
+}

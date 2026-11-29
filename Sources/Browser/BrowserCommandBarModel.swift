@@ -76,24 +76,20 @@ struct BrowserCommandSuggestion: Identifiable, Equatable {
     /// A page is shown in the field by its address, a search by its text.
     /// Commands and actions leave the typed text, so they have none.
     var fieldText: String? {
-        if let completionText {
-            return completionText
-        }
-        switch kind {
-        case .aiSearch,
-             .command:
-            return nil
-        case .bookmark,
-             .history,
-             .openTab:
-            return Self.address(for: resolvedURLString) ?? displayText
-        case .googleSuggestion,
-             .search,
-             .url:
-            return isAction ? nil : displayText
-        case .note:
-            return displayText
-        }
+        coreCommandBarFieldText(suggestion: core)
+    }
+
+    /// What the command bar's list reads of this suggestion.
+    var core: CoreCommandSuggestion {
+        CoreCommandSuggestion(
+            kind: kind.core,
+            displayText: displayText,
+            resolvedUrl: resolvedURLString,
+            commandId: commandID?.rawValue,
+            tabIds: tabIDs,
+            isAction: isAction,
+            completionText: completionText,
+        )
     }
 
     init(
@@ -156,24 +152,27 @@ struct BrowserCommandSuggestion: Identifiable, Equatable {
     }
 
     func inlineCompletionSuffix(relativeTo query: String) -> String? {
-        guard let displayText = fieldText,
-              !query.isEmpty,
-              let matchedRange = displayText.range(
-                  of: query,
-                  options: [.anchored, .caseInsensitive, .diacriticInsensitive],
-              ),
-              matchedRange.lowerBound == displayText.startIndex,
-              matchedRange.upperBound < displayText.endIndex
-        else {
-            return nil
-        }
-
-        let suffix = String(displayText[matchedRange.upperBound...])
-        return suffix.isEmpty ? nil : suffix
+        coreCommandBarInlineCompletionSuffix(suggestion: core, query: query)
     }
 
     mutating func appendTabIDs(_ ids: [String]) {
         tabIDs = Self.normalizedTabIDs(tabIDs + ids)
+    }
+}
+
+extension BrowserCommandSuggestion.Kind {
+    var core: CoreCommandSuggestionKind {
+        switch self {
+        case .bookmark: .bookmark
+        case .history: .history
+        case .openTab: .openTab
+        case .url: .url
+        case .search: .search
+        case .googleSuggestion: .googleSuggestion
+        case .aiSearch: .aiSearch
+        case .command: .command
+        case .note: .note
+        }
     }
 }
 
@@ -241,15 +240,18 @@ struct BrowserGoogleSuggestionService: BrowserSuggestionProviding {
     // MARK: Internal
 
     /// The list scrolls past the first five rows.
-    static let maximumSuggestions = 18
+    static let maximumSuggestions = Int(limits[0])
     /// Pages from tabs, bookmarks and history, besides the top hit.
-    static let maximumPages = 9
+    static let maximumPages = Int(limits[1])
     /// The search engine's suggestions.
-    static let maximumRemoteSuggestions = 8
+    static let maximumRemoteSuggestions = Int(limits[2])
     /// Commands and actions listed after the pages and searches.
-    static let maximumTrailingActions = 5
+    static let maximumTrailingActions = Int(limits[3])
     static let maximumRecentPages = 5
     nonisolated static let maximumVisibleSuggestions = 5
+
+    /// The list's limits, from the Rust core (`command_bar`).
+    private static let limits = coreCommandBarLimits()
 
     @Published private(set) var isPresented = false
     @Published private(set) var focusRequestID = 0
@@ -610,7 +612,7 @@ struct BrowserGoogleSuggestionService: BrowserSuggestionProviding {
         // The last suggestions stay while the next ones load, when they still
         // start with the text, so the list doesn't jump on every key.
         let carriedRemote = remoteSuggestions.map { previous in
-            previous.texts.filter { $0.lowercased().hasPrefix(trimmedQuery.lowercased()) }
+            coreCommandBarCarriedRemote(texts: previous.texts, query: trimmedQuery)
         } ?? []
         suggestions = assembledSuggestions(
             for: trimmedQuery,
@@ -674,7 +676,8 @@ struct BrowserGoogleSuggestionService: BrowserSuggestionProviding {
     /// One top hit, the search for the text, then pages: those that start
     /// with the text first, then the others taking turns with the search
     /// engine's suggestions. Commands and actions that did not make the top
-    /// come last.
+    /// come last. The Rust core (`command_bar`) orders the list; this hands it
+    /// the candidates.
     func assembledSuggestions(
         for query: String,
         localSuggestions: [BrowserCommandSuggestion],
@@ -683,72 +686,8 @@ struct BrowserGoogleSuggestionService: BrowserSuggestionProviding {
         guard !query.isEmpty else {
             return []
         }
-
-        var assembledSuggestions = [BrowserCommandSuggestion]()
-        var seenDisplayTexts = Set<String>()
-        var seenSuggestionKeys = Set<String>()
-
-        var limit = Self.maximumSuggestions
-        @discardableResult func appendSuggestion(_ suggestion: BrowserCommandSuggestion) -> Bool {
-            let displayKey = suggestion.displayText.lowercased()
-            let suggestionKey = duplicateKey(for: suggestion)
-            if suggestion.kind == .openTab,
-               let existingIndex = assembledSuggestions.firstIndex(where: {
-                   $0.kind == .openTab && duplicateKey(for: $0) == suggestionKey
-               })
-            {
-                assembledSuggestions[existingIndex].appendTabIDs(suggestion.tabIDs)
-                return false
-            }
-
-            // Pages with one title on different sites stay apart; they
-            // share an address key only when they are the same page. A
-            // command keeps the search for its own name.
-            let shouldDedupeDisplayText = ![.openTab, .history, .bookmark, .command].contains(suggestion.kind)
-            guard
-                !shouldDedupeDisplayText || !seenDisplayTexts.contains(displayKey),
-                !seenSuggestionKeys.contains(suggestionKey),
-                assembledSuggestions.count < limit
-            else {
-                return false
-            }
-
-            assembledSuggestions.append(suggestion)
-            if suggestion.kind != .command {
-                seenDisplayTexts.insert(displayKey)
-            }
-            seenSuggestionKeys.insert(suggestionKey)
-            return true
-        }
-
-        let pages = localSuggestions.filter { $0.kind != .command && !$0.isAction }
-        let actions = localSuggestions.filter { $0.kind == .command || $0.isAction }
         let primary = primarySuggestion(for: query)
-        let endsWord = self.query.last?.isWhitespace == true
-
-        // The top hit. A visited page whose address starts with the text
-        // completes the field to that address. A typed space ends the word,
-        // so the text is a search, not the start of an address; Delete over
-        // the completion keeps the search first as well.
-        if completionRemovedQuery != self.query {
-            if !endsWord, let completed = Self.addressCompletion(for: query, in: pages) {
-                appendSuggestion(completed)
-            } else if primary?.kind != .url {
-                if !endsWord, let tab = pages.first(where: { $0.kind == .openTab && Self.wordStarts(query, in: $0) }) {
-                    appendSuggestion(tab)
-                } else if let command = actions.first(where: { Self.commandAnswers($0, query) }) {
-                    appendSuggestion(command)
-                }
-            }
-        }
-        if let primary {
-            appendSuggestion(primary)
-        }
-
-        if aiSearchEnabledProvider() {
-            appendSuggestion(aiSearchSuggestion(for: query))
-        }
-
+        let aiSearch = aiSearchEnabledProvider() ? aiSearchSuggestion(for: query) : nil
         let remote = remoteSuggestions.compactMap { remoteSuggestion -> BrowserCommandSuggestion? in
             let trimmedSuggestion = remoteSuggestion.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !trimmedSuggestion.isEmpty, let resolvedSuggestion = navigationResolver.resolve(trimmedSuggestion)
@@ -762,91 +701,30 @@ struct BrowserGoogleSuggestionService: BrowserSuggestionProviding {
             )
         }
         .prefix(Self.maximumRemoteSuggestions)
-
-        // The commands that did not make the top keep their rows at the end.
-        let remainingActions = actions.filter { action in
-            !assembledSuggestions.contains { duplicateKey(for: $0) == duplicateKey(for: action) }
+        let rows = coreCommandBarAssemble(input: CoreCommandBarInput(
+            query: query,
+            field: self.query,
+            completionRemoved: completionRemovedQuery == self.query,
+            local: localSuggestions.map(\.core),
+            primary: primary?.core,
+            aiSearch: aiSearch?.core,
+            remote: remote.map(\.core),
+        ))
+        return rows.compactMap { row in
+            var suggestion: BrowserCommandSuggestion? =
+                switch row.source {
+                case .local(let index): localSuggestions[Int(index)]
+                case .primary: primary
+                case .aiSearch: aiSearch
+                case .remote(let index): remote[remote.startIndex + Int(index)]
+                }
+            suggestion?.tabIDs = row.tabIds
+            suggestion?.completionText = row.completionText
+            return suggestion
         }
-        limit = Self.maximumSuggestions - min(remainingActions.count, Self.maximumTrailingActions)
-        var pageCount = 0
-        func appendPage(_ page: BrowserCommandSuggestion) {
-            guard pageCount < Self.maximumPages else { return }
-            if appendSuggestion(page) {
-                pageCount += 1
-            }
-        }
-        let strong = pages.filter { Self.startsWith(query, $0) }
-        let weak = pages.filter { !Self.startsWith(query, $0) }
-        strong.forEach(appendPage)
-        var weakPages = weak.makeIterator()
-        var remoteRows = remote.makeIterator()
-        var nextWeak = weakPages.next()
-        var nextRemote = remoteRows.next()
-        while nextWeak != nil || nextRemote != nil {
-            if let page = nextWeak {
-                appendPage(page)
-                nextWeak = weakPages.next()
-            }
-            if let suggestion = nextRemote {
-                appendSuggestion(suggestion)
-                nextRemote = remoteRows.next()
-            }
-        }
-        limit = Self.maximumSuggestions
-        remainingActions.forEach { appendSuggestion($0) }
-        return assembledSuggestions
     }
 
     static var localSuggestionLimit: Int { maximumPages + 6 }
-
-    /// The first page among these whose address, without its scheme and
-    /// "www.", starts with the text.
-    static func addressCompletion(
-        for query: String,
-        in suggestions: [BrowserCommandSuggestion],
-    ) -> BrowserCommandSuggestion? {
-        let needle = query.lowercased()
-        guard needle.count >= 2, !needle.contains(where: \.isWhitespace) else { return nil }
-        for suggestion in suggestions where [.openTab, .history, .bookmark].contains(suggestion.kind) {
-            guard let address = BrowserCommandSuggestion.address(for: suggestion.resolvedURLString),
-                  address.lowercased().hasPrefix(needle), address.count > needle.count
-            else { continue }
-            var completed = suggestion
-            completed.completionText = address
-            return completed
-        }
-        return nil
-    }
-
-    /// The page's address or title starts with the text.
-    static func startsWith(_ query: String, _ suggestion: BrowserCommandSuggestion) -> Bool {
-        let needle = BrowserSearchIndex.normalized(query)
-        guard !needle.isEmpty else { return false }
-        if let address = BrowserCommandSuggestion.address(for: suggestion.resolvedURLString),
-           BrowserSearchIndex.normalized(address).hasPrefix(needle)
-        {
-            return true
-        }
-        return BrowserSearchIndex.normalized(suggestion.displayText).hasPrefix(needle)
-    }
-
-    /// Every word of the text starts a word of the page's title or address.
-    static func wordStarts(_ query: String, in suggestion: BrowserCommandSuggestion) -> Bool {
-        let terms = BrowserSearchIndex.words(in: query)
-        guard !terms.isEmpty, terms.joined().count >= 2 else { return false }
-        let words = BrowserSearchIndex.words(in: suggestion.displayText)
-            + BrowserSearchIndex.words(in: BrowserCommandSuggestion.address(for: suggestion.resolvedURLString) ?? "")
-        return terms.allSatisfy { term in words.contains { $0.hasPrefix(term) } }
-    }
-
-    /// Every word of the text starts a word of the command's title, so
-    /// "theme" and "clear cache and refresh" both name their command.
-    private static func commandAnswers(_ suggestion: BrowserCommandSuggestion, _ query: String) -> Bool {
-        let terms = BrowserSearchIndex.words(in: query)
-        guard suggestion.kind == .command, !terms.isEmpty, terms.joined().count >= 2 else { return false }
-        let words = BrowserSearchIndex.words(in: suggestion.displayText)
-        return terms.allSatisfy { term in words.contains { $0.hasPrefix(term) } }
-    }
 
     func aiSearchSuggestion(for query: String) -> BrowserCommandSuggestion {
         let provider = aiSearchProviderProvider()
@@ -878,42 +756,6 @@ struct BrowserGoogleSuggestionService: BrowserSuggestionProviding {
             displayText: resolvedQuery.displayText,
             resolvedURLString: resolvedQuery.resolvedURLString,
         )
-    }
-
-    func duplicateKey(for suggestion: BrowserCommandSuggestion) -> String {
-        if suggestion.kind == .openTab {
-            return "open-tab|\(normalizedURLString(suggestion.resolvedURLString))"
-        }
-
-        if suggestion.kind == .command {
-            return "command|\(suggestion.commandID?.rawValue ?? suggestion.displayText.lowercased())"
-        }
-
-        return "url|\(normalizedURLString(suggestion.resolvedURLString))"
-    }
-
-    func normalizedURLString(_ urlString: String) -> String {
-        if let canonicalURLString = BrowserInternalURLNormalizer.canonicalURLString(for: urlString) {
-            return canonicalURLString.lowercased()
-        }
-
-        guard var components = URLComponents(string: urlString) else {
-            return urlString.lowercased()
-        }
-
-        // One page whatever its scheme, "www." or the part after "#".
-        components.scheme = components.scheme?.lowercased() == "http" ? "https" : components.scheme?.lowercased()
-        if var host = components.host?.lowercased() {
-            if host.hasPrefix("www.") {
-                host.removeFirst(4)
-            }
-            components.host = host
-        }
-        components.fragment = nil
-        if components.path == "/" {
-            components.path = ""
-        }
-        return components.url?.absoluteString ?? urlString.lowercased()
     }
 
     func selectPrimarySuggestionIfNeeded() {
