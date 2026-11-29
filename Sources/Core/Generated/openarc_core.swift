@@ -8493,6 +8493,158 @@ public func FfiConverterTypeCoreChromeExtensionUpdate_lift(_ buf: RustBuffer) th
 
 
 /**
+ * An installed extension as the toolbar lists it.
+ */
+public struct CoreChromiumExtension: Equatable, Hashable {
+    public var id: String
+    public var name: String
+    public var version: String
+    public var isEnabled: Bool
+    public var icon: Data?
+    public var sidePanelUrl: String?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(id: String, name: String, version: String, isEnabled: Bool, icon: Data?, sidePanelUrl: String?) {
+        self.id = id
+        self.name = name
+        self.version = version
+        self.isEnabled = isEnabled
+        self.icon = icon
+        self.sidePanelUrl = sidePanelUrl
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreChromiumExtension: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreChromiumExtension: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreChromiumExtension {
+        return
+            try CoreChromiumExtension(
+                id: FfiConverterString.read(from: &buf), 
+                name: FfiConverterString.read(from: &buf), 
+                version: FfiConverterString.read(from: &buf), 
+                isEnabled: FfiConverterBool.read(from: &buf), 
+                icon: FfiConverterOptionData.read(from: &buf), 
+                sidePanelUrl: FfiConverterOptionString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreChromiumExtension, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.id, into: &buf)
+        FfiConverterString.write(value.name, into: &buf)
+        FfiConverterString.write(value.version, into: &buf)
+        FfiConverterBool.write(value.isEnabled, into: &buf)
+        FfiConverterOptionData.write(value.icon, into: &buf)
+        FfiConverterOptionString.write(value.sidePanelUrl, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreChromiumExtension_lift(_ buf: RustBuffer) throws -> CoreChromiumExtension {
+    return try FfiConverterTypeCoreChromiumExtension.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreChromiumExtension_lower(_ value: CoreChromiumExtension) -> RustBuffer {
+    return FfiConverterTypeCoreChromiumExtension.lower(value)
+}
+
+
+/**
+ * An extension's unpacked files and state, for WebKit pages to load.
+ */
+public struct CoreChromiumExtensionFiles: Equatable, Hashable {
+    public var id: String
+    public var name: String
+    public var version: String
+    public var directory: String
+    public var isEnabled: Bool
+    /**
+     * Chromium's Allow in Incognito.
+     */
+    public var allowsIncognito: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(id: String, name: String, version: String, directory: String, isEnabled: Bool, 
+        /**
+         * Chromium's Allow in Incognito.
+         */allowsIncognito: Bool) {
+        self.id = id
+        self.name = name
+        self.version = version
+        self.directory = directory
+        self.isEnabled = isEnabled
+        self.allowsIncognito = allowsIncognito
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreChromiumExtensionFiles: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreChromiumExtensionFiles: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreChromiumExtensionFiles {
+        return
+            try CoreChromiumExtensionFiles(
+                id: FfiConverterString.read(from: &buf), 
+                name: FfiConverterString.read(from: &buf), 
+                version: FfiConverterString.read(from: &buf), 
+                directory: FfiConverterString.read(from: &buf), 
+                isEnabled: FfiConverterBool.read(from: &buf), 
+                allowsIncognito: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreChromiumExtensionFiles, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.id, into: &buf)
+        FfiConverterString.write(value.name, into: &buf)
+        FfiConverterString.write(value.version, into: &buf)
+        FfiConverterString.write(value.directory, into: &buf)
+        FfiConverterBool.write(value.isEnabled, into: &buf)
+        FfiConverterBool.write(value.allowsIncognito, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreChromiumExtensionFiles_lift(_ buf: RustBuffer) throws -> CoreChromiumExtensionFiles {
+    return try FfiConverterTypeCoreChromiumExtensionFiles.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreChromiumExtensionFiles_lower(_ value: CoreChromiumExtensionFiles) -> RustBuffer {
+    return FfiConverterTypeCoreChromiumExtensionFiles.lower(value)
+}
+
+
+/**
  * A search a Chromium profile keeps in `Web Data`.
  */
 public struct CoreChromiumKeyword: Equatable, Hashable {
@@ -27039,6 +27191,56 @@ fileprivate struct FfiConverterSequenceTypeCoreChromeExtensionUpdate: FfiConvert
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeCoreChromiumExtension: FfiConverterRustBuffer {
+    typealias SwiftType = [CoreChromiumExtension]
+
+    public static func write(_ value: [CoreChromiumExtension], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeCoreChromiumExtension.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [CoreChromiumExtension] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [CoreChromiumExtension]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeCoreChromiumExtension.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeCoreChromiumExtensionFiles: FfiConverterRustBuffer {
+    typealias SwiftType = [CoreChromiumExtensionFiles]
+
+    public static func write(_ value: [CoreChromiumExtensionFiles], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeCoreChromiumExtensionFiles.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [CoreChromiumExtensionFiles] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [CoreChromiumExtensionFiles]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeCoreChromiumExtensionFiles.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeCoreChromiumKeyword: FfiConverterRustBuffer {
     typealias SwiftType = [CoreChromiumKeyword]
 
@@ -30274,6 +30476,42 @@ public func coreMobileDownloadSourceUrl(sourceUrl: String?, requestUrl: String?)
     uniffi_openarc_core_fn_func_core_mobile_download_source_url(
         FfiConverterOptionString.lower(sourceUrl),
         FfiConverterOptionString.lower(requestUrl),uniffiCallStatus
+    )
+})
+}
+/**
+ * `chrome-extension://<id>/<path>`, with the path's surrounding slashes dropped; `None` without either.
+ */
+public func coreChromiumExtensionResourceUrl(extensionId: String, path: String) -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_chromium_extension_resource_url(
+        FfiConverterString.lower(extensionId),
+        FfiConverterString.lower(path),uniffiCallStatus
+    )
+})
+}
+/**
+ * The user's extensions in the first of the profiles that has any, with their folders under
+ * `Extensions/<id>/<version>`, ordered by identity. Ones without a manifest on disk are left out.
+ */
+public func coreChromiumInstalledExtensionFiles(profileDirectories: [String]) -> [CoreChromiumExtensionFiles]  {
+    return try!  FfiConverterSequenceTypeCoreChromiumExtensionFiles.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_chromium_installed_extension_files(
+        FfiConverterSequenceString.lower(profileDirectories),uniffiCallStatus
+    )
+})
+}
+/**
+ * The user's named extensions in the first of the profiles that has any, ordered by identity; the platform
+ * orders them by name in the user's locale.
+ */
+public func coreChromiumInstalledExtensions(profileDirectories: [String]) -> [CoreChromiumExtension]  {
+    return try!  FfiConverterSequenceTypeCoreChromiumExtension.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_chromium_installed_extensions(
+        FfiConverterSequenceString.lower(profileDirectories),uniffiCallStatus
     )
 })
 }
@@ -33613,6 +33851,15 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_mobile_download_source_url() != 10613) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_chromium_extension_resource_url() != 41599) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_chromium_installed_extension_files() != 34598) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_chromium_installed_extensions() != 54003) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_extension_background_plan() != 19438) {
