@@ -2599,6 +2599,11 @@ RustBuffer uniffi_openarc_core_fn_func_core_sync_pull_body(RustBuffer device_id,
 RustBuffer uniffi_openarc_core_fn_func_core_sync_push_body(RustBuffer mutation, RustBuffer device_id, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_CAN_MOVE_TAB
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_CAN_MOVE_TAB
+int8_t uniffi_openarc_core_fn_func_core_can_move_tab(RustBuffer from, RustBuffer to, int8_t supports_app_tabs, uint32_t app_tab_count, uint32_t capacity, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_SPACE_AFTER_DELETING
 #define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_SPACE_AFTER_DELETING
 RustBuffer uniffi_openarc_core_fn_func_core_space_after_deleting(uint32_t index, uint32_t count, RustCallStatus *_Nonnull out_status
@@ -4289,6 +4294,12 @@ uint16_t uniffi_openarc_core_checksum_func_core_sync_pull_body(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_SYNC_PUSH_BODY
 #define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_SYNC_PUSH_BODY
 uint16_t uniffi_openarc_core_checksum_func_core_sync_push_body(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_CAN_MOVE_TAB
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_CAN_MOVE_TAB
+uint16_t uniffi_openarc_core_checksum_func_core_can_move_tab(void
     
 );
 #endif

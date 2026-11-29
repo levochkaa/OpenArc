@@ -95,13 +95,13 @@ impl Window<'_> {
     }
 
     fn can_move(&self, at: usize, placement: CoreTabPlacement) -> bool {
-        if !self.is_app_allowed(placement) {
-            return false;
-        }
-        if placement != CoreTabPlacement::App || self.tabs[at].tab.placement == CoreTabPlacement::App {
-            return true;
-        }
-        self.app_tabs().len() < self.context.app_tab_capacity as usize
+        can_move_tab(
+            self.tabs[at].tab.placement,
+            placement,
+            self.context.supports_app_tabs,
+            u32::try_from(self.app_tabs().len()).unwrap_or(u32::MAX),
+            self.context.app_tab_capacity,
+        )
     }
 
     /// Each Space's rows of `placement`, without the moving tabs.
@@ -185,6 +185,22 @@ impl Window<'_> {
 
 fn place(at: usize) -> u32 {
     u32::try_from(at).unwrap_or(u32::MAX)
+}
+
+/// Whether a tab may go to `to`: Favorites only where the window shows them, and a new Favorite only while
+/// fewer than `capacity` are there.
+#[uniffi::export(name = "core_can_move_tab")]
+pub fn can_move_tab(
+    from: CoreTabPlacement,
+    to: CoreTabPlacement,
+    supports_app_tabs: bool,
+    app_tab_count: u32,
+    capacity: u32,
+) -> bool {
+    if !supports_app_tabs && to == CoreTabPlacement::App {
+        return false;
+    }
+    to != CoreTabPlacement::App || from == CoreTabPlacement::App || app_tab_count < capacity
 }
 
 /// The row a section index names, after the moving tab's old row when it moves within the section.
@@ -642,5 +658,25 @@ mod tests {
             failures.len(),
             failures[..failures.len().min(10)].join("\n")
         );
+    }
+
+    /// The Swift model's answer for every placement pair, Favorites count and window kind
+    /// (`tests/fixtures/can-move-tab-cases.json.gz`).
+    #[test]
+    fn can_move_matches_the_swift_model() {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/can-move-tab-cases.json.gz");
+        let mut compressed = String::new();
+        flate2::read::GzDecoder::new(std::fs::File::open(path).unwrap()).read_to_string(&mut compressed).unwrap();
+        let cases: Value = serde_json::from_str(&compressed).unwrap();
+        for case in cases.as_array().unwrap() {
+            let got = can_move_tab(
+                placement(case["from"].as_str().unwrap()),
+                placement(case["to"].as_str().unwrap()),
+                case["supports"].as_bool().unwrap(),
+                u32::try_from(case["count"].as_u64().unwrap()).unwrap(),
+                8,
+            );
+            assert_eq!(got, case["result"].as_bool().unwrap(), "{case}");
+        }
     }
 }

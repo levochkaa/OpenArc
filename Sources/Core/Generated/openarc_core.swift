@@ -24444,6 +24444,22 @@ public func coreSyncPushBody(mutation: CoreQueuedMutation, deviceId: String)thro
 })
 }
 /**
+ * Whether a tab may go to `to`: Favorites only where the window shows them, and a new Favorite only while
+ * fewer than `capacity` are there.
+ */
+public func coreCanMoveTab(from: CoreTabPlacement, to: CoreTabPlacement, supportsAppTabs: Bool, appTabCount: UInt32, capacity: UInt32) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_can_move_tab(
+        FfiConverterTypeCoreTabPlacement_lower(from),
+        FfiConverterTypeCoreTabPlacement_lower(to),
+        FfiConverterBool.lower(supportsAppTabs),
+        FfiConverterUInt32.lower(appTabCount),
+        FfiConverterUInt32.lower(capacity),uniffiCallStatus
+    )
+})
+}
+/**
  * The Space selected after the one at `index` is deleted: the next one, else the previous one.
  */
 public func coreSpaceAfterDeleting(index: UInt32, count: UInt32) -> UInt32?  {
@@ -25346,6 +25362,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_sync_push_body() != 22417) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_can_move_tab() != 19138) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_space_after_deleting() != 58608) {

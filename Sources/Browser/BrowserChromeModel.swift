@@ -8826,15 +8826,13 @@ extension BrowserChromeModel: BrowserSyncExpiryScheduling {
     }
 
     func canMoveTab(_ tab: Tab, to placement: BrowserTabPlacement) -> Bool {
-        guard supportsAppTabs || placement != .app else {
-            return false
-        }
-
-        guard placement == .app, tab.placement != .app else {
-            return true
-        }
-
-        return appTabs.count < Self.appTabCapacity
+        coreCanMoveTab(
+            from: tab.placement.core,
+            to: placement.core,
+            supportsAppTabs: supportsAppTabs,
+            appTabCount: UInt32(appTabs.count),
+            capacity: UInt32(Self.appTabCapacity),
+        )
     }
 
     func descendantPinnedTabFolderIDs(including folderID: String) -> Set<String> {
