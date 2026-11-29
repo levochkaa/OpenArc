@@ -580,36 +580,26 @@ enum BrowserWebExtensionLibraryError: Error, LocalizedError {
         let manifestURL = directory.appendingPathComponent("manifest.json")
         let data = try Data(contentsOf: manifestURL)
         let shimURL = directory.appendingPathComponent(BrowserWebExtensionManifest.serviceWorkerShimName)
-        guard let json = try JSONSerialization.jsonObject(with: BrowserWebExtensionManifest.strippingComments(data))
-            as? [String: Any] else { return }
-        if let adapted = BrowserWebExtensionManifest.nonPersistentBackground(json) {
-            try JSONSerialization.data(
-                withJSONObject: adapted,
-                options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes],
-            )
-            .write(to: manifestURL, options: .atomic)
+        switch coreExtensionBackgroundPlan(manifest: data) {
+        case .invalid:
+            throw CocoaError(.propertyListReadCorrupt)
+        case .unchanged:
             return
-        }
-        let background = json["background"] as? [String: Any]
-        // An earlier install's shim follows this version of the app.
-        if (background?["scripts"] as? [String])?.first == BrowserWebExtensionManifest.serviceWorkerShimName {
+        case .rewrite(let manifest):
+            try manifest.write(to: manifestURL, options: .atomic)
+        case .refreshShim:
+            // An earlier install's shim follows this version of the app.
             try Data(BrowserWebExtensionManifest.serviceWorkerShim.utf8).write(to: shimURL)
-            return
+        case .serviceWorker(let workerPath):
+            let source = try? String(contentsOf: directory.appendingPathComponent(workerPath), encoding: .utf8)
+            let workerDirectory = directory.appendingPathComponent(workerPath).deletingLastPathComponent()
+            let siblings = (try? FileManager.default.contentsOfDirectory(atPath: workerDirectory.path)) ?? []
+            guard let adapted = coreExtensionServiceWorkerScripts(
+                manifest: data, workerSource: source, siblingFiles: siblings,
+            ) else { return }
+            try Data(BrowserWebExtensionManifest.serviceWorkerShim.utf8).write(to: shimURL)
+            try adapted.write(to: manifestURL, options: .atomic)
         }
-        guard let worker = background?["service_worker"] as? String else { return }
-        let workerPath = worker.hasPrefix("/") ? String(worker.dropFirst()) : worker
-        let source = try? String(contentsOf: directory.appendingPathComponent(workerPath), encoding: .utf8)
-        let workerDirectory = directory.appendingPathComponent(workerPath).deletingLastPathComponent()
-        let siblings = (try? FileManager.default.contentsOfDirectory(atPath: workerDirectory.path)) ?? []
-        guard let adapted = BrowserWebExtensionManifest.runningServiceWorkerAsScripts(
-            json, workerSource: source, siblingFiles: siblings,
-        ) else { return }
-        try Data(BrowserWebExtensionManifest.serviceWorkerShim.utf8).write(to: shimURL)
-        try JSONSerialization.data(
-            withJSONObject: adapted,
-            options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes],
-        )
-        .write(to: manifestURL, options: .atomic)
     }
 
     private func unload(id: String) {

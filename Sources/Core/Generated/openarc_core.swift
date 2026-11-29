@@ -4744,6 +4744,269 @@ public func FfiConverterTypeCoreSidebarTree_lift(_ handle: UInt64) throws -> Cor
 
 
 /**
+ * Signature checks the platform makes with its own cryptography, given the SHA-256 digest of the signed
+ * message. Keys are DER `SubjectPublicKeyInfo`; signatures are PKCS #1 v1.5 for RSA and DER ECDSA P-256.
+ */
+public protocol CoreSignatureVerifier: AnyObject, Sendable {
+    
+    func verifyRsa(key: Data, signature: Data, digest: Data)  -> Bool
+    
+    func verifyEcdsa(key: Data, signature: Data, digest: Data)  -> Bool
+    
+}
+/**
+ * Signature checks the platform makes with its own cryptography, given the SHA-256 digest of the signed
+ * message. Keys are DER `SubjectPublicKeyInfo`; signatures are PKCS #1 v1.5 for RSA and DER ECDSA P-256.
+ */
+open class CoreSignatureVerifierImpl: CoreSignatureVerifier, @unchecked Sendable {
+    fileprivate let handle: UInt64
+
+    /// Used to instantiate a [FFIObject] without an actual handle, for fakes in tests, mostly.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public struct NoHandle {
+        public init() {}
+    }
+
+    // TODO: We'd like this to be `private` but for Swifty reasons,
+    // we can't implement `FfiConverter` without making this `required` and we can't
+    // make it `required` without making it `public`.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    required public init(unsafeFromHandle handle: UInt64) {
+        self.handle = handle
+    }
+
+    // This constructor can be used to instantiate a fake object.
+    // - Parameter noHandle: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
+    //
+    // - Warning:
+    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing handle the FFI lower functions will crash.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public init(noHandle: NoHandle) {
+        self.handle = 0
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public func uniffiCloneHandle() -> UInt64 {
+        return try! rustCall { uniffi_openarc_core_fn_clone_coresignatureverifier(self.handle, $0) }
+    }
+    // No primary constructor declared for this class.
+
+    deinit {
+        if handle == 0 {
+            // Mock objects have handle=0 don't try to free them
+            return
+        }
+
+        try! rustCall { uniffi_openarc_core_fn_free_coresignatureverifier(handle, $0) }
+    }
+
+    
+
+    
+open func verifyRsa(key: Data, signature: Data, digest: Data) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_method_coresignatureverifier_verify_rsa(
+            self.uniffiCloneHandle(),
+        FfiConverterData.lower(key),
+        FfiConverterData.lower(signature),
+        FfiConverterData.lower(digest),uniffiCallStatus
+    )
+})
+}
+    
+open func verifyEcdsa(key: Data, signature: Data, digest: Data) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_method_coresignatureverifier_verify_ecdsa(
+            self.uniffiCloneHandle(),
+        FfiConverterData.lower(key),
+        FfiConverterData.lower(signature),
+        FfiConverterData.lower(digest),uniffiCallStatus
+    )
+})
+}
+    
+
+    
+}
+
+
+
+// Put the implementation in a struct so we don't pollute the top-level namespace
+fileprivate struct UniffiCallbackInterfaceCoreSignatureVerifier {
+
+    // Create the VTable using a series of closures.
+    // Swift automatically converts these into C callback functions.
+    //
+    // Store the vtable directly.
+    static let vtable: UniffiVTableCallbackInterfaceCoreSignatureVerifier = UniffiVTableCallbackInterfaceCoreSignatureVerifier(
+        uniffiFree: { (uniffiHandle: UInt64) -> () in
+            do {
+                try FfiConverterTypeCoreSignatureVerifier.handleMap.remove(handle: uniffiHandle)
+            } catch {
+                print("Uniffi callback interface CoreSignatureVerifier: handle missing in uniffiFree")
+            }
+        },
+        uniffiClone: { (uniffiHandle: UInt64) -> UInt64 in
+            do {
+                return try FfiConverterTypeCoreSignatureVerifier.handleMap.clone(handle: uniffiHandle)
+            } catch {
+                fatalError("Uniffi callback interface CoreSignatureVerifier: handle missing in uniffiClone")
+            }
+        },
+        verifyRsa: { (
+            uniffiHandle: UInt64,
+            key: RustBuffer,
+            signature: RustBuffer,
+            digest: RustBuffer,
+            uniffiOutReturn: UnsafeMutablePointer<Int8>,
+            uniffiCallStatus: UnsafeMutablePointer<RustCallStatus>
+        ) in
+            nonisolated(unsafe) let key = key
+            nonisolated(unsafe) let signature = signature
+            nonisolated(unsafe) let digest = digest
+
+            let makeCall: @Sendable () throws -> Bool = {
+                () throws -> Bool in
+                guard let uniffiObj = try? FfiConverterTypeCoreSignatureVerifier.handleMap.get(handle: uniffiHandle) else {
+                    throw UniffiInternalError.unexpectedStaleHandle
+                }
+                return uniffiObj.verifyRsa(
+                     key: try FfiConverterData.lift(key),
+                     signature: try FfiConverterData.lift(signature),
+                     digest: try FfiConverterData.lift(digest)
+                )
+            }
+
+            
+            let writeReturn = { uniffiOutReturn.pointee = FfiConverterBool.lower($0) }
+            uniffiTraitInterfaceCall(
+                callStatus: uniffiCallStatus,
+                makeCall: makeCall,
+                writeReturn: writeReturn
+            )
+        },
+        verifyEcdsa: { (
+            uniffiHandle: UInt64,
+            key: RustBuffer,
+            signature: RustBuffer,
+            digest: RustBuffer,
+            uniffiOutReturn: UnsafeMutablePointer<Int8>,
+            uniffiCallStatus: UnsafeMutablePointer<RustCallStatus>
+        ) in
+            nonisolated(unsafe) let key = key
+            nonisolated(unsafe) let signature = signature
+            nonisolated(unsafe) let digest = digest
+
+            let makeCall: @Sendable () throws -> Bool = {
+                () throws -> Bool in
+                guard let uniffiObj = try? FfiConverterTypeCoreSignatureVerifier.handleMap.get(handle: uniffiHandle) else {
+                    throw UniffiInternalError.unexpectedStaleHandle
+                }
+                return uniffiObj.verifyEcdsa(
+                     key: try FfiConverterData.lift(key),
+                     signature: try FfiConverterData.lift(signature),
+                     digest: try FfiConverterData.lift(digest)
+                )
+            }
+
+            
+            let writeReturn = { uniffiOutReturn.pointee = FfiConverterBool.lower($0) }
+            uniffiTraitInterfaceCall(
+                callStatus: uniffiCallStatus,
+                makeCall: makeCall,
+                writeReturn: writeReturn
+            )
+        }
+    )
+
+    // Rust stores this pointer for future callback invocations, so it must live
+    // for the process lifetime (not just for the init function call).
+    //
+    // `nonisolated(unsafe)` is needed under Swift 6 strict concurrency.
+    // This is safe because the pointee is initialized once during static init
+    // and never mutated by either side of the FFI.  Its fields are C function pointers.
+    nonisolated(unsafe) static let vtablePtr: UnsafePointer<UniffiVTableCallbackInterfaceCoreSignatureVerifier> = {
+        let ptr = UnsafeMutablePointer<UniffiVTableCallbackInterfaceCoreSignatureVerifier>.allocate(capacity: 1)
+        ptr.initialize(to: vtable)
+        return UnsafePointer(ptr)
+    }()
+}
+
+private func uniffiCallbackInitCoreSignatureVerifier() {
+    uniffi_openarc_core_fn_init_callback_vtable_coresignatureverifier(UniffiCallbackInterfaceCoreSignatureVerifier.vtablePtr)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreSignatureVerifier: FfiConverter {
+    fileprivate static let handleMap = UniffiHandleMap<CoreSignatureVerifier>()
+
+    typealias FfiType = UInt64
+    typealias SwiftType = CoreSignatureVerifier
+
+    public static func lift(_ handle: UInt64) throws -> CoreSignatureVerifier {
+        if ((handle & 1) == 0) {
+            // Rust-generated handle, construct a new class that uses the handle to implement the
+            // interface
+            return CoreSignatureVerifierImpl(unsafeFromHandle: handle)
+        } else {
+            // Swift-generated handle, get the object from the handle map
+            return try handleMap.remove(handle: handle)
+        }
+    }
+
+    public static func lower(_ value: CoreSignatureVerifier) -> UInt64 {
+         if let rustImpl = value as? CoreSignatureVerifierImpl {
+             // Rust-implemented object.  Clone the handle and return it
+            return rustImpl.uniffiCloneHandle()
+         } else {
+            // Swift object, generate a new vtable handle and return that.
+            return handleMap.insert(obj: value)
+         }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreSignatureVerifier {
+        let handle: UInt64 = try readInt(&buf)
+        return try lift(handle)
+    }
+
+    public static func write(_ value: CoreSignatureVerifier, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreSignatureVerifier_lift(_ handle: UInt64) throws -> CoreSignatureVerifier {
+    return try FfiConverterTypeCoreSignatureVerifier.lift(handle)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreSignatureVerifier_lower(_ value: CoreSignatureVerifier) -> UInt64 {
+    return FfiConverterTypeCoreSignatureVerifier.lower(value)
+}
+
+
+
+
+
+
+/**
  * What the platform gives the service. Called on the thread that resumes a job or calls the service.
  */
 public protocol CoreSyncHost: AnyObject, Sendable {
@@ -8416,6 +8679,69 @@ public func FfiConverterTypeCoreCosmeticFilter_lift(_ buf: RustBuffer) throws ->
 
 
 /**
+ * A verified package.
+ */
+public struct CoreCrxPackage: Equatable, Hashable {
+    public var extensionId: String
+    /**
+     * Where the ZIP archive starts in the package; it runs to the end.
+     */
+    public var archiveOffset: UInt64
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(extensionId: String, 
+        /**
+         * Where the ZIP archive starts in the package; it runs to the end.
+         */archiveOffset: UInt64) {
+        self.extensionId = extensionId
+        self.archiveOffset = archiveOffset
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreCrxPackage: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreCrxPackage: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreCrxPackage {
+        return
+            try CoreCrxPackage(
+                extensionId: FfiConverterString.read(from: &buf), 
+                archiveOffset: FfiConverterUInt64.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreCrxPackage, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.extensionId, into: &buf)
+        FfiConverterUInt64.write(value.archiveOffset, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreCrxPackage_lift(_ buf: RustBuffer) throws -> CoreCrxPackage {
+    return try FfiConverterTypeCoreCrxPackage.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreCrxPackage_lower(_ value: CoreCrxPackage) -> RustBuffer {
+    return FfiConverterTypeCoreCrxPackage.lower(value)
+}
+
+
+/**
  * A browser found on this device, on its newest profile.
  */
 public struct CoreDetectedImport: Equatable, Hashable {
@@ -8499,6 +8825,125 @@ public func FfiConverterTypeCoreDetectedImport_lift(_ buf: RustBuffer) throws ->
 #endif
 @Sendable public func FfiConverterTypeCoreDetectedImport_lower(_ value: CoreDetectedImport) -> RustBuffer {
     return FfiConverterTypeCoreDetectedImport.lower(value)
+}
+
+
+/**
+ * What the install prompt and Settings read from a manifest.
+ */
+public struct CoreExtensionManifest: Equatable, Hashable {
+    public var name: String?
+    public var version: String?
+    public var manifestVersion: Int64
+    /**
+     * `browser_specific_settings.gecko.id`, or the older `applications.gecko.id`.
+     */
+    public var geckoId: String?
+    public var permissions: [String]
+    public var optionalPermissions: [String]
+    /**
+     * Host permissions and match patterns, from every place they can be.
+     */
+    public var matchPatterns: [String]
+    /**
+     * Manifest keys present that the engine ignores.
+     */
+    public var unsupportedKeys: [String]
+    /**
+     * Requested permissions, required or optional, that the engine lacks.
+     */
+    public var unsupportedPermissions: [String]
+    /**
+     * What the prompt lists as not working, in plain words, without repeats.
+     */
+    public var unsupportedFeatures: [String]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(name: String?, version: String?, manifestVersion: Int64, 
+        /**
+         * `browser_specific_settings.gecko.id`, or the older `applications.gecko.id`.
+         */geckoId: String?, permissions: [String], optionalPermissions: [String], 
+        /**
+         * Host permissions and match patterns, from every place they can be.
+         */matchPatterns: [String], 
+        /**
+         * Manifest keys present that the engine ignores.
+         */unsupportedKeys: [String], 
+        /**
+         * Requested permissions, required or optional, that the engine lacks.
+         */unsupportedPermissions: [String], 
+        /**
+         * What the prompt lists as not working, in plain words, without repeats.
+         */unsupportedFeatures: [String]) {
+        self.name = name
+        self.version = version
+        self.manifestVersion = manifestVersion
+        self.geckoId = geckoId
+        self.permissions = permissions
+        self.optionalPermissions = optionalPermissions
+        self.matchPatterns = matchPatterns
+        self.unsupportedKeys = unsupportedKeys
+        self.unsupportedPermissions = unsupportedPermissions
+        self.unsupportedFeatures = unsupportedFeatures
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreExtensionManifest: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreExtensionManifest: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreExtensionManifest {
+        return
+            try CoreExtensionManifest(
+                name: FfiConverterOptionString.read(from: &buf), 
+                version: FfiConverterOptionString.read(from: &buf), 
+                manifestVersion: FfiConverterInt64.read(from: &buf), 
+                geckoId: FfiConverterOptionString.read(from: &buf), 
+                permissions: FfiConverterSequenceString.read(from: &buf), 
+                optionalPermissions: FfiConverterSequenceString.read(from: &buf), 
+                matchPatterns: FfiConverterSequenceString.read(from: &buf), 
+                unsupportedKeys: FfiConverterSequenceString.read(from: &buf), 
+                unsupportedPermissions: FfiConverterSequenceString.read(from: &buf), 
+                unsupportedFeatures: FfiConverterSequenceString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreExtensionManifest, into buf: inout [UInt8]) {
+        FfiConverterOptionString.write(value.name, into: &buf)
+        FfiConverterOptionString.write(value.version, into: &buf)
+        FfiConverterInt64.write(value.manifestVersion, into: &buf)
+        FfiConverterOptionString.write(value.geckoId, into: &buf)
+        FfiConverterSequenceString.write(value.permissions, into: &buf)
+        FfiConverterSequenceString.write(value.optionalPermissions, into: &buf)
+        FfiConverterSequenceString.write(value.matchPatterns, into: &buf)
+        FfiConverterSequenceString.write(value.unsupportedKeys, into: &buf)
+        FfiConverterSequenceString.write(value.unsupportedPermissions, into: &buf)
+        FfiConverterSequenceString.write(value.unsupportedFeatures, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreExtensionManifest_lift(_ buf: RustBuffer) throws -> CoreExtensionManifest {
+    return try FfiConverterTypeCoreExtensionManifest.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreExtensionManifest_lower(_ value: CoreExtensionManifest) -> RustBuffer {
+    return FfiConverterTypeCoreExtensionManifest.lower(value)
 }
 
 
@@ -10600,6 +11045,60 @@ public func FfiConverterTypeCoreProfile_lift(_ buf: RustBuffer) throws -> CorePr
 #endif
 @Sendable public func FfiConverterTypeCoreProfile_lower(_ value: CoreProfile) -> RustBuffer {
     return FfiConverterTypeCoreProfile.lower(value)
+}
+
+
+public struct CoreProtobufField: Equatable, Hashable {
+    public var number: UInt64
+    public var value: CoreProtobufValue
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(number: UInt64, value: CoreProtobufValue) {
+        self.number = number
+        self.value = value
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreProtobufField: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreProtobufField: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreProtobufField {
+        return
+            try CoreProtobufField(
+                number: FfiConverterUInt64.read(from: &buf), 
+                value: FfiConverterTypeCoreProtobufValue.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreProtobufField, into buf: inout [UInt8]) {
+        FfiConverterUInt64.write(value.number, into: &buf)
+        FfiConverterTypeCoreProtobufValue.write(value.value, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreProtobufField_lift(_ buf: RustBuffer) throws -> CoreProtobufField {
+    return try FfiConverterTypeCoreProtobufField.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreProtobufField_lower(_ value: CoreProtobufField) -> RustBuffer {
+    return FfiConverterTypeCoreProtobufField.lower(value)
 }
 
 
@@ -16760,6 +17259,261 @@ public func FfiConverterTypeCoreDocumentOption_lift(_ buf: RustBuffer) throws ->
 
 
 
+/**
+ * What becomes of a manifest's background where background pages must load on events and service workers
+ * do not run.
+ */
+
+public enum CoreExtensionBackgroundPlan: Equatable, Hashable {
+    
+    /**
+     * The manifest is not JSON.
+     */
+    case invalid
+    case unchanged
+    /**
+     * Write this manifest.
+     */
+    case rewrite(manifest: Data
+    )
+    /**
+     * An earlier install already runs the service worker as scripts: write this version's shim.
+     */
+    case refreshShim
+    /**
+     * Read the service worker at this path in the extension, and the files beside it, for
+     * `core_extension_service_worker_scripts`.
+     */
+    case serviceWorker(path: String
+    )
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension CoreExtensionBackgroundPlan: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreExtensionBackgroundPlan: FfiConverterRustBuffer {
+    typealias SwiftType = CoreExtensionBackgroundPlan
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreExtensionBackgroundPlan {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .invalid
+        
+        case 2: return .unchanged
+        
+        case 3: return .rewrite(manifest: try FfiConverterData.read(from: &buf)
+        )
+        
+        case 4: return .refreshShim
+        
+        case 5: return .serviceWorker(path: try FfiConverterString.read(from: &buf)
+        )
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: CoreExtensionBackgroundPlan, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .invalid:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .unchanged:
+            writeInt(&buf, Int32(2))
+        
+        
+        case let .rewrite(manifest):
+            writeInt(&buf, Int32(3))
+            FfiConverterData.write(manifest, into: &buf)
+            
+        
+        case .refreshShim:
+            writeInt(&buf, Int32(4))
+        
+        
+        case let .serviceWorker(path):
+            writeInt(&buf, Int32(5))
+            FfiConverterString.write(path, into: &buf)
+            
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreExtensionBackgroundPlan_lift(_ buf: RustBuffer) throws -> CoreExtensionBackgroundPlan {
+    return try FfiConverterTypeCoreExtensionBackgroundPlan.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreExtensionBackgroundPlan_lower(_ value: CoreExtensionBackgroundPlan) -> RustBuffer {
+    return FfiConverterTypeCoreExtensionBackgroundPlan.lower(value)
+}
+
+
+
+public 
+enum CoreExtensionPackageError: Swift.Error, Equatable, Hashable, Foundation.LocalizedError {
+
+    
+    
+    case NotCrx
+    case UnsupportedCrxVersion(version: UInt32
+    )
+    case MalformedHeader
+    case MissingSignedData
+    case IdMismatch(expected: String, found: String
+    )
+    case MissingPublisherProof
+    case MissingStoreProof
+    case BadSignature
+    case NotZip
+    case UnsupportedHash(algorithm: String
+    )
+    case HashMismatch
+
+    
+
+    
+
+    
+    public var errorDescription: String? {
+        String(reflecting: self)
+    }
+    
+}
+
+#if compiler(>=6)
+extension CoreExtensionPackageError: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreExtensionPackageError: FfiConverterRustBuffer {
+    typealias SwiftType = CoreExtensionPackageError
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreExtensionPackageError {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+
+        
+
+        
+        case 1: return .NotCrx
+        case 2: return .UnsupportedCrxVersion(
+            version: try FfiConverterUInt32.read(from: &buf)
+            )
+        case 3: return .MalformedHeader
+        case 4: return .MissingSignedData
+        case 5: return .IdMismatch(
+            expected: try FfiConverterString.read(from: &buf), 
+            found: try FfiConverterString.read(from: &buf)
+            )
+        case 6: return .MissingPublisherProof
+        case 7: return .MissingStoreProof
+        case 8: return .BadSignature
+        case 9: return .NotZip
+        case 10: return .UnsupportedHash(
+            algorithm: try FfiConverterString.read(from: &buf)
+            )
+        case 11: return .HashMismatch
+
+         default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: CoreExtensionPackageError, into buf: inout [UInt8]) {
+        switch value {
+
+        
+
+        
+        
+        case .NotCrx:
+            writeInt(&buf, Int32(1))
+        
+        
+        case let .UnsupportedCrxVersion(version):
+            writeInt(&buf, Int32(2))
+            FfiConverterUInt32.write(version, into: &buf)
+            
+        
+        case .MalformedHeader:
+            writeInt(&buf, Int32(3))
+        
+        
+        case .MissingSignedData:
+            writeInt(&buf, Int32(4))
+        
+        
+        case let .IdMismatch(expected,found):
+            writeInt(&buf, Int32(5))
+            FfiConverterString.write(expected, into: &buf)
+            FfiConverterString.write(found, into: &buf)
+            
+        
+        case .MissingPublisherProof:
+            writeInt(&buf, Int32(6))
+        
+        
+        case .MissingStoreProof:
+            writeInt(&buf, Int32(7))
+        
+        
+        case .BadSignature:
+            writeInt(&buf, Int32(8))
+        
+        
+        case .NotZip:
+            writeInt(&buf, Int32(9))
+        
+        
+        case let .UnsupportedHash(algorithm):
+            writeInt(&buf, Int32(10))
+            FfiConverterString.write(algorithm, into: &buf)
+            
+        
+        case .HashMismatch:
+            writeInt(&buf, Int32(11))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreExtensionPackageError_lift(_ buf: RustBuffer) throws -> CoreExtensionPackageError {
+    return try FfiConverterTypeCoreExtensionPackageError.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreExtensionPackageError_lower(_ value: CoreExtensionPackageError) -> RustBuffer {
+    return FfiConverterTypeCoreExtensionPackageError.lower(value)
+}
+
+
 
 public enum CoreFilterAnchor: Equatable, Hashable {
     
@@ -18149,6 +18903,78 @@ public func FfiConverterTypeCoreProfileBackupError_lift(_ buf: RustBuffer) throw
 @Sendable public func FfiConverterTypeCoreProfileBackupError_lower(_ value: CoreProfileBackupError) -> RustBuffer {
     return FfiConverterTypeCoreProfileBackupError.lower(value)
 }
+
+
+
+public enum CoreProtobufValue: Equatable, Hashable {
+    
+    case varint(value: UInt64
+    )
+    case bytes(value: Data
+    )
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension CoreProtobufValue: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreProtobufValue: FfiConverterRustBuffer {
+    typealias SwiftType = CoreProtobufValue
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreProtobufValue {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .varint(value: try FfiConverterUInt64.read(from: &buf)
+        )
+        
+        case 2: return .bytes(value: try FfiConverterData.read(from: &buf)
+        )
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: CoreProtobufValue, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case let .varint(value):
+            writeInt(&buf, Int32(1))
+            FfiConverterUInt64.write(value, into: &buf)
+            
+        
+        case let .bytes(value):
+            writeInt(&buf, Int32(2))
+            FfiConverterData.write(value, into: &buf)
+            
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreProtobufValue_lift(_ buf: RustBuffer) throws -> CoreProtobufValue {
+    return try FfiConverterTypeCoreProtobufValue.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreProtobufValue_lower(_ value: CoreProtobufValue) -> RustBuffer {
+    return FfiConverterTypeCoreProtobufValue.lower(value)
+}
+
 
 
 /**
@@ -21826,6 +22652,30 @@ fileprivate struct FfiConverterOptionTypeCoreCommandSuggestion: FfiConverterRust
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeCoreExtensionManifest: FfiConverterRustBuffer {
+    typealias SwiftType = CoreExtensionManifest?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeCoreExtensionManifest.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeCoreExtensionManifest.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypeCoreImportedTheme: FfiConverterRustBuffer {
     typealias SwiftType = CoreImportedTheme?
 
@@ -23950,6 +24800,31 @@ fileprivate struct FfiConverterSequenceTypeCoreProfile: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeCoreProtobufField: FfiConverterRustBuffer {
+    typealias SwiftType = [CoreProtobufField]
+
+    public static func write(_ value: [CoreProtobufField], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeCoreProtobufField.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [CoreProtobufField] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [CoreProtobufField]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeCoreProtobufField.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeCoreRemovedBoost: FfiConverterRustBuffer {
     typealias SwiftType = [CoreRemovedBoost]
 
@@ -26062,6 +26937,179 @@ public func coreHidingStyleSheet(selectors: [String]) -> String  {
         FfiConverterSequenceString.lower(selectors),uniffiCallStatus
     )
 })
+}
+/**
+ * The step for a manifest's background: see `CoreExtensionBackgroundPlan`.
+ */
+public func coreExtensionBackgroundPlan(manifest: Data) -> CoreExtensionBackgroundPlan  {
+    return try!  FfiConverterTypeCoreExtensionBackgroundPlan_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_extension_background_plan(
+        FfiConverterData.lower(manifest),uniffiCallStatus
+    )
+})
+}
+/**
+ * A webpack chunk: a number, then optional dotted parts, then `.js`.
+ */
+public func coreExtensionIsChunkFile(name: String) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_extension_is_chunk_file(
+        FfiConverterString.lower(name),uniffiCallStatus
+    )
+})
+}
+/**
+ * The string arguments of `importScripts(...)` calls whose every argument is a string literal.
+ */
+public func coreExtensionLiteralImportScripts(source: String) -> [String]  {
+    return try!  FfiConverterSequenceString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_extension_literal_import_scripts(
+        FfiConverterString.lower(source),uniffiCallStatus
+    )
+})
+}
+/**
+ * The manifest in `data`, or `None` when it is not a JSON object.
+ */
+public func coreExtensionManifest(data: Data) -> CoreExtensionManifest?  {
+    return try!  FfiConverterOptionTypeCoreExtensionManifest.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_extension_manifest(
+        FfiConverterData.lower(data),uniffiCallStatus
+    )
+})
+}
+/**
+ * Chrome accepts `//` and `/\* *\/` comments in manifests; JSON does not. Text that is not UTF-8 stays as it
+ * is. A line comment ends at a line feed or a carriage return and line feed.
+ */
+public func coreExtensionManifestStrippingComments(data: Data) -> Data  {
+    return try!  FfiConverterData.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_extension_manifest_stripping_comments(
+        FfiConverterData.lower(data),uniffiCallStatus
+    )
+})
+}
+/**
+ * The manifest with a persistent background page made to load on events, or `None` when it has none.
+ */
+public func coreExtensionNonPersistentBackground(manifest: Data) -> Data?  {
+    return try!  FfiConverterOptionData.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_extension_non_persistent_background(
+        FfiConverterData.lower(manifest),uniffiCallStatus
+    )
+})
+}
+/**
+ * The install prompt's lines for permissions and sites, as plain sentences.
+ */
+public func coreExtensionPermissionLines(permissions: [String], matchPatterns: [String]) -> [String]  {
+    return try!  FfiConverterSequenceString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_extension_permission_lines(
+        FfiConverterSequenceString.lower(permissions),
+        FfiConverterSequenceString.lower(matchPatterns),uniffiCallStatus
+    )
+})
+}
+/**
+ * A service worker background as background page scripts: the shim, the files its literal
+ * `importScripts("a.js", …)` calls load, then the worker. A worker that builds its `importScripts` paths, as
+ * webpack's chunk loader does, gets the numbered chunks beside it (`719.background.js`) loaded first, so its
+ * loader finds them registered. `None` when the manifest has no service worker.
+ */
+public func coreExtensionServiceWorkerScripts(manifest: Data, workerSource: String?, siblingFiles: [String]) -> Data?  {
+    return try!  FfiConverterOptionData.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_extension_service_worker_scripts(
+        FfiConverterData.lower(manifest),
+        FfiConverterOptionString.lower(workerSource),
+        FfiConverterSequenceString.lower(siblingFiles),uniffiCallStatus
+    )
+})
+}
+public func coreExtensionServiceWorkerShim() -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_extension_service_worker_shim(uniffiCallStatus
+    )
+})
+}
+public func coreExtensionServiceWorkerShimName() -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_extension_service_worker_shim_name(uniffiCallStatus
+    )
+})
+}
+/**
+ * The prompt's line for the sites an extension may read: all of them, or the first few by name.
+ */
+public func coreExtensionSitesLine(patterns: [String]) -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_extension_sites_line(
+        FfiConverterSequenceString.lower(patterns),uniffiCallStatus
+    )
+})
+}
+/**
+ * The extension ID of a public key: the first 16 bytes of its SHA-256 as letters.
+ */
+public func coreCrxExtensionId(publicKey: Data) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_crx_extension_id(
+        FfiConverterData.lower(publicKey),uniffiCallStatus
+    )
+})
+}
+/**
+ * Parses and verifies a package. The publisher's proofs, whose keys hash to the ID in the signed data, must
+ * all verify; so must the store's when `store_key_hash` is set.
+ */
+public func coreCrxVerify(data: Data, expectedId: String?, storeKeyHash: Data?, verifier: CoreSignatureVerifier)throws  -> CoreCrxPackage  {
+    return try  FfiConverterTypeCoreCrxPackage_lift(try rustCallWithError(FfiConverterTypeCoreExtensionPackageError_lift) {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_crx_verify(
+        FfiConverterData.lower(data),
+        FfiConverterOptionString.lower(expectedId),
+        FfiConverterOptionData.lower(storeKeyHash),
+        FfiConverterTypeCoreSignatureVerifier_lower(verifier),uniffiCallStatus
+    )
+})
+}
+public func coreCrxWebStoreKeyHash() -> Data  {
+    return try!  FfiConverterData.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_crx_web_store_key_hash(uniffiCallStatus
+    )
+})
+}
+public func coreProtobufFields(bytes: Data)throws  -> [CoreProtobufField]  {
+    return try  FfiConverterSequenceTypeCoreProtobufField.lift(try rustCallWithError(FfiConverterTypeCoreExtensionPackageError_lift) {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_protobuf_fields(
+        FfiConverterData.lower(bytes),uniffiCallStatus
+    )
+})
+}
+/**
+ * Checks a Firefox add-on against AMO's checksum of it, `sha256:<hex>`. `digest` is the download's SHA-256,
+ * which the platform computes.
+ */
+public func coreXpiVerifyChecksum(digest: Data, hash: String)throws   {try rustCallWithError(FfiConverterTypeCoreExtensionPackageError_lift) {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_xpi_verify_checksum(
+        FfiConverterData.lower(digest),
+        FfiConverterString.lower(hash),uniffiCallStatus
+    )
+}
 }
 public func coreWebExtensionAmoAddon(data: Data)throws  -> CoreAmoAddon  {
     return try  FfiConverterTypeCoreAmoAddon_lift(try rustCallWithError(FfiConverterTypeCoreAmoAddonError_lift) {
@@ -28649,6 +29697,54 @@ private let initializationResult: InitializationResult = {
     if (uniffi_openarc_core_checksum_func_core_hiding_style_sheet() != 26148) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_openarc_core_checksum_func_core_extension_background_plan() != 19438) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_extension_is_chunk_file() != 58177) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_extension_literal_import_scripts() != 26105) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_extension_manifest() != 38231) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_extension_manifest_stripping_comments() != 10293) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_extension_non_persistent_background() != 15128) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_extension_permission_lines() != 32420) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_extension_service_worker_scripts() != 14394) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_extension_service_worker_shim() != 53021) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_extension_service_worker_shim_name() != 3309) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_extension_sites_line() != 22909) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_crx_extension_id() != 2800) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_crx_verify() != 54408) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_crx_web_store_key_hash() != 52427) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_protobuf_fields() != 59845) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_xpi_verify_checksum() != 35019) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_openarc_core_checksum_func_core_web_extension_amo_addon() != 48008) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -29480,6 +30576,12 @@ private let initializationResult: InitializationResult = {
     if (uniffi_openarc_core_checksum_method_corecontentblocker_update() != 59830) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_openarc_core_checksum_method_coresignatureverifier_verify_rsa() != 10379) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_method_coresignatureverifier_verify_ecdsa() != 45987) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_openarc_core_checksum_method_coreimportsymbols_symbol_exists() != 36990) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -29975,6 +31077,7 @@ private let initializationResult: InitializationResult = {
 
     uniffiCallbackInitCoreImportSymbols()
     uniffiCallbackInitCoreSessionImport()
+    uniffiCallbackInitCoreSignatureVerifier()
     uniffiCallbackInitCoreSyncHost()
     return InitializationResult.ok
 }()
