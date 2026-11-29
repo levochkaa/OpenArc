@@ -514,7 +514,7 @@ import UIKit
 
 // MARK: - Home logo
 
-@Test func mobileHomeLogoTurnsFromAFingerMovingStraightDownBesideIt() {
+@MainActor @Test func mobileHomeLogoTurnsFromAFingerMovingStraightDownBesideIt() {
     let center = CGPoint(x: 200, y: 400)
     let turn = BrowserMobileHomeLogo.wheelTurn(
         at: CGPoint(x: 340, y: 400), moving: CGVector(dx: 0, dy: 15), around: center,
@@ -532,7 +532,7 @@ import UIKit
     ) == 0)
 }
 
-@Test func mobileHomeLogoCoastsToAnUprightTurnAheadOrSettlesBack() {
+@MainActor @Test func mobileHomeLogoCoastsToAnUprightTurnAheadOrSettlesBack() {
     let full = 2 * CGFloat.pi
     let flung = BrowserMobileHomeLogo.landing(spin: 0.5, velocity: 30)
     #expect(flung.coasts)
