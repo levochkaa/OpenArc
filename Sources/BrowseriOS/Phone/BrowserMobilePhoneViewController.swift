@@ -1381,7 +1381,10 @@ final class BrowserMobilePhoneViewController: UIViewController {
             title: String(localized: "Share", table: "Mobile"), symbol: "square.and.arrow.up",
             identifier: "browser.share", isEnabled: isWebPage,
         ) { [weak self] in
-            self?.closePanel { self?.sharePage() }
+            // The share sheet takes a few frames to load, so it starts at
+            // once and rises while the menu is still closing.
+            self?.closePanel()
+            self?.sharePage()
         })
         let zoom = workspace.pageZoom
         let components = (tab?.urlString).flatMap { URLComponents(string: $0) }
