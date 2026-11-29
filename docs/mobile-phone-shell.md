@@ -26,7 +26,7 @@ A drag on the bar starts from anywhere on it, buttons included:
 
 - sideways: to the previous tab (see below);
 - up from the tab stack: the page shrinks into a card resting on the bar (0.72 of its size after 380 points) while the previous tab's picture comes out of the stack over it; letting go after 40 points lands on that tab, which fills the screen while the card drops into the stack;
-- up anywhere else: the search panel follows the finger out of the bar, its field still the New Tab capsule, with the suggestions under it. Letting go after 50 points (or a flick) opens it; less closes it.
+- up anywhere else: the search panel follows the finger out of the bar, its field still the New Tab capsule, with the suggestions under it, one to one until its top is 13 points above the keyboard's top and harder with each point past it; the page shrinks into its search card over the same way. Letting go opens it while the finger still moves up (from 12 points, faster than 100 points a second), after 50 points held still, or on a flick; it closes when the finger heads back down. What was last typed for a new tab fills the field, selected (see Search).
 
 ## Panels
 

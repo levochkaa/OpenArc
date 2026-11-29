@@ -641,6 +641,15 @@ import UIKit
     #expect(BrowserMobileDownloadToasts.subtitle(for: download) == "The download failed.")
 }
 
+@Test func shortLiftOutOfTheBarOpensSearchUnlessTheFingerHeadsDown() {
+    #expect(BrowserMobilePhoneViewController.barLiftOpensSearch(travel: 40, velocity: -170))
+    #expect(BrowserMobilePhoneViewController.barLiftOpensSearch(travel: 4, velocity: -900))
+    #expect(BrowserMobilePhoneViewController.barLiftOpensSearch(travel: 120, velocity: 0))
+    #expect(!BrowserMobilePhoneViewController.barLiftOpensSearch(travel: 120, velocity: 300))
+    #expect(!BrowserMobilePhoneViewController.barLiftOpensSearch(travel: 30, velocity: 0))
+    #expect(!BrowserMobilePhoneViewController.barLiftOpensSearch(travel: 8, velocity: -200))
+}
+
 @Test func barSwipePageTrailsTheFingerOnACriticallyDampedSpring() {
     // A finger moving at a steady 233 points a second: the page settles
     // 2v/ω behind it, about 33 points, and never passes it.

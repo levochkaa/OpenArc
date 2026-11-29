@@ -3002,7 +3002,9 @@ extension BrowserMobilePhoneViewController: UIGestureRecognizerDelegate {
                 endTabSwipe(gesture)
             } else if mode == .search, let surface, searchPanel.isFieldExpanded == false {
                 let travel = surfaceDragStartTop - surface.frame.minY
-                if gesture.state == .ended, travel > 50 || gesture.velocity(in: view).y < -400 {
+                if gesture.state == .ended,
+                   Self.barLiftOpensSearch(travel: travel, velocity: gesture.velocity(in: view).y)
+                {
                     finishOpeningSearch()
                 } else {
                     closePanel()
@@ -3012,21 +3014,35 @@ extension BrowserMobilePhoneViewController: UIGestureRecognizerDelegate {
         }
     }
 
+    /// A lift out of the bar opens search unless the finger heads back down:
+    /// a short lift still moving up is enough, a held one needs 50 points.
+    nonisolated static func barLiftOpensSearch(travel: CGFloat, velocity: CGFloat) -> Bool {
+        velocity < -400 || (travel > 12 && velocity < -100) || (travel > 50 && velocity < 100)
+    }
+
     /// The search panel follows the finger up out of the bar, its field still
     /// the New Tab capsule.
     private func dragSearchUp(_ surface: UIView, by translation: CGFloat) {
-        let top = searchPanelTop(keyboardTop: searchKeyboardTop)
         let lift = max(-translation, 0)
-        let reach = surfaceDragStartTop - top
-        // Past where the panel settles it gives only a little.
-        let travel = lift <= reach ? lift : reach + rubberBand(lift - reach, limit: 40)
+        // The panel keeps up with the finger until its top is just above
+        // the keyboard's, and past that gives harder with each point.
+        let reach = max(surfaceDragStartTop - searchKeyboardTop + 13, 1)
+        let travel = lift <= reach ? lift : reach + rubberBand(lift - reach, limit: 300)
         let y = surfaceDragStartTop - travel
         surface.frame = CGRect(x: 0, y: y, width: view.bounds.width, height: view.bounds.height - y)
-        let progress = min(travel / max(reach, 1), 1)
+        let progress = min(travel / reach, 1)
         surface.layer.cornerRadius = 36 * min(progress * 3, 1)
         setSurfaceTint(1 - min(progress * 2, 1), interactive: true)
-        // The page recedes into its card as the panel comes up.
-        applyPageCard(searchCardFrame(panelTop: y))
+        // The page recedes into its card over the same way, and a little
+        // further about its middle past it.
+        let card = searchCardFrame()
+        if travel <= reach {
+            applyPageCard(interpolate(view.bounds, card, progress))
+        } else {
+            let width = max(card.width - (travel - reach) * 0.045, card.width * 0.85)
+            let height = width * card.height / card.width
+            applyPageCard(CGRect(x: card.midX - width / 2, y: card.midY - height / 2, width: width, height: height))
+        }
         // The page menu button goes within the first points, the tab stack
         // over a longer way.
         for (ghost, fadeDistance) in zip(surfaceGhosts, [CGFloat(100), 20]) {
