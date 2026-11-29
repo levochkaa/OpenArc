@@ -4639,39 +4639,46 @@ class BrowserNavigationURLCollector : public CefNavigationEntryVisitor {
 class BrowserCookieCollector : public CefCookieVisitor {
  public:
   BrowserCookieCollector(NSArray<NSString *> *domains, void (^completion)(NSArray<NSDictionary<NSString *, id> *> *))
-      : domains_([domains copy]), completion_([completion copy]), cookies_([NSMutableArray array]) {}
+      : domains_([domains copy]), completion_([completion copy]) {}
 
+  // The profile's cookies are read first and matched to the domains in one call when the visit ends.
   ~BrowserCookieCollector() override {
+    NSMutableArray<NSString *> *cookieDomains = [NSMutableArray arrayWithCapacity:visited_.size()];
+    for (const CefCookie &cookie : visited_) {
+      [cookieDomains addObject:ToNSString(CefString(&cookie.domain).ToString())];
+    }
+    NSIndexSet *matching = [BrowserEngineCookieTransfer cookieDomains:cookieDomains matchingDomains:domains_];
+    NSMutableArray<NSDictionary<NSString *, id> *> *cookies = [NSMutableArray arrayWithCapacity:matching.count];
+    [matching enumerateIndexesUsingBlock:^(NSUInteger index, BOOL *) {
+      const CefCookie &cookie = visited_[index];
+      [cookies addObject:@{
+        @"name" : ToNSString(CefString(&cookie.name).ToString()),
+        @"value" : ToNSString(CefString(&cookie.value).ToString()),
+        @"domain" : cookieDomains[index],
+        @"path" : ToNSString(CefString(&cookie.path).ToString()),
+        @"secure" : @(cookie.secure != 0),
+        @"httpOnly" : @(cookie.httponly != 0),
+        @"hasExpires" : @(cookie.has_expires != 0),
+        @"expires" : @(cookie.expires.val),
+        @"sameSite" : @(static_cast<int>(cookie.same_site)),
+      }];
+    }];
     void (^completion)(NSArray<NSDictionary<NSString *, id> *> *) = completion_;
-    NSArray<NSDictionary<NSString *, id> *> *cookies = [cookies_ copy];
+    NSArray<NSDictionary<NSString *, id> *> *result = [cookies copy];
     dispatch_async(dispatch_get_main_queue(), ^{
-      completion(cookies);
+      completion(result);
     });
   }
 
   bool Visit(const CefCookie &cookie, int, int, bool &) override {
-    NSString *domain = ToNSString(CefString(&cookie.domain).ToString());
-    if (![BrowserEngineCookieTransfer cookieDomain:domain matchesDomains:domains_]) {
-      return true;
-    }
-    [cookies_ addObject:@{
-      @"name" : ToNSString(CefString(&cookie.name).ToString()),
-      @"value" : ToNSString(CefString(&cookie.value).ToString()),
-      @"domain" : domain,
-      @"path" : ToNSString(CefString(&cookie.path).ToString()),
-      @"secure" : @(cookie.secure != 0),
-      @"httpOnly" : @(cookie.httponly != 0),
-      @"hasExpires" : @(cookie.has_expires != 0),
-      @"expires" : @(cookie.expires.val),
-      @"sameSite" : @(static_cast<int>(cookie.same_site)),
-    }];
+    visited_.push_back(cookie);
     return true;
   }
 
  private:
   NSArray<NSString *> *domains_;
   void (^completion_)(NSArray<NSDictionary<NSString *, id> *> *);
-  NSMutableArray<NSDictionary<NSString *, id> *> *cookies_;
+  std::vector<CefCookie> visited_;
   IMPLEMENT_REFCOUNTING(BrowserCookieCollector);
 };
 

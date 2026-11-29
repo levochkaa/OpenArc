@@ -16,6 +16,7 @@ pub mod command_bar;
 pub mod content_blocking;
 pub mod downloads;
 pub mod easels;
+pub mod engine_cookies;
 pub mod extensions;
 pub mod fairplay;
 mod fasthash;

@@ -228,6 +228,12 @@ fn resolved(text: &str, base: &Url) -> Option<Url> {
     Url::parse(&result)
 }
 
+/// `URL(string:)`'s lowercased scheme, host and percent-encoded path, or `None` when it reads no address.
+pub(crate) fn url_parts(text: &str) -> Option<(Option<String>, Option<String>, String)> {
+    let url = Url::parse(text)?;
+    Some((url.scheme(), url.host(), url.components.percent_encoded_path()))
+}
+
 /// `URL(string: text, relativeTo: base)?.absoluteURL`: its absolute string and lowercased scheme.
 pub(crate) fn absolute_url(text: &str, base: Option<&str>) -> Option<(String, Option<String>)> {
     let url = match base {

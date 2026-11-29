@@ -34,7 +34,7 @@ struct BrowserChromiumCookie: Equatable {
     var isHostOnly: Bool { !domain.hasPrefix(".") }
 
     var expiryDate: Date? {
-        expires.map { Date(timeIntervalSince1970: Double($0) / 1_000_000 - Double(Self.windowsEpochOffset)) }
+        expires.map { Date(timeIntervalSince1970: coreChromiumCookieExpiry(expires: $0)) }
     }
 
     /// Foundation's properties for this cookie, or nil when it has expired.
@@ -94,7 +94,8 @@ extension BrowserChromiumCookie {
 // MARK: - BrowserEngineCookieTransfer
 
 /// Which of a profile's Chromium cookies go along when a page moves to WebKit,
-/// and which of them WebKit's store still lacks.
+/// and which of them WebKit's store still lacks. The Rust core
+/// (`engine_cookies`) decides.
 @objc final class BrowserEngineCookieTransfer: NSObject {
     // MARK: Private
 
@@ -109,20 +110,6 @@ extension BrowserChromiumCookie {
             self.path = cookie.path
         }
     }
-
-    // MARK: Internal
-
-    /// Sites that sign in on another registrable domain, by the page's domain.
-    static let signInDomains: [String: [String]] = [
-        "primevideo.com": ["amazon.com"],
-        "max.com": ["hbomax.com"],
-        "hbomax.com": ["max.com"],
-    ]
-
-    private static let signInHostLabels: Set = [
-        "account", "accounts", "auth", "id", "identity", "idp", "login", "signin", "sso",
-    ]
-    private static let signInPathComponents: Set = ["auth", "oauth", "oauth2", "sso", "authorize"]
 
     /// The page's registrable domain, the domains its site signs in on, and
     /// those of sign-in pages this tab passed through, such as an account
@@ -140,46 +127,33 @@ extension BrowserChromiumCookie {
         historyURLStrings: [String],
         parser: any BrowserDomainParsing,
     ) -> [String] {
-        guard let page = webURL(pageURLString), let pageDomain = registrableDomain(of: page, parser: parser) else {
-            return []
+        func registrableDomain(_ host: String) -> String? {
+            host.isEmpty ? nil : parser.parse(host: host)?.registrableDomain ?? host
         }
-        var domains = [pageDomain] + (signInDomains[pageDomain] ?? [])
-        for urlString in historyURLStrings {
-            guard let url = webURL(urlString), isSignInURL(url),
-                  let domain = registrableDomain(of: url, parser: parser) else { continue }
-            domains.append(domain)
-        }
-        var seen = Set<String>()
-        return domains.filter { seen.insert($0).inserted }
+        guard let hosts = coreCookieTransferHosts(pageUrl: pageURLString, history: historyURLStrings),
+              let pageDomain = registrableDomain(hosts.page) else { return [] }
+        return coreCookieTransferDomainsOf(
+            pageDomain: pageDomain,
+            signInDomains: hosts.signIn.compactMap(registrableDomain),
+        )
     }
 
     /// A cookie for one of the domains or a subdomain of one.
     @objc static func cookieDomain(_ cookieDomain: String, matchesDomains domains: [String]) -> Bool {
-        var host = cookieDomain.lowercased()
-        if host.hasPrefix(".") {
-            host.removeFirst()
-        }
-        guard !host.isEmpty else { return false }
-        return domains.contains { host == $0 || host.hasSuffix(".\($0)") }
+        coreCookieDomainMatches(cookieDomain: cookieDomain, domains: domains)
     }
 
-    /// Account pages: a host such as `accounts.` or `login.`, or a path such as
-    /// `/signin` or `/oauth`.
-    static func isSignInURL(_ url: URL) -> Bool {
-        guard let host = url.host?.lowercased() else { return false }
-        if let label = host.split(separator: ".").first, signInHostLabels.contains(String(label)) {
-            return true
-        }
-        return url.pathComponents.contains { component in
-            let component = component.lowercased()
-            return signInPathComponents.contains(component) || component.hasPrefix("signin")
-                || component.hasPrefix("login") || component.hasPrefix("sign-in")
-        }
+    /// The positions of the cookie domains for one of the domains or a
+    /// subdomain of one, matched in one call for a profile's cookies.
+    @objc static func cookieDomains(_ cookieDomains: [String], matchingDomains domains: [String]) -> IndexSet {
+        IndexSet(coreCookieDomainsMatching(cookieDomains: cookieDomains, domains: domains).map { Int($0) })
     }
 
     /// Chromium's cookies WebKit's store lacks: a cookie the store has, by name,
     /// domain and path, stays as it is, so a sign-in made in WebKit is not
-    /// replaced by an older one from Chromium.
+    /// replaced by an older one from Chromium. It stays in Swift: sending
+    /// every cookie's name, domain and path across the bridge costs more than
+    /// the check.
     static func cookiesToAdd(_ cookies: [HTTPCookie], existing: [HTTPCookie]) -> [HTTPCookie] {
         let present = Set(existing.map(CookieKey.init))
         var seen = Set<CookieKey>()
@@ -187,16 +161,5 @@ extension BrowserChromiumCookie {
             let key = CookieKey(cookie)
             return !present.contains(key) && seen.insert(key).inserted
         }
-    }
-
-    private static func webURL(_ urlString: String) -> URL? {
-        guard let url = URL(string: urlString), let scheme = url.scheme?.lowercased(),
-              scheme == "https" || scheme == "http" else { return nil }
-        return url
-    }
-
-    private static func registrableDomain(of url: URL, parser: any BrowserDomainParsing) -> String? {
-        guard let host = url.host?.lowercased(), !host.isEmpty else { return nil }
-        return parser.parse(host: host)?.registrableDomain ?? host
     }
 }

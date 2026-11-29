@@ -9706,6 +9706,75 @@ public func FfiConverterTypeCoreContentRuleTrigger_lift(_ buf: RustBuffer) throw
 
 
 /**
+ * The hosts whose cookies a page takes along, before they become registrable domains.
+ */
+public struct CoreCookieTransferHosts: Equatable, Hashable {
+    /**
+     * The page's host, lowercased; it may be empty.
+     */
+    public var page: String
+    /**
+     * The hosts of sign-in pages the tab passed through, in order.
+     */
+    public var signIn: [String]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * The page's host, lowercased; it may be empty.
+         */page: String, 
+        /**
+         * The hosts of sign-in pages the tab passed through, in order.
+         */signIn: [String]) {
+        self.page = page
+        self.signIn = signIn
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreCookieTransferHosts: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreCookieTransferHosts: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreCookieTransferHosts {
+        return
+            try CoreCookieTransferHosts(
+                page: FfiConverterString.read(from: &buf), 
+                signIn: FfiConverterSequenceString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreCookieTransferHosts, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.page, into: &buf)
+        FfiConverterSequenceString.write(value.signIn, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreCookieTransferHosts_lift(_ buf: RustBuffer) throws -> CoreCookieTransferHosts {
+    return try FfiConverterTypeCoreCookieTransferHosts.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreCookieTransferHosts_lower(_ value: CoreCookieTransferHosts) -> RustBuffer {
+    return FfiConverterTypeCoreCookieTransferHosts.lower(value)
+}
+
+
+/**
  * One element hiding rule: a CSS selector and the sites it applies to.
  */
 public struct CoreCosmeticFilter: Equatable, Hashable {
@@ -29710,6 +29779,30 @@ fileprivate struct FfiConverterOptionTypeCoreCommandSuggestion: FfiConverterRust
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeCoreCookieTransferHosts: FfiConverterRustBuffer {
+    typealias SwiftType = CoreCookieTransferHosts?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeCoreCookieTransferHosts.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeCoreCookieTransferHosts.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypeCoreDownloadItem: FfiConverterRustBuffer {
     typealias SwiftType = CoreDownloadItem?
 
@@ -35948,6 +36041,81 @@ public func coreEaselWidth() -> Double  {
 })
 }
 /**
+ * A Chromium expiry, microseconds since 1601, as seconds since 1970.
+ */
+public func coreChromiumCookieExpiry(expires: Int64) -> Double  {
+    return try!  FfiConverterDouble.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_chromium_cookie_expiry(
+        FfiConverterInt64.lower(expires),uniffiCallStatus
+    )
+})
+}
+/**
+ * A cookie for one of the domains or a subdomain of one; a leading dot marks a domain cookie.
+ */
+public func coreCookieDomainMatches(cookieDomain: String, domains: [String]) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_cookie_domain_matches(
+        FfiConverterString.lower(cookieDomain),
+        FfiConverterSequenceString.lower(domains),uniffiCallStatus
+    )
+})
+}
+/**
+ * The positions of the cookie domains that match one of the domains, as `core_cookie_domain_matches` decides.
+ */
+public func coreCookieDomainsMatching(cookieDomains: [String], domains: [String]) -> [UInt32]  {
+    return try!  FfiConverterSequenceUInt32.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_cookie_domains_matching(
+        FfiConverterSequenceString.lower(cookieDomains),
+        FfiConverterSequenceString.lower(domains),uniffiCallStatus
+    )
+})
+}
+/**
+ * The page's registrable domain, the domains its site signs in on, and those of sign-in pages this tab passed
+ * through, such as an account host the site redirected to and back; each once. Hosts map to registrable domains
+ * by the Public Suffix List.
+ */
+public func coreCookieTransferDomains(pageUrl: String, history: [String]) -> [String]  {
+    return try!  FfiConverterSequenceString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_cookie_transfer_domains(
+        FfiConverterString.lower(pageUrl),
+        FfiConverterSequenceString.lower(history),uniffiCallStatus
+    )
+})
+}
+/**
+ * The registrable domains to take cookies of: the page's, the domains its site signs in on, and the sign-in
+ * pages', each once.
+ */
+public func coreCookieTransferDomainsOf(pageDomain: String, signInDomains: [String]) -> [String]  {
+    return try!  FfiConverterSequenceString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_cookie_transfer_domains_of(
+        FfiConverterString.lower(pageDomain),
+        FfiConverterSequenceString.lower(signInDomains),uniffiCallStatus
+    )
+})
+}
+/**
+ * The page's host and those of the sign-in pages in its history: account hosts such as `accounts.` or `login.`,
+ * or paths such as `/signin` or `/oauth`. `None` for a page that is not on the web.
+ */
+public func coreCookieTransferHosts(pageUrl: String, history: [String]) -> CoreCookieTransferHosts?  {
+    return try!  FfiConverterOptionTypeCoreCookieTransferHosts.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_cookie_transfer_hosts(
+        FfiConverterString.lower(pageUrl),
+        FfiConverterSequenceString.lower(history),uniffiCallStatus
+    )
+})
+}
+/**
  * `chrome-extension://<id>/<path>`, with the path's surrounding slashes dropped; `None` without either.
  */
 public func coreChromiumExtensionResourceUrl(extensionId: String, path: String) -> String?  {
@@ -40004,6 +40172,24 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_easel_width() != 30649) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_chromium_cookie_expiry() != 46859) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_cookie_domain_matches() != 3404) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_cookie_domains_matching() != 50054) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_cookie_transfer_domains() != 5908) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_cookie_transfer_domains_of() != 61412) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_cookie_transfer_hosts() != 53479) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_chromium_extension_resource_url() != 41599) {
