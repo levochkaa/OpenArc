@@ -17,6 +17,7 @@ pub mod notes;
 pub mod pinned_url;
 pub mod profiles;
 pub mod search;
+pub mod session_restore;
 pub mod share;
 pub mod sidebar;
 pub mod site_search;

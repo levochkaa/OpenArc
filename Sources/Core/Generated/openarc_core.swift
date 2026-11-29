@@ -5435,6 +5435,13 @@ public protocol CoreTabListProtocol: AnyObject, Sendable {
     func extensionTabReports(selectedTabId: String?)  -> [CoreExtensionTabReport]
     
     /**
+     * The tabs whose folder or kept page changes, given the window's folders: a pinned tab keeps the page it
+     * comes back to and every other tab none, and a tab stays in a folder only as a pinned tab of that
+     * folder's Space.
+     */
+    func folderFixes(folders: [CoreFolderPlace])  -> [CoreTabFolderFix]
+    
+    /**
      * The tabs' IDs in order, for checks.
      */
     func ids()  -> [String]
@@ -5564,6 +5571,21 @@ open func extensionTabReports(selectedTabId: String?) -> [CoreExtensionTabReport
     uniffi_openarc_core_fn_method_coretablist_extension_tab_reports(
             self.uniffiCloneHandle(),
         FfiConverterOptionString.lower(selectedTabId),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * The tabs whose folder or kept page changes, given the window's folders: a pinned tab keeps the page it
+     * comes back to and every other tab none, and a tab stays in a folder only as a pinned tab of that
+     * folder's Space.
+     */
+open func folderFixes(folders: [CoreFolderPlace]) -> [CoreTabFolderFix]  {
+    return try!  FfiConverterSequenceTypeCoreTabFolderFix.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_method_coretablist_folder_fixes(
+            self.uniffiCloneHandle(),
+        FfiConverterSequenceTypeCoreFolderPlace.lower(folders),uniffiCallStatus
     )
 })
 }
@@ -6865,6 +6887,67 @@ public func FfiConverterTypeCoreExtensionTabReport_lift(_ buf: RustBuffer) throw
 }
 
 
+/**
+ * Where a pinned folder sits.
+ */
+public struct CoreFolderPlace: Equatable, Hashable {
+    public var id: String
+    public var spaceId: String
+    public var parentFolderId: String?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(id: String, spaceId: String, parentFolderId: String?) {
+        self.id = id
+        self.spaceId = spaceId
+        self.parentFolderId = parentFolderId
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreFolderPlace: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreFolderPlace: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreFolderPlace {
+        return
+            try CoreFolderPlace(
+                id: FfiConverterString.read(from: &buf), 
+                spaceId: FfiConverterString.read(from: &buf), 
+                parentFolderId: FfiConverterOptionString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreFolderPlace, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.id, into: &buf)
+        FfiConverterString.write(value.spaceId, into: &buf)
+        FfiConverterOptionString.write(value.parentFolderId, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreFolderPlace_lift(_ buf: RustBuffer) throws -> CoreFolderPlace {
+    return try FfiConverterTypeCoreFolderPlace.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreFolderPlace_lower(_ value: CoreFolderPlace) -> RustBuffer {
+    return FfiConverterTypeCoreFolderPlace.lower(value)
+}
+
+
 public struct CoreFolderSnapshot: Equatable, Hashable {
     public var id: String
     public var spaceId: String
@@ -7571,6 +7654,14 @@ public struct CoreListedTab: Equatable, Hashable {
      * Seconds on one clock.
      */
     public var lastActivity: Double
+    /**
+     * The page it shows.
+     */
+    public var url: String
+    /**
+     * The page a pinned tab or Favorite comes back to.
+     */
+    public var pinnedUrl: String?
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
@@ -7580,10 +7671,18 @@ public struct CoreListedTab: Equatable, Hashable {
          */ready: Bool, 
         /**
          * Seconds on one clock.
-         */lastActivity: Double) {
+         */lastActivity: Double, 
+        /**
+         * The page it shows.
+         */url: String, 
+        /**
+         * The page a pinned tab or Favorite comes back to.
+         */pinnedUrl: String?) {
         self.tab = tab
         self.ready = ready
         self.lastActivity = lastActivity
+        self.url = url
+        self.pinnedUrl = pinnedUrl
     }
 
     
@@ -7604,7 +7703,9 @@ public struct FfiConverterTypeCoreListedTab: FfiConverterRustBuffer {
             try CoreListedTab(
                 tab: FfiConverterTypeCoreSplitTab.read(from: &buf), 
                 ready: FfiConverterBool.read(from: &buf), 
-                lastActivity: FfiConverterDouble.read(from: &buf)
+                lastActivity: FfiConverterDouble.read(from: &buf), 
+                url: FfiConverterString.read(from: &buf), 
+                pinnedUrl: FfiConverterOptionString.read(from: &buf)
         )
     }
 
@@ -7612,6 +7713,8 @@ public struct FfiConverterTypeCoreListedTab: FfiConverterRustBuffer {
         FfiConverterTypeCoreSplitTab.write(value.tab, into: &buf)
         FfiConverterBool.write(value.ready, into: &buf)
         FfiConverterDouble.write(value.lastActivity, into: &buf)
+        FfiConverterString.write(value.url, into: &buf)
+        FfiConverterOptionString.write(value.pinnedUrl, into: &buf)
     }
 }
 
@@ -8356,6 +8459,160 @@ public func FfiConverterTypeCoreProfile_lift(_ buf: RustBuffer) throws -> CorePr
 
 
 /**
+ * A folder kept from a session.
+ */
+public struct CoreRestoredFolder: Equatable, Hashable {
+    /**
+     * Its place among the saved folders, for what it keeps as saved.
+     */
+    public var snapshotIndex: UInt32
+    public var id: String
+    public var parentFolderId: String?
+    /**
+     * `None` when it had none: the app gives it the default title.
+     */
+    public var title: String?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * Its place among the saved folders, for what it keeps as saved.
+         */snapshotIndex: UInt32, id: String, parentFolderId: String?, 
+        /**
+         * `None` when it had none: the app gives it the default title.
+         */title: String?) {
+        self.snapshotIndex = snapshotIndex
+        self.id = id
+        self.parentFolderId = parentFolderId
+        self.title = title
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreRestoredFolder: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreRestoredFolder: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreRestoredFolder {
+        return
+            try CoreRestoredFolder(
+                snapshotIndex: FfiConverterUInt32.read(from: &buf), 
+                id: FfiConverterString.read(from: &buf), 
+                parentFolderId: FfiConverterOptionString.read(from: &buf), 
+                title: FfiConverterOptionString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreRestoredFolder, into buf: inout [UInt8]) {
+        FfiConverterUInt32.write(value.snapshotIndex, into: &buf)
+        FfiConverterString.write(value.id, into: &buf)
+        FfiConverterOptionString.write(value.parentFolderId, into: &buf)
+        FfiConverterOptionString.write(value.title, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreRestoredFolder_lift(_ buf: RustBuffer) throws -> CoreRestoredFolder {
+    return try FfiConverterTypeCoreRestoredFolder.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreRestoredFolder_lower(_ value: CoreRestoredFolder) -> RustBuffer {
+    return FfiConverterTypeCoreRestoredFolder.lower(value)
+}
+
+
+/**
+ * A Space kept from a session.
+ */
+public struct CoreRestoredSpace: Equatable, Hashable {
+    /**
+     * Its place among the saved Spaces; a Space without a title takes the default title of that place.
+     */
+    public var snapshotIndex: UInt32
+    public var id: String
+    public var title: String?
+    /**
+     * `None` when it had none: the app gives it the default icon.
+     */
+    public var systemImageName: String?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * Its place among the saved Spaces; a Space without a title takes the default title of that place.
+         */snapshotIndex: UInt32, id: String, title: String?, 
+        /**
+         * `None` when it had none: the app gives it the default icon.
+         */systemImageName: String?) {
+        self.snapshotIndex = snapshotIndex
+        self.id = id
+        self.title = title
+        self.systemImageName = systemImageName
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreRestoredSpace: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreRestoredSpace: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreRestoredSpace {
+        return
+            try CoreRestoredSpace(
+                snapshotIndex: FfiConverterUInt32.read(from: &buf), 
+                id: FfiConverterString.read(from: &buf), 
+                title: FfiConverterOptionString.read(from: &buf), 
+                systemImageName: FfiConverterOptionString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreRestoredSpace, into buf: inout [UInt8]) {
+        FfiConverterUInt32.write(value.snapshotIndex, into: &buf)
+        FfiConverterString.write(value.id, into: &buf)
+        FfiConverterOptionString.write(value.title, into: &buf)
+        FfiConverterOptionString.write(value.systemImageName, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreRestoredSpace_lift(_ buf: RustBuffer) throws -> CoreRestoredSpace {
+    return try FfiConverterTypeCoreRestoredSpace.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreRestoredSpace_lower(_ value: CoreRestoredSpace) -> RustBuffer {
+    return FfiConverterTypeCoreRestoredSpace.lower(value)
+}
+
+
+/**
  * A visited page.
  */
 public struct CoreSearchDocument: Equatable, Hashable {
@@ -8431,6 +8688,71 @@ public func FfiConverterTypeCoreSearchDocument_lift(_ buf: RustBuffer) throws ->
 
 
 /**
+ * A saved pinned folder, as a session holds it.
+ */
+public struct CoreSessionFolder: Equatable, Hashable {
+    public var id: String
+    public var spaceId: String
+    public var parentFolderId: String?
+    public var title: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(id: String, spaceId: String, parentFolderId: String?, title: String) {
+        self.id = id
+        self.spaceId = spaceId
+        self.parentFolderId = parentFolderId
+        self.title = title
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreSessionFolder: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreSessionFolder: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreSessionFolder {
+        return
+            try CoreSessionFolder(
+                id: FfiConverterString.read(from: &buf), 
+                spaceId: FfiConverterString.read(from: &buf), 
+                parentFolderId: FfiConverterOptionString.read(from: &buf), 
+                title: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreSessionFolder, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.id, into: &buf)
+        FfiConverterString.write(value.spaceId, into: &buf)
+        FfiConverterOptionString.write(value.parentFolderId, into: &buf)
+        FfiConverterString.write(value.title, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreSessionFolder_lift(_ buf: RustBuffer) throws -> CoreSessionFolder {
+    return try FfiConverterTypeCoreSessionFolder.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreSessionFolder_lower(_ value: CoreSessionFolder) -> RustBuffer {
+    return FfiConverterTypeCoreSessionFolder.lower(value)
+}
+
+
+/**
  * A window's Spaces, pinned folders, tabs and Split View groups. `split_groups` is `None` when the writer
  * does not own split state, so the store keeps its groups; sync never reads it.
  */
@@ -8493,6 +8815,67 @@ public func FfiConverterTypeCoreSessionSnapshot_lift(_ buf: RustBuffer) throws -
 #endif
 @Sendable public func FfiConverterTypeCoreSessionSnapshot_lower(_ value: CoreSessionSnapshot) -> RustBuffer {
     return FfiConverterTypeCoreSessionSnapshot.lower(value)
+}
+
+
+/**
+ * A saved Space, as a session holds it.
+ */
+public struct CoreSessionSpace: Equatable, Hashable {
+    public var id: String
+    public var title: String
+    public var systemImageName: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(id: String, title: String, systemImageName: String) {
+        self.id = id
+        self.title = title
+        self.systemImageName = systemImageName
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreSessionSpace: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreSessionSpace: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreSessionSpace {
+        return
+            try CoreSessionSpace(
+                id: FfiConverterString.read(from: &buf), 
+                title: FfiConverterString.read(from: &buf), 
+                systemImageName: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreSessionSpace, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.id, into: &buf)
+        FfiConverterString.write(value.title, into: &buf)
+        FfiConverterString.write(value.systemImageName, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreSessionSpace_lift(_ buf: RustBuffer) throws -> CoreSessionSpace {
+    return try FfiConverterTypeCoreSessionSpace.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreSessionSpace_lower(_ value: CoreSessionSpace) -> RustBuffer {
+    return FfiConverterTypeCoreSessionSpace.lower(value)
 }
 
 
@@ -12827,6 +13210,67 @@ public func FfiConverterTypeCoreTabArchivePage_lift(_ buf: RustBuffer) throws ->
 #endif
 @Sendable public func FfiConverterTypeCoreTabArchivePage_lower(_ value: CoreTabArchivePage) -> RustBuffer {
     return FfiConverterTypeCoreTabArchivePage.lower(value)
+}
+
+
+/**
+ * A tab whose folder or kept page changes.
+ */
+public struct CoreTabFolderFix: Equatable, Hashable {
+    public var index: UInt32
+    public var pinnedUrl: String?
+    public var pinnedFolderId: String?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(index: UInt32, pinnedUrl: String?, pinnedFolderId: String?) {
+        self.index = index
+        self.pinnedUrl = pinnedUrl
+        self.pinnedFolderId = pinnedFolderId
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreTabFolderFix: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreTabFolderFix: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreTabFolderFix {
+        return
+            try CoreTabFolderFix(
+                index: FfiConverterUInt32.read(from: &buf), 
+                pinnedUrl: FfiConverterOptionString.read(from: &buf), 
+                pinnedFolderId: FfiConverterOptionString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreTabFolderFix, into buf: inout [UInt8]) {
+        FfiConverterUInt32.write(value.index, into: &buf)
+        FfiConverterOptionString.write(value.pinnedUrl, into: &buf)
+        FfiConverterOptionString.write(value.pinnedFolderId, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreTabFolderFix_lift(_ buf: RustBuffer) throws -> CoreTabFolderFix {
+    return try FfiConverterTypeCoreTabFolderFix.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreTabFolderFix_lower(_ value: CoreTabFolderFix) -> RustBuffer {
+    return FfiConverterTypeCoreTabFolderFix.lower(value)
 }
 
 
@@ -19636,6 +20080,31 @@ fileprivate struct FfiConverterSequenceTypeCoreExtensionTabReport: FfiConverterR
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeCoreFolderPlace: FfiConverterRustBuffer {
+    typealias SwiftType = [CoreFolderPlace]
+
+    public static func write(_ value: [CoreFolderPlace], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeCoreFolderPlace.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [CoreFolderPlace] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [CoreFolderPlace]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeCoreFolderPlace.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeCoreFolderSnapshot: FfiConverterRustBuffer {
     typealias SwiftType = [CoreFolderSnapshot]
 
@@ -19961,6 +20430,56 @@ fileprivate struct FfiConverterSequenceTypeCoreProfile: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeCoreRestoredFolder: FfiConverterRustBuffer {
+    typealias SwiftType = [CoreRestoredFolder]
+
+    public static func write(_ value: [CoreRestoredFolder], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeCoreRestoredFolder.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [CoreRestoredFolder] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [CoreRestoredFolder]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeCoreRestoredFolder.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeCoreRestoredSpace: FfiConverterRustBuffer {
+    typealias SwiftType = [CoreRestoredSpace]
+
+    public static func write(_ value: [CoreRestoredSpace], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeCoreRestoredSpace.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [CoreRestoredSpace] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [CoreRestoredSpace]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeCoreRestoredSpace.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeCoreSearchDocument: FfiConverterRustBuffer {
     typealias SwiftType = [CoreSearchDocument]
 
@@ -19978,6 +20497,56 @@ fileprivate struct FfiConverterSequenceTypeCoreSearchDocument: FfiConverterRustB
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypeCoreSearchDocument.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeCoreSessionFolder: FfiConverterRustBuffer {
+    typealias SwiftType = [CoreSessionFolder]
+
+    public static func write(_ value: [CoreSessionFolder], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeCoreSessionFolder.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [CoreSessionFolder] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [CoreSessionFolder]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeCoreSessionFolder.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeCoreSessionSpace: FfiConverterRustBuffer {
+    typealias SwiftType = [CoreSessionSpace]
+
+    public static func write(_ value: [CoreSessionSpace], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeCoreSessionSpace.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [CoreSessionSpace] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [CoreSessionSpace]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeCoreSessionSpace.read(from: &buf))
         }
         return seq
     }
@@ -20503,6 +21072,31 @@ fileprivate struct FfiConverterSequenceTypeCoreTabArchiveEntry: FfiConverterRust
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypeCoreTabArchiveEntry.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeCoreTabFolderFix: FfiConverterRustBuffer {
+    typealias SwiftType = [CoreTabFolderFix]
+
+    public static func write(_ value: [CoreTabFolderFix], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeCoreTabFolderFix.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [CoreTabFolderFix] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [CoreTabFolderFix]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeCoreTabFolderFix.read(from: &buf))
         }
         return seq
     }
@@ -22215,6 +22809,54 @@ public func corePageAddressText(url: String) -> String?  {
     )
 })
 }
+/**
+ * The folder `id` and every folder below it, each once.
+ */
+public func coreFolderAndDescendants(folders: [CoreFolderPlace], id: String) -> [String]  {
+    return try!  FfiConverterSequenceString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_folder_and_descendants(
+        FfiConverterSequenceTypeCoreFolderPlace.lower(folders),
+        FfiConverterString.lower(id),uniffiCallStatus
+    )
+})
+}
+/**
+ * The folders a session keeps: trimmed IDs, each once, in a Space the window has. A folder keeps its parent
+ * when a saved folder of that ID is in the same Space.
+ */
+public func coreRestoredFolders(folders: [CoreSessionFolder], spaceIds: [String]) -> [CoreRestoredFolder]  {
+    return try!  FfiConverterSequenceTypeCoreRestoredFolder.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_restored_folders(
+        FfiConverterSequenceTypeCoreSessionFolder.lower(folders),
+        FfiConverterSequenceString.lower(spaceIds),uniffiCallStatus
+    )
+})
+}
+/**
+ * The Spaces a session keeps: trimmed IDs, each once, none empty.
+ */
+public func coreRestoredSpaces(spaces: [CoreSessionSpace]) -> [CoreRestoredSpace]  {
+    return try!  FfiConverterSequenceTypeCoreRestoredSpace.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_restored_spaces(
+        FfiConverterSequenceTypeCoreSessionSpace.lower(spaces),uniffiCallStatus
+    )
+})
+}
+/**
+ * The folders, of distinct IDs, with each parent that is the folder itself, in another Space, or below the
+ * folder taken away. Folders are checked in order, so a parent taken away earlier no longer counts.
+ */
+public func coreValidFolderParents(folders: [CoreFolderPlace]) -> [String?]  {
+    return try!  FfiConverterSequenceOptionString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_valid_folder_parents(
+        FfiConverterSequenceTypeCoreFolderPlace.lower(folders),uniffiCallStatus
+    )
+})
+}
 public func coreShareHex(red: Double, green: Double, blue: Double) -> String  {
     return try!  FfiConverterString.lift(try! rustCall() {
         uniffiCallStatus in
@@ -23774,6 +24416,18 @@ private let initializationResult: InitializationResult = {
     if (uniffi_openarc_core_checksum_func_core_page_address_text() != 31675) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_openarc_core_checksum_func_core_folder_and_descendants() != 23985) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_restored_folders() != 41086) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_restored_spaces() != 40497) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_valid_folder_parents() != 27545) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_openarc_core_checksum_func_core_share_hex() != 32441) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -24585,6 +25239,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_method_coretablist_extension_tab_reports() != 12628) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_method_coretablist_folder_fixes() != 8156) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_method_coretablist_ids() != 63182) {

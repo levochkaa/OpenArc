@@ -644,6 +644,8 @@ extension BrowserChromeModel.Tab {
             tab: splitCore,
             ready: creationState == .ready,
             lastActivity: lastActivityAt.timeIntervalSinceReferenceDate,
+            url: urlString,
+            pinnedUrl: pinnedURLString,
         )
     }
 
@@ -651,7 +653,8 @@ extension BrowserChromeModel.Tab {
     func hasSameCore(as other: Self) -> Bool {
         id == other.id && syncID == other.syncID && spaceID == other.spaceID && placement == other.placement
             && pinnedFolderID == other.pinnedFolderID && creationState == other.creationState
-            && lastActivityAt == other.lastActivityAt
+            && lastActivityAt == other.lastActivityAt && urlString == other.urlString
+            && pinnedURLString == other.pinnedURLString
     }
 }
 
@@ -679,5 +682,12 @@ extension CoreTabList {
             end: UInt32(old.count - suffix),
             tabs: new[prefix..<new.count - suffix].map(\.listedCore),
         )
+    }
+}
+
+extension BrowserChromeModel.PinnedTabFolder {
+    /// Where the core's folder rules see the folder.
+    var placeCore: CoreFolderPlace {
+        CoreFolderPlace(id: id, spaceId: spaceID, parentFolderId: parentFolderID)
     }
 }

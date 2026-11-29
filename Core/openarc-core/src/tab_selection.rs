@@ -22,14 +22,17 @@ pub struct CoreListedTab {
     pub ready: bool,
     /// Seconds on one clock.
     pub last_activity: f64,
+    /// The page it shows.
+    pub url: String,
+    /// The page a pinned tab or Favorite comes back to.
+    pub pinned_url: Option<String>,
 }
 
+/// A listed tab on the heap, so inserting or removing a row moves pointers, not records.
+pub(crate) type Listed = Box<CoreListedTab>;
+
 /// The Space's rows in sidebar order. `extra` joins its section's end when no tab of the Space has its ID.
-fn sidebar_tabs<'a>(
-    tabs: &'a [CoreListedTab],
-    space_id: &str,
-    extra: Option<&'a CoreSplitTab>,
-) -> Vec<&'a CoreSplitTab> {
+fn sidebar_tabs<'a>(tabs: &'a [Listed], space_id: &str, extra: Option<&'a CoreSplitTab>) -> Vec<&'a CoreSplitTab> {
     let mut space_tabs: Vec<&CoreSplitTab> = tabs
         .iter()
         .map(|listed| &listed.tab)
@@ -51,7 +54,7 @@ fn canonical_set(ids: &[String]) -> FastSet<String> {
 
 /// The split pane that takes over, read from the closing tab's group only.
 fn split_sibling(
-    tabs: &[CoreListedTab],
+    tabs: &[Listed],
     groups: &[CoreTabSplitGroup],
     closing: &CoreSplitTab,
     excluded: &[String],
@@ -67,7 +70,7 @@ fn split_sibling(
 }
 
 fn tab_after_closing(
-    tabs: &[CoreListedTab],
+    tabs: &[Listed],
     groups: &[CoreTabSplitGroup],
     history: &[String],
     closing: Option<&CoreSplitTab>,
@@ -121,11 +124,7 @@ pub struct CoreSpaceTabChoice {
     pub window_index: Option<i64>,
 }
 
-fn space_selected_tabs(
-    tabs: &[CoreListedTab],
-    spaces: &[CoreSpaceTabChoice],
-    without_page: &[String],
-) -> Vec<Option<String>> {
+fn space_selected_tabs(tabs: &[Listed], spaces: &[CoreSpaceTabChoice], without_page: &[String]) -> Vec<Option<String>> {
     let without_page = canonical_set(without_page);
     let row = |index: Option<i64>| index.and_then(|index| usize::try_from(index).ok());
     spaces
@@ -154,7 +153,7 @@ fn space_selected_tabs(
 }
 
 fn space_shown_tab(
-    tabs: &[CoreListedTab],
+    tabs: &[Listed],
     space_id: &str,
     remembered: Option<String>,
     without_page: &[String],
@@ -178,7 +177,7 @@ pub struct CoreSpaceShownTab {
     pub tab_id: Option<String>,
 }
 
-fn space_selected_tab_indices(tabs: &[CoreListedTab], spaces: &[CoreSpaceShownTab]) -> Vec<Option<u32>> {
+fn space_selected_tab_indices(tabs: &[Listed], spaces: &[CoreSpaceShownTab]) -> Vec<Option<u32>> {
     spaces
         .iter()
         .map(|space| {
@@ -193,8 +192,8 @@ fn space_selected_tab_indices(tabs: &[CoreListedTab], spaces: &[CoreSpaceShownTa
 
 pub const WARM_TAB_LIMIT: usize = 4;
 
-fn warm_tab_ids(tabs: &[CoreListedTab], spaces: &[CoreSpaceShownTab], selected_space_id: Option<&str>) -> Vec<String> {
-    let mut warm: Vec<&CoreListedTab> = spaces
+fn warm_tab_ids(tabs: &[Listed], spaces: &[CoreSpaceShownTab], selected_space_id: Option<&str>) -> Vec<String> {
+    let mut warm: Vec<&Listed> = spaces
         .iter()
         .filter(|space| !selected_space_id.is_some_and(|selected| same(&space.space_id, selected)))
         .filter_map(|space| {
@@ -216,7 +215,7 @@ pub struct CoreExtensionTabReport {
     pub is_pinned: bool,
 }
 
-fn extension_tab_reports(tabs: &[CoreListedTab], selected_tab_id: Option<&str>) -> Vec<CoreExtensionTabReport> {
+fn extension_tab_reports(tabs: &[Listed], selected_tab_id: Option<&str>) -> Vec<CoreExtensionTabReport> {
     tabs.iter()
         .enumerate()
         .filter(|(_, listed)| listed.ready)
@@ -239,7 +238,7 @@ pub struct CoreSwitcherCard {
 
 /// The first place of each tab ID, by canonical ID.
 fn first_positions<'a>(
-    tabs: &'a [CoreListedTab],
+    tabs: &'a [Listed],
     key: impl Fn(&'a CoreSplitTab) -> &'a str,
 ) -> FastMap<std::borrow::Cow<'a, str>, usize> {
     let mut positions = FastMap::default();
@@ -250,7 +249,7 @@ fn first_positions<'a>(
 }
 
 fn switcher_cards(
-    tabs: &[CoreListedTab],
+    tabs: &[Listed],
     selected: Option<&str>,
     recent: &[String],
     unavailable: &[String],
@@ -296,7 +295,7 @@ fn switcher_cards(
     for id in recent {
         append(id, &mut seen, &mut ordered);
     }
-    let mut rest: Vec<&CoreListedTab> = tabs
+    let mut rest: Vec<&Listed> = tabs
         .iter()
         .filter(|listed| {
             let key = canonical(&listed.tab.id);
@@ -329,11 +328,11 @@ fn switcher_cards(
 /// A window's tabs in model order.
 #[derive(Default, uniffi::Object)]
 pub struct CoreTabList {
-    tabs: Mutex<Vec<CoreListedTab>>,
+    tabs: Mutex<Vec<Listed>>,
 }
 
 impl CoreTabList {
-    fn tabs(&self) -> MutexGuard<'_, Vec<CoreListedTab>> {
+    fn tabs(&self) -> MutexGuard<'_, Vec<Listed>> {
         self.tabs.lock().unwrap_or_else(PoisonError::into_inner)
     }
 }
@@ -350,7 +349,7 @@ impl CoreTabList {
         let mut list = self.tabs();
         let end = (end as usize).min(list.len());
         let start = (start as usize).min(end);
-        list.splice(start..end, tabs);
+        list.splice(start..end, tabs.into_iter().map(Box::new));
     }
 
     pub fn count(&self) -> u32 {
@@ -429,6 +428,16 @@ impl CoreTabList {
         switcher_cards(&self.tabs(), selected_tab_id.as_deref(), &recent, &unavailable, &split_groups, limit as usize)
     }
 
+    /// The tabs whose folder or kept page changes, given the window's folders: a pinned tab keeps the page it
+    /// comes back to and every other tab none, and a tab stays in a folder only as a pinned tab of that
+    /// folder's Space.
+    pub fn folder_fixes(
+        &self,
+        folders: Vec<crate::session_restore::CoreFolderPlace>,
+    ) -> Vec<crate::session_restore::CoreTabFolderFix> {
+        crate::session_restore::tab_folder_fixes(&folders, &self.tabs())
+    }
+
     /// The finished pages in order. Pages still being created have nothing for an extension to reach.
     pub fn extension_tab_reports(&self, selected_tab_id: Option<String>) -> Vec<CoreExtensionTabReport> {
         extension_tab_reports(&self.tabs(), selected_tab_id.as_deref())
@@ -502,7 +511,7 @@ mod tests {
         value.as_array().unwrap().iter().map(|item| item.as_str().unwrap().to_owned()).collect()
     }
 
-    fn sidebar_tab_ids(tabs: &[CoreListedTab], space_id: &str, extra: Option<&CoreSplitTab>) -> Vec<String> {
+    fn sidebar_tab_ids(tabs: &[Listed], space_id: &str, extra: Option<&CoreSplitTab>) -> Vec<String> {
         sidebar_tabs(tabs, space_id, extra).into_iter().map(|tab| tab.id.clone()).collect()
     }
 
@@ -543,8 +552,12 @@ mod tests {
                     },
                     ready: tab["ready"].as_bool().unwrap(),
                     last_activity: tab["activity"].as_f64().unwrap(),
+                    url: String::new(),
+                    pinned_url: None,
                 })
                 .collect();
+            let plain = tabs;
+            let tabs: Vec<Listed> = plain.iter().cloned().map(Box::new).collect();
             let groups: Vec<CoreTabSplitGroup> = case["groups"]
                 .as_array()
                 .unwrap()
@@ -584,13 +597,15 @@ mod tests {
             };
             let after_close: Vec<Option<String>> = (0..tabs.len())
                 .map(|index| {
-                    let mut gone = tabs.clone();
+                    let mut gone = plain.clone();
                     let closing = gone.remove(index);
                     fallback(gone, Some(closing.tab), Vec::new())
                 })
                 .collect();
-            let dormant: Vec<Option<String>> =
-                tabs.iter().map(|listed| fallback(tabs.clone(), Some(listed.tab.clone()), excluded.clone())).collect();
+            let dormant: Vec<Option<String>> = plain
+                .iter()
+                .map(|listed| fallback(plain.clone(), Some(listed.tab.clone()), excluded.clone()))
+                .collect();
             let sidebar: Vec<Value> = want["sidebar"]
                 .as_array()
                 .unwrap()
@@ -655,7 +670,7 @@ mod tests {
                 })
                 .flatten();
             let got = json!({
-                "unknown": fallback(tabs.clone(), None, Vec::new()),
+                "unknown": fallback(plain.clone(), None, Vec::new()),
                 "afterClose": after_close,
                 "dormant": dormant,
                 "sidebar": sidebar,
@@ -722,6 +737,8 @@ mod tests {
                     },
                     ready: true,
                     last_activity: tab["activity"].as_f64().unwrap(),
+                    url: String::new(),
+                    pinned_url: None,
                 })
                 .collect();
             let groups: Vec<CoreTabSplitGroup> = case["groups"]
@@ -738,6 +755,7 @@ mod tests {
                     system_image_name: None,
                 })
                 .collect();
+            let tabs: Vec<Listed> = tabs.into_iter().map(Box::new).collect();
             let mut unavailable = strings(&case["blocking"]);
             unavailable.extend(strings(&case["closedApp"]));
             unavailable.extend(strings(&case["closedPinned"]));

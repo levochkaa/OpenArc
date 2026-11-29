@@ -8549,22 +8549,14 @@ extension BrowserChromeModel: BrowserSyncExpiryScheduling {
             return [makeDefaultSpace()]
         }
 
-        var seenIDs = Set<String>()
-        return spaceSnapshots.enumerated().compactMap { index, snapshot -> Space? in
-            let id = snapshot.id.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !id.isEmpty, !seenIDs.contains(id) else {
-                return nil
-            }
-
-            seenIDs.insert(id)
-            return Space(
-                id: id,
-                title: sanitizedSpaceTitle(from: snapshot.title) ?? defaultSpaceTitle(forDisplayIndex: index + 1),
-                systemImageName: snapshot.systemImageName.isEmpty
-                    ? Self.defaultSpaceIconName
-                    : snapshot
-                        .systemImageName,
-                isPinnedSectionCollapsed: snapshot.isPinnedSectionCollapsed,
+        return coreRestoredSpaces(spaces: spaceSnapshots.map {
+            CoreSessionSpace(id: $0.id, title: $0.title, systemImageName: $0.systemImageName)
+        }).map { restored in
+            Space(
+                id: restored.id,
+                title: restored.title ?? defaultSpaceTitle(forDisplayIndex: Int(restored.snapshotIndex) + 1),
+                systemImageName: restored.systemImageName ?? Self.defaultSpaceIconName,
+                isPinnedSectionCollapsed: spaceSnapshots[Int(restored.snapshotIndex)].isPinnedSectionCollapsed,
                 selectedTabID: nil,
             )
         }
@@ -8575,32 +8567,19 @@ extension BrowserChromeModel: BrowserSyncExpiryScheduling {
             return []
         }
 
-        let validSpaceIDs = Set(spaces.map(\.id))
-        let validFolderSpaceIDsByID = folderSnapshots.reduce(into: [String: String]()) { result, snapshot in
-            result[snapshot.id] = result[snapshot.id] ?? snapshot.spaceID
-        }
-        var seenIDs = Set<String>()
-        return folderSnapshots.compactMap { snapshot -> PinnedTabFolder? in
-            let id = snapshot.id.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !id.isEmpty, !seenIDs.contains(id), validSpaceIDs.contains(snapshot.spaceID) else {
-                return nil
-            }
-
-            let parentFolderID: String? =
-                if let snapshotParentFolderID = snapshot.parentFolderID,
-                snapshotParentFolderID != id,
-                validFolderSpaceIDsByID[snapshotParentFolderID] == snapshot.spaceID {
-                    snapshotParentFolderID
-                } else {
-                    nil
-                }
-            seenIDs.insert(id)
+        let restored = coreRestoredFolders(
+            folders: folderSnapshots.map {
+                CoreSessionFolder(id: $0.id, spaceId: $0.spaceID, parentFolderId: $0.parentFolderID, title: $0.title)
+            },
+            spaceIds: spaces.map(\.id),
+        )
+        return restored.map { folder in
+            let snapshot = folderSnapshots[Int(folder.snapshotIndex)]
             return PinnedTabFolder(
-                id: id,
+                id: folder.id,
                 spaceID: snapshot.spaceID,
-                parentFolderID: parentFolderID,
-                title: sanitizedPinnedTabFolderTitle(from: snapshot.title)
-                    ?? BrowserStrings.pinnedTabFolderDefaultTitle,
+                parentFolderID: folder.parentFolderId,
+                title: folder.title ?? BrowserStrings.pinnedTabFolderDefaultTitle,
                 systemImageName: snapshot.systemImageName,
                 isExpanded: snapshot.isExpanded,
                 pinnedSiblingRank: snapshot.pinnedSiblingRank,
@@ -9137,21 +9116,7 @@ extension BrowserChromeModel: BrowserSyncExpiryScheduling {
     }
 
     func descendantPinnedTabFolderIDs(including folderID: String) -> Set<String> {
-        var result = Set<String>()
-
-        func appendDescendants(of folderID: String) {
-            guard !result.contains(folderID) else {
-                return
-            }
-
-            result.insert(folderID)
-            for childFolder in pinnedTabFolders where childFolder.parentFolderID == folderID {
-                appendDescendants(of: childFolder.id)
-            }
-        }
-
-        appendDescendants(of: folderID)
-        return result
+        Set(coreFolderAndDescendants(folders: pinnedTabFolders.map(\.placeCore), id: folderID))
     }
 
     func uniquePinnedTabFolderID() -> String {
@@ -9163,46 +9128,22 @@ extension BrowserChromeModel: BrowserSyncExpiryScheduling {
     }
 
     func removeInvalidPinnedTabFolderAssignments() {
-        let folderSpaceIDsByID = Dictionary(uniqueKeysWithValues: pinnedTabFolders.map { ($0.id, $0.spaceID) })
-        for index in pinnedTabFolders.indices {
-            guard let parentFolderID = pinnedTabFolders[index].parentFolderID else {
-                continue
-            }
-
-            guard parentFolderID != pinnedTabFolders[index].id,
-                  folderSpaceIDsByID[parentFolderID] == pinnedTabFolders[index].spaceID,
-                  !descendantPinnedTabFolderIDs(including: pinnedTabFolders[index].id).contains(parentFolderID)
-            else {
-                pinnedTabFolders[index].parentFolderID = nil
-                continue
-            }
+        let parents = coreValidFolderParents(folders: pinnedTabFolders.map(\.placeCore))
+        for (index, parent) in zip(pinnedTabFolders.indices, parents)
+            where pinnedTabFolders[index].parentFolderID != parent
+        {
+            pinnedTabFolders[index].parentFolderID = parent
         }
 
         // One write for all tabs, and none when every tab is already valid.
+        let fixes = syncedCoreTabs().folderFixes(folders: pinnedTabFolders.map(\.placeCore))
+        guard !fixes.isEmpty else { return }
         var checkedTabs = tabs
-        for index in checkedTabs.indices {
-            checkedTabs[index].pinnedURLString =
-                if checkedTabs[index].placement == .spacePinned {
-                    effectivePinnedURLString(forPinnedTab: checkedTabs[index])
-                } else {
-                    nil
-                }
-
-            guard let folderID = checkedTabs[index].pinnedFolderID else {
-                continue
-            }
-
-            guard
-                checkedTabs[index].placement == .spacePinned,
-                folderSpaceIDsByID[folderID] == checkedTabs[index].spaceID
-            else {
-                checkedTabs[index].pinnedFolderID = nil
-                continue
-            }
+        for fix in fixes {
+            checkedTabs[Int(fix.index)].pinnedURLString = fix.pinnedUrl
+            checkedTabs[Int(fix.index)].pinnedFolderID = fix.pinnedFolderId
         }
-        if checkedTabs != tabs {
-            tabs = checkedTabs
-        }
+        tabs = checkedTabs
     }
 
     func sanitizedPinnedTabFolderTitle(from title: String?) -> String? {
