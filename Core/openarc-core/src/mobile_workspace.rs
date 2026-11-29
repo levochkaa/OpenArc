@@ -1,7 +1,9 @@
-//! The order a phone window's switcher lists its tabs in.
+//! A phone or tablet window's tab lists: the order its switcher lists tabs in, and an iPad sidebar's rows.
 
 use std::cmp::Ordering;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
+
+use crate::sync::model::{CoreSessionSnapshot, CoreTabPlacement};
 
 /// A tab the switcher may list.
 #[derive(Clone, Debug, PartialEq, uniffi::Record)]
@@ -50,6 +52,67 @@ pub fn mobile_switcher_order(tabs: Vec<CoreSwitcherTab>, recent: Vec<String>) ->
         }
     });
     listed
+}
+
+/// A row of an iPad's sidebar.
+#[derive(Clone, Debug, PartialEq, uniffi::Enum)]
+pub enum CoreIpadSidebarRow {
+    Tab { id: String, depth: u32 },
+    Folder { id: String, depth: u32 },
+}
+
+/// An iPad sidebar's rows for a Space, in three sections: app tabs, pinned tabs and folders in their tree, and
+/// Today. Only `available` tabs show, and only inside folders that are open in the session or in `expanded`.
+#[uniffi::export(name = "core_ipad_sidebar_rows")]
+pub fn ipad_sidebar_rows(
+    snapshot: CoreSessionSnapshot,
+    default_space_title: String,
+    space_id: Option<String>,
+    available: Vec<String>,
+    expanded: Vec<String>,
+) -> Vec<Vec<CoreIpadSidebarRow>> {
+    let mut folders = HashMap::new();
+    for folder in snapshot.pinned_tab_folders.iter().flatten() {
+        folders.entry(folder.id.as_str()).or_insert(folder);
+    }
+    let available: HashSet<&str> = available.iter().map(String::as_str).collect();
+    let expanded: HashSet<&str> = expanded.iter().map(String::as_str).collect();
+    // How deep a row under `parent` sits, or `None` when a folder above it is closed.
+    let depth = |parent: Option<&str>| -> Option<u32> {
+        let mut next = parent;
+        let mut depth = 0;
+        let mut seen = HashSet::new();
+        while let Some(id) = next {
+            let folder =
+                folders.get(id).filter(|folder| seen.insert(id) && (folder.is_expanded || expanded.contains(id)))?;
+            depth += 1;
+            next = folder.parent_folder_id.as_deref();
+        }
+        Some(depth)
+    };
+    let mut sections = vec![Vec::new(), Vec::new(), Vec::new()];
+    for change in crate::sync::folders::canonical_changes(&snapshot, &default_space_title) {
+        if let Some(folder) = change.folder_data.as_ref().filter(|folder| Some(&folder.space_id) == space_id.as_ref())
+            && let Some(depth) = depth(folder.parent_folder_id.as_deref())
+        {
+            sections[1].push(CoreIpadSidebarRow::Folder { id: change.entity_id, depth });
+        } else if let Some(tab) = &change.tab_data
+            && available.contains(change.entity_id.as_str())
+        {
+            match tab.placement {
+                CoreTabPlacement::App => sections[0].push(CoreIpadSidebarRow::Tab { id: change.entity_id, depth: 0 }),
+                CoreTabPlacement::SpacePinned => {
+                    if let Some(depth) = depth(tab.pinned_folder_id.as_deref()) {
+                        sections[1].push(CoreIpadSidebarRow::Tab { id: change.entity_id, depth });
+                    }
+                }
+                CoreTabPlacement::Temporary => {
+                    sections[2].push(CoreIpadSidebarRow::Tab { id: change.entity_id, depth: 0 })
+                }
+            }
+        }
+    }
+    sections
 }
 
 #[cfg(test)]

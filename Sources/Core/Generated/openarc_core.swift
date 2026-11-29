@@ -23038,6 +23038,83 @@ public func FfiConverterTypeCoreImportedSidebarNode_lift(_ buf: RustBuffer) thro
 
 
 /**
+ * A row of an iPad's sidebar.
+ */
+
+public enum CoreIpadSidebarRow: Equatable, Hashable {
+    
+    case tab(id: String, depth: UInt32
+    )
+    case folder(id: String, depth: UInt32
+    )
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension CoreIpadSidebarRow: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreIpadSidebarRow: FfiConverterRustBuffer {
+    typealias SwiftType = CoreIpadSidebarRow
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreIpadSidebarRow {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .tab(id: try FfiConverterString.read(from: &buf), depth: try FfiConverterUInt32.read(from: &buf)
+        )
+        
+        case 2: return .folder(id: try FfiConverterString.read(from: &buf), depth: try FfiConverterUInt32.read(from: &buf)
+        )
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: CoreIpadSidebarRow, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case let .tab(id,depth):
+            writeInt(&buf, Int32(1))
+            FfiConverterString.write(id, into: &buf)
+            FfiConverterUInt32.write(depth, into: &buf)
+            
+        
+        case let .folder(id,depth):
+            writeInt(&buf, Int32(2))
+            FfiConverterString.write(id, into: &buf)
+            FfiConverterUInt32.write(depth, into: &buf)
+            
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreIpadSidebarRow_lift(_ buf: RustBuffer) throws -> CoreIpadSidebarRow {
+    return try FfiConverterTypeCoreIpadSidebarRow.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreIpadSidebarRow_lower(_ value: CoreIpadSidebarRow) -> RustBuffer {
+    return FfiConverterTypeCoreIpadSidebarRow.lower(value)
+}
+
+
+
+/**
  * How a rule matches a link.
  */
 
@@ -32807,6 +32884,31 @@ fileprivate struct FfiConverterSequenceTypeCoreImportedSidebarNode: FfiConverter
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeCoreIpadSidebarRow: FfiConverterRustBuffer {
+    typealias SwiftType = [CoreIpadSidebarRow]
+
+    public static func write(_ value: [CoreIpadSidebarRow], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeCoreIpadSidebarRow.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [CoreIpadSidebarRow] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [CoreIpadSidebarRow]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeCoreIpadSidebarRow.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeCoreNewDocument: FfiConverterRustBuffer {
     typealias SwiftType = [CoreNewDocument]
 
@@ -33124,6 +33226,31 @@ fileprivate struct FfiConverterSequenceSequenceTypeCoreThemeSwatch: FfiConverter
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterSequenceTypeCoreThemeSwatch.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceSequenceTypeCoreIpadSidebarRow: FfiConverterRustBuffer {
+    typealias SwiftType = [[CoreIpadSidebarRow]]
+
+    public static func write(_ value: [[CoreIpadSidebarRow]], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterSequenceTypeCoreIpadSidebarRow.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [[CoreIpadSidebarRow]] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [[CoreIpadSidebarRow]]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterSequenceTypeCoreIpadSidebarRow.read(from: &buf))
         }
         return seq
     }
@@ -35356,6 +35483,22 @@ public func coreMobileSearchPanel(query: String, tabs: [CoreSearchTab], searches
         FfiConverterSequenceTypeCoreSearchTab.lower(tabs),
         FfiConverterSequenceString.lower(searches),
         FfiConverterUInt32.lower(limit),uniffiCallStatus
+    )
+})
+}
+/**
+ * An iPad sidebar's rows for a Space, in three sections: app tabs, pinned tabs and folders in their tree, and
+ * Today. Only `available` tabs show, and only inside folders that are open in the session or in `expanded`.
+ */
+public func coreIpadSidebarRows(snapshot: CoreSessionSnapshot, defaultSpaceTitle: String, spaceId: String?, available: [String], expanded: [String]) -> [[CoreIpadSidebarRow]]  {
+    return try!  FfiConverterSequenceSequenceTypeCoreIpadSidebarRow.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_ipad_sidebar_rows(
+        FfiConverterTypeCoreSessionSnapshot_lower(snapshot),
+        FfiConverterString.lower(defaultSpaceTitle),
+        FfiConverterOptionString.lower(spaceId),
+        FfiConverterSequenceString.lower(available),
+        FfiConverterSequenceString.lower(expanded),uniffiCallStatus
     )
 })
 }
@@ -38588,6 +38731,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_mobile_search_panel() != 2943) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_ipad_sidebar_rows() != 35268) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_mobile_switcher_order() != 45343) {

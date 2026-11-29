@@ -2470,40 +2470,18 @@ final class BrowserMobileTabsViewController: UITableViewController, UITableViewD
     private func sharedRows(
         _ snapshot: BrowserTabSessionSnapshot, spaceID: String?, available: Set<String>, expanded: Set<String>,
     ) -> [[Row]] {
-        let folders = Dictionary(
-            (snapshot.pinnedTabFolders ?? []).map { ($0.id, $0) },
-            uniquingKeysWith: { first, _ in first },
-        )
-        var result = [[Row](), [Row](), [Row]()]
-        func visibleDepth(parent: String?) -> Int? {
-            var next = parent
-            var depth = 0
-            var seen = Set<String>()
-            while let id = next {
-                guard seen.insert(id).inserted, let folder = folders[id],
-                      folder.isExpanded || expanded.contains(id) else { return nil }
-                depth += 1
-                next = folder.parentFolderID
-            }
-            return depth
-        }
-        for change in BrowserSyncFolderProjection.canonicalChanges(snapshot) {
-            if let folder = change.folderData, folder.spaceID == spaceID,
-               let depth = visibleDepth(parent: folder.parentFolderID)
-            {
-                result[1].append(.folder(change.entityID, depth: depth))
-            } else if let tab = change.tabData, available.contains(change.entityID) {
-                switch tab.placement {
-                case .app: result[0].append(.tab(change.entityID, depth: 0))
-                case .spacePinned:
-                    if let depth = visibleDepth(parent: tab.pinnedFolderID) {
-                        result[1].append(.tab(change.entityID, depth: depth))
-                    }
-                case .temporary: result[2].append(.tab(change.entityID, depth: 0))
+        // The Rust core (`mobile_workspace`) lays out the rows.
+        coreIpadSidebarRows(
+            snapshot: snapshot.core, defaultSpaceTitle: BrowserSyncOutboxProjection.defaultSpaceTitle,
+            spaceId: spaceID, available: Array(available), expanded: Array(expanded),
+        ).map { section in
+            section.map { row in
+                switch row {
+                case .tab(let id, let depth): .tab(id, depth: Int(depth))
+                case .folder(let id, let depth): .folder(id, depth: Int(depth))
                 }
             }
         }
-        return result
     }
 
     private func displayTitle(_ tab: BrowserMobileTab) -> String {

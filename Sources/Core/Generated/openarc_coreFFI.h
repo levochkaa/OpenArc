@@ -2693,6 +2693,11 @@ RustBuffer uniffi_openarc_core_fn_func_core_mail_preview(RustBuffer feed_text, R
 RustBuffer uniffi_openarc_core_fn_func_core_mobile_search_panel(RustBuffer query, RustBuffer tabs, RustBuffer searches, uint32_t limit, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_IPAD_SIDEBAR_ROWS
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_IPAD_SIDEBAR_ROWS
+RustBuffer uniffi_openarc_core_fn_func_core_ipad_sidebar_rows(RustBuffer snapshot, RustBuffer default_space_title, RustBuffer space_id, RustBuffer available, RustBuffer expanded, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_MOBILE_SWITCHER_ORDER
 #define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_MOBILE_SWITCHER_ORDER
 RustBuffer uniffi_openarc_core_fn_func_core_mobile_switcher_order(RustBuffer tabs, RustBuffer recent, RustCallStatus *_Nonnull out_status
@@ -5363,6 +5368,12 @@ uint16_t uniffi_openarc_core_checksum_func_core_mail_preview(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_MOBILE_SEARCH_PANEL
 #define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_MOBILE_SEARCH_PANEL
 uint16_t uniffi_openarc_core_checksum_func_core_mobile_search_panel(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_IPAD_SIDEBAR_ROWS
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_IPAD_SIDEBAR_ROWS
+uint16_t uniffi_openarc_core_checksum_func_core_ipad_sidebar_rows(void
     
 );
 #endif
