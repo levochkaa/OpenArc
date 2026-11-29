@@ -30,6 +30,9 @@ struct BrowserMobileTab: Identifiable, Equatable {
     // MARK: Internal
 
     var onChange: (() -> Void)?
+    /// A page is about to open a tab of its own and select it; the page
+    /// still shows.
+    var onPageOpensTab: (() -> Void)?
     private(set) var tabs = [BrowserMobileTab]()
     private(set) var selectedTabID: String? {
         didSet {
@@ -1071,6 +1074,7 @@ struct BrowserMobileTab: Identifiable, Equatable {
             notify()
             return
         }
+        onPageOpensTab?()
         if engine.isPrivateTab(id: runtimeID) {
             appendPrivateTab(runtimeID: runtimeID, url: url, selects: true)
             engine.selectTab(id: runtimeID)

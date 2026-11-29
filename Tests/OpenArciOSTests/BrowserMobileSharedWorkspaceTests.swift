@@ -112,9 +112,12 @@ import UIKit
         #expect(first.engine.loads.count == repeatedLoads + 1)
         #expect(try f.sqlite.loadMobileTabs() == saved, "Submitting the same address only reloads this scene")
         let popupRuntime = "popup-runtime"
+        var selectedWhenOpening: String?
+        first.workspace.onPageOpensTab = { selectedWhenOpening = first.workspace.selectedTabID }
         try first.engine.adoptPopup(id: popupRuntime, url: #require(URL(string: "https://example.com/popup")))
         let popup = try #require(first.workspace.tabs.first { $0.runtimeID == popupRuntime })
         #expect(first.workspace.selectedTabID == popup.id)
+        #expect(selectedWhenOpening == "a", "The opening page still shows when the phone hears of it")
         #expect(first.engine.created.count == created, "WebKit already supplied the popup runtime")
         #expect(f.document.mobileTabs.map(\.id).filter { $0 == popup.id }.count == 1)
         let otherPopup = try #require(second.workspace.tabs.first { $0.id == popup.id })

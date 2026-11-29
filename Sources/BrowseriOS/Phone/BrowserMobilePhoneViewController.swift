@@ -311,6 +311,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
         self.shownOpenedLinkCount = workspace.openedLinkCount
         super.init(nibName: nil, bundle: nil)
         workspace.onChange = { [weak self] in self?.render() }
+        workspace.onPageOpensTab = { [weak self] in self?.flyPageIntoStack() }
     }
 
     @available(*, unavailable) required init?(coder _: NSCoder) { fatalError("init(coder:) is not supported") }
@@ -1886,6 +1887,70 @@ final class BrowserMobilePhoneViewController: UIViewController {
     /// screen darkens (0.24 s), then the new page slides up into place from 106 points
     /// below, its dimming clearing, and the bar comes up from the bottom
     /// edge after it.
+    /// A page opening a tab of its own: the page flies into the tab stack,
+    /// turning to the stack's angle as it shrinks (critically damped 0.25 s,
+    /// downward faster at 0.18 s), over a black card that grows from 0.78 of
+    /// the screen to all of it (0.42 s); the new page clears out of the black
+    /// over 0.375 s, fast at first.
+    private func flyPageIntoStack() {
+        guard mode == .browsing, swipe == nil, view.window != nil,
+              let picture = pageContainer.snapshotView(afterScreenUpdates: false) else { return }
+        let bounds = view.bounds
+        let card = UIView(frame: bounds)
+        card.clipsToBounds = true
+        card.layer.cornerCurve = .continuous
+        picture.frame = bounds
+        card.addSubview(picture)
+        let mover = UIView(frame: bounds)
+        mover.isUserInteractionEnabled = false
+        mover.addSubview(card)
+        view.insertSubview(mover, aboveSubview: bar)
+        let backdrop = BrowserMobileAppBackdrop(frame: bounds)
+        view.insertSubview(backdrop, belowSubview: pageContainer)
+        bar.tabStack.front.isHidden = true
+        pageDim.alpha = 1
+        let target = bar.tabStack.convert(bar.tabStack.front.center, to: view)
+        let scale = BrowserMobileTabStackButton.cardSize.width / bounds.width
+        UIView.animate(springDuration: 0.25, bounce: 0, initialSpringVelocity: 0, delay: 0, options: []) {
+            mover.transform = CGAffineTransform(translationX: target.x - bounds.midX, y: 0)
+            card.transform = CGAffineTransform(rotationAngle: BrowserMobileTabStackButton.frontAngle)
+                .scaledBy(x: scale, y: scale)
+            card.layer.cornerRadius = 4 / scale
+        } completion: { _ in
+            mover.removeFromSuperview()
+            self.bar.tabStack.front.isHidden = false
+        }
+        UIView.animate(springDuration: 0.18, bounce: 0, initialSpringVelocity: 0, delay: 0, options: []) {
+            card.center.y = target.y
+        }
+        // The new page clears out of the black, fast at first.
+        let clearing = UIViewPropertyAnimator(
+            duration: 0.375,
+            timingParameters: UICubicTimingParameters(
+                controlPoint1: CGPoint(x: 0.15, y: 0.75), controlPoint2: CGPoint(x: 0.45, y: 1),
+            ),
+        )
+        clearing.addAnimations { self.pageDim.alpha = 0 }
+        clearing.startAnimation()
+        // The new tab's page is put in on this pass; it grows from the next.
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return backdrop.removeFromSuperview() }
+            let start: CGFloat = 0.78
+            UIView.performWithoutAnimation {
+                self.pageContainer.transform = CGAffineTransform(scaleX: start, y: start)
+                self.pageContainer.layer.cornerRadius = 40 / start
+            }
+            UIView.animate(springDuration: 0.42, bounce: 0, initialSpringVelocity: 0, delay: 0, options: [
+                .allowUserInteraction,
+            ]) {
+                self.pageContainer.transform = .identity
+                self.pageContainer.layer.cornerRadius = 0
+            } completion: { _ in
+                backdrop.removeFromSuperview()
+            }
+        }
+    }
+
     private func openFromSearchInNewTab(_ text: String, isPrivate: Bool, surface: UIView) {
         // Search ends first: the field gives up the keyboard while search is
         // no longer up, so nothing closes the panel the usual way.
