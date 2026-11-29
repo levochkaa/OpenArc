@@ -314,17 +314,33 @@ fn digit_value(character: char) -> Option<u32> {
     Some((u32::from(character) - start) % 10)
 }
 
+/// The text's scalars with each one's digit value: a digit that a mark or joiner extends into a longer
+/// character counts as a plain character.
+fn numeric_scalars(text: &str) -> Vec<(char, Option<u32>)> {
+    use unicode_segmentation::UnicodeSegmentation;
+    let mut scalars = Vec::with_capacity(text.len());
+    for character in text.graphemes(true) {
+        let mut chars = character.chars();
+        match (chars.next(), chars.next()) {
+            (Some(only), None) => scalars.push((only, digit_value(only))),
+            _ => scalars.extend(character.chars().map(|scalar| (scalar, None))),
+        }
+    }
+    scalars
+}
+
 /// `compare(_:options: .numeric)`: canonically equivalent text is equal, runs of digits compare by value and
-/// everything else by code point.
+/// everything else by code point. Unlike Foundation, Roman, circled, superscript and Han numerals compare as
+/// characters, not by their values.
 pub fn numeric_order(left: &str, right: &str) -> Ordering {
     let (left, right) = (crate::sync::text::canonical(left), crate::sync::text::canonical(right));
-    let (left, right): (Vec<char>, Vec<char>) = (left.chars().collect(), right.chars().collect());
+    let (left, right) = (numeric_scalars(&left), numeric_scalars(&right));
     let (mut i, mut j) = (0, 0);
     while i < left.len() && j < right.len() {
-        if digit_value(left[i]).is_some() && digit_value(right[j]).is_some() {
-            let run = |text: &[char], mut index: usize| {
+        if left[i].1.is_some() && right[j].1.is_some() {
+            let run = |text: &[(char, Option<u32>)], mut index: usize| {
                 let mut digits = Vec::new();
-                while let Some(value) = text.get(index).and_then(|character| digit_value(*character)) {
+                while let Some(value) = text.get(index).and_then(|scalar| scalar.1) {
                     if !(digits.is_empty() && value == 0) {
                         digits.push(value);
                     }
@@ -340,7 +356,7 @@ pub fn numeric_order(left: &str, right: &str) -> Ordering {
             (i, j) = (next_i, next_j);
             continue;
         }
-        let order = left[i].cmp(&right[j]);
+        let order = left[i].0.cmp(&right[j].0);
         if order != Ordering::Equal {
             return order;
         }
@@ -463,6 +479,9 @@ mod tests {
         assert_eq!(numeric_order("\u{661}", "1"), Ordering::Equal);
         assert_eq!(numeric_order("\u{E9}", "e\u{301}"), Ordering::Equal);
         assert_eq!(numeric_order("x", "x\u{0}"), Ordering::Less);
+        // A digit with a mark is a character: "1\u{301}" follows "10" and precedes "9".
+        assert_eq!(numeric_order("1\u{301}", "10"), Ordering::Greater);
+        assert_eq!(numeric_order("1\u{301}", "9"), Ordering::Less);
     }
 
     /// The answers of the Swift store code for made-up pages, identifiers, update answers, add-on records and
