@@ -256,7 +256,17 @@ Step 3 (Spaces, tabs, and folders) leaves these in Swift:
 
 Step 7 is done: the Swift snapshot merger and sync types unused by app code are gone, and the push request bodies read by tests now live in the test target. The sync models still conform to `Codable` because tests decode server JSON with them; moving those tests to the core's codecs would let those conformances go. Step 8 is done aside from the per-platform work under Platforms; the remaining items are the Swift code listed above.
 
-A review after step 8 found more platform-neutral logic still in Swift, ordered largest first. Each moves in its own step with recorded answers:
+Reviews after step 8 moved more logic in their own steps, listed with the modules above. What remains on the platform, and why:
+
+- Auto-Archive eligibility on Mac (`BrowserChromeModel.isLocalAutomaticArchiveEligible`): filtering 300 tabs takes 10 µs in Swift, whereas sending them across the bridge alone takes 32 µs. On iOS, the same rule lives in the core (`profile_document`), which already holds the document.
+- Session write checks and write buffer (`BrowserSessionWrite.validate`, `BrowserSessionWriteBuffer`): read the whole session on every write, costing about 1 ms each way across the bridge for 3,000 tabs.
+- Mini player order (`BrowserChromeModel.miniPlayerTabIDs`): built on every sidebar snapshot from the window's media state and tabs, usually none to two.
+- Account and share requests (`BrowserRemoteSyncClient`): generated from `Backend/openapi.yaml`, the contract each platform uses to generate its own client; sync request bodies already go through the core (`sync::wire`).
+- Legacy Mac and iOS session files (`BrowserTabSessionPersistence` fields `isPinned` and `tabURLStrings`, `tabs.json`, `BrowserMobileFileSessionStore`, `importLegacySessions`): only these apps wrote them; other platforms start on the profile database.
+- Allowed phone page URLs (`BrowserMobileSession.allowedURL`): callers need Foundation's `URL`, which a bridge call would have to parse again.
+- Phone search candidates (`BrowserMobilePhoneViewController.searchCandidates`): collects the shown tab first, then the stack, then unlisted Spaces pinned tabs and Favorites, minus removed pages, with localized location labels; not measured.
+- Short rules (update feed address, filter list due check and header test, phone tab feed order, Live Folders answer, which sites preview links on a rest, `advancedActivityDate`): each would add a bridge call around a few comparisons; not measured individually.
+- The `openarc` CLI and MCP server (`Sources/AgentCLI/main.swift`, about 650 lines: argument parsing, output, tool catalog, JSON-RPC): does not link the core yet; moving it is the next step so Windows and Linux builds can share it.
 
 - Reconciling a phone window's tabs after a profile change (`BrowserMobileWorkspace.applyProfile`): each step pairs a document tab with its engine runtime and creates, navigates, or closes it. The tab picked when the shown one goes stays in Swift: 0.17 µs there against 2.9 µs to send 60 identities across the bridge.
 - The folders an iPad's Move To menu offers and their paths (`BrowserMobileViewController.moveMenu`) stay in Swift: built on a long press, they take 4.6 µs in Swift vs. 5.1 µs through the bridge with 12 folders, even with one call for every Space and positions instead of titles.
