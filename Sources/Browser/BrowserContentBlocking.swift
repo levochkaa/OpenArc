@@ -70,6 +70,17 @@ struct BrowserContentBlockingSettings: Codable, Equatable {
 
     var isEnabled: Bool { !enabledKinds.isEmpty }
 
+    /// The settings as the core reads them.
+    var core: CoreContentBlockingSettings {
+        CoreContentBlockingSettings(
+            blocksAds: blocksAds,
+            blocksTrackers: blocksTrackers,
+            blocksCookieBanners: blocksCookieBanners,
+            allowedSites: allowedSites,
+            allowedSitesByKind: allowedSitesByKind.map { CoreAllowedSites(kind: $0.key, sites: $0.value) },
+        )
+    }
+
     init() {}
 
     init(from decoder: any Decoder) throws {
@@ -83,16 +94,14 @@ struct BrowserContentBlockingSettings: Codable, Equatable {
         ) ?? [:]
     }
 
+    init(_ core: CoreContentBlockingSettings) {
+        apply(core)
+    }
+
     /// The site a page's allowance is kept under: its host without `www.`.
     /// Nil for pages that are not on the web.
     static func siteKey(forURLString urlString: String) -> String? {
-        guard let components = URLComponents(string: urlString),
-              let scheme = components.scheme?.lowercased(), scheme == "http" || scheme == "https",
-              var host = components.host?.lowercased(), !host.isEmpty else { return nil }
-        if host.hasPrefix("www."), host.count > 4 {
-            host.removeFirst(4)
-        }
-        return host
+        coreContentBlockingSiteKey(url: urlString)
     }
 
     func blocks(_ kind: BrowserFilterListKind) -> Bool {
@@ -113,72 +122,65 @@ struct BrowserContentBlockingSettings: Codable, Equatable {
 
     /// The lists that apply to a page: the ones turned on, less those its site allows.
     func enabledKinds(forURLString urlString: String) -> [BrowserFilterListKind] {
-        guard !isAllowed(urlString: urlString) else { return [] }
-        return enabledKinds.filter { !isAllowed($0, urlString: urlString) }
+        coreContentBlockingKinds(settings: core, url: urlString).map(BrowserFilterListKind.init)
     }
 
     /// Whether a list stays out of the page's site, by itself; `isAllowed(urlString:)` covers all lists.
     func isAllowed(_ kind: BrowserFilterListKind, urlString: String) -> Bool {
-        guard let sites = allowedSitesByKind[kind.rawValue], !sites.isEmpty,
-              let host = BrowserFilterRequest.host(ofURLString: urlString)?.lowercased() else { return false }
-        return sites.contains { BrowserFilterDomains.host(host, isOrIsSubdomainOf: $0) }
+        coreContentBlockingIsKindAllowed(settings: core, kind: kind.core, url: urlString)
     }
 
     /// Lets one list block on the page's site again, or keeps it out there.
     mutating func setAllowed(_ allowed: Bool, kind: BrowserFilterListKind, urlString: String) {
-        guard let site = Self.siteKey(forURLString: urlString) else { return }
-        var sites = allowedSitesByKind[kind.rawValue] ?? []
-        if allowed {
-            guard !sites.contains(where: { BrowserFilterDomains.host(site, isOrIsSubdomainOf: $0) }) else { return }
-            sites.append(site)
-            sites.sort()
-        } else {
-            sites.removeAll { BrowserFilterDomains.host(site, isOrIsSubdomainOf: $0) }
-            // An allowance for every list turns into allowances for the others.
-            if allowedSite(coveringHost: site) != nil {
-                setAllowed(false, urlString: urlString)
-                for other in BrowserFilterListKind.allCases where other != kind {
-                    setAllowed(true, kind: other, urlString: urlString)
-                }
-            }
-        }
-        allowedSitesByKind[kind.rawValue] = sites.isEmpty ? nil : sites
+        apply(coreContentBlockingSetKindAllowed(settings: core, allowed: allowed, kind: kind.core, url: urlString))
     }
 
     /// The allowed site that covers the host, if any.
     func allowedSite(coveringHost host: String) -> String? {
-        let host = host.lowercased()
-        return allowedSites.first { BrowserFilterDomains.host(host, isOrIsSubdomainOf: $0) }
+        coreContentBlockingAllowedSite(settings: core, host: host)
     }
 
     func isAllowed(urlString: String) -> Bool {
-        guard !allowedSites.isEmpty,
-              let host = BrowserFilterRequest.host(ofURLString: urlString) else { return false }
-        return allowedSite(coveringHost: host) != nil
+        coreContentBlockingIsAllowed(settings: core, url: urlString)
     }
 
     /// Allows ads on the page's site, or blocks them again there, also when
     /// an allowance for a parent domain covered it.
     mutating func setAllowed(_ allowed: Bool, urlString: String) {
-        guard let site = Self.siteKey(forURLString: urlString) else { return }
-        if allowed {
-            guard allowedSite(coveringHost: site) == nil else { return }
-            allowedSites.append(site)
-            allowedSites.sort()
-        } else {
-            allowedSites.removeAll { BrowserFilterDomains.host(site, isOrIsSubdomainOf: $0) }
-            for (kind, sites) in allowedSitesByKind {
-                let left = sites.filter { !BrowserFilterDomains.host(site, isOrIsSubdomainOf: $0) }
-                allowedSitesByKind[kind] = left.isEmpty ? nil : left
-            }
-        }
+        apply(coreContentBlockingSetAllowed(settings: core, allowed: allowed, url: urlString))
     }
 
     mutating func removeAllowedSite(_ site: String) {
-        allowedSites.removeAll { $0 == site }
-        for (kind, sites) in allowedSitesByKind {
-            let left = sites.filter { $0 != site }
-            allowedSitesByKind[kind] = left.isEmpty ? nil : left
+        apply(coreContentBlockingRemoveAllowedSite(settings: core, site: site))
+    }
+
+    private mutating func apply(_ core: CoreContentBlockingSettings) {
+        blocksAds = core.blocksAds
+        blocksTrackers = core.blocksTrackers
+        blocksCookieBanners = core.blocksCookieBanners
+        allowedSites = core.allowedSites
+        allowedSitesByKind = Dictionary(
+            core.allowedSitesByKind.map { ($0.kind, $0.sites) },
+            uniquingKeysWith: { first, _ in first },
+        )
+    }
+}
+
+extension BrowserFilterListKind {
+    init(_ core: CoreFilterListKind) {
+        self =
+            switch core {
+            case .ads: .ads
+            case .trackers: .trackers
+            case .cookieBanners: .cookieBanners
+            }
+    }
+
+    var core: CoreFilterListKind {
+        switch self {
+        case .ads: .ads
+        case .trackers: .trackers
+        case .cookieBanners: .cookieBanners
         }
     }
 }
@@ -186,60 +188,38 @@ struct BrowserContentBlockingSettings: Codable, Equatable {
 // MARK: - BrowserContentBlocker
 
 /// The blocker both page engines ask: the settings and a ready engine per
-/// filter list. Chromium asks from its network thread, so it is safe from any thread.
+/// filter list. Chromium asks from its network thread, so it is safe from any
+/// thread; the Rust core keeps its state (`Core/openarc-core/src/content_blocking/blocker.rs`).
 final class BrowserContentBlocker: Sendable {
-    // MARK: Private
-
-    private struct State {
-        var settings = BrowserContentBlockingSettings()
-        var engines = [BrowserFilterListKind: BrowserFilterEngine]()
-        /// Recent hiding scripts by frame; an empty one hides nothing.
-        var hidingScripts = [String: String]()
-    }
-
     // MARK: Internal
 
     static let shared = BrowserContentBlocker()
 
-    private let state = Mutex(State())
+    let core = CoreContentBlocker()
+
+    /// Scripts by the core's key; an empty one hides nothing.
+    private let scripts = Mutex([String: String]())
 
     var settings: BrowserContentBlockingSettings {
-        state.withLock(\.settings)
+        BrowserContentBlockingSettings(core.settings())
     }
 
     /// Adds the CSS as an adopted style sheet, which the page's own markup
     /// and content security policy leave alone.
     static func script(addingStyleSheet css: String) -> String {
-        let data = (try? JSONSerialization.data(withJSONObject: css, options: [.fragmentsAllowed])) ?? Data("\"\"".utf8)
-        let literal = String(decoding: data, as: UTF8.self)
-            .replacingOccurrences(of: "\u{2028}", with: "\\u2028")
-            .replacingOccurrences(of: "\u{2029}", with: "\\u2029")
-        return """
-        (function(){var css=\(literal);try{var sheet=new CSSStyleSheet();sheet.replaceSync(css);\
-        document.adoptedStyleSheets=document.adoptedStyleSheets.concat([sheet]);}catch(e){\
-        var add=function(){var style=document.createElement('style');style.textContent=css;\
-        (document.head||document.documentElement).appendChild(style);};\
-        if(document.documentElement)add();else document.addEventListener('readystatechange',add,{once:true});}})();
-        """
+        coreContentBlockingScript(css: css)
     }
 
     func update(settings: BrowserContentBlockingSettings) {
-        state.withLock {
-            guard $0.settings != settings else { return }
-            $0.settings = settings
-            $0.hidingScripts.removeAll()
-        }
+        core.update(settings: settings.core)
     }
 
     func install(_ engine: BrowserFilterEngine?, for kind: BrowserFilterListKind) {
-        state.withLock {
-            $0.engines[kind] = engine
-            $0.hidingScripts.removeAll()
-        }
+        core.install(kind: kind.core, engine: engine?.core)
     }
 
     func hasEngine(for kind: BrowserFilterListKind) -> Bool {
-        state.withLock { $0.engines[kind] != nil }
+        core.hasEngine(kind: kind.core)
     }
 
     /// Whether a page's request should not load. `documentURLString` is the
@@ -251,49 +231,41 @@ final class BrowserContentBlocker: Sendable {
         documentURLString: String,
         type: BrowserFilterResourceTypes,
     ) -> Bool {
-        let engines = state.withLock { state in
-            state.settings.enabledKinds(forURLString: documentURLString).compactMap { state.engines[$0] }
-        }
-        guard !engines.isEmpty,
-              BrowserFilterRequest.host(ofURLString: documentURLString) != nil,
-              let request = BrowserFilterRequest(urlString: urlString, sourceURLString: sourceURLString, type: type)
-        else { return false }
-        return engines.contains { $0.blocks(request, documentURLString: documentURLString) }
+        core.shouldBlock(
+            url: urlString,
+            sourceUrl: sourceURLString,
+            documentUrl: documentURLString,
+            kind: type.rawValue,
+        )
     }
 
     /// CSS that hides the lists' elements in a frame. A frame inside a page
     /// gets only the rules written for its site.
     func hidingStyleSheet(frameURLString: String, documentURLString: String, isMainFrame: Bool) -> String {
-        let engines = state.withLock { state in
-            state.settings.enabledKinds(forURLString: documentURLString).compactMap { state.engines[$0] }
-        }
-        guard !engines.isEmpty else { return "" }
-        return engines.map {
-            $0.hidingStyleSheet(forDocumentURLString: frameURLString, includesGeneric: isMainFrame)
-        }
-        .joined()
+        core.hidingStyleSheet(frameUrl: frameURLString, documentUrl: documentURLString, isMainFrame: isMainFrame)
     }
 
-    /// A script that adds the hiding CSS to a new document, or nil when it hides nothing.
+    /// A script that adds the hiding CSS to a new document, or nil when it hides nothing. Scripts run to
+    /// hundreds of kilobytes, so the ones the core made stay here under its key instead of crossing again.
     func hidingScript(frameURLString: String, documentURLString: String, isMainFrame: Bool) -> String? {
-        let kinds = settings.enabledKinds(forURLString: documentURLString)
-        guard let host = BrowserFilterRequest.host(ofURLString: frameURLString), !kinds.isEmpty else { return nil }
-        // The lists name sites, so pages of one host share their CSS.
-        let key = "\(isMainFrame ? "main" : "frame") \(host) \(kinds.map(\.rawValue).joined(separator: ","))"
-        if let cached = state.withLock({ $0.hidingScripts[key] }) {
+        guard let key = core.hidingScriptKey(
+            frameUrl: frameURLString,
+            documentUrl: documentURLString,
+            isMainFrame: isMainFrame,
+        ) else { return nil }
+        if let cached = scripts.withLock({ $0[key] }) {
             return cached.isEmpty ? nil : cached
         }
-        let css = hidingStyleSheet(
-            frameURLString: frameURLString,
-            documentURLString: documentURLString,
+        let script = core.hidingScript(
+            frameUrl: frameURLString,
+            documentUrl: documentURLString,
             isMainFrame: isMainFrame,
-        )
-        let script = css.isEmpty ? "" : Self.script(addingStyleSheet: css)
-        state.withLock {
-            if $0.hidingScripts.count > 64 {
-                $0.hidingScripts.removeAll()
+        ) ?? ""
+        scripts.withLock {
+            if $0.count > 64 {
+                $0.removeAll()
             }
-            $0.hidingScripts[key] = script
+            $0[key] = script
         }
         return script.isEmpty ? nil : script
     }
@@ -305,27 +277,7 @@ final class BrowserContentBlocker: Sendable {
 @objc final class BrowserContentBlockingBridge: NSObject {
     /// Chromium's resource types, as `cef_resource_type_t` numbers them.
     static func resourceType(forEngineType type: Int) -> BrowserFilterResourceTypes? {
-        switch type {
-        case 1,
-             20: .subdocument
-        case 2: .stylesheet
-        case 3,
-             9,
-             10,
-             15: .script
-        case 4,
-             12: .image
-        case 5: .font
-        case 7,
-             17: .object
-        case 8: .media
-        case 13: .xmlHTTPRequest
-        case 14,
-             16: .ping
-        case 6,
-             11: .other
-        default: nil
-        }
+        coreFilterResourceType(engineType: Int32(clamping: type)).map(BrowserFilterResourceTypes.init(rawValue:))
     }
 
     /// Called on the engine's network thread for each request a page makes.

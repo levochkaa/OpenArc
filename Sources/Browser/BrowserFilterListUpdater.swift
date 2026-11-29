@@ -188,10 +188,9 @@ struct BrowserFilterListMetadata: Codable, Equatable {
         let directory = directory
         Task.detached(priority: .utility) {
             let text = Self.listText(for: kind, directory: directory)
-            let list = text.map(BrowserFilterListParser.parse)
             #if os(macOS)
-                if let list {
-                    BrowserContentBlocker.shared.install(BrowserFilterEngine(list), for: kind)
+                if let text {
+                    BrowserContentBlocker.shared.install(BrowserFilterEngine(text: text), for: kind)
                 }
             #endif
             let digest = text
@@ -199,8 +198,8 @@ struct BrowserFilterListMetadata: Codable, Equatable {
             await MainActor.run {
                 BrowserFilterListUpdater.shared.loading.remove(kind)
                 BrowserFilterListUpdater.shared.changes.send()
-                if let list, let digest {
-                    BrowserWebKitContentRules.shared.prepare(kind, list: list, digest: digest)
+                if let text, let digest {
+                    BrowserWebKitContentRules.shared.prepare(kind, listText: text, digest: digest)
                 } else {
                     BrowserFilterListUpdater.shared.loaded.remove(kind)
                     Self.logger.error("filter list \(kind.rawValue, privacy: .public) missing")
@@ -241,7 +240,7 @@ struct BrowserFilterListMetadata: Codable, Equatable {
         }
     }
 
-    func prepare(_ kind: BrowserFilterListKind, list: BrowserParsedFilterList, digest: String) {
+    func prepare(_ kind: BrowserFilterListKind, listText: String, digest: String) {
         let identifier = "openarc.\(kind.rawValue).\(Self.compilerVersion).\(digest)"
         Task { @MainActor in
             guard let store = WKContentRuleListStore.default() else { return }
@@ -250,7 +249,7 @@ struct BrowserFilterListMetadata: Codable, Equatable {
                 return
             }
             let json = await Task.detached(priority: .utility) {
-                BrowserContentRuleListCompiler.encodedJSON(for: list)
+                BrowserContentRuleListCompiler.encodedJSON(forListText: listText)
             }.value
             do {
                 if let compiled = try await store.compileContentRuleList(

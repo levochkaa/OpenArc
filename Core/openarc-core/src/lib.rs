@@ -9,6 +9,7 @@ mod base64;
 pub mod bookmarks;
 pub mod captures;
 pub mod command_bar;
+pub mod content_blocking;
 pub mod extensions;
 mod fasthash;
 mod foundation_json;

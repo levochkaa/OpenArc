@@ -500,6 +500,22 @@ private let UNIFFI_CALLBACK_UNEXPECTED_ERROR: Int32 = 2
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterUInt16: FfiConverterPrimitive {
+    typealias FfiType = UInt16
+    typealias SwiftType = UInt16
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> UInt16 {
+        return try lift(readInt(&buf))
+    }
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterUInt32: FfiConverterPrimitive {
     typealias FfiType = UInt32
     typealias SwiftType = UInt32
@@ -1228,6 +1244,476 @@ public func FfiConverterTypeCoreCaptureStore_lift(_ handle: UInt64) throws -> Co
 #endif
 @Sendable public func FfiConverterTypeCoreCaptureStore_lower(_ value: CoreCaptureStore) -> UInt64 {
     return FfiConverterTypeCoreCaptureStore.lower(value)
+}
+
+
+
+
+
+
+/**
+ * The blocker both page engines ask: the settings and a ready engine per filter list.
+ */
+public protocol CoreContentBlockerProtocol: AnyObject, Sendable {
+    
+    func hasEngine(kind: CoreFilterListKind)  -> Bool
+    
+    /**
+     * A script that adds the hiding CSS to a new document, or `None` when it hides nothing.
+     */
+    func hidingScript(frameUrl: String, documentUrl: String, isMainFrame: Bool)  -> String?
+    
+    /**
+     * The key a frame's hiding script is kept under: the frame's kind and host, the lists that apply, and
+     * the settings and lists it was made with. `None` when the frame gets no script. A caller may keep
+     * scripts by this key instead of asking for them again.
+     */
+    func hidingScriptKey(frameUrl: String, documentUrl: String, isMainFrame: Bool)  -> String?
+    
+    /**
+     * CSS that hides the lists' elements in a frame. A frame inside a page gets only the rules written for
+     * its site.
+     */
+    func hidingStyleSheet(frameUrl: String, documentUrl: String, isMainFrame: Bool)  -> String
+    
+    func install(kind: CoreFilterListKind, engine: CoreFilterEngine?) 
+    
+    func settings()  -> CoreContentBlockingSettings
+    
+    /**
+     * Whether a page's request should not load. `document_url` is the tab's page, whose site may be
+     * allowed; requests of pages that are not on the web, such as the browser's own, always load.
+     */
+    func shouldBlock(url: String, sourceUrl: String?, documentUrl: String, kind: UInt16)  -> Bool
+    
+    func update(settings: CoreContentBlockingSettings) 
+    
+}
+/**
+ * The blocker both page engines ask: the settings and a ready engine per filter list.
+ */
+open class CoreContentBlocker: CoreContentBlockerProtocol, @unchecked Sendable {
+    fileprivate let handle: UInt64
+
+    /// Used to instantiate a [FFIObject] without an actual handle, for fakes in tests, mostly.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public struct NoHandle {
+        public init() {}
+    }
+
+    // TODO: We'd like this to be `private` but for Swifty reasons,
+    // we can't implement `FfiConverter` without making this `required` and we can't
+    // make it `required` without making it `public`.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    required public init(unsafeFromHandle handle: UInt64) {
+        self.handle = handle
+    }
+
+    // This constructor can be used to instantiate a fake object.
+    // - Parameter noHandle: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
+    //
+    // - Warning:
+    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing handle the FFI lower functions will crash.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public init(noHandle: NoHandle) {
+        self.handle = 0
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public func uniffiCloneHandle() -> UInt64 {
+        return try! rustCall { uniffi_openarc_core_fn_clone_corecontentblocker(self.handle, $0) }
+    }
+public convenience init() {
+    let handle =
+        try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_constructor_corecontentblocker_new(uniffiCallStatus
+    )
+}
+    self.init(unsafeFromHandle: handle)
+}
+
+    deinit {
+        if handle == 0 {
+            // Mock objects have handle=0 don't try to free them
+            return
+        }
+
+        try! rustCall { uniffi_openarc_core_fn_free_corecontentblocker(handle, $0) }
+    }
+
+    
+
+    
+open func hasEngine(kind: CoreFilterListKind) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_method_corecontentblocker_has_engine(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeCoreFilterListKind_lower(kind),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * A script that adds the hiding CSS to a new document, or `None` when it hides nothing.
+     */
+open func hidingScript(frameUrl: String, documentUrl: String, isMainFrame: Bool) -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_method_corecontentblocker_hiding_script(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(frameUrl),
+        FfiConverterString.lower(documentUrl),
+        FfiConverterBool.lower(isMainFrame),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * The key a frame's hiding script is kept under: the frame's kind and host, the lists that apply, and
+     * the settings and lists it was made with. `None` when the frame gets no script. A caller may keep
+     * scripts by this key instead of asking for them again.
+     */
+open func hidingScriptKey(frameUrl: String, documentUrl: String, isMainFrame: Bool) -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_method_corecontentblocker_hiding_script_key(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(frameUrl),
+        FfiConverterString.lower(documentUrl),
+        FfiConverterBool.lower(isMainFrame),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * CSS that hides the lists' elements in a frame. A frame inside a page gets only the rules written for
+     * its site.
+     */
+open func hidingStyleSheet(frameUrl: String, documentUrl: String, isMainFrame: Bool) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_method_corecontentblocker_hiding_style_sheet(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(frameUrl),
+        FfiConverterString.lower(documentUrl),
+        FfiConverterBool.lower(isMainFrame),uniffiCallStatus
+    )
+})
+}
+    
+open func install(kind: CoreFilterListKind, engine: CoreFilterEngine?)  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_method_corecontentblocker_install(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeCoreFilterListKind_lower(kind),
+        FfiConverterOptionTypeCoreFilterEngine.lower(engine),uniffiCallStatus
+    )
+}
+}
+    
+open func settings() -> CoreContentBlockingSettings  {
+    return try!  FfiConverterTypeCoreContentBlockingSettings_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_method_corecontentblocker_settings(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Whether a page's request should not load. `document_url` is the tab's page, whose site may be
+     * allowed; requests of pages that are not on the web, such as the browser's own, always load.
+     */
+open func shouldBlock(url: String, sourceUrl: String?, documentUrl: String, kind: UInt16) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_method_corecontentblocker_should_block(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(url),
+        FfiConverterOptionString.lower(sourceUrl),
+        FfiConverterString.lower(documentUrl),
+        FfiConverterUInt16.lower(kind),uniffiCallStatus
+    )
+})
+}
+    
+open func update(settings: CoreContentBlockingSettings)  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_method_corecontentblocker_update(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeCoreContentBlockingSettings_lower(settings),uniffiCallStatus
+    )
+}
+}
+    
+
+    
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreContentBlocker: FfiConverter {
+    typealias FfiType = UInt64
+    typealias SwiftType = CoreContentBlocker
+
+    public static func lift(_ handle: UInt64) throws -> CoreContentBlocker {
+        return CoreContentBlocker(unsafeFromHandle: handle)
+    }
+
+    public static func lower(_ value: CoreContentBlocker) -> UInt64 {
+        return value.uniffiCloneHandle()
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreContentBlocker {
+        let handle: UInt64 = try readInt(&buf)
+        return try lift(handle)
+    }
+
+    public static func write(_ value: CoreContentBlocker, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreContentBlocker_lift(_ handle: UInt64) throws -> CoreContentBlocker {
+    return try FfiConverterTypeCoreContentBlocker.lift(handle)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreContentBlocker_lower(_ value: CoreContentBlocker) -> UInt64 {
+    return FfiConverterTypeCoreContentBlocker.lower(value)
+}
+
+
+
+
+
+
+/**
+ * One filter list, ready to answer for requests and pages.
+ */
+public protocol CoreFilterEngineProtocol: AnyObject, Sendable {
+    
+    /**
+     * Whether the list blocks a request to `url` of `kind` from a document of `source_host`, which is or is
+     * not another site. `document_url` is the page in the tab, whose exceptions may allow everything on it.
+     */
+    func blocks(url: String, sourceHost: String, kind: UInt16, isThirdParty: Bool, documentUrl: String?)  -> Bool
+    
+    func cosmeticFilterCount()  -> UInt32
+    
+    /**
+     * What the list's exceptions turn off on a page.
+     */
+    func documentOptions(url: String)  -> [CoreDocumentOption]
+    
+    /**
+     * CSS that hides the list's elements on a page at this URL; a frame inside a page leaves out the rules
+     * that name no site.
+     */
+    func hidingStyleSheet(url: String, includesGeneric: Bool)  -> String
+    
+    func networkFilterCount()  -> UInt32
+    
+}
+/**
+ * One filter list, ready to answer for requests and pages.
+ */
+open class CoreFilterEngine: CoreFilterEngineProtocol, @unchecked Sendable {
+    fileprivate let handle: UInt64
+
+    /// Used to instantiate a [FFIObject] without an actual handle, for fakes in tests, mostly.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public struct NoHandle {
+        public init() {}
+    }
+
+    // TODO: We'd like this to be `private` but for Swifty reasons,
+    // we can't implement `FfiConverter` without making this `required` and we can't
+    // make it `required` without making it `public`.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    required public init(unsafeFromHandle handle: UInt64) {
+        self.handle = handle
+    }
+
+    // This constructor can be used to instantiate a fake object.
+    // - Parameter noHandle: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
+    //
+    // - Warning:
+    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing handle the FFI lower functions will crash.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public init(noHandle: NoHandle) {
+        self.handle = 0
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public func uniffiCloneHandle() -> UInt64 {
+        return try! rustCall { uniffi_openarc_core_fn_clone_corefilterengine(self.handle, $0) }
+    }
+    // No primary constructor declared for this class.
+
+    deinit {
+        if handle == 0 {
+            // Mock objects have handle=0 don't try to free them
+            return
+        }
+
+        try! rustCall { uniffi_openarc_core_fn_free_corefilterengine(handle, $0) }
+    }
+
+    
+public static func fromList(list: CoreParsedFilterList) -> CoreFilterEngine  {
+    return try!  FfiConverterTypeCoreFilterEngine_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_constructor_corefilterengine_from_list(
+        FfiConverterTypeCoreParsedFilterList_lower(list),uniffiCallStatus
+    )
+})
+}
+    
+public static func fromText(text: String) -> CoreFilterEngine  {
+    return try!  FfiConverterTypeCoreFilterEngine_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_constructor_corefilterengine_from_text(
+        FfiConverterString.lower(text),uniffiCallStatus
+    )
+})
+}
+    
+
+    
+    /**
+     * Whether the list blocks a request to `url` of `kind` from a document of `source_host`, which is or is
+     * not another site. `document_url` is the page in the tab, whose exceptions may allow everything on it.
+     */
+open func blocks(url: String, sourceHost: String, kind: UInt16, isThirdParty: Bool, documentUrl: String?) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_method_corefilterengine_blocks(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(url),
+        FfiConverterString.lower(sourceHost),
+        FfiConverterUInt16.lower(kind),
+        FfiConverterBool.lower(isThirdParty),
+        FfiConverterOptionString.lower(documentUrl),uniffiCallStatus
+    )
+})
+}
+    
+open func cosmeticFilterCount() -> UInt32  {
+    return try!  FfiConverterUInt32.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_method_corefilterengine_cosmetic_filter_count(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * What the list's exceptions turn off on a page.
+     */
+open func documentOptions(url: String) -> [CoreDocumentOption]  {
+    return try!  FfiConverterSequenceTypeCoreDocumentOption.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_method_corefilterengine_document_options(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(url),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * CSS that hides the list's elements on a page at this URL; a frame inside a page leaves out the rules
+     * that name no site.
+     */
+open func hidingStyleSheet(url: String, includesGeneric: Bool) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_method_corefilterengine_hiding_style_sheet(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(url),
+        FfiConverterBool.lower(includesGeneric),uniffiCallStatus
+    )
+})
+}
+    
+open func networkFilterCount() -> UInt32  {
+    return try!  FfiConverterUInt32.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_method_corefilterengine_network_filter_count(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+
+    
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreFilterEngine: FfiConverter {
+    typealias FfiType = UInt64
+    typealias SwiftType = CoreFilterEngine
+
+    public static func lift(_ handle: UInt64) throws -> CoreFilterEngine {
+        return CoreFilterEngine(unsafeFromHandle: handle)
+    }
+
+    public static func lower(_ value: CoreFilterEngine) -> UInt64 {
+        return value.uniffiCloneHandle()
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreFilterEngine {
+        let handle: UInt64 = try readInt(&buf)
+        return try lift(handle)
+    }
+
+    public static func write(_ value: CoreFilterEngine, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreFilterEngine_lift(_ handle: UInt64) throws -> CoreFilterEngine {
+    return try FfiConverterTypeCoreFilterEngine.lift(handle)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreFilterEngine_lower(_ value: CoreFilterEngine) -> UInt64 {
+    return FfiConverterTypeCoreFilterEngine.lower(value)
 }
 
 
@@ -5829,6 +6315,63 @@ public func FfiConverterTypeCoreTabList_lift(_ handle: UInt64) throws -> CoreTab
 
 
 /**
+ * The sites where one list stays out, under the list's name.
+ */
+public struct CoreAllowedSites: Equatable, Hashable {
+    public var kind: String
+    public var sites: [String]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(kind: String, sites: [String]) {
+        self.kind = kind
+        self.sites = sites
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreAllowedSites: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreAllowedSites: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreAllowedSites {
+        return
+            try CoreAllowedSites(
+                kind: FfiConverterString.read(from: &buf), 
+                sites: FfiConverterSequenceString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreAllowedSites, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.kind, into: &buf)
+        FfiConverterSequenceString.write(value.sites, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreAllowedSites_lift(_ buf: RustBuffer) throws -> CoreAllowedSites {
+    return try FfiConverterTypeCoreAllowedSites.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreAllowedSites_lower(_ value: CoreAllowedSites) -> RustBuffer {
+    return FfiConverterTypeCoreAllowedSites.lower(value)
+}
+
+
+/**
  * The parts of an AMO add-on record an install needs.
  */
 public struct CoreAmoAddon: Equatable, Hashable {
@@ -6797,6 +7340,342 @@ public func FfiConverterTypeCoreCommandSuggestion_lift(_ buf: RustBuffer) throws
 #endif
 @Sendable public func FfiConverterTypeCoreCommandSuggestion_lower(_ value: CoreCommandSuggestion) -> RustBuffer {
     return FfiConverterTypeCoreCommandSuggestion.lower(value)
+}
+
+
+/**
+ * What the built-in blocker blocks, and the sites where it stays out. Each site is a host without `www.`
+ * and covers its subdomains.
+ */
+public struct CoreContentBlockingSettings: Equatable, Hashable {
+    public var blocksAds: Bool
+    public var blocksTrackers: Bool
+    public var blocksCookieBanners: Bool
+    /**
+     * Sites where no list blocks.
+     */
+    public var allowedSites: [String]
+    public var allowedSitesByKind: [CoreAllowedSites]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(blocksAds: Bool, blocksTrackers: Bool, blocksCookieBanners: Bool, 
+        /**
+         * Sites where no list blocks.
+         */allowedSites: [String], allowedSitesByKind: [CoreAllowedSites]) {
+        self.blocksAds = blocksAds
+        self.blocksTrackers = blocksTrackers
+        self.blocksCookieBanners = blocksCookieBanners
+        self.allowedSites = allowedSites
+        self.allowedSitesByKind = allowedSitesByKind
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreContentBlockingSettings: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreContentBlockingSettings: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreContentBlockingSettings {
+        return
+            try CoreContentBlockingSettings(
+                blocksAds: FfiConverterBool.read(from: &buf), 
+                blocksTrackers: FfiConverterBool.read(from: &buf), 
+                blocksCookieBanners: FfiConverterBool.read(from: &buf), 
+                allowedSites: FfiConverterSequenceString.read(from: &buf), 
+                allowedSitesByKind: FfiConverterSequenceTypeCoreAllowedSites.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreContentBlockingSettings, into buf: inout [UInt8]) {
+        FfiConverterBool.write(value.blocksAds, into: &buf)
+        FfiConverterBool.write(value.blocksTrackers, into: &buf)
+        FfiConverterBool.write(value.blocksCookieBanners, into: &buf)
+        FfiConverterSequenceString.write(value.allowedSites, into: &buf)
+        FfiConverterSequenceTypeCoreAllowedSites.write(value.allowedSitesByKind, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreContentBlockingSettings_lift(_ buf: RustBuffer) throws -> CoreContentBlockingSettings {
+    return try FfiConverterTypeCoreContentBlockingSettings.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreContentBlockingSettings_lower(_ value: CoreContentBlockingSettings) -> RustBuffer {
+    return FfiConverterTypeCoreContentBlockingSettings.lower(value)
+}
+
+
+/**
+ * One rule of a WebKit content rule list.
+ */
+public struct CoreContentRule: Equatable, Hashable {
+    public var trigger: CoreContentRuleTrigger
+    public var action: CoreContentRuleAction
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(trigger: CoreContentRuleTrigger, action: CoreContentRuleAction) {
+        self.trigger = trigger
+        self.action = action
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreContentRule: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreContentRule: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreContentRule {
+        return
+            try CoreContentRule(
+                trigger: FfiConverterTypeCoreContentRuleTrigger.read(from: &buf), 
+                action: FfiConverterTypeCoreContentRuleAction.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreContentRule, into buf: inout [UInt8]) {
+        FfiConverterTypeCoreContentRuleTrigger.write(value.trigger, into: &buf)
+        FfiConverterTypeCoreContentRuleAction.write(value.action, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreContentRule_lift(_ buf: RustBuffer) throws -> CoreContentRule {
+    return try FfiConverterTypeCoreContentRule.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreContentRule_lower(_ value: CoreContentRule) -> RustBuffer {
+    return FfiConverterTypeCoreContentRule.lower(value)
+}
+
+
+/**
+ * What a WebKit content rule does.
+ */
+public struct CoreContentRuleAction: Equatable, Hashable {
+    public var kind: String
+    public var selector: String?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(kind: String, selector: String?) {
+        self.kind = kind
+        self.selector = selector
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreContentRuleAction: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreContentRuleAction: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreContentRuleAction {
+        return
+            try CoreContentRuleAction(
+                kind: FfiConverterString.read(from: &buf), 
+                selector: FfiConverterOptionString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreContentRuleAction, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.kind, into: &buf)
+        FfiConverterOptionString.write(value.selector, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreContentRuleAction_lift(_ buf: RustBuffer) throws -> CoreContentRuleAction {
+    return try FfiConverterTypeCoreContentRuleAction.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreContentRuleAction_lower(_ value: CoreContentRuleAction) -> RustBuffer {
+    return FfiConverterTypeCoreContentRuleAction.lower(value)
+}
+
+
+/**
+ * When a WebKit content rule applies.
+ */
+public struct CoreContentRuleTrigger: Equatable, Hashable {
+    public var urlFilter: String
+    public var isCaseSensitive: Bool?
+    public var resourceType: [String]?
+    public var loadType: [String]?
+    public var loadContext: [String]?
+    public var ifDomain: [String]?
+    public var unlessDomain: [String]?
+    public var ifTopUrl: [String]?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(urlFilter: String, isCaseSensitive: Bool?, resourceType: [String]?, loadType: [String]?, loadContext: [String]?, ifDomain: [String]?, unlessDomain: [String]?, ifTopUrl: [String]?) {
+        self.urlFilter = urlFilter
+        self.isCaseSensitive = isCaseSensitive
+        self.resourceType = resourceType
+        self.loadType = loadType
+        self.loadContext = loadContext
+        self.ifDomain = ifDomain
+        self.unlessDomain = unlessDomain
+        self.ifTopUrl = ifTopUrl
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreContentRuleTrigger: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreContentRuleTrigger: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreContentRuleTrigger {
+        return
+            try CoreContentRuleTrigger(
+                urlFilter: FfiConverterString.read(from: &buf), 
+                isCaseSensitive: FfiConverterOptionBool.read(from: &buf), 
+                resourceType: FfiConverterOptionSequenceString.read(from: &buf), 
+                loadType: FfiConverterOptionSequenceString.read(from: &buf), 
+                loadContext: FfiConverterOptionSequenceString.read(from: &buf), 
+                ifDomain: FfiConverterOptionSequenceString.read(from: &buf), 
+                unlessDomain: FfiConverterOptionSequenceString.read(from: &buf), 
+                ifTopUrl: FfiConverterOptionSequenceString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreContentRuleTrigger, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.urlFilter, into: &buf)
+        FfiConverterOptionBool.write(value.isCaseSensitive, into: &buf)
+        FfiConverterOptionSequenceString.write(value.resourceType, into: &buf)
+        FfiConverterOptionSequenceString.write(value.loadType, into: &buf)
+        FfiConverterOptionSequenceString.write(value.loadContext, into: &buf)
+        FfiConverterOptionSequenceString.write(value.ifDomain, into: &buf)
+        FfiConverterOptionSequenceString.write(value.unlessDomain, into: &buf)
+        FfiConverterOptionSequenceString.write(value.ifTopUrl, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreContentRuleTrigger_lift(_ buf: RustBuffer) throws -> CoreContentRuleTrigger {
+    return try FfiConverterTypeCoreContentRuleTrigger.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreContentRuleTrigger_lower(_ value: CoreContentRuleTrigger) -> RustBuffer {
+    return FfiConverterTypeCoreContentRuleTrigger.lower(value)
+}
+
+
+/**
+ * One element hiding rule: a CSS selector and the sites it applies to.
+ */
+public struct CoreCosmeticFilter: Equatable, Hashable {
+    public var selector: String
+    public var includedDomains: [String]
+    public var excludedDomains: [String]
+    public var isException: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(selector: String, includedDomains: [String], excludedDomains: [String], isException: Bool) {
+        self.selector = selector
+        self.includedDomains = includedDomains
+        self.excludedDomains = excludedDomains
+        self.isException = isException
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreCosmeticFilter: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreCosmeticFilter: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreCosmeticFilter {
+        return
+            try CoreCosmeticFilter(
+                selector: FfiConverterString.read(from: &buf), 
+                includedDomains: FfiConverterSequenceString.read(from: &buf), 
+                excludedDomains: FfiConverterSequenceString.read(from: &buf), 
+                isException: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreCosmeticFilter, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.selector, into: &buf)
+        FfiConverterSequenceString.write(value.includedDomains, into: &buf)
+        FfiConverterSequenceString.write(value.excludedDomains, into: &buf)
+        FfiConverterBool.write(value.isException, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreCosmeticFilter_lift(_ buf: RustBuffer) throws -> CoreCosmeticFilter {
+    return try FfiConverterTypeCoreCosmeticFilter.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreCosmeticFilter_lower(_ value: CoreCosmeticFilter) -> RustBuffer {
+    return FfiConverterTypeCoreCosmeticFilter.lower(value)
 }
 
 
@@ -8113,6 +8992,105 @@ public func FfiConverterTypeCoreNavigationResolution_lift(_ buf: RustBuffer) thr
 
 
 /**
+ * One request rule: a URL pattern with anchors and wildcards, and the options it keeps.
+ */
+public struct CoreNetworkFilter: Equatable, Hashable {
+    public var pattern: String
+    public var anchor: CoreFilterAnchor
+    public var endAnchor: Bool
+    public var isException: Bool
+    public var isImportant: Bool
+    public var matchCase: Bool
+    /**
+     * `None` matches both; true only requests to other sites; false only to the page's own.
+     */
+    public var thirdParty: Bool?
+    public var types: UInt16
+    public var includedDomains: [String]
+    public var excludedDomains: [String]
+    public var documentOptions: [CoreDocumentOption]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(pattern: String, anchor: CoreFilterAnchor, endAnchor: Bool, isException: Bool, isImportant: Bool, matchCase: Bool, 
+        /**
+         * `None` matches both; true only requests to other sites; false only to the page's own.
+         */thirdParty: Bool?, types: UInt16, includedDomains: [String], excludedDomains: [String], documentOptions: [CoreDocumentOption]) {
+        self.pattern = pattern
+        self.anchor = anchor
+        self.endAnchor = endAnchor
+        self.isException = isException
+        self.isImportant = isImportant
+        self.matchCase = matchCase
+        self.thirdParty = thirdParty
+        self.types = types
+        self.includedDomains = includedDomains
+        self.excludedDomains = excludedDomains
+        self.documentOptions = documentOptions
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreNetworkFilter: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreNetworkFilter: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreNetworkFilter {
+        return
+            try CoreNetworkFilter(
+                pattern: FfiConverterString.read(from: &buf), 
+                anchor: FfiConverterTypeCoreFilterAnchor.read(from: &buf), 
+                endAnchor: FfiConverterBool.read(from: &buf), 
+                isException: FfiConverterBool.read(from: &buf), 
+                isImportant: FfiConverterBool.read(from: &buf), 
+                matchCase: FfiConverterBool.read(from: &buf), 
+                thirdParty: FfiConverterOptionBool.read(from: &buf), 
+                types: FfiConverterUInt16.read(from: &buf), 
+                includedDomains: FfiConverterSequenceString.read(from: &buf), 
+                excludedDomains: FfiConverterSequenceString.read(from: &buf), 
+                documentOptions: FfiConverterSequenceTypeCoreDocumentOption.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreNetworkFilter, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.pattern, into: &buf)
+        FfiConverterTypeCoreFilterAnchor.write(value.anchor, into: &buf)
+        FfiConverterBool.write(value.endAnchor, into: &buf)
+        FfiConverterBool.write(value.isException, into: &buf)
+        FfiConverterBool.write(value.isImportant, into: &buf)
+        FfiConverterBool.write(value.matchCase, into: &buf)
+        FfiConverterOptionBool.write(value.thirdParty, into: &buf)
+        FfiConverterUInt16.write(value.types, into: &buf)
+        FfiConverterSequenceString.write(value.includedDomains, into: &buf)
+        FfiConverterSequenceString.write(value.excludedDomains, into: &buf)
+        FfiConverterSequenceTypeCoreDocumentOption.write(value.documentOptions, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreNetworkFilter_lift(_ buf: RustBuffer) throws -> CoreNetworkFilter {
+    return try FfiConverterTypeCoreNetworkFilter.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreNetworkFilter_lower(_ value: CoreNetworkFilter) -> RustBuffer {
+    return FfiConverterTypeCoreNetworkFilter.lower(value)
+}
+
+
+/**
  * A note; dates are seconds since 1970.
  */
 public struct CoreNote: Equatable, Hashable {
@@ -8640,6 +9618,72 @@ public func FfiConverterTypeCoreNoteText_lift(_ buf: RustBuffer) throws -> CoreN
 #endif
 @Sendable public func FfiConverterTypeCoreNoteText_lower(_ value: CoreNoteText) -> RustBuffer {
     return FfiConverterTypeCoreNoteText.lower(value)
+}
+
+
+public struct CoreParsedFilterList: Equatable, Hashable {
+    public var networkFilters: [CoreNetworkFilter]
+    public var cosmeticFilters: [CoreCosmeticFilter]
+    /**
+     * Rules in a syntax the engine leaves out, such as regular expressions, redirects, scriptlets and
+     * procedural selectors.
+     */
+    public var skippedRuleCount: UInt32
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(networkFilters: [CoreNetworkFilter], cosmeticFilters: [CoreCosmeticFilter], 
+        /**
+         * Rules in a syntax the engine leaves out, such as regular expressions, redirects, scriptlets and
+         * procedural selectors.
+         */skippedRuleCount: UInt32) {
+        self.networkFilters = networkFilters
+        self.cosmeticFilters = cosmeticFilters
+        self.skippedRuleCount = skippedRuleCount
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreParsedFilterList: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreParsedFilterList: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreParsedFilterList {
+        return
+            try CoreParsedFilterList(
+                networkFilters: FfiConverterSequenceTypeCoreNetworkFilter.read(from: &buf), 
+                cosmeticFilters: FfiConverterSequenceTypeCoreCosmeticFilter.read(from: &buf), 
+                skippedRuleCount: FfiConverterUInt32.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreParsedFilterList, into buf: inout [UInt8]) {
+        FfiConverterSequenceTypeCoreNetworkFilter.write(value.networkFilters, into: &buf)
+        FfiConverterSequenceTypeCoreCosmeticFilter.write(value.cosmeticFilters, into: &buf)
+        FfiConverterUInt32.write(value.skippedRuleCount, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreParsedFilterList_lift(_ buf: RustBuffer) throws -> CoreParsedFilterList {
+    return try FfiConverterTypeCoreParsedFilterList.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreParsedFilterList_lower(_ value: CoreParsedFilterList) -> RustBuffer {
+    return FfiConverterTypeCoreParsedFilterList.lower(value)
 }
 
 
@@ -14575,6 +15619,332 @@ public func FfiConverterTypeCoreCommandSuggestionSource_lift(_ buf: RustBuffer) 
 
 
 /**
+ * What an exception with a document option turns off on matching pages.
+ */
+
+public enum CoreDocumentOption: Equatable, Hashable {
+    
+    /**
+     * Every filter of the list.
+     */
+    case document
+    /**
+     * Element hiding.
+     */
+    case elementHiding
+    /**
+     * Element hiding that names no site.
+     */
+    case genericHiding
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension CoreDocumentOption: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreDocumentOption: FfiConverterRustBuffer {
+    typealias SwiftType = CoreDocumentOption
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreDocumentOption {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .document
+        
+        case 2: return .elementHiding
+        
+        case 3: return .genericHiding
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: CoreDocumentOption, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .document:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .elementHiding:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .genericHiding:
+            writeInt(&buf, Int32(3))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreDocumentOption_lift(_ buf: RustBuffer) throws -> CoreDocumentOption {
+    return try FfiConverterTypeCoreDocumentOption.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreDocumentOption_lower(_ value: CoreDocumentOption) -> RustBuffer {
+    return FfiConverterTypeCoreDocumentOption.lower(value)
+}
+
+
+
+
+public enum CoreFilterAnchor: Equatable, Hashable {
+    
+    case none
+    /**
+     * `|`: the URL starts with the pattern.
+     */
+    case start
+    /**
+     * `||`: the pattern starts at the host or at one of its labels.
+     */
+    case host
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension CoreFilterAnchor: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreFilterAnchor: FfiConverterRustBuffer {
+    typealias SwiftType = CoreFilterAnchor
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreFilterAnchor {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .none
+        
+        case 2: return .start
+        
+        case 3: return .host
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: CoreFilterAnchor, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .none:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .start:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .host:
+            writeInt(&buf, Int32(3))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreFilterAnchor_lift(_ buf: RustBuffer) throws -> CoreFilterAnchor {
+    return try FfiConverterTypeCoreFilterAnchor.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreFilterAnchor_lower(_ value: CoreFilterAnchor) -> RustBuffer {
+    return FfiConverterTypeCoreFilterAnchor.lower(value)
+}
+
+
+
+
+public enum CoreFilterLine: Equatable, Hashable {
+    
+    case network(filter: CoreNetworkFilter
+    )
+    case cosmetic(filter: CoreCosmeticFilter
+    )
+    case skipped
+    case comment
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension CoreFilterLine: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreFilterLine: FfiConverterRustBuffer {
+    typealias SwiftType = CoreFilterLine
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreFilterLine {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .network(filter: try FfiConverterTypeCoreNetworkFilter.read(from: &buf)
+        )
+        
+        case 2: return .cosmetic(filter: try FfiConverterTypeCoreCosmeticFilter.read(from: &buf)
+        )
+        
+        case 3: return .skipped
+        
+        case 4: return .comment
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: CoreFilterLine, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case let .network(filter):
+            writeInt(&buf, Int32(1))
+            FfiConverterTypeCoreNetworkFilter.write(filter, into: &buf)
+            
+        
+        case let .cosmetic(filter):
+            writeInt(&buf, Int32(2))
+            FfiConverterTypeCoreCosmeticFilter.write(filter, into: &buf)
+            
+        
+        case .skipped:
+            writeInt(&buf, Int32(3))
+        
+        
+        case .comment:
+            writeInt(&buf, Int32(4))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreFilterLine_lift(_ buf: RustBuffer) throws -> CoreFilterLine {
+    return try FfiConverterTypeCoreFilterLine.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreFilterLine_lower(_ value: CoreFilterLine) -> RustBuffer {
+    return FfiConverterTypeCoreFilterLine.lower(value)
+}
+
+
+
+/**
+ * The filter lists behind the built-in blocker, one per setting, in settings order.
+ */
+
+public enum CoreFilterListKind: Equatable, Hashable {
+    
+    case ads
+    case trackers
+    case cookieBanners
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension CoreFilterListKind: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreFilterListKind: FfiConverterRustBuffer {
+    typealias SwiftType = CoreFilterListKind
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreFilterListKind {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .ads
+        
+        case 2: return .trackers
+        
+        case 3: return .cookieBanners
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: CoreFilterListKind, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .ads:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .trackers:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .cookieBanners:
+            writeInt(&buf, Int32(3))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreFilterListKind_lift(_ buf: RustBuffer) throws -> CoreFilterListKind {
+    return try FfiConverterTypeCoreFilterListKind.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreFilterListKind_lower(_ value: CoreFilterListKind) -> RustBuffer {
+    return FfiConverterTypeCoreFilterListKind.lower(value)
+}
+
+
+
+/**
  * A protocol version 4 operation.
  */
 
@@ -18803,6 +20173,30 @@ public func FfiConverterTypeCoreWebSignInCallbackError_lift(_ buf: RustBuffer) t
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionUInt16: FfiConverterRustBuffer {
+    typealias SwiftType = UInt16?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterUInt16.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterUInt16.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionUInt32: FfiConverterRustBuffer {
     typealias SwiftType = UInt32?
 
@@ -18939,6 +20333,30 @@ fileprivate struct FfiConverterOptionData: FfiConverterRustBuffer {
         switch try readInt(&buf) as Int8 {
         case 0: return nil
         case 1: return try FfiConverterData.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionTypeCoreFilterEngine: FfiConverterRustBuffer {
+    typealias SwiftType = CoreFilterEngine?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeCoreFilterEngine.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeCoreFilterEngine.read(from: &buf)
         default: throw UniffiInternalError.unexpectedOptionalTag
         }
     }
@@ -20415,6 +21833,31 @@ fileprivate struct FfiConverterSequenceString: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeCoreAllowedSites: FfiConverterRustBuffer {
+    typealias SwiftType = [CoreAllowedSites]
+
+    public static func write(_ value: [CoreAllowedSites], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeCoreAllowedSites.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [CoreAllowedSites] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [CoreAllowedSites]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeCoreAllowedSites.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeCoreArrangedContainer: FfiConverterRustBuffer {
     typealias SwiftType = [CoreArrangedContainer]
 
@@ -20607,6 +22050,56 @@ fileprivate struct FfiConverterSequenceTypeCoreCommandSuggestion: FfiConverterRu
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypeCoreCommandSuggestion.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeCoreContentRule: FfiConverterRustBuffer {
+    typealias SwiftType = [CoreContentRule]
+
+    public static func write(_ value: [CoreContentRule], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeCoreContentRule.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [CoreContentRule] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [CoreContentRule]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeCoreContentRule.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeCoreCosmeticFilter: FfiConverterRustBuffer {
+    typealias SwiftType = [CoreCosmeticFilter]
+
+    public static func write(_ value: [CoreCosmeticFilter], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeCoreCosmeticFilter.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [CoreCosmeticFilter] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [CoreCosmeticFilter]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeCoreCosmeticFilter.read(from: &buf))
         }
         return seq
     }
@@ -20882,6 +22375,31 @@ fileprivate struct FfiConverterSequenceTypeCoreMovedTab: FfiConverterRustBuffer 
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypeCoreMovedTab.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeCoreNetworkFilter: FfiConverterRustBuffer {
+    typealias SwiftType = [CoreNetworkFilter]
+
+    public static func write(_ value: [CoreNetworkFilter], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeCoreNetworkFilter.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [CoreNetworkFilter] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [CoreNetworkFilter]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeCoreNetworkFilter.read(from: &buf))
         }
         return seq
     }
@@ -21815,6 +23333,56 @@ fileprivate struct FfiConverterSequenceTypeCoreWebExtensionVersion: FfiConverter
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeCoreDocumentOption: FfiConverterRustBuffer {
+    typealias SwiftType = [CoreDocumentOption]
+
+    public static func write(_ value: [CoreDocumentOption], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeCoreDocumentOption.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [CoreDocumentOption] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [CoreDocumentOption]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeCoreDocumentOption.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeCoreFilterListKind: FfiConverterRustBuffer {
+    typealias SwiftType = [CoreFilterListKind]
+
+    public static func write(_ value: [CoreFilterListKind], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeCoreFilterListKind.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [CoreFilterListKind] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [CoreFilterListKind]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeCoreFilterListKind.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeCoreFolderOperation: FfiConverterRustBuffer {
     typealias SwiftType = [CoreFolderOperation]
 
@@ -22491,6 +24059,201 @@ public func coreCommandBarLimits() -> [UInt32]  {
     return try!  FfiConverterSequenceUInt32.lift(try! rustCall() {
         uniffiCallStatus in
     uniffi_openarc_core_fn_func_core_command_bar_limits(uniffiCallStatus
+    )
+})
+}
+public func coreContentBlockingAllowedSite(settings: CoreContentBlockingSettings, host: String) -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_content_blocking_allowed_site(
+        FfiConverterTypeCoreContentBlockingSettings_lower(settings),
+        FfiConverterString.lower(host),uniffiCallStatus
+    )
+})
+}
+public func coreContentBlockingIsAllowed(settings: CoreContentBlockingSettings, url: String) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_content_blocking_is_allowed(
+        FfiConverterTypeCoreContentBlockingSettings_lower(settings),
+        FfiConverterString.lower(url),uniffiCallStatus
+    )
+})
+}
+public func coreContentBlockingIsKindAllowed(settings: CoreContentBlockingSettings, kind: CoreFilterListKind, url: String) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_content_blocking_is_kind_allowed(
+        FfiConverterTypeCoreContentBlockingSettings_lower(settings),
+        FfiConverterTypeCoreFilterListKind_lower(kind),
+        FfiConverterString.lower(url),uniffiCallStatus
+    )
+})
+}
+/**
+ * The lists that apply to a page: the ones turned on, less those its site allows; every list turned on
+ * without a page.
+ */
+public func coreContentBlockingKinds(settings: CoreContentBlockingSettings, url: String?) -> [CoreFilterListKind]  {
+    return try!  FfiConverterSequenceTypeCoreFilterListKind.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_content_blocking_kinds(
+        FfiConverterTypeCoreContentBlockingSettings_lower(settings),
+        FfiConverterOptionString.lower(url),uniffiCallStatus
+    )
+})
+}
+public func coreContentBlockingRemoveAllowedSite(settings: CoreContentBlockingSettings, site: String) -> CoreContentBlockingSettings  {
+    return try!  FfiConverterTypeCoreContentBlockingSettings_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_content_blocking_remove_allowed_site(
+        FfiConverterTypeCoreContentBlockingSettings_lower(settings),
+        FfiConverterString.lower(site),uniffiCallStatus
+    )
+})
+}
+public func coreContentBlockingScript(css: String) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_content_blocking_script(
+        FfiConverterString.lower(css),uniffiCallStatus
+    )
+})
+}
+public func coreContentBlockingSetAllowed(settings: CoreContentBlockingSettings, allowed: Bool, url: String) -> CoreContentBlockingSettings  {
+    return try!  FfiConverterTypeCoreContentBlockingSettings_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_content_blocking_set_allowed(
+        FfiConverterTypeCoreContentBlockingSettings_lower(settings),
+        FfiConverterBool.lower(allowed),
+        FfiConverterString.lower(url),uniffiCallStatus
+    )
+})
+}
+public func coreContentBlockingSetKindAllowed(settings: CoreContentBlockingSettings, allowed: Bool, kind: CoreFilterListKind, url: String) -> CoreContentBlockingSettings  {
+    return try!  FfiConverterTypeCoreContentBlockingSettings_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_content_blocking_set_kind_allowed(
+        FfiConverterTypeCoreContentBlockingSettings_lower(settings),
+        FfiConverterBool.lower(allowed),
+        FfiConverterTypeCoreFilterListKind_lower(kind),
+        FfiConverterString.lower(url),uniffiCallStatus
+    )
+})
+}
+public func coreContentBlockingSiteKey(url: String) -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_content_blocking_site_key(
+        FfiConverterString.lower(url),uniffiCallStatus
+    )
+})
+}
+/**
+ * WebKit's regular expressions for a network filter's URL pattern.
+ */
+public func coreContentRuleUrlFilters(filter: CoreNetworkFilter) -> [String]  {
+    return try!  FfiConverterSequenceString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_content_rule_url_filters(
+        FfiConverterTypeCoreNetworkFilter_lower(filter),uniffiCallStatus
+    )
+})
+}
+public func coreContentRules(list: CoreParsedFilterList) -> [CoreContentRule]  {
+    return try!  FfiConverterSequenceTypeCoreContentRule.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_content_rules(
+        FfiConverterTypeCoreParsedFilterList_lower(list),uniffiCallStatus
+    )
+})
+}
+public func coreContentRulesJson(list: CoreParsedFilterList) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_content_rules_json(
+        FfiConverterTypeCoreParsedFilterList_lower(list),uniffiCallStatus
+    )
+})
+}
+/**
+ * The content rules of a list's text, as JSON for `WKContentRuleListStore`.
+ */
+public func coreContentRulesJsonForText(text: String) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_content_rules_json_for_text(
+        FfiConverterString.lower(text),uniffiCallStatus
+    )
+})
+}
+/**
+ * Wildcard match of `text` from `start`: `*` takes any run, `^` one separator.
+ */
+public func coreFilterGlobMatch(pattern: Data, text: Data, start: UInt32) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_filter_glob_match(
+        FfiConverterData.lower(pattern),
+        FfiConverterData.lower(text),
+        FfiConverterUInt32.lower(start),uniffiCallStatus
+    )
+})
+}
+/**
+ * The host of a pattern that is a host with a separator after it, as in `||ads.example^`.
+ */
+public func coreFilterHostOnlyPattern(filter: CoreNetworkFilter) -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_filter_host_only_pattern(
+        FfiConverterTypeCoreNetworkFilter_lower(filter),uniffiCallStatus
+    )
+})
+}
+public func coreFilterParse(text: String) -> CoreParsedFilterList  {
+    return try!  FfiConverterTypeCoreParsedFilterList_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_filter_parse(
+        FfiConverterString.lower(text),uniffiCallStatus
+    )
+})
+}
+public func coreFilterParseLine(line: String) -> CoreFilterLine  {
+    return try!  FfiConverterTypeCoreFilterLine_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_filter_parse_line(
+        FfiConverterString.lower(line),uniffiCallStatus
+    )
+})
+}
+public func coreFilterResourceType(engineType: Int32) -> UInt16?  {
+    return try!  FfiConverterOptionUInt16.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_filter_resource_type(
+        FfiConverterInt32.lower(engineType),uniffiCallStatus
+    )
+})
+}
+/**
+ * The lowercased host of an http, https, ws or wss URL.
+ */
+public func coreFilterUrlHost(url: String) -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_filter_url_host(
+        FfiConverterString.lower(url),uniffiCallStatus
+    )
+})
+}
+/**
+ * CSS that hides the selectors, a few to a rule so an invalid one loses only its neighbors.
+ */
+public func coreHidingStyleSheet(selectors: [String]) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_hiding_style_sheet(
+        FfiConverterSequenceString.lower(selectors),uniffiCallStatus
     )
 })
 }
@@ -24749,6 +26512,66 @@ private let initializationResult: InitializationResult = {
     if (uniffi_openarc_core_checksum_func_core_command_bar_limits() != 39810) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_openarc_core_checksum_func_core_content_blocking_allowed_site() != 18559) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_content_blocking_is_allowed() != 10934) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_content_blocking_is_kind_allowed() != 11742) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_content_blocking_kinds() != 33434) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_content_blocking_remove_allowed_site() != 16477) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_content_blocking_script() != 51111) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_content_blocking_set_allowed() != 22388) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_content_blocking_set_kind_allowed() != 2297) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_content_blocking_site_key() != 6668) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_content_rule_url_filters() != 47476) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_content_rules() != 59218) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_content_rules_json() != 6308) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_content_rules_json_for_text() != 10265) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_filter_glob_match() != 20713) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_filter_host_only_pattern() != 11401) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_filter_parse() != 45544) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_filter_parse_line() != 21133) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_filter_resource_type() != 48172) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_filter_url_host() != 47354) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_hiding_style_sheet() != 26148) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_openarc_core_checksum_func_core_web_extension_amo_addon() != 48008) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -25478,6 +27301,45 @@ private let initializationResult: InitializationResult = {
     if (uniffi_openarc_core_checksum_method_corecapturestore_save() != 62914) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_openarc_core_checksum_method_corefilterengine_blocks() != 19434) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_method_corefilterengine_cosmetic_filter_count() != 44429) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_method_corefilterengine_document_options() != 46316) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_method_corefilterengine_hiding_style_sheet() != 60136) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_method_corefilterengine_network_filter_count() != 37563) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_method_corecontentblocker_has_engine() != 21059) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_method_corecontentblocker_hiding_script() != 12702) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_method_corecontentblocker_hiding_script_key() != 13129) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_method_corecontentblocker_hiding_style_sheet() != 43878) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_method_corecontentblocker_install() != 4169) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_method_corecontentblocker_settings() != 4505) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_method_corecontentblocker_should_block() != 499) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_method_corecontentblocker_update() != 59830) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_openarc_core_checksum_method_coreimportsymbols_symbol_exists() != 36990) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -25926,6 +27788,15 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_constructor_corecapturestore_new() != 30290) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_constructor_corefilterengine_from_list() != 17108) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_constructor_corefilterengine_from_text() != 701) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_constructor_corecontentblocker_new() != 17859) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_constructor_corenotesindex_new() != 11853) {
