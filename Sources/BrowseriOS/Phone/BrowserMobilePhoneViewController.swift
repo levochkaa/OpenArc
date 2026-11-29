@@ -2958,6 +2958,8 @@ extension BrowserMobilePhoneViewController: UIGestureRecognizerDelegate {
     /// into the row, and the share of it the page follows before that.
     private static let edgeRowThreshold: CGFloat = 76
     private static let edgeResistance: CGFloat = 0.11
+    /// How far across the screen a swipe from its edge has to be let go to land.
+    nonisolated static let edgeLandShare: CGFloat = 0.5
     /// The row's cards: their top on the screen, their bottom's distance
     /// above the bar, the room between them and their corner radius.
     private static let rowCardTop: CGFloat = 62
@@ -3283,6 +3285,19 @@ extension BrowserMobilePhoneViewController: UIGestureRecognizerDelegate {
         }
     }
 
+    /// Whether a swipe from the screen's edge, let go `travel` points in at
+    /// `velocity` (positive toward the other tab), lands on that tab.
+    nonisolated static func edgeSwipeLands(isRow: Bool, travel: CGFloat, width: CGFloat, velocity: CGFloat) -> Bool {
+        isRow && travel > width * edgeLandShare && velocity > -300
+    }
+
+    /// The finger's distance from the edge a swipe came in from.
+    private func edgeTravel(_ gesture: UIPanGestureRecognizer) -> CGFloat {
+        guard let edgePan = gesture as? UIScreenEdgePanGestureRecognizer else { return 0 }
+        let x = edgePan.location(in: view).x
+        return edgePan.edges == .left ? x : view.bounds.width - x
+    }
+
     private func endTabSwipe(_ gesture: UIPanGestureRecognizer) {
         guard let swipe else { return }
         let width = view.bounds.width
@@ -3290,11 +3305,15 @@ extension BrowserMobilePhoneViewController: UIGestureRecognizerDelegate {
         let velocity = gesture.velocity(in: view)
         let completes: Bool =
             switch swipe.kind {
-            // From the edge, the row lands unless the finger flicks back; the
-            // page held back lands only on a fast flick.
+            // From the edge, the row lands once the finger is past the middle
+            // of the screen and not flicking back; a quick flick from the
+            // edge that lets go nearer the edge springs back however fast.
             case .sideways where swipe.edgeAction != nil:
                 gesture.state == .ended && swipe.toID != nil
-                    && (swipe.isRow ? velocity.x * swipe.direction > -300 : velocity.x * swipe.direction > 800)
+                    && Self.edgeSwipeLands(
+                        isRow: swipe.isRow, travel: edgeTravel(gesture), width: width,
+                        velocity: velocity.x * swipe.direction,
+                    )
             case .sideways:
                 gesture.state == .ended && swipe.toID != nil
                     && translation.x * swipe.direction > 0

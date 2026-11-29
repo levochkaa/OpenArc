@@ -685,6 +685,17 @@ import UIKit
     #expect(!BrowserMobilePhoneViewController.barLiftOpensSearch(travel: 8, velocity: -200))
 }
 
+@Test func edgeSwipeLandsOnlyPastTheMiddleOfTheScreen() {
+    typealias Phone = BrowserMobilePhoneViewController
+    #expect(Phone.edgeSwipeLands(isRow: true, travel: 300, width: 402, velocity: 200), "A slow swipe across lands")
+    #expect(
+        !Phone.edgeSwipeLands(isRow: true, travel: 140, width: 402, velocity: 1500),
+        "A quick flick let go near the edge springs back",
+    )
+    #expect(!Phone.edgeSwipeLands(isRow: true, travel: 300, width: 402, velocity: -600), "A flick back cancels")
+    #expect(!Phone.edgeSwipeLands(isRow: false, travel: 300, width: 402, velocity: 0))
+}
+
 @Test func barSwipePageTrailsTheFingerOnACriticallyDampedSpring() {
     // A finger moving at a steady 233 points a second: the page settles
     // 2v/ω behind it, about 33 points, and never passes it.
