@@ -5850,6 +5850,13 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
   CefWindowInfo windowInfo;
   windowInfo.SetAsChild((__bridge CefWindowHandle)_hostView,
                         CefRectFromBounds(_hostView.bounds));
+  // A tab that is not on screen starts hidden, as every tab but the shown one
+  // at launch: Chromium otherwise counts a page as on screen until it has been
+  // shown once, and its videos would start playing in the background. The
+  // page counts as shown when its view is. See the override of
+  // cef/libcef/browser/alloy/browser_platform_delegate_alloy.cc.
+  const std::vector<std::string> visibleKeys = [self visiblePaneKeys];
+  windowInfo.hidden = std::find(visibleKeys.begin(), visibleKeys.end(), tabKey) == visibleKeys.end();
   if (ShouldUseEmbeddedChromeRuntimeForURL(resolvedURL)) {
     windowInfo.runtime_style = CEF_RUNTIME_STYLE_CHROME;
   } else if (shared::IsAlloyStyleEnabled()) {
@@ -9352,6 +9359,12 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
                                canGoForward:browser->CanGoForward()];
 
   [self updateBrowserVisibilityFocusingActiveTab:[_activeTabID isEqualToString:tabID]];
+  // A page created hidden (see startBrowserCreationForTabID:) gets a hidden
+  // view from Chromium, which only a tab strip's WasShown would unhide. Shown,
+  // it follows the tab's view: the page counts as shown with it.
+  for (NSView *pageView in BrowserViewForBrowser(browser).subviews) {
+    pageView.hidden = NO;
+  }
   // The Swift delegate enables the first posted navigation only after its
   // model has processed ready. CEF and DispatchQueue.main use separate queues.
 }

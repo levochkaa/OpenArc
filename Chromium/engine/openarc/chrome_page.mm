@@ -931,8 +931,12 @@ void CancelDownload(NSString* downloadID) {
   if (!host) {
     return;
   }
-  std::unique_ptr<content::WebContents> made =
-      content::WebContents::Create(content::WebContents::CreateParams(profile));
+  // The page starts hidden and counts as shown once OpenArc shows its view. Chromium otherwise counts a
+  // page as on screen until it has been shown once, and the videos of tabs restored behind the shown one
+  // would start playing at launch.
+  content::WebContents::CreateParams params(profile);
+  params.initially_hidden = true;
+  std::unique_ptr<content::WebContents> made = content::WebContents::Create(params);
   content::WebContents* contents = made.get();
   g_adding_own_page = true;
   host->browser()->GetTabStripModel()->AppendWebContents(std::move(made), /*foreground=*/false);
