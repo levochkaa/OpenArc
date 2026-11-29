@@ -35,6 +35,9 @@ final class BrowserMobilePagePanel: UIView {
     }
 
     static let margin: CGFloat = 16
+    /// The widest the rows get: on a wide screen (landscape, an open iPhone
+    /// Duo) they stay a centered column.
+    static let maxContentWidth: CGFloat = 601
     static let topInset: CGFloat = 16
     static let rowHeight: CGFloat = 48
     static let tileSide: CGFloat = 80
@@ -186,9 +189,10 @@ final class BrowserMobilePagePanel: UIView {
 
     override func layoutSubviews() {
         super.layoutSubviews()
-        let width = bounds.width - Self.margin * 2
+        let width = min(bounds.width - Self.margin * 2, Self.maxContentWidth)
+        let inset = ((bounds.width - width) / 2).rounded()
         body.frame = bounds
-        addressRow.frame = CGRect(x: Self.margin, y: Self.topInset, width: width, height: Self.rowHeight)
+        addressRow.frame = CGRect(x: inset, y: Self.topInset, width: width, height: Self.rowHeight)
         addressContent.frame = addressRow.bounds
         let side: CGFloat = 40
         let midY = Self.rowHeight / 2
@@ -202,11 +206,11 @@ final class BrowserMobilePagePanel: UIView {
         let count = CGFloat(max(tiles.count, 1))
         let spacing = (width - Self.tileSide * count) / max(count - 1, 1)
         for (index, (tile, label)) in zip(tiles, tileLabels).enumerated() {
-            let x = Self.margin + CGFloat(index) * (Self.tileSide + spacing)
+            let x = inset + CGFloat(index) * (Self.tileSide + spacing)
             tile.frame = CGRect(x: x, y: tileTop, width: Self.tileSide, height: Self.tileSide)
             label.frame = CGRect(x: x - 8, y: tileTop + Self.tileSide + 6, width: Self.tileSide + 16, height: 18)
         }
-        displayGroup.frame = CGRect(x: Self.margin, y: displayTop, width: width, height: displayHeight)
+        displayGroup.frame = CGRect(x: inset, y: displayTop, width: width, height: displayHeight)
         displayHeader.frame = CGRect(x: 0, y: 0, width: width, height: Self.rowHeight)
         displayChevron.frame = CGRect(x: width - 16 - 18, y: 0, width: 18, height: Self.rowHeight)
         displayChevron.transform = isDisplayExpanded ? CGAffineTransform(rotationAngle: .pi / 2) : .identity
@@ -228,7 +232,7 @@ final class BrowserMobilePagePanel: UIView {
         zoomOutButton.frame = CGRect(x: 0, y: 0, width: 44, height: 32)
         zoomInButton.frame = CGRect(x: 44, y: 0, width: 44, height: 32)
         zoomDivider.frame = CGRect(x: 44 - hairline / 2, y: 7, width: hairline, height: 18)
-        siteGroup.frame = CGRect(x: Self.margin, y: siteSettingsTop, width: width, height: Self.rowHeight * 2)
+        siteGroup.frame = CGRect(x: inset, y: siteSettingsTop, width: width, height: Self.rowHeight * 2)
         siteSettingsRow.frame = CGRect(x: 0, y: 0, width: width, height: Self.rowHeight)
         extensionsRow.frame = CGRect(x: 0, y: Self.rowHeight, width: width, height: Self.rowHeight)
         siteSeparator.frame = CGRect(x: 0, y: Self.rowHeight, width: width, height: hairline)

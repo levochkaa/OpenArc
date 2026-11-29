@@ -145,14 +145,24 @@ final class BrowserMobilePhoneBarView: UIView {
         let centerY = Self.controlTopInset + Self.controlHeight / 2
         plusButton.bounds = CGRect(x: 0, y: 0, width: Self.plusWidth, height: Self.controlHeight)
         plusButton.center = CGPoint(x: bounds.midX, y: centerY)
+        // Beside a side inset (landscape, the camera's side on iPhone Duo)
+        // the side controls move in, most of the inset on the left and all
+        // but 8 points of it on the right.
+        let left = max(safeAreaInsets.left - 24, 0)
+        let right = max(safeAreaInsets.right - 8, 0)
         moreButton.bounds = CGRect(x: 0, y: 0, width: Self.roundButtonSide, height: Self.roundButtonSide)
-        moreButton.center = CGPoint(x: bounds.maxX - 24 - Self.roundButtonSide / 2, y: centerY)
+        moreButton.center = CGPoint(x: bounds.maxX - right - 24 - Self.roundButtonSide / 2, y: centerY)
         insecureBadge.center = CGPoint(x: Self.roundButtonSide / 2 + 12.8, y: Self.roundButtonSide / 2 - 13.2)
         settingsButton.frame = moreButton.frame
         spacesButton.bounds = moreButton.bounds
-        spacesButton.center = CGPoint(x: 24 + Self.roundButtonSide / 2, y: centerY)
+        spacesButton.center = CGPoint(x: left + 24 + Self.roundButtonSide / 2, y: centerY)
         tabStack.bounds = CGRect(x: 0, y: 0, width: 76, height: 64)
-        tabStack.center = CGPoint(x: 9 + 38, y: centerY)
+        tabStack.center = CGPoint(x: left + 9 + 38, y: centerY)
+    }
+
+    override func safeAreaInsetsDidChange() {
+        super.safeAreaInsetsDidChange()
+        setNeedsLayout()
     }
 
     override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {

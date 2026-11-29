@@ -279,6 +279,13 @@ final class BrowserMobilePhoneViewController: UIViewController {
         keyboardTop ?? (isSearchKeyboardDismissed ? view.bounds.height : view.bounds.height * 0.655)
     }
 
+    /// The page menu's height: its rows and the home indicator's strip, up
+    /// to the top of the safe area. Taller than the screen (landscape), it
+    /// keeps its top in place and its last rows go below the bottom edge.
+    private var pageMenuHeight: CGFloat {
+        min(pagePanel.contentHeight + safeBottom, view.bounds.height - view.safeAreaInsets.top)
+    }
+
     init(workspace: BrowserMobileWorkspace, contentView: UIView) {
         self.workspace = workspace
         self.contentView = contentView
@@ -589,7 +596,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
             surface.frame = CGRect(x: 0, y: top, width: size.width, height: size.height - top)
             applyPageCard(searchCardFrame())
         case .pageMenu:
-            let height = pagePanel.contentHeight + safeBottom
+            let height = pageMenuHeight
             surface.frame = CGRect(x: 0, y: size.height - height, width: size.width, height: height)
             pagePanel.frame.size = CGSize(width: size.width, height: height)
             updateVerticalBar(pageMenuHeight: height)
@@ -1230,7 +1237,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
         pagePanel.onExtensions = { [weak self] in self?.showExtensions() }
         pagePanel.onContentHeightChange = { [weak self] layout in self?.resizePagePanel(layout) }
         updatePagePanel()
-        let height = pagePanel.contentHeight + safeBottom
+        let height = pageMenuHeight
         openPagePanel(height: height)
         updateVerticalBar(pageMenuHeight: height)
     }
@@ -1335,7 +1342,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
             layout()
             return
         }
-        let height = pagePanel.contentHeight + safeBottom
+        let height = pageMenuHeight
         updateVerticalBar(pageMenuHeight: height)
         UIView.animate(springDuration: 0.22, bounce: 0, initialSpringVelocity: 0, delay: 0, options: [
             .allowUserInteraction, .beginFromCurrentState,
