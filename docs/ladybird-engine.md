@@ -90,7 +90,7 @@ carries no CEF either.
   - **Developer Tools.** Ladybird speaks Firefox's DevTools protocol. The Developer Tools commands start Ladybird's
     DevTools server and say where to connect from Firefox's `about:debugging`.
 - **Ladybird's code.** The layer pins Ladybird to `Ladybird/engine/LADYBIRD_COMMIT`, the commit of its release
-  2026.48.0 (alpha). `patches/series` lists OpenArc's changes to Ladybird itself:
+  2026.48.1 (alpha). `patches/series` lists OpenArc's changes to Ladybird itself:
   - `openarc-subdirectory.patch` builds the layer in place of Ladybird's Qt UI: no Qt, and no Ladybird tests, which
     run that UI;
   - `window-print.patch` lets `window.print()` reach the UI: Ladybird fires `beforeprint` and `afterprint` but
@@ -134,7 +134,7 @@ sessions. OpenArc's own data (Spaces, tabs, notes, Easels, boosts, bookmarks, sy
 
 ## Not on Ladybird
 
-- Many sites still break or look wrong: Ladybird is in alpha, and this is its release 2026.48.0.
+- Many sites still break or look wrong: Ladybird is in alpha, and this is its release 2026.48.1.
 - Extensions, Peek cards and small windows (they open as tabs), web sign-in windows, translation, site settings,
   battery saver throttling and tracing.
 - Protected video (no EME/FairPlay) and picture in picture. Sites whose rule sends them to WebKit still open in
