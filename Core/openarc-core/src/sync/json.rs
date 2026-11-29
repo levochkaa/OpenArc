@@ -14,6 +14,8 @@ pub enum Json {
     Null,
     Bool(bool),
     Int(i64),
+    /// A `UInt`, as `JSONEncoder` writes it.
+    UInt(u64),
     Double(f64),
     String(String),
     Array(Vec<Json>),
@@ -68,6 +70,7 @@ impl Json {
             Self::Null => out.extend_from_slice(b"null"),
             Self::Bool(value) => out.extend_from_slice(if *value { b"true" } else { b"false" }),
             Self::Int(value) => out.extend_from_slice(value.to_string().as_bytes()),
+            Self::UInt(value) => out.extend_from_slice(value.to_string().as_bytes()),
             Self::Double(value) => out.extend_from_slice(number(*value)?.as_bytes()),
             Self::String(value) => write_string(out, value, format),
             Self::Array(values) => {

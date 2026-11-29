@@ -3,6 +3,7 @@
 import AppKit
 import Combine
 import Foundation
+import Synchronization
 
 // MARK: - BrowserSettingsRoute
 
@@ -1194,28 +1195,40 @@ final class BrowserShortcutStore: ObservableObject, BrowserShortcutResolving {
         static let overrides = "browser.settings.shortcutOverrides"
     }
 
-    private static let reservedShortcutTitles: [BrowserKeyboardShortcut: String] = [
-        BrowserKeyboardShortcut("z"): BrowserStrings.menuUndo,
-        BrowserKeyboardShortcut("z", modifiers: [.command, .shift]): BrowserStrings.menuRedo,
-        BrowserKeyboardShortcut("x"): BrowserStrings.menuCut,
-        BrowserKeyboardShortcut("c"): BrowserStrings.menuCopy,
-        BrowserKeyboardShortcut("v"): BrowserStrings.menuPaste,
-        BrowserKeyboardShortcut("v", modifiers: [.command, .shift]): BrowserStrings.menuPasteAndMatchStyle,
-        BrowserKeyboardShortcut("a"): BrowserStrings.menuSelectAll,
-        BrowserKeyboardShortcut("q"): BrowserStrings.quitShortcutTitle,
-        BrowserKeyboardShortcut("h"): BrowserStrings.hideMenuItem(appName: ProcessInfo.processInfo.processName),
-        BrowserKeyboardShortcut("h", modifiers: [.command, .option]): BrowserStrings.menuHideOthers,
-        BrowserKeyboardShortcut("m"): BrowserStrings.menuMinimize,
-        BrowserKeyboardShortcut("w", modifiers: [.command, .shift]): BrowserStrings.webAppCloseWindowAction,
-    ].reduce(into: [:]) { result, item in
-        result[item.key.normalizedForMatching] = item.value
-    }
+    /// Keys the system keeps, with the menu item each belongs to.
+    private static let reservedShortcuts: [(shortcut: BrowserKeyboardShortcut, title: String)] = [
+        (BrowserKeyboardShortcut("z"), BrowserStrings.menuUndo),
+        (BrowserKeyboardShortcut("z", modifiers: [.command, .shift]), BrowserStrings.menuRedo),
+        (BrowserKeyboardShortcut("x"), BrowserStrings.menuCut),
+        (BrowserKeyboardShortcut("c"), BrowserStrings.menuCopy),
+        (BrowserKeyboardShortcut("v"), BrowserStrings.menuPaste),
+        (BrowserKeyboardShortcut("v", modifiers: [.command, .shift]), BrowserStrings.menuPasteAndMatchStyle),
+        (BrowserKeyboardShortcut("a"), BrowserStrings.menuSelectAll),
+        (BrowserKeyboardShortcut("q"), BrowserStrings.quitShortcutTitle),
+        (BrowserKeyboardShortcut("h"), BrowserStrings.hideMenuItem(appName: ProcessInfo.processInfo.processName)),
+        (BrowserKeyboardShortcut("h", modifiers: [.command, .option]), BrowserStrings.menuHideOthers),
+        (BrowserKeyboardShortcut("m"), BrowserStrings.menuMinimize),
+        (BrowserKeyboardShortcut("w", modifiers: [.command, .shift]), BrowserStrings.webAppCloseWindowAction),
+    ]
+
+    /// The table of the last overrides any store read, shared while they stay the same.
+    private static let sharedTable = Mutex<(
+        overrides: [BrowserCommandID: BrowserKeyboardShortcut],
+        table: CoreShortcutTable
+    )?>(nil)
 
     private let userDefaults: UserDefaults
-    private let encoder = JSONEncoder()
-    private let decoder = JSONDecoder()
 
-    @Published private var overrides: [BrowserCommandID: BrowserKeyboardShortcut]
+    @Published private var overrides: [BrowserCommandID: BrowserKeyboardShortcut] {
+        didSet { table = Self.table(for: overrides) }
+    }
+
+    /// The Rust core (`shortcuts`) resolves the shortcuts; `resolved` keeps its answer per command.
+    private var table: CoreShortcutTable {
+        didSet { resolved = Self.resolved(table) }
+    }
+
+    private var resolved: [BrowserCommandID: BrowserKeyboardShortcut]
 
     // MARK: Internal
 
@@ -1225,41 +1238,50 @@ final class BrowserShortcutStore: ObservableObject, BrowserShortcutResolving {
 
     init(userDefaults: UserDefaults = .standard) {
         self.userDefaults = userDefaults
-        self.overrides = Self.loadOverrides(userDefaults: userDefaults, decoder: decoder)
+        let overrides = Self.loadOverrides(userDefaults: userDefaults)
+        self.overrides = overrides
+        let table = Self.table(for: overrides)
+        self.table = table
+        self.resolved = Self.resolved(table)
     }
 
-    private static func loadOverrides(
-        userDefaults: UserDefaults,
-        decoder: JSONDecoder,
-    ) -> [BrowserCommandID: BrowserKeyboardShortcut] {
-        guard let data = userDefaults.data(forKey: Key.overrides), let rawOverrides = try? decoder.decode(
-            [String: BrowserKeyboardShortcut].self,
-            from: data,
-        ) else {
+    private static func loadOverrides(userDefaults: UserDefaults) -> [BrowserCommandID: BrowserKeyboardShortcut] {
+        guard let data = userDefaults.data(forKey: Key.overrides) else {
             return [:]
         }
-
-        return rawOverrides.reduce(into: [:]) { result, item in
-            guard let commandID = BrowserCommandID(rawValue: item.key) else {
-                return
+        return coreShortcutOverridesRead(data: data, commands: BrowserCommandID.allCases.map(\.rawValue))
+            .reduce(into: [:]) { result, item in
+                guard let commandID = BrowserCommandID(rawValue: item.command) else { return }
+                result[commandID] = BrowserKeyboardShortcut(item.shortcut)
             }
+    }
 
-            result[commandID] = item.value
+    private static func table(for overrides: [BrowserCommandID: BrowserKeyboardShortcut]) -> CoreShortcutTable {
+        if let shared = sharedTable.withLock({ $0 }), shared.overrides == overrides {
+            return shared.table
         }
+        let table = CoreShortcutTable(
+            defaults: BrowserCommandID.allCases.map {
+                CoreCommandShortcut(command: $0.rawValue, shortcut: $0.defaultDescriptor.shortcut.core)
+            },
+            overrides: overrides.map { CoreCommandShortcut(command: $0.key.rawValue, shortcut: $0.value.core) },
+            reserved: reservedShortcuts.map(\.shortcut.core),
+        )
+        sharedTable.withLock { $0 = (overrides, table) }
+        return table
+    }
+
+    private static func resolved(_ table: CoreShortcutTable) -> [BrowserCommandID: BrowserKeyboardShortcut] {
+        Dictionary(uniqueKeysWithValues: zip(
+            BrowserCommandID.allCases,
+            table.shortcuts().map(BrowserKeyboardShortcut.init),
+        ))
     }
 
     /// A default added in a later version yields to a key the user already
     /// gave another command, so their own binding keeps working.
     func shortcut(for commandID: BrowserCommandID) -> BrowserKeyboardShortcut {
-        if let override = overrides[commandID] {
-            return override
-        }
-        let fallback = commandID.defaultDescriptor.shortcut
-        let normalized = fallback.normalizedForMatching
-        let isTaken = normalized.isAssigned && overrides.contains { key, value in
-            key != commandID && value.normalizedForMatching == normalized
-        }
-        return isTaken ? .unassigned : fallback
+        resolved[commandID] ?? commandID.defaultDescriptor.shortcut
     }
 
     func descriptor(for commandID: BrowserCommandID) -> BrowserCommandDescriptor {
@@ -1273,9 +1295,7 @@ final class BrowserShortcutStore: ObservableObject, BrowserShortcutResolving {
 
     /// The command whose current shortcut is `shortcut`, if any.
     func command(using shortcut: BrowserKeyboardShortcut) -> BrowserCommandID? {
-        let normalized = shortcut.normalizedForMatching
-        guard normalized.isAssigned else { return nil }
-        return commandIDs.first { self.shortcut(for: $0).normalizedForMatching == normalized }
+        table.command(shortcut: shortcut.core).map { commandIDs[Int($0)] }
     }
 
     func isCustomized(_ commandID: BrowserCommandID) -> Bool {
@@ -1287,12 +1307,9 @@ final class BrowserShortcutStore: ObservableObject, BrowserShortcutResolving {
             return false
         }
 
-        overrides[commandID] =
-            if shortcut == commandID.defaultDescriptor.shortcut {
-                nil
-            } else {
-                shortcut
-            }
+        overrides[commandID] = coreShortcutOverride(
+            shortcut: shortcut.core, defaultShortcut: commandID.defaultDescriptor.shortcut.core,
+        ).map(BrowserKeyboardShortcut.init)
         persistOverrides()
         return true
     }
@@ -1308,41 +1325,33 @@ final class BrowserShortcutStore: ObservableObject, BrowserShortcutResolving {
     }
 
     func conflictDescription(for shortcut: BrowserKeyboardShortcut, excluding commandID: BrowserCommandID?) -> String? {
-        let normalizedShortcut = shortcut.normalizedForMatching
-        guard normalizedShortcut.isAssigned else {
-            return nil
+        switch table.conflict(
+            shortcut: shortcut.core, excluding: commandID.flatMap { commandIDs.firstIndex(of: $0) }.map(UInt32.init),
+        ) {
+        case .none: nil
+        case .command(let index): commandIDs[Int(index)].defaultDescriptor.menuTitle
+        case .reserved(let index): Self.reservedShortcuts[Int(index)].title
         }
-
-        if let conflictingCommand = commandIDs.first(where: {
-            $0 != commandID && self.shortcut(for: $0).normalizedForMatching == normalizedShortcut
-        }) {
-            return conflictingCommand.defaultDescriptor.menuTitle
-        }
-
-        return BrowserShortcutStore.reservedShortcutTitles[normalizedShortcut]
     }
 
     private func persistOverrides() {
-        let rawOverrides = Dictionary(uniqueKeysWithValues: overrides.map { ($0.key.rawValue, $0.value) })
-        if rawOverrides.isEmpty {
+        guard let data = coreShortcutOverridesWrite(
+            overrides: overrides.map { CoreCommandShortcut(command: $0.key.rawValue, shortcut: $0.value.core) },
+        ) else {
             userDefaults.removeObject(forKey: Key.overrides)
             return
         }
-
-        guard let data = try? encoder.encode(rawOverrides) else {
-            return
-        }
-
         userDefaults.set(data, forKey: Key.overrides)
     }
 }
 
 extension BrowserKeyboardShortcut {
-    var normalizedForMatching: BrowserKeyboardShortcut {
-        BrowserKeyboardShortcut(
-            keyEquivalent.lowercased(),
-            modifiers: modifiers.intersection(.deviceIndependentFlagsMask),
-        )
+    init(_ core: CoreShortcut) {
+        self.init(core.keyEquivalent, modifiers: NSEvent.ModifierFlags(rawValue: UInt(core.modifiers)))
+    }
+
+    var core: CoreShortcut {
+        CoreShortcut(keyEquivalent: keyEquivalent, modifiers: UInt64(modifiers.rawValue))
     }
 }
 

@@ -4565,6 +4565,207 @@ public func FfiConverterTypeCoreSessionStore_lift(_ handle: UInt64) throws -> Co
 
 
 /**
+ * The commands' shortcuts as the user sees them, built once per change of the overrides.
+ */
+public protocol CoreShortcutTableProtocol: AnyObject, Sendable {
+    
+    /**
+     * The command a key runs, by position.
+     */
+    func command(shortcut: CoreShortcut)  -> UInt32?
+    
+    /**
+     * What `shortcut` would clash with for the command at `excluding`: another command that has it, else a key
+     * the system keeps.
+     */
+    func conflict(shortcut: CoreShortcut, excluding: UInt32?)  -> CoreShortcutConflict
+    
+    /**
+     * Whether the user changed the command's shortcut.
+     */
+    func isCustomized(index: UInt32)  -> Bool
+    
+    /**
+     * Every command's shortcut, in the defaults' order; an unassigned one has an empty key.
+     */
+    func shortcuts()  -> [CoreShortcut]
+    
+}
+/**
+ * The commands' shortcuts as the user sees them, built once per change of the overrides.
+ */
+open class CoreShortcutTable: CoreShortcutTableProtocol, @unchecked Sendable {
+    fileprivate let handle: UInt64
+
+    /// Used to instantiate a [FFIObject] without an actual handle, for fakes in tests, mostly.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public struct NoHandle {
+        public init() {}
+    }
+
+    // TODO: We'd like this to be `private` but for Swifty reasons,
+    // we can't implement `FfiConverter` without making this `required` and we can't
+    // make it `required` without making it `public`.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    required public init(unsafeFromHandle handle: UInt64) {
+        self.handle = handle
+    }
+
+    // This constructor can be used to instantiate a fake object.
+    // - Parameter noHandle: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
+    //
+    // - Warning:
+    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing handle the FFI lower functions will crash.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public init(noHandle: NoHandle) {
+        self.handle = 0
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public func uniffiCloneHandle() -> UInt64 {
+        return try! rustCall { uniffi_openarc_core_fn_clone_coreshortcuttable(self.handle, $0) }
+    }
+    /**
+     * The table for `defaults`, one per command in the platform's order, `overrides` the user set, and the keys
+     * the system keeps.
+     */
+public convenience init(defaults: [CoreCommandShortcut], overrides: [CoreCommandShortcut], reserved: [CoreShortcut]) {
+    let handle =
+        try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_constructor_coreshortcuttable_new(
+        FfiConverterSequenceTypeCoreCommandShortcut.lower(defaults),
+        FfiConverterSequenceTypeCoreCommandShortcut.lower(overrides),
+        FfiConverterSequenceTypeCoreShortcut.lower(reserved),uniffiCallStatus
+    )
+}
+    self.init(unsafeFromHandle: handle)
+}
+
+    deinit {
+        if handle == 0 {
+            // Mock objects have handle=0 don't try to free them
+            return
+        }
+
+        try! rustCall { uniffi_openarc_core_fn_free_coreshortcuttable(handle, $0) }
+    }
+
+    
+
+    
+    /**
+     * The command a key runs, by position.
+     */
+open func command(shortcut: CoreShortcut) -> UInt32?  {
+    return try!  FfiConverterOptionUInt32.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_method_coreshortcuttable_command(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeCoreShortcut_lower(shortcut),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * What `shortcut` would clash with for the command at `excluding`: another command that has it, else a key
+     * the system keeps.
+     */
+open func conflict(shortcut: CoreShortcut, excluding: UInt32?) -> CoreShortcutConflict  {
+    return try!  FfiConverterTypeCoreShortcutConflict_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_method_coreshortcuttable_conflict(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeCoreShortcut_lower(shortcut),
+        FfiConverterOptionUInt32.lower(excluding),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Whether the user changed the command's shortcut.
+     */
+open func isCustomized(index: UInt32) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_method_coreshortcuttable_is_customized(
+            self.uniffiCloneHandle(),
+        FfiConverterUInt32.lower(index),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Every command's shortcut, in the defaults' order; an unassigned one has an empty key.
+     */
+open func shortcuts() -> [CoreShortcut]  {
+    return try!  FfiConverterSequenceTypeCoreShortcut.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_method_coreshortcuttable_shortcuts(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+
+    
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreShortcutTable: FfiConverter {
+    typealias FfiType = UInt64
+    typealias SwiftType = CoreShortcutTable
+
+    public static func lift(_ handle: UInt64) throws -> CoreShortcutTable {
+        return CoreShortcutTable(unsafeFromHandle: handle)
+    }
+
+    public static func lower(_ value: CoreShortcutTable) -> UInt64 {
+        return value.uniffiCloneHandle()
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreShortcutTable {
+        let handle: UInt64 = try readInt(&buf)
+        return try lift(handle)
+    }
+
+    public static func write(_ value: CoreShortcutTable, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreShortcutTable_lift(_ handle: UInt64) throws -> CoreShortcutTable {
+    return try FfiConverterTypeCoreShortcutTable.lift(handle)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreShortcutTable_lower(_ value: CoreShortcutTable) -> UInt64 {
+    return FfiConverterTypeCoreShortcutTable.lower(value)
+}
+
+
+
+
+
+
+/**
  * The sidebar's tree, built from a layout. The platform reads and edits it as a value: `copy` before
  * changing a shared one.
  */
@@ -8889,6 +9090,60 @@ public func FfiConverterTypeCoreCommandRow_lift(_ buf: RustBuffer) throws -> Cor
 #endif
 @Sendable public func FfiConverterTypeCoreCommandRow_lower(_ value: CoreCommandRow) -> RustBuffer {
     return FfiConverterTypeCoreCommandRow.lower(value)
+}
+
+
+public struct CoreCommandShortcut: Equatable, Hashable {
+    public var command: String
+    public var shortcut: CoreShortcut
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(command: String, shortcut: CoreShortcut) {
+        self.command = command
+        self.shortcut = shortcut
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreCommandShortcut: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreCommandShortcut: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreCommandShortcut {
+        return
+            try CoreCommandShortcut(
+                command: FfiConverterString.read(from: &buf), 
+                shortcut: FfiConverterTypeCoreShortcut.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreCommandShortcut, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.command, into: &buf)
+        FfiConverterTypeCoreShortcut.write(value.shortcut, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreCommandShortcut_lift(_ buf: RustBuffer) throws -> CoreCommandShortcut {
+    return try FfiConverterTypeCoreCommandShortcut.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreCommandShortcut_lower(_ value: CoreCommandShortcut) -> RustBuffer {
+    return FfiConverterTypeCoreCommandShortcut.lower(value)
 }
 
 
@@ -14668,6 +14923,63 @@ public func FfiConverterTypeCoreShareLimits_lift(_ buf: RustBuffer) throws -> Co
 #endif
 @Sendable public func FfiConverterTypeCoreShareLimits_lower(_ value: CoreShareLimits) -> RustBuffer {
     return FfiConverterTypeCoreShareLimits.lower(value)
+}
+
+
+/**
+ * A key equivalent and its modifier flags' raw value.
+ */
+public struct CoreShortcut: Equatable, Hashable {
+    public var keyEquivalent: String
+    public var modifiers: UInt64
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(keyEquivalent: String, modifiers: UInt64) {
+        self.keyEquivalent = keyEquivalent
+        self.modifiers = modifiers
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreShortcut: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreShortcut: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreShortcut {
+        return
+            try CoreShortcut(
+                keyEquivalent: FfiConverterString.read(from: &buf), 
+                modifiers: FfiConverterUInt64.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreShortcut, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.keyEquivalent, into: &buf)
+        FfiConverterUInt64.write(value.modifiers, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreShortcut_lift(_ buf: RustBuffer) throws -> CoreShortcut {
+    return try FfiConverterTypeCoreShortcut.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreShortcut_lower(_ value: CoreShortcut) -> RustBuffer {
+    return FfiConverterTypeCoreShortcut.lower(value)
 }
 
 
@@ -25055,6 +25367,94 @@ public func FfiConverterTypeCoreShareNode_lift(_ buf: RustBuffer) throws -> Core
 
 
 
+/**
+ * What a shortcut would clash with.
+ */
+
+public enum CoreShortcutConflict: Equatable, Hashable {
+    
+    case none
+    /**
+     * The command at this position, which already has it.
+     */
+    case command(index: UInt32
+    )
+    /**
+     * The reserved key at this position.
+     */
+    case reserved(index: UInt32
+    )
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension CoreShortcutConflict: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreShortcutConflict: FfiConverterRustBuffer {
+    typealias SwiftType = CoreShortcutConflict
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreShortcutConflict {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .none
+        
+        case 2: return .command(index: try FfiConverterUInt32.read(from: &buf)
+        )
+        
+        case 3: return .reserved(index: try FfiConverterUInt32.read(from: &buf)
+        )
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: CoreShortcutConflict, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .none:
+            writeInt(&buf, Int32(1))
+        
+        
+        case let .command(index):
+            writeInt(&buf, Int32(2))
+            FfiConverterUInt32.write(index, into: &buf)
+            
+        
+        case let .reserved(index):
+            writeInt(&buf, Int32(3))
+            FfiConverterUInt32.write(index, into: &buf)
+            
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreShortcutConflict_lift(_ buf: RustBuffer) throws -> CoreShortcutConflict {
+    return try FfiConverterTypeCoreShortcutConflict.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreShortcutConflict_lower(_ value: CoreShortcutConflict) -> RustBuffer {
+    return FfiConverterTypeCoreShortcutConflict.lower(value)
+}
+
+
+
 public 
 enum CoreSidebarImportError: Swift.Error, Equatable, Hashable, Foundation.LocalizedError {
 
@@ -29157,6 +29557,30 @@ fileprivate struct FfiConverterOptionTypeCoreSessionSnapshot: FfiConverterRustBu
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeCoreShortcut: FfiConverterRustBuffer {
+    typealias SwiftType = CoreShortcut?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeCoreShortcut.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeCoreShortcut.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypeCoreSidebarContainer: FfiConverterRustBuffer {
     typealias SwiftType = CoreSidebarContainer?
 
@@ -30977,6 +31401,31 @@ fileprivate struct FfiConverterSequenceTypeCoreCommandRow: FfiConverterRustBuffe
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeCoreCommandShortcut: FfiConverterRustBuffer {
+    typealias SwiftType = [CoreCommandShortcut]
+
+    public static func write(_ value: [CoreCommandShortcut], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeCoreCommandShortcut.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [CoreCommandShortcut] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [CoreCommandShortcut]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeCoreCommandShortcut.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeCoreCommandSuggestion: FfiConverterRustBuffer {
     typealias SwiftType = [CoreCommandSuggestion]
 
@@ -32194,6 +32643,31 @@ fileprivate struct FfiConverterSequenceTypeCoreShareItem: FfiConverterRustBuffer
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypeCoreShareItem.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeCoreShortcut: FfiConverterRustBuffer {
+    typealias SwiftType = [CoreShortcut]
+
+    public static func write(_ value: [CoreShortcut], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeCoreShortcut.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [CoreShortcut] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [CoreShortcut]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeCoreShortcut.read(from: &buf))
         }
         return seq
     }
@@ -36758,6 +37232,41 @@ public func coreShareSharedIcon(systemImageName: String) -> String?  {
     )
 })
 }
+/**
+ * The override to store for a command set to `shortcut`: none when it is the default.
+ */
+public func coreShortcutOverride(shortcut: CoreShortcut, defaultShortcut: CoreShortcut) -> CoreShortcut?  {
+    return try!  FfiConverterOptionTypeCoreShortcut.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_shortcut_override(
+        FfiConverterTypeCoreShortcut_lower(shortcut),
+        FfiConverterTypeCoreShortcut_lower(defaultShortcut),uniffiCallStatus
+    )
+})
+}
+/**
+ * The stored overrides of the commands the app knows; none when the data does not decode.
+ */
+public func coreShortcutOverridesRead(data: Data, commands: [String]) -> [CoreCommandShortcut]  {
+    return try!  FfiConverterSequenceTypeCoreCommandShortcut.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_shortcut_overrides_read(
+        FfiConverterData.lower(data),
+        FfiConverterSequenceString.lower(commands),uniffiCallStatus
+    )
+})
+}
+/**
+ * The overrides to store, or `None` to remove them when there are none.
+ */
+public func coreShortcutOverridesWrite(overrides: [CoreCommandShortcut]) -> Data?  {
+    return try!  FfiConverterOptionData.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_shortcut_overrides_write(
+        FfiConverterSequenceTypeCoreCommandShortcut.lower(overrides),uniffiCallStatus
+    )
+})
+}
 public func coreSidebarMovePlan(layout: CoreSidebarLayout, drop: CoreSidebarDrop, moved: [CoreSidebarTab]?, movedChangesMore: Bool) -> CoreSidebarMovePlan?  {
     return try!  FfiConverterOptionTypeCoreSidebarMovePlan.lift(try! rustCall() {
         uniffiCallStatus in
@@ -39455,6 +39964,15 @@ private let initializationResult: InitializationResult = {
     if (uniffi_openarc_core_checksum_func_core_share_shared_icon() != 15856) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_openarc_core_checksum_func_core_shortcut_override() != 61463) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_shortcut_overrides_read() != 57595) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_shortcut_overrides_write() != 59699) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_openarc_core_checksum_func_core_sidebar_move_plan() != 7989) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -40142,6 +40660,18 @@ private let initializationResult: InitializationResult = {
     if (uniffi_openarc_core_checksum_method_corehistorystore_wait_for_search_index() != 34270) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_openarc_core_checksum_method_coreshortcuttable_command() != 31989) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_method_coreshortcuttable_conflict() != 15445) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_method_coreshortcuttable_is_customized() != 39104) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_method_coreshortcuttable_shortcuts() != 46290) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_openarc_core_checksum_method_coresidebartree_assign_pinned_ranks() != 41472) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -40548,6 +41078,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_constructor_corehistorystore_new() != 21263) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_constructor_coreshortcuttable_new() != 57696) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_constructor_coresidebartree_new() != 26265) {

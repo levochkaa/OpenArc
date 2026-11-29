@@ -37,6 +37,7 @@ pub mod remote_projection;
 pub mod search;
 pub mod session_restore;
 pub mod share;
+pub mod shortcuts;
 pub mod sidebar;
 pub mod sidebar_drop;
 pub mod site_permissions;
