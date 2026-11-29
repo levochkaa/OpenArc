@@ -1125,7 +1125,12 @@ final class BrowserMobilePhoneViewController: UIViewController {
         let slowDuration = min(max(0.22 + Double(distance) / 1200, 0.3), 0.6)
         let flick = min(max((Double(velocity ?? 0) - 500) / 2000, 0), 1)
         let isPageMenu = closingMode == .pageMenu
-        let duration = velocity.map { _ in slowDuration - (slowDuration - 0.24) * flick } ?? 0.3
+        // Search let go by a finger folds into the bar at once and rides
+        // down with the keyboard.
+        let isFingerSearchClose = closingMode == .search && velocity != nil
+        let duration = isFingerSearchClose
+            ? 0.26
+            : velocity.map { _ in slowDuration - (slowDuration - 0.24) * flick } ?? 0.3
         // A critically damped spring started faster than its own pace
         // overshoots, so a hard flick is capped there.
         let springVelocity = min(max(velocity ?? 0, 0) / distance, CGFloat(2 * Double.pi / duration))
@@ -1176,7 +1181,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
                 animations: shrink,
             ) { _ in finish() }
         }
-        if isPageMenu {
+        if isPageMenu || isFingerSearchClose {
             // The menu goes at once and the bar's controls come in on its
             // top edge as it falls.
             UIView.animate(withDuration: 0.08, delay: 0, options: [.beginFromCurrentState]) {
