@@ -26,6 +26,11 @@ final class BrowserMobileTabSwitcherView: UIView, UIScrollViewDelegate, UIGestur
     static let newestExtraStep: CGFloat = 0.062
     static let cardHeightShare: CGFloat = 0.65
     static let cornerRadius: CGFloat = 26
+    /// A flicked card's flight off the top and the row closing the gap behind
+    /// it: one critically damped spring.
+    static let closeDuration: TimeInterval = 0.3
+    /// How long a flick's speed carries the row on before it settles on a card.
+    static let flickReach: CGFloat = 0.2
 
     var onOpen: ((String) -> Void)?
     var onClose: ((String) -> Void)?
@@ -249,7 +254,9 @@ final class BrowserMobileTabSwitcherView: UIView, UIScrollViewDelegate, UIGestur
         _ scrollView: UIScrollView, withVelocity velocity: CGPoint, targetContentOffset: UnsafeMutablePointer<CGPoint>,
     ) {
         let step = max(bounds.width * Self.forwardStep, 1)
-        let projected = targetContentOffset.pointee.x / step
+        // A flick carries the row on for a fifth of a second at its speed
+        // (`velocity` is in points per millisecond): a quick one moves it two cards.
+        let projected = (scrollView.contentOffset.x + velocity.x * 1000 * Self.flickReach) / step
         let current = scrollView.contentOffset.x / step
         // One flick moves one card or more, never back toward where it started.
         var target = projected.rounded()
@@ -367,23 +374,32 @@ final class BrowserMobileTabSwitcherView: UIView, UIScrollViewDelegate, UIGestur
 
     private func close(card: Card, id: String, velocity: CGFloat) {
         card.isDetached = true
-        let distance = card.center.y + card.bounds.height
-        // Keeps the flick's speed until the card is off the screen.
-        let duration = min(0.16, max(0.1, Double(distance / max(abs(velocity), 1))))
-        UIView.animate(withDuration: duration, delay: 0, options: [.curveLinear]) {
-            card.center.y = -card.bounds.height / 2 - 40
+        // It leaves over the cards closing the gap.
+        card.superview?.bringSubviewToFront(card)
+        // The card carries on with the flick's speed, speeds up and slows down
+        // again as it goes off the top.
+        let target = -card.bounds.height / 2 - 90
+        let distance = card.center.y - target
+        UIView.animate(
+            springDuration: Self.closeDuration, bounce: 0, initialSpringVelocity: distance > 0
+                ? -velocity / distance
+                : 0,
+            delay: 0, options: [.allowUserInteraction],
+        ) {
+            card.center.y = target
         } completion: { _ in
             card.removeFromSuperview()
         }
         cards.removeValue(forKey: id)
         guard let index = entries.firstIndex(where: { $0.id == id }) else { return }
         entries.remove(at: index)
-        // The cards to the left move up to fill the gap while the card is
-        // still leaving: the focus stays on the card that slid into place.
-        let newPosition = clampedPosition(position > CGFloat(index) || index == entries.count ? position - 1 : position)
+        // The older cards move right to fill the gap while the card is still
+        // leaving, and the one before it takes the middle; with no older card
+        // the newer one slides in instead.
+        let newPosition = clampedPosition(position > CGFloat(index) - 0.5 ? position - 1 : position)
         let step = bounds.width * Self.forwardStep
         UIView.animate(
-            springDuration: 0.16, bounce: 0, initialSpringVelocity: 0, delay: 0,
+            springDuration: Self.closeDuration, bounce: 0, initialSpringVelocity: 0, delay: 0,
             options: [.allowUserInteraction, .beginFromCurrentState],
         ) {
             self.position = newPosition
@@ -391,7 +407,9 @@ final class BrowserMobileTabSwitcherView: UIView, UIScrollViewDelegate, UIGestur
         }
         scroller.contentSize.width = bounds.width + step * CGFloat(max(entries.count - 1, 0))
         scroller.contentOffset.x = newPosition * step
-        onClose?(id)
+        // Closing the tab is heavy; it waits for the next pass so the flight
+        // above starts on the next frame.
+        DispatchQueue.main.async { [weak self] in self?.onClose?(id) }
     }
 }
 

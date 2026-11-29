@@ -1930,7 +1930,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
         }
         // The page drops into its card at once, slowing down as it lands;
         // the other cards take a little longer to grow out of the stack.
-        UIView.animate(springDuration: 0.12, bounce: 0, initialSpringVelocity: 0, delay: 0, options: [
+        UIView.animate(springDuration: 0.18, bounce: 0, initialSpringVelocity: 0, delay: 0, options: [
             .allowUserInteraction,
         ]) {
             switcher.layoutCards { $0 == currentID }
@@ -1939,7 +1939,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
                 self.placeFlightHole(hole, in: under, around: page)
             }
         }
-        UIView.animate(springDuration: 0.2, bounce: 0, initialSpringVelocity: 0, delay: 0, options: [
+        UIView.animate(springDuration: 0.26, bounce: 0, initialSpringVelocity: 0, delay: 0, options: [
             .allowUserInteraction,
         ]) {
             let others = entries.filter { $0.id != currentID }.compactMap { switcher.card(for: $0.id) }
@@ -1997,7 +1997,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
         UIView.animate(withDuration: 0.1) {
             self.bar.setShowsSwitcherControls(false)
         }
-        UIView.animate(springDuration: 0.2, bounce: 0, initialSpringVelocity: 0, delay: 0, options: []) {
+        UIView.animate(springDuration: 0.26, bounce: 0, initialSpringVelocity: 0, delay: 0, options: []) {
             card.bounds.size = self.view.bounds.size
             card.center = CGPoint(x: self.view.bounds.midX, y: self.view.bounds.midY)
             card.depthDim = 0
@@ -2058,19 +2058,24 @@ final class BrowserMobilePhoneViewController: UIViewController {
         setNeedsStatusBarAppearanceUpdate()
         card.superview?.bringSubviewToFront(card)
         let others = liftIntoStackFlight(switcher, keeping: id)
-        UIView.animate(springDuration: 0.2, bounce: 0, initialSpringVelocity: 0, delay: 0, options: []) {
-            card.titleAlpha = 0
-            card.bounds.size = self.view.bounds.size
-            card.center = CGPoint(x: self.view.bounds.midX, y: self.view.bounds.midY)
-            card.depthDim = 0
-            card.layoutIfNeeded()
-            self.flyIntoStack(others)
-        } completion: { _ in
-            self.landInStack()
-        }
-        fadeHiddenStackCards(others)
-        UIView.animate(withDuration: 0.15) {
-            self.bar.setShowsSwitcherControls(false)
+        view.layoutIfNeeded()
+        // Lifting the cards and redrawing the stack make a heavy commit; the
+        // flight starts on the next pass so it keeps its first frames.
+        DispatchQueue.main.async { [self] in
+            UIView.animate(springDuration: 0.26, bounce: 0, initialSpringVelocity: 0, delay: 0, options: []) {
+                card.titleAlpha = 0
+                card.bounds.size = self.view.bounds.size
+                card.center = CGPoint(x: self.view.bounds.midX, y: self.view.bounds.midY)
+                card.depthDim = 0
+                card.layoutIfNeeded()
+                self.flyIntoStack(others)
+            } completion: { _ in
+                self.landInStack()
+            }
+            fadeHiddenStackCards(others)
+            UIView.animate(withDuration: 0.15) {
+                self.bar.setShowsSwitcherControls(false)
+            }
         }
     }
 
