@@ -2790,6 +2790,204 @@ public func FfiConverterTypeCoreNotesIndex_lift(_ handle: UInt64) throws -> Core
 
 
 /**
+ * The engine settings, held between their changes.
+ */
+public protocol CorePageEnginePolicyProtocol: AnyObject, Sendable {
+    
+    /**
+     * The bridge plays this page's protected media in Chromium.
+     */
+    func bridgesFairplay(urlString: String)  -> Bool
+    
+    /**
+     * The engine a page opens in when the app loads it: typed, restored or opened.
+     */
+    func engine(urlString: String)  -> CorePageEngine
+    
+    /**
+     * The action for a page whose protected video failed in Chromium: none for an unknown reason or key system,
+     * a page the bridge serves, a site with the user's rule, or one the user asked not to be asked about again.
+     */
+    func protectedMediaAction(urlString: String, keySystem: String, reason: String, notAskedAgain: [String])  -> CoreProtectedMediaAction
+    
+    /**
+     * The engine the user chose for the page's site, if any.
+     */
+    func rule(urlString: String)  -> CorePageEngine?
+    
+}
+/**
+ * The engine settings, held between their changes.
+ */
+open class CorePageEnginePolicy: CorePageEnginePolicyProtocol, @unchecked Sendable {
+    fileprivate let handle: UInt64
+
+    /// Used to instantiate a [FFIObject] without an actual handle, for fakes in tests, mostly.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public struct NoHandle {
+        public init() {}
+    }
+
+    // TODO: We'd like this to be `private` but for Swifty reasons,
+    // we can't implement `FfiConverter` without making this `required` and we can't
+    // make it `required` without making it `public`.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    required public init(unsafeFromHandle handle: UInt64) {
+        self.handle = handle
+    }
+
+    // This constructor can be used to instantiate a fake object.
+    // - Parameter noHandle: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
+    //
+    // - Warning:
+    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing handle the FFI lower functions will crash.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public init(noHandle: NoHandle) {
+        self.handle = 0
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public func uniffiCloneHandle() -> UInt64 {
+        return try! rustCall { uniffi_openarc_core_fn_clone_corepageenginepolicy(self.handle, $0) }
+    }
+public convenience init(settings: CorePageEngineSettings) {
+    let handle =
+        try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_constructor_corepageenginepolicy_new(
+        FfiConverterTypeCorePageEngineSettings_lower(settings),uniffiCallStatus
+    )
+}
+    self.init(unsafeFromHandle: handle)
+}
+
+    deinit {
+        if handle == 0 {
+            // Mock objects have handle=0 don't try to free them
+            return
+        }
+
+        try! rustCall { uniffi_openarc_core_fn_free_corepageenginepolicy(handle, $0) }
+    }
+
+    
+
+    
+    /**
+     * The bridge plays this page's protected media in Chromium.
+     */
+open func bridgesFairplay(urlString: String) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_method_corepageenginepolicy_bridges_fairplay(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(urlString),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * The engine a page opens in when the app loads it: typed, restored or opened.
+     */
+open func engine(urlString: String) -> CorePageEngine  {
+    return try!  FfiConverterTypeCorePageEngine_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_method_corepageenginepolicy_engine(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(urlString),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * The action for a page whose protected video failed in Chromium: none for an unknown reason or key system,
+     * a page the bridge serves, a site with the user's rule, or one the user asked not to be asked about again.
+     */
+open func protectedMediaAction(urlString: String, keySystem: String, reason: String, notAskedAgain: [String]) -> CoreProtectedMediaAction  {
+    return try!  FfiConverterTypeCoreProtectedMediaAction_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_method_corepageenginepolicy_protected_media_action(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(urlString),
+        FfiConverterString.lower(keySystem),
+        FfiConverterString.lower(reason),
+        FfiConverterSequenceString.lower(notAskedAgain),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * The engine the user chose for the page's site, if any.
+     */
+open func rule(urlString: String) -> CorePageEngine?  {
+    return try!  FfiConverterOptionTypeCorePageEngine.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_method_corepageenginepolicy_rule(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(urlString),uniffiCallStatus
+    )
+})
+}
+    
+
+    
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCorePageEnginePolicy: FfiConverter {
+    typealias FfiType = UInt64
+    typealias SwiftType = CorePageEnginePolicy
+
+    public static func lift(_ handle: UInt64) throws -> CorePageEnginePolicy {
+        return CorePageEnginePolicy(unsafeFromHandle: handle)
+    }
+
+    public static func lower(_ value: CorePageEnginePolicy) -> UInt64 {
+        return value.uniffiCloneHandle()
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CorePageEnginePolicy {
+        let handle: UInt64 = try readInt(&buf)
+        return try lift(handle)
+    }
+
+    public static func write(_ value: CorePageEnginePolicy, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCorePageEnginePolicy_lift(_ handle: UInt64) throws -> CorePageEnginePolicy {
+    return try FfiConverterTypeCorePageEnginePolicy.lift(handle)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCorePageEnginePolicy_lower(_ value: CorePageEnginePolicy) -> UInt64 {
+    return FfiConverterTypeCorePageEnginePolicy.lower(value)
+}
+
+
+
+
+
+
+/**
  * The profiles of a Chromium user data folder.
  */
 public protocol CoreProfileStoreProtocol: AnyObject, Sendable {
@@ -13332,6 +13530,95 @@ public func FfiConverterTypeCoreNoteText_lift(_ buf: RustBuffer) throws -> CoreN
 }
 
 
+/**
+ * The engine settings and what the app learned about sites.
+ */
+public struct CorePageEngineSettings: Equatable, Hashable {
+    /**
+     * Engines the user chose for sites.
+     */
+    public var siteEngines: [CoreSiteEngine]
+    /**
+     * Sites whose protected video failed in Chromium.
+     */
+    public var protectedVideoSites: [String]
+    /**
+     * Pages whose protected video fails move to WebKit without asking, and streaming sites open there.
+     */
+    public var movesProtectedVideoToWebkit: Bool
+    /**
+     * The FairPlay bridge plays protected media of its sites in Chromium.
+     */
+    public var playsProtectedMediaInChromium: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * Engines the user chose for sites.
+         */siteEngines: [CoreSiteEngine], 
+        /**
+         * Sites whose protected video failed in Chromium.
+         */protectedVideoSites: [String], 
+        /**
+         * Pages whose protected video fails move to WebKit without asking, and streaming sites open there.
+         */movesProtectedVideoToWebkit: Bool, 
+        /**
+         * The FairPlay bridge plays protected media of its sites in Chromium.
+         */playsProtectedMediaInChromium: Bool) {
+        self.siteEngines = siteEngines
+        self.protectedVideoSites = protectedVideoSites
+        self.movesProtectedVideoToWebkit = movesProtectedVideoToWebkit
+        self.playsProtectedMediaInChromium = playsProtectedMediaInChromium
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CorePageEngineSettings: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCorePageEngineSettings: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CorePageEngineSettings {
+        return
+            try CorePageEngineSettings(
+                siteEngines: FfiConverterSequenceTypeCoreSiteEngine.read(from: &buf), 
+                protectedVideoSites: FfiConverterSequenceString.read(from: &buf), 
+                movesProtectedVideoToWebkit: FfiConverterBool.read(from: &buf), 
+                playsProtectedMediaInChromium: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CorePageEngineSettings, into buf: inout [UInt8]) {
+        FfiConverterSequenceTypeCoreSiteEngine.write(value.siteEngines, into: &buf)
+        FfiConverterSequenceString.write(value.protectedVideoSites, into: &buf)
+        FfiConverterBool.write(value.movesProtectedVideoToWebkit, into: &buf)
+        FfiConverterBool.write(value.playsProtectedMediaInChromium, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCorePageEngineSettings_lift(_ buf: RustBuffer) throws -> CorePageEngineSettings {
+    return try FfiConverterTypeCorePageEngineSettings.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCorePageEngineSettings_lower(_ value: CorePageEngineSettings) -> RustBuffer {
+    return FfiConverterTypeCorePageEngineSettings.lower(value)
+}
+
+
 public struct CoreParsedFilterList: Equatable, Hashable {
     public var networkFilters: [CoreNetworkFilter]
     public var cosmeticFilters: [CoreCosmeticFilter]
@@ -15535,6 +15822,60 @@ public func FfiConverterTypeCoreSidebarTab_lift(_ buf: RustBuffer) throws -> Cor
 #endif
 @Sendable public func FfiConverterTypeCoreSidebarTab_lower(_ value: CoreSidebarTab) -> RustBuffer {
     return FfiConverterTypeCoreSidebarTab.lower(value)
+}
+
+
+public struct CoreSiteEngine: Equatable, Hashable {
+    public var site: String
+    public var engine: CorePageEngine
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(site: String, engine: CorePageEngine) {
+        self.site = site
+        self.engine = engine
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreSiteEngine: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreSiteEngine: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreSiteEngine {
+        return
+            try CoreSiteEngine(
+                site: FfiConverterString.read(from: &buf), 
+                engine: FfiConverterTypeCorePageEngine.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreSiteEngine, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.site, into: &buf)
+        FfiConverterTypeCorePageEngine.write(value.engine, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreSiteEngine_lift(_ buf: RustBuffer) throws -> CoreSiteEngine {
+    return try FfiConverterTypeCoreSiteEngine.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreSiteEngine_lower(_ value: CoreSiteEngine) -> RustBuffer {
+    return FfiConverterTypeCoreSiteEngine.lower(value)
 }
 
 
@@ -24402,6 +24743,72 @@ public func FfiConverterTypeCoreNoteInlineMark_lift(_ buf: RustBuffer) throws ->
 
 
 
+
+public enum CorePageEngine: Equatable, Hashable {
+    
+    case chromium
+    case webKit
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension CorePageEngine: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCorePageEngine: FfiConverterRustBuffer {
+    typealias SwiftType = CorePageEngine
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CorePageEngine {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .chromium
+        
+        case 2: return .webKit
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: CorePageEngine, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .chromium:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .webKit:
+            writeInt(&buf, Int32(2))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCorePageEngine_lift(_ buf: RustBuffer) throws -> CorePageEngine {
+    return try FfiConverterTypeCorePageEngine.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCorePageEngine_lower(_ value: CorePageEngine) -> RustBuffer {
+    return FfiConverterTypeCorePageEngine.lower(value)
+}
+
+
+
 /**
  * A patch field: left out, set, or cleared with an explicit null.
  */
@@ -24574,6 +24981,88 @@ public func FfiConverterTypeCoreProfileBackupError_lift(_ buf: RustBuffer) throw
 @Sendable public func FfiConverterTypeCoreProfileBackupError_lower(_ value: CoreProfileBackupError) -> RustBuffer {
     return FfiConverterTypeCoreProfileBackupError.lower(value)
 }
+
+
+/**
+ * What a failed protected video does to its Chromium page.
+ */
+
+public enum CoreProtectedMediaAction: Equatable, Hashable {
+    
+    case ignore
+    /**
+     * A prompt offers WebKit.
+     */
+    case offer
+    /**
+     * The page moves to WebKit, and its site is remembered.
+     */
+    case moveToWebKit
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension CoreProtectedMediaAction: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreProtectedMediaAction: FfiConverterRustBuffer {
+    typealias SwiftType = CoreProtectedMediaAction
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreProtectedMediaAction {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .ignore
+        
+        case 2: return .offer
+        
+        case 3: return .moveToWebKit
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: CoreProtectedMediaAction, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .ignore:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .offer:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .moveToWebKit:
+            writeInt(&buf, Int32(3))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreProtectedMediaAction_lift(_ buf: RustBuffer) throws -> CoreProtectedMediaAction {
+    return try FfiConverterTypeCoreProtectedMediaAction.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreProtectedMediaAction_lower(_ value: CoreProtectedMediaAction) -> RustBuffer {
+    return FfiConverterTypeCoreProtectedMediaAction.lower(value)
+}
+
 
 
 
@@ -30373,6 +30862,30 @@ fileprivate struct FfiConverterOptionTypeCoreNoteBlock: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeCorePageEngine: FfiConverterRustBuffer {
+    typealias SwiftType = CorePageEngine?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeCorePageEngine.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeCorePageEngine.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypeCoreSidebarItem: FfiConverterRustBuffer {
     typealias SwiftType = CoreSidebarItem?
 
@@ -32768,6 +33281,31 @@ fileprivate struct FfiConverterSequenceTypeCoreSidebarTab: FfiConverterRustBuffe
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypeCoreSidebarTab.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeCoreSiteEngine: FfiConverterRustBuffer {
+    typealias SwiftType = [CoreSiteEngine]
+
+    public static func write(_ value: [CoreSiteEngine], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeCoreSiteEngine.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [CoreSiteEngine] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [CoreSiteEngine]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeCoreSiteEngine.read(from: &buf))
         }
         return seq
     }
@@ -36723,6 +37261,50 @@ public func coreNotesLocalImageReferences(markdown: String) -> [CoreNoteImageRef
 })
 }
 /**
+ * A key system Chromium may fail.
+ */
+public func coreIsProtectedKeySystem(keySystem: String) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_is_protected_key_system(
+        FfiConverterString.lower(keySystem),uniffiCallStatus
+    )
+})
+}
+/**
+ * A page of a site the FairPlay bridge serves.
+ */
+public func corePageEngineIsFairplaySite(urlString: String) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_page_engine_is_fairplay_site(
+        FfiConverterString.lower(urlString),uniffiCallStatus
+    )
+})
+}
+/**
+ * A page of a streaming site, over https.
+ */
+public func corePageEngineIsStreamingSite(urlString: String) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_page_engine_is_streaming_site(
+        FfiConverterString.lower(urlString),uniffiCallStatus
+    )
+})
+}
+/**
+ * `scheme://host[:port]`, lowercased, for http and https pages; `None` otherwise.
+ */
+public func corePageEngineSite(urlString: String) -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_page_engine_site(
+        FfiConverterString.lower(urlString),uniffiCallStatus
+    )
+})
+}
+/**
  * `url` with the case of its scheme and host and a bare `/` path left out, to compare pages.
  */
 public func coreComparablePinnedUrl(url: String) -> String  {
@@ -39823,6 +40405,18 @@ private let initializationResult: InitializationResult = {
     if (uniffi_openarc_core_checksum_func_core_notes_local_image_references() != 50707) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_openarc_core_checksum_func_core_is_protected_key_system() != 58757) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_page_engine_is_fairplay_site() != 61974) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_page_engine_is_streaming_site() != 49395) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_page_engine_site() != 35796) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_openarc_core_checksum_func_core_comparable_pinned_url() != 49318) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -40603,6 +41197,18 @@ private let initializationResult: InitializationResult = {
     if (uniffi_openarc_core_checksum_method_corenotesindex_set() != 1876) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_openarc_core_checksum_method_corepageenginepolicy_bridges_fairplay() != 34648) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_method_corepageenginepolicy_engine() != 54310) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_method_corepageenginepolicy_protected_media_action() != 8056) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_method_corepageenginepolicy_rule() != 33071) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_openarc_core_checksum_method_coreprofilestore_create_profile() != 12309) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -41069,6 +41675,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_constructor_corenotesindex_new() != 11853) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_constructor_corepageenginepolicy_new() != 36970) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_constructor_coreprofilestore_new() != 43720) {

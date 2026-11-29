@@ -2,6 +2,7 @@
 
 import Foundation
 import os
+import Synchronization
 
 // MARK: - BrowserPageEngine
 
@@ -26,6 +27,21 @@ extension BrowserPageEngine {
         default: return nil
         }
     }
+
+    init(_ core: CorePageEngine) {
+        self =
+            switch core {
+            case .chromium: .chromium
+            case .webKit: .webKit
+            }
+    }
+
+    var core: CorePageEngine {
+        switch self {
+        case .chromium: .chromium
+        case .webKit: .webKit
+        }
+    }
 }
 
 // MARK: - BrowserPageEnginePolicy
@@ -45,40 +61,18 @@ extension BrowserPageEngine {
         static let protectedVideoSites = "browser.settings.protectedVideoSites"
     }
 
-    /// Registrable domains of streaming sites, matched with their subdomains over
-    /// https. They open in WebKit right away: in Chromium they would first load,
-    /// ask for a license and fail, which takes seconds and may show the site's
-    /// error page. Other sites move after such a failure (`protectedVideoSites`).
-    static let streamingDomains = [
-        "netflix.com",
-        "disneyplus.com",
-        "max.com",
-        "hbomax.com",
-        "primevideo.com",
-        "hulu.com",
-        "tv.apple.com",
-        "music.apple.com",
-        "peacocktv.com",
-        "paramountplus.com",
-        "crunchyroll.com",
-        "hotstar.com",
-        "jiohotstar.com",
-        "v.qq.com",
-    ]
-
-    /// Origins the FairPlay bridges play in Chromium: Spotify's audio (the
-    /// renderer's `BridgesFairPlay`) and the video sites (`BridgesProtectedVideo`).
-    static let fairPlayOrigins = [
-        "https://open.spotify.com",
-        "https://www.netflix.com",
-        "https://www.disneyplus.com",
-    ]
-
     /// Posted on the main thread when a setting or a site's rule changes, so open
     /// pages move to the engine they now belong in.
     @objc static let didChangeNotification = Notification.Name("BrowserPageEnginePolicyDidChange")
 
-    nonisolated(unsafe) static var userDefaults = UserDefaults.standard
+    // MARK: Private
+
+    /// The Rust core (`page_engine`) decides; it holds the settings until one changes.
+    private static let cachedPolicy = Mutex<CorePageEnginePolicy?>(nil)
+
+    nonisolated(unsafe) static var userDefaults = UserDefaults.standard {
+        didSet { invalidatePolicy() }
+    }
 
     /// Pages whose protected video fails in Chromium move to WebKit without
     /// asking, and streaming sites open there; off, such a page offers WebKit.
@@ -86,6 +80,7 @@ extension BrowserPageEngine {
         get { userDefaults.object(forKey: Key.movesProtectedVideoToWebKit) as? Bool ?? true }
         set {
             userDefaults.set(newValue, forKey: Key.movesProtectedVideoToWebKit)
+            invalidatePolicy()
             NotificationCenter.default.post(name: didChangeNotification, object: nil)
         }
     }
@@ -94,13 +89,17 @@ extension BrowserPageEngine {
     /// in WebKit while `movesProtectedVideoToWebKit` is on.
     static var protectedVideoSites: Set<String> {
         get { Set(userDefaults.stringArray(forKey: Key.protectedVideoSites) ?? []) }
-        set { userDefaults.set(newValue.sorted(), forKey: Key.protectedVideoSites) }
+        set {
+            userDefaults.set(newValue.sorted(), forKey: Key.protectedVideoSites)
+            invalidatePolicy()
+        }
     }
 
     @objc static var playsProtectedMediaInChromium: Bool {
         get { userDefaults.bool(forKey: Key.playsProtectedMediaInChromium) }
         set {
             userDefaults.set(newValue, forKey: Key.playsProtectedMediaInChromium)
+            invalidatePolicy()
             NotificationCenter.default.post(name: didChangeNotification, object: nil)
         }
     }
@@ -111,43 +110,43 @@ extension BrowserPageEngine {
             let stored = userDefaults.dictionary(forKey: Key.siteEngines) as? [String: String] ?? [:]
             return stored.compactMapValues(BrowserPageEngine.init(key:))
         }
-        set { userDefaults.set(newValue.mapValues(\.key), forKey: Key.siteEngines) }
+        set {
+            userDefaults.set(newValue.mapValues(\.key), forKey: Key.siteEngines)
+            invalidatePolicy()
+        }
+    }
+
+    private static var policy: CorePageEnginePolicy {
+        cachedPolicy.withLock { cached in
+            if let cached { return cached }
+            let policy = CorePageEnginePolicy(settings: CorePageEngineSettings(
+                siteEngines: siteEngines.map { CoreSiteEngine(site: $0.key, engine: $0.value.core) },
+                protectedVideoSites: Array(protectedVideoSites),
+                movesProtectedVideoToWebkit: movesProtectedVideoToWebKit,
+                playsProtectedMediaInChromium: playsProtectedMediaInChromium,
+            ))
+            cached = policy
+            return policy
+        }
     }
 
     /// `scheme://host[:port]`, lowercased, for http and https pages; nil otherwise.
     @objc static func site(forURLString urlString: String) -> String? {
-        guard let components = URLComponents(string: urlString),
-              let scheme = components.scheme?.lowercased(), scheme == "http" || scheme == "https",
-              let host = components.host?.lowercased(), !host.isEmpty else { return nil }
-        let port = components.port.map { ":\($0)" } ?? ""
-        return "\(scheme)://\(host)\(port)"
-    }
-
-    static func isStreamingSite(_ urlString: String) -> Bool {
-        guard let components = URLComponents(string: urlString), components.scheme?.lowercased() == "https",
-              let host = components.host?.lowercased() else { return false }
-        return streamingDomains.contains { host == $0 || host.hasSuffix(".\($0)") }
-    }
-
-    /// A streaming site, a site the FairPlay bridge serves, or one whose
-    /// protected video failed in Chromium before.
-    static func isProtectedVideoSite(_ urlString: String) -> Bool {
-        isStreamingSite(urlString) || isFairPlaySite(urlString)
-            || site(forURLString: urlString).map(protectedVideoSites.contains) ?? false
+        corePageEngineSite(urlString: urlString)
     }
 
     @objc static func isFairPlaySite(_ urlString: String) -> Bool {
-        site(forURLString: urlString).map(fairPlayOrigins.contains) ?? false
+        corePageEngineIsFairplaySite(urlString: urlString)
     }
 
     /// The bridge plays this page's protected media in Chromium.
     @objc static func bridgesFairPlay(forURLString urlString: String) -> Bool {
-        playsProtectedMediaInChromium && isFairPlaySite(urlString)
+        policy.bridgesFairplay(urlString: urlString)
     }
 
     /// The engine the user chose for the page's site, if any.
     static func rule(forURLString urlString: String) -> BrowserPageEngine? {
-        site(forURLString: urlString).flatMap { siteEngines[$0] }
+        policy.rule(urlString: urlString).map(BrowserPageEngine.init)
     }
 
     @objc static func hasRule(forURLString urlString: String) -> Bool {
@@ -156,14 +155,10 @@ extension BrowserPageEngine {
 
     /// The engine a page opens in when the app loads it: typed, restored or opened.
     @objc static func engine(forURLString urlString: String) -> BrowserPageEngine {
-        if let rule = rule(forURLString: urlString) {
-            return rule
-        }
-        if isProtectedVideoSite(urlString), movesProtectedVideoToWebKit, !bridgesFairPlay(forURLString: urlString) {
-            return .webKit
-        }
-        return .chromium
+        BrowserPageEngine(policy.engine(urlString: urlString))
     }
+
+    // MARK: Internal
 
     /// Saves the engine for the page's site; nil removes the rule.
     @objc static func setEngine(_ engine: BrowserPageEngine, forURLString urlString: String) {
@@ -185,30 +180,10 @@ extension BrowserPageEngine {
         engines[site] = nil
         siteEngines = engines
     }
-}
 
-// MARK: - BrowserProtectedMediaFailure
-
-/// Why the renderer's observer reports a page's protected video as failed in
-/// Chromium (`kProtectedMediaObserverScript`).
-enum BrowserProtectedMediaFailure: String {
-    /// `createMediaKeys` failed, or every `requestMediaKeySystemAccess` for a
-    /// protected key system was refused.
-    case accessRefused = "access"
-    /// `generateRequest` failed: the CDM made no license request.
-    case requestFailed = "request"
-    /// `update` refused the license the page fetched.
-    case licenseRefused = "license"
-    /// A license request got no usable key in time: the license server refused it.
-    case licenseTimedOut = "license-timeout"
-    /// A key's status became `internal-error`.
-    case keyError = "key-error"
-    /// Every key's status is `output-restricted`.
-    case outputRestricted = "output-restricted"
-    /// `setMediaKeys` failed on a media element.
-    case mediaKeysRefused = "media-keys"
-    /// A media element with keys failed to decode.
-    case playbackFailed = "playback"
+    private static func invalidatePolicy() {
+        cachedPolicy.withLock { $0 = nil }
+    }
 }
 
 // MARK: - BrowserProtectedMediaAction
@@ -231,12 +206,6 @@ enum BrowserProtectedMediaFailure: String {
 }
 
 extension BrowserPageEnginePolicy {
-    /// Key systems Chromium may fail: Widevine and PlayReady, which license
-    /// servers refuse without a VMP signature, and FairPlay, which Chromium lacks.
-    static func isProtectedKeySystem(_ keySystem: String) -> Bool {
-        ["com.widevine.alpha", "com.microsoft.playready", "com.apple.fps"].contains { keySystem.hasPrefix($0) }
-    }
-
     /// The action for a page whose protected video failed in Chromium. Pages
     /// without protected video never get here: every report needs a key system
     /// the page asked for and, in the renderer, a video on the page.
@@ -264,12 +233,13 @@ extension BrowserPageEnginePolicy {
         reason: String,
         notAskedAgain: Set<String>,
     ) -> BrowserProtectedMediaAction {
-        guard BrowserProtectedMediaFailure(rawValue: reason) != nil, isProtectedKeySystem(keySystem),
-              let site = site(forURLString: urlString),
-              // The bridge refuses Widevine on purpose, so the site asks for FairPlay instead.
-              !bridgesFairPlay(forURLString: urlString),
-              rule(forURLString: urlString) == nil, !notAskedAgain.contains(site) else { return .ignore }
-        return movesProtectedVideoToWebKit ? .moveToWebKit : .offer
+        switch policy.protectedMediaAction(
+            urlString: urlString, keySystem: keySystem, reason: reason, notAskedAgain: Array(notAskedAgain),
+        ) {
+        case .ignore: .ignore
+        case .offer: .offer
+        case .moveToWebKit: .moveToWebKit
+        }
     }
 
     /// Opens the page's site in WebKit from now on, while

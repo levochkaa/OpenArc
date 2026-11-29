@@ -29,6 +29,7 @@ pub mod mobile_search;
 pub mod mobile_workspace;
 pub mod new_documents;
 pub mod notes;
+pub mod page_engine;
 mod pattern;
 pub mod pinned_url;
 pub mod profile_document;
