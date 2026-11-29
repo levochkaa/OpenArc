@@ -3733,6 +3733,13 @@ public protocol CoreSidebarTreeProtocol: AnyObject, Sendable {
     func removeFolder(folderId: String) 
     
     /**
+     * A Space's pinned root rows once `tab_ids` move into the new folder `folder_id`: the tabs leave the root,
+     * and the folder takes the place of the first row holding one of them, a tab or a folder with one inside,
+     * or goes last.
+     */
+    func rootsWithNewFolder(spaceId: String, tabIds: [String], folderId: String)  -> [CoreSidebarItem]
+    
+    /**
      * Replaces every container's items.
      */
     func setChildren(children: [CoreSidebarContainerItems]) 
@@ -3913,6 +3920,23 @@ open func removeFolder(folderId: String)  {try! rustCall() {
         FfiConverterString.lower(folderId),uniffiCallStatus
     )
 }
+}
+    
+    /**
+     * A Space's pinned root rows once `tab_ids` move into the new folder `folder_id`: the tabs leave the root,
+     * and the folder takes the place of the first row holding one of them, a tab or a folder with one inside,
+     * or goes last.
+     */
+open func rootsWithNewFolder(spaceId: String, tabIds: [String], folderId: String) -> [CoreSidebarItem]  {
+    return try!  FfiConverterSequenceTypeCoreSidebarItem.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_method_coresidebartree_roots_with_new_folder(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(spaceId),
+        FfiConverterSequenceString.lower(tabIds),
+        FfiConverterString.lower(folderId),uniffiCallStatus
+    )
+})
 }
     
     /**
@@ -5442,6 +5466,12 @@ public protocol CoreTabListProtocol: AnyObject, Sendable {
     func folderFixes(folders: [CoreFolderPlace])  -> [CoreTabFolderFix]
     
     /**
+     * The tabs after the selected Space's `tab_ids` move into the new folder `folder_id`: they go, pinned rows
+     * first, where the first of them was pinned, or after the pinned rows.
+     */
+    func groupingIntoFolder(context: CoreTabMoveContext, tabIds: [String], folderId: String)  -> CoreTabMove?
+    
+    /**
      * The tabs' IDs in order, for checks.
      */
     func ids()  -> [String]
@@ -5592,6 +5622,22 @@ open func folderFixes(folders: [CoreFolderPlace]) -> [CoreTabFolderFix]  {
     uniffi_openarc_core_fn_method_coretablist_folder_fixes(
             self.uniffiCloneHandle(),
         FfiConverterSequenceTypeCoreFolderPlace.lower(folders),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * The tabs after the selected Space's `tab_ids` move into the new folder `folder_id`: they go, pinned rows
+     * first, where the first of them was pinned, or after the pinned rows.
+     */
+open func groupingIntoFolder(context: CoreTabMoveContext, tabIds: [String], folderId: String) -> CoreTabMove?  {
+    return try!  FfiConverterOptionTypeCoreTabMove.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_method_coretablist_grouping_into_folder(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeCoreTabMoveContext_lower(context),
+        FfiConverterSequenceString.lower(tabIds),
+        FfiConverterString.lower(folderId),uniffiCallStatus
     )
 })
 }
@@ -25315,6 +25361,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_openarc_core_checksum_method_coresidebartree_remove_folder() != 21858) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_openarc_core_checksum_method_coresidebartree_roots_with_new_folder() != 29097) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_openarc_core_checksum_method_coresidebartree_set_children() != 30515) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -25628,6 +25677,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_method_coretablist_folder_fixes() != 8156) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_method_coretablist_grouping_into_folder() != 36746) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_method_coretablist_ids() != 63182) {

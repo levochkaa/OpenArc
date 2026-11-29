@@ -2392,25 +2392,18 @@ enum BrowserWindowMode: Equatable {
             return nil
         }
 
-        let selectedTabIDs = Set(tabIDs)
-        let orderedTabs = (spacePinnedTabs + temporaryTabs).filter { selectedTabIDs.contains($0.id) }
-        guard !orderedTabs.isEmpty else {
+        let folderID = uniquePinnedTabFolderID()
+        guard let grouping = syncedCoreTabs().groupingIntoFolder(
+            context: tabMoveContext,
+            tabIds: Array(tabIDs),
+            folderId: folderID,
+        ) else {
             return nil
         }
-        let originalTree = BrowserSidebarTabTree(snapshot: sidebarPlanningSnapshot())
+        let folderTabIDs = grouping.moved.map { tabs[Int($0.position)].id }
         let rootContainer = BrowserSidebarDropContainer.pinned(selectedSpaceID)
-        let originalRoots = originalTree.items(in: rootContainer)
-        let insertion = originalRoots.firstIndex { item in
-            switch item {
-            case .tab(let id): selectedTabIDs.contains(id)
-            case .folder(let id): !selectedTabIDs.isDisjoint(with: originalTree.tabIDs(in: .pinned(
-                    selectedSpaceID,
-                    folderID: id,
-                )))
-            }
-        } ?? originalRoots.count
-
-        let folderID = uniquePinnedTabFolderID()
+        let roots = BrowserSidebarTabTree(snapshot: sidebarPlanningSnapshot())
+            .rootsWithNewFolder(spaceID: selectedSpaceID, tabIDs: tabIDs, folderID: folderID)
         let folder = PinnedTabFolder(
             id: folderID,
             spaceID: selectedSpaceID,
@@ -2420,39 +2413,14 @@ enum BrowserWindowMode: Equatable {
             isExpanded: true,
         )
 
-        var updatedPinnedTabs = spacePinnedTabs.filter { !selectedTabIDs.contains($0.id) }
-        let firstSelectedIndex = spacePinnedTabs.firstIndex { selectedTabIDs.contains($0.id) } ?? updatedPinnedTabs
-            .count
-        let folderTabs = orderedTabs.map { tab in
-            var updatedTab = tab
-            updatedTab.spaceID = selectedSpaceID
-            updatedTab.placement = .spacePinned
-            updatedTab.pinnedURLString = effectivePinnedURLString(forPinnedTab: updatedTab)
-            updatedTab.pinnedFolderID = folderID
-            return updatedTab
-        }
-        updatedPinnedTabs.insert(contentsOf: folderTabs, at: min(firstSelectedIndex, updatedPinnedTabs.count))
-
         pinnedTabFolders.append(folder)
-        tabs = tabsByReplacingTabs(
-            spacePinnedTabsBySpaceID: tabsBySpaceID(
-                replacing: updatedPinnedTabs,
-                for: .spacePinned,
-                inSpaceID: selectedSpaceID,
-            ),
-            temporaryTabsBySpaceID: tabsBySpaceID(for: .temporary, removingTabIDs: selectedTabIDs),
-            appTabs: appTabs,
-        )
+        tabs = tabs(applying: grouping)
         reopenTabsInTheirProfiles()
         var tree = BrowserSidebarTabTree(snapshot: sidebarPlanningSnapshot())
-        let moving = Set(selectedTabIDs.map(BrowserSidebarItemID.tab))
-        var roots = originalRoots.filter { !moving.contains($0) }
-        let rootIndex = originalRoots.prefix(insertion).count(where: { !moving.contains($0) })
-        roots.insert(.folder(folderID), at: min(rootIndex, roots.count))
         tree.children[rootContainer] = roots
-        tree.children[.pinned(selectedSpaceID, folderID: folderID)] = orderedTabs.map { .tab($0.id) }
+        tree.children[.pinned(selectedSpaceID, folderID: folderID)] = folderTabIDs.map { .tab($0) }
         applyPinnedTree(tree)
-        persistCurrentSessionIfAllowed(syncMove: syncMoveIntent(forTabIDs: Set(orderedTabs.map(\.id))))
+        persistCurrentSessionIfAllowed(syncMove: syncMoveIntent(forTabIDs: Set(folderTabIDs)))
         return folderID
     }
 
@@ -5083,6 +5051,20 @@ enum BrowserWindowMode: Equatable {
         closedPinnedTabIDs.contains(id) || closedAppTabIDs.contains(id)
     }
 
+    /// The tabs in the order a core move gives, with the moved tabs' new places.
+    private func tabs(applying move: CoreTabMove) -> [Tab] {
+        var result = move.order.map { tabs[Int($0)] }
+        for change in move.moved {
+            for slot in change.slots {
+                result[Int(slot)].placement = BrowserTabPlacement(change.placement)
+                result[Int(slot)].spaceID = change.spaceId
+                result[Int(slot)].pinnedURLString = change.pinnedUrl
+                result[Int(slot)].pinnedFolderID = change.pinnedFolderId
+            }
+        }
+        return result
+    }
+
     /// Pinned tabs and folders from an imported tree, appended to the model;
     /// the caller places the returned items and each folder's children.
     private func addDormantPinnedNodes(
@@ -5815,15 +5797,7 @@ enum BrowserWindowMode: Equatable {
         )
         guard let result = syncedCoreTabs().tabMove(context: tabMoveContext, request: request), result.changed
         else { return nil }
-        var candidate = result.order.map { tabs[Int($0)] }
-        for change in result.moved {
-            for slot in change.slots {
-                candidate[Int(slot)].placement = BrowserTabPlacement(change.placement)
-                candidate[Int(slot)].spaceID = change.spaceId
-                candidate[Int(slot)].pinnedURLString = change.pinnedUrl
-                candidate[Int(slot)].pinnedFolderID = change.pinnedFolderId
-            }
-        }
+        let candidate = tabs(applying: result)
         guard let moved = candidate.first(where: { $0.id == primary }) else { return nil }
         // Index APIs retain their historical flattened-tab addressing. Resolve it
         // once to a typed sibling anchor; the actual mutation uses the shared tree.
@@ -8865,86 +8839,6 @@ extension BrowserChromeModel: BrowserSyncExpiryScheduling {
         }
 
         return appTabs.count < Self.appTabCapacity
-    }
-
-    func tabsBySpaceID(
-        for placement: BrowserTabPlacement,
-        removingTabID tabID: String,
-    ) -> [String: [Tab]] {
-        tabsBySpaceID(for: placement, removingTabIDs: [tabID])
-    }
-
-    func tabsBySpaceID(
-        for placement: BrowserTabPlacement,
-        removingTabIDs tabIDs: Set<String>,
-    ) -> [String: [Tab]] {
-        spaces.reduce(into: [:]) { result, space in
-            result[space.id] = tabs(for: placement, inSpaceID: space.id)
-                .filter { !tabIDs.contains($0.id) }
-        }
-    }
-
-    func tabsBySpaceID(
-        replacing replacementTabs: [Tab],
-        for placement: BrowserTabPlacement,
-        inSpaceID spaceID: String,
-    ) -> [String: [Tab]] {
-        var result = tabsBySpaceID(for: placement, removingTabIDs: [])
-        result[spaceID] = replacementTabs
-        return result
-    }
-
-    func tabsByReplacingTabs(
-        spacePinnedTabsBySpaceID: [String: [Tab]],
-        temporaryTabsBySpaceID: [String: [Tab]],
-        appTabs: [Tab],
-    ) -> [Tab] {
-        var result = appTabs
-        for space in spaces {
-            result.append(contentsOf: spacePinnedTabsBySpaceID[space.id] ?? [])
-            result.append(contentsOf: temporaryTabsBySpaceID[space.id] ?? [])
-        }
-
-        let knownSpaceIDs = Set(spaces.map(\.id))
-        result.append(contentsOf: tabs.filter { !knownSpaceIDs.contains($0.spaceID) && $0.placement != .app })
-        return result
-    }
-
-    func adjustedSectionIndex(
-        _ requestedSectionIndex: Int,
-        movingWithinTargetSection: Bool,
-        sourceSectionIndex: Int?,
-        sectionCount: Int,
-    ) -> Int {
-        var adjustedSectionIndex = max(requestedSectionIndex, 0)
-
-        if
-            movingWithinTargetSection,
-            let sourceSectionIndex,
-            sourceSectionIndex < adjustedSectionIndex
-        {
-            adjustedSectionIndex -= 1
-        }
-
-        return min(max(adjustedSectionIndex, 0), sectionCount)
-    }
-
-    func pinnedFolderChildInsertionIndex(
-        _ requestedChildIndex: Int,
-        in pinnedTabs: [Tab],
-        folderID: String,
-    ) -> Int {
-        let childIndices = pinnedTabs.indices.filter { pinnedTabs[$0].pinnedFolderID == folderID }
-        guard !childIndices.isEmpty else {
-            return pinnedTabs.count
-        }
-
-        let clampedChildIndex = min(max(requestedChildIndex, 0), childIndices.count)
-        if clampedChildIndex < childIndices.count {
-            return childIndices[clampedChildIndex]
-        }
-
-        return childIndices[childIndices.count - 1] + 1
     }
 
     func descendantPinnedTabFolderIDs(including folderID: String) -> Set<String> {

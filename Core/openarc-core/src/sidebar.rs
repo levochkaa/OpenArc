@@ -740,6 +740,30 @@ impl CoreSidebarTree {
         })
     }
 
+    /// A Space's pinned root rows once `tab_ids` move into the new folder `folder_id`: the tabs leave the root,
+    /// and the folder takes the place of the first row holding one of them, a tab or a folder with one inside,
+    /// or goes last.
+    pub fn roots_with_new_folder(
+        &self,
+        space_id: String,
+        tab_ids: Vec<String>,
+        folder_id: String,
+    ) -> Vec<CoreSidebarItem> {
+        let root = CoreSidebarContainer {
+            section: CoreSidebarSection::SpacePinned,
+            space_id: Some(space_id.clone()),
+            folder_id: None,
+        };
+        let roots = self.items(root);
+        roots_with_new_folder(&roots, &tab_ids, folder_id, |folder| {
+            self.tab_ids(CoreSidebarContainer {
+                section: CoreSidebarSection::SpacePinned,
+                space_id: Some(space_id.clone()),
+                folder_id: Some(folder.to_owned()),
+            })
+        })
+    }
+
     /// Favorites, then each Space's pinned tabs and other tabs, then any tab the tree does not show.
     pub fn ordered_tab_ids(&self) -> Vec<String> {
         self.read(|tree| tree.ordered_tabs().into_iter().map(|id| tree.names.name(id).to_owned()).collect())
@@ -799,6 +823,29 @@ pub fn sidebar_move_plan(
     moved_changes_more: bool,
 ) -> Option<CoreSidebarMovePlan> {
     move_plan(&layout, &drop, moved.as_deref(), moved_changes_more)
+}
+
+/// Root rows once tabs move into a new folder; `folder_tabs` gives the tabs inside a folder, nested ones too.
+pub(crate) fn roots_with_new_folder(
+    roots: &[CoreSidebarItem],
+    tab_ids: &[String],
+    folder_id: String,
+    folder_tabs: impl Fn(&str) -> Vec<String>,
+) -> Vec<CoreSidebarItem> {
+    let selected: FastSet<String> = tab_ids.iter().map(|id| crate::sync::text::canonical(id).into_owned()).collect();
+    let is_selected = |id: &str| selected.contains(crate::sync::text::canonical(id).as_ref());
+    let moving = |item: &CoreSidebarItem| matches!(item, CoreSidebarItem::Tab { id } if is_selected(id));
+    let insertion = roots
+        .iter()
+        .position(|item| match item {
+            CoreSidebarItem::Tab { id } => is_selected(id),
+            CoreSidebarItem::Folder { id } => folder_tabs(id).iter().any(|tab| is_selected(tab)),
+        })
+        .unwrap_or(roots.len());
+    let before = roots[..insertion].iter().filter(|item| !moving(item)).count();
+    let mut result: Vec<CoreSidebarItem> = roots.iter().filter(|item| !moving(item)).cloned().collect();
+    result.insert(before.min(result.len()), CoreSidebarItem::Folder { id: folder_id });
+    result
 }
 
 #[cfg(test)]

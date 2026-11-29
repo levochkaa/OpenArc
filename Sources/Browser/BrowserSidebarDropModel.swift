@@ -111,6 +111,13 @@ struct BrowserSidebarTabTree {
         self.core = CoreSidebarTree(layout: snapshot.sidebarLayout)
     }
 
+    /// A Space's pinned root rows once `tabIDs` move into the new folder `folderID`: the folder takes the place of
+    /// the first row holding one of them.
+    func rootsWithNewFolder(spaceID: String, tabIDs: Set<String>, folderID: String) -> [BrowserSidebarItemID] {
+        core.rootsWithNewFolder(spaceId: spaceID, tabIds: Array(tabIDs), folderId: folderID)
+            .map(BrowserSidebarItemID.init)
+    }
+
     mutating func assignPinnedRanks(
         to tabs: inout [BrowserChromeModel.Tab], preservingExistingRanks: Bool = false,
     ) {

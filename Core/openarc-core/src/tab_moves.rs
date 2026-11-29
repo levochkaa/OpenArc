@@ -171,7 +171,8 @@ impl Window<'_> {
         }
         let reordered =
             places.len() != self.tabs.len() || places.iter().enumerate().any(|(index, &row)| index != row as usize);
-        let edited = moved.iter().any(|tab| {
+        // A moved tab bound for a Space the window does not list never lands.
+        let edited = moved.iter().filter(|tab| !tab.slots.is_empty()).any(|tab| {
             let old = &self.tabs[tab.position as usize];
             old.tab.placement != tab.placement
                 || !same(&old.tab.space_id, &tab.space_id)
@@ -345,6 +346,57 @@ fn move_several(window: &Window, request: &CoreTabMoveRequest) -> Option<CoreTab
     Some(window.result(window.assemble(app, &pinned, &temporary), moved))
 }
 
+/// The tabs after the selected Space's `tab_ids` move into the new folder `folder_id` among its pinned rows:
+/// they go, pinned rows first, where the first of them was pinned, or after the pinned rows. `None` without a
+/// selected Space or when none of them is in it.
+pub(crate) fn grouping_into_folder(
+    tabs: &[Listed],
+    context: &CoreTabMoveContext,
+    tab_ids: &[String],
+    folder_id: &str,
+) -> Option<CoreTabMove> {
+    let window = Window { tabs, context };
+    let space = context.selected_space_id.as_deref()?;
+    let selected = |row: usize| tab_ids.iter().any(|id| same(id, &tabs[row].tab.id));
+    let pinned_rows = window.section(CoreTabPlacement::SpacePinned, Some(space));
+    let ordered: Vec<usize> = pinned_rows
+        .iter()
+        .chain(&window.section(CoreTabPlacement::Temporary, Some(space)))
+        .copied()
+        .filter(|&row| selected(row))
+        .collect();
+    if ordered.is_empty() {
+        return None;
+    }
+    let mut rows: Vec<usize> = pinned_rows.iter().copied().filter(|&row| !selected(row)).collect();
+    let first = pinned_rows.iter().position(|&row| selected(row)).unwrap_or(rows.len());
+    let moved: Vec<CoreMovedTab> = ordered
+        .iter()
+        .map(|&row| {
+            let listed = &tabs[row];
+            CoreMovedTab {
+                position: place(row),
+                slots: Vec::new(),
+                placement: CoreTabPlacement::SpacePinned,
+                space_id: space.to_owned(),
+                pinned_url: crate::pinned_url::effective_pinned_url(
+                    CoreTabPlacement::SpacePinned,
+                    listed.pinned_url.clone(),
+                    listed.url.clone(),
+                ),
+                pinned_folder_id: Some(folder_id.to_owned()),
+            }
+        })
+        .collect();
+    let at = first.min(rows.len());
+    rows.splice(at..at, (0..ordered.len()).map(|index| MOVED + index));
+    // Other Spaces keep every pinned row; temporary tabs of that ID leave every Space.
+    let mut pinned = window.by_space(CoreTabPlacement::SpacePinned, &|_| false);
+    pinned.insert(canonical(space).into_owned(), rows);
+    let temporary = window.by_space(CoreTabPlacement::Temporary, &selected);
+    Some(window.result(window.assemble(window.app_tabs(), &pinned, &temporary), moved))
+}
+
 /// The tabs after moving `request.tab_ids` to a row index; `None` when the move is not allowed. One tab
 /// moves to any section; several move only into pinned rows.
 pub(crate) fn tab_move(
@@ -479,6 +531,109 @@ mod tests {
                 if got != answer["result"] {
                     failures.push(format!("case {number} request {index}: {got} != {}", answer["result"]));
                 }
+            }
+        }
+        assert!(
+            failures.is_empty(),
+            "{} mismatches:\n{}",
+            failures.len(),
+            failures[..failures.len().min(10)].join("\n")
+        );
+    }
+
+    /// The Swift model's tabs and pinned root rows after New Folder from tabs
+    /// (`tests/fixtures/folder-grouping-cases.json.gz`).
+    #[test]
+    fn folder_groupings_match_the_swift_model() {
+        use crate::sidebar::{CoreSidebarItem, roots_with_new_folder};
+        let path =
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/folder-grouping-cases.json.gz");
+        let mut compressed = String::new();
+        flate2::read::GzDecoder::new(std::fs::File::open(path).unwrap()).read_to_string(&mut compressed).unwrap();
+        let fixture: Value = serde_json::from_str(&compressed).unwrap();
+        let mut failures = Vec::new();
+        for (number, (case, want)) in fixture["cases"]["cases"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .zip(fixture["expected"].as_array().unwrap())
+            .enumerate()
+        {
+            let tabs: Vec<Listed> = case["tabs"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|tab| {
+                    Box::new(CoreListedTab {
+                        tab: CoreSplitTab {
+                            id: text(&tab["id"]),
+                            sync_id: text(&tab["id"]),
+                            space_id: text(&tab["space"]),
+                            placement: placement(tab["placement"].as_str().unwrap()),
+                            pinned_folder_id: tab["folder"].as_str().map(str::to_owned),
+                        },
+                        ready: true,
+                        last_activity: 0.0,
+                        url: text(&tab["url"]),
+                        pinned_url: tab["pinned"].as_str().map(str::to_owned),
+                    })
+                })
+                .collect();
+            let context = CoreTabMoveContext {
+                space_ids: case["spaces"].as_array().unwrap().iter().map(text).collect(),
+                folders: Vec::new(),
+                selected_space_id: case["selectedSpace"].as_str().map(str::to_owned),
+                supports_app_tabs: case["supportsApp"].as_bool().unwrap(),
+                app_tab_capacity: 8,
+            };
+            let selected: Vec<String> = want["selected"].as_array().unwrap().iter().map(text).collect();
+            let grouped = grouping_into_folder(&tabs, &context, &selected, "NEW").map_or(Value::Null, |result| {
+                let mut rows: Vec<Value> = result
+                    .order
+                    .iter()
+                    .map(|&at| {
+                        let listed = &tabs[at as usize];
+                        json!({
+                            "id": listed.tab.id, "space": listed.tab.space_id, "url": listed.url,
+                            "pinned": listed.pinned_url, "placement": placement_name(listed.tab.placement),
+                            "folder": listed.tab.pinned_folder_id,
+                        })
+                    })
+                    .collect();
+                for moved in &result.moved {
+                    for &slot in &moved.slots {
+                        let row = &mut rows[slot as usize];
+                        row["space"] = json!(moved.space_id);
+                        row["pinned"] = json!(moved.pinned_url);
+                        row["placement"] = json!(placement_name(moved.placement));
+                        row["folder"] = json!(moved.pinned_folder_id);
+                    }
+                }
+                json!({"tabs": rows, "changed": result.changed})
+            });
+            if grouped != want["grouped"] {
+                failures.push(format!("case {number} grouped: {grouped} != {}", want["grouped"]));
+            }
+            let roots: Vec<CoreSidebarItem> = case["roots"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|item| match item["tab"].as_str() {
+                    Some(id) => CoreSidebarItem::Tab { id: id.to_owned() },
+                    None => CoreSidebarItem::Folder { id: text(&item["folder"]) },
+                })
+                .collect();
+            let new_roots: Vec<Value> = roots_with_new_folder(&roots, &selected, "NEW".to_owned(), |folder| {
+                case["folderTabs"][folder].as_array().map(|ids| ids.iter().map(text).collect()).unwrap_or_default()
+            })
+            .into_iter()
+            .map(|item| match item {
+                CoreSidebarItem::Tab { id } => json!({"tab": id}),
+                CoreSidebarItem::Folder { id } => json!({"folder": id}),
+            })
+            .collect();
+            if Value::from(new_roots.clone()) != want["roots"] {
+                failures.push(format!("case {number} roots: {} != {}", Value::from(new_roots), want["roots"]));
             }
         }
         assert!(

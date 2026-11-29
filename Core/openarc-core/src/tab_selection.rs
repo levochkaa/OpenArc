@@ -448,6 +448,17 @@ impl CoreTabList {
         crate::tab_moves::tab_move(&self.tabs(), &context, &request)
     }
 
+    /// The tabs after the selected Space's `tab_ids` move into the new folder `folder_id`: they go, pinned rows
+    /// first, where the first of them was pinned, or after the pinned rows.
+    pub fn grouping_into_folder(
+        &self,
+        context: crate::tab_moves::CoreTabMoveContext,
+        tab_ids: Vec<String>,
+        folder_id: String,
+    ) -> Option<crate::tab_moves::CoreTabMove> {
+        crate::tab_moves::grouping_into_folder(&self.tabs(), &context, &tab_ids, &folder_id)
+    }
+
     /// The finished pages in order. Pages still being created have nothing for an extension to reach.
     pub fn extension_tab_reports(&self, selected_tab_id: Option<String>) -> Vec<CoreExtensionTabReport> {
         extension_tab_reports(&self.tabs(), selected_tab_id.as_deref())
