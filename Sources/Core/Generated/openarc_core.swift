@@ -1909,6 +1909,233 @@ public func FfiConverterTypeCoreNotesIndex_lift(_ handle: UInt64) throws -> Core
 
 
 /**
+ * The profiles of a Chromium user data folder.
+ */
+public protocol CoreProfileStoreProtocol: AnyObject, Sendable {
+    
+    /**
+     * A new profile, named `name` when given, else the next free "Profile N".
+     */
+    func createProfile(name: String?)  -> CoreProfile
+    
+    /**
+     * Deletes a profile other than Default: its entry, its name and its folder. Whether anything was there.
+     */
+    func deleteProfile(directoryName: String)  -> Bool
+    
+    func profile(directoryName: String)  -> CoreProfile?
+    
+    /**
+     * The profiles, in Chromium's order; never empty.
+     */
+    func profiles()  -> [CoreProfile]
+    
+    /**
+     * Reads the profiles again: a deleted profile leaves `Local State` and the disk, and Default is listed.
+     */
+    func refresh() 
+    
+    /**
+     * Renames a profile everywhere OpenArc shows it; the folder keeps its name. `current_name` is the name
+     * the caller shows.
+     */
+    func renameProfile(directoryName: String, currentName: String, name: String)  -> Bool
+    
+}
+/**
+ * The profiles of a Chromium user data folder.
+ */
+open class CoreProfileStore: CoreProfileStoreProtocol, @unchecked Sendable {
+    fileprivate let handle: UInt64
+
+    /// Used to instantiate a [FFIObject] without an actual handle, for fakes in tests, mostly.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public struct NoHandle {
+        public init() {}
+    }
+
+    // TODO: We'd like this to be `private` but for Swifty reasons,
+    // we can't implement `FfiConverter` without making this `required` and we can't
+    // make it `required` without making it `public`.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    required public init(unsafeFromHandle handle: UInt64) {
+        self.handle = handle
+    }
+
+    // This constructor can be used to instantiate a fake object.
+    // - Parameter noHandle: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
+    //
+    // - Warning:
+    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing handle the FFI lower functions will crash.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public init(noHandle: NoHandle) {
+        self.handle = 0
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public func uniffiCloneHandle() -> UInt64 {
+        return try! rustCall { uniffi_openarc_core_fn_clone_coreprofilestore(self.handle, $0) }
+    }
+    /**
+     * The store for a Chromium user data folder, read at once.
+     */
+public convenience init(root: String) {
+    let handle =
+        try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_constructor_coreprofilestore_new(
+        FfiConverterString.lower(root),uniffiCallStatus
+    )
+}
+    self.init(unsafeFromHandle: handle)
+}
+
+    deinit {
+        if handle == 0 {
+            // Mock objects have handle=0 don't try to free them
+            return
+        }
+
+        try! rustCall { uniffi_openarc_core_fn_free_coreprofilestore(handle, $0) }
+    }
+
+    
+
+    
+    /**
+     * A new profile, named `name` when given, else the next free "Profile N".
+     */
+open func createProfile(name: String?) -> CoreProfile  {
+    return try!  FfiConverterTypeCoreProfile_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_method_coreprofilestore_create_profile(
+            self.uniffiCloneHandle(),
+        FfiConverterOptionString.lower(name),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Deletes a profile other than Default: its entry, its name and its folder. Whether anything was there.
+     */
+open func deleteProfile(directoryName: String) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_method_coreprofilestore_delete_profile(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(directoryName),uniffiCallStatus
+    )
+})
+}
+    
+open func profile(directoryName: String) -> CoreProfile?  {
+    return try!  FfiConverterOptionTypeCoreProfile.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_method_coreprofilestore_profile(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(directoryName),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * The profiles, in Chromium's order; never empty.
+     */
+open func profiles() -> [CoreProfile]  {
+    return try!  FfiConverterSequenceTypeCoreProfile.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_method_coreprofilestore_profiles(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Reads the profiles again: a deleted profile leaves `Local State` and the disk, and Default is listed.
+     */
+open func refresh()  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_method_coreprofilestore_refresh(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * Renames a profile everywhere OpenArc shows it; the folder keeps its name. `current_name` is the name
+     * the caller shows.
+     */
+open func renameProfile(directoryName: String, currentName: String, name: String) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_method_coreprofilestore_rename_profile(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(directoryName),
+        FfiConverterString.lower(currentName),
+        FfiConverterString.lower(name),uniffiCallStatus
+    )
+})
+}
+    
+
+    
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreProfileStore: FfiConverter {
+    typealias FfiType = UInt64
+    typealias SwiftType = CoreProfileStore
+
+    public static func lift(_ handle: UInt64) throws -> CoreProfileStore {
+        return CoreProfileStore(unsafeFromHandle: handle)
+    }
+
+    public static func lower(_ value: CoreProfileStore) -> UInt64 {
+        return value.uniffiCloneHandle()
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreProfileStore {
+        let handle: UInt64 = try readInt(&buf)
+        return try lift(handle)
+    }
+
+    public static func write(_ value: CoreProfileStore, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreProfileStore_lift(_ handle: UInt64) throws -> CoreProfileStore {
+    return try FfiConverterTypeCoreProfileStore.lift(handle)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreProfileStore_lower(_ value: CoreProfileStore) -> UInt64 {
+    return FfiConverterTypeCoreProfileStore.lower(value)
+}
+
+
+
+
+
+
+/**
  * Pages searchable by the words of their host, title and path.
  */
 public protocol CoreSearchIndexProtocol: AnyObject, Sendable {
@@ -6972,6 +7199,66 @@ public func FfiConverterTypeCoreParsedHost_lift(_ buf: RustBuffer) throws -> Cor
 #endif
 @Sendable public func FfiConverterTypeCoreParsedHost_lower(_ value: CoreParsedHost) -> RustBuffer {
     return FfiConverterTypeCoreParsedHost.lower(value)
+}
+
+
+public struct CoreProfile: Equatable, Hashable {
+    /**
+     * The profile's folder, such as `Default` or `Profile 2`, which identifies it.
+     */
+    public var directoryName: String
+    public var name: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * The profile's folder, such as `Default` or `Profile 2`, which identifies it.
+         */directoryName: String, name: String) {
+        self.directoryName = directoryName
+        self.name = name
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreProfile: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreProfile: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreProfile {
+        return
+            try CoreProfile(
+                directoryName: FfiConverterString.read(from: &buf), 
+                name: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreProfile, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.directoryName, into: &buf)
+        FfiConverterString.write(value.name, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreProfile_lift(_ buf: RustBuffer) throws -> CoreProfile {
+    return try FfiConverterTypeCoreProfile.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreProfile_lower(_ value: CoreProfile) -> RustBuffer {
+    return FfiConverterTypeCoreProfile.lower(value)
 }
 
 
@@ -12269,6 +12556,101 @@ public func FfiConverterTypeCorePatch_lift(_ buf: RustBuffer) throws -> CorePatc
 
 
 
+public 
+enum CoreProfileBackupError: Swift.Error, Equatable, Hashable, Foundation.LocalizedError {
+
+    
+    
+    case MissingProfileDirectory(path: String
+    )
+    case NoUniqueName(path: String
+    )
+    case Failed(message: String
+    )
+
+    
+
+    
+
+    
+    public var errorDescription: String? {
+        String(reflecting: self)
+    }
+    
+}
+
+#if compiler(>=6)
+extension CoreProfileBackupError: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreProfileBackupError: FfiConverterRustBuffer {
+    typealias SwiftType = CoreProfileBackupError
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreProfileBackupError {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+
+        
+
+        
+        case 1: return .MissingProfileDirectory(
+            path: try FfiConverterString.read(from: &buf)
+            )
+        case 2: return .NoUniqueName(
+            path: try FfiConverterString.read(from: &buf)
+            )
+        case 3: return .Failed(
+            message: try FfiConverterString.read(from: &buf)
+            )
+
+         default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: CoreProfileBackupError, into buf: inout [UInt8]) {
+        switch value {
+
+        
+
+        
+        
+        case let .MissingProfileDirectory(path):
+            writeInt(&buf, Int32(1))
+            FfiConverterString.write(path, into: &buf)
+            
+        
+        case let .NoUniqueName(path):
+            writeInt(&buf, Int32(2))
+            FfiConverterString.write(path, into: &buf)
+            
+        
+        case let .Failed(message):
+            writeInt(&buf, Int32(3))
+            FfiConverterString.write(message, into: &buf)
+            
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreProfileBackupError_lift(_ buf: RustBuffer) throws -> CoreProfileBackupError {
+    return try FfiConverterTypeCoreProfileBackupError.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreProfileBackupError_lower(_ value: CoreProfileBackupError) -> RustBuffer {
+    return FfiConverterTypeCoreProfileBackupError.lower(value)
+}
+
+
 /**
  * A queued push row. Expiry, boost and mobile tab rows leave the Spaces alone.
  */
@@ -15663,6 +16045,30 @@ fileprivate struct FfiConverterOptionTypeCoreParsedHost: FfiConverterRustBuffer 
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeCoreProfile: FfiConverterRustBuffer {
+    typealias SwiftType = CoreProfile?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeCoreProfile.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeCoreProfile.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypeCoreSessionSnapshot: FfiConverterRustBuffer {
     typealias SwiftType = CoreSessionSnapshot?
 
@@ -17068,6 +17474,31 @@ fileprivate struct FfiConverterSequenceTypeCoreNoteRun: FfiConverterRustBuffer {
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypeCoreNoteRun.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeCoreProfile: FfiConverterRustBuffer {
+    typealias SwiftType = [CoreProfile]
+
+    public static func write(_ value: [CoreProfile], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeCoreProfile.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [CoreProfile] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [CoreProfile]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeCoreProfile.read(from: &buf))
         }
         return seq
     }
@@ -18869,6 +19300,28 @@ public func coreNotesLocalImageReferences(markdown: String) -> [CoreNoteImageRef
     )
 })
 }
+public func coreProfileCreateBackup(root: String, backups: String, directoryName: String, displayName: String, appVersion: String, now: Double)throws  -> String  {
+    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeCoreProfileBackupError_lift) {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_profile_create_backup(
+        FfiConverterString.lower(root),
+        FfiConverterString.lower(backups),
+        FfiConverterString.lower(directoryName),
+        FfiConverterString.lower(displayName),
+        FfiConverterString.lower(appVersion),
+        FfiConverterDouble.lower(now),uniffiCallStatus
+    )
+})
+}
+public func coreProfileDisplayName(directoryName: String, name: String) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_profile_display_name(
+        FfiConverterString.lower(directoryName),
+        FfiConverterString.lower(name),uniffiCallStatus
+    )
+})
+}
 public func coreSearchEditDistance(a: Data, b: Data, limit: UInt32) -> UInt32  {
     return try!  FfiConverterUInt32.lift(try! rustCall() {
         uniffiCallStatus in
@@ -20308,6 +20761,12 @@ private let initializationResult: InitializationResult = {
     if (uniffi_openarc_core_checksum_func_core_notes_local_image_references() != 50707) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_openarc_core_checksum_func_core_profile_create_backup() != 33078) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_profile_display_name() != 54439) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_openarc_core_checksum_func_core_search_edit_distance() != 10105) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -20713,6 +21172,24 @@ private let initializationResult: InitializationResult = {
     if (uniffi_openarc_core_checksum_method_corenotesindex_set() != 1876) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_openarc_core_checksum_method_coreprofilestore_create_profile() != 12309) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_method_coreprofilestore_delete_profile() != 61964) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_method_coreprofilestore_profile() != 38556) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_method_coreprofilestore_profiles() != 18071) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_method_coreprofilestore_refresh() != 44634) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_method_coreprofilestore_rename_profile() != 30165) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_openarc_core_checksum_method_coresearchindex_all_documents() != 6661) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -21053,6 +21530,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_constructor_corenotesindex_new() != 11853) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_constructor_coreprofilestore_new() != 43720) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_constructor_coresearchindex_new() != 6750) {
