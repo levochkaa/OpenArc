@@ -46,6 +46,9 @@ enum BrowserMobileEngineEvent {
     case httpAuthenticationFinished(id: UUID)
     /// The link menu or an extension asked for a link in another tab.
     case openInNewTab(URL, inBackground: Bool)
+    /// The link menu opens this link in a new tab on the next pass; the page
+    /// still shows, so the phone can start moving it away now.
+    case linkWillOpenInNewTab(URL)
     /// An extension asked to show this page's tab.
     case activateRequested(id: String)
 }

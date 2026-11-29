@@ -30,8 +30,8 @@ struct BrowserMobileTab: Identifiable, Equatable {
     // MARK: Internal
 
     var onChange: (() -> Void)?
-    /// A page is about to open a tab of its own and select it; the page
-    /// still shows.
+    /// A page is about to open a tab of its own, or its link menu a link in
+    /// a new tab, and select it; the page still shows.
     var onPageOpensTab: (() -> Void)?
     /// A link opened in a new tab behind the selected one.
     var onTabOpensInBackground: (() -> Void)?
@@ -1175,6 +1175,8 @@ struct BrowserMobileTab: Identifiable, Equatable {
             notify()
         case .openInNewTab(let url, let inBackground):
             openLinkInNewTab(url, inBackground: inBackground)
+        case .linkWillOpenInNewTab(let url):
+            if canEdit, BrowserMobileSession.allowedURL(url.absoluteString) != nil { onPageOpensTab?() }
         case .activateRequested(let runtimeID):
             guard let tab = tabs.first(where: { $0.runtimeID == runtimeID }) else { return }
             selectTab(id: tab.id)

@@ -40,6 +40,12 @@ import WebKit
         let linked = try #require(workspace.tabs.last)
         #expect(linked.isPrivate && workspace.selectedTabID == secret.id)
         #expect(backgroundOpens == 1, "The tab stack hears of a tab joining it behind the page")
+        var pageOpens = 0
+        workspace.onPageOpensTab = { pageOpens += 1 }
+        try engine.onEvent?(.linkWillOpenInNewTab(#require(URL(string: "https://example.com/next"))))
+        #expect(pageOpens == 1, "The page starts moving away before its link's tab opens")
+        try engine.onEvent?(.linkWillOpenInNewTab(#require(URL(string: "file:///etc/hosts"))))
+        #expect(pageOpens == 1, "A link no tab can open leaves the page where it is")
         #expect(engine.privateIDs == [secret.runtimeID, linked.runtimeID])
 
         workspace.closeTab(id: secret.id)

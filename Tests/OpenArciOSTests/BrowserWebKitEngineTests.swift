@@ -431,6 +431,45 @@ import WebKit
         #expect(engine.adoptPopup(configuration: configuration, url: nil) == nil)
     }
 
+    @Test func linkMenuNewTabShowsAndTakesOverThePreviewPage() async throws {
+        let engine = BrowserWebKitEngine(dataStore: .nonPersistent())
+        defer { engine.shutdown() }
+        let url = try #require(URL(string: "https://fixture.invalid/linked"))
+        try engine.createTab(id: "one", url: #require(URL(string: "about:blank")))
+        engine.selectTab(id: "one")
+        let opener = try #require(engine.webView(for: "one"))
+        var events = [String]()
+        var opensTab = true
+        engine.onEvent = { event in
+            switch event {
+            case .linkWillOpenInNewTab(let link): events.append("will \(link.absoluteString)")
+            case .openInNewTab(let link, let inBackground):
+                events.append("open \(link.absoluteString) \(inBackground)")
+                guard opensTab else { return }
+                engine.createTab(id: "two", url: link)
+                engine.selectTab(id: "two")
+            default: break
+            }
+        }
+        let preview = WKWebView(frame: .zero, configuration: opener.configuration)
+        preview.allowsLinkPreview = false
+        engine.openInNewTab(url, preview: preview)
+        #expect(events == ["will https://fixture.invalid/linked"], "The page moves away before the tab opens")
+        #expect(preview.superview === engine.hostView, "The preview's page takes the page's place at once")
+        #expect(await eventually { events.count == 2 })
+        #expect(events.last == "open https://fixture.invalid/linked false")
+        #expect(engine.webView(for: "two") === preview)
+        #expect(preview.superview === engine.hostView && opener.superview == nil)
+        #expect(preview.allowsLinkPreview && preview.allowsBackForwardNavigationGestures)
+
+        opensTab = false
+        let unused = WKWebView(frame: .zero, configuration: opener.configuration)
+        engine.openInNewTab(url, preview: unused)
+        #expect(unused.superview === engine.hostView)
+        #expect(await eventually { events.count == 4 })
+        #expect(unused.superview == nil, "A preview no tab took leaves the page")
+    }
+
     @Test func processTerminationAndLoadFailureExposeRetry() async throws {
         let engine = BrowserWebKitEngine(dataStore: .nonPersistent())
         defer { engine.shutdown() }
@@ -510,6 +549,7 @@ import WebKit
                  .httpAuthenticationRequested,
                  .javaScriptDialogFinished,
                  .javaScriptDialogRequested,
+                 .linkWillOpenInNewTab,
                  .openInNewTab: break
             }
         }

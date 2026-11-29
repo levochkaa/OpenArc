@@ -45,9 +45,17 @@ import WebKit
         }
     }
 
-    /// Hands the page tools' messages to the engine without WebKit retaining it.
     /// The page behind a link, loading while the link's menu is open.
     private final class LinkPreviewController: UIViewController {
+        /// Inside a plain root view, so a new tab can take the loaded page
+        /// out of the menu without leaving the menu viewless.
+        private(set) lazy var webView: WKWebView = {
+            let webView = WKWebView(frame: .zero, configuration: configuration)
+            webView.allowsLinkPreview = false
+            webView.load(URLRequest(url: url))
+            return webView
+        }()
+
         private let url: URL
         private let configuration: WKWebViewConfiguration
 
@@ -60,13 +68,15 @@ import WebKit
         @available(*, unavailable) required init?(coder _: NSCoder) { fatalError("init(coder:) is not supported") }
 
         override func loadView() {
-            let webView = WKWebView(frame: .zero, configuration: configuration)
-            webView.allowsLinkPreview = false
-            webView.load(URLRequest(url: url))
-            view = webView
+            let root = UIView()
+            webView.frame = root.bounds
+            webView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+            root.addSubview(webView)
+            view = root
         }
     }
 
+    /// Hands the page tools' messages to the engine without WebKit retaining it.
     private final class PageToolsMessageProxy: NSObject, WKScriptMessageHandler {
         weak var engine: BrowserWebKitEngine?
 
@@ -158,6 +168,9 @@ import WebKit
     private var records = [String: Record]()
     private var lastFindText: String?
     private weak var lastFindWebView: WKWebView?
+    /// The link preview's page while its menu opens the link in a new tab,
+    /// for that tab to show at once instead of a blank page.
+    private var linkPreviewHandoff: (url: URL, webView: WKWebView)?
     private var idsByWebView = [ObjectIdentifier: String]()
     private weak var mountedWebView: WKWebView?
     private var isShutDown = false
@@ -765,6 +778,25 @@ import WebKit
         return recordOrder.last { !before.contains($0) }.flatMap { extensionTabsByID[$0] }
     }
 
+    /// Opens the link from its menu: the page starts moving away and the
+    /// preview's page takes its place at once; the tab, the slower part,
+    /// opens on the next pass and takes that page over, or the page goes
+    /// when no tab does.
+    func openInNewTab(_ url: URL, preview: WKWebView) {
+        onEvent?(.linkWillOpenInNewTab(url))
+        preview.removeFromSuperview()
+        preview.frame = hostView.bounds
+        preview.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        hostView.insertSubview(preview, belowSubview: storeButton)
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return preview.removeFromSuperview() }
+            linkPreviewHandoff = (url, preview)
+            onEvent?(.openInNewTab(url, inBackground: false))
+            if linkPreviewHandoff != nil { preview.removeFromSuperview() }
+            linkPreviewHandoff = nil
+        }
+    }
+
     fileprivate func receivePageToolsMessage(_ message: WKScriptMessage) {
         guard let webView = message.webView, let record = record(for: webView),
               let body = message.body as? [String: Any], body["reader"] as? Bool == false else { return }
@@ -911,7 +943,8 @@ import WebKit
             }
         }
         BrowserWebKitContentRules.shared.apply(to: configuration.userContentController, urlString: nil)
-        let webView = WKWebView(frame: .zero, configuration: configuration)
+        let webView = takeLinkPreview(for: record, configuration: configuration)
+            ?? WKWebView(frame: .zero, configuration: configuration)
         #if DEBUG
             // Web Inspector reaches pages and their extensions' scripts in development builds.
             webView.isInspectable = true
@@ -937,6 +970,22 @@ import WebKit
             observe(\.themeColor, webView: webView, id: id),
             observe(\.underPageBackgroundColor, webView: webView, id: id),
         ]
+        return webView
+    }
+
+    /// The preview's page, for the tab its menu opens: same address, website
+    /// data and extensions, and, like a popup, the opener's scripts. The tab
+    /// still loads the address; the preview's page shows meanwhile.
+    private func takeLinkPreview(for record: Record, configuration: WKWebViewConfiguration) -> WKWebView? {
+        guard let handoff = linkPreviewHandoff, handoff.url == record.state.url,
+              handoff.webView.configuration.websiteDataStore === configuration.websiteDataStore,
+              handoff.webView.configuration.webExtensionController === configuration.webExtensionController
+        else { return nil }
+        linkPreviewHandoff = nil
+        let webView = handoff.webView
+        webView.removeFromSuperview()
+        webView.autoresizingMask = []
+        webView.allowsLinkPreview = true
         return webView
     }
 
@@ -1489,7 +1538,7 @@ extension BrowserWebKitEngine: WKUIDelegate {
             let newTab = UIAction(
                 title: String(localized: "Open in New Tab", table: "Mobile"),
                 image: UIImage(systemName: "plus.square.on.square"),
-            ) { _ in self?.onEvent?(.openInNewTab(url, inBackground: false)) }
+            ) { _ in self?.openInNewTab(url, preview: previewController.webView) }
             let background = UIAction(
                 title: String(localized: "Open in Background Tab", table: "Mobile"),
                 image: UIImage(systemName: "square.badge.plus"),
