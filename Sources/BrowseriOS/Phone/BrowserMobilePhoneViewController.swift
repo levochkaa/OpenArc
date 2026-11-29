@@ -130,6 +130,9 @@ final class BrowserMobilePhoneViewController: UIViewController {
     /// Covers the page under the status bar in the page's theme color, or
     /// its background, so scrolled content never shows there.
     private let statusBand = UIView()
+    /// Cuts the status bar's band off the page while it is a card, so the
+    /// card starts at the top of the safe area with the page in place under it.
+    private let pageCardMask = UIView()
     /// The page's background beside it in the side insets, such as the
     /// camera column on iPhone Duo, which WebKit leaves unpainted on some
     /// systems.
@@ -297,6 +300,8 @@ final class BrowserMobilePhoneViewController: UIViewController {
         pageContainer.backgroundColor = .systemBackground
         pageContainer.layer.cornerCurve = .continuous
         pageContainer.clipsToBounds = true
+        pageCardMask.backgroundColor = .black
+        pageCardMask.layer.cornerCurve = .continuous
         appBackdrop.isHidden = true
         // A finger across the empty backdrop turns the mark.
         appBackdrop.isUserInteractionEnabled = true
@@ -1134,6 +1139,8 @@ final class BrowserMobilePhoneViewController: UIViewController {
                 self.pageContainer.transform = .identity
                 self.pageContainer.frame = self.view.bounds
                 self.pageContainer.layer.cornerRadius = 0
+                self.pageCardMask.frame = self.pageContainer.bounds
+                self.pageCardMask.layer.cornerRadius = 0
                 self.pageDim.alpha = 0
             }
         }
@@ -1148,6 +1155,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
                 self.surfaceTint = nil
                 self.surfaceGlass = nil
                 self.pagePanel.alpha = 1
+                if self.pageContainer.transform.isIdentity { self.pageContainer.mask = nil }
                 self.layoutPage()
                 self.layoutBar()
             }
@@ -1485,7 +1493,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
         searchPanel.focus()
         let top = searchPanelTop(keyboardTop: searchKeyboardTop)
         let card = searchCardFrame()
-        UIView.animate(springDuration: 0.42, bounce: 0.12, initialSpringVelocity: 0, delay: 0, options: [
+        UIView.animate(springDuration: 0.3, bounce: 0, initialSpringVelocity: 0, delay: 0, options: [
             .allowUserInteraction, .beginFromCurrentState,
         ]) {
             surface.frame = CGRect(x: 0, y: top, width: self.view.bounds.width, height: self.view.bounds.height - top)
@@ -1494,19 +1502,23 @@ final class BrowserMobilePhoneViewController: UIViewController {
             self.searchPanel.setFieldExpanded(true)
             self.surfaceGhosts.forEach { $0.alpha = 0 }
         }
-        UIView.animate(springDuration: 0.42, bounce: 0.1, initialSpringVelocity: 0, delay: 0, options: [
+        UIView.animate(springDuration: 0.3, bounce: 0, initialSpringVelocity: 0, delay: 0, options: [
             .allowUserInteraction, .beginFromCurrentState,
         ]) {
             self.applyPageCard(card)
         }
     }
 
-    /// The page shrinks into a card above the search panel.
+    /// The page shrinks into a card above the search panel: the whole page's
+    /// frame, scaled about the top of the safe area, so the page stays in
+    /// place under the status bar's band, which the card cuts off.
     private func searchCardFrame() -> CGRect {
         let inset: CGFloat = 10.5
         let width = view.bounds.width - inset * 2
-        let height = width * view.bounds.height / view.bounds.width
-        return CGRect(x: inset, y: view.safeAreaInsets.top + 1, width: width, height: height)
+        let scale = width / view.bounds.width
+        let height = view.bounds.height * scale
+        let top = view.safeAreaInsets.top
+        return CGRect(x: inset, y: top - top * scale, width: width, height: height)
     }
 
     /// The page behind search follows the panel's top edge at `y`: its search
@@ -1532,9 +1544,21 @@ final class BrowserMobilePhoneViewController: UIViewController {
         pageContainer.transform = CGAffineTransform(scaleX: scale, y: scale)
         pageContainer.layer.cornerRadius = 24 / scale
         pageDim.frame = pageContainer.bounds
-        // The card darkens as it shrinks, to 0.2 at its search size.
+        // The card darkens as it shrinks, to 0.2 at its search size, and
+        // loses the status bar's band at the same pace.
         let cardScale = searchCardFrame().width / view.bounds.width
-        pageDim.alpha = 0.2 * min(max((1 - scale) / max(1 - cardScale, 0.01), 0), 1)
+        let progress = min(max((1 - scale) / max(1 - cardScale, 0.01), 0), 1)
+        pageDim.alpha = 0.2 * progress
+        if pageContainer.mask == nil {
+            UIView.performWithoutAnimation {
+                pageCardMask.frame = pageContainer.bounds
+                pageCardMask.layer.cornerRadius = 0
+            }
+            pageContainer.mask = pageCardMask
+        }
+        let cut = view.safeAreaInsets.top * progress
+        pageCardMask.frame = CGRect(x: 0, y: cut, width: view.bounds.width, height: view.bounds.height - cut)
+        pageCardMask.layer.cornerRadius = 24 / scale
     }
 
     private func searchPanelTop(keyboardTop: CGFloat) -> CGFloat {
