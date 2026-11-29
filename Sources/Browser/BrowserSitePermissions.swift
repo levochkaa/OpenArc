@@ -83,23 +83,17 @@ struct BrowserSitePermissionRequest: Identifiable, Equatable {
     /// The Peek card or small window that asks, whose tab ID is
     /// "peek:<session>"; nil for a tab.
     var peekSessionID: Int? {
-        tabID.hasPrefix(Self.peekTabIDPrefix) ? Int(tabID.dropFirst(Self.peekTabIDPrefix.count)) : nil
+        coreSitePermissionPeekSession(tabId: tabID).map(Int.init)
     }
 
     /// The origin without its scheme, as prompts show it.
     var displayOrigin: String {
-        guard let components = URLComponents(string: origin), let host = components.host else { return origin }
-        return components.port.map { "\(host):\($0)" } ?? host
+        coreSitePermissionDisplayOrigin(origin: origin)
     }
 
-    /// The origin of a page address, for comparing it with a request's.
+    /// The origin a page's permissions are kept under (`Core/openarc-core/src/site_permissions.rs`).
     static func origin(ofURLString urlString: String) -> String? {
-        guard let components = URLComponents(string: urlString), let scheme = components.scheme?.lowercased(),
-              let host = components.host?.lowercased(), !host.isEmpty
-        else { return nil }
-        let defaultPort = scheme == "https" ? 443 : scheme == "http" ? 80 : nil
-        let port = components.port.flatMap { $0 == defaultPort ? nil : $0 }
-        return "\(scheme)://\(host)" + (port.map { ":\($0)" } ?? "")
+        coreSitePermissionOrigin(url: urlString)
     }
 }
 
@@ -120,36 +114,84 @@ struct BrowserSitePermissionDecision: Codable, Equatable {
         profileID: String,
         in decisions: [BrowserSitePermissionDecision],
     ) -> Bool? {
-        guard let origin = BrowserSitePermissionRequest.origin(ofURLString: request.origin) else { return nil }
-        var isComplete = true
-        for kind in request.kinds {
-            guard let decision = decisions.last(where: {
-                $0.profileID == profileID && $0.origin == origin && $0.kind == kind
-            }) else {
-                isComplete = false
-                continue
-            }
-            if !decision.allowed {
-                return false
-            }
-        }
-        return isComplete ? true : nil
+        coreSitePermissionRemembered(
+            requestOrigin: request.origin,
+            kinds: request.kinds.map(\.core),
+            profileId: profileID,
+            decisions: decisions.map(\.core),
+        )
     }
 
-    /// `decisions` with the answer to every kind of the request replacing
-    /// earlier answers for the same origin.
     static func recording(
         _ allowed: Bool,
         for request: BrowserSitePermissionRequest,
         profileID: String,
         in decisions: [BrowserSitePermissionDecision],
     ) -> [BrowserSitePermissionDecision] {
-        guard let origin = BrowserSitePermissionRequest.origin(ofURLString: request.origin) else { return decisions }
-        let kinds = Set(request.kinds.filter(\.isMediaCapture))
-        return decisions.filter { !($0.profileID == profileID && $0.origin == origin && kinds.contains($0.kind)) }
-            + request.kinds.filter(\.isMediaCapture).map {
-                BrowserSitePermissionDecision(profileID: profileID, origin: origin, kind: $0, allowed: allowed)
+        coreSitePermissionRecording(
+            allowed: allowed,
+            requestOrigin: request.origin,
+            kinds: request.kinds.map(\.core),
+            profileId: profileID,
+            decisions: decisions.map(\.core),
+        ).map(BrowserSitePermissionDecision.init)
+    }
+
+    /// The decisions without the profile's answers for the origin.
+    static func forgetting(
+        origin: String,
+        profileID: String,
+        in decisions: [BrowserSitePermissionDecision],
+    ) -> [BrowserSitePermissionDecision] {
+        coreSitePermissionForgetting(decisions: decisions.map(\.core), profileId: profileID, origin: origin)
+            .map(BrowserSitePermissionDecision.init)
+    }
+}
+
+extension BrowserSitePermissionDecision {
+    init(_ core: CoreSitePermissionDecision) {
+        self.init(profileID: core.profileId, origin: core.origin, kind: .init(core.kind), allowed: core.allowed)
+    }
+
+    var core: CoreSitePermissionDecision {
+        CoreSitePermissionDecision(profileId: profileID, origin: origin, kind: kind.core, allowed: allowed)
+    }
+}
+
+extension BrowserSitePermissionKind {
+    init(_ core: CoreSitePermissionKind) {
+        self =
+            switch core {
+            case .camera: .camera
+            case .microphone: .microphone
+            case .location: .location
+            case .notifications: .notifications
+            case .clipboard: .clipboard
+            case .midi: .midi
+            case .windowManagement: .windowManagement
+            case .localFonts: .localFonts
+            case .idleDetection: .idleDetection
+            case .storageAccess: .storageAccess
+            case .multipleDownloads: .multipleDownloads
+            case .other: .other
             }
+    }
+
+    var core: CoreSitePermissionKind {
+        switch self {
+        case .camera: .camera
+        case .microphone: .microphone
+        case .location: .location
+        case .notifications: .notifications
+        case .clipboard: .clipboard
+        case .midi: .midi
+        case .windowManagement: .windowManagement
+        case .localFonts: .localFonts
+        case .idleDetection: .idleDetection
+        case .storageAccess: .storageAccess
+        case .multipleDownloads: .multipleDownloads
+        case .other: .other
+        }
     }
 }
 

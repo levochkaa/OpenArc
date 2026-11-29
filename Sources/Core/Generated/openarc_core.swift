@@ -11736,6 +11736,71 @@ public func FfiConverterTypeCoreSidebarTab_lift(_ buf: RustBuffer) throws -> Cor
 }
 
 
+/**
+ * A profile's answer for an origin and a kind.
+ */
+public struct CoreSitePermissionDecision: Equatable, Hashable {
+    public var profileId: String
+    public var origin: String
+    public var kind: CoreSitePermissionKind
+    public var allowed: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(profileId: String, origin: String, kind: CoreSitePermissionKind, allowed: Bool) {
+        self.profileId = profileId
+        self.origin = origin
+        self.kind = kind
+        self.allowed = allowed
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreSitePermissionDecision: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreSitePermissionDecision: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreSitePermissionDecision {
+        return
+            try CoreSitePermissionDecision(
+                profileId: FfiConverterString.read(from: &buf), 
+                origin: FfiConverterString.read(from: &buf), 
+                kind: FfiConverterTypeCoreSitePermissionKind.read(from: &buf), 
+                allowed: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreSitePermissionDecision, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.profileId, into: &buf)
+        FfiConverterString.write(value.origin, into: &buf)
+        FfiConverterTypeCoreSitePermissionKind.write(value.kind, into: &buf)
+        FfiConverterBool.write(value.allowed, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreSitePermissionDecision_lift(_ buf: RustBuffer) throws -> CoreSitePermissionDecision {
+    return try FfiConverterTypeCoreSitePermissionDecision.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreSitePermissionDecision_lower(_ value: CoreSitePermissionDecision) -> RustBuffer {
+    return FfiConverterTypeCoreSitePermissionDecision.lower(value)
+}
+
+
 public struct CoreSiteSearch: Equatable, Hashable {
     public var id: String
     public var name: String
@@ -18936,6 +19001,142 @@ public func FfiConverterTypeCoreSidebarSection_lift(_ buf: RustBuffer) throws ->
 
 
 
+
+public enum CoreSitePermissionKind: Equatable, Hashable {
+    
+    case camera
+    case microphone
+    case location
+    case notifications
+    case clipboard
+    case midi
+    case windowManagement
+    case localFonts
+    case idleDetection
+    case storageAccess
+    case multipleDownloads
+    case other
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension CoreSitePermissionKind: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreSitePermissionKind: FfiConverterRustBuffer {
+    typealias SwiftType = CoreSitePermissionKind
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreSitePermissionKind {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .camera
+        
+        case 2: return .microphone
+        
+        case 3: return .location
+        
+        case 4: return .notifications
+        
+        case 5: return .clipboard
+        
+        case 6: return .midi
+        
+        case 7: return .windowManagement
+        
+        case 8: return .localFonts
+        
+        case 9: return .idleDetection
+        
+        case 10: return .storageAccess
+        
+        case 11: return .multipleDownloads
+        
+        case 12: return .other
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: CoreSitePermissionKind, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .camera:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .microphone:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .location:
+            writeInt(&buf, Int32(3))
+        
+        
+        case .notifications:
+            writeInt(&buf, Int32(4))
+        
+        
+        case .clipboard:
+            writeInt(&buf, Int32(5))
+        
+        
+        case .midi:
+            writeInt(&buf, Int32(6))
+        
+        
+        case .windowManagement:
+            writeInt(&buf, Int32(7))
+        
+        
+        case .localFonts:
+            writeInt(&buf, Int32(8))
+        
+        
+        case .idleDetection:
+            writeInt(&buf, Int32(9))
+        
+        
+        case .storageAccess:
+            writeInt(&buf, Int32(10))
+        
+        
+        case .multipleDownloads:
+            writeInt(&buf, Int32(11))
+        
+        
+        case .other:
+            writeInt(&buf, Int32(12))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreSitePermissionKind_lift(_ buf: RustBuffer) throws -> CoreSitePermissionKind {
+    return try FfiConverterTypeCoreSitePermissionKind.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreSitePermissionKind_lower(_ value: CoreSitePermissionKind) -> RustBuffer {
+    return FfiConverterTypeCoreSitePermissionKind.lower(value)
+}
+
+
+
 public 
 enum CoreSnapshotError: Swift.Error, Equatable, Hashable, Foundation.LocalizedError {
 
@@ -24024,6 +24225,31 @@ fileprivate struct FfiConverterSequenceTypeCoreSidebarTab: FfiConverterRustBuffe
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeCoreSitePermissionDecision: FfiConverterRustBuffer {
+    typealias SwiftType = [CoreSitePermissionDecision]
+
+    public static func write(_ value: [CoreSitePermissionDecision], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeCoreSitePermissionDecision.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [CoreSitePermissionDecision] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [CoreSitePermissionDecision]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeCoreSitePermissionDecision.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeCoreSiteSearch: FfiConverterRustBuffer {
     typealias SwiftType = [CoreSiteSearch]
 
@@ -24816,6 +25042,31 @@ fileprivate struct FfiConverterSequenceTypeCoreSidebarItem: FfiConverterRustBuff
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypeCoreSidebarItem.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeCoreSitePermissionKind: FfiConverterRustBuffer {
+    typealias SwiftType = [CoreSitePermissionKind]
+
+    public static func write(_ value: [CoreSitePermissionKind], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeCoreSitePermissionKind.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [CoreSitePermissionKind] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [CoreSitePermissionKind]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeCoreSitePermissionKind.read(from: &buf))
         }
         return seq
     }
@@ -26965,6 +27216,84 @@ public func coreSidebarMovePlan(layout: CoreSidebarLayout, drop: CoreSidebarDrop
     )
 })
 }
+/**
+ * An origin as a prompt shows it: its host, and its port when it has one.
+ */
+public func coreSitePermissionDisplayOrigin(origin: String) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_site_permission_display_origin(
+        FfiConverterString.lower(origin),uniffiCallStatus
+    )
+})
+}
+/**
+ * The decisions without the profile's answers for the origin.
+ */
+public func coreSitePermissionForgetting(decisions: [CoreSitePermissionDecision], profileId: String, origin: String) -> [CoreSitePermissionDecision]  {
+    return try!  FfiConverterSequenceTypeCoreSitePermissionDecision.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_site_permission_forgetting(
+        FfiConverterSequenceTypeCoreSitePermissionDecision.lower(decisions),
+        FfiConverterString.lower(profileId),
+        FfiConverterString.lower(origin),uniffiCallStatus
+    )
+})
+}
+/**
+ * The origin a page's permissions are kept under: lowercased scheme and host, and the port unless it is
+ * the scheme's own.
+ */
+public func coreSitePermissionOrigin(url: String) -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_site_permission_origin(
+        FfiConverterString.lower(url),uniffiCallStatus
+    )
+})
+}
+/**
+ * The Peek a request's tab ID names, as `peek:<session>`.
+ */
+public func coreSitePermissionPeekSession(tabId: String) -> Int64?  {
+    return try!  FfiConverterOptionInt64.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_site_permission_peek_session(
+        FfiConverterString.lower(tabId),uniffiCallStatus
+    )
+})
+}
+/**
+ * The decisions with the request's camera and microphone answer replacing the profile's earlier ones for
+ * the origin.
+ */
+public func coreSitePermissionRecording(allowed: Bool, requestOrigin: String, kinds: [CoreSitePermissionKind], profileId: String, decisions: [CoreSitePermissionDecision]) -> [CoreSitePermissionDecision]  {
+    return try!  FfiConverterSequenceTypeCoreSitePermissionDecision.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_site_permission_recording(
+        FfiConverterBool.lower(allowed),
+        FfiConverterString.lower(requestOrigin),
+        FfiConverterSequenceTypeCoreSitePermissionKind.lower(kinds),
+        FfiConverterString.lower(profileId),
+        FfiConverterSequenceTypeCoreSitePermissionDecision.lower(decisions),uniffiCallStatus
+    )
+})
+}
+/**
+ * The profile's remembered answer for every kind a request asks for: false when one kind was refused, true
+ * when every kind was allowed, `None` while one kind has no answer.
+ */
+public func coreSitePermissionRemembered(requestOrigin: String, kinds: [CoreSitePermissionKind], profileId: String, decisions: [CoreSitePermissionDecision]) -> Bool?  {
+    return try!  FfiConverterOptionBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_site_permission_remembered(
+        FfiConverterString.lower(requestOrigin),
+        FfiConverterSequenceTypeCoreSitePermissionKind.lower(kinds),
+        FfiConverterString.lower(profileId),
+        FfiConverterSequenceTypeCoreSitePermissionDecision.lower(decisions),uniffiCallStatus
+    )
+})
+}
 public func coreSiteSearchDefaults() -> [CoreSiteSearch]  {
     return try!  FfiConverterSequenceTypeCoreSiteSearch.lift(try! rustCall() {
         uniffiCallStatus in
@@ -28622,6 +28951,24 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_sidebar_move_plan() != 7989) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_site_permission_display_origin() != 55133) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_site_permission_forgetting() != 23383) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_site_permission_origin() != 47632) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_site_permission_peek_session() != 36496) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_site_permission_recording() != 53876) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_site_permission_remembered() != 53596) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_site_search_defaults() != 49002) {

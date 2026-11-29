@@ -23,6 +23,7 @@ pub mod search;
 pub mod session_restore;
 pub mod share;
 pub mod sidebar;
+pub mod site_permissions;
 pub mod site_search;
 pub mod split_view;
 pub mod store;

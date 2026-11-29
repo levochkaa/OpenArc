@@ -126,7 +126,11 @@ extension BrowserChromeModel {
     }
 
     func forgetSitePermissions(forOrigin origin: String) {
-        sitePermissionDecisions.removeAll { $0.profileID == profile.id && $0.origin == origin }
+        sitePermissionDecisions = BrowserSitePermissionDecision.forgetting(
+            origin: origin,
+            profileID: profile.id,
+            in: sitePermissionDecisions,
+        )
     }
 
     /// Answers the waiting camera and microphone requests that `decisions`
