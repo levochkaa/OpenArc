@@ -9,21 +9,6 @@ enum BrowserSyncOutboxError: Error, Equatable {
     case invalidEvent
 }
 
-// MARK: - BrowserSyncActivityDates
-
-/// Pending activity never decreases a known canonical value. Keep this policy
-/// in projections: canonical events and immutable queued requests retain their bytes.
-/// The Rust core reads the dates as `Date.ISO8601FormatStyle` of macOS 26 does (`sync::dates`).
-struct BrowserSyncActivityDates {
-    func latest(_ current: String?, _ incoming: String?) -> String? {
-        coreSyncLatestActivity(current: current, incoming: incoming)
-    }
-
-    func projectedTimestamp(_ incoming: String?, local: TimeInterval?) -> TimeInterval? {
-        coreSyncProjectedActivity(incoming: incoming, local: local)
-    }
-}
-
 // MARK: - BrowserSyncOutboxBaseline
 
 struct BrowserSyncOutboxBaseline: Codable {

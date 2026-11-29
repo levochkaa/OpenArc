@@ -218,4 +218,4 @@ Step 3 (Spaces, tabs, and folders) leaves these in Swift:
 - **Command availability (`isCommandBarActionAvailable`)**: Maps commands to flags the window computes from engine and window state, so it stays with that state.
 - **Applying imported sidebars, copying folders, and deleting or exporting Spaces**: Ordered engine calls around rules already in the core (fallback Space, folder ties, index moves).
 
-Step 7 drops the `Codable` conformances from the sync types; only tests still use them now that the core reads and writes the wire.
+Step 7 is done: the Swift snapshot merger and sync types unused by app code are gone, and the push request bodies read by tests now live in the test target. The sync models still conform to `Codable` because tests decode server JSON with them; moving those tests to the core's codecs would let those conformances go. Step 8 prepares the other platforms: UniFFI Kotlin bindings and an Android build, a C ABI or cxx bridge for the Chromium fork, `bundled-sqlite`, and an HTTP client decision.

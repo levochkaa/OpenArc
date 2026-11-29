@@ -172,15 +172,6 @@ enum BrowserSyncMobileTabError: Error, Equatable {
     case invalidOperation
 }
 
-// MARK: - BrowserSyncMobileTabPushRequest
-
-struct BrowserSyncMobileTabPushRequest: Encodable {
-    let protocolVersion = 7
-    let mutationID: String
-    let deviceID: String
-    let operations: [BrowserSyncMobileTabOperation]
-}
-
 // MARK: - BrowserSyncMobileTabPushResponse
 
 struct BrowserSyncMobileTabPushResponse: Codable, Equatable {

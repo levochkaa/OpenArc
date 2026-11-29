@@ -101,15 +101,6 @@ enum BrowserAutomaticArchivalSettingsError: Error {
     case invalidValue
 }
 
-// MARK: - BrowserSyncExpiryPushRequest
-
-struct BrowserSyncExpiryPushRequest: Encodable {
-    let protocolVersion = 5
-    let mutationID: String
-    let deviceID: String
-    let operations: [BrowserSyncExpiryOperation]
-}
-
 // MARK: - BrowserSyncExpiryOutcome
 
 struct BrowserSyncExpiryOutcome: Codable, Equatable {

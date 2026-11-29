@@ -68,15 +68,6 @@ struct BrowserAuthSession: Codable, Equatable {
     }
 }
 
-// MARK: - BrowserSyncDevice
-
-struct BrowserSyncDevice: Codable, Equatable {
-    let id: String
-    let name: String
-    let platform: String
-    let lastSeenAt: String?
-}
-
 // MARK: - BrowserSyncSpacePayload
 
 struct BrowserSyncSpacePayload: Codable, Equatable {
@@ -225,6 +216,11 @@ struct BrowserSyncEvent: Codable, Equatable {
     let data: BrowserSyncEventData
     let createdAt: String
 
+    /// Spaces, tabs and folders; boosts and mobile tabs keep baselines of their own.
+    var belongsToSpaces: Bool {
+        entityType != "boost" && entityType != BrowserSyncMobileTabOperation.entityType
+    }
+
     init(
         serverSeq: Int, deviceID: String?, entityType: String, entityID: String,
         op: String, data: BrowserSyncEventData, createdAt: String,
@@ -262,11 +258,6 @@ struct BrowserSyncEvent: Codable, Equatable {
                 default: .unknown
                 }
             }
-    }
-
-    /// Spaces, tabs and folders; boosts and mobile tabs keep baselines of their own.
-    var belongsToSpaces: Bool {
-        entityType != "boost" && entityType != BrowserSyncMobileTabOperation.entityType
     }
 
     // MARK: Private
@@ -407,15 +398,6 @@ private struct BrowserSyncDeletedData: Codable {
     let autoArchive: BrowserSyncAutoArchiveData?
 }
 
-// MARK: - BrowserSyncPushRequest
-
-struct BrowserSyncPushRequest: Encodable {
-    let protocolVersion = 2
-    let mutationID: String
-    let deviceID: String
-    let changes: [BrowserSyncChange]
-}
-
 // MARK: - BrowserSyncPushResponse
 
 struct BrowserSyncPushResponse: Decodable {
@@ -431,24 +413,6 @@ struct BrowserSyncPushResponse: Decodable {
         self.events = events
         self.protocolVersion = protocolVersion
         self.mutationID = mutationID
-    }
-}
-
-// MARK: - BrowserSyncPullRequest
-
-struct BrowserSyncPullRequest: Encodable {
-    // MARK: Internal
-
-    let deviceID: String
-    let cursor: Int
-    let limit: Int
-    let protocolVersion: Int?
-
-    init(deviceID: String, cursor: Int, limit: Int, protocolVersion: Int? = nil) {
-        self.deviceID = deviceID
-        self.cursor = cursor
-        self.limit = limit
-        self.protocolVersion = protocolVersion
     }
 }
 

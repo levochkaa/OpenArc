@@ -173,15 +173,6 @@ enum BrowserSyncBoostError: Error, Equatable {
     case invalidOperation
 }
 
-// MARK: - BrowserSyncBoostPushRequest
-
-struct BrowserSyncBoostPushRequest: Encodable {
-    let protocolVersion = 6
-    let mutationID: String
-    let deviceID: String
-    let operations: [BrowserSyncBoostOperation]
-}
-
 // MARK: - BrowserSyncBoostOutcome
 
 struct BrowserSyncBoostOutcome: Codable, Equatable {

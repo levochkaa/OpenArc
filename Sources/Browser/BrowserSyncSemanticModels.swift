@@ -333,43 +333,6 @@ struct BrowserSyncSemanticMutation: Codable, Equatable {
     let operations: [BrowserSyncSemanticOperation]
 }
 
-// MARK: - BrowserSyncSemanticPushRequest
-
-struct BrowserSyncSemanticPushRequest: Codable, Equatable {
-    // MARK: Private
-
-    private enum CodingKeys: String, CodingKey { case protocolVersion, mutationID, deviceID, operations }
-
-    // MARK: Internal
-
-    let protocolVersion: Int
-    let mutationID: String
-    let deviceID: String
-    let operations: [BrowserSyncSemanticOperation]
-
-    init(mutationID: String, deviceID: String, operations: [BrowserSyncSemanticOperation]) {
-        self.protocolVersion = 3
-        self.mutationID = mutationID
-        self.deviceID = deviceID
-        self.operations = operations
-    }
-
-    init(from decoder: any Decoder) throws {
-        let values = try decoder.container(keyedBy: CodingKeys.self)
-        self.protocolVersion = try values.decode(Int.self, forKey: .protocolVersion)
-        guard protocolVersion == 3 else {
-            throw DecodingError.dataCorruptedError(
-                forKey: .protocolVersion,
-                in: values,
-                debugDescription: "Expected semantic protocol version 3",
-            )
-        }
-        self.mutationID = try values.decode(String.self, forKey: .mutationID)
-        self.deviceID = try values.decode(String.self, forKey: .deviceID)
-        self.operations = try values.decode([BrowserSyncSemanticOperation].self, forKey: .operations)
-    }
-}
-
 // MARK: - BrowserSyncSemanticOutcome
 
 struct BrowserSyncSemanticOutcome: Codable, Equatable {

@@ -355,43 +355,6 @@ struct BrowserSyncFolderMutation: Codable, Equatable {
     let operations: [BrowserSyncFolderOperation]
 }
 
-// MARK: - BrowserSyncFolderPushRequest
-
-struct BrowserSyncFolderPushRequest: Codable, Equatable {
-    // MARK: Private
-
-    private enum CodingKeys: String, CodingKey { case protocolVersion, mutationID, deviceID, operations }
-
-    // MARK: Internal
-
-    let protocolVersion: Int
-    let mutationID: String
-    let deviceID: String
-    let operations: [BrowserSyncFolderOperation]
-
-    init(mutationID: String, deviceID: String, operations: [BrowserSyncFolderOperation]) {
-        self.protocolVersion = 4
-        self.mutationID = mutationID
-        self.deviceID = deviceID
-        self.operations = operations
-    }
-
-    init(from decoder: any Decoder) throws {
-        let values = try decoder.container(keyedBy: CodingKeys.self)
-        self.protocolVersion = try values.decode(Int.self, forKey: .protocolVersion)
-        guard protocolVersion == 4 else {
-            throw DecodingError.dataCorruptedError(
-                forKey: .protocolVersion,
-                in: values,
-                debugDescription: "Expected protocol version 4",
-            )
-        }
-        self.mutationID = try values.decode(String.self, forKey: .mutationID)
-        self.deviceID = try values.decode(String.self, forKey: .deviceID)
-        self.operations = try values.decode([BrowserSyncFolderOperation].self, forKey: .operations)
-    }
-}
-
 // MARK: - BrowserSyncFolderPushResponse
 
 struct BrowserSyncFolderPushResponse: Codable, Equatable {
