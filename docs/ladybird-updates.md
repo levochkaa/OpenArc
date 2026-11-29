@@ -1,6 +1,6 @@
 # Ladybird updates
 
-OpenArc's Ladybird engine ([ladybird-engine.md](ladybird-engine.md)) follows Ladybird's releases. A LaunchAgent on the Mac looks for a new release every 30 minutes and opens an agent thread for it. The agent moves `Ladybird/engine/LADYBIRD_COMMIT` to the release, builds Ladybird on the Mac, ports OpenArc's layer and patches to what changed, verifies the app and publishes a Beta. The stable channel gets the release only after the owner checks the Beta and says OK.
+OpenArc's Ladybird engine ([ladybird-engine.md](ladybird-engine.md)) follows Ladybird's releases. A LaunchAgent on the Mac looks for a new release every 30 minutes and opens an agent thread for it, at most once a week. The agent moves `Ladybird/engine/LADYBIRD_COMMIT` to the release, builds Ladybird on the Mac, ports OpenArc's layer and patches to what changed, verifies the app and publishes a Beta. The stable channel gets the release only after the owner checks the Beta and says OK.
 
 ```text
 Mac, every 30 min                                Agent thread
@@ -17,7 +17,7 @@ Chromium updates work the same way, with the build on the Linux build host ([chr
 
 `script/ladybird_watch.py` reads Ladybird's release tags (`<year>.<week>.<n>`, such as `2026.48.1`) with `git ls-remote` and takes the highest. It is new when it is higher than the tag of `main`'s `LADYBIRD_COMMIT`. When `main` pins a commit between releases, the newest release counts unless the build root's clone (`~/ladybird-engine/ladybird`) shows it is already in that commit's history.
 
-Ladybird publishes releases often, several in some weeks. Each release is attempted once. While an update is open (`hold`), the watcher starts nothing newer and logs that a newer release waits; `done` or `retry` releases the hold, and the next tick moves straight to the newest release, skipping the ones in between.
+Ladybird publishes releases often, several in some weeks, and each update ends in a Beta, so at most one update starts per week: a newer release waits until 7 days after the last update started (`OPENARC_LADYBIRD_MIN_DAYS`, `check --force` starts it now). Each release is attempted once. While an update is open (`hold`), the watcher starts nothing newer and logs that a newer release waits; `done` or `retry` releases the hold. The next start moves straight to the newest release, skipping the ones in between.
 
 ## The thread
 

@@ -6,7 +6,8 @@ Runs on the Mac only, where Ladybird builds; see docs/ladybird-updates.md.
   tick      what the LaunchAgent runs: look for a Ladybird release newer than
             main's Ladybird/engine/LADYBIRD_COMMIT and start one agent thread
             for it (the engine-update skill), then hold newer releases until
-            that update is done
+            that update is done; at most one update starts per week
+            (OPENARC_LADYBIRD_MIN_DAYS, default 7)
   check     the same, by hand; --dry-run prints what would start
   status    the current update and the last check (JSON with --json)
   done      the agent finished the update; lets the next one start
@@ -20,6 +21,7 @@ Standard library only; run with python3 -I.
 from __future__ import annotations
 
 import argparse
+import datetime as dt
 import json
 import os
 import re
@@ -35,6 +37,8 @@ RELEASE_URL = "https://github.com/LadybirdBrowser/ladybird/releases/tag/{tag}"
 COMMIT_FILE = "Ladybird/engine/LADYBIRD_COMMIT"
 # Ladybird's releases are tagged <year>.<week>.<n>, for example 2026.48.1.
 RELEASE_TAG = re.compile(r"^\d{4}\.\d+\.\d+$")
+# Ladybird tags several releases a week; each update ends in a Beta, so one starts at most this often.
+MIN_DAYS = float(os.environ.get("OPENARC_LADYBIRD_MIN_DAYS", "7"))
 
 
 def state_file() -> Path:
@@ -148,6 +152,12 @@ def cmd_check(args) -> int:
         if target["tag"] in attempts and not args.force:
             common.log(f"{target['tag']} was already attempted ({attempts[target['tag']].get('result')}); `retry` starts it again")
             return 0
+        # A retry of the same release starts at once; a newer one waits a week after the last start.
+        if current.get("started_at") and current.get("tag") != target["tag"] and not args.force:
+            next_start = dt.datetime.fromisoformat(current["started_at"]) + dt.timedelta(days=MIN_DAYS)
+            if dt.datetime.now(dt.timezone.utc) < next_start:
+                common.log(f"{target['tag']} is newer; the next update starts after {next_start.isoformat(timespec='minutes')}")
+                return 0
         prompt = THREAD_PROMPT.format(
             base=describe(base), tag=target["tag"], commit=target["commit"],
             release_url=RELEASE_URL.format(tag=target["tag"]),
@@ -249,7 +259,7 @@ def main() -> int:
     for name in ("tick", "check"):
         p = sub.add_parser(name, help="look for a newer Ladybird release and start its agent thread")
         p.add_argument("--dry-run", action="store_true", help="print what would start; change nothing")
-        p.add_argument("--force", action="store_true", help="start even if this release was attempted")
+        p.add_argument("--force", action="store_true", help="start even if this release was attempted or the week is not over")
         p.set_defaults(func=cmd_check)
 
     p = sub.add_parser("status")
