@@ -1673,12 +1673,25 @@ class SmokeTest:
                                  else " (Google's translation service needs the network)"), details)
         if url_translated != url_before:
             raise CheckFailed(f"the address changed to {url_translated}", details)
-        self.instance.cli("command", "translatePage")
-        restored = wait_until(lambda: read() == original, 15, 1)
+        # The heading changes before the engine finishes the page, and Translate Page does nothing while it is
+        # still translating; the command runs again until the engine takes it.
+        restored = False
+        for attempt in range(1, 4):
+            self.instance.cli("command", "translatePage")
+            restored = wait_until(lambda: read() == original, 5, 0.5)
+            if restored:
+                details["restore_attempts"] = attempt
+                break
         details["restored"] = bool(restored)
+        if restored:
+            # The original has to stay: an engine that translates the page again would only flash it.
+            time.sleep(4)
+            details["after_restore"] = read()
+            restored = details["after_restore"] == original
         self.instance.cli("close", tab)
         if not restored:
-            raise CheckFailed("running Translate Page again did not bring the original text back", details)
+            raise CheckFailed("running Translate Page again did not bring the original text back"
+                              + (" to stay" if details["restored"] else ""), details)
         return {"evidence": f"{original!r} → {translated!r} in place at the same address; the second command "
                             f"brought the original back", **details}
 
