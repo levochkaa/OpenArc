@@ -95,23 +95,7 @@ extension BrowserChromeModel {
                 return false
             }
 
-            return Self.comparablePinnedURLString(urlString) != Self.comparablePinnedURLString(pinnedURLString)
-        }
-
-        // MARK: Private
-
-        private static func comparablePinnedURLString(_ urlString: String) -> String {
-            let resolvedURLString = BrowserInternalURLNormalizer.canonicalURLString(for: urlString) ?? urlString
-            guard var components = URLComponents(string: resolvedURLString) else {
-                return resolvedURLString.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-            }
-
-            components.scheme = components.scheme?.lowercased()
-            components.host = components.host?.lowercased()
-            if components.path == "/" {
-                components.path = ""
-            }
-            return components.url?.absoluteString ?? resolvedURLString.lowercased()
+            return !coreEquivalentPinnedUrls(left: urlString, right: pinnedURLString)
         }
     }
 
