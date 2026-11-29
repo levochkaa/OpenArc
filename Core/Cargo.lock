@@ -782,6 +782,17 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9f7c3e4beb33f85d45ae3e3a1792185706c8e16d043238c593331cc7cd313b50"
 
 [[package]]
+name = "openarc-agent-cli"
+version = "0.1.0"
+dependencies = [
+ "flate2",
+ "icu_normalizer",
+ "openarc-foundation-json",
+ "serde_json",
+ "uniffi",
+]
+
+[[package]]
 name = "openarc-core"
 version = "0.1.0"
 dependencies = [
@@ -794,6 +805,7 @@ dependencies = [
  "icu_properties",
  "idna",
  "md-5",
+ "openarc-foundation-json",
  "openarc-sync-protocol",
  "pbkdf2",
  "plist",
@@ -807,6 +819,13 @@ dependencies = [
  "unicode-segmentation",
  "uniffi",
  "zip",
+]
+
+[[package]]
+name = "openarc-foundation-json"
+version = "0.1.0"
+dependencies = [
+ "serde_json",
 ]
 
 [[package]]

@@ -1,0 +1,7 @@
+module openarc_agent_cliFFI {
+    header "openarc_agent_cliFFI.h"
+    export *
+    use "Darwin"
+    use "_Builtin_stdbool"
+    use "_Builtin_stdint"
+}

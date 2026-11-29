@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Builds openarc-core, the Rust core of every OpenArc app (docs/rust-core.md), as a static library for one
-# Apple platform, and keeps its checked-in Swift bindings in Sources/Core/Generated current.
+# Apple platform, and keeps its checked-in Swift bindings in Sources/Core/Generated current. On macOS it also
+# builds openarc-agent-cli, the `openarc` tool's own small library, with bindings in Sources/Core/Generated/AgentCLI.
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -8,6 +9,7 @@ CORE_DIR="$ROOT_DIR/Core"
 OUTPUT_DIR="$ROOT_DIR/.build/rust-core"
 BINDINGS_DIR="$ROOT_DIR/Sources/Core/Generated"
 LIBRARY_NAME="libopenarc_core.a"
+CLI_LIBRARY_NAME="libopenarc_agent_cli.a"
 
 usage() {
   cat <<'EOF'
@@ -21,7 +23,8 @@ Actions:
   test        Run the Rust tests of the core and the sync protocol.
   credits     Rewrite the Rust crates section of Sources/Browser/Resources/Credits.html.
 
-The library lands in .build/rust-core/PLATFORM/libopenarc_core.a.
+The library lands in .build/rust-core/PLATFORM/libopenarc_core.a, and on macOS the tool's beside it in
+libopenarc_agent_cli.a.
 EOF
 }
 
@@ -87,25 +90,40 @@ build_library() {
   if ! rustup target list --installed 2>/dev/null | grep -qx "$target"; then
     rustup target add "$target" >&2
   fi
-  run_cargo build --quiet --locked --release -p openarc-core --target "$target" >&2
+  local packages=(-p openarc-core)
+  [[ "$platform" == macosx ]] && packages+=(-p openarc-agent-cli)
+  run_cargo build --quiet --locked --release "${packages[@]}" --target "$target" >&2
   install_if_changed "$OUTPUT_DIR/target/$target/release/$LIBRARY_NAME" "$OUTPUT_DIR/$platform/$LIBRARY_NAME"
+  if [[ "$platform" == macosx ]]; then
+    install_if_changed "$OUTPUT_DIR/target/$target/release/$CLI_LIBRARY_NAME" "$OUTPUT_DIR/$platform/$CLI_LIBRARY_NAME"
+  fi
 }
 
-# Writes the bindings of the library for platform $1 to $2. Every platform has the same bindings.
+# Writes the bindings of the libraries for platform $1 to $2: the core's, and on macOS the tool's in
+# $2/AgentCLI. Every platform has the same core bindings.
 generate_bindings() {
   local platform="$1" destination="$2"
+  generate_library_bindings "$OUTPUT_DIR/$platform/$LIBRARY_NAME" openarc_core "$destination"
+  if [[ "$platform" == macosx ]]; then
+    generate_library_bindings "$OUTPUT_DIR/macosx/$CLI_LIBRARY_NAME" openarc_agent_cli "$destination/AgentCLI"
+  fi
+}
+
+generate_library_bindings() {
+  local library="$1" name="$2" destination="$3"
   run_cargo run --quiet --locked -p uniffi-bindgen -- generate \
-    --library "$OUTPUT_DIR/$platform/$LIBRARY_NAME" --language swift --out-dir "$destination" >&2
-  mv "$destination/openarc_coreFFI.modulemap" "$destination/module.modulemap"
-  python3 "$ROOT_DIR/script/rust_core_bindings.py" "$destination/openarc_core.swift"
+    --library "$library" --language swift --out-dir "$destination" >&2
+  mv "$destination/${name}FFI.modulemap" "$destination/module.modulemap"
+  python3 "$ROOT_DIR/script/rust_core_bindings.py" "$destination/$name.swift"
 }
 
 refresh_bindings() {
   local platform="$1" generated file
   generated="$(mktemp -d)"
   generate_bindings "$platform" "$generated"
-  for file in "$generated"/*; do
-    install_if_changed "$file" "$BINDINGS_DIR/$(basename "$file")"
+  for file in "$generated"/* "$generated"/AgentCLI/*; do
+    [[ -f "$file" ]] || continue
+    install_if_changed "$file" "$BINDINGS_DIR/${file#"$generated"/}"
   done
   rm -rf "$generated"
 }
