@@ -19265,7 +19265,7 @@ enum CoreProfileBackupError: Swift.Error, Equatable, Hashable, Foundation.Locali
     )
     case NoUniqueName(path: String
     )
-    case Failed(message: String
+    case Failed(reason: String
     )
 
     
@@ -19303,7 +19303,7 @@ public struct FfiConverterTypeCoreProfileBackupError: FfiConverterRustBuffer {
             path: try FfiConverterString.read(from: &buf)
             )
         case 3: return .Failed(
-            message: try FfiConverterString.read(from: &buf)
+            reason: try FfiConverterString.read(from: &buf)
             )
 
          default: throw UniffiInternalError.unexpectedEnumCase
@@ -19327,9 +19327,9 @@ public struct FfiConverterTypeCoreProfileBackupError: FfiConverterRustBuffer {
             FfiConverterString.write(path, into: &buf)
             
         
-        case let .Failed(message):
+        case let .Failed(reason):
             writeInt(&buf, Int32(3))
-            FfiConverterString.write(message, into: &buf)
+            FfiConverterString.write(reason, into: &buf)
             
         }
     }
@@ -20414,7 +20414,7 @@ enum CoreSnapshotError: Swift.Error, Equatable, Hashable, Foundation.LocalizedEr
 
     
     
-    case Failed(message: String
+    case Failed(reason: String
     )
 
     
@@ -20446,7 +20446,7 @@ public struct FfiConverterTypeCoreSnapshotError: FfiConverterRustBuffer {
 
         
         case 1: return .Failed(
-            message: try FfiConverterString.read(from: &buf)
+            reason: try FfiConverterString.read(from: &buf)
             )
 
          default: throw UniffiInternalError.unexpectedEnumCase
@@ -20460,9 +20460,9 @@ public struct FfiConverterTypeCoreSnapshotError: FfiConverterRustBuffer {
 
         
         
-        case let .Failed(message):
+        case let .Failed(reason):
             writeInt(&buf, Int32(1))
-            FfiConverterString.write(message, into: &buf)
+            FfiConverterString.write(reason, into: &buf)
             
         }
     }
@@ -20530,12 +20530,12 @@ enum CoreStoreError: Swift.Error, Equatable, Hashable, Foundation.LocalizedError
      * The app's import callback failed; the app keeps its own error.
      */
     case ImportFailed
-    case InvalidStoredData(message: String
+    case InvalidStoredData(reason: String
     )
     /**
      * SQLite's extended result code and message.
      */
-    case Database(code: Int32, message: String
+    case Database(code: Int32, reason: String
     )
 
     
@@ -20603,11 +20603,11 @@ public struct FfiConverterTypeCoreStoreError: FfiConverterRustBuffer {
         case 33: return .InvalidSettings
         case 34: return .ImportFailed
         case 35: return .InvalidStoredData(
-            message: try FfiConverterString.read(from: &buf)
+            reason: try FfiConverterString.read(from: &buf)
             )
         case 36: return .Database(
             code: try FfiConverterInt32.read(from: &buf), 
-            message: try FfiConverterString.read(from: &buf)
+            reason: try FfiConverterString.read(from: &buf)
             )
 
          default: throw UniffiInternalError.unexpectedEnumCase
@@ -20758,15 +20758,15 @@ public struct FfiConverterTypeCoreStoreError: FfiConverterRustBuffer {
             writeInt(&buf, Int32(34))
         
         
-        case let .InvalidStoredData(message):
+        case let .InvalidStoredData(reason):
             writeInt(&buf, Int32(35))
-            FfiConverterString.write(message, into: &buf)
+            FfiConverterString.write(reason, into: &buf)
             
         
-        case let .Database(code,message):
+        case let .Database(code,reason):
             writeInt(&buf, Int32(36))
             FfiConverterInt32.write(code, into: &buf)
-            FfiConverterString.write(message, into: &buf)
+            FfiConverterString.write(reason, into: &buf)
             
         }
     }
@@ -22259,7 +22259,7 @@ enum CoreSyncWireError: Swift.Error, Equatable, Hashable, Foundation.LocalizedEr
 
     
     
-    case InvalidResponse(message: String
+    case InvalidResponse(reason: String
     )
     case InvalidRequest
 
@@ -22292,7 +22292,7 @@ public struct FfiConverterTypeCoreSyncWireError: FfiConverterRustBuffer {
 
         
         case 1: return .InvalidResponse(
-            message: try FfiConverterString.read(from: &buf)
+            reason: try FfiConverterString.read(from: &buf)
             )
         case 2: return .InvalidRequest
 
@@ -22307,9 +22307,9 @@ public struct FfiConverterTypeCoreSyncWireError: FfiConverterRustBuffer {
 
         
         
-        case let .InvalidResponse(message):
+        case let .InvalidResponse(reason):
             writeInt(&buf, Int32(1))
-            FfiConverterString.write(message, into: &buf)
+            FfiConverterString.write(reason, into: &buf)
             
         
         case .InvalidRequest:

@@ -111,16 +111,16 @@ pub enum CoreStoreError {
     /// The app's import callback failed; the app keeps its own error.
     #[error("the session import failed")]
     ImportFailed,
-    #[error("unreadable stored data: {message}")]
-    InvalidStoredData { message: String },
+    #[error("unreadable stored data: {reason}")]
+    InvalidStoredData { reason: String },
     /// SQLite's extended result code and message.
-    #[error("SQLite error {code}: {message}")]
-    Database { code: i32, message: String },
+    #[error("SQLite error {code}: {reason}")]
+    Database { code: i32, reason: String },
 }
 
 impl CoreStoreError {
     pub(crate) fn stored(error: json::DecodeError) -> Self {
-        Self::InvalidStoredData { message: error.0 }
+        Self::InvalidStoredData { reason: error.0 }
     }
 
     fn queue_row(error: QueueRowError, version: i64) -> Self {
@@ -131,7 +131,7 @@ impl CoreStoreError {
                 5 => Self::InvalidExpiry,
                 6 => Self::InvalidBoost,
                 7 => Self::InvalidMobileTab,
-                _ => Self::InvalidStoredData { message },
+                _ => Self::InvalidStoredData { reason: message },
             },
         }
     }
@@ -142,12 +142,12 @@ impl From<rusqlite::Error> for CoreStoreError {
         match &error {
             rusqlite::Error::SqliteFailure(failure, message) => Self::Database {
                 code: failure.extended_code,
-                message: message.clone().unwrap_or_else(|| error.to_string()),
+                reason: message.clone().unwrap_or_else(|| error.to_string()),
             },
             rusqlite::Error::InvalidColumnType(..)
             | rusqlite::Error::FromSqlConversionFailure(..)
-            | rusqlite::Error::IntegralValueOutOfRange(..) => Self::InvalidStoredData { message: error.to_string() },
-            _ => Self::Database { code: 1, message: error.to_string() },
+            | rusqlite::Error::IntegralValueOutOfRange(..) => Self::InvalidStoredData { reason: error.to_string() },
+            _ => Self::Database { code: 1, reason: error.to_string() },
         }
     }
 }
@@ -192,7 +192,7 @@ impl CoreSessionStore {
     pub fn open_migrated(path: &str, default_space_title: &str, last: Option<&str>) -> Result<Arc<Self>> {
         if let Some(parent) = Path::new(path).parent() {
             std::fs::create_dir_all(parent)
-                .map_err(|error| CoreStoreError::Database { code: 14, message: error.to_string() })?;
+                .map_err(|error| CoreStoreError::Database { code: 14, reason: error.to_string() })?;
         }
         let mut connection = Connection::open(path)?;
         // GRDB's defaults: foreign keys on, and a busy database fails at once.

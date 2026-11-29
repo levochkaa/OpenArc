@@ -16,13 +16,13 @@ const PENDING: &str = "restore-pending";
 
 #[derive(Debug, thiserror::Error, uniffi::Error)]
 pub enum CoreSnapshotError {
-    #[error("{message}")]
-    Failed { message: String },
+    #[error("{reason}")]
+    Failed { reason: String },
 }
 
 impl CoreSnapshotError {
     fn from(error: impl std::fmt::Display) -> Self {
-        Self::Failed { message: error.to_string() }
+        Self::Failed { reason: error.to_string() }
     }
 }
 

@@ -417,19 +417,19 @@ pub enum CoreProfileBackupError {
     MissingProfileDirectory { path: String },
     #[error("Unable to create a unique backup name in {path}")]
     NoUniqueName { path: String },
-    #[error("{message}")]
-    Failed { message: String },
+    #[error("{reason}")]
+    Failed { reason: String },
 }
 
 impl From<std::io::Error> for CoreProfileBackupError {
     fn from(error: std::io::Error) -> Self {
-        Self::Failed { message: error.to_string() }
+        Self::Failed { reason: error.to_string() }
     }
 }
 
 impl From<zip::result::ZipError> for CoreProfileBackupError {
     fn from(error: zip::result::ZipError) -> Self {
-        Self::Failed { message: error.to_string() }
+        Self::Failed { reason: error.to_string() }
     }
 }
 

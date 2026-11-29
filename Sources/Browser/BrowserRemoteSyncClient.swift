@@ -1091,7 +1091,7 @@ enum BrowserSyncAccountError: LocalizedError, Equatable {
                 } catch let error as CoreStoreError {
                     result = .candidatesFailed(error: error)
                 } catch {
-                    result = .candidatesFailed(error: .InvalidStoredData(message: error.localizedDescription))
+                    result = .candidatesFailed(error: .InvalidStoredData(reason: error.localizedDescription))
                 }
             case .finished:
                 return

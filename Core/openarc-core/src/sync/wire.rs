@@ -23,8 +23,8 @@ pub struct CoreSyncRequestBody {
 
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error, uniffi::Error)]
 pub enum CoreSyncWireError {
-    #[error("unreadable response: {message}")]
-    InvalidResponse { message: String },
+    #[error("unreadable response: {reason}")]
+    InvalidResponse { reason: String },
     #[error("the request cannot be written")]
     InvalidRequest,
 }
@@ -62,7 +62,7 @@ pub fn sync_pull_body(device_id: String, cursor: i64, limit: i64, protocol_versi
 
 #[uniffi::export(name = "core_sync_decode_pull_response")]
 pub fn sync_decode_pull_response(body: Bytes) -> Result<CoreSyncPullResponse, CoreSyncWireError> {
-    codec::pull_response(&body).map_err(|error| CoreSyncWireError::InvalidResponse { message: error.0 })
+    codec::pull_response(&body).map_err(|error| CoreSyncWireError::InvalidResponse { reason: error.0 })
 }
 
 #[uniffi::export(name = "core_sync_decode_push_response")]
@@ -71,7 +71,7 @@ pub fn sync_decode_push_response(
     body: Bytes,
 ) -> Result<CoreSyncPushResponse, CoreSyncWireError> {
     codec::push_response(protocol_version, &body)
-        .map_err(|error| CoreSyncWireError::InvalidResponse { message: error.0 })
+        .map_err(|error| CoreSyncWireError::InvalidResponse { reason: error.0 })
 }
 
 /// The protocol version whose bootstrap a pull above cursor zero needs, from the server's 409 body.

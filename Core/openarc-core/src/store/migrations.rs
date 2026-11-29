@@ -73,7 +73,7 @@ fn run(connection: &mut Connection, identifier: &str, migration: Migration) -> R
         if violation.is_some() {
             return Err(CoreStoreError::Database {
                 code: 787,
-                message: format!("FOREIGN KEY constraint violation in migration {identifier}"),
+                reason: format!("FOREIGN KEY constraint violation in migration {identifier}"),
             });
         }
         transaction.commit()?;
