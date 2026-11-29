@@ -9,7 +9,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use unicode_segmentation::UnicodeSegmentation;
 
-use crate::fasthash::FastSet;
+use crate::fasthash::{FastMap, FastSet};
 use crate::split_view::{CoreSplitTab, sibling_after_closing};
 use crate::sync::model::{CoreTabPlacement, CoreTabSplitGroup};
 use crate::sync::text::{canonical, has_prefix, same};
@@ -228,6 +228,104 @@ fn extension_tab_reports(tabs: &[CoreListedTab], selected_tab_id: Option<&str>) 
         .collect()
 }
 
+/// A card of the tab switcher: a tab, or a Split View with its panes in pane order.
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct CoreSwitcherCard {
+    /// The tab's place in the list.
+    pub position: u32,
+    /// The panes' places in the list when the tab is in a Split View of more than one pane.
+    pub panes: Vec<u32>,
+}
+
+/// The first place of each tab ID, by canonical ID.
+fn first_positions<'a>(
+    tabs: &'a [CoreListedTab],
+    key: impl Fn(&'a CoreSplitTab) -> &'a str,
+) -> FastMap<std::borrow::Cow<'a, str>, usize> {
+    let mut positions = FastMap::default();
+    for (position, listed) in tabs.iter().enumerate() {
+        positions.entry(canonical(key(&listed.tab))).or_insert(position);
+    }
+    positions
+}
+
+fn switcher_cards(
+    tabs: &[CoreListedTab],
+    selected: Option<&str>,
+    recent: &[String],
+    unavailable: &[String],
+    groups: &[CoreTabSplitGroup],
+    limit: usize,
+) -> Vec<CoreSwitcherCard> {
+    let unavailable = canonical_set(unavailable);
+    let by_id = first_positions(tabs, |tab| &tab.id);
+    let by_sync_id = first_positions(tabs, |tab| &tab.sync_id);
+    let position = |id: &str| by_id.get(canonical(id).as_ref()).copied();
+    // Every pane shown with a tab, or the tab alone outside a split.
+    let panes = |id: &str| -> Vec<String> {
+        let group = position(id).and_then(|position| {
+            let sync_id = &tabs[position].tab.sync_id;
+            groups.iter().find(|group| group.tab_ids.iter().any(|member| same(member, sync_id)))
+        });
+        match group {
+            Some(group) => group
+                .tab_ids
+                .iter()
+                .filter_map(|member| by_sync_id.get(canonical(member).as_ref()).map(|&at| tabs[at].tab.id.clone()))
+                .collect(),
+            None => vec![id.to_owned()],
+        }
+    };
+    let Some(selected) =
+        selected.filter(|selected| position(selected).is_some() && !unavailable.contains(canonical(selected).as_ref()))
+    else {
+        return Vec::new();
+    };
+    let mut seen: FastSet<String> = FastSet::default();
+    let mut ordered: Vec<String> = Vec::new();
+    let append = |id: &str, seen: &mut FastSet<String>, ordered: &mut Vec<String>| {
+        let key = canonical(id);
+        if unavailable.contains(key.as_ref()) || !seen.insert(key.into_owned()) {
+            return;
+        }
+        // A Split View is one card: its other panes are not listed again.
+        seen.extend(panes(id).iter().map(|pane| canonical(pane).into_owned()));
+        ordered.push(id.to_owned());
+    };
+    append(selected, &mut seen, &mut ordered);
+    for id in recent {
+        append(id, &mut seen, &mut ordered);
+    }
+    let mut rest: Vec<&CoreListedTab> = tabs
+        .iter()
+        .filter(|listed| {
+            let key = canonical(&listed.tab.id);
+            !seen.contains(key.as_ref()) && !unavailable.contains(key.as_ref())
+        })
+        .collect();
+    rest.sort_by(|left, right| right.last_activity.total_cmp(&left.last_activity));
+    for listed in rest {
+        append(&listed.tab.id, &mut seen, &mut ordered);
+    }
+    let place = |at: usize| u32::try_from(at).unwrap_or(u32::MAX);
+    ordered
+        .iter()
+        .filter_map(|id| position(id))
+        .take(limit)
+        .map(|at| {
+            let panes = panes(&tabs[at].tab.id);
+            CoreSwitcherCard {
+                position: place(at),
+                panes: if panes.len() > 1 {
+                    panes.iter().filter_map(|pane| position(pane)).map(place).collect()
+                } else {
+                    Vec::new()
+                },
+            }
+        })
+        .collect()
+}
+
 /// A window's tabs in model order.
 #[derive(Default, uniffi::Object)]
 pub struct CoreTabList {
@@ -315,6 +413,20 @@ impl CoreTabList {
     /// pages ready for a switch.
     pub fn warm_tab_ids(&self, spaces: Vec<CoreSpaceShownTab>, selected_space_id: Option<String>) -> Vec<String> {
         warm_tab_ids(&self.tabs(), &spaces, selected_space_id.as_deref())
+    }
+
+    /// The tab switcher's cards, most recently used first: the shown tab, then `recent` (latest first), then
+    /// the rest by last use, up to `limit`. Tabs in `unavailable` (closing, or pinned rows and Favorites
+    /// without a page) are left out, and a Split View is one card. Empty when the shown tab is unavailable.
+    pub fn switcher_cards(
+        &self,
+        selected_tab_id: Option<String>,
+        recent: Vec<String>,
+        unavailable: Vec<String>,
+        split_groups: Vec<CoreTabSplitGroup>,
+        limit: u32,
+    ) -> Vec<CoreSwitcherCard> {
+        switcher_cards(&self.tabs(), selected_tab_id.as_deref(), &recent, &unavailable, &split_groups, limit as usize)
     }
 
     /// The finished pages in order. Pages still being created have nothing for an extension to reach.
@@ -571,6 +683,82 @@ mod tests {
                 if *value != want[field] {
                     failures.push(format!("case {number} {field}: {value} != {}", want[field]));
                 }
+            }
+        }
+        assert!(
+            failures.is_empty(),
+            "{} mismatches:\n{}",
+            failures.len(),
+            failures[..failures.len().min(20)].join("\n")
+        );
+    }
+
+    /// The Swift model's tab switcher cards for made-up windows (`tests/fixtures/tab-switcher-cases.json.gz`).
+    #[test]
+    fn switcher_cards_match_the_swift_model() {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/tab-switcher-cases.json.gz");
+        let mut text = String::new();
+        flate2::read::GzDecoder::new(std::fs::File::open(path).unwrap()).read_to_string(&mut text).unwrap();
+        let fixture: Value = serde_json::from_str(&text).unwrap();
+        let mut failures = Vec::new();
+        for (number, (case, want)) in fixture["cases"]["cases"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .zip(fixture["expected"].as_array().unwrap())
+            .enumerate()
+        {
+            let tabs: Vec<CoreListedTab> = case["tabs"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|tab| CoreListedTab {
+                    tab: CoreSplitTab {
+                        id: tab["id"].as_str().unwrap().to_owned(),
+                        sync_id: tab["sync"].as_str().unwrap().to_owned(),
+                        space_id: "space".to_owned(),
+                        placement: CoreTabPlacement::Temporary,
+                        pinned_folder_id: None,
+                    },
+                    ready: true,
+                    last_activity: tab["activity"].as_f64().unwrap(),
+                })
+                .collect();
+            let groups: Vec<CoreTabSplitGroup> = case["groups"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|group| CoreTabSplitGroup {
+                    id: group["id"].as_str().unwrap().to_owned(),
+                    tab_ids: strings(&group["members"]),
+                    orientation: crate::sync::model::CoreTabSplitOrientation::Horizontal,
+                    fractions: None,
+                    focused_tab_id: None,
+                    title: None,
+                    system_image_name: None,
+                })
+                .collect();
+            let mut unavailable = strings(&case["blocking"]);
+            unavailable.extend(strings(&case["closedApp"]));
+            unavailable.extend(strings(&case["closedPinned"]));
+            let cards: Vec<Value> = switcher_cards(
+                &tabs,
+                case["selected"].as_str(),
+                &strings(&case["recent"]),
+                &unavailable,
+                &groups,
+                5,
+            )
+            .into_iter()
+            .map(|card| {
+                json!({
+                    "id": tabs[card.position as usize].tab.id,
+                    "panes": card.panes.iter().map(|&pane| tabs[pane as usize].tab.id.clone()).collect::<Vec<_>>(),
+                })
+            })
+            .collect();
+            if Value::from(cards.clone()) != want["cards"] {
+                failures.push(format!("case {number}: {} != {}", Value::from(cards), want["cards"]));
             }
         }
         assert!(

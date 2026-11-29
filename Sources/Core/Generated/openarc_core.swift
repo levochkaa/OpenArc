@@ -5462,6 +5462,13 @@ public protocol CoreTabListProtocol: AnyObject, Sendable {
     func spaceShownTab(spaceId: String, remembered: String?, withoutPage: [String])  -> String?
     
     /**
+     * The tab switcher's cards, most recently used first: the shown tab, then `recent` (latest first), then
+     * the rest by last use, up to `limit`. Tabs in `unavailable` (closing, or pinned rows and Favorites
+     * without a page) are left out, and a Split View is one card. Empty when the shown tab is unavailable.
+     */
+    func switcherCards(selectedTabId: String?, recent: [String], unavailable: [String], splitGroups: [CoreTabSplitGroup], limit: UInt32)  -> [CoreSwitcherCard]
+    
+    /**
      * The tab to show after `closing` goes: its split pane, else the latest selected tab with a row in its
      * Space, else the row now at its place, else the row before. Without `closing`, the selected Space's
      * first row. `excluded` tabs cannot take over, such as ones closing with it.
@@ -5627,6 +5634,25 @@ open func spaceShownTab(spaceId: String, remembered: String?, withoutPage: [Stri
         FfiConverterString.lower(spaceId),
         FfiConverterOptionString.lower(remembered),
         FfiConverterSequenceString.lower(withoutPage),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * The tab switcher's cards, most recently used first: the shown tab, then `recent` (latest first), then
+     * the rest by last use, up to `limit`. Tabs in `unavailable` (closing, or pinned rows and Favorites
+     * without a page) are left out, and a Split View is one card. Empty when the shown tab is unavailable.
+     */
+open func switcherCards(selectedTabId: String?, recent: [String], unavailable: [String], splitGroups: [CoreTabSplitGroup], limit: UInt32) -> [CoreSwitcherCard]  {
+    return try!  FfiConverterSequenceTypeCoreSwitcherCard.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_method_coretablist_switcher_cards(
+            self.uniffiCloneHandle(),
+        FfiConverterOptionString.lower(selectedTabId),
+        FfiConverterSequenceString.lower(recent),
+        FfiConverterSequenceString.lower(unavailable),
+        FfiConverterSequenceTypeCoreTabSplitGroup.lower(splitGroups),
+        FfiConverterUInt32.lower(limit),uniffiCallStatus
     )
 })
 }
@@ -9483,6 +9509,75 @@ public func FfiConverterTypeCoreSplitTab_lift(_ buf: RustBuffer) throws -> CoreS
 #endif
 @Sendable public func FfiConverterTypeCoreSplitTab_lower(_ value: CoreSplitTab) -> RustBuffer {
     return FfiConverterTypeCoreSplitTab.lower(value)
+}
+
+
+/**
+ * A card of the tab switcher: a tab, or a Split View with its panes in pane order.
+ */
+public struct CoreSwitcherCard: Equatable, Hashable {
+    /**
+     * The tab's place in the list.
+     */
+    public var position: UInt32
+    /**
+     * The panes' places in the list when the tab is in a Split View of more than one pane.
+     */
+    public var panes: [UInt32]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * The tab's place in the list.
+         */position: UInt32, 
+        /**
+         * The panes' places in the list when the tab is in a Split View of more than one pane.
+         */panes: [UInt32]) {
+        self.position = position
+        self.panes = panes
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreSwitcherCard: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreSwitcherCard: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreSwitcherCard {
+        return
+            try CoreSwitcherCard(
+                position: FfiConverterUInt32.read(from: &buf), 
+                panes: FfiConverterSequenceUInt32.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreSwitcherCard, into buf: inout [UInt8]) {
+        FfiConverterUInt32.write(value.position, into: &buf)
+        FfiConverterSequenceUInt32.write(value.panes, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreSwitcherCard_lift(_ buf: RustBuffer) throws -> CoreSwitcherCard {
+    return try FfiConverterTypeCoreSwitcherCard.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreSwitcherCard_lower(_ value: CoreSwitcherCard) -> RustBuffer {
+    return FfiConverterTypeCoreSwitcherCard.lower(value)
 }
 
 
@@ -20141,6 +20236,31 @@ fileprivate struct FfiConverterSequenceTypeCoreSplitTab: FfiConverterRustBuffer 
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeCoreSwitcherCard: FfiConverterRustBuffer {
+    typealias SwiftType = [CoreSwitcherCard]
+
+    public static func write(_ value: [CoreSwitcherCard], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeCoreSwitcherCard.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [CoreSwitcherCard] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [CoreSwitcherCard]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeCoreSwitcherCard.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeCoreSyncBoostEntry: FfiConverterRustBuffer {
     typealias SwiftType = [CoreSyncBoostEntry]
 
@@ -24480,6 +24600,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_method_coretablist_space_shown_tab() != 57153) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_method_coretablist_switcher_cards() != 11602) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_method_coretablist_tab_after_closing() != 30333) {

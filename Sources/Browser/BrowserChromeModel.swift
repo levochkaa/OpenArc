@@ -8902,67 +8902,28 @@ extension BrowserChromeModel: BrowserSyncExpiryScheduling {
 @MainActor private extension BrowserChromeModel {
     func tabSwitcherEntries() -> [TabSwitcherEntry] {
         pruneTabSwitcherTracking()
-
-        guard
-            let selectedTabID,
-            tabs.contains(where: { $0.id == selectedTabID }),
-            !blocksTabInteraction(selectedTabID),
-            !closedAppTabIDs.contains(selectedTabID),
-            !closedPinnedTabIDs.contains(selectedTabID)
-        else {
-            return []
+        let unavailable = closingTabIDs.filter { blocksTabInteraction($0) }
+            .union(closedAppTabIDs)
+            .union(closedPinnedTabIDs)
+        let list = syncedCoreTabs()
+        return list.switcherCards(
+            selectedTabId: selectedTabID,
+            recent: recentlySelectedTabIDs,
+            unavailable: Array(unavailable),
+            splitGroups: validatedSplitGroups().map(\.core),
+            limit: UInt32(Self.tabSwitcherMaximumEntries),
+        )
+        .map { card in
+            let tab = tabs[Int(card.position)]
+            return TabSwitcherEntry(
+                tab: tab,
+                previewImage: tabPreviewImagesByID[tab.id],
+                splitPanes: card.panes.map { position in
+                    let pane = tabs[Int(position)]
+                    return (pane, tabPreviewImagesByID[pane.id])
+                },
+            )
         }
-
-        var seenTabIDs = Set<String>()
-        var orderedTabIDs = [String]()
-
-        func appendTabID(_ tabID: String) {
-            guard
-                !blocksTabInteraction(tabID),
-                !closedAppTabIDs.contains(tabID),
-                !closedPinnedTabIDs.contains(tabID),
-                seenTabIDs.insert(tabID).inserted
-            else {
-                return
-            }
-
-            // A Split View is one card: its other panes are not listed again.
-            seenTabIDs.formUnion(splitPaneTabIDs(forTabID: tabID))
-            orderedTabIDs.append(tabID)
-        }
-
-        appendTabID(selectedTabID)
-        recentlySelectedTabIDs.forEach(appendTabID)
-
-        let fallbackTabs = tabs
-            .filter {
-                !seenTabIDs.contains($0.id)
-                    && !blocksTabInteraction($0.id)
-                    && !closedAppTabIDs.contains($0.id)
-                    && !closedPinnedTabIDs.contains($0.id)
-            }
-            .sorted { lhs, rhs in
-                lhs.lastActivityAt > rhs.lastActivityAt
-            }
-        fallbackTabs.map(\.id).forEach(appendTabID)
-
-        return orderedTabIDs
-            .compactMap { tabID in
-                tabs.first { $0.id == tabID }
-            }
-            .prefix(Self.tabSwitcherMaximumEntries)
-            .map { tab in
-                let panes = splitPaneTabIDs(forTabID: tab.id)
-                return TabSwitcherEntry(
-                    tab: tab,
-                    previewImage: tabPreviewImagesByID[tab.id],
-                    splitPanes: panes.count > 1
-                        ? panes.compactMap { id in
-                            tabs.first { $0.id == id }.map { ($0, tabPreviewImagesByID[id]) }
-                        }
-                        : [],
-                )
-            }
     }
 
     func scheduleTabSwitcherPresentation() {
