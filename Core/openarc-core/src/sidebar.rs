@@ -2,7 +2,10 @@
 //! whose containers list their items in order. Visible rows and drops come from the same tree. A drop plan
 //! moves tabs or a folder to a container before a sibling and gives every pinned item its rank.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
+use std::sync::Arc as Shared;
+
+use crate::fasthash::{FastMap as HashMap, FastSet};
 use std::sync::{Arc, Mutex};
 
 use crate::sync::model::CoreTabPlacement;
@@ -22,40 +25,10 @@ pub struct CoreSidebarContainer {
     pub folder_id: Option<String>,
 }
 
-impl CoreSidebarContainer {
-    fn app() -> Self {
-        Self { section: CoreSidebarSection::App, space_id: None, folder_id: None }
-    }
-
-    fn pinned(space_id: &str, folder_id: Option<&str>) -> Self {
-        Self {
-            section: CoreSidebarSection::SpacePinned,
-            space_id: Some(space_id.to_owned()),
-            folder_id: folder_id.map(str::to_owned),
-        }
-    }
-
-    fn temporary(space_id: &str) -> Self {
-        Self { section: CoreSidebarSection::Temporary, space_id: Some(space_id.to_owned()), folder_id: None }
-    }
-}
-
 #[derive(Clone, Debug, PartialEq, Eq, Hash, uniffi::Enum)]
 pub enum CoreSidebarItem {
     Tab { id: String },
     Folder { id: String },
-}
-
-impl CoreSidebarItem {
-    /// Swift's `"folder:\(id)" < "tab:\(id)"`: every folder before every tab, then ids in order.
-    fn order(&self, other: &Self) -> std::cmp::Ordering {
-        match (self, other) {
-            (Self::Folder { id: left }, Self::Folder { id: right })
-            | (Self::Tab { id: left }, Self::Tab { id: right }) => crate::sync::text::order(left, right),
-            (Self::Folder { .. }, Self::Tab { .. }) => std::cmp::Ordering::Less,
-            (Self::Tab { .. }, Self::Folder { .. }) => std::cmp::Ordering::Greater,
-        }
-    }
 }
 
 /// What the tree reads of a tab.
@@ -110,137 +83,239 @@ pub struct CoreSidebarMovePlan {
     pub folders: Vec<CoreSidebarFolder>,
 }
 
+/// No name: the app's container has no Space, a root container no folder.
+const NONE: u32 = u32::MAX;
+
+/// Every id the tree has seen, numbered, so containers and items are small copies.
+#[derive(Clone, Default)]
+struct Names {
+    list: Vec<Shared<str>>,
+    index: HashMap<Shared<str>, u32>,
+}
+
+impl Names {
+    fn intern(&mut self, name: &str) -> u32 {
+        if let Some(&number) = self.index.get(name) {
+            return number;
+        }
+        let number = self.list.len() as u32;
+        let shared: Shared<str> = Shared::from(name);
+        self.list.push(shared.clone());
+        self.index.insert(shared, number);
+        number
+    }
+
+    fn find(&self, name: &str) -> Option<u32> {
+        self.index.get(name).copied()
+    }
+
+    fn name(&self, number: u32) -> &str {
+        &self.list[number as usize]
+    }
+
+    fn optional(&self, number: u32) -> Option<String> {
+        (number != NONE).then(|| self.name(number).to_owned())
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+struct Key {
+    section: CoreSidebarSection,
+    space: u32,
+    folder: u32,
+}
+
+impl Key {
+    const APP: Key = Key { section: CoreSidebarSection::App, space: NONE, folder: NONE };
+
+    fn pinned(space: u32, folder: u32) -> Self {
+        Self { section: CoreSidebarSection::SpacePinned, space, folder }
+    }
+
+    fn temporary(space: u32) -> Self {
+        Self { section: CoreSidebarSection::Temporary, space, folder: NONE }
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+enum Node {
+    Tab(u32),
+    Folder(u32),
+}
+
+#[derive(Clone, Copy, PartialEq)]
+struct TabState {
+    id: u32,
+    space: u32,
+    placement: CoreTabPlacement,
+    folder: u32,
+    rank: Option<f64>,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+struct FolderState {
+    space: u32,
+    parent: u32,
+    expanded: bool,
+    rank: Option<f64>,
+}
+
 #[derive(Clone, Default)]
 struct Tree {
-    space_ids: Vec<String>,
-    tabs: Vec<CoreSidebarTab>,
-    children: HashMap<CoreSidebarContainer, Vec<CoreSidebarItem>>,
+    names: Names,
+    spaces: Vec<u32>,
+    tabs: Vec<TabState>,
+    children: HashMap<Key, Vec<Node>>,
     /// Containers in the order they were made, so every walk over them is the same each time.
-    container_order: Vec<CoreSidebarContainer>,
-    folders: HashMap<String, CoreSidebarFolder>,
-    folder_order: Vec<String>,
-    parents: HashMap<CoreSidebarItem, CoreSidebarContainer>,
+    container_order: Vec<Key>,
+    folders: HashMap<u32, FolderState>,
+    folder_order: Vec<u32>,
+    parents: HashMap<Node, Key>,
 }
 
 impl Tree {
-    fn ensure(&mut self, container: &CoreSidebarContainer) -> &mut Vec<CoreSidebarItem> {
-        if !self.children.contains_key(container) {
-            self.container_order.push(container.clone());
-            self.children.insert(container.clone(), Vec::new());
+    fn ensure(&mut self, key: Key) -> &mut Vec<Node> {
+        if !self.children.contains_key(&key) {
+            self.container_order.push(key);
+            self.children.insert(key, Vec::new());
         }
-        self.children.get_mut(container).expect("the container was just made")
+        self.children.get_mut(&key).expect("the container was just made")
     }
 
-    fn append(&mut self, item: CoreSidebarItem, container: &CoreSidebarContainer) {
-        let items = self.ensure(container);
-        if !items.contains(&item) {
-            items.push(item);
+    fn append(&mut self, node: Node, key: Key) {
+        let items = self.ensure(key);
+        if !items.contains(&node) {
+            items.push(node);
         }
     }
 
-    /// A tab's first place: a tab is listed once, so it skips the search for itself.
-    fn append_tab(&mut self, item: CoreSidebarItem, container: &CoreSidebarContainer) {
-        self.ensure(container).push(item);
-    }
-
-    fn set(&mut self, container: CoreSidebarContainer, items: Vec<CoreSidebarItem>) {
-        *self.ensure(&container) = items;
+    fn set(&mut self, key: Key, items: Vec<Node>) {
+        *self.ensure(key) = items;
     }
 
     fn new(layout: &CoreSidebarLayout) -> Self {
-        let mut tree = Tree { space_ids: layout.space_ids.clone(), tabs: layout.tabs.clone(), ..Tree::default() };
+        let mut tree = Tree::default();
+        tree.spaces = layout.space_ids.iter().map(|space| tree.names.intern(space)).collect();
         for folder in &layout.folders {
-            if !tree.folders.contains_key(&folder.id) {
-                tree.folder_order.push(folder.id.clone());
+            let id = tree.names.intern(&folder.id);
+            let state = FolderState {
+                space: tree.names.intern(&folder.space_id),
+                parent: folder.parent_folder_id.as_deref().map_or(NONE, |parent| tree.names.intern(parent)),
+                expanded: folder.is_expanded,
+                rank: folder.pinned_sibling_rank,
+            };
+            if tree.folders.insert(id, state).is_none() {
+                tree.folder_order.push(id);
             }
-            tree.folders.insert(folder.id.clone(), folder.clone());
         }
-        tree.set(
-            CoreSidebarContainer::app(),
-            layout.app_tab_ids.iter().map(|id| CoreSidebarItem::Tab { id: id.clone() }).collect(),
-        );
-        for space in &layout.space_ids {
-            tree.set(CoreSidebarContainer::pinned(space, None), Vec::new());
-            let temporary = layout
+        tree.tabs = layout
+            .tabs
+            .iter()
+            .map(|tab| TabState {
+                id: tree.names.intern(&tab.id),
+                space: tree.names.intern(&tab.space_id),
+                placement: tab.placement,
+                folder: tab.pinned_folder_id.as_deref().map_or(NONE, |folder| tree.names.intern(folder)),
+                rank: tab.pinned_sibling_rank,
+            })
+            .collect();
+        let app: Vec<Node> = layout.app_tab_ids.iter().map(|id| Node::Tab(tree.names.intern(id))).collect();
+        tree.set(Key::APP, app);
+        for space in tree.spaces.clone() {
+            tree.set(Key::pinned(space, NONE), Vec::new());
+            let temporary = tree
                 .tabs
                 .iter()
-                .filter(|tab| tab.space_id == *space && tab.placement == CoreTabPlacement::Temporary)
-                .map(|tab| CoreSidebarItem::Tab { id: tab.id.clone() })
+                .filter(|tab| tab.space == space && tab.placement == CoreTabPlacement::Temporary)
+                .map(|tab| Node::Tab(tab.id))
                 .collect();
-            tree.set(CoreSidebarContainer::temporary(space), temporary);
+            tree.set(Key::temporary(space), temporary);
         }
-        for folder in &layout.folders {
-            tree.set(CoreSidebarContainer::pinned(&folder.space_id, Some(&folder.id)), Vec::new());
+        for id in tree.folder_order.clone() {
+            let space = tree.folders[&id].space;
+            tree.set(Key::pinned(space, id), Vec::new());
         }
         // A folder links to the same parent for every tab inside it (they share its Space), so each folder's
         // chain is walked once.
-        let mut linked = HashSet::new();
-        for tab in layout.tabs.iter().filter(|tab| tab.placement == CoreTabPlacement::SpacePinned) {
-            let mut folder_id = tab.pinned_folder_id.clone();
-            if folder_id
-                .as_ref()
-                .is_some_and(|id| tree.folders.get(id).map(|folder| &folder.space_id) != Some(&tab.space_id))
-            {
-                folder_id = None;
-            }
-            let mut container = CoreSidebarContainer::pinned(&tab.space_id, folder_id.as_deref());
-            tree.append_tab(CoreSidebarItem::Tab { id: tab.id.clone() }, &container);
-            while let Some(id) = container.folder_id.clone() {
-                let Some(folder) = tree.folders.get(&id).cloned() else { break };
-                if !linked.insert(id.clone()) {
+        let mut linked = FastSet::default();
+        for tab in tree.tabs.clone().into_iter().filter(|tab| tab.placement == CoreTabPlacement::SpacePinned) {
+            let folder =
+                if tab.folder != NONE && tree.folders.get(&tab.folder).map(|folder| folder.space) == Some(tab.space) {
+                    tab.folder
+                } else {
+                    NONE
+                };
+            let mut key = Key::pinned(tab.space, folder);
+            // A tab is listed once, so it skips the search for itself.
+            tree.ensure(key).push(Node::Tab(tab.id));
+            while key.folder != NONE {
+                let id = key.folder;
+                let Some(state) = tree.folders.get(&id).copied() else { break };
+                if !linked.insert(id) {
                     break;
                 }
-                let parent_id = folder
-                    .parent_folder_id
-                    .filter(|parent| tree.folders.get(parent).is_some_and(|parent| parent.space_id == tab.space_id));
-                let parent = CoreSidebarContainer::pinned(&tab.space_id, parent_id.as_deref());
-                tree.append(CoreSidebarItem::Folder { id }, &parent);
-                container = parent;
+                let parent = if state.parent != NONE
+                    && tree.folders.get(&state.parent).is_some_and(|parent| parent.space == tab.space)
+                {
+                    state.parent
+                } else {
+                    NONE
+                };
+                let parent_key = Key::pinned(tab.space, parent);
+                tree.append(Node::Folder(id), parent_key);
+                key = parent_key;
             }
         }
         // Legacy snapshots infer populated folders from their first descendant. Empty folders are independent
         // identities and follow those known items.
-        for folder in &layout.folders {
-            let parent = folder.parent_folder_id.as_ref().filter(|parent| {
-                **parent != folder.id
-                    && tree.folders.get(*parent).is_some_and(|value| value.space_id == folder.space_id)
-            });
-            tree.append(
-                CoreSidebarItem::Folder { id: folder.id.clone() },
-                &CoreSidebarContainer::pinned(&folder.space_id, parent.map(String::as_str)),
-            );
+        for id in tree.folder_order.clone() {
+            let state = tree.folders[&id];
+            let parent = if state.parent != NONE
+                && state.parent != id
+                && tree.folders.get(&state.parent).is_some_and(|parent| parent.space == state.space)
+            {
+                state.parent
+            } else {
+                NONE
+            };
+            tree.append(Node::Folder(id), Key::pinned(state.space, parent));
         }
-        let tab_ranks: HashMap<&str, Option<f64>> =
-            layout.tabs.iter().map(|tab| (tab.id.as_str(), tab.pinned_sibling_rank)).collect();
-        for container in tree.container_order.clone() {
-            if container.section != CoreSidebarSection::SpacePinned {
+        let tab_ranks: HashMap<u32, Option<f64>> = tree.tabs.iter().map(|tab| (tab.id, tab.rank)).collect();
+        for key in tree.container_order.clone() {
+            if key.section != CoreSidebarSection::SpacePinned {
                 continue;
             }
-            let items = tree.children.get(&container).cloned().unwrap_or_default();
-            let mut ranked: Vec<(f64, CoreSidebarItem)> = items
-                .into_iter()
+            let Some(items) = tree.children.get(&key) else { continue };
+            let mut ranked: Vec<(f64, Node)> = items
+                .iter()
                 .enumerate()
-                .map(|(index, item)| {
-                    let explicit = match &item {
-                        CoreSidebarItem::Tab { id } => tab_ranks.get(id.as_str()).copied().flatten(),
-                        CoreSidebarItem::Folder { id } => {
-                            tree.folders.get(id).and_then(|folder| folder.pinned_sibling_rank)
-                        }
+                .map(|(index, node)| {
+                    let explicit = match node {
+                        Node::Tab(id) => tab_ranks.get(id).copied().flatten(),
+                        Node::Folder(id) => tree.folders.get(id).and_then(|folder| folder.rank),
                     };
-                    (explicit.filter(|rank| rank.is_finite()).unwrap_or(index as f64), item)
+                    (explicit.filter(|rank| rank.is_finite()).unwrap_or(index as f64), *node)
                 })
                 .collect();
-            // Swift compares ranks with `<`, so 0 and -0 tie and fall back to the item's key.
+            // Swift compares ranks with `<`, so 0 and -0 tie and fall back to "folder:<id>" < "tab:<id>".
+            let names = &tree.names;
             ranked.sort_by(|left, right| {
                 if left.0 == right.0 {
-                    left.1.order(&right.1)
+                    match (left.1, right.1) {
+                        (Node::Folder(a), Node::Folder(b)) | (Node::Tab(a), Node::Tab(b)) => {
+                            crate::sync::text::order(names.name(a), names.name(b))
+                        }
+                        (Node::Folder(_), Node::Tab(_)) => std::cmp::Ordering::Less,
+                        (Node::Tab(_), Node::Folder(_)) => std::cmp::Ordering::Greater,
+                    }
                 } else if left.0 < right.0 {
                     std::cmp::Ordering::Less
                 } else {
                     std::cmp::Ordering::Greater
                 }
             });
-            tree.children.insert(container, ranked.into_iter().map(|(_, item)| item).collect());
+            let sorted = ranked.into_iter().map(|(_, node)| node).collect();
+            tree.children.insert(key, sorted);
         }
         tree.index_parents();
         tree
@@ -248,95 +323,160 @@ impl Tree {
 
     fn index_parents(&mut self) {
         self.parents.clear();
-        for container in &self.container_order {
-            for item in self.children.get(container).into_iter().flatten() {
-                self.parents.insert(item.clone(), container.clone());
+        for key in &self.container_order {
+            for node in self.children.get(key).into_iter().flatten() {
+                self.parents.insert(*node, *key);
             }
         }
     }
 
-    fn items(&self, container: &CoreSidebarContainer) -> Vec<CoreSidebarItem> {
-        self.children.get(container).cloned().unwrap_or_default()
+    // MARK: Names at the boundary
+
+    fn key(&self, container: &CoreSidebarContainer) -> Option<Key> {
+        let space = match &container.space_id {
+            Some(space) => self.names.find(space)?,
+            None => NONE,
+        };
+        let folder = match &container.folder_id {
+            Some(folder) => self.names.find(folder)?,
+            None => NONE,
+        };
+        Some(Key { section: container.section, space, folder })
     }
 
-    fn tab_ids(&self, container: &CoreSidebarContainer) -> Vec<String> {
-        fn collect(
-            tree: &Tree,
-            container: &CoreSidebarContainer,
-            visited: &mut HashSet<String>,
-            output: &mut Vec<String>,
-        ) {
-            for item in tree.children.get(container).into_iter().flatten() {
-                match item {
-                    CoreSidebarItem::Tab { id } => output.push(id.clone()),
-                    CoreSidebarItem::Folder { id } => {
-                        let Some(folder) = tree.folders.get(id) else { continue };
-                        if visited.insert(id.clone()) {
-                            collect(tree, &CoreSidebarContainer::pinned(&folder.space_id, Some(id)), visited, output);
+    fn intern_key(&mut self, container: &CoreSidebarContainer) -> Key {
+        let space = container.space_id.as_deref().map_or(NONE, |space| self.names.intern(space));
+        let folder = container.folder_id.as_deref().map_or(NONE, |folder| self.names.intern(folder));
+        Key { section: container.section, space, folder }
+    }
+
+    fn container(&self, key: Key) -> CoreSidebarContainer {
+        CoreSidebarContainer {
+            section: key.section,
+            space_id: self.names.optional(key.space),
+            folder_id: self.names.optional(key.folder),
+        }
+    }
+
+    fn node(&self, item: &CoreSidebarItem) -> Option<Node> {
+        match item {
+            CoreSidebarItem::Tab { id } => self.names.find(id).map(Node::Tab),
+            CoreSidebarItem::Folder { id } => self.names.find(id).map(Node::Folder),
+        }
+    }
+
+    fn intern_node(&mut self, item: &CoreSidebarItem) -> Node {
+        match item {
+            CoreSidebarItem::Tab { id } => Node::Tab(self.names.intern(id)),
+            CoreSidebarItem::Folder { id } => Node::Folder(self.names.intern(id)),
+        }
+    }
+
+    fn item(&self, node: Node) -> CoreSidebarItem {
+        match node {
+            Node::Tab(id) => CoreSidebarItem::Tab { id: self.names.name(id).to_owned() },
+            Node::Folder(id) => CoreSidebarItem::Folder { id: self.names.name(id).to_owned() },
+        }
+    }
+
+    fn folder(&self, id: u32) -> Option<CoreSidebarFolder> {
+        let state = self.folders.get(&id)?;
+        Some(CoreSidebarFolder {
+            id: self.names.name(id).to_owned(),
+            space_id: self.names.name(state.space).to_owned(),
+            parent_folder_id: self.names.optional(state.parent),
+            is_expanded: state.expanded,
+            pinned_sibling_rank: state.rank,
+        })
+    }
+
+    fn tab(&self, state: &TabState) -> CoreSidebarTab {
+        CoreSidebarTab {
+            id: self.names.name(state.id).to_owned(),
+            space_id: self.names.name(state.space).to_owned(),
+            placement: state.placement,
+            pinned_folder_id: self.names.optional(state.folder),
+            pinned_sibling_rank: state.rank,
+        }
+    }
+
+    // MARK: Reading
+
+    fn items(&self, key: Key) -> &[Node] {
+        self.children.get(&key).map_or(&[], Vec::as_slice)
+    }
+
+    fn tab_nodes(&self, key: Key, output: &mut Vec<u32>) {
+        fn collect(tree: &Tree, key: Key, visited: &mut FastSet<u32>, output: &mut Vec<u32>) {
+            for node in tree.items(key) {
+                match *node {
+                    Node::Tab(id) => output.push(id),
+                    Node::Folder(id) => {
+                        let Some(folder) = tree.folders.get(&id) else { continue };
+                        if visited.insert(id) {
+                            collect(tree, Key::pinned(folder.space, id), visited, output);
                         }
                     }
                 }
             }
         }
-        let mut output = Vec::new();
-        collect(self, container, &mut HashSet::new(), &mut output);
-        output
+        collect(self, key, &mut FastSet::default(), output);
     }
 
-    fn descendant_folder_ids(&self, folder_id: &str) -> Vec<String> {
-        fn collect(tree: &Tree, id: &str, result: &mut Vec<String>, seen: &mut HashSet<String>) {
-            if !seen.insert(id.to_owned()) {
+    fn descendants(&self, folder: u32) -> Vec<u32> {
+        fn collect(tree: &Tree, id: u32, result: &mut Vec<u32>, seen: &mut FastSet<u32>) {
+            if !seen.insert(id) {
                 return;
             }
-            result.push(id.to_owned());
-            let Some(folder) = tree.folders.get(id) else { return };
-            for item in tree.items(&CoreSidebarContainer::pinned(&folder.space_id, Some(id))) {
-                if let CoreSidebarItem::Folder { id: child } = item {
-                    collect(tree, &child, result, seen);
+            result.push(id);
+            let Some(folder) = tree.folders.get(&id) else { return };
+            for node in tree.items(Key::pinned(folder.space, id)) {
+                if let Node::Folder(child) = *node {
+                    collect(tree, child, result, seen);
                 }
             }
         }
         let mut result = Vec::new();
-        collect(self, folder_id, &mut result, &mut HashSet::new());
+        collect(self, folder, &mut result, &mut FastSet::default());
         result
     }
 
-    fn ordered_tab_ids(&self) -> Vec<String> {
-        let mut ids = self.tab_ids(&CoreSidebarContainer::app());
-        for space in &self.space_ids {
-            ids.extend(self.tab_ids(&CoreSidebarContainer::pinned(space, None)));
-            ids.extend(self.tab_ids(&CoreSidebarContainer::temporary(space)));
+    fn ordered_tabs(&self) -> Vec<u32> {
+        let mut ids = Vec::with_capacity(self.tabs.len());
+        self.tab_nodes(Key::APP, &mut ids);
+        for &space in &self.spaces {
+            self.tab_nodes(Key::pinned(space, NONE), &mut ids);
+            self.tab_nodes(Key::temporary(space), &mut ids);
         }
-        let seen: HashSet<String> = ids.iter().cloned().collect();
-        ids.extend(self.tabs.iter().filter(|tab| !seen.contains(&tab.id)).map(|tab| tab.id.clone()));
+        let seen: FastSet<u32> = ids.iter().copied().collect();
+        ids.extend(self.tabs.iter().map(|tab| tab.id).filter(|id| !seen.contains(id)));
         ids
     }
 
     /// Ranks every pinned item by its place among its siblings; other tabs lose their rank.
-    fn assign_pinned_ranks(&mut self, tabs: &mut [CoreSidebarTab], preserving_existing: bool) {
-        let indices: HashMap<String, usize> =
-            tabs.iter().enumerate().map(|(index, tab)| (tab.id.clone(), index)).collect();
+    fn assign_pinned_ranks(&mut self, tabs: &mut [TabState], preserving_existing: bool) {
+        let indices: HashMap<u32, usize> = tabs.iter().enumerate().map(|(index, tab)| (tab.id, index)).collect();
         for tab in tabs.iter_mut().filter(|tab| tab.placement != CoreTabPlacement::SpacePinned) {
-            tab.pinned_sibling_rank = None;
+            tab.rank = None;
         }
-        for container in self.container_order.clone() {
-            if container.section != CoreSidebarSection::SpacePinned {
+        for key in self.container_order.clone() {
+            if key.section != CoreSidebarSection::SpacePinned {
                 continue;
             }
-            for (rank, item) in self.items(&container).into_iter().enumerate() {
-                match item {
-                    CoreSidebarItem::Tab { id } => {
+            for (rank, node) in self.items(key).to_vec().into_iter().enumerate() {
+                match node {
+                    Node::Tab(id) => {
                         if let Some(&index) = indices.get(&id)
-                            && (!preserving_existing || tabs[index].pinned_sibling_rank.is_none())
+                            && (!preserving_existing || tabs[index].rank.is_none())
                         {
-                            tabs[index].pinned_sibling_rank = Some(rank as f64);
+                            tabs[index].rank = Some(rank as f64);
                         }
                     }
-                    CoreSidebarItem::Folder { id } => {
+                    Node::Folder(id) => {
                         if let Some(folder) = self.folders.get_mut(&id)
-                            && (!preserving_existing || folder.pinned_sibling_rank.is_none())
+                            && (!preserving_existing || folder.rank.is_none())
                         {
-                            folder.pinned_sibling_rank = Some(rank as f64);
+                            folder.rank = Some(rank as f64);
                         }
                     }
                 }
@@ -344,23 +484,26 @@ impl Tree {
         }
     }
 
-    fn folders_in_order(&self, order: &[String]) -> Vec<CoreSidebarFolder> {
-        order.iter().filter_map(|id| self.folders.get(id).cloned()).collect()
+    fn tab_state(&mut self, tab: &CoreSidebarTab) -> TabState {
+        TabState {
+            id: self.names.intern(&tab.id),
+            space: self.names.intern(&tab.space_id),
+            placement: tab.placement,
+            folder: tab.pinned_folder_id.as_deref().map_or(NONE, |folder| self.names.intern(folder)),
+            rank: tab.pinned_sibling_rank,
+        }
     }
 
     fn children_list(&self) -> Vec<CoreSidebarContainerItems> {
         self.container_order
             .iter()
-            .filter_map(|container| {
-                self.children
-                    .get(container)
-                    .map(|items| CoreSidebarContainerItems { container: container.clone(), items: items.clone() })
+            .filter_map(|key| {
+                self.children.get(key).map(|items| CoreSidebarContainerItems {
+                    container: self.container(*key),
+                    items: items.iter().map(|node| self.item(*node)).collect(),
+                })
             })
             .collect()
-    }
-
-    fn same_children(&self, other: &Tree) -> bool {
-        self.children == other.children
     }
 }
 
@@ -374,54 +517,57 @@ pub fn move_plan(
     moved_changes_more: bool,
 ) -> Option<CoreSidebarMovePlan> {
     let mut tree = Tree::new(layout);
-    let original_order = tree.ordered_tab_ids();
-    let original_tree = tree.clone();
+    let original_order = tree.ordered_tabs();
+    let original_children = tree.children.clone();
+    let original_folders = tree.folders.clone();
     let target = &drop.container;
     if target.section != CoreSidebarSection::App
         && !target.space_id.as_ref().is_some_and(|space| layout.space_ids.contains(space))
     {
         return None;
     }
-    if let Some(folder_id) = &target.folder_id
+    let target_key = tree.intern_key(target);
+    if target_key.folder != NONE
         && (target.section != CoreSidebarSection::SpacePinned
-            || tree.folders.get(folder_id).map(|folder| &folder.space_id) != target.space_id.as_ref())
+            || tree.folders.get(&target_key.folder).map(|folder| folder.space) != Some(target_key.space))
     {
         return None;
     }
-    let siblings = tree.items(target);
-    if drop.before_item.as_ref().is_some_and(|before| !siblings.contains(before)) {
-        return None;
-    }
-    let original_index = drop
-        .before_item
-        .as_ref()
-        .and_then(|before| siblings.iter().position(|item| item == before))
-        .unwrap_or(siblings.len());
-    let payload: HashSet<&String> = drop.tab_ids.iter().collect();
-    let original_tabs: HashMap<String, CoreSidebarTab> =
-        layout.tabs.iter().map(|tab| (tab.id.clone(), tab.clone())).collect();
-    let mut updated_tabs = original_tabs.clone();
-    let moving_items: Vec<CoreSidebarItem> = match &drop.primary {
+    let siblings = tree.items(target_key).to_vec();
+    let before = match &drop.before_item {
+        Some(item) => Some(tree.node(item).filter(|node| siblings.contains(node))?),
+        None => None,
+    };
+    let original_index =
+        before.and_then(|node| siblings.iter().position(|item| *item == node)).unwrap_or(siblings.len());
+    let payload: FastSet<u32> = drop.tab_ids.iter().map(|id| tree.names.intern(id)).collect();
+    let mut states: Vec<TabState> = tree.tabs.clone();
+    let index_of: HashMap<u32, usize> = states.iter().enumerate().map(|(index, tab)| (tab.id, index)).collect();
+    // Swift compares every tab with `==`, and a NaN rank never equals itself.
+    let mut tabs_changed = states.iter().any(|tab| tab.rank.is_some_and(f64::is_nan));
+    let moving_items: Vec<Node> = match &drop.primary {
         CoreSidebarItem::Tab { id: primary } => {
-            if !payload.contains(primary)
+            let primary = tree.names.intern(primary);
+            if !payload.contains(&primary)
                 || payload.is_empty()
                 || (payload.len() != 1 && target.section == CoreSidebarSection::App)
             {
                 return None;
             }
-            let items: Vec<CoreSidebarItem> = tree
-                .ordered_tab_ids()
-                .into_iter()
-                .filter(|id| payload.contains(id))
-                .map(|id| CoreSidebarItem::Tab { id })
-                .collect();
+            let items: Vec<Node> =
+                tree.ordered_tabs().into_iter().filter(|id| payload.contains(id)).map(Node::Tab).collect();
             if items.len() != payload.len() {
                 return None;
             }
             let moved = moved?;
-            for id in &payload {
-                let transformed = moved.iter().find(|tab| tab.id == **id)?;
-                updated_tabs.insert((*id).clone(), transformed.clone());
+            for &id in &payload {
+                let name = tree.names.name(id).to_owned();
+                let transformed = moved.iter().find(|tab| tab.id == name)?;
+                let state = tree.tab_state(transformed);
+                let index = *index_of.get(&id)?;
+                // Ranks compare as Swift's `==` does: a NaN rank is never equal, even to itself.
+                tabs_changed |= state != states[index];
+                states[index] = state;
             }
             items
         }
@@ -429,73 +575,77 @@ pub fn move_plan(
             if target.section != CoreSidebarSection::SpacePinned {
                 return None;
             }
-            let folder = tree.folders.get(id)?.clone();
-            let descendants = tree.descendant_folder_ids(id);
-            if target.folder_id.as_ref().is_some_and(|folder_id| descendants.contains(folder_id)) {
+            let id = tree.names.find(id)?;
+            let folder = *tree.folders.get(&id)?;
+            let descendants = tree.descendants(id);
+            if target_key.folder != NONE && descendants.contains(&target_key.folder) {
                 return None;
             }
-            let inside: HashSet<String> =
-                tree.tab_ids(&CoreSidebarContainer::pinned(&folder.space_id, Some(id))).into_iter().collect();
-            if inside != payload.iter().map(|id| (*id).clone()).collect() {
+            let mut inside = Vec::new();
+            tree.tab_nodes(Key::pinned(folder.space, id), &mut inside);
+            if inside.into_iter().collect::<FastSet<u32>>() != payload {
                 return None;
             }
-            let space_id = target.space_id.clone()?;
-            for descendant in &descendants {
-                let Some(mut value) = tree.folders.get(descendant).cloned() else { continue };
-                let old_container = CoreSidebarContainer::pinned(&value.space_id, Some(descendant));
-                value.space_id = space_id.clone();
+            let space = target_key.space;
+            for &descendant in &descendants {
+                let Some(mut value) = tree.folders.get(&descendant).copied() else { continue };
+                let old_key = Key::pinned(value.space, descendant);
+                value.space = space;
                 if descendant == id {
-                    value.parent_folder_id = target.folder_id.clone();
-                    if target.folder_id.is_some() {
-                        value.is_expanded = true;
+                    value.parent = target_key.folder;
+                    if target_key.folder != NONE {
+                        value.expanded = true;
                     }
                 }
-                tree.folders.insert(descendant.clone(), value);
-                let contents = tree.children.remove(&old_container).unwrap_or_default();
-                tree.set(CoreSidebarContainer::pinned(&space_id, Some(descendant)), contents);
+                tree.folders.insert(descendant, value);
+                let contents = tree.children.remove(&old_key).unwrap_or_default();
+                tree.set(Key::pinned(space, descendant), contents);
             }
-            for tab_id in &payload {
-                if let Some(tab) = updated_tabs.get_mut(*tab_id) {
-                    tab.space_id = space_id.clone();
+            for &tab_id in &payload {
+                if let Some(&index) = index_of.get(&tab_id) {
+                    tabs_changed |= states[index].space != space;
+                    states[index].space = space;
                 }
             }
-            vec![CoreSidebarItem::Folder { id: id.clone() }]
+            vec![Node::Folder(id)]
         }
     };
-    let moving: HashSet<&CoreSidebarItem> = moving_items.iter().collect();
-    let index = siblings[..original_index].iter().filter(|item| !moving.contains(item)).count();
+    let moving: FastSet<Node> = moving_items.iter().copied().collect();
+    let index = siblings[..original_index].iter().filter(|node| !moving.contains(node)).count();
     for items in tree.children.values_mut() {
-        items.retain(|item| !moving.contains(item));
+        items.retain(|node| !moving.contains(node));
     }
-    let length = tree.items(target).len();
-    let target_items = tree.ensure(target);
+    let length = tree.items(target_key).len();
     let position = index.min(length);
-    for (offset, item) in moving_items.iter().enumerate() {
-        target_items.insert(position + offset, item.clone());
+    let target_items = tree.ensure(target_key);
+    for (offset, node) in moving_items.iter().enumerate() {
+        target_items.insert(position + offset, *node);
     }
-    let ordered = tree.ordered_tab_ids();
+    let ordered = tree.ordered_tabs();
     if ordered.iter().collect::<HashSet<_>>().len() != layout.tabs.len() || ordered.len() != layout.tabs.len() {
         return None;
     }
-    let mut tabs: Vec<CoreSidebarTab> = ordered.iter().filter_map(|id| updated_tabs.get(id).cloned()).collect();
-    let folder_order: Vec<String> = layout.folders.iter().map(|folder| folder.id.clone()).collect();
-    let container_changed = tree.folders_in_order(&folder_order).iter().any(|folder| {
-        let original = original_tree.folders.get(&folder.id);
-        Some(&folder.space_id) != original.map(|value| &value.space_id)
-            || folder.parent_folder_id.as_ref() != original.and_then(|value| value.parent_folder_id.as_ref())
+    let mut tabs: Vec<TabState> =
+        ordered.iter().filter_map(|id| index_of.get(id).map(|&index| states[index])).collect();
+    let container_changed = tree.folder_order.iter().any(|id| {
+        let (Some(now), Some(before)) = (tree.folders.get(id), original_folders.get(id)) else { return false };
+        now.space != before.space || now.parent != before.parent
     });
     // Auto-expanding a moved folder is presentation metadata, not a reason to turn dropping it back at its
     // own position into an actual move.
     if ordered == original_order
-        && updated_tabs == original_tabs
+        && !tabs_changed
         && !moved_changes_more
         && !container_changed
-        && tree.same_children(&original_tree)
+        && tree.children == original_children
     {
         return None;
     }
     tree.assign_pinned_ranks(&mut tabs, false);
-    Some(CoreSidebarMovePlan { tabs, folders: tree.folders_in_order(&folder_order) })
+    Some(CoreSidebarMovePlan {
+        tabs: tabs.iter().map(|tab| tree.tab(tab)).collect(),
+        folders: tree.folder_order.iter().filter_map(|id| tree.folder(*id)).collect(),
+    })
 }
 
 /// The sidebar's tree, built from a layout. The platform reads and edits it as a value: `copy` before
@@ -534,11 +684,18 @@ impl CoreSidebarTree {
     /// Replaces every container's items.
     pub fn set_children(&self, children: Vec<CoreSidebarContainerItems>) {
         self.write(|tree| {
-            let listed: HashSet<CoreSidebarContainer> = children.iter().map(|entry| entry.container.clone()).collect();
-            tree.children.retain(|container, _| listed.contains(container));
-            tree.container_order.retain(|container| listed.contains(container));
-            for entry in children {
-                tree.set(entry.container, entry.items);
+            let entries: Vec<(Key, Vec<Node>)> = children
+                .iter()
+                .map(|entry| {
+                    let key = tree.intern_key(&entry.container);
+                    (key, entry.items.iter().map(|item| tree.intern_node(item)).collect())
+                })
+                .collect();
+            let listed: FastSet<Key> = entries.iter().map(|(key, _)| *key).collect();
+            tree.children.retain(|key, _| listed.contains(key));
+            tree.container_order.retain(|key| listed.contains(key));
+            for (key, items) in entries {
+                tree.set(key, items);
             }
             tree.index_parents();
         });
@@ -546,61 +703,91 @@ impl CoreSidebarTree {
 
     pub fn set_items(&self, container: CoreSidebarContainer, items: Vec<CoreSidebarItem>) {
         self.write(|tree| {
-            tree.set(container, items);
+            let key = tree.intern_key(&container);
+            let nodes = items.iter().map(|item| tree.intern_node(item)).collect();
+            tree.set(key, nodes);
             tree.index_parents();
         });
     }
 
     pub fn items(&self, container: CoreSidebarContainer) -> Vec<CoreSidebarItem> {
-        self.read(|tree| tree.items(&container))
+        self.read(|tree| {
+            tree.key(&container)
+                .map_or_else(Vec::new, |key| tree.items(key).iter().map(|node| tree.item(*node)).collect())
+        })
     }
 
     pub fn container(&self, item: CoreSidebarItem) -> Option<CoreSidebarContainer> {
-        self.read(|tree| tree.parents.get(&item).cloned())
+        self.read(|tree| tree.node(&item).and_then(|node| tree.parents.get(&node)).map(|key| tree.container(*key)))
     }
 
     /// Every tab in a container and its folders, depth first.
     pub fn tab_ids(&self, container: CoreSidebarContainer) -> Vec<String> {
-        self.read(|tree| tree.tab_ids(&container))
+        self.read(|tree| {
+            let mut ids = Vec::new();
+            if let Some(key) = tree.key(&container) {
+                tree.tab_nodes(key, &mut ids);
+            }
+            ids.into_iter().map(|id| tree.names.name(id).to_owned()).collect()
+        })
     }
 
     /// The folder and every folder inside it.
     pub fn descendant_folder_ids(&self, folder_id: String) -> Vec<String> {
-        self.read(|tree| tree.descendant_folder_ids(&folder_id))
+        self.write(|tree| {
+            let id = tree.names.intern(&folder_id);
+            tree.descendants(id).into_iter().map(|id| tree.names.name(id).to_owned()).collect()
+        })
     }
 
     /// Favorites, then each Space's pinned tabs and other tabs, then any tab the tree does not show.
     pub fn ordered_tab_ids(&self) -> Vec<String> {
-        self.read(Tree::ordered_tab_ids)
+        self.read(|tree| tree.ordered_tabs().into_iter().map(|id| tree.names.name(id).to_owned()).collect())
     }
 
     /// The folders as the tree holds them: the layout's in its order, then any set since.
     pub fn folders(&self) -> Vec<CoreSidebarFolder> {
-        self.read(|tree| tree.folders_in_order(&tree.folder_order))
+        self.read(|tree| tree.folder_order.iter().filter_map(|id| tree.folder(*id)).collect())
     }
 
     pub fn set_folder(&self, folder: CoreSidebarFolder) {
         self.write(|tree| {
-            if !tree.folders.contains_key(&folder.id) {
-                tree.folder_order.push(folder.id.clone());
+            let id = tree.names.intern(&folder.id);
+            let state = FolderState {
+                space: tree.names.intern(&folder.space_id),
+                parent: folder.parent_folder_id.as_deref().map_or(NONE, |parent| tree.names.intern(parent)),
+                expanded: folder.is_expanded,
+                rank: folder.pinned_sibling_rank,
+            };
+            if tree.folders.insert(id, state).is_none() {
+                tree.folder_order.push(id);
             }
-            tree.folders.insert(folder.id.clone(), folder);
         });
     }
 
     pub fn remove_folder(&self, folder_id: String) {
         self.write(|tree| {
-            tree.folders.remove(&folder_id);
-            tree.folder_order.retain(|id| *id != folder_id);
+            if let Some(id) = tree.names.find(&folder_id) {
+                tree.folders.remove(&id);
+                tree.folder_order.retain(|folder| *folder != id);
+            }
         });
     }
 
     /// Ranks every pinned tab and folder by its place among its siblings, keeping ranks already set when
     /// `preserving_existing`; other tabs lose theirs. Returns the tabs with their ranks.
     pub fn assign_pinned_ranks(&self, tabs: Vec<CoreSidebarTab>, preserving_existing: bool) -> Vec<CoreSidebarTab> {
-        let mut tabs = tabs;
-        self.write(|tree| tree.assign_pinned_ranks(&mut tabs, preserving_existing));
-        tabs
+        self.write(|tree| {
+            let mut states: Vec<TabState> = tabs.iter().map(|tab| tree.tab_state(tab)).collect();
+            tree.assign_pinned_ranks(&mut states, preserving_existing);
+            tabs.into_iter()
+                .zip(states)
+                .map(|(mut tab, state)| {
+                    tab.pinned_sibling_rank = state.rank;
+                    tab
+                })
+                .collect()
+        })
     }
 }
 

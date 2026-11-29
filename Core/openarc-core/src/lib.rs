@@ -8,6 +8,7 @@ mod base64;
 pub mod bookmarks;
 pub mod captures;
 pub mod extensions;
+mod fasthash;
 mod foundation_json;
 pub mod import;
 pub mod notes;
