@@ -198,6 +198,14 @@ rustup. Install Rust with [rustup](https://rustup.rs); the script adds `aarch64-
 
 SwiftFormat skips `Sources/Core/Generated`.
 
+## Platforms
+
+Every platform runs the same core through generated bindings and keeps its own UI, engine, and host interfaces: sync transport and timers (`CoreSyncHost`, see "The sync service"), signature checks (`CoreSignatureVerifier`), keychain, and app-picked files. The core makes no network requests; each platform keeps its own HTTP stack (URLSession on Apple platforms, Chromium's network service in the fork, the Android app's client) to handle proxies, certificates, and system trust settings.
+
+- **macOS and iOS**: `script/rust_core.sh` builds a static library per platform and writes Swift bindings to `Sources/Core/Generated`. The core links system SQLite, shared with GRDB. Left: the Swift code listed under Next.
+- **Android**: `script/rust_core_android.sh build` builds `libopenarc_core.so` for `arm64-v8a` and `x86_64` with the NDK (API 26+, `bundled-sqlite`; depends only on `libc`, `libm`, and `libdl`). `bindings` writes Kotlin bindings (UniFFI over JNA). `check` compiles them with `kotlinc` and calls the core from the JVM: functions, records, bytes, objects, errors, and a Kotlin `CoreSignatureVerifier`. Kotlin reserves `message` on exceptions, so error fields use `reason`. Left: a Gradle module packaging the libraries and bindings, Kotlin host interfaces (sync transport and timers, keychain, `java.security` signature checks), and the app itself. The core has not yet run on a device or emulator.
+- **Windows and Linux (the Chromium fork, C++)**: The core builds and passes all tests on Linux x86_64 with `bundled-sqlite`. UniFFI has no built-in C++ generator; `uniffi-bindgen-cpp` (NordSecurity) reads the same metadata but tracks UniFFI 0.32.2 and rejects this core's 0.33 metadata ("Unexpected metadata type code: 102"). Left: C++ bindings (from `uniffi-bindgen-cpp` once it supports UniFFI 0.33, by pinning UniFFI to 0.32.2, or via a hand-written `cxx` bridge for the fork's calls), GN static-library builds per target, C++ host interfaces over Chromium's network service and crypto, and a first Windows build.
+
 ## Adding to the core
 
 1. Write the logic in `Core/openarc-core/src`, with Rust tests. Export what the apps call with
@@ -218,4 +226,4 @@ Step 3 (Spaces, tabs, and folders) leaves these in Swift:
 - **Command availability (`isCommandBarActionAvailable`)**: Maps commands to flags the window computes from engine and window state, so it stays with that state.
 - **Applying imported sidebars, copying folders, and deleting or exporting Spaces**: Ordered engine calls around rules already in the core (fallback Space, folder ties, index moves).
 
-Step 7 is done: the Swift snapshot merger and sync types unused by app code are gone, and the push request bodies read by tests now live in the test target. The sync models still conform to `Codable` because tests decode server JSON with them; moving those tests to the core's codecs would let those conformances go. Step 8 prepares the other platforms: UniFFI Kotlin bindings and an Android build, a C ABI or cxx bridge for the Chromium fork, `bundled-sqlite`, and an HTTP client decision.
+Step 7 is done: the Swift snapshot merger and sync types unused by app code are gone, and the push request bodies read by tests now live in the test target. The sync models still conform to `Codable` because tests decode server JSON with them; moving those tests to the core's codecs would let those conformances go. Step 8 is done aside from the per-platform work under Platforms; the remaining items are the Swift code listed above.
