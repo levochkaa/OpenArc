@@ -121,12 +121,6 @@ extension BrowserSpaceTheme {
     }
 }
 
-extension BrowserSpaceTheme.Color {
-    init(_ core: CoreThemeColor) {
-        self.init(core.red, core.green, core.blue)
-    }
-}
-
 extension BrowserImportedSidebar.Node {
     init(_ core: CoreImportedSidebarNode) {
         self =

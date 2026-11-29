@@ -6,64 +6,33 @@ import simd
 // MARK: - BrowserSpaceTheme
 
 /// A Space's look: up to three colors, how strongly they cover the window and a
-/// paper texture. Local to this device, stored as JSON beside the Space.
-struct BrowserSpaceTheme: Codable, Equatable {
+/// paper texture. Local to this device, stored as JSON beside the Space. The Rust
+/// core keeps the color math, the wheel, the palette, the page script and the stored
+/// form (`Core/openarc-core/src/space_theme.rs`); this file draws.
+struct BrowserSpaceTheme: Equatable {
     /// Extended sRGB, so saturated Display P3 colors survive.
-    struct Color: Codable, Equatable {
+    struct Color: Equatable {
         var red: Double
         var green: Double
         var blue: Double
 
         /// Display P3 HSL: hue in degrees, saturation and lightness in 0...1.
         var hsl: (hue: Double, saturation: Double, lightness: Double) {
-            let (r, g, b) = displayP3
-            let high = max(r, g, b)
-            let low = min(r, g, b)
-            let chroma = high - low
-            let lightness = (high + low) / 2
-            guard chroma > 0.00001 else { return (0, 0, lightness) }
-            let hue: Double =
-                if high == r {
-                    ((g - b) / chroma + (g < b ? 6 : 0)) * 60
-                } else if high == g {
-                    ((b - r) / chroma + 2) * 60
-                } else {
-                    ((r - g) / chroma + 4) * 60
-                }
-            return (hue, chroma / max(1 - abs(2 * lightness - 1), 0.00001), lightness)
+            let hsl = coreThemeColorHsl(color: core)
+            return (hsl.hue, hsl.saturation, hsl.lightness)
         }
 
         var nsColor: NSColor { nsColor(alpha: 1) }
 
         /// Relative luminance, which decides between dark and light content.
-        var luminance: Double {
-            0.2126 * Self.linear(red) + 0.7152 * Self.linear(green) + 0.0722 * Self.linear(blue)
-        }
+        var luminance: Double { coreThemeColorLuminance(color: core) }
 
         var oklab: SIMD3<Float> {
-            let r = Self.linear(red)
-            let g = Self.linear(green)
-            let b = Self.linear(blue)
-            let l = Self.cubeRoot(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b)
-            let m = Self.cubeRoot(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b)
-            let s = Self.cubeRoot(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b)
-            return SIMD3(
-                Float(0.2104542553 * l + 0.7936177850 * m - 0.0040720468 * s),
-                Float(1.9779984951 * l - 2.4285922050 * m + 0.4505937099 * s),
-                Float(0.0259040371 * l + 0.7827717662 * m - 0.8086757660 * s),
-            )
+            let values = coreThemeColorOklab(color: core)
+            return SIMD3(values[0], values[1], values[2])
         }
 
-        private var displayP3: (Double, Double, Double) {
-            let r = Self.linear(red)
-            let g = Self.linear(green)
-            let b = Self.linear(blue)
-            return (
-                Self.encoded(0.8224621 * r + 0.1775380 * g),
-                Self.encoded(0.0331941 * r + 0.9668058 * g),
-                Self.encoded(0.0170827 * r + 0.0723974 * g + 0.9105199 * b),
-            )
-        }
+        var core: CoreThemeColor { CoreThemeColor(red: red, green: green, blue: blue) }
 
         init(_ red: Double, _ green: Double, _ blue: Double) {
             self.red = red
@@ -73,47 +42,7 @@ struct BrowserSpaceTheme: Codable, Equatable {
 
         /// Hue in degrees, with saturation and lightness of Display P3 HSL.
         init(hue: Double, saturation: Double, lightness: Double) {
-            let chroma = (1 - abs(2 * lightness - 1)) * saturation
-            let sector = (hue.truncatingRemainder(dividingBy: 360) + 360).truncatingRemainder(dividingBy: 360) / 60
-            let x = chroma * (1 - abs(sector.truncatingRemainder(dividingBy: 2) - 1))
-            let (r, g, b): (Double, Double, Double) =
-                switch Int(sector) {
-                case 0: (chroma, x, 0)
-                case 1: (x, chroma, 0)
-                case 2: (0, chroma, x)
-                case 3: (0, x, chroma)
-                case 4: (x, 0, chroma)
-                default: (chroma, 0, x)
-                }
-            let m = lightness - chroma / 2
-            self = Self.fromDisplayP3(r + m, g + m, b + m)
-        }
-
-        static func linear(_ value: Double) -> Double {
-            let magnitude = abs(value)
-            let result = magnitude <= 0.04045 ? magnitude / 12.92 : pow((magnitude + 0.055) / 1.055, 2.4)
-            return value < 0 ? -result : result
-        }
-
-        static func encoded(_ value: Double) -> Double {
-            let magnitude = abs(value)
-            let result = magnitude <= 0.0031308 ? magnitude * 12.92 : 1.055 * pow(magnitude, 1 / 2.4) - 0.055
-            return value < 0 ? -result : result
-        }
-
-        private static func fromDisplayP3(_ red: Double, _ green: Double, _ blue: Double) -> Color {
-            let r = linear(red)
-            let g = linear(green)
-            let b = linear(blue)
-            return Color(
-                encoded(1.2249401 * r - 0.2249404 * g),
-                encoded(-0.0420569 * r + 1.0420571 * g),
-                encoded(-0.0196376 * r - 0.0786361 * g + 1.0982735 * b),
-            )
-        }
-
-        private static func cubeRoot(_ value: Double) -> Double {
-            value < 0 ? -pow(-value, 1.0 / 3) : pow(value, 1.0 / 3)
+            self.init(coreThemeColorFromHsl(hue: hue, saturation: saturation, lightness: lightness))
         }
 
         func nsColor(alpha: Double) -> NSColor {
@@ -122,8 +51,7 @@ struct BrowserSpaceTheme: Codable, Equatable {
         }
 
         func cssValue(alpha: Double = 1) -> String {
-            let channel = { (value: Double) in Int((min(max(value, 0), 1) * 255).rounded()) }
-            return "rgba(\(channel(red)), \(channel(green)), \(channel(blue)), \(alpha))"
+            coreThemeColorCss(color: core, alpha: alpha)
         }
 
         func mixedWithWhite(_ amount: Double) -> Color {
@@ -139,7 +67,7 @@ struct BrowserSpaceTheme: Codable, Equatable {
     }
 
     /// The paper laid over the colors; each is drawn at its own strength.
-    enum Texture: String, Codable, CaseIterable {
+    enum Texture: String, CaseIterable {
         case grain
         case sand
         case denim
@@ -163,14 +91,14 @@ struct BrowserSpaceTheme: Codable, Equatable {
     }
 
     /// Which backing lies under the colors: black, white or the system's choice.
-    enum Mode: String, Codable, CaseIterable {
+    enum Mode: String, CaseIterable {
         case automatic
         case light
         case dark
     }
 
     /// How the second and third colors follow the key color around the wheel.
-    enum Wheel: String, Codable {
+    enum Wheel: String {
         case complementary
         case analogous
     }
@@ -179,6 +107,11 @@ struct BrowserSpaceTheme: Codable, Equatable {
     struct Palette: Equatable {
         let key: Color
         let isLightContent: Bool
+        let tintedLight: Color
+        let shadedDark: Color
+        let title: Color
+        /// The editor's card.
+        let card: Color
 
         /// The fill of whatever carries the theme's color behind white content.
         var accentFill: NSColor {
@@ -188,55 +121,34 @@ struct BrowserSpaceTheme: Codable, Equatable {
 
         /// The theme as CSS variables, for pages that adapt to the Space's colors.
         var cssVariables: [(name: String, value: String)] {
-            let dark = !isLightContent
-            let colors: [(String, Color, Double)] = [
-                ("title", title, 1),
-                ("subtitle", dark ? shadedDark.mixedWithWhite(0.47) : shadedDark.mixedWithWhite(0.6), 1),
-                ("background", dark ? shadedDark.scaled(0.3) : shadedDark.mixedWithWhite(0.9), 1),
-                ("backgroundExtra", dark ? shadedDark.scaled(0.15) : shadedDark.mixedWithWhite(0.99), 1),
-                ("cutoutColor", dark ? shadedDark : tintedLight, 1),
-                ("focus", dark ? shadedDark.mixedWithWhite(0.195) : shadedDark.mixedWithWhite(0.5), dark ? 0.8075 : 1),
-                ("hover", dark ? shadedDark.mixedWithWhite(0.27) : shadedDark.mixedWithWhite(0.8), dark ? 0.48 : 1),
-                ("foregroundPrimary", dark ? tintedLight : key, 1),
-                ("foregroundSecondary", key, 1),
-                ("foregroundTertiary", dark ? key : tintedLight, 1),
-                ("maxContrastColor", dark ? tintedLight : shadedDark, 1),
-                ("minContrastColor", dark ? shadedDark : tintedLight, 1),
-            ]
-            return colors.map { ("--arc-palette-\($0.0)", $0.1.cssValue(alpha: $0.2)) }
+            coreSpaceThemeCssVariables(key: key.core).map { ($0.name, $0.value) }
         }
 
-        var tintedLight: Color { key.withLightness(0.94) }
-        var shadedDark: Color { key.withLightness(key.hsl.lightness / 2) }
-        var title: Color { isLightContent ? shadedDark.scaled(0.3) : shadedDark.mixedWithWhite(0.85) }
         var selection: NSColor { tintedLight.nsColor(alpha: isLightContent ? 0.5 : 0.2) }
         /// Behind a folder that takes a dragged tab: the most contrasting color, half covered.
         var dropTargetBand: NSColor {
             isLightContent ? shadedDark.nsColor(alpha: 0.5) : tintedLight.nsColor(alpha: 0.45)
         }
 
-        /// The editor's card.
-        var card: Color { shadedDark.scaled(0.3).mixedWithWhite(0.15) }
+        init(key: Color) {
+            let palette = coreSpaceThemePalette(key: key.core)
+            self.key = key
+            self.isLightContent = palette.isLightContent
+            self.tintedLight = Color(palette.tintedLight)
+            self.shadedDark = Color(palette.shadedDark)
+            self.title = Color(palette.title)
+            self.card = Color(palette.card)
+        }
+
+        static func == (left: Palette, right: Palette) -> Bool {
+            left.key == right.key && left.isLightContent == right.isLightContent
+        }
     }
 
     static let maximumColors = 3
     static let padSize: CGFloat = 340
     /// How much lightness one point of distance from the pad's center adds.
     static let lightnessPerPoint = 0.00296
-    /// Where a preset's key color sits on the pad, away from the center.
-    static let presetKnobRadius = 84.0
-
-    private static let legacyColors: [String: Color] = [
-        "blue": Color(0.424, 0.729, 0.851),
-        "purple": Color(0.651, 0.447, 0.616),
-        "pink": Color(0.95, 0.608, 0.733),
-        "red": Color(0.949, 0.369, 0.42),
-        "orange": Color(1, 0.522, 0.344),
-        "yellow": Color(0.973, 0.835, 0.346),
-        "green": Color(0.204, 0.91, 0.584),
-        "teal": Color(0.133, 0.381, 0.288),
-        "gray": Color(0.5, 0.5, 0.5),
-    ]
 
     var colors: [Color]
     var wheel: Wheel
@@ -249,15 +161,11 @@ struct BrowserSpaceTheme: Codable, Equatable {
     var mode: Mode
 
     var key: Color? { colors.first }
-    var palette: Palette? { key.map { Palette(key: $0, isLightContent: $0.luminance > 0.179) } }
+    var palette: Palette? { key.map { Palette(key: $0) } }
     var coverage: Float { 0.2 + 0.55 * Float(intensity) }
     var canAddColor: Bool { !colors.isEmpty && colors.count < Self.maximumColors }
 
-    var stored: String? {
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = .sortedKeys
-        return (try? encoder.encode(self)).flatMap { String(data: $0, encoding: .utf8) }
-    }
+    var stored: String? { coreSpaceThemeStored(theme: core) }
 
     /// Where each color's knob sits, in the pad's top-left coordinates.
     var knobPositions: [CGPoint] {
@@ -271,21 +179,13 @@ struct BrowserSpaceTheme: Codable, Equatable {
     }
 
     /// Sets the theme's variables on each new page; nil without a theme.
-    var pageScript: String? {
-        guard let palette, let key else { return nil }
-        var variables = palette.cssVariables
-        variables.append(("--arc-background-simple-color", key.cssValue()))
-        if colors.count > 1 {
-            variables.append(("--arc-background-gradient-color0", colors[0].cssValue()))
-            variables.append(("--arc-background-gradient-color1", colors[1].cssValue()))
-        }
-        if colors.count > 2 {
-            variables.append(("--arc-background-gradient-overlay-color0", "rgba(0, 0, 0, 0)"))
-            variables.append(("--arc-background-gradient-overlay-color1", colors[2].cssValue()))
-        }
-        let calls = variables.map { "s.setProperty('\($0.name)','\($0.value)');" }.joined()
-        return "(function(){function a(){var s=document.documentElement.style;\(calls)}"
-            + "if(document.documentElement){a();}else{document.addEventListener('readystatechange',a,{once:true});}})();"
+    var pageScript: String? { coreSpaceThemePageScript(theme: core) }
+
+    var core: CoreSpaceTheme {
+        CoreSpaceTheme(
+            colors: colors.map(\.core), wheel: wheel.core, lightnessAtCenter: lightnessAtCenter,
+            saturation: saturation, intensity: intensity, noise: noise, texture: texture.core, mode: mode.core,
+        )
     }
 
     init(
@@ -308,63 +208,97 @@ struct BrowserSpaceTheme: Codable, Equatable {
         self.mode = mode
     }
 
+    init(_ core: CoreSpaceTheme) {
+        self.init(
+            colors: core.colors.map(Color.init), wheel: Wheel(core.wheel), lightnessAtCenter: core.lightnessAtCenter,
+            saturation: core.saturation, intensity: core.intensity, noise: core.noise, texture: Texture(core.texture),
+            mode: Mode(core.mode),
+        )
+    }
+
     /// A chosen preset: its key color at its usual place on the pad.
     init(key: Color, colorCount: Int = 1, wheel: Wheel = .complementary) {
-        let (_, saturation, lightness) = key.hsl
-        self.init(
-            colors: [key],
-            wheel: wheel,
-            lightnessAtCenter: min(lightness - Self.presetKnobRadius * Self.lightnessPerPoint, 0.5),
-            saturation: saturation,
-        )
-        self.colors = Self.colors(key: key, count: colorCount, wheel: wheel)
+        self.init(coreSpaceThemePreset(key: key.core, colorCount: Int64(colorCount), wheel: wheel.core))
     }
 
     /// The value in storage: this theme's JSON, or a color name from older versions.
     init?(stored: String) {
-        if let data = stored.data(using: .utf8), let decoded = try? JSONDecoder().decode(Self.self, from: data) {
-            self = decoded
-        } else if let legacy = Self.legacyColors[stored] {
-            self.init(key: legacy)
-        } else {
-            return nil
-        }
+        guard let core = coreSpaceThemeFromStored(stored: stored) else { return nil }
+        self.init(core)
     }
 
     /// Other colors for a key color: the far side of the wheel, or its neighbors.
     static func colors(key: Color, count: Int, wheel: Wheel) -> [Color] {
-        let offsets: [Double] =
-            switch (wheel, count) {
-            case (.complementary, 2): [180]
-            case (.complementary, 3...): [150, 210]
-            case (.analogous, 2): [40]
-            case (.analogous, 3...): [40, -40]
-            default: []
-            }
-        let (hue, saturation, lightness) = key.hsl
-        return [key] + offsets.map { Color(hue: hue + $0, saturation: saturation, lightness: lightness) }
+        coreSpaceThemeColors(key: key.core, count: Int64(count), wheel: wheel.core).map(Color.init)
     }
 
     /// Moves all knobs together so the key color sits at this point of the pad.
     mutating func moveKey(to point: CGPoint) {
         let center = Self.padSize / 2
-        let dx = Double(point.x - center)
-        let dy = Double(point.y - center)
-        let hue = atan2(dy, dx) * 180 / .pi
-        let lightness = min(max(lightnessAtCenter + hypot(dx, dy) * Self.lightnessPerPoint, 0), 1)
-        let key = Color(hue: hue, saturation: saturation, lightness: lightness)
-        colors = Self.colors(key: key, count: max(colors.count, 1), wheel: wheel)
+        self = Self(coreSpaceThemeMovingKey(theme: core, dx: Double(point.x - center), dy: Double(point.y - center)))
     }
 
     mutating func addColor() {
-        guard let key, canAddColor else { return }
-        colors = Self.colors(key: key, count: colors.count + 1, wheel: wheel)
+        self = Self(coreSpaceThemeAddingColor(theme: core))
     }
 
     /// The last color goes too, which leaves the Space without a theme color.
     mutating func removeColor() {
-        guard let key else { return }
-        colors = colors.count == 1 ? [] : Self.colors(key: key, count: colors.count - 1, wheel: wheel)
+        self = Self(coreSpaceThemeRemovingColor(theme: core))
+    }
+}
+
+extension BrowserSpaceTheme.Color {
+    init(_ core: CoreThemeColor) {
+        self.init(core.red, core.green, core.blue)
+    }
+}
+
+extension BrowserSpaceTheme.Wheel {
+    init(_ core: CoreThemeWheel) {
+        self = core == .analogous ? .analogous : .complementary
+    }
+
+    var core: CoreThemeWheel { self == .analogous ? .analogous : .complementary }
+}
+
+extension BrowserSpaceTheme.Texture {
+    init(_ core: CoreThemeTexture) {
+        self =
+            switch core {
+            case .grain: .grain
+            case .sand: .sand
+            case .denim: .denim
+            case .tweed: .tweed
+            }
+    }
+
+    var core: CoreThemeTexture {
+        switch self {
+        case .grain: .grain
+        case .sand: .sand
+        case .denim: .denim
+        case .tweed: .tweed
+        }
+    }
+}
+
+extension BrowserSpaceTheme.Mode {
+    init(_ core: CoreThemeMode) {
+        self =
+            switch core {
+            case .automatic: .automatic
+            case .light: .light
+            case .dark: .dark
+            }
+    }
+
+    var core: CoreThemeMode {
+        switch self {
+        case .automatic: .automatic
+        case .light: .light
+        case .dark: .dark
+        }
     }
 }
 
@@ -381,33 +315,8 @@ enum BrowserSpaceThemePresets {
         var colors: [BrowserSpaceTheme.Color] { BrowserSpaceTheme.colors(key: key, count: colorCount, wheel: wheel) }
     }
 
-    static let pages: [[Swatch]] = [
-        single.map { Swatch(key: $0, colorCount: 1, wheel: .complementary) },
-        single.map { Swatch(key: $0, colorCount: 3, wheel: .analogous) },
-        pastel.map { Swatch(key: $0, colorCount: 1, wheel: .complementary) },
-        drab.map { Swatch(key: $0, colorCount: 1, wheel: .complementary) },
-        grey.map { Swatch(key: $0, colorCount: 1, wheel: .complementary) },
-    ]
-
-    private static let single = [
-        rgb(0.95, 0.918, 0.894), rgb(0.95, 0.608, 0.733), rgb(0.651, 0.447, 0.616),
-        rgb(0.949, 0.369, 0.42), rgb(1, 0.522, 0.344), rgb(0.973, 0.835, 0.346),
-        rgb(0.204, 0.91, 0.584), rgb(0.424, 0.729, 0.851), rgb(0.4, 0.404, 0.537),
-    ]
-    private static let pastel = [
-        rgb(0.996, 0.984, 0.981), rgb(0.999, 0.914, 0.953), rgb(0.944, 0.82, 0.925),
-        rgb(1, 0.796, 0.82), rgb(1, 0.878, 0.827), rgb(1, 0.976, 0.898),
-        rgb(0.871, 0.992, 0.922), rgb(0.863, 0.953, 0.988), rgb(0.774, 0.776, 0.898),
-    ]
-    private static let drab = [
-        rgb(0.306, 0.228, 0.353), rgb(0.411, 0.21, 0.343), rgb(0.561, 0.249, 0.259),
-        rgb(0.692, 0.427, 0.25), rgb(0.843, 0.701, 0.366), rgb(0.805, 0.8, 0.643),
-        rgb(0.479, 0.664, 0.509), rgb(0.133, 0.381, 0.288), rgb(0.147, 0.27, 0.42),
-    ]
-    private static let grey = [1, 0.9, 0.8, 0.7, 0.5, 0.4, 0.2, 0.1, 0].map { rgb($0, $0, $0) }
-
-    private static func rgb(_ red: Double, _ green: Double, _ blue: Double) -> BrowserSpaceTheme.Color {
-        BrowserSpaceTheme.Color(red, green, blue)
+    static let pages: [[Swatch]] = coreSpaceThemePresets().map { page in
+        page.map { Swatch(key: .init($0.key), colorCount: Int($0.colorCount), wheel: .init($0.wheel)) }
     }
 }
 
@@ -688,25 +597,25 @@ extension BrowserSpaceTheme.Color {
     /// A plain name for VoiceOver, such as "Light Blue", from the color's hue,
     /// saturation and lightness.
     var spokenName: String {
-        let (hue, saturation, lightness) = hsl
-        if saturation < 0.12 || lightness > 0.97 || lightness < 0.06 {
-            return lightness > 0.9
-                ? BrowserStrings.colorWhite
-                : lightness < 0.12 ? BrowserStrings.colorBlack : BrowserStrings.colorGray
-        }
+        let name = coreThemeColorName(color: core)
         let base =
-            switch hue {
-            case 15..<40: BrowserStrings.colorOrange
-            case 40..<65: BrowserStrings.colorYellow
-            case 65..<150: BrowserStrings.colorGreen
-            case 150..<190: BrowserStrings.colorTeal
-            case 190..<255: BrowserStrings.colorBlue
-            case 255..<290: BrowserStrings.colorPurple
-            case 290..<345: BrowserStrings.colorPink
-            default: BrowserStrings.colorRed
+            switch name.hue {
+            case .white: BrowserStrings.colorWhite
+            case .black: BrowserStrings.colorBlack
+            case .gray: BrowserStrings.colorGray
+            case .orange: BrowserStrings.colorOrange
+            case .yellow: BrowserStrings.colorYellow
+            case .green: BrowserStrings.colorGreen
+            case .teal: BrowserStrings.colorTeal
+            case .blue: BrowserStrings.colorBlue
+            case .purple: BrowserStrings.colorPurple
+            case .pink: BrowserStrings.colorPink
+            case .red: BrowserStrings.colorRed
             }
-        if lightness > 0.8 { return BrowserStrings.colorLight(base) }
-        if lightness < 0.3 { return BrowserStrings.colorDark(base) }
-        return base
+        return switch name.shade {
+        case .plain: base
+        case .light: BrowserStrings.colorLight(base)
+        case .dark: BrowserStrings.colorDark(base)
+        }
     }
 }

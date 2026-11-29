@@ -580,6 +580,22 @@ fileprivate struct FfiConverterInt64: FfiConverterPrimitive {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterFloat: FfiConverterPrimitive {
+    typealias FfiType = Float
+    typealias SwiftType = Float
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> Float {
+        return try lift(readFloat(&buf))
+    }
+
+    public static func write(_ value: Float, into buf: inout [UInt8]) {
+        writeFloat(&buf, lower(value))
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterDouble: FfiConverterPrimitive {
     typealias FfiType = Double
     typealias SwiftType = Double
@@ -9187,6 +9203,60 @@ public func FfiConverterTypeCoreCrxPackage_lift(_ buf: RustBuffer) throws -> Cor
 }
 
 
+public struct CoreCssVariable: Equatable, Hashable {
+    public var name: String
+    public var value: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(name: String, value: String) {
+        self.name = name
+        self.value = value
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreCssVariable: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreCssVariable: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreCssVariable {
+        return
+            try CoreCssVariable(
+                name: FfiConverterString.read(from: &buf), 
+                value: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreCssVariable, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.name, into: &buf)
+        FfiConverterString.write(value.value, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreCssVariable_lift(_ buf: RustBuffer) throws -> CoreCssVariable {
+    return try FfiConverterTypeCoreCssVariable.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreCssVariable_lower(_ value: CoreCssVariable) -> RustBuffer {
+    return FfiConverterTypeCoreCssVariable.lower(value)
+}
+
+
 /**
  * A browser found on this device, on its newest profile.
  */
@@ -13035,6 +13105,96 @@ public func FfiConverterTypeCoreSpaceTabChoice_lift(_ buf: RustBuffer) throws ->
 #endif
 @Sendable public func FfiConverterTypeCoreSpaceTabChoice_lower(_ value: CoreSpaceTabChoice) -> RustBuffer {
     return FfiConverterTypeCoreSpaceTabChoice.lower(value)
+}
+
+
+public struct CoreSpaceTheme: Equatable, Hashable {
+    /**
+     * The key color first. Extended sRGB, so saturated Display P3 colors survive.
+     */
+    public var colors: [CoreThemeColor]
+    public var wheel: CoreThemeWheel
+    /**
+     * Lightness at the editor pad's center; it moves with the chosen preset.
+     */
+    public var lightnessAtCenter: Double
+    public var saturation: Double
+    public var intensity: Double
+    public var noise: Double
+    public var texture: CoreThemeTexture
+    public var mode: CoreThemeMode
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * The key color first. Extended sRGB, so saturated Display P3 colors survive.
+         */colors: [CoreThemeColor], wheel: CoreThemeWheel, 
+        /**
+         * Lightness at the editor pad's center; it moves with the chosen preset.
+         */lightnessAtCenter: Double, saturation: Double, intensity: Double, noise: Double, texture: CoreThemeTexture, mode: CoreThemeMode) {
+        self.colors = colors
+        self.wheel = wheel
+        self.lightnessAtCenter = lightnessAtCenter
+        self.saturation = saturation
+        self.intensity = intensity
+        self.noise = noise
+        self.texture = texture
+        self.mode = mode
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreSpaceTheme: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreSpaceTheme: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreSpaceTheme {
+        return
+            try CoreSpaceTheme(
+                colors: FfiConverterSequenceTypeCoreThemeColor.read(from: &buf), 
+                wheel: FfiConverterTypeCoreThemeWheel.read(from: &buf), 
+                lightnessAtCenter: FfiConverterDouble.read(from: &buf), 
+                saturation: FfiConverterDouble.read(from: &buf), 
+                intensity: FfiConverterDouble.read(from: &buf), 
+                noise: FfiConverterDouble.read(from: &buf), 
+                texture: FfiConverterTypeCoreThemeTexture.read(from: &buf), 
+                mode: FfiConverterTypeCoreThemeMode.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreSpaceTheme, into buf: inout [UInt8]) {
+        FfiConverterSequenceTypeCoreThemeColor.write(value.colors, into: &buf)
+        FfiConverterTypeCoreThemeWheel.write(value.wheel, into: &buf)
+        FfiConverterDouble.write(value.lightnessAtCenter, into: &buf)
+        FfiConverterDouble.write(value.saturation, into: &buf)
+        FfiConverterDouble.write(value.intensity, into: &buf)
+        FfiConverterDouble.write(value.noise, into: &buf)
+        FfiConverterTypeCoreThemeTexture.write(value.texture, into: &buf)
+        FfiConverterTypeCoreThemeMode.write(value.mode, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreSpaceTheme_lift(_ buf: RustBuffer) throws -> CoreSpaceTheme {
+    return try FfiConverterTypeCoreSpaceTheme.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreSpaceTheme_lower(_ value: CoreSpaceTheme) -> RustBuffer {
+    return FfiConverterTypeCoreSpaceTheme.lower(value)
 }
 
 
@@ -16943,6 +17103,260 @@ public func FfiConverterTypeCoreThemeColor_lift(_ buf: RustBuffer) throws -> Cor
 #endif
 @Sendable public func FfiConverterTypeCoreThemeColor_lower(_ value: CoreThemeColor) -> RustBuffer {
     return FfiConverterTypeCoreThemeColor.lower(value)
+}
+
+
+/**
+ * A color's plain name, for a screen reader: a hue or white, black and gray, and how light it is.
+ */
+public struct CoreThemeColorName: Equatable, Hashable {
+    public var hue: CoreThemeHueName
+    public var shade: CoreThemeShade
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(hue: CoreThemeHueName, shade: CoreThemeShade) {
+        self.hue = hue
+        self.shade = shade
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreThemeColorName: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreThemeColorName: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreThemeColorName {
+        return
+            try CoreThemeColorName(
+                hue: FfiConverterTypeCoreThemeHueName.read(from: &buf), 
+                shade: FfiConverterTypeCoreThemeShade.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreThemeColorName, into buf: inout [UInt8]) {
+        FfiConverterTypeCoreThemeHueName.write(value.hue, into: &buf)
+        FfiConverterTypeCoreThemeShade.write(value.shade, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreThemeColorName_lift(_ buf: RustBuffer) throws -> CoreThemeColorName {
+    return try FfiConverterTypeCoreThemeColorName.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreThemeColorName_lower(_ value: CoreThemeColorName) -> RustBuffer {
+    return FfiConverterTypeCoreThemeColorName.lower(value)
+}
+
+
+/**
+ * Display P3 HSL: hue in degrees, saturation and lightness in 0...1.
+ */
+public struct CoreThemeHsl: Equatable, Hashable {
+    public var hue: Double
+    public var saturation: Double
+    public var lightness: Double
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(hue: Double, saturation: Double, lightness: Double) {
+        self.hue = hue
+        self.saturation = saturation
+        self.lightness = lightness
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreThemeHsl: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreThemeHsl: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreThemeHsl {
+        return
+            try CoreThemeHsl(
+                hue: FfiConverterDouble.read(from: &buf), 
+                saturation: FfiConverterDouble.read(from: &buf), 
+                lightness: FfiConverterDouble.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreThemeHsl, into buf: inout [UInt8]) {
+        FfiConverterDouble.write(value.hue, into: &buf)
+        FfiConverterDouble.write(value.saturation, into: &buf)
+        FfiConverterDouble.write(value.lightness, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreThemeHsl_lift(_ buf: RustBuffer) throws -> CoreThemeHsl {
+    return try FfiConverterTypeCoreThemeHsl.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreThemeHsl_lower(_ value: CoreThemeHsl) -> RustBuffer {
+    return FfiConverterTypeCoreThemeHsl.lower(value)
+}
+
+
+/**
+ * Colors of the theme's text and fills on its background.
+ */
+public struct CoreThemePalette: Equatable, Hashable {
+    public var isLightContent: Bool
+    public var tintedLight: CoreThemeColor
+    public var shadedDark: CoreThemeColor
+    public var title: CoreThemeColor
+    /**
+     * The editor's card.
+     */
+    public var card: CoreThemeColor
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(isLightContent: Bool, tintedLight: CoreThemeColor, shadedDark: CoreThemeColor, title: CoreThemeColor, 
+        /**
+         * The editor's card.
+         */card: CoreThemeColor) {
+        self.isLightContent = isLightContent
+        self.tintedLight = tintedLight
+        self.shadedDark = shadedDark
+        self.title = title
+        self.card = card
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreThemePalette: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreThemePalette: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreThemePalette {
+        return
+            try CoreThemePalette(
+                isLightContent: FfiConverterBool.read(from: &buf), 
+                tintedLight: FfiConverterTypeCoreThemeColor.read(from: &buf), 
+                shadedDark: FfiConverterTypeCoreThemeColor.read(from: &buf), 
+                title: FfiConverterTypeCoreThemeColor.read(from: &buf), 
+                card: FfiConverterTypeCoreThemeColor.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreThemePalette, into buf: inout [UInt8]) {
+        FfiConverterBool.write(value.isLightContent, into: &buf)
+        FfiConverterTypeCoreThemeColor.write(value.tintedLight, into: &buf)
+        FfiConverterTypeCoreThemeColor.write(value.shadedDark, into: &buf)
+        FfiConverterTypeCoreThemeColor.write(value.title, into: &buf)
+        FfiConverterTypeCoreThemeColor.write(value.card, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreThemePalette_lift(_ buf: RustBuffer) throws -> CoreThemePalette {
+    return try FfiConverterTypeCoreThemePalette.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreThemePalette_lower(_ value: CoreThemePalette) -> RustBuffer {
+    return FfiConverterTypeCoreThemePalette.lower(value)
+}
+
+
+/**
+ * An editor swatch: a key color and how many colors the wheel derives from it.
+ */
+public struct CoreThemeSwatch: Equatable, Hashable {
+    public var key: CoreThemeColor
+    public var colorCount: UInt32
+    public var wheel: CoreThemeWheel
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(key: CoreThemeColor, colorCount: UInt32, wheel: CoreThemeWheel) {
+        self.key = key
+        self.colorCount = colorCount
+        self.wheel = wheel
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreThemeSwatch: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreThemeSwatch: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreThemeSwatch {
+        return
+            try CoreThemeSwatch(
+                key: FfiConverterTypeCoreThemeColor.read(from: &buf), 
+                colorCount: FfiConverterUInt32.read(from: &buf), 
+                wheel: FfiConverterTypeCoreThemeWheel.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreThemeSwatch, into buf: inout [UInt8]) {
+        FfiConverterTypeCoreThemeColor.write(value.key, into: &buf)
+        FfiConverterUInt32.write(value.colorCount, into: &buf)
+        FfiConverterTypeCoreThemeWheel.write(value.wheel, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreThemeSwatch_lift(_ buf: RustBuffer) throws -> CoreThemeSwatch {
+    return try FfiConverterTypeCoreThemeSwatch.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreThemeSwatch_lower(_ value: CoreThemeSwatch) -> RustBuffer {
+    return FfiConverterTypeCoreThemeSwatch.lower(value)
 }
 
 
@@ -22547,6 +22961,427 @@ public func FfiConverterTypeCoreTabSplitOrientation_lift(_ buf: RustBuffer) thro
 
 
 
+
+public enum CoreThemeHueName: Equatable, Hashable {
+    
+    case white
+    case black
+    case gray
+    case orange
+    case yellow
+    case green
+    case teal
+    case blue
+    case purple
+    case pink
+    case red
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension CoreThemeHueName: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreThemeHueName: FfiConverterRustBuffer {
+    typealias SwiftType = CoreThemeHueName
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreThemeHueName {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .white
+        
+        case 2: return .black
+        
+        case 3: return .gray
+        
+        case 4: return .orange
+        
+        case 5: return .yellow
+        
+        case 6: return .green
+        
+        case 7: return .teal
+        
+        case 8: return .blue
+        
+        case 9: return .purple
+        
+        case 10: return .pink
+        
+        case 11: return .red
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: CoreThemeHueName, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .white:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .black:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .gray:
+            writeInt(&buf, Int32(3))
+        
+        
+        case .orange:
+            writeInt(&buf, Int32(4))
+        
+        
+        case .yellow:
+            writeInt(&buf, Int32(5))
+        
+        
+        case .green:
+            writeInt(&buf, Int32(6))
+        
+        
+        case .teal:
+            writeInt(&buf, Int32(7))
+        
+        
+        case .blue:
+            writeInt(&buf, Int32(8))
+        
+        
+        case .purple:
+            writeInt(&buf, Int32(9))
+        
+        
+        case .pink:
+            writeInt(&buf, Int32(10))
+        
+        
+        case .red:
+            writeInt(&buf, Int32(11))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreThemeHueName_lift(_ buf: RustBuffer) throws -> CoreThemeHueName {
+    return try FfiConverterTypeCoreThemeHueName.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreThemeHueName_lower(_ value: CoreThemeHueName) -> RustBuffer {
+    return FfiConverterTypeCoreThemeHueName.lower(value)
+}
+
+
+
+
+public enum CoreThemeMode: Equatable, Hashable {
+    
+    case automatic
+    case light
+    case dark
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension CoreThemeMode: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreThemeMode: FfiConverterRustBuffer {
+    typealias SwiftType = CoreThemeMode
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreThemeMode {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .automatic
+        
+        case 2: return .light
+        
+        case 3: return .dark
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: CoreThemeMode, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .automatic:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .light:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .dark:
+            writeInt(&buf, Int32(3))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreThemeMode_lift(_ buf: RustBuffer) throws -> CoreThemeMode {
+    return try FfiConverterTypeCoreThemeMode.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreThemeMode_lower(_ value: CoreThemeMode) -> RustBuffer {
+    return FfiConverterTypeCoreThemeMode.lower(value)
+}
+
+
+
+
+public enum CoreThemeShade: Equatable, Hashable {
+    
+    case plain
+    case light
+    case dark
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension CoreThemeShade: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreThemeShade: FfiConverterRustBuffer {
+    typealias SwiftType = CoreThemeShade
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreThemeShade {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .plain
+        
+        case 2: return .light
+        
+        case 3: return .dark
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: CoreThemeShade, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .plain:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .light:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .dark:
+            writeInt(&buf, Int32(3))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreThemeShade_lift(_ buf: RustBuffer) throws -> CoreThemeShade {
+    return try FfiConverterTypeCoreThemeShade.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreThemeShade_lower(_ value: CoreThemeShade) -> RustBuffer {
+    return FfiConverterTypeCoreThemeShade.lower(value)
+}
+
+
+
+
+public enum CoreThemeTexture: Equatable, Hashable {
+    
+    case grain
+    case sand
+    case denim
+    case tweed
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension CoreThemeTexture: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreThemeTexture: FfiConverterRustBuffer {
+    typealias SwiftType = CoreThemeTexture
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreThemeTexture {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .grain
+        
+        case 2: return .sand
+        
+        case 3: return .denim
+        
+        case 4: return .tweed
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: CoreThemeTexture, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .grain:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .sand:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .denim:
+            writeInt(&buf, Int32(3))
+        
+        
+        case .tweed:
+            writeInt(&buf, Int32(4))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreThemeTexture_lift(_ buf: RustBuffer) throws -> CoreThemeTexture {
+    return try FfiConverterTypeCoreThemeTexture.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreThemeTexture_lower(_ value: CoreThemeTexture) -> RustBuffer {
+    return FfiConverterTypeCoreThemeTexture.lower(value)
+}
+
+
+
+
+public enum CoreThemeWheel: Equatable, Hashable {
+    
+    case complementary
+    case analogous
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension CoreThemeWheel: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreThemeWheel: FfiConverterRustBuffer {
+    typealias SwiftType = CoreThemeWheel
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreThemeWheel {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .complementary
+        
+        case 2: return .analogous
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: CoreThemeWheel, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .complementary:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .analogous:
+            writeInt(&buf, Int32(2))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreThemeWheel_lift(_ buf: RustBuffer) throws -> CoreThemeWheel {
+    return try FfiConverterTypeCoreThemeWheel.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreThemeWheel_lower(_ value: CoreThemeWheel) -> RustBuffer {
+    return FfiConverterTypeCoreThemeWheel.lower(value)
+}
+
+
+
 /**
  * Where an extension came from, which decides how it installs and updates.
  */
@@ -23426,6 +24261,30 @@ fileprivate struct FfiConverterOptionTypeCoreSiteSearch: FfiConverterRustBuffer 
         switch try readInt(&buf) as Int8 {
         case 0: return nil
         case 1: return try FfiConverterTypeCoreSiteSearch.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionTypeCoreSpaceTheme: FfiConverterRustBuffer {
+    typealias SwiftType = CoreSpaceTheme?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeCoreSpaceTheme.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeCoreSpaceTheme.read(from: &buf)
         default: throw UniffiInternalError.unexpectedOptionalTag
         }
     }
@@ -24492,6 +25351,31 @@ fileprivate struct FfiConverterSequenceInt64: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceFloat: FfiConverterRustBuffer {
+    typealias SwiftType = [Float]
+
+    public static func write(_ value: [Float], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterFloat.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [Float] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [Float]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterFloat.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceDouble: FfiConverterRustBuffer {
     typealias SwiftType = [Double]
 
@@ -24909,6 +25793,31 @@ fileprivate struct FfiConverterSequenceTypeCoreCosmeticFilter: FfiConverterRustB
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypeCoreCosmeticFilter.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeCoreCssVariable: FfiConverterRustBuffer {
+    typealias SwiftType = [CoreCssVariable]
+
+    public static func write(_ value: [CoreCssVariable], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeCoreCssVariable.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [CoreCssVariable] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [CoreCssVariable]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeCoreCssVariable.read(from: &buf))
         }
         return seq
     }
@@ -26217,6 +27126,31 @@ fileprivate struct FfiConverterSequenceTypeCoreThemeColor: FfiConverterRustBuffe
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeCoreThemeSwatch: FfiConverterRustBuffer {
+    typealias SwiftType = [CoreThemeSwatch]
+
+    public static func write(_ value: [CoreThemeSwatch], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeCoreThemeSwatch.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [CoreThemeSwatch] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [CoreThemeSwatch]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeCoreThemeSwatch.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeCoreWebExtensionVersion: FfiConverterRustBuffer {
     typealias SwiftType = [CoreWebExtensionVersion]
 
@@ -26659,6 +27593,31 @@ fileprivate struct FfiConverterSequenceSequenceString: FfiConverterRustBuffer {
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterSequenceString.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceSequenceTypeCoreThemeSwatch: FfiConverterRustBuffer {
+    typealias SwiftType = [[CoreThemeSwatch]]
+
+    public static func write(_ value: [[CoreThemeSwatch]], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterSequenceTypeCoreThemeSwatch.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [[CoreThemeSwatch]] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [[CoreThemeSwatch]]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterSequenceTypeCoreThemeSwatch.read(from: &buf))
         }
         return seq
     }
@@ -29169,6 +30128,190 @@ public func coreSiteSearchWithCurrentDefaultColor(search: CoreSiteSearch) -> Cor
     )
 })
 }
+public func coreSpaceThemeAddingColor(theme: CoreSpaceTheme) -> CoreSpaceTheme  {
+    return try!  FfiConverterTypeCoreSpaceTheme_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_space_theme_adding_color(
+        FfiConverterTypeCoreSpaceTheme_lower(theme),uniffiCallStatus
+    )
+})
+}
+/**
+ * Other colors for a key color: the far side of the wheel, or its neighbors.
+ */
+public func coreSpaceThemeColors(key: CoreThemeColor, count: Int64, wheel: CoreThemeWheel) -> [CoreThemeColor]  {
+    return try!  FfiConverterSequenceTypeCoreThemeColor.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_space_theme_colors(
+        FfiConverterTypeCoreThemeColor_lower(key),
+        FfiConverterInt64.lower(count),
+        FfiConverterTypeCoreThemeWheel_lower(wheel),uniffiCallStatus
+    )
+})
+}
+/**
+ * The theme as CSS variables, for pages that adapt to the Space's colors.
+ */
+public func coreSpaceThemeCssVariables(key: CoreThemeColor) -> [CoreCssVariable]  {
+    return try!  FfiConverterSequenceTypeCoreCssVariable.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_space_theme_css_variables(
+        FfiConverterTypeCoreThemeColor_lower(key),uniffiCallStatus
+    )
+})
+}
+/**
+ * The theme in storage: its JSON, or a color name older versions stored.
+ */
+public func coreSpaceThemeFromStored(stored: String) -> CoreSpaceTheme?  {
+    return try!  FfiConverterOptionTypeCoreSpaceTheme.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_space_theme_from_stored(
+        FfiConverterString.lower(stored),uniffiCallStatus
+    )
+})
+}
+/**
+ * Moves all colors together so the key color sits `dx`, `dy` points from the editor pad's center.
+ */
+public func coreSpaceThemeMovingKey(theme: CoreSpaceTheme, dx: Double, dy: Double) -> CoreSpaceTheme  {
+    return try!  FfiConverterTypeCoreSpaceTheme_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_space_theme_moving_key(
+        FfiConverterTypeCoreSpaceTheme_lower(theme),
+        FfiConverterDouble.lower(dx),
+        FfiConverterDouble.lower(dy),uniffiCallStatus
+    )
+})
+}
+/**
+ * Sets the theme's variables on each new page; `None` without a theme color.
+ */
+public func coreSpaceThemePageScript(theme: CoreSpaceTheme) -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_space_theme_page_script(
+        FfiConverterTypeCoreSpaceTheme_lower(theme),uniffiCallStatus
+    )
+})
+}
+public func coreSpaceThemePalette(key: CoreThemeColor) -> CoreThemePalette  {
+    return try!  FfiConverterTypeCoreThemePalette_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_space_theme_palette(
+        FfiConverterTypeCoreThemeColor_lower(key),uniffiCallStatus
+    )
+})
+}
+/**
+ * A chosen preset: its key color at its usual place on the editor pad.
+ */
+public func coreSpaceThemePreset(key: CoreThemeColor, colorCount: Int64, wheel: CoreThemeWheel) -> CoreSpaceTheme  {
+    return try!  FfiConverterTypeCoreSpaceTheme_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_space_theme_preset(
+        FfiConverterTypeCoreThemeColor_lower(key),
+        FfiConverterInt64.lower(colorCount),
+        FfiConverterTypeCoreThemeWheel_lower(wheel),uniffiCallStatus
+    )
+})
+}
+/**
+ * The editor's swatches, five pages of nine.
+ */
+public func coreSpaceThemePresets() -> [[CoreThemeSwatch]]  {
+    return try!  FfiConverterSequenceSequenceTypeCoreThemeSwatch.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_space_theme_presets(uniffiCallStatus
+    )
+})
+}
+/**
+ * The last color goes too, which leaves the Space without a theme color.
+ */
+public func coreSpaceThemeRemovingColor(theme: CoreSpaceTheme) -> CoreSpaceTheme  {
+    return try!  FfiConverterTypeCoreSpaceTheme_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_space_theme_removing_color(
+        FfiConverterTypeCoreSpaceTheme_lower(theme),uniffiCallStatus
+    )
+})
+}
+/**
+ * The theme as it is stored beside the Space: `JSONEncoder` with sorted keys. `None` for a number JSON cannot
+ * hold.
+ */
+public func coreSpaceThemeStored(theme: CoreSpaceTheme) -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_space_theme_stored(
+        FfiConverterTypeCoreSpaceTheme_lower(theme),uniffiCallStatus
+    )
+})
+}
+/**
+ * A CSS `rgba()` of the color, its channels clamped and rounded to 0...255.
+ */
+public func coreThemeColorCss(color: CoreThemeColor, alpha: Double) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_theme_color_css(
+        FfiConverterTypeCoreThemeColor_lower(color),
+        FfiConverterDouble.lower(alpha),uniffiCallStatus
+    )
+})
+}
+/**
+ * The color of this Display P3 hue, saturation and lightness.
+ */
+public func coreThemeColorFromHsl(hue: Double, saturation: Double, lightness: Double) -> CoreThemeColor  {
+    return try!  FfiConverterTypeCoreThemeColor_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_theme_color_from_hsl(
+        FfiConverterDouble.lower(hue),
+        FfiConverterDouble.lower(saturation),
+        FfiConverterDouble.lower(lightness),uniffiCallStatus
+    )
+})
+}
+public func coreThemeColorHsl(color: CoreThemeColor) -> CoreThemeHsl  {
+    return try!  FfiConverterTypeCoreThemeHsl_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_theme_color_hsl(
+        FfiConverterTypeCoreThemeColor_lower(color),uniffiCallStatus
+    )
+})
+}
+/**
+ * Relative luminance, which decides between dark and light content.
+ */
+public func coreThemeColorLuminance(color: CoreThemeColor) -> Double  {
+    return try!  FfiConverterDouble.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_theme_color_luminance(
+        FfiConverterTypeCoreThemeColor_lower(color),uniffiCallStatus
+    )
+})
+}
+public func coreThemeColorName(color: CoreThemeColor) -> CoreThemeColorName  {
+    return try!  FfiConverterTypeCoreThemeColorName_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_theme_color_name(
+        FfiConverterTypeCoreThemeColor_lower(color),uniffiCallStatus
+    )
+})
+}
+/**
+ * The color in Oklab, for blending gradients.
+ */
+public func coreThemeColorOklab(color: CoreThemeColor) -> [Float]  {
+    return try!  FfiConverterSequenceFloat.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_theme_color_oklab(
+        FfiConverterTypeCoreThemeColor_lower(color),uniffiCallStatus
+    )
+})
+}
 public func coreSplitMaximumPanes() -> UInt32  {
     return try!  FfiConverterUInt32.lift(try! rustCall() {
         uniffiCallStatus in
@@ -30930,6 +32073,57 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_site_search_with_current_default_color() != 32281) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_space_theme_adding_color() != 29721) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_space_theme_colors() != 31039) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_space_theme_css_variables() != 32710) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_space_theme_from_stored() != 58270) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_space_theme_moving_key() != 64993) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_space_theme_page_script() != 15540) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_space_theme_palette() != 59737) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_space_theme_preset() != 23434) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_space_theme_presets() != 58709) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_space_theme_removing_color() != 55463) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_space_theme_stored() != 55437) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_theme_color_css() != 32327) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_theme_color_from_hsl() != 38051) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_theme_color_hsl() != 15612) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_theme_color_luminance() != 32396) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_theme_color_name() != 38793) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_theme_color_oklab() != 10681) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_split_maximum_panes() != 64049) {
