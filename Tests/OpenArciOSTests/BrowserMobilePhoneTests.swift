@@ -651,3 +651,17 @@ import UIKit
     download.error = "The download failed."
     #expect(BrowserMobileDownloadToasts.subtitle(for: download) == "The download failed.")
 }
+
+@MainActor @Test func mobileSwitcherKeepsTheMiddleCardWhenTheScreenTurns() {
+    let switcher = BrowserMobileTabSwitcherView(frame: CGRect(x: 0, y: 0, width: 402, height: 874))
+    let entries = (0..<6).map { BrowserMobileTabSwitcherView.Entry(id: "\($0)", title: "", urlString: "") }
+    switcher.setEntries(entries, focus: 2)
+    switcher.layoutIfNeeded()
+    #expect(abs(switcher.position - 2) < 0.001)
+    switcher.frame = CGRect(x: 0, y: 0, width: 874, height: 402)
+    switcher.layoutIfNeeded()
+    #expect(abs(switcher.position - 2) < 0.001, "Landscape keeps the same card in the middle")
+    switcher.frame = CGRect(x: 0, y: 0, width: 402, height: 874)
+    switcher.layoutIfNeeded()
+    #expect(abs(switcher.position - 2) < 0.001, "So does turning back")
+}

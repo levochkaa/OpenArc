@@ -43,7 +43,6 @@ final class BrowserMobileTabSwitcherView: UIView, UIScrollViewDelegate, UIGestur
     private(set) var entries = [Entry]()
     /// Index of the card in the middle, fractional while scrolling.
     private(set) var position: CGFloat = 0
-
     /// The page's side insets on screen, such as the strip beside the
     /// camera on iPhone Duo; card pictures leave them out.
     var pageSideInsets: (left: CGFloat, right: CGFloat) = (0, 0) {
@@ -58,6 +57,10 @@ final class BrowserMobileTabSwitcherView: UIView, UIScrollViewDelegate, UIGestur
             setNeedsLayout()
         }
     }
+
+    /// Laying out for a new size: the scroll view's offset moves with it and
+    /// no longer tells the card in the middle.
+    private var isResizing = false
 
     // MARK: Private
 
@@ -109,12 +112,15 @@ final class BrowserMobileTabSwitcherView: UIView, UIScrollViewDelegate, UIGestur
 
     override func layoutSubviews() {
         super.layoutSubviews()
+        // Turning keeps the same card in the middle.
+        isResizing = true
         for view in [backdrop, cardsLayer, scroller] as [UIView] {
             view.frame = bounds
         }
         cards.values.forEach(applyCrop)
         let step = bounds.width * Self.forwardStep
         scroller.contentSize = CGSize(width: bounds.width + step * CGFloat(max(entries.count - 1, 0)), height: 1)
+        isResizing = false
         if !scroller.isDragging, !scroller.isDecelerating, settle == nil {
             scroller.contentOffset.x = position * step
         }
@@ -248,6 +254,7 @@ final class BrowserMobileTabSwitcherView: UIView, UIScrollViewDelegate, UIGestur
     }
 
     func scrollViewDidScroll(_ scrollView: UIScrollView) {
+        guard !isResizing else { return }
         let step = max(bounds.width * Self.forwardStep, 1)
         position = scrollView.contentOffset.x / step
         layoutCards()
