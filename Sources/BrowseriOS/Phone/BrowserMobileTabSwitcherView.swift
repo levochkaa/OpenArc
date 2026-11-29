@@ -459,6 +459,7 @@ extension BrowserMobileTabSwitcherView {
 
         /// The icon's distance from the card's left edge.
         private static let headerInset: CGFloat = 18
+        private static let shadowOpacity: Float = 0.22
 
         // MARK: Internal
 
@@ -522,10 +523,12 @@ extension BrowserMobileTabSwitcherView {
 
         override init(frame: CGRect) {
             super.init(frame: frame)
+            // A faint, tight shadow: a few levels darker than the backdrop
+            // close to the card, gone 10 points out.
             layer.shadowColor = UIColor.black.cgColor
-            layer.shadowOpacity = 0.35
-            layer.shadowRadius = 18
-            layer.shadowOffset = CGSize(width: -4, height: 0)
+            layer.shadowOpacity = Self.shadowOpacity
+            layer.shadowRadius = 7
+            layer.shadowOffset = CGSize(width: 0, height: 1)
             clip.layer.cornerRadius = BrowserMobileTabSwitcherView.cornerRadius
             clip.layer.cornerCurve = .continuous
             clip.clipsToBounds = true
@@ -579,6 +582,23 @@ extension BrowserMobileTabSwitcherView {
             }
             titleLabel.frame = CGRect(x: titleX, y: -2, width: max(titleWidth, 0), height: 24)
             placeholderIcon.frame = CGRect(x: bounds.midX - 24, y: bounds.height * 0.32, width: 48, height: 48)
+        }
+
+        /// Shows or hides the card's shadow; inside an animation, it fades
+        /// over the animation's duration. The stack's pictures have none, so
+        /// a card flying to or from the stack loses or gains it on the way.
+        func setShadowShown(_ shown: Bool) {
+            let opacity: Float = shown ? Self.shadowOpacity : 0
+            let duration = UIView.inheritedAnimationDuration
+            if duration > 0 {
+                let fade = CABasicAnimation(keyPath: "shadowOpacity")
+                fade.fromValue = layer.presentation()?.shadowOpacity ?? layer.shadowOpacity
+                fade.toValue = opacity
+                fade.duration = duration
+                fade.timingFunction = CAMediaTimingFunction(name: .easeOut)
+                layer.add(fade, forKey: "shadowFade")
+            }
+            layer.shadowOpacity = opacity
         }
 
         func show(_ entry: Entry) {

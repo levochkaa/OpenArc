@@ -109,6 +109,9 @@ final class BrowserMobilePhoneViewController: UIViewController {
             if mode != .pageMenu {
                 updateVerticalBar(pageMenuHeight: nil)
             }
+            // The loading line belongs to the page; the switcher, search and
+            // the page menu hide it.
+            bar.loadingLine.isHidden = mode != .browsing
             if (mode == .browsing) != (oldValue == .browsing) {
                 let visible = mode == .browsing
                 UIView.animate(withDuration: visible ? 0.2 : 0.1, delay: 0, options: [.beginFromCurrentState]) {
@@ -2185,8 +2188,10 @@ final class BrowserMobilePhoneViewController: UIViewController {
                 card.center = pose.center
                 card.transform = pose.transform
                 card.titleAlpha = 0
-                // As bright as the stack's picture it stands in for.
+                // As bright as the stack's picture it stands in for, and as
+                // flat.
                 card.depthDim = 0
+                card.setShadowShown(false)
                 card.alpha = slot < Self.hiddenStackSlot ? 1 : 0
                 card.layoutIfNeeded()
                 flying.append((card, slot, index < currentIndex))
@@ -2248,6 +2253,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
             let others = entries.filter { $0.id != currentID }.compactMap { switcher.card(for: $0.id) }
             for card in others {
                 card.transform = .identity
+                card.setShadowShown(true)
             }
             switcher.layoutCards { $0 != currentID }
             for card in others {
@@ -2489,6 +2495,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
             let pose = stackPose(slot: slot, width: card.bounds.width)
             card.titleAlpha = 0
             card.depthDim = 0
+            card.setShadowShown(false)
             card.bounds.size = pose.size
             card.center = pose.center
             card.transform = pose.transform
