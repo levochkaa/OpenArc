@@ -1141,24 +1141,34 @@ final class BrowserMobilePhoneViewController: UIViewController {
         }
         rise.isUserInteractionEnabled = true
         rise.startAnimation()
+        // The menu shows over its first 100 ms, slowly at first, so the New
+        // Tab capsule stands out on its address row.
+        pagePanel.alpha = 0
+        UIView.animate(withDuration: 0.1, delay: 0, options: [.beginFromCurrentState, .curveEaseIn]) {
+            self.pagePanel.alpha = 1
+        }
         guard let (capsule, glyph) = surfacePlusMorph else { return }
-        // The New Tab capsule widens into the host's place in the address
-        // row in about a sixth of a second, its glyph going first, then fades
-        // into the row.
+        // The capsule widens into the host's place in the address row at a
+        // steady pace in 50 ms; its plus stays whole for 50 ms and goes in
+        // the next 40, and the fill fades into the row from 70 to 120 ms.
+        // Keyframes carry the waits: delayed fades here start at once.
         let host = pagePanel.hostFrame
         let morphTarget = CGRect(
             x: host.minX, y: host.midY - BrowserMobilePhoneBarView.controlHeight / 2,
             width: host.width, height: BrowserMobilePhoneBarView.controlHeight,
         )
-        UIView.animate(withDuration: 0.18, delay: 0, options: [.beginFromCurrentState, .curveEaseOut]) {
+        UIView.animate(withDuration: 0.05, delay: 0, options: [.beginFromCurrentState, .curveLinear]) {
             capsule.frame = morphTarget
             glyph.center = CGPoint(x: morphTarget.midX, y: morphTarget.midY)
         }
-        UIView.animate(withDuration: 0.09, delay: 0, options: [.beginFromCurrentState, .curveEaseIn]) {
-            glyph.alpha = 0
-        }
-        UIView.animate(withDuration: 0.1, delay: 0.05, options: [.beginFromCurrentState, .curveEaseIn]) {
-            capsule.alpha = 0
+        let fade = 0.12
+        UIView.animateKeyframes(withDuration: fade, delay: 0, options: [.beginFromCurrentState]) {
+            UIView.addKeyframe(withRelativeStartTime: 0.05 / fade, relativeDuration: 0.04 / fade) {
+                glyph.alpha = 0
+            }
+            UIView.addKeyframe(withRelativeStartTime: 0.07 / fade, relativeDuration: 0.05 / fade) {
+                capsule.alpha = 0
+            }
         }
     }
 
