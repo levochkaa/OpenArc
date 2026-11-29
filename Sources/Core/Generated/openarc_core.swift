@@ -13285,6 +13285,205 @@ public func FfiConverterTypeCoreSearchDocument_lift(_ buf: RustBuffer) throws ->
 }
 
 
+public struct CoreSearchPanel: Equatable, Hashable {
+    public var rows: [CoreSearchRow]
+    /**
+     * The host the typed text completes to, such as "apple.com" for "app".
+     */
+    public var completion: String?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(rows: [CoreSearchRow], 
+        /**
+         * The host the typed text completes to, such as "apple.com" for "app".
+         */completion: String?) {
+        self.rows = rows
+        self.completion = completion
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreSearchPanel: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreSearchPanel: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreSearchPanel {
+        return
+            try CoreSearchPanel(
+                rows: FfiConverterSequenceTypeCoreSearchRow.read(from: &buf), 
+                completion: FfiConverterOptionString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreSearchPanel, into buf: inout [UInt8]) {
+        FfiConverterSequenceTypeCoreSearchRow.write(value.rows, into: &buf)
+        FfiConverterOptionString.write(value.completion, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreSearchPanel_lift(_ buf: RustBuffer) throws -> CoreSearchPanel {
+    return try FfiConverterTypeCoreSearchPanel.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreSearchPanel_lower(_ value: CoreSearchPanel) -> RustBuffer {
+    return FfiConverterTypeCoreSearchPanel.lower(value)
+}
+
+
+public struct CoreSearchRow: Equatable, Hashable {
+    public var kind: CoreSearchRowKind
+    public var title: String
+    public var subtitle: String?
+    /**
+     * The page whose icon the row shows.
+     */
+    public var iconPage: String?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(kind: CoreSearchRowKind, title: String, subtitle: String?, 
+        /**
+         * The page whose icon the row shows.
+         */iconPage: String?) {
+        self.kind = kind
+        self.title = title
+        self.subtitle = subtitle
+        self.iconPage = iconPage
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreSearchRow: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreSearchRow: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreSearchRow {
+        return
+            try CoreSearchRow(
+                kind: FfiConverterTypeCoreSearchRowKind.read(from: &buf), 
+                title: FfiConverterString.read(from: &buf), 
+                subtitle: FfiConverterOptionString.read(from: &buf), 
+                iconPage: FfiConverterOptionString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreSearchRow, into buf: inout [UInt8]) {
+        FfiConverterTypeCoreSearchRowKind.write(value.kind, into: &buf)
+        FfiConverterString.write(value.title, into: &buf)
+        FfiConverterOptionString.write(value.subtitle, into: &buf)
+        FfiConverterOptionString.write(value.iconPage, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreSearchRow_lift(_ buf: RustBuffer) throws -> CoreSearchRow {
+    return try FfiConverterTypeCoreSearchRow.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreSearchRow_lower(_ value: CoreSearchRow) -> RustBuffer {
+    return FfiConverterTypeCoreSearchRow.lower(value)
+}
+
+
+/**
+ * A tab the panel may offer.
+ */
+public struct CoreSearchTab: Equatable, Hashable {
+    public var tabId: String
+    public var title: String
+    public var urlString: String
+    /**
+     * Where the tab lives, such as "Pinned in Work".
+     */
+    public var location: String?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(tabId: String, title: String, urlString: String, 
+        /**
+         * Where the tab lives, such as "Pinned in Work".
+         */location: String?) {
+        self.tabId = tabId
+        self.title = title
+        self.urlString = urlString
+        self.location = location
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreSearchTab: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreSearchTab: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreSearchTab {
+        return
+            try CoreSearchTab(
+                tabId: FfiConverterString.read(from: &buf), 
+                title: FfiConverterString.read(from: &buf), 
+                urlString: FfiConverterString.read(from: &buf), 
+                location: FfiConverterOptionString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreSearchTab, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.tabId, into: &buf)
+        FfiConverterString.write(value.title, into: &buf)
+        FfiConverterString.write(value.urlString, into: &buf)
+        FfiConverterOptionString.write(value.location, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreSearchTab_lift(_ buf: RustBuffer) throws -> CoreSearchTab {
+    return try FfiConverterTypeCoreSearchTab.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreSearchTab_lower(_ value: CoreSearchTab) -> RustBuffer {
+    return FfiConverterTypeCoreSearchTab.lower(value)
+}
+
+
 /**
  * A saved pinned folder, as a session holds it.
  */
@@ -23380,6 +23579,97 @@ public func FfiConverterTypeCoreSearchEngine_lift(_ buf: RustBuffer) throws -> C
 
 
 
+
+public enum CoreSearchRowKind: Equatable, Hashable {
+    
+    /**
+     * Open the address in a new tab.
+     */
+    case address(urlString: String
+    )
+    /**
+     * Search the web for the text.
+     */
+    case search(query: String
+    )
+    /**
+     * Switch to a tab this browser already has.
+     */
+    case tab(tabId: String
+    )
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension CoreSearchRowKind: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreSearchRowKind: FfiConverterRustBuffer {
+    typealias SwiftType = CoreSearchRowKind
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreSearchRowKind {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .address(urlString: try FfiConverterString.read(from: &buf)
+        )
+        
+        case 2: return .search(query: try FfiConverterString.read(from: &buf)
+        )
+        
+        case 3: return .tab(tabId: try FfiConverterString.read(from: &buf)
+        )
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: CoreSearchRowKind, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case let .address(urlString):
+            writeInt(&buf, Int32(1))
+            FfiConverterString.write(urlString, into: &buf)
+            
+        
+        case let .search(query):
+            writeInt(&buf, Int32(2))
+            FfiConverterString.write(query, into: &buf)
+            
+        
+        case let .tab(tabId):
+            writeInt(&buf, Int32(3))
+            FfiConverterString.write(tabId, into: &buf)
+            
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreSearchRowKind_lift(_ buf: RustBuffer) throws -> CoreSearchRowKind {
+    return try FfiConverterTypeCoreSearchRowKind.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreSearchRowKind_lower(_ value: CoreSearchRowKind) -> RustBuffer {
+    return FfiConverterTypeCoreSearchRowKind.lower(value)
+}
+
+
+
 /**
  * A protocol version 3 operation.
  */
@@ -30523,6 +30813,56 @@ fileprivate struct FfiConverterSequenceTypeCoreSearchDocument: FfiConverterRustB
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeCoreSearchRow: FfiConverterRustBuffer {
+    typealias SwiftType = [CoreSearchRow]
+
+    public static func write(_ value: [CoreSearchRow], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeCoreSearchRow.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [CoreSearchRow] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [CoreSearchRow]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeCoreSearchRow.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeCoreSearchTab: FfiConverterRustBuffer {
+    typealias SwiftType = [CoreSearchTab]
+
+    public static func write(_ value: [CoreSearchTab], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeCoreSearchTab.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [CoreSearchTab] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [CoreSearchTab]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeCoreSearchTab.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeCoreSessionFolder: FfiConverterRustBuffer {
     typealias SwiftType = [CoreSessionFolder]
 
@@ -34114,6 +34454,20 @@ public func coreMailPreview(feedText: String?) -> CoreMailPreview  {
 })
 }
 /**
+ * The panel's rows for a query over the tabs, most recent first, and the search engine's suggestions.
+ */
+public func coreMobileSearchPanel(query: String, tabs: [CoreSearchTab], searches: [String], limit: UInt32) -> CoreSearchPanel  {
+    return try!  FfiConverterTypeCoreSearchPanel_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_mobile_search_panel(
+        FfiConverterString.lower(query),
+        FfiConverterSequenceTypeCoreSearchTab.lower(tabs),
+        FfiConverterSequenceString.lower(searches),
+        FfiConverterUInt32.lower(limit),uniffiCallStatus
+    )
+})
+}
+/**
  * The page that starts the document.
  */
 public func coreNewDocumentUrl(document: CoreNewDocument) -> String  {
@@ -37267,6 +37621,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_mail_preview() != 34454) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_mobile_search_panel() != 2943) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_new_document_url() != 52904) {

@@ -2668,6 +2668,11 @@ RustBuffer uniffi_openarc_core_fn_func_core_mail_feed_url(RustBuffer tab_url_str
 RustBuffer uniffi_openarc_core_fn_func_core_mail_preview(RustBuffer feed_text, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_MOBILE_SEARCH_PANEL
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_MOBILE_SEARCH_PANEL
+RustBuffer uniffi_openarc_core_fn_func_core_mobile_search_panel(RustBuffer query, RustBuffer tabs, RustBuffer searches, uint32_t limit, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_NEW_DOCUMENT_URL
 #define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_NEW_DOCUMENT_URL
 RustBuffer uniffi_openarc_core_fn_func_core_new_document_url(RustBuffer document, RustCallStatus *_Nonnull out_status
@@ -5282,6 +5287,12 @@ uint16_t uniffi_openarc_core_checksum_func_core_mail_feed_url(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_MAIL_PREVIEW
 #define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_MAIL_PREVIEW
 uint16_t uniffi_openarc_core_checksum_func_core_mail_preview(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_MOBILE_SEARCH_PANEL
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_MOBILE_SEARCH_PANEL
+uint16_t uniffi_openarc_core_checksum_func_core_mobile_search_panel(void
     
 );
 #endif
