@@ -62,7 +62,7 @@ The Spaces sheet is `BrowserMobileTabsViewController` with `isPhoneSheet`, a pic
 
 ## Moving between tabs
 
-A horizontal pan on the bar goes to the previous tab: it grows out of the tab stack while the current page slides right and shrinks (spring 0.3 s). The bar's tint changes when the finger lifts, from the incoming tab's picture. On the newest tab, a pan left rubber-bands. A tab whose page is not loaded yet keeps its last picture over the page until it loads, for up to 3 seconds.
+A horizontal pan on the bar goes to the previous tab: it grows out of the tab stack while the current page slides right and shrinks; let go, it lands on a critically damped spring (0.2 s) while the page leaves to the right within 0.05 s, so the tab coming in grows over the backdrop; or it springs back (0.32 s). The bar's tint changes when the finger lifts, from the incoming tab's picture. On the newest tab, a pan left rubber-bands. A tab whose page is not loaded yet keeps its last picture over the page until it loads, for up to 3 seconds.
 
 ## Content blocking
 

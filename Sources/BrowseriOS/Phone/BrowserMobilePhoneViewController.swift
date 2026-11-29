@@ -2869,7 +2869,7 @@ extension BrowserMobilePhoneViewController: UIGestureRecognizerDelegate {
         }
         UIView.animate(withDuration: 0.2) { self.setNeedsStatusBarAppearanceUpdate() }
         UIView.animate(
-            springDuration: swipe.kind == .sideways ? 0.32 : 0.3,
+            springDuration: swipe.kind == .sideways ? (completes ? 0.2 : 0.32) : 0.3,
             bounce: completes ? 0 : 0.15,
             initialSpringVelocity: 0,
             delay: 0,
@@ -3168,11 +3168,17 @@ extension BrowserMobilePhoneViewController: UIGestureRecognizerDelegate {
         guard intoStack else {
             let scale = rowCardScale
             let content = rowCardContent
-            place(
-                swipe.outgoingCard, content: content,
-                center: CGPoint(x: bounds.midX + content.width * scale + Self.rowCardGap, y: rowCardCenterY),
-                scale: scale, radius: Self.rowCardRadius,
-            )
+            // The page leaves within a couple of frames, so the tab coming in
+            // grows over the backdrop rather than over the page it replaces.
+            UIView.animate(withDuration: 0.05, delay: 0, options: [
+                .curveEaseIn, .overrideInheritedDuration, .overrideInheritedCurve, .beginFromCurrentState,
+            ]) {
+                self.place(
+                    swipe.outgoingCard, content: content,
+                    center: CGPoint(x: bounds.midX + content.width * scale + Self.rowCardGap, y: self.rowCardCenterY),
+                    scale: scale, radius: Self.rowCardRadius,
+                )
+            }
             return
         }
         let others = workspace.switcherTabs.filter { $0.id != workspace.selectedTabID }.map(\.id)
