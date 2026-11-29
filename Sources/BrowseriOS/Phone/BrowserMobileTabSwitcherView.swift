@@ -146,6 +146,12 @@ final class BrowserMobileTabSwitcherView: UIView, UIScrollViewDelegate, UIGestur
         return 1 - 0.0065 * back - 0.0125 * back * back
     }
 
+    /// A card follows the finger up; pulled down it keeps up at first and
+    /// gives harder further, never past 175 points.
+    nonisolated static func liftedOffset(translation: CGFloat) -> CGFloat {
+        translation < 0 ? translation : 175 * tanh(translation / 175)
+    }
+
     /// Replaces the cards, keeping pictures of tabs that stay.
     func setEntries(_ newEntries: [Entry], focus: CGFloat) {
         let ids = Set(newEntries.map(\.id))
@@ -359,8 +365,7 @@ final class BrowserMobileTabSwitcherView: UIView, UIScrollViewDelegate, UIGestur
         case .changed:
             guard let card = liftedCard, let id = liftedID, let frame = cardFrame(for: id) else { return }
             let translation = gesture.translation(in: self).y
-            // Pulling down only gives a little.
-            let y = translation < 0 ? translation : translation / (1 + translation / 60)
+            let y = Self.liftedOffset(translation: translation)
             card.center = CGPoint(x: frame.midX, y: frame.midY + y)
         case .cancelled, .ended, .failed:
             guard let card = liftedCard, let id = liftedID, let frame = cardFrame(for: id) else { return }
@@ -371,8 +376,14 @@ final class BrowserMobileTabSwitcherView: UIView, UIScrollViewDelegate, UIGestur
             if gesture.state == .ended, velocity < -500 || translation < -frame.height * 0.3 {
                 close(card: card, id: id, velocity: velocity)
             } else {
+                // It goes back carrying the speed it had under the finger.
+                let speed = translation < 0
+                    ? velocity
+                    : velocity * (1 - pow(tanh(translation / 175), 2))
+                let distance = frame.midY - card.center.y
                 UIView.animate(
-                    withDuration: 0.45, delay: 0, usingSpringWithDamping: 0.82, initialSpringVelocity: 0,
+                    springDuration: 0.29, bounce: 0.1,
+                    initialSpringVelocity: abs(distance) > 0.5 ? speed / distance : 0, delay: 0,
                     options: [.allowUserInteraction, .beginFromCurrentState],
                 ) {
                     card.center = CGPoint(x: frame.midX, y: frame.midY)

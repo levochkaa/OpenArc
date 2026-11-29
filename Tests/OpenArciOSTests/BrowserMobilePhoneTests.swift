@@ -641,6 +641,13 @@ import UIKit
     #expect(BrowserMobileDownloadToasts.subtitle(for: download) == "The download failed.")
 }
 
+@Test func switcherCardPulledDownKeepsUpAtFirstThenGivesHarder() {
+    #expect(BrowserMobileTabSwitcherView.liftedOffset(translation: -120) == -120)
+    #expect(abs(BrowserMobileTabSwitcherView.liftedOffset(translation: 40) - 40) < 2)
+    #expect(abs(BrowserMobileTabSwitcherView.liftedOffset(translation: 250) - 155) < 3)
+    #expect(BrowserMobileTabSwitcherView.liftedOffset(translation: 2000) <= 175)
+}
+
 @Test func shortLiftOutOfTheBarOpensSearchUnlessTheFingerHeadsDown() {
     #expect(BrowserMobilePhoneViewController.barLiftOpensSearch(travel: 40, velocity: -170))
     #expect(BrowserMobilePhoneViewController.barLiftOpensSearch(travel: 4, velocity: -900))
