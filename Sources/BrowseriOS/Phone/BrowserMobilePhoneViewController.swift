@@ -156,6 +156,8 @@ final class BrowserMobilePhoneViewController: UIViewController {
     private var toastDownloadIDs = [UUID]()
     /// The downloads whose confirmation this window asks for.
     private weak var confirmingDownloads: BrowserMobileDownloads?
+    /// How far below its place the bar is while a new tab from search comes in.
+    private var barEntryDrop: CGFloat = 0
     /// The last toast is sliding away under the bar.
     private var isDroppingToast = false
     /// Fills the screen while no page is open.
@@ -270,7 +272,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
     private var barFrame: CGRect {
         let shown = BrowserMobilePhoneBarView.height(safeBottom: safeBottom, collapsed: bar.isCollapsed)
         return CGRect(
-            x: 0, y: view.bounds.height - shown, width: view.bounds.width, height: expandedBarHeight,
+            x: 0, y: view.bounds.height - shown + barEntryDrop, width: view.bounds.width, height: expandedBarHeight,
         )
     }
 
@@ -1864,6 +1866,10 @@ final class BrowserMobilePhoneViewController: UIViewController {
         // A page loads in the current tab only when that keeps it as private
         // as the search asked; otherwise it gets a tab of its own.
         let replaces = searchReplacesPage && workspace.selectedTab?.isPrivate == isPrivate
+        if !replaces, !searchOverSwitcher, let surface, view.window != nil {
+            openFromSearchInNewTab(text, isPrivate: isPrivate, surface: surface)
+            return
+        }
         closeSearchForPage()
         if replaces {
             workspace.submit(text)
@@ -1871,6 +1877,97 @@ final class BrowserMobilePhoneViewController: UIViewController {
             workspace.submitInNewPrivateTab(text)
         } else {
             workspace.submitInNewTab(text)
+        }
+    }
+
+    /// A new tab from search: the keyboard goes at once and the field shows
+    /// its placeholder; the panel flies up 400 points and fades as the
+    /// screen darkens (0.24 s), then the new page slides up into place from 106 points
+    /// below, its dimming clearing, and the bar comes up from the bottom
+    /// edge after it.
+    private func openFromSearchInNewTab(_ text: String, isPrivate: Bool, surface: UIView) {
+        // Search ends first: the field gives up the keyboard while search is
+        // no longer up, so nothing closes the panel the usual way.
+        self.surface = nil
+        surfacePan = nil
+        surfaceGhosts = []
+        surfacePlusGhost = nil
+        surfaceTint = nil
+        dismissCatcher?.removeFromSuperview()
+        dismissCatcher = nil
+        mode = .browsing
+        searchKeepsPage = false
+        leftSearchText = nil
+        searchPanel.stopDictation()
+        searchPanel.field.replaceText("")
+        UIView.performWithoutAnimation {
+            searchPanel.field.resignFirstResponder()
+        }
+        // The panel leaves where it shows: the keyboard may already be taking it down.
+        for moving in [surface, searchPanel] {
+            let frame = moving.layer.presentation()?.frame ?? moving.frame
+            moving.layer.removeAllAnimations()
+            moving.frame = frame
+        }
+        let flight = UIView(frame: view.bounds)
+        flight.isUserInteractionEnabled = false
+        flight.backgroundColor = view.backgroundColor
+        if let card = pageContainer.snapshotView(afterScreenUpdates: false) {
+            card.frame = pageContainer.frame
+            flight.addSubview(card)
+        }
+        flight.addSubview(surface)
+        let dim = UIView(frame: view.bounds)
+        dim.backgroundColor = .black
+        dim.alpha = 0
+        flight.addSubview(dim)
+        view.addSubview(flight)
+        UIView.performWithoutAnimation {
+            bar.sideControls.forEach { $0.alpha = 1 }
+            bar.plusButton.alpha = 1
+            pageContainer.transform = .identity
+            pageContainer.frame = view.bounds
+            pageContainer.layer.cornerRadius = 0
+            pageContainer.mask = nil
+            pageDim.alpha = 0
+            barEntryDrop = expandedBarHeight
+            layoutBar()
+        }
+        setNeedsStatusBarAppearanceUpdate()
+        if isPrivate {
+            workspace.submitInNewPrivateTab(text)
+        } else {
+            workspace.submitInNewTab(text)
+        }
+        UIView.animate(withDuration: 0.24, delay: 0, options: [.curveEaseOut]) {
+            surface.transform = CGAffineTransform(translationX: 0, y: -400)
+        }
+        UIView.animate(withDuration: 0.12, delay: 0.1, options: [.curveEaseIn]) {
+            surface.alpha = 0
+        }
+        UIView.animate(withDuration: 0.17, delay: 0, options: [.curveEaseOut]) {
+            dim.alpha = 0.7
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.17) { [weak self] in
+            guard let self else { return flight.removeFromSuperview() }
+            view.insertSubview(flight, belowSubview: pageContainer)
+            pageContainer.transform = CGAffineTransform(translationX: 0, y: 106)
+            pageDim.alpha = 0.55
+            // Critically damped, started at 1200 points a second toward its place.
+            UIView.animate(springDuration: 0.7, bounce: 0, initialSpringVelocity: 1200 / 106, delay: 0, options: [
+                .allowUserInteraction,
+            ]) {
+                self.pageContainer.transform = .identity
+            } completion: { _ in
+                flight.removeFromSuperview()
+            }
+            UIView.animate(withDuration: 0.35, delay: 0, options: [.curveEaseOut, .allowUserInteraction]) {
+                self.pageDim.alpha = 0
+            }
+            UIView.animate(withDuration: 0.1, delay: 0.53, options: [.curveEaseOut, .allowUserInteraction]) {
+                self.barEntryDrop = 0
+                self.layoutBar()
+            }
         }
     }
 
