@@ -64,6 +64,15 @@ final class BrowserMobileTabSwitcherView: UIView, UIScrollViewDelegate, UIGestur
         }
     }
 
+    /// An animation moves the cards: a layout pass meanwhile, such as the one
+    /// the safe area brings as the status bar hides on iPhone Duo, leaves
+    /// them where it puts them instead of snapping them to their places.
+    var holdsCards = false {
+        didSet {
+            if oldValue, !holdsCards { setNeedsLayout() }
+        }
+    }
+
     /// Laying out for a new size: the scroll view's offset moves with it and
     /// no longer tells the card in the middle.
     private var isResizing = false
@@ -127,6 +136,7 @@ final class BrowserMobileTabSwitcherView: UIView, UIScrollViewDelegate, UIGestur
         let step = bounds.width * Self.scrollStep
         scroller.contentSize = CGSize(width: bounds.width + step * CGFloat(max(entries.count - 1, 0)), height: 1)
         isResizing = false
+        guard !holdsCards else { return }
         if !scroller.isDragging, !scroller.isDecelerating, settle == nil {
             scroller.contentOffset.x = position * step
         }

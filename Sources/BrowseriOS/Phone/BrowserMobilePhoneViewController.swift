@@ -258,7 +258,10 @@ final class BrowserMobilePhoneViewController: UIViewController {
     private var switcherFlight: UIView?
     /// The page's card that the flying older tabs pass under, and the mask
     /// that hides them there.
-    private var isAnimatingSwitcher = false
+    private var isAnimatingSwitcher = false {
+        didSet { switcher?.holdsCards = isAnimatingSwitcher }
+    }
+
     private weak var presentedTabs: BrowserMobileTabsViewController?
 
     /// Bar swipe between tabs.
