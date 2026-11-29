@@ -7,6 +7,7 @@ pub mod domain;
 mod idna;
 pub mod internal_urls;
 mod ip;
+pub mod links;
 pub mod navigation;
 pub mod search_engine;
 pub mod tracking;

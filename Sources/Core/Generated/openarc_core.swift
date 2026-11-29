@@ -12316,6 +12316,64 @@ public func FfiConverterTypeCoreProtobufField_lift(_ buf: RustBuffer) throws -> 
 
 
 /**
+ * A line of a quote with its whitespace runs made single spaces, and its words as the platform's text
+ * segmentation finds them.
+ */
+public struct CoreQuoteLine: Equatable, Hashable {
+    public var text: String
+    public var words: [CoreTextRange]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(text: String, words: [CoreTextRange]) {
+        self.text = text
+        self.words = words
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreQuoteLine: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreQuoteLine: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreQuoteLine {
+        return
+            try CoreQuoteLine(
+                text: FfiConverterString.read(from: &buf), 
+                words: FfiConverterSequenceTypeCoreTextRange.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreQuoteLine, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.text, into: &buf)
+        FfiConverterSequenceTypeCoreTextRange.write(value.words, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreQuoteLine_lift(_ buf: RustBuffer) throws -> CoreQuoteLine {
+    return try FfiConverterTypeCoreQuoteLine.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreQuoteLine_lower(_ value: CoreQuoteLine) -> RustBuffer {
+    return FfiConverterTypeCoreQuoteLine.lower(value)
+}
+
+
+/**
  * A removed boost's identity and host.
  */
 public struct CoreRemovedBoost: Equatable, Hashable {
@@ -17745,6 +17803,63 @@ public func FfiConverterTypeCoreTabSplitGroup_lift(_ buf: RustBuffer) throws -> 
 }
 
 
+/**
+ * A span of text in UTF-16 code units.
+ */
+public struct CoreTextRange: Equatable, Hashable {
+    public var start: UInt64
+    public var end: UInt64
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(start: UInt64, end: UInt64) {
+        self.start = start
+        self.end = end
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreTextRange: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreTextRange: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreTextRange {
+        return
+            try CoreTextRange(
+                start: FfiConverterUInt64.read(from: &buf), 
+                end: FfiConverterUInt64.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreTextRange, into buf: inout [UInt8]) {
+        FfiConverterUInt64.write(value.start, into: &buf)
+        FfiConverterUInt64.write(value.end, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreTextRange_lift(_ buf: RustBuffer) throws -> CoreTextRange {
+    return try FfiConverterTypeCoreTextRange.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreTextRange_lower(_ value: CoreTextRange) -> RustBuffer {
+    return FfiConverterTypeCoreTextRange.lower(value)
+}
+
+
 public struct CoreThemeColor: Equatable, Hashable {
     public var red: Double
     public var green: Double
@@ -18320,6 +18435,96 @@ public func FfiConverterTypeCoreZapPoll_lift(_ buf: RustBuffer) throws -> CoreZa
 @Sendable public func FfiConverterTypeCoreZapPoll_lower(_ value: CoreZapPoll) -> RustBuffer {
     return FfiConverterTypeCoreZapPoll.lower(value)
 }
+
+
+/**
+ * The assistant Settings ▸ Search sends AI searches to.
+ */
+
+public enum CoreAiSearchProvider: Equatable, Hashable {
+    
+    case chatGpt
+    case claude
+    case gemini
+    case perplexity
+    case deepSeek
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension CoreAiSearchProvider: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreAiSearchProvider: FfiConverterRustBuffer {
+    typealias SwiftType = CoreAiSearchProvider
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreAiSearchProvider {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .chatGpt
+        
+        case 2: return .claude
+        
+        case 3: return .gemini
+        
+        case 4: return .perplexity
+        
+        case 5: return .deepSeek
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: CoreAiSearchProvider, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .chatGpt:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .claude:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .gemini:
+            writeInt(&buf, Int32(3))
+        
+        
+        case .perplexity:
+            writeInt(&buf, Int32(4))
+        
+        
+        case .deepSeek:
+            writeInt(&buf, Int32(5))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreAiSearchProvider_lift(_ buf: RustBuffer) throws -> CoreAiSearchProvider {
+    return try FfiConverterTypeCoreAiSearchProvider.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreAiSearchProvider_lower(_ value: CoreAiSearchProvider) -> RustBuffer {
+    return FfiConverterTypeCoreAiSearchProvider.lower(value)
+}
+
 
 
 public 
@@ -27966,6 +28171,31 @@ fileprivate struct FfiConverterSequenceTypeCoreProtobufField: FfiConverterRustBu
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeCoreQuoteLine: FfiConverterRustBuffer {
+    typealias SwiftType = [CoreQuoteLine]
+
+    public static func write(_ value: [CoreQuoteLine], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeCoreQuoteLine.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [CoreQuoteLine] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [CoreQuoteLine]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeCoreQuoteLine.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeCoreRemovedBoost: FfiConverterRustBuffer {
     typealias SwiftType = [CoreRemovedBoost]
 
@@ -28733,6 +28963,31 @@ fileprivate struct FfiConverterSequenceTypeCoreTabSplitGroup: FfiConverterRustBu
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypeCoreTabSplitGroup.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeCoreTextRange: FfiConverterRustBuffer {
+    typealias SwiftType = [CoreTextRange]
+
+    public static func write(_ value: [CoreTextRange], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeCoreTextRange.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [CoreTextRange] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [CoreTextRange]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeCoreTextRange.read(from: &buf))
         }
         return seq
     }
@@ -33422,6 +33677,89 @@ public func coreInternalUrlHost(url: String) -> String?  {
 })
 }
 /**
+ * The assistant's page that asks `query`.
+ */
+public func coreAiSearchUrl(provider: CoreAiSearchProvider, query: String) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_ai_search_url(
+        FfiConverterTypeCoreAiSearchProvider_lower(provider),
+        FfiConverterString.lower(query),uniffiCallStatus
+    )
+})
+}
+/**
+ * Google's icon service for a page whose icon is not recorded.
+ */
+public func coreFaviconServiceUrl(pageUrlString: String) -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_favicon_service_url(
+        FfiConverterString.lower(pageUrlString),uniffiCallStatus
+    )
+})
+}
+/**
+ * A Markdown link whose title cannot end the link text early; an empty title falls back to the address.
+ */
+public func coreMarkdownLink(title: String, urlString: String) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_markdown_link(
+        FfiConverterString.lower(title),
+        FfiConverterString.lower(urlString),uniffiCallStatus
+    )
+})
+}
+/**
+ * The page's address with a text fragment for the quote: its exact text, or its first and last words when it
+ * is long or spans lines. `None` without lines or for a page not on the web. The page's own fragment stays;
+ * an earlier highlight does not.
+ */
+public func coreQuoteLinkUrl(pageUrlString: String, lines: [CoreQuoteLine]) -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_quote_link_url(
+        FfiConverterString.lower(pageUrlString),
+        FfiConverterSequenceTypeCoreQuoteLine.lower(lines),uniffiCallStatus
+    )
+})
+}
+/**
+ * The suggestions in an engine's answer, `[query, [suggestion…], …]`; none unless every one is text.
+ */
+public func coreSearchSuggestions(data: Data) -> [String]  {
+    return try!  FfiConverterSequenceString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_search_suggestions(
+        FfiConverterData.lower(data),uniffiCallStatus
+    )
+})
+}
+/**
+ * Google's suggestions for `query`, as Firefox asks for them; a plus stays a plus.
+ */
+public func coreSearchSuggestionsUrl(query: String) -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_search_suggestions_url(
+        FfiConverterString.lower(query),uniffiCallStatus
+    )
+})
+}
+/**
+ * Google Translate's copy of a web page in `language`, for pages the engine cannot translate.
+ */
+public func coreTranslatedPageUrl(urlString: String, language: String) -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_translated_page_url(
+        FfiConverterString.lower(urlString),
+        FfiConverterString.lower(language),uniffiCallStatus
+    )
+})
+}
+/**
  * Hosts that only make sense on this machine or network: localhost, any `.localhost` or `.local` name, and
  * IP addresses.
  */
@@ -34715,6 +35053,27 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_internal_url_host() != 2352) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_ai_search_url() != 60987) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_favicon_service_url() != 64142) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_markdown_link() != 16022) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_quote_link_url() != 16846) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_search_suggestions() != 34356) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_search_suggestions_url() != 49977) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_translated_page_url() != 34556) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_is_local_host() != 9793) {

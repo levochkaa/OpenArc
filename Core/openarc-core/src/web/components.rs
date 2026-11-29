@@ -643,7 +643,19 @@ impl UrlComponents {
         percent_decode(&self.percent_encoded_query()?, &[])
     }
 
-    fn percent_encoded_fragment(&self) -> Option<String> {
+    /// Replaces the query with text that is already percent-encoded.
+    pub fn set_percent_encoded_query(&mut self, query: Option<&str>) {
+        self.changed = true;
+        self.query = Some(query.map(str::to_owned));
+    }
+
+    /// Replaces the fragment with text that is already percent-encoded.
+    pub fn set_percent_encoded_fragment(&mut self, fragment: Option<&str>) {
+        self.changed = true;
+        self.fragment = Some(fragment.map(str::to_owned));
+    }
+
+    pub fn percent_encoded_fragment(&self) -> Option<String> {
         match &self.fragment {
             Some(fragment) => fragment.clone(),
             None => self.parsed_part(|parsed| &parsed.fragment),

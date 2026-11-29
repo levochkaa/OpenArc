@@ -198,38 +198,15 @@ struct BrowserGoogleSuggestionService: BrowserSuggestionProviding {
     // MARK: Internal
 
     func suggestions(for query: String, maximumCount: Int) async -> [String] {
-        let trimmedQuery = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard
-            !trimmedQuery.isEmpty,
-            var components = URLComponents(string: "https://suggestqueries.google.com/complete/search")
+        guard let trimmedQuery = coreTrimmedTitle(title: query),
+              let url = coreSearchSuggestionsUrl(query: trimmedQuery).flatMap(URL.init(string:))
         else {
-            return []
-        }
-
-        components.queryItems = [
-            URLQueryItem(name: "client", value: "firefox"),
-            URLQueryItem(name: "q", value: trimmedQuery),
-        ]
-        // A plus would read as a space.
-        let encodedQuery = components.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B")
-        components.percentEncodedQuery = encodedQuery
-
-        guard let url = components.url else {
             return []
         }
 
         do {
             let (data, _) = try await session.data(from: url)
-            let object = try JSONSerialization.jsonObject(with: data)
-            guard
-                let payload = object as? [Any],
-                payload.count > 1,
-                let suggestions = payload[1] as? [String]
-            else {
-                return []
-            }
-
-            return Array(suggestions.prefix(maximumCount))
+            return Array(coreSearchSuggestions(data: data).prefix(maximumCount))
         } catch {
             return []
         }

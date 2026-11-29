@@ -26,26 +26,14 @@ import Foundation
         self.session = session
     }
 
+    /// The request and the answer's format live in the Rust core (`web::links`, docs/rust-core.md).
     nonisolated static func url(for query: String) -> URL? {
-        guard var components = URLComponents(string: "https://suggestqueries.google.com/complete/search") else {
-            return nil
-        }
-        components.queryItems = [
-            URLQueryItem(name: "client", value: "firefox"),
-            URLQueryItem(name: "q", value: query),
-        ]
-        // A plus would read as a space.
-        let encoded = components.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B")
-        components.percentEncodedQuery = encoded
-        return components.url
+        coreSearchSuggestionsUrl(query: query).flatMap(URL.init(string:))
     }
 
     /// The suggestions in the engine's JSON answer: `[query, [suggestion…], …]`.
     nonisolated static func parse(_ data: Data) -> [String] {
-        guard let payload = try? JSONSerialization.jsonObject(with: data) as? [Any], payload.count > 1,
-              let suggestions = payload[1] as? [String]
-        else { return [] }
-        return suggestions
+        coreSearchSuggestions(data: data)
     }
 
     // MARK: Internal

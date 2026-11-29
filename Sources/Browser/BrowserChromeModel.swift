@@ -1367,16 +1367,7 @@ enum BrowserWindowMode: Equatable {
 
     /// For pages the engine cannot translate: they open in Google's, in the system language.
     static func translatedPageURL(for urlString: String, language: String) -> URL? {
-        guard let scheme = URLComponents(string: urlString)?.scheme?.lowercased(),
-              scheme == "http" || scheme == "https"
-        else { return nil }
-        var components = URLComponents(string: "https://translate.google.com/translate")
-        components?.queryItems = [
-            .init(name: "sl", value: "auto"),
-            .init(name: "tl", value: language),
-            .init(name: "u", value: urlString),
-        ]
-        return components?.url
+        coreTranslatedPageUrl(urlString: urlString, language: language).flatMap(URL.init(string:))
     }
 
     /// Chromium names only Chinese with a region.
@@ -9528,73 +9519,25 @@ private enum BrowserTabPreviewCapture {
 // MARK: - BrowserQuoteLink
 
 enum BrowserQuoteLink {
-    // MARK: Internal
-
-    /// Chromium links a highlight by its exact text up to this length.
-    static let exactTextLimit = 300
-
-    // MARK: Private
-
-    /// Words at each end of a long quote; words, not spaces, so text without
-    /// spaces such as Chinese or Japanese splits too.
-    private static let edgeWordCount = 4
-    /// Each end stays short even when its words are long.
-    private static let edgeCharacterLimit = 60
-
     /// The page's address with a text fragment for the quote: its exact text,
     /// or its first and last words when it is long or spans paragraphs.
     /// Nil without words or for a page that is not on the web.
     static func urlString(pageURLString: String, quote: String) -> String? {
+        // Splitting text into words is the platform's: text services know each language's words.
         let lines = quote.split(whereSeparator: \.isNewline)
             .map { line in line.split(whereSeparator: \.isWhitespace).joined(separator: " ") }
             .filter { line in !line.isEmpty }
-        guard let first = lines.first, let last = lines.last,
-              var components = URLComponents(string: pageURLString),
-              ["http", "https"].contains(components.scheme?.lowercased() ?? "")
-        else { return nil }
-        let text = lines.joined(separator: " ")
-        let directive: String =
-            if lines.count == 1, text.count <= exactTextLimit {
-                encoded(text)
-            } else if let start = edgeWords(of: first, fromStart: true),
-                      let end = edgeWords(of: last, fromStart: false),
-                      lines.count > 1 || start.upperBound <= end.lowerBound
-            {
-                encoded(String(first[start])) + "," + encoded(String(last[end]))
-            } else {
-                encoded(text)
+            .map { line in
+                var words = [CoreTextRange]()
+                line.enumerateSubstrings(in: line.startIndex..<line.endIndex, options: .byWords) { _, range, _, _ in
+                    words.append(CoreTextRange(
+                        start: UInt64(line.utf16.distance(from: line.startIndex, to: range.lowerBound)),
+                        end: UInt64(line.utf16.distance(from: line.startIndex, to: range.upperBound)),
+                    ))
+                }
+                return CoreQuoteLine(text: line, words: words)
             }
-        // The page's own fragment stays; an earlier highlight does not.
-        let fragment = components.percentEncodedFragment?.components(separatedBy: ":~:").first ?? ""
-        components.percentEncodedFragment = fragment + ":~:text=" + directive
-        return components.string
-    }
-
-    private static func edgeWords(of line: String, fromStart: Bool) -> Range<String.Index>? {
-        var words = [Range<String.Index>]()
-        line.enumerateSubstrings(in: line.startIndex..<line.endIndex, options: .byWords) { _, range, _, _ in
-            words.append(range)
-        }
-        var edge = fromStart ? Array(words.prefix(edgeWordCount)) : Array(words.suffix(edgeWordCount))
-        // Whole words only: a single long word stays.
-        while edge.count > 1, let first = edge.first, let last = edge.last,
-              line[first.lowerBound..<last.upperBound].count > edgeCharacterLimit
-        {
-            if fromStart {
-                edge.removeLast()
-            } else {
-                edge.removeFirst()
-            }
-        }
-        guard let first = edge.first, let last = edge.last else { return nil }
-        return first.lowerBound..<last.upperBound
-    }
-
-    /// Percent-encodes the characters that separate text fragment parts.
-    private static func encoded(_ text: String) -> String {
-        var allowed = CharacterSet.urlFragmentAllowed
-        allowed.remove(charactersIn: "&,-#%")
-        return text.addingPercentEncoding(withAllowedCharacters: allowed) ?? text
+        return coreQuoteLinkUrl(pageUrlString: pageURLString, lines: lines)
     }
 }
 
@@ -9604,15 +9547,6 @@ enum BrowserMarkdownLink {
     /// A Markdown link whose title cannot end the link text early. An empty
     /// title falls back to the URL.
     static func text(title: String, urlString: String) -> String {
-        let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
-        let label = (trimmed.isEmpty ? urlString : trimmed)
-            .replacing("\\", with: "\\\\")
-            .replacing("[", with: "\\[")
-            .replacing("]", with: "\\]")
-        let destination = urlString
-            .replacing("(", with: "%28")
-            .replacing(")", with: "%29")
-            .replacing(" ", with: "%20")
-        return "[\(label)](\(destination))"
+        coreMarkdownLink(title: title, urlString: urlString)
     }
 }

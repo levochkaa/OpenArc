@@ -47,37 +47,19 @@ enum BrowserAISearchProvider: String, CaseIterable, Codable, Identifiable {
         }
     }
 
-    func searchURLString(for query: String) -> String {
-        var components = URLComponents()
-        components.scheme = "https"
-
+    private var core: CoreAiSearchProvider {
         switch self {
-        case .chatGPT:
-            components.host = "chatgpt.com"
-            components.path = "/"
-            components.queryItems = [
-                URLQueryItem(name: "q", value: query),
-                URLQueryItem(name: "hints", value: "search"),
-            ]
-        case .claude:
-            components.host = "claude.ai"
-            components.path = "/new"
-            components.queryItems = [URLQueryItem(name: "q", value: query)]
-        case .gemini:
-            components.host = "gemini.google.com"
-            components.path = "/app"
-            components.queryItems = [URLQueryItem(name: "q", value: query)]
-        case .perplexity:
-            components.host = "www.perplexity.ai"
-            components.path = "/search"
-            components.queryItems = [URLQueryItem(name: "q", value: query)]
-        case .deepSeek:
-            components.host = "chat.deepseek.com"
-            components.path = "/"
-            components.queryItems = [URLQueryItem(name: "q", value: query)]
+        case .chatGPT: .chatGpt
+        case .claude: .claude
+        case .gemini: .gemini
+        case .perplexity: .perplexity
+        case .deepSeek: .deepSeek
         }
+    }
 
-        return components.url?.absoluteString ?? "https://chatgpt.com/"
+    /// The assistant's page that asks `query` (`web::links`, docs/rust-core.md).
+    func searchURLString(for query: String) -> String {
+        coreAiSearchUrl(provider: core, query: query)
     }
 }
 
