@@ -73,6 +73,17 @@ pub fn has_prefix(text: &str, prefix: &str) -> bool {
     prefix.graphemes(true).all(|wanted| characters.next().is_some_and(|character| same(character, wanted)))
 }
 
+/// Swift's `contains` on strings: a run of the text's characters equal to the needle's.
+pub fn contains(text: &str, needle: &str) -> bool {
+    if text.is_ascii() && needle.is_ascii() && !needle.contains(['\r', '\n']) {
+        return text.contains(needle);
+    }
+    let text: Vec<&str> = text.graphemes(true).collect();
+    let needle: Vec<&str> = needle.graphemes(true).collect();
+    needle.is_empty()
+        || text.windows(needle.len()).any(|window| window.iter().zip(&needle).all(|(left, right)| same(left, right)))
+}
+
 /// Swift's `hasSuffix`.
 pub fn has_suffix(text: &str, suffix: &str) -> bool {
     if text.is_ascii() && suffix.is_ascii() && !suffix.starts_with('\n') {

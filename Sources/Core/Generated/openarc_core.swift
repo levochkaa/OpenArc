@@ -9478,6 +9478,63 @@ public func FfiConverterTypeCoreImportedTheme_lift(_ buf: RustBuffer) throws -> 
 
 
 /**
+ * What a link rule matches on.
+ */
+public struct CoreLinkRouteRule: Equatable, Hashable {
+    public var kind: CoreLinkRouteMatch
+    public var pattern: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(kind: CoreLinkRouteMatch, pattern: String) {
+        self.kind = kind
+        self.pattern = pattern
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreLinkRouteRule: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreLinkRouteRule: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreLinkRouteRule {
+        return
+            try CoreLinkRouteRule(
+                kind: FfiConverterTypeCoreLinkRouteMatch.read(from: &buf), 
+                pattern: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreLinkRouteRule, into buf: inout [UInt8]) {
+        FfiConverterTypeCoreLinkRouteMatch.write(value.kind, into: &buf)
+        FfiConverterString.write(value.pattern, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreLinkRouteRule_lift(_ buf: RustBuffer) throws -> CoreLinkRouteRule {
+    return try FfiConverterTypeCoreLinkRouteRule.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreLinkRouteRule_lower(_ value: CoreLinkRouteRule) -> RustBuffer {
+    return FfiConverterTypeCoreLinkRouteRule.lower(value)
+}
+
+
+/**
  * A tab as the window's choices read it.
  */
 public struct CoreListedTab: Equatable, Hashable {
@@ -17542,6 +17599,82 @@ public func FfiConverterTypeCoreImportedSidebarNode_lift(_ buf: RustBuffer) thro
 
 
 
+/**
+ * How a rule matches a link.
+ */
+
+public enum CoreLinkRouteMatch: Equatable, Hashable {
+    
+    /**
+     * The link is on the site or a subdomain, and under the path when the pattern has one: `github.com/org`
+     * matches `docs.github.com/org/repo`.
+     */
+    case site
+    /**
+     * The link's address contains the text, ignoring case.
+     */
+    case contains
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension CoreLinkRouteMatch: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreLinkRouteMatch: FfiConverterRustBuffer {
+    typealias SwiftType = CoreLinkRouteMatch
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreLinkRouteMatch {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .site
+        
+        case 2: return .contains
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: CoreLinkRouteMatch, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .site:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .contains:
+            writeInt(&buf, Int32(2))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreLinkRouteMatch_lift(_ buf: RustBuffer) throws -> CoreLinkRouteMatch {
+    return try FfiConverterTypeCoreLinkRouteMatch.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreLinkRouteMatch_lower(_ value: CoreLinkRouteMatch) -> RustBuffer {
+    return FfiConverterTypeCoreLinkRouteMatch.lower(value)
+}
+
+
+
 
 public enum CoreNavigationKind: Equatable, Hashable {
     
@@ -23366,6 +23499,31 @@ fileprivate struct FfiConverterSequenceTypeCoreImportedSpace: FfiConverterRustBu
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeCoreLinkRouteRule: FfiConverterRustBuffer {
+    typealias SwiftType = [CoreLinkRouteRule]
+
+    public static func write(_ value: [CoreLinkRouteRule], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeCoreLinkRouteRule.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [CoreLinkRouteRule] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [CoreLinkRouteRule]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeCoreLinkRouteRule.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeCoreListedTab: FfiConverterRustBuffer {
     typealias SwiftType = [CoreListedTab]
 
@@ -26193,6 +26351,44 @@ public func coreImportVaneContainer(locations: CoreImportLocations) -> String  {
     )
 })
 }
+/**
+ * Whether two web addresses belong to one site: the same registrable domain, such as `mail.google.com` and
+ * `docs.google.com`. Without the public suffix list, a two-letter country domain keeps its common second
+ * level (`bbc.co.uk`).
+ */
+public func coreIsSameSite(first: String, second: String) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_is_same_site(
+        FfiConverterString.lower(first),
+        FfiConverterString.lower(second),uniffiCallStatus
+    )
+})
+}
+/**
+ * The place of the first rule for a web link; other schemes keep their usual handling.
+ */
+public func coreLinkRoute(url: String, rules: [CoreLinkRouteRule]) -> UInt32?  {
+    return try!  FfiConverterOptionUInt32.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_link_route(
+        FfiConverterString.lower(url),
+        FfiConverterSequenceTypeCoreLinkRouteRule.lower(rules),uniffiCallStatus
+    )
+})
+}
+/**
+ * Whether the rule matches the link, whatever its scheme.
+ */
+public func coreLinkRouteMatches(url: String, rule: CoreLinkRouteRule) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_link_route_matches(
+        FfiConverterString.lower(url),
+        FfiConverterTypeCoreLinkRouteRule_lower(rule),uniffiCallStatus
+    )
+})
+}
 public func coreNoteBlockFromRaw(raw: String) -> CoreNoteBlock  {
     return try!  FfiConverterTypeCoreNoteBlock_lift(try! rustCall() {
         uniffiCallStatus in
@@ -28231,6 +28427,15 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_import_vane_container() != 9017) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_is_same_site() != 5035) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_link_route() != 54999) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_link_route_matches() != 57877) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_note_block_from_raw() != 35083) {

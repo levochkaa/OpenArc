@@ -87,6 +87,12 @@ pub fn trimmed(text: &str) -> Option<String> {
     (!trimmed.is_empty()).then(|| trimmed.to_owned())
 }
 
+/// The text's characters, as Swift counts them: grapheme clusters.
+pub fn characters(text: &str) -> Vec<&str> {
+    use unicode_segmentation::UnicodeSegmentation;
+    text.graphemes(true).collect()
+}
+
 /// `String.lowercased()`: each character's own mapping, with no context such as a final sigma.
 pub fn lowercased(text: &str) -> String {
     if text.is_ascii() { text.to_ascii_lowercase() } else { text.chars().flat_map(char::to_lowercase).collect() }

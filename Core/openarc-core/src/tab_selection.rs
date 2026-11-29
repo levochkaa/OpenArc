@@ -12,7 +12,7 @@ use unicode_segmentation::UnicodeSegmentation;
 use crate::fasthash::{FastMap, FastSet};
 use crate::split_view::{CoreSplitTab, sibling_after_closing};
 use crate::sync::model::{CoreTabPlacement, CoreTabSplitGroup};
-use crate::sync::text::{canonical, has_prefix, same};
+use crate::sync::text::{canonical, contains, has_prefix, same};
 
 /// A tab as the window's choices read it.
 #[derive(Clone, Debug, uniffi::Record)]
@@ -494,17 +494,6 @@ pub fn space_after_deleting(index: u32, count: u32) -> Option<u32> {
 #[uniffi::export(name = "core_trimmed_title")]
 pub fn trimmed_title(title: Option<String>) -> Option<String> {
     crate::import::foundation::trimmed(&title?)
-}
-
-/// Swift's `contains` on strings: a run of the text's characters equal to the needle's.
-fn contains(text: &str, needle: &str) -> bool {
-    if text.is_ascii() && needle.is_ascii() && !needle.contains(['\r', '\n']) {
-        return text.contains(needle);
-    }
-    let text: Vec<&str> = text.graphemes(true).collect();
-    let needle: Vec<&str> = needle.graphemes(true).collect();
-    needle.is_empty()
-        || text.windows(needle.len()).any(|window| window.iter().zip(&needle).all(|(left, right)| same(left, right)))
 }
 
 /// The language Chromium's translator takes for the preferred one. It names only Chinese with a region.

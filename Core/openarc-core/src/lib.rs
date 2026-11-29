@@ -15,6 +15,7 @@ pub mod extensions;
 mod fasthash;
 mod foundation_json;
 pub mod import;
+pub mod link_routing;
 pub mod notes;
 pub mod pinned_url;
 pub mod profiles;

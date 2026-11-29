@@ -2256,6 +2256,21 @@ RustBuffer uniffi_openarc_core_fn_func_core_import_sources(RustCallStatus *_Nonn
 RustBuffer uniffi_openarc_core_fn_func_core_import_vane_container(RustBuffer locations, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_IS_SAME_SITE
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_IS_SAME_SITE
+int8_t uniffi_openarc_core_fn_func_core_is_same_site(RustBuffer first, RustBuffer second, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_LINK_ROUTE
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_LINK_ROUTE
+RustBuffer uniffi_openarc_core_fn_func_core_link_route(RustBuffer url, RustBuffer rules, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_LINK_ROUTE_MATCHES
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_LINK_ROUTE_MATCHES
+int8_t uniffi_openarc_core_fn_func_core_link_route_matches(RustBuffer url, RustBuffer rule, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_NOTE_BLOCK_FROM_RAW
 #define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_NOTE_BLOCK_FROM_RAW
 RustBuffer uniffi_openarc_core_fn_func_core_note_block_from_raw(RustBuffer raw, RustCallStatus *_Nonnull out_status
@@ -4102,6 +4117,24 @@ uint16_t uniffi_openarc_core_checksum_func_core_import_sources(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_IMPORT_VANE_CONTAINER
 #define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_IMPORT_VANE_CONTAINER
 uint16_t uniffi_openarc_core_checksum_func_core_import_vane_container(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_IS_SAME_SITE
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_IS_SAME_SITE
+uint16_t uniffi_openarc_core_checksum_func_core_is_same_site(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_LINK_ROUTE
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_LINK_ROUTE
+uint16_t uniffi_openarc_core_checksum_func_core_link_route(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_LINK_ROUTE_MATCHES
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_LINK_ROUTE_MATCHES
+uint16_t uniffi_openarc_core_checksum_func_core_link_route_matches(void
     
 );
 #endif
