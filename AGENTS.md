@@ -33,6 +33,8 @@
 - Commit every task-owned change before finishing the task. Do not leave agent-created changes uncommitted unless the user explicitly asks not to commit.
 - Keep commits focused and include only task-owned changes. Preserve pre-existing unrelated changes and never sweep them into a task commit.
 - Do not push commits unless the user explicitly asks for a push.
+- Work on the thread's worktree branch. Do not merge or fast-forward it into `main`, and do not push `main`, until the owner says so; then rebase on `main`, fast-forward `main` in the main checkout, and push only if asked.
+- Releases: raise `MARKETING_VERSION` only for the first pre-release after a stable release; every other pre-release and the stable release itself raise only `CURRENT_PROJECT_VERSION`. See `docs/releasing.md`.
 - Name commits as `<type>(<scope>): <message>` when a short scope adds useful context, otherwise `<type>: <message>`.
 - Allowed commit types are `feature` for product-visible additions or behavior expansions, `fix` for bugs and regressions, and `tech` for internal work, maintenance, tooling, cleanup, and chores. Use `tech`, not `chore`.
 - Keep commit scopes small and lowercase. Keep commit messages lowercase by default, preserving exact capitalization only for identifiers, acronyms, product names, and user-facing strings that require it.

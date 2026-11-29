@@ -24,7 +24,7 @@ The iOS and iPadOS app ships through TestFlight. The Mac app keeps its own chann
 
 The script:
 
-1. Generates the project and reads the bundle ID and `MARKETING_VERSION` from the `OpenArciOS` Release settings. The signing team is the one that owns the bundle ID, or `DEVELOPMENT_TEAM`.
+1. Generates the project and reads the bundle ID and `MARKETING_VERSION` from the `OpenArciOS` Release settings. The signing team is the one that owns the bundle ID, or `DEVELOPMENT_TEAM`. The version follows the rule in [releasing.md](releasing.md): TestFlight builds between App Store releases keep one version and raise only the build number.
 2. Takes the next build number from App Store Connect: one above the highest iOS build of any version, and at least `CURRENT_PROJECT_VERSION` from `project.yml`. It passes the number to `xcodebuild` and leaves `project.yml` unchanged, since the Mac app's Sparkle updates count their own build numbers. `--build-number N` sets it by hand.
 3. Archives `OpenArciOS` in Release for `generic/platform=iOS` with automatic signing. `-allowProvisioningUpdates` and the API key let Xcode create or refresh the profile.
 4. Exports with the `app-store-connect` method and the `upload` destination, which sends the build to App Store Connect with the same key and uploads its symbols.

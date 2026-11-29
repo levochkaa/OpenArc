@@ -43,7 +43,7 @@ Run the engine part's smoke tests. Every FAIL is yours to fix before a release. 
 ## 4. Version, credits and docs
 
 - Version text: the engine part lists the files; `git grep` the old version strings to find them all. Refresh the engine's license text in `Sources/Browser/Resources/Credits.html` if upstream changed it.
-- Build number: Sparkle compares `CURRENT_PROJECT_VERSION`. Set it in `project.yml` to one more than the highest of `main`'s value and every published release's build (`gh release list --repo levochkaa/OpenArc --limit 20`; tags read `v<version>-<build>`). Keep `MARKETING_VERSION` unless the owner asks. Another engine's update may publish in the meantime: check again right before step 5.
+- Build number: Sparkle compares `CURRENT_PROJECT_VERSION`. Set it in `project.yml` to one more than the highest of `main`'s value and every published release's build (`gh release list --repo levochkaa/OpenArc --limit 20`; tags read `v<version>-<build>`). Keep `MARKETING_VERSION` unless its version already has a stable release (a GitHub release that is not a pre-release, or the iOS version released on the App Store); then raise it once, as `docs/releasing.md` describes. Another engine's update may publish in the meantime: check again right before step 5.
 
 ## 5. Commit and publish the Beta
 
@@ -61,7 +61,7 @@ SPARKLE_UPDATES_DIR="$MAIN/.build/releases/sparkle-updates" \
 
 ## 6. Land
 
-Rebase this branch onto `main` and fast-forward `main` in the main checkout (it stays checked out on `main`): `git -C "$MAIN" merge --ff-only <branch>`. Then do the engine part's handover, which makes the new engine the shared one, and release the watcher's hold with its `done` command. Do not push unless the owner asked.
+Landing waits for the owner's word: until then the update stays on this branch and the watcher keeps its hold, so go on to step 7 and stop. When the owner says to land it, rebase this branch onto `main` and fast-forward `main` in the main checkout (it stays checked out on `main`): `git -C "$MAIN" merge --ff-only <branch>`. Then do the engine part's handover, which makes the new engine the shared one, and release the watcher's hold with its `done` command. Do not push unless the owner asked.
 
 ## 7. Tell the owner, then stop
 
@@ -71,9 +71,11 @@ script/chromium_watch.sh notify "<message>"     # or script/ladybird_watch.py no
 
 This is the "finished" message; the owner gets no other one from the update unless you are blocked. Write it in the owner's language from the thread's instructions. Include: the old and new engine versions, the release tag and that it is on Beta only, which OpenArc changes needed porting by hand and what changed in them, the API fixes, the smoke test's WARN/SKIP lines, and what to check by hand: the engine part's list plus each behavior you ported by hand, named concretely.
 
-End with: reply OK to promote it to stable. Then stop. Do not promote without that reply.
+End with: reply OK to land it on `main` and promote it to stable. Then stop. Do not land or promote without that reply.
 
 ## Promote to stable (only after the owner's OK)
+
+The OK also lands the branch: do step 6's landing first.
 
 ```bash
 gh release edit <tag> --repo levochkaa/OpenArc --prerelease=false --latest
