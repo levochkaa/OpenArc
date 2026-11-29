@@ -1457,10 +1457,11 @@ extension BrowserWebKitEngine: WKUIDelegate {
             return
         }
         // The tab's settings, so the preview has the same cookies and blocker.
-        let configuration = webView.configuration
-        let preview: UIContextMenuContentPreviewProvider = {
-            LinkPreviewController(url: url, configuration: configuration)
-        }
+        // The page starts loading as the press begins, so the preview
+        // already shows it when it lifts out of the link.
+        let previewController = LinkPreviewController(url: url, configuration: webView.configuration)
+        previewController.loadViewIfNeeded()
+        let preview: UIContextMenuContentPreviewProvider = { previewController }
         completionHandler(UIContextMenuConfiguration(identifier: nil, previewProvider: preview) { [
             weak self,
             weak webView,
