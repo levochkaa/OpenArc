@@ -746,3 +746,26 @@ import UIKit
         #expect(abs(back - travel) < 0.01)
     }
 }
+
+@Test func loadingLineHeadSettlesOnTheProgressWithoutPassingIt() {
+    var position: CGFloat = 0
+    var velocity: CGFloat = 0
+    var farthest: CGFloat = 0
+    for _ in 0..<60 {
+        (position, velocity) = BrowserMobileLoadingLine.headStep(
+            position: position, velocity: velocity, target: 402, time: 1.0 / 60,
+        )
+        farthest = max(farthest, position)
+    }
+    #expect(farthest <= 402.5, "Critically damped: the head never runs past the progress")
+    #expect(abs(position - 402) < 2, "It gets there within a second")
+}
+
+@MainActor @Test func loadingLineShowsWhileAPageLoadsAndStartsOverForAnotherPage() {
+    let line = BrowserMobileLoadingLine(frame: CGRect(x: 0, y: 0, width: 402, height: 20))
+    #expect(line.alpha == 0)
+    line.update(pageID: "a", isLoading: true, progress: 0.3)
+    #expect(line.alpha == 1)
+    line.update(pageID: "b", isLoading: false, progress: 1)
+    #expect(line.alpha == 0, "Another page that is not loading shows no line")
+}

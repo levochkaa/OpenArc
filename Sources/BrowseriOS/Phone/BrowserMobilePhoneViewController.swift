@@ -497,6 +497,9 @@ final class BrowserMobilePhoneViewController: UIViewController {
             }
         }
         if let tab { wasLoading[tab.id] = tab.state.isLoading }
+        bar.loadingLine.update(
+            pageID: tab?.id, isLoading: tab?.state.isLoading == true, progress: tab?.state.progress ?? 0,
+        )
         if let tab, tab.state.isLoading, let settling = settlingTab, settling.id == tab.id {
             settlingTab?.until = max(settling.until, CACurrentMediaTime() + Self.backdropSettleDelay)
         }

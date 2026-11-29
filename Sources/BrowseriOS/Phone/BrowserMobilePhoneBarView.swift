@@ -20,6 +20,7 @@ final class BrowserMobilePhoneBarView: UIView {
     /// pages and dark over dark ones, and the controls inside follow.
     let background = BrowserMobileBarMaterial()
     let tabStack = BrowserMobileTabStackButton()
+    let loadingLine = BrowserMobileLoadingLine()
     let plusButton = UIButton(type: .custom)
     let moreButton = UIButton(type: .custom)
     let spacesButton = UIButton(type: .custom)
@@ -134,6 +135,7 @@ final class BrowserMobilePhoneBarView: UIView {
         background.contentView.addSubview(moreButton)
         background.contentView.addSubview(spacesButton)
         background.contentView.addSubview(settingsButton)
+        addSubview(loadingLine)
         applyTheme()
     }
 
@@ -142,6 +144,10 @@ final class BrowserMobilePhoneBarView: UIView {
     override func layoutSubviews() {
         super.layoutSubviews()
         background.frame = bounds
+        loadingLine.frame = CGRect(
+            x: 0, y: -BrowserMobileLoadingLine.glowAbove, width: bounds.width,
+            height: BrowserMobileLoadingLine.glowAbove + BrowserMobileLoadingLine.glowBelow,
+        )
         let centerY = Self.controlTopInset + Self.controlHeight / 2
         plusButton.bounds = CGRect(x: 0, y: 0, width: Self.plusWidth, height: Self.controlHeight)
         plusButton.center = CGPoint(x: bounds.midX, y: centerY)
