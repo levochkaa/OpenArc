@@ -10,7 +10,8 @@ use std::ops::Range;
 mod mask {
     pub const SCHEME: u128 = 0x07ff_fffe_07ff_fffe_03ff_6800_0000_0000;
     pub const USER: u128 = 0x47ff_fffe_87ff_fffe_2bff_7fd2_0000_0000;
-    pub const PASSWORD: u128 = USER;
+    /// A password may hold `:`, as Foundation's parser takes it: only the first `:` of the user info splits it.
+    pub const PASSWORD: u128 = USER | 1 << b':';
     pub const HOST_IPV_FUTURE: u128 = 0x47ff_fffe_87ff_fffe_2fff_7fd2_0000_0000;
     pub const HOST: u128 = 0x47ff_fffe_87ff_fffe_2bff_7fd2_0000_0000;
     pub const HOST_ZONE_ID: u128 = 0x47ff_fffe_87ff_fffe_03ff_6000_0000_0000;
@@ -813,5 +814,26 @@ mod tests {
         components.set_path("/search");
         components.set_query_items(&[("q", Some("c++ & go?"))]);
         assert_eq!(components.string().as_deref(), Some("https://www.google.com/search?q=c++%20%26%20go?"));
+    }
+}
+#[cfg(test)]
+mod password_tests {
+    /// Foundation's `URLComponents(string:)` on passwords holding `:`: only the user info's first `:` splits
+    /// it, and the password keeps the others as typed.
+    #[test]
+    fn passwords_keep_colons() {
+        for (typed, string) in [
+            ("HTTP://::@", "HTTP://::@"),
+            ("http://a:b:c@x/", "http://a:b:c@x/"),
+            ("http://a:b: c@x/", "http://a:b:%20c@x/"),
+            ("http://a:b:%41@x/", "http://a:b:%41@x/"),
+            ("http://:a::@x", "http://:a::@x"),
+            ("http://a:b@c:d@x/", "http://a:b%40c:d@x/"),
+        ] {
+            assert_eq!(
+                super::UrlComponents::parse(typed).and_then(|components| components.string()).as_deref(),
+                Some(string)
+            );
+        }
     }
 }
