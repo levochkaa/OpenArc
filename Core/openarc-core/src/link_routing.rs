@@ -187,7 +187,7 @@ mod tests {
     /// links arrive as Swift's `URL(string:)` spelled them.
     #[test]
     fn routes_match_the_swift_router() {
-        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/link-route-cases.json.gz");
+        let path = crate::manifest_dir().join("tests/fixtures/link-route-cases.json.gz");
         let mut compressed = String::new();
         flate2::read::GzDecoder::new(std::fs::File::open(path).unwrap()).read_to_string(&mut compressed).unwrap();
         let fixture: Value = serde_json::from_str(&compressed).unwrap();

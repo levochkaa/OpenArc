@@ -206,8 +206,7 @@ mod tests {
     /// (`tests/fixtures/site-permission-cases.json.gz`).
     #[test]
     fn permissions_match_the_swift_ones() {
-        let path =
-            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/site-permission-cases.json.gz");
+        let path = crate::manifest_dir().join("tests/fixtures/site-permission-cases.json.gz");
         let mut compressed = String::new();
         flate2::read::GzDecoder::new(std::fs::File::open(path).unwrap()).read_to_string(&mut compressed).unwrap();
         let fixture: Value = serde_json::from_str(&compressed).unwrap();

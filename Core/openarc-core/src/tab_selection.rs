@@ -537,7 +537,7 @@ mod tests {
     #[test]
     #[allow(clippy::too_many_lines)]
     fn choices_match_the_swift_model() {
-        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/tab-selection-cases.json.gz");
+        let path = crate::manifest_dir().join("tests/fixtures/tab-selection-cases.json.gz");
         let mut text = String::new();
         flate2::read::GzDecoder::new(std::fs::File::open(path).unwrap()).read_to_string(&mut text).unwrap();
         let fixture: Value = serde_json::from_str(&text).unwrap();
@@ -721,7 +721,7 @@ mod tests {
     /// The Swift model's tab switcher cards for made-up windows (`tests/fixtures/tab-switcher-cases.json.gz`).
     #[test]
     fn switcher_cards_match_the_swift_model() {
-        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/tab-switcher-cases.json.gz");
+        let path = crate::manifest_dir().join("tests/fixtures/tab-switcher-cases.json.gz");
         let mut text = String::new();
         flate2::read::GzDecoder::new(std::fs::File::open(path).unwrap()).read_to_string(&mut text).unwrap();
         let fixture: Value = serde_json::from_str(&text).unwrap();

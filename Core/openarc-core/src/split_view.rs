@@ -267,7 +267,7 @@ mod tests {
     /// (`tests/fixtures/split-view-cases.json.gz`).
     #[test]
     fn groups_match_the_swift_model() {
-        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/split-view-cases.json.gz");
+        let path = crate::manifest_dir().join("tests/fixtures/split-view-cases.json.gz");
         let mut text = String::new();
         flate2::read::GzDecoder::new(std::fs::File::open(path).unwrap()).read_to_string(&mut text).unwrap();
         let fixture: Value = serde_json::from_str(&text).unwrap();

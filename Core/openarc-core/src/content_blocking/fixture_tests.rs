@@ -77,7 +77,7 @@ fn text(value: &Value) -> &str {
 #[allow(clippy::too_many_lines)]
 fn the_blocker_matches_the_swift_one() {
     let path = std::env::var("OPENARC_CONTENT_BLOCKING_FIXTURE").map_or_else(
-        |_| std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/content-blocking-cases.json.gz"),
+        |_| crate::manifest_dir().join("tests/fixtures/content-blocking-cases.json.gz"),
         std::path::PathBuf::from,
     );
     let mut compressed = String::new();

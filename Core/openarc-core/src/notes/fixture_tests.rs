@@ -11,7 +11,7 @@ use super::markdown::*;
 use super::*;
 
 fn fixture() -> Value {
-    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/notes-cases.json.gz");
+    let path = crate::manifest_dir().join("tests/fixtures/notes-cases.json.gz");
     let mut text = String::new();
     flate2::read::GzDecoder::new(std::fs::File::open(path).unwrap()).read_to_string(&mut text).unwrap();
     serde_json::from_str(&text).unwrap()

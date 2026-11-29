@@ -457,7 +457,7 @@ mod tests {
     /// The Swift model's tabs after index moves in made-up windows (`tests/fixtures/tab-move-cases.json.gz`).
     #[test]
     fn moves_match_the_swift_model() {
-        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/tab-move-cases.json.gz");
+        let path = crate::manifest_dir().join("tests/fixtures/tab-move-cases.json.gz");
         let mut compressed = String::new();
         flate2::read::GzDecoder::new(std::fs::File::open(path).unwrap()).read_to_string(&mut compressed).unwrap();
         let fixture: Value = serde_json::from_str(&compressed).unwrap();
@@ -562,8 +562,7 @@ mod tests {
     #[test]
     fn folder_groupings_match_the_swift_model() {
         use crate::sidebar::{CoreSidebarItem, roots_with_new_folder};
-        let path =
-            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/folder-grouping-cases.json.gz");
+        let path = crate::manifest_dir().join("tests/fixtures/folder-grouping-cases.json.gz");
         let mut compressed = String::new();
         flate2::read::GzDecoder::new(std::fs::File::open(path).unwrap()).read_to_string(&mut compressed).unwrap();
         let fixture: Value = serde_json::from_str(&compressed).unwrap();
@@ -664,7 +663,7 @@ mod tests {
     /// (`tests/fixtures/can-move-tab-cases.json.gz`).
     #[test]
     fn can_move_matches_the_swift_model() {
-        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/can-move-tab-cases.json.gz");
+        let path = crate::manifest_dir().join("tests/fixtures/can-move-tab-cases.json.gz");
         let mut compressed = String::new();
         flate2::read::GzDecoder::new(std::fs::File::open(path).unwrap()).read_to_string(&mut compressed).unwrap();
         let cases: Value = serde_json::from_str(&compressed).unwrap();

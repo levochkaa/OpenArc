@@ -289,7 +289,7 @@ fn check(path: &Path) -> (usize, Vec<String>) {
 
 #[test]
 fn importers_answer_as_the_swift_readers_did() {
-    let mut files = vec![PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/import-cases.json.gz")];
+    let mut files = vec![crate::manifest_dir().join("tests/fixtures/import-cases.json.gz")];
     if let Ok(extra) = std::env::var("OPENARC_IMPORT_FIXTURES") {
         files.extend(extra.split(',').filter(|path| !path.is_empty()).map(PathBuf::from));
     }

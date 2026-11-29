@@ -215,7 +215,7 @@ fn check(path: &PathBuf, failures: &mut Vec<String>) -> usize {
 
 #[test]
 fn search_answers_as_the_swift_code_did() {
-    let mut files = vec![PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/search-cases.json.gz")];
+    let mut files = vec![crate::manifest_dir().join("tests/fixtures/search-cases.json.gz")];
     if let Ok(extra) = std::env::var("OPENARC_SEARCH_FIXTURES") {
         files.extend(extra.split(',').filter(|path| !path.is_empty()).map(PathBuf::from));
     }

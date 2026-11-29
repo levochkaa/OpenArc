@@ -9,10 +9,8 @@ use super::*;
 
 #[test]
 fn the_agent_snapshot_matches_the_swift_one() {
-    let path = std::env::var("OPENARC_AGENT_FIXTURE").map_or_else(
-        |_| std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/agent-cases.json.gz"),
-        std::path::PathBuf::from,
-    );
+    let path = std::env::var("OPENARC_AGENT_FIXTURE")
+        .map_or_else(|_| crate::manifest_dir().join("tests/fixtures/agent-cases.json.gz"), std::path::PathBuf::from);
     let mut text = String::new();
     flate2::read::GzDecoder::new(std::fs::File::open(path).unwrap()).read_to_string(&mut text).unwrap();
     let fixture: Value = serde_json::from_str(&text).unwrap();

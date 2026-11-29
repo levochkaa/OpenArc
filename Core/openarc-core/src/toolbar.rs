@@ -95,7 +95,7 @@ mod tests {
     /// The Swift toolbar's items after made-up edits (`tests/fixtures/toolbar-cases.json.gz`).
     #[test]
     fn the_toolbar_matches_the_swift_one() {
-        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/toolbar-cases.json.gz");
+        let path = crate::manifest_dir().join("tests/fixtures/toolbar-cases.json.gz");
         let mut compressed = String::new();
         flate2::read::GzDecoder::new(std::fs::File::open(path).unwrap()).read_to_string(&mut compressed).unwrap();
         let fixture: Value = serde_json::from_str(&compressed).unwrap();

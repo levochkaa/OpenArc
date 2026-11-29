@@ -95,7 +95,7 @@ impl CoreSignatureVerifier for Replay {
 #[allow(clippy::too_many_lines)]
 fn extensions_match_the_swift_ones() {
     let path = std::env::var("OPENARC_EXTENSION_FIXTURE").map_or_else(
-        |_| std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/extension-package-cases.json.gz"),
+        |_| crate::manifest_dir().join("tests/fixtures/extension-package-cases.json.gz"),
         std::path::PathBuf::from,
     );
     let mut text = String::new();

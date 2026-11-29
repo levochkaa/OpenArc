@@ -21,6 +21,8 @@ Actions:
   bindings    Write the Kotlin bindings to .build/rust-core/kotlin.
   check       Build the core for this Mac, compile the Kotlin bindings with kotlinc and JNA, and call the
               core from the JVM.
+  test        Run the core's Rust tests on a running device or emulator (ANDROID_SERIAL picks one) for
+              --abi (default arm64-v8a), with the fixtures pushed beside them.
 
 The NDK comes from ANDROID_NDK_HOME, else the newest one in ~/Library/Android/sdk/ndk or ~/Android/Sdk/ndk.
 EOF
@@ -60,10 +62,10 @@ rust_target() {
   esac
 }
 
-# Android has no SQLite the NDK links, so the core builds its own (`bundled-sqlite`).
-build_abi() {
-  local abi="$1" target ndk toolchain variable
-  target="$(rust_target "$abi")"
+# Runs cargo for an Android target with the NDK's compiler and linker.
+android_cargo() {
+  local target="$1" ndk toolchain variable
+  shift
   ndk="$(ndk_home)"
   toolchain="$(find "$ndk/toolchains/llvm/prebuilt" -mindepth 1 -maxdepth 1 -type d | head -1)/bin"
   if ! rustup target list --installed 2>/dev/null | grep -qx "$target"; then
@@ -76,9 +78,16 @@ build_abi() {
       "CARGO_TARGET_${variable}_LINKER=$toolchain/$target$ANDROID_API-clang" \
       "CC_${target//-/_}=$toolchain/$target$ANDROID_API-clang" \
       "AR_${target//-/_}=$toolchain/llvm-ar" \
-      cargo rustc --quiet --locked --release -p openarc-core --lib --crate-type cdylib --target "$target" \
-      --features bundled-sqlite >&2
+      cargo "$@" --target "$target"
   )
+}
+
+# Android has no SQLite the NDK links, so the core builds its own (`bundled-sqlite`).
+build_abi() {
+  local abi="$1" target
+  target="$(rust_target "$abi")"
+  android_cargo "$target" rustc --quiet --locked --release -p openarc-core --lib --crate-type cdylib \
+    --features bundled-sqlite >&2
   mkdir -p "$OUTPUT_DIR/android/$abi"
   cp "$OUTPUT_DIR/target/$target/release/libopenarc_core.so" "$OUTPUT_DIR/android/$abi/libopenarc_core.so"
   echo "$OUTPUT_DIR/android/$abi/libopenarc_core.so"
@@ -139,6 +148,37 @@ check_kotlin() {
     -cp "$work/check.jar:$jar" CheckKt
 }
 
+adb_tool() {
+  local adb
+  for adb in "${ANDROID_HOME:-$HOME/Library/Android/sdk}/platform-tools/adb" "$HOME/Android/Sdk/platform-tools/adb"; do
+    if [[ -x "$adb" ]]; then
+      echo "$adb"
+      return
+    fi
+  done
+  command -v adb || { echo "error: no adb; install Android's platform tools" >&2; exit 1; }
+}
+
+test_on_device() {
+  local abi="$1" target binary adb remote=/data/local/tmp/openarc-core
+  target="$(rust_target "$abi")"
+  binary="$(android_cargo "$target" test --locked --release --no-run --message-format=json -p openarc-core --lib \
+    --features bundled-sqlite 2>/dev/null | python3 -c '
+import json, sys
+for line in sys.stdin:
+    message = json.loads(line)
+    if message.get("reason") == "compiler-artifact" and message.get("executable") and message["profile"]["test"]:
+        print(message["executable"])
+' | tail -1)"
+  [[ -n "$binary" ]] || { echo "error: the test build failed" >&2; exit 1; }
+  adb="$(adb_tool)"
+  "$adb" shell rm -rf "$remote"
+  "$adb" shell mkdir -p "$remote/tests"
+  "$adb" push "$binary" "$remote/core-tests" >/dev/null
+  "$adb" push "$CORE_DIR/openarc-core/tests/fixtures" "$remote/tests/" >/dev/null
+  "$adb" shell "cd $remote && chmod 755 core-tests && OPENARC_CORE_DIR=$remote TMPDIR=$remote ./core-tests -q; status=\$?; cd / && rm -rf $remote; exit \$status"
+}
+
 action="${1:-}"
 shift || true
 abis=(arm64-v8a x86_64)
@@ -171,6 +211,9 @@ case "$action" in
     ;;
   check)
     check_kotlin
+    ;;
+  test)
+    test_on_device "${abis[0]}"
     ;;
   -h|--help|"")
     usage
