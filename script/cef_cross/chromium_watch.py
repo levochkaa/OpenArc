@@ -953,6 +953,12 @@ def start_agent_thread(checkout: Path, *, title: str, branch: str, prompt: str, 
         info = json.loads(out)
     except json.JSONDecodeError:
         info = {"output": out.strip()}
+    # `thread start --json` prints no link; `thread show` has it, for the owner's message.
+    if info.get("threadId") and not info.get("link"):
+        shown = run([t3, "thread", "show", "--json", "--messages", "0", info["threadId"]], check=False, timeout=60)
+        with contextlib.suppress(json.JSONDecodeError, AttributeError):
+            if link := json.loads(shown.stdout.decode()).get("thread", {}).get("link"):
+                info["link"] = link
     return info
 
 
