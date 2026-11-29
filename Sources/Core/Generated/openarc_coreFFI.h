@@ -2030,6 +2030,11 @@ RustBuffer uniffi_openarc_core_fn_func_core_command_bar_limits(RustCallStatus *_
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_COMMAND_BAR_MOBILE_TABS
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_COMMAND_BAR_MOBILE_TABS
+RustBuffer uniffi_openarc_core_fn_func_core_command_bar_mobile_tabs(RustBuffer query, RustBuffer tabs, uint32_t maximum, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_CONTENT_BLOCKING_ALLOWED_SITE
 #define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_CONTENT_BLOCKING_ALLOWED_SITE
 RustBuffer uniffi_openarc_core_fn_func_core_content_blocking_allowed_site(RustBuffer settings, RustBuffer host, RustCallStatus *_Nonnull out_status
@@ -3803,6 +3808,12 @@ RustBuffer uniffi_openarc_core_fn_func_core_chrome_engine_load_url(RustBuffer ur
 RustBuffer uniffi_openarc_core_fn_func_core_chromium_internal_url(RustBuffer canonical_url, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_INTERNAL_PAGES
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_INTERNAL_PAGES
+RustBuffer uniffi_openarc_core_fn_func_core_internal_pages(RustCallStatus *_Nonnull out_status
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_INTERNAL_URL_HOST
 #define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_INTERNAL_URL_HOST
 RustBuffer uniffi_openarc_core_fn_func_core_internal_url_host(RustBuffer url, RustCallStatus *_Nonnull out_status
@@ -4551,6 +4562,12 @@ uint16_t uniffi_openarc_core_checksum_func_core_command_bar_inline_completion_su
 #ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_COMMAND_BAR_LIMITS
 #define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_COMMAND_BAR_LIMITS
 uint16_t uniffi_openarc_core_checksum_func_core_command_bar_limits(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_COMMAND_BAR_MOBILE_TABS
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_COMMAND_BAR_MOBILE_TABS
+uint16_t uniffi_openarc_core_checksum_func_core_command_bar_mobile_tabs(void
     
 );
 #endif
@@ -6657,6 +6674,12 @@ uint16_t uniffi_openarc_core_checksum_func_core_chrome_engine_load_url(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_CHROMIUM_INTERNAL_URL
 #define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_CHROMIUM_INTERNAL_URL
 uint16_t uniffi_openarc_core_checksum_func_core_chromium_internal_url(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_INTERNAL_PAGES
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_INTERNAL_PAGES
+uint16_t uniffi_openarc_core_checksum_func_core_internal_pages(void
     
 );
 #endif

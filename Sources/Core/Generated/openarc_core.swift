@@ -11625,6 +11625,83 @@ public func FfiConverterTypeCoreImportedTheme_lift(_ buf: RustBuffer) throws -> 
 
 
 /**
+ * An internal page the command bar offers by name.
+ */
+public struct CoreInternalPage: Equatable, Hashable {
+    public var title: String
+    /**
+     * The address the row shows.
+     */
+    public var detail: String
+    /**
+     * Other names that find it: its words and its address under each alias scheme.
+     */
+    public var aliases: [String]
+    public var urlString: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(title: String, 
+        /**
+         * The address the row shows.
+         */detail: String, 
+        /**
+         * Other names that find it: its words and its address under each alias scheme.
+         */aliases: [String], urlString: String) {
+        self.title = title
+        self.detail = detail
+        self.aliases = aliases
+        self.urlString = urlString
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreInternalPage: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreInternalPage: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreInternalPage {
+        return
+            try CoreInternalPage(
+                title: FfiConverterString.read(from: &buf), 
+                detail: FfiConverterString.read(from: &buf), 
+                aliases: FfiConverterSequenceString.read(from: &buf), 
+                urlString: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreInternalPage, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.title, into: &buf)
+        FfiConverterString.write(value.detail, into: &buf)
+        FfiConverterSequenceString.write(value.aliases, into: &buf)
+        FfiConverterString.write(value.urlString, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreInternalPage_lift(_ buf: RustBuffer) throws -> CoreInternalPage {
+    return try FfiConverterTypeCoreInternalPage.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreInternalPage_lower(_ value: CoreInternalPage) -> RustBuffer {
+    return FfiConverterTypeCoreInternalPage.lower(value)
+}
+
+
+/**
  * What a link rule matches on.
  */
 public struct CoreLinkRouteRule: Equatable, Hashable {
@@ -11908,6 +11985,63 @@ public func FfiConverterTypeCoreMobileTabActivity_lift(_ buf: RustBuffer) throws
 #endif
 @Sendable public func FfiConverterTypeCoreMobileTabActivity_lower(_ value: CoreMobileTabActivity) -> RustBuffer {
     return FfiConverterTypeCoreMobileTabActivity.lower(value)
+}
+
+
+/**
+ * A tab open on one of the account's phones or tablets.
+ */
+public struct CoreMobileTabText: Equatable, Hashable {
+    public var title: String?
+    public var urlString: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(title: String?, urlString: String) {
+        self.title = title
+        self.urlString = urlString
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreMobileTabText: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreMobileTabText: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreMobileTabText {
+        return
+            try CoreMobileTabText(
+                title: FfiConverterOptionString.read(from: &buf), 
+                urlString: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreMobileTabText, into buf: inout [UInt8]) {
+        FfiConverterOptionString.write(value.title, into: &buf)
+        FfiConverterString.write(value.urlString, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreMobileTabText_lift(_ buf: RustBuffer) throws -> CoreMobileTabText {
+    return try FfiConverterTypeCoreMobileTabText.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreMobileTabText_lower(_ value: CoreMobileTabText) -> RustBuffer {
+    return FfiConverterTypeCoreMobileTabText.lower(value)
 }
 
 
@@ -30873,6 +31007,31 @@ fileprivate struct FfiConverterSequenceTypeCoreImportedSpace: FfiConverterRustBu
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeCoreInternalPage: FfiConverterRustBuffer {
+    typealias SwiftType = [CoreInternalPage]
+
+    public static func write(_ value: [CoreInternalPage], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeCoreInternalPage.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [CoreInternalPage] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [CoreInternalPage]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeCoreInternalPage.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeCoreLinkRouteRule: FfiConverterRustBuffer {
     typealias SwiftType = [CoreLinkRouteRule]
 
@@ -30940,6 +31099,31 @@ fileprivate struct FfiConverterSequenceTypeCoreMobileDownload: FfiConverterRustB
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypeCoreMobileDownload.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeCoreMobileTabText: FfiConverterRustBuffer {
+    typealias SwiftType = [CoreMobileTabText]
+
+    public static func write(_ value: [CoreMobileTabText], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeCoreMobileTabText.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [CoreMobileTabText] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [CoreMobileTabText]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeCoreMobileTabText.read(from: &buf))
         }
         return seq
     }
@@ -33811,6 +33995,20 @@ public func coreCommandBarLimits() -> [UInt32]  {
     return try!  FfiConverterSequenceUInt32.lift(try! rustCall() {
         uniffiCallStatus in
     uniffi_openarc_core_fn_func_core_command_bar_limits(uniffiCallStatus
+    )
+})
+}
+/**
+ * The phone tabs whose title or address holds the text, ignoring case, as positions: at most `maximum`, in
+ * their order.
+ */
+public func coreCommandBarMobileTabs(query: String, tabs: [CoreMobileTabText], maximum: UInt32) -> [UInt32]  {
+    return try!  FfiConverterSequenceUInt32.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_command_bar_mobile_tabs(
+        FfiConverterString.lower(query),
+        FfiConverterSequenceTypeCoreMobileTabText.lower(tabs),
+        FfiConverterUInt32.lower(maximum),uniffiCallStatus
     )
 })
 }
@@ -37495,6 +37693,16 @@ public func coreChromiumInternalUrl(canonicalUrl: String) -> String?  {
 })
 }
 /**
+ * The internal pages the command bar offers, in its order.
+ */
+public func coreInternalPages() -> [CoreInternalPage]  {
+    return try!  FfiConverterSequenceTypeCoreInternalPage.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_internal_pages(uniffiCallStatus
+    )
+})
+}
+/**
  * The internal page's host, such as `settings`, for an internal address under any alias.
  */
 public func coreInternalUrlHost(url: String) -> String?  {
@@ -37928,6 +38136,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_command_bar_limits() != 39810) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_command_bar_mobile_tabs() != 32834) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_content_blocking_allowed_site() != 18559) {
@@ -38981,6 +39192,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_chromium_internal_url() != 61385) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_internal_pages() != 58582) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_internal_url_host() != 2352) {

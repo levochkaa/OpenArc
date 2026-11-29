@@ -212,6 +212,8 @@ enum BrowserWindowMode: Equatable {
 
     private static let selectionHistoryLimit = 64
 
+    private static let internalPages = coreInternalPages()
+
     @Published private(set) var tabs = [Tab]() {
         didSet {
             validatedSplitGroupsCache = nil
@@ -6743,22 +6745,23 @@ enum BrowserWindowMode: Equatable {
     /// Mobile tabs whose title or address holds the text, the latest used first.
     private func mobileTabSuggestions(for query: String, maximumCount: Int) -> [BrowserCommandSuggestion] {
         guard maximumCount > 0, !isIncognito else { return [] }
-        let needle = query.lowercased()
-        return (BrowserMobileTabsFeed.current?.tabs ?? [])
-            .filter { tab in
-                (tab.record.title?.lowercased().contains(needle) ?? false)
-                    || tab.record.urlString.lowercased().contains(needle)
-            }
-            .prefix(maximumCount)
-            .map { tab in
-                let address = BrowserCommandSuggestion.addressText(for: tab.record.urlString)
-                return BrowserCommandSuggestion(
-                    kind: .history,
-                    displayText: tab.record.title ?? address,
-                    detailText: "\(BrowserStrings.menuFromIPhone) · \(address)",
-                    resolvedURLString: tab.record.urlString,
-                )
-            }
+        let tabs = BrowserMobileTabsFeed.current?.tabs ?? []
+        // The Rust core (`command_bar`) matches them.
+        return coreCommandBarMobileTabs(
+            query: query,
+            tabs: tabs.map { CoreMobileTabText(title: $0.record.title, urlString: $0.record.urlString) },
+            maximum: UInt32(clamping: maximumCount),
+        )
+        .map { tabs[Int($0)] }
+        .map { tab in
+            let address = BrowserCommandSuggestion.addressText(for: tab.record.urlString)
+            return BrowserCommandSuggestion(
+                kind: .history,
+                displayText: tab.record.title ?? address,
+                detailText: "\(BrowserStrings.menuFromIPhone) · \(address)",
+                resolvedURLString: tab.record.urlString,
+            )
+        }
     }
 
     private func newDocumentSuggestions(for query: String) -> [BrowserCommandSuggestion] {
@@ -6828,45 +6831,8 @@ enum BrowserWindowMode: Equatable {
         }
 
         let normalizedQuery = normalizedCommandSearchText(query)
-        let pages = [
-            (
-                title: "Open Settings",
-                detail: "openarc://settings",
-                aliases: ["settings", "chrome://settings", "arc://settings", "dia://settings"],
-                urlString: "openarc://settings/",
-            ),
-            (
-                title: "Open Bookmarks",
-                detail: "openarc://bookmarks",
-                aliases: ["bookmarks", "chrome://bookmarks", "arc://bookmarks", "dia://bookmarks"],
-                urlString: "openarc://bookmarks/",
-            ),
-            (
-                title: "Open History",
-                detail: "openarc://history",
-                aliases: ["history", "chrome://history", "arc://history", "dia://history"],
-                urlString: "openarc://history",
-            ),
-            (
-                title: "Open Extensions",
-                detail: "openarc://extensions",
-                aliases: ["extensions", "chrome://extensions", "arc://extensions", "dia://extensions"],
-                urlString: "openarc://extensions/",
-            ),
-            (
-                title: "Open Passwords",
-                detail: "openarc://password-manager/passwords",
-                aliases: [
-                    "passwords",
-                    "password manager",
-                    "password-manager",
-                    "chrome://password-manager/passwords",
-                    "arc://password-manager/passwords",
-                    "dia://password-manager/passwords",
-                ],
-                urlString: "openarc://password-manager/passwords",
-            ),
-        ]
+        // The pages and their names come from the Rust core (`core_internal_pages`).
+        let pages = Self.internalPages
 
         return pages
             .filter { page in

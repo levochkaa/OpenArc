@@ -141,3 +141,105 @@ pub fn chrome_engine_display_url(url: String) -> String {
         Some(_) => canonical_internal_url(url.clone()).unwrap_or(url),
     }
 }
+
+/// An internal page the command bar offers by name.
+#[derive(Clone, Debug, PartialEq, uniffi::Record)]
+pub struct CoreInternalPage {
+    pub title: String,
+    /// The address the row shows.
+    pub detail: String,
+    /// Other names that find it: its words and its address under each alias scheme.
+    pub aliases: Vec<String>,
+    pub url_string: String,
+}
+
+/// The internal pages the command bar offers, in its order.
+#[uniffi::export(name = "core_internal_pages")]
+pub fn internal_pages() -> Vec<CoreInternalPage> {
+    let page = |title: &str, path: &str, words: &[&str], url: &str| {
+        let mut aliases: Vec<String> = words.iter().map(|word| (*word).to_owned()).collect();
+        aliases.extend(ALIAS_SCHEMES[1..].iter().map(|scheme| format!("{scheme}://{path}")));
+        CoreInternalPage {
+            title: title.to_owned(),
+            detail: format!("{CANONICAL_SCHEME}://{path}"),
+            aliases,
+            url_string: url.to_owned(),
+        }
+    };
+    vec![
+        page("Open Settings", SETTINGS_HOST, &["settings"], "openarc://settings/"),
+        page("Open Bookmarks", BOOKMARKS_HOST, &["bookmarks"], "openarc://bookmarks/"),
+        page("Open History", "history", &["history"], "openarc://history"),
+        page("Open Extensions", EXTENSIONS_HOST, &["extensions"], "openarc://extensions/"),
+        page(
+            "Open Passwords",
+            "password-manager/passwords",
+            &["passwords", "password manager", "password-manager"],
+            "openarc://password-manager/passwords",
+        ),
+    ]
+}
+
+#[cfg(test)]
+mod internal_pages_tests {
+    use super::*;
+
+    /// The table the command bar held in Swift.
+    #[test]
+    fn pages_match_the_command_bar_table() {
+        let pages = internal_pages();
+        let rows: Vec<(&str, &str, Vec<&str>, &str)> = pages
+            .iter()
+            .map(|page| {
+                (
+                    page.title.as_str(),
+                    page.detail.as_str(),
+                    page.aliases.iter().map(String::as_str).collect(),
+                    page.url_string.as_str(),
+                )
+            })
+            .collect();
+        assert_eq!(
+            rows,
+            [
+                (
+                    "Open Settings",
+                    "openarc://settings",
+                    vec!["settings", "chrome://settings", "arc://settings", "dia://settings"],
+                    "openarc://settings/"
+                ),
+                (
+                    "Open Bookmarks",
+                    "openarc://bookmarks",
+                    vec!["bookmarks", "chrome://bookmarks", "arc://bookmarks", "dia://bookmarks"],
+                    "openarc://bookmarks/"
+                ),
+                (
+                    "Open History",
+                    "openarc://history",
+                    vec!["history", "chrome://history", "arc://history", "dia://history"],
+                    "openarc://history"
+                ),
+                (
+                    "Open Extensions",
+                    "openarc://extensions",
+                    vec!["extensions", "chrome://extensions", "arc://extensions", "dia://extensions"],
+                    "openarc://extensions/"
+                ),
+                (
+                    "Open Passwords",
+                    "openarc://password-manager/passwords",
+                    vec![
+                        "passwords",
+                        "password manager",
+                        "password-manager",
+                        "chrome://password-manager/passwords",
+                        "arc://password-manager/passwords",
+                        "dia://password-manager/passwords"
+                    ],
+                    "openarc://password-manager/passwords"
+                ),
+            ]
+        );
+    }
+}

@@ -423,6 +423,28 @@ pub fn command_bar_limits() -> Vec<u32> {
     ]
 }
 
+/// A tab open on one of the account's phones or tablets.
+#[derive(Clone, Debug, PartialEq, uniffi::Record)]
+pub struct CoreMobileTabText {
+    pub title: Option<String>,
+    pub url_string: String,
+}
+
+/// The phone tabs whose title or address holds the text, ignoring case, as positions: at most `maximum`, in
+/// their order.
+#[uniffi::export(name = "core_command_bar_mobile_tabs")]
+pub fn command_bar_mobile_tabs(query: String, tabs: Vec<CoreMobileTabText>, maximum: u32) -> Vec<u32> {
+    let needle = f::lowercased(&query);
+    (0..tabs.len() as u32)
+        .filter(|&index| {
+            let tab = &tabs[index as usize];
+            tab.title.as_deref().is_some_and(|title| crate::sync::text::contains(&f::lowercased(title), &needle))
+                || crate::sync::text::contains(&f::lowercased(&tab.url_string), &needle)
+        })
+        .take(maximum as usize)
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use std::io::Read;
@@ -532,6 +554,48 @@ mod tests {
             "{} differences:\n{}",
             failures.len(),
             failures.iter().take(8).cloned().collect::<Vec<_>>().join("\n")
+        );
+    }
+
+    /// The phone tab filter as `BrowserChromeModel.mobileTabSuggestions` ran it
+    /// (`tests/fixtures/command-bar-mobile-tabs-cases.json.gz`); `OPENARC_MOBILE_TABS_FIXTURE` names a larger file.
+    #[test]
+    fn mobile_tabs_match_the_swift_filter() {
+        use std::io::Read;
+        let path = std::env::var("OPENARC_MOBILE_TABS_FIXTURE").map_or_else(
+            |_| crate::manifest_dir().join("tests/fixtures/command-bar-mobile-tabs-cases.json.gz"),
+            Into::into,
+        );
+        let mut raw = String::new();
+        flate2::read::GzDecoder::new(std::fs::File::open(path).unwrap()).read_to_string(&mut raw).unwrap();
+        let fixture: serde_json::Value = serde_json::from_str(&raw).unwrap();
+        let mut failures = Vec::new();
+        for (case, want) in
+            fixture["input"]["cases"].as_array().unwrap().iter().zip(fixture["expected"].as_array().unwrap())
+        {
+            let tabs = case["tabs"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|tab| CoreMobileTabText {
+                    title: tab[0].as_str().map(str::to_owned),
+                    url_string: tab[1].as_str().unwrap().to_owned(),
+                })
+                .collect();
+            let got = command_bar_mobile_tabs(
+                case["query"].as_str().unwrap().to_owned(),
+                tabs,
+                case["maximum"].as_u64().unwrap() as u32,
+            );
+            if serde_json::json!(got) != *want {
+                failures.push(format!("{case}: {got:?} != {want}"));
+            }
+        }
+        assert!(
+            failures.is_empty(),
+            "{} mismatches:\n{}",
+            failures.len(),
+            failures[..failures.len().min(6)].join("\n")
         );
     }
 }
