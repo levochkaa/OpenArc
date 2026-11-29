@@ -769,3 +769,15 @@ import UIKit
     line.update(pageID: "b", isLoading: false, progress: 1)
     #expect(line.alpha == 0, "Another page that is not loading shows no line")
 }
+
+@MainActor @Test func barControlsFadeWithItsSlideAndTheStripExpandsItOnlyWhenAllTheWayDown() {
+    let bar = BrowserMobilePhoneBarView()
+    bar.setCollapseProgress(0.4)
+    #expect(abs(bar.plusButton.alpha - 0.6) < 0.001)
+    #expect(!bar.isCollapsed)
+    bar.setCollapseProgress(1)
+    #expect(bar.plusButton.alpha == 0)
+    #expect(bar.isCollapsed)
+    bar.setCollapseProgress(0)
+    #expect(bar.plusButton.alpha == 1 && !bar.isCollapsed)
+}

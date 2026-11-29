@@ -204,11 +204,19 @@ final class BrowserMobilePhoneBarView: UIView {
     }
 
     func setCollapsed(_ collapsed: Bool) {
-        isCollapsed = collapsed
-        expandRecognizer.isEnabled = collapsed
+        setCollapseProgress(collapsed ? 1 : 0)
+    }
+
+    /// How far the bar has slid toward its strip, 0 to 1: the controls fade
+    /// as it goes, and a tap on the strip expands it only once it is all the
+    /// way down.
+    func setCollapseProgress(_ progress: CGFloat) {
+        let progress = min(max(progress, 0), 1)
+        isCollapsed = progress >= 1
+        expandRecognizer.isEnabled = isCollapsed
         for view in [tabStack, plusButton, moreButton] as [UIView] {
-            view.alpha = collapsed ? 0 : 1
-            view.isUserInteractionEnabled = !collapsed
+            view.alpha = 1 - progress
+            view.isUserInteractionEnabled = progress < 0.5
         }
     }
 

@@ -40,6 +40,9 @@ final class BrowserMobilePhoneViewController: UIViewController {
         controlPoint1: CGPoint(x: 0.25, y: 1), controlPoint2: CGPoint(x: 0.2, y: 1),
     )
 
+    /// How far the page scrolls back before a part-hidden bar starts back up.
+    private static let barReturnSlack: CGFloat = 7
+
     override var canBecomeFirstResponder: Bool { true }
 
     override var keyCommands: [UIKeyCommand]? {
@@ -202,6 +205,10 @@ final class BrowserMobilePhoneViewController: UIViewController {
     private var scrollObservation: NSKeyValueObservation?
     private var lastScrollY: CGFloat = 0
     private var scrollTravel: CGFloat = 0
+    /// How far the bar has slid down with the page's scrolling, 0 to 1.
+    private var barHidden: CGFloat = 0
+    private var barSnap: DispatchWorkItem?
+    private weak var observedScrollView: UIScrollView?
 
     /// Panels.
     /// A panel grown out of the bar; while it is up, it is the bar.
@@ -276,9 +283,11 @@ final class BrowserMobilePhoneViewController: UIViewController {
     /// The bar keeps its full height; collapsed, it slides down until only
     /// the home indicator's strip shows, so its material never resizes.
     private var barFrame: CGRect {
-        let shown = BrowserMobilePhoneBarView.height(safeBottom: safeBottom, collapsed: bar.isCollapsed)
+        let strip = BrowserMobilePhoneBarView.height(safeBottom: safeBottom, collapsed: true)
+        let drop = (expandedBarHeight - strip) * barHidden
         return CGRect(
-            x: 0, y: view.bounds.height - shown + barEntryDrop, width: view.bounds.width, height: expandedBarHeight,
+            x: 0, y: view.bounds.height - expandedBarHeight + drop + barEntryDrop,
+            width: view.bounds.width, height: expandedBarHeight,
         )
     }
 
@@ -977,6 +986,9 @@ final class BrowserMobilePhoneViewController: UIViewController {
         }
         lastScrollY = scrollView.contentOffset.y
         scrollTravel = 0
+        observedScrollView?.panGestureRecognizer.removeTarget(self, action: #selector(pagePanned(_:)))
+        observedScrollView = scrollView
+        scrollView.panGestureRecognizer.addTarget(self, action: #selector(pagePanned(_:)))
         scrollObservation = scrollView.observe(\.contentOffset, options: [.new]) { [weak self] scrollView, _ in
             MainActor.assumeIsolated { self?.scrolled(scrollView) }
         }
@@ -995,20 +1007,74 @@ final class BrowserMobilePhoneViewController: UIViewController {
             setBarCollapsed(false, animated: true)
             return
         }
+        // The bar rides the scrolling point for point: down as the page moves
+        // up, back up as it moves down, the latter only after 7 points, so a
+        // finger settling does not bring it back.
         let delta = y - lastScrollY
         if delta.sign != scrollTravel.sign { scrollTravel = 0 }
         scrollTravel += delta
-        if scrollTravel > 14 {
-            setBarCollapsed(true, animated: true)
-        } else if scrollTravel < -14 {
-            setBarCollapsed(false, animated: true)
+        if delta > 0 || scrollTravel < -Self.barReturnSlack {
+            let travel = expandedBarHeight - BrowserMobilePhoneBarView.height(safeBottom: safeBottom, collapsed: true)
+            setBarHidden(barHidden + delta / max(travel, 1))
+        }
+        scheduleBarSnap(scrollView)
+    }
+
+    /// The bar's share of the way down, as the page's scrolling moves it.
+    private func setBarHidden(_ hidden: CGFloat) {
+        let hidden = min(max(hidden, 0), 1)
+        guard hidden != barHidden, surface == nil else { return }
+        barSnap?.cancel()
+        barHidden = hidden
+        bar.setCollapseProgress(hidden)
+        layoutBar()
+    }
+
+    /// A finger let go of a page held still still owes the bar its snap.
+    @objc private func pagePanned(_ pan: UIPanGestureRecognizer) {
+        guard pan.state == .ended || pan.state == .cancelled, let scrollView = observedScrollView else { return }
+        // Let go without a flick, it snaps at once; a flick waits for the
+        // page to stop.
+        DispatchQueue.main.async { [weak self] in
+            guard let self, mode == .browsing, !scrollView.isDecelerating, barHidden > 0, barHidden < 1 else {
+                self?.scheduleBarSnap(scrollView)
+                return
+            }
+            snapBarBack()
+        }
+    }
+
+    /// Let go with the bar part of the way down, it comes back up.
+    private func scheduleBarSnap(_ scrollView: UIScrollView) {
+        barSnap?.cancel()
+        let snap = DispatchWorkItem { [weak self, weak scrollView] in
+            guard let self, let scrollView, !scrollView.isTracking, !scrollView.isDecelerating,
+                  barHidden > 0, barHidden < 1 else { return }
+            snapBarBack()
+        }
+        barSnap = snap
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1, execute: snap)
+    }
+
+    /// A part-hidden bar let go springs back up (critically damped, 0.18 s).
+    private func snapBarBack() {
+        guard surface == nil else { return }
+        barHidden = 0
+        UIView.animate(springDuration: 0.18, bounce: 0, initialSpringVelocity: 0, delay: 0, options: [
+            .beginFromCurrentState, .allowUserInteraction,
+        ]) {
+            self.bar.setCollapseProgress(0)
+            self.layoutBar()
         }
     }
 
     private func setBarCollapsed(_ collapsed: Bool, animated: Bool) {
-        guard bar.isCollapsed != collapsed, surface == nil else { return }
+        let target: CGFloat = collapsed ? 1 : 0
+        guard barHidden != target, surface == nil else { return }
+        barSnap?.cancel()
+        barHidden = target
         guard animated, view.window != nil else {
-            bar.setCollapsed(collapsed)
+            bar.setCollapseProgress(target)
             layoutBar()
             return
         }
@@ -1017,7 +1083,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
         UIView.animate(withDuration: collapsed ? 0.05 : 0.12, delay: 0, options: [
             .beginFromCurrentState, .allowUserInteraction,
         ]) {
-            self.bar.setCollapsed(collapsed)
+            self.bar.setCollapseProgress(target)
         }
         UIView.animate(withDuration: collapsed ? 0.06 : 0.09, delay: 0, options: [
             .beginFromCurrentState, .allowUserInteraction, .curveEaseOut,
