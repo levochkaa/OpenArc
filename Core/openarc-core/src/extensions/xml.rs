@@ -2,8 +2,16 @@
 //! `XMLParser` reports them to its delegate. Reading stops at the first fault, after the events before it.
 
 pub enum Event<'a> {
-    Start { name: &'a str, attributes: Vec<(String, String)> },
-    End { name: &'a str },
+    Start {
+        name: &'a str,
+        attributes: Vec<(String, String)>,
+    },
+    End {
+        name: &'a str,
+    },
+    /// Character data inside the root, references replaced and line ends made line feeds; CDATA sections
+    /// included, as `XMLParser` reports them to a delegate without `foundCDATA`.
+    Text(String),
 }
 
 pub fn attribute<'a>(attributes: &'a [(String, String)], name: &str) -> Option<&'a str> {
@@ -135,20 +143,11 @@ impl<'a> Reader<'a> {
         self.position += length;
         Some(&rest[..length])
     }
-
-    /// Skips past `end`; false when the text runs out first.
-    fn skip_past(&mut self, end: &str) -> bool {
-        match self.rest().find(end) {
-            Some(index) => {
-                self.position += index + end.len();
-                true
-            }
-            None => false,
-        }
-    }
 }
 
-pub fn parse(data: &[u8], mut handle: impl FnMut(Event<'_>)) {
+/// Reads the document, reporting its events in order; `true` when it ends well formed, as `XMLParser.parse()`
+/// answers.
+pub fn parse(data: &[u8], mut handle: impl FnMut(Event<'_>)) -> bool {
     let text = match std::str::from_utf8(data) {
         Ok(text) => text,
         Err(error) => std::str::from_utf8(&data[..error.valid_up_to()]).unwrap_or_default(),
@@ -163,44 +162,51 @@ pub fn parse(data: &[u8], mut handle: impl FnMut(Event<'_>)) {
             let length = rest.find('<').unwrap_or(rest.len());
             let content = &rest[..length];
             if (open.is_empty() && !content.chars().all(is_space)) || !content.chars().all(is_allowed) {
-                return;
+                return false;
             }
-            if content.contains("]]>") || unescaped(content).is_none() {
-                return;
+            if content.contains("]]>") {
+                return false;
+            }
+            let Some(content) = unescaped(&content.replace("\r\n", "\n").replace('\r', "\n")) else { return false };
+            if !open.is_empty() {
+                handle(Event::Text(content));
             }
             reader.position += length;
             continue;
         }
         if rest.starts_with("<?") {
             reader.position += 2;
-            let Some(target) = reader.name() else { return };
-            let Some(length) = reader.rest().find("?>") else { return };
+            let Some(target) = reader.name() else { return false };
+            let Some(length) = reader.rest().find("?>") else { return false };
             let body = &reader.rest()[..length];
             if !body.chars().all(is_allowed) || !(body.is_empty() || body.starts_with(is_space)) {
-                return;
+                return false;
             }
             // The declaration may only open the document; no other instruction takes the name.
             if target == "xml" {
                 if reader.position != 5 || !is_declaration(body) {
-                    return;
+                    return false;
                 }
             } else if target.eq_ignore_ascii_case("xml") {
-                return;
+                return false;
             }
             reader.position += length + 2;
         } else if let Some(comment) = rest.strip_prefix("<!--") {
-            let Some(length) = comment.find("--") else { return };
+            let Some(length) = comment.find("--") else { return false };
             if !comment[length..].starts_with("-->") || !comment[..length].chars().all(is_allowed) {
-                return;
+                return false;
             }
             reader.position += 4 + length + 3;
-        } else if rest.starts_with("<![CDATA[") {
-            if open.is_empty() || !reader.skip_past("]]>") {
-                return;
+        } else if let Some(section) = rest.strip_prefix("<![CDATA[") {
+            let Some(length) = section.find("]]>") else { return false };
+            if open.is_empty() || !section[..length].chars().all(is_allowed) {
+                return false;
             }
+            handle(Event::Text(section[..length].replace("\r\n", "\n").replace('\r', "\n")));
+            reader.position += 9 + length + 3;
         } else if rest.starts_with("<!DOCTYPE") {
             if seen_root {
-                return;
+                return false;
             }
             let mut depth = 0;
             let mut end = None;
@@ -215,24 +221,24 @@ pub fn parse(data: &[u8], mut handle: impl FnMut(Event<'_>)) {
                     _ => {}
                 }
             }
-            let Some(end) = end else { return };
+            let Some(end) = end else { return false };
             reader.position += end + 1;
         } else if rest.starts_with("</") {
             reader.position += 2;
-            let Some(name) = reader.name() else { return };
+            let Some(name) = reader.name() else { return false };
             reader.skip_space();
             if !reader.rest().starts_with('>') || open.last() != Some(&name) {
-                return;
+                return false;
             }
             reader.position += 1;
             open.pop();
             handle(Event::End { name });
         } else {
             if seen_root && open.is_empty() {
-                return;
+                return false;
             }
             reader.position += 1;
-            let Some(name) = reader.name() else { return };
+            let Some(name) = reader.name() else { return false };
             let mut attributes: Vec<(String, String)> = Vec::new();
             loop {
                 let spaced = reader.skip_space();
@@ -252,35 +258,36 @@ pub fn parse(data: &[u8], mut handle: impl FnMut(Event<'_>)) {
                     break;
                 }
                 if !spaced {
-                    return;
+                    return false;
                 }
-                let Some(key) = reader.name() else { return };
+                let Some(key) = reader.name() else { return false };
                 reader.skip_space();
                 if !reader.rest().starts_with('=') {
-                    return;
+                    return false;
                 }
                 reader.position += 1;
                 reader.skip_space();
                 let Some(quote) = reader.rest().chars().next().filter(|quote| *quote == '"' || *quote == '\'') else {
-                    return;
+                    return false;
                 };
                 reader.position += 1;
                 let rest = reader.rest();
-                let Some(length) = rest.find(quote) else { return };
+                let Some(length) = rest.find(quote) else { return false };
                 let raw = &rest[..length];
                 if raw.contains('<') || !raw.chars().all(is_allowed) {
-                    return;
+                    return false;
                 }
                 // Line ends become one line feed, then white space in a value becomes spaces.
                 let Some(value) = unescaped(&raw.replace("\r\n", "\n").replace(['\t', '\n', '\r'], " ")) else {
-                    return;
+                    return false;
                 };
                 if attributes.iter().any(|(existing, _)| existing == key) {
-                    return;
+                    return false;
                 }
                 attributes.push((key.to_owned(), value));
                 reader.position += length + 1;
             }
         }
     }
+    seen_root && open.is_empty()
 }

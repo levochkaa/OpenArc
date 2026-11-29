@@ -20,6 +20,8 @@ mod fasthash;
 mod foundation_json;
 pub mod import;
 pub mod link_routing;
+pub mod mail_feed;
+pub mod new_documents;
 pub mod notes;
 pub mod pinned_url;
 pub mod profile_document;

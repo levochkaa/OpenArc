@@ -22,94 +22,25 @@ enum BrowserMailPreview: Equatable {
 
 // MARK: - BrowserMailFeed
 
+/// The feed's address and reading live in the Rust core (`mail_feed`, docs/rust-core.md).
 enum BrowserMailFeed {
     static let host = "mail.google.com"
-    static let maximumMessages = 8
 
     /// The feed of the account the tab shows.
     static func feedURLString(forTabURLString urlString: String) -> String? {
-        guard let components = URLComponents(string: urlString), components.host?.lowercased() == host else {
-            return nil
-        }
-        let parts = components.path.split(separator: "/")
-        let account = parts.firstIndex(of: "u").flatMap { index in
-            parts.indices.contains(index + 1) ? Int(parts[index + 1]) : nil
-        } ?? 0
-        return "https://\(host)/mail/u/\(account)/feed/atom"
+        coreMailFeedUrl(tabUrlString: urlString)
     }
 
     /// nil text is a refused request: Gmail answers 401 without a session.
     static func preview(forFeedText text: String?) -> BrowserMailPreview {
-        guard let data = text?.data(using: .utf8) else { return .signedOut }
-        let reader = BrowserMailFeedReader()
-        let parser = XMLParser(data: data)
-        parser.delegate = reader
-        guard parser.parse(), let count = reader.count else { return .signedOut }
-        // The feed decides what's shown, not where a click goes: only Gmail's own pages open.
-        let messages = reader.messages.filter { message in
-            guard let url = URLComponents(string: message.url) else { return false }
-            return url.scheme == "https" && url.host?.lowercased() == host
-        }
-        return .unread(count: max(count, 0), messages: Array(messages.prefix(maximumMessages)))
-    }
-}
-
-// MARK: - BrowserMailFeedReader
-
-private final class BrowserMailFeedReader: NSObject, XMLParserDelegate {
-    private(set) var count: Int?
-    private(set) var messages = [BrowserUnreadMail]()
-
-    private var isInEntry = false
-    private var isInAuthor = false
-    private var text = ""
-    private var title = ""
-    private var sender = ""
-    private var url = ""
-
-    func parser(
-        _: XMLParser,
-        didStartElement name: String,
-        namespaceURI _: String?,
-        qualifiedName _: String?,
-        attributes: [String: String] = [:],
-    ) {
-        text = ""
-        switch name {
-        case "entry":
-            isInEntry = true
-            title = ""
-            sender = ""
-            url = ""
-        case "author":
-            isInAuthor = true
-        case "link" where isInEntry:
-            url = attributes["href"] ?? ""
-        default:
-            break
-        }
-    }
-
-    func parser(_: XMLParser, foundCharacters string: String) {
-        text += string
-    }
-
-    func parser(_: XMLParser, didEndElement name: String, namespaceURI _: String?, qualifiedName _: String?) {
-        let value = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        switch name {
-        case "fullcount":
-            count = Int(value) ?? 0
-        case "title" where isInEntry:
-            title = value
-        case "name" where isInAuthor:
-            sender = value
-        case "author":
-            isInAuthor = false
-        case "entry":
-            isInEntry = false
-            messages.append(BrowserUnreadMail(title: title, sender: sender, url: url))
-        default:
-            break
+        switch coreMailPreview(feedText: text) {
+        case .signedOut:
+            .signedOut
+        case .unread(let count, let messages):
+            .unread(
+                count: Int(count),
+                messages: messages.map { BrowserUnreadMail(title: $0.title, sender: $0.sender, url: $0.url) },
+            )
         }
     }
 }

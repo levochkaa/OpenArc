@@ -251,6 +251,7 @@ pub fn chrome_updates(data: &[u8]) -> Vec<CoreChromeExtensionUpdate> {
                 app_id = None;
             }
         }
+        xml::Event::Text(_) => {}
     });
     updates
 }

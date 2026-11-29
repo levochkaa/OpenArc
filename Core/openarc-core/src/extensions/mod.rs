@@ -7,4 +7,4 @@ mod fixture_tests;
 pub mod manifest;
 pub mod package;
 pub mod store;
-mod xml;
+pub(crate) mod xml;

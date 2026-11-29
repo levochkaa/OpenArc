@@ -5,6 +5,7 @@ pub(crate) mod components;
 pub mod display;
 pub mod domain;
 mod idna;
+pub mod instant_links;
 pub mod internal_urls;
 mod ip;
 pub mod links;

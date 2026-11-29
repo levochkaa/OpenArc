@@ -4,31 +4,44 @@ import Foundation
 
 // MARK: - BrowserNewDocument
 
-/// A page that starts a new document, offered in the command bar.
+/// A page that starts a new document, offered in the command bar. The pages and
+/// the matching rule live in the Rust core (`new_documents`, docs/rust-core.md).
 struct BrowserNewDocument: Equatable {
-    static let googleDoc = Self(title: BrowserStrings.newDocumentGoogleDoc, urlString: "https://doc.new")
-    static let wordDocument = Self(title: BrowserStrings.newDocumentWord, urlString: "https://word.new")
-    static let notionPage = Self(title: BrowserStrings.newDocumentNotion, urlString: "https://app.notion.com/new")
+    static let googleDoc = Self(.googleDoc, title: BrowserStrings.newDocumentGoogleDoc)
+    static let wordDocument = Self(.wordDocument, title: BrowserStrings.newDocumentWord)
+    static let notionPage = Self(.notionPage, title: BrowserStrings.newDocumentNotion)
 
     static let others = [
-        Self(title: BrowserStrings.newDocumentGoogleSheet, urlString: "https://sheet.new"),
-        Self(title: BrowserStrings.newDocumentGoogleSlides, urlString: "https://slide.new"),
-        Self(title: BrowserStrings.newDocumentFigma, urlString: "https://figma.new"),
-        Self(title: BrowserStrings.newDocumentFigJam, urlString: "https://figjam.new"),
-        Self(title: BrowserStrings.newDocumentMeeting, urlString: "https://meet.new"),
+        Self(.googleSheet, title: BrowserStrings.newDocumentGoogleSheet),
+        Self(.googleSlides, title: BrowserStrings.newDocumentGoogleSlides),
+        Self(.figma, title: BrowserStrings.newDocumentFigma),
+        Self(.figJam, title: BrowserStrings.newDocumentFigJam),
+        Self(.meeting, title: BrowserStrings.newDocumentMeeting),
     ]
+
+    /// Every document, in `CoreNewDocument` order.
+    private static let all: [(kind: CoreNewDocument, document: Self)] =
+        [(.googleDoc, googleDoc), (.wordDocument, wordDocument), (.notionPage, notionPage)]
+            + zip([CoreNewDocument.googleSheet, .googleSlides, .figma, .figJam, .meeting], others).map { ($0, $1) }
 
     let title: String
     let urlString: String
 
+    init(title: String, urlString: String) {
+        self.title = title
+        self.urlString = urlString
+    }
+
+    private init(_ kind: CoreNewDocument, title: String) {
+        self.init(title: title, urlString: coreNewDocumentUrl(document: kind))
+    }
+
     /// The documents to offer for a query, the preferred kind first. Short queries match
     /// nothing, so ordinary typing keeps its usual suggestions.
     static func matching(_ query: String, app: BrowserNewDocumentsApp) -> [Self] {
-        let query = query.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
-        guard query.count >= 3 else { return [] }
-        let preferred = app.document
-        let writing = [googleDoc, wordDocument, notionPage].filter { $0 != preferred }
-        return ([preferred] + writing + others).filter { $0.title.lowercased().contains(query) }
+        let preferred = all.first { $0.document == app.document }?.kind ?? .googleDoc
+        return coreNewDocumentsMatching(query: query, preferred: preferred, titles: all.map(\.document.title))
+            .compactMap { kind in all.first { $0.kind == kind }?.document }
     }
 }
 

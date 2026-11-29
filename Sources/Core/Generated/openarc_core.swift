@@ -18541,6 +18541,67 @@ public func FfiConverterTypeCoreTodayTab_lift(_ buf: RustBuffer) throws -> CoreT
 
 
 /**
+ * One unread message.
+ */
+public struct CoreUnreadMail: Equatable, Hashable {
+    public var title: String
+    public var sender: String
+    public var url: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(title: String, sender: String, url: String) {
+        self.title = title
+        self.sender = sender
+        self.url = url
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreUnreadMail: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreUnreadMail: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreUnreadMail {
+        return
+            try CoreUnreadMail(
+                title: FfiConverterString.read(from: &buf), 
+                sender: FfiConverterString.read(from: &buf), 
+                url: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreUnreadMail, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.title, into: &buf)
+        FfiConverterString.write(value.sender, into: &buf)
+        FfiConverterString.write(value.url, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreUnreadMail_lift(_ buf: RustBuffer) throws -> CoreUnreadMail {
+    return try FfiConverterTypeCoreUnreadMail.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreUnreadMail_lower(_ value: CoreUnreadMail) -> RustBuffer {
+    return FfiConverterTypeCoreUnreadMail.lower(value)
+}
+
+
+/**
  * What installing the page takes from it and its manifest. Addresses are `URL.absoluteString`s.
  */
 public struct CoreWebAppInstallMetadata: Equatable, Hashable {
@@ -20957,6 +21018,82 @@ public func FfiConverterTypeCoreLinkRouteMatch_lift(_ buf: RustBuffer) throws ->
 
 
 
+/**
+ * What a Gmail tab has to say.
+ */
+
+public enum CoreMailPreview: Equatable, Hashable {
+    
+    /**
+     * Gmail answered without a session.
+     */
+    case signedOut
+    case unread(count: Int64, messages: [CoreUnreadMail]
+    )
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension CoreMailPreview: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreMailPreview: FfiConverterRustBuffer {
+    typealias SwiftType = CoreMailPreview
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreMailPreview {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .signedOut
+        
+        case 2: return .unread(count: try FfiConverterInt64.read(from: &buf), messages: try FfiConverterSequenceTypeCoreUnreadMail.read(from: &buf)
+        )
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: CoreMailPreview, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .signedOut:
+            writeInt(&buf, Int32(1))
+        
+        
+        case let .unread(count,messages):
+            writeInt(&buf, Int32(2))
+            FfiConverterInt64.write(count, into: &buf)
+            FfiConverterSequenceTypeCoreUnreadMail.write(messages, into: &buf)
+            
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreMailPreview_lift(_ buf: RustBuffer) throws -> CoreMailPreview {
+    return try FfiConverterTypeCoreMailPreview.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreMailPreview_lower(_ value: CoreMailPreview) -> RustBuffer {
+    return FfiConverterTypeCoreMailPreview.lower(value)
+}
+
+
+
 public 
 enum CoreMobileDownloadManifestError: Swift.Error, Equatable, Hashable, Foundation.LocalizedError {
 
@@ -21177,6 +21314,117 @@ public func FfiConverterTypeCoreNavigationKind_lift(_ buf: RustBuffer) throws ->
 #endif
 @Sendable public func FfiConverterTypeCoreNavigationKind_lower(_ value: CoreNavigationKind) -> RustBuffer {
     return FfiConverterTypeCoreNavigationKind.lower(value)
+}
+
+
+
+/**
+ * A new document page, in the order the command bar offers them after the preferred one.
+ */
+
+public enum CoreNewDocument: Equatable, Hashable {
+    
+    case googleDoc
+    case wordDocument
+    case notionPage
+    case googleSheet
+    case googleSlides
+    case figma
+    case figJam
+    case meeting
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension CoreNewDocument: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreNewDocument: FfiConverterRustBuffer {
+    typealias SwiftType = CoreNewDocument
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreNewDocument {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .googleDoc
+        
+        case 2: return .wordDocument
+        
+        case 3: return .notionPage
+        
+        case 4: return .googleSheet
+        
+        case 5: return .googleSlides
+        
+        case 6: return .figma
+        
+        case 7: return .figJam
+        
+        case 8: return .meeting
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: CoreNewDocument, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .googleDoc:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .wordDocument:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .notionPage:
+            writeInt(&buf, Int32(3))
+        
+        
+        case .googleSheet:
+            writeInt(&buf, Int32(4))
+        
+        
+        case .googleSlides:
+            writeInt(&buf, Int32(5))
+        
+        
+        case .figma:
+            writeInt(&buf, Int32(6))
+        
+        
+        case .figJam:
+            writeInt(&buf, Int32(7))
+        
+        
+        case .meeting:
+            writeInt(&buf, Int32(8))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreNewDocument_lift(_ buf: RustBuffer) throws -> CoreNewDocument {
+    return try FfiConverterTypeCoreNewDocument.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreNewDocument_lower(_ value: CoreNewDocument) -> RustBuffer {
+    return FfiConverterTypeCoreNewDocument.lower(value)
 }
 
 
@@ -29610,6 +29858,31 @@ fileprivate struct FfiConverterSequenceTypeCoreTodayTab: FfiConverterRustBuffer 
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeCoreUnreadMail: FfiConverterRustBuffer {
+    typealias SwiftType = [CoreUnreadMail]
+
+    public static func write(_ value: [CoreUnreadMail], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeCoreUnreadMail.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [CoreUnreadMail] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [CoreUnreadMail]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeCoreUnreadMail.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeCoreWebExtensionVersion: FfiConverterRustBuffer {
     typealias SwiftType = [CoreWebExtensionVersion]
 
@@ -29802,6 +30075,31 @@ fileprivate struct FfiConverterSequenceTypeCoreImportedSidebarNode: FfiConverter
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypeCoreImportedSidebarNode.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeCoreNewDocument: FfiConverterRustBuffer {
+    typealias SwiftType = [CoreNewDocument]
+
+    public static func write(_ value: [CoreNewDocument], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeCoreNewDocument.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [CoreNewDocument] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [CoreNewDocument]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeCoreNewDocument.read(from: &buf))
         }
         return seq
     }
@@ -32084,6 +32382,55 @@ public func coreLinkRouteMatches(url: String, rule: CoreLinkRouteRule) -> Bool  
     )
 })
 }
+/**
+ * The feed of the account the tab shows: the number after `/u/` in its path, else the first account.
+ */
+public func coreMailFeedUrl(tabUrlString: String) -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_mail_feed_url(
+        FfiConverterString.lower(tabUrlString),uniffiCallStatus
+    )
+})
+}
+/**
+ * The unread count and messages in a feed, read as `XMLParser` reads it; `None` text is a refused request.
+ * Only Gmail's own pages open from a preview.
+ */
+public func coreMailPreview(feedText: String?) -> CoreMailPreview  {
+    return try!  FfiConverterTypeCoreMailPreview_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_mail_preview(
+        FfiConverterOptionString.lower(feedText),uniffiCallStatus
+    )
+})
+}
+/**
+ * The page that starts the document.
+ */
+public func coreNewDocumentUrl(document: CoreNewDocument) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_new_document_url(
+        FfiConverterTypeCoreNewDocument_lower(document),uniffiCallStatus
+    )
+})
+}
+/**
+ * The documents to offer for a query, the preferred writing app's first, then the other writing apps, then the
+ * rest. `titles` names each document in `CoreNewDocument` order. Queries under three characters match nothing,
+ * so ordinary typing keeps its usual suggestions.
+ */
+public func coreNewDocumentsMatching(query: String, preferred: CoreNewDocument, titles: [String]) -> [CoreNewDocument]  {
+    return try!  FfiConverterSequenceTypeCoreNewDocument.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_new_documents_matching(
+        FfiConverterString.lower(query),
+        FfiConverterTypeCoreNewDocument_lower(preferred),
+        FfiConverterSequenceString.lower(titles),uniffiCallStatus
+    )
+})
+}
 public func coreNoteBlockFromRaw(raw: String) -> CoreNoteBlock  {
     return try!  FfiConverterTypeCoreNoteBlock_lift(try! rustCall() {
         uniffiCallStatus in
@@ -34320,6 +34667,39 @@ public func coreRegistrableDomain(host: String) -> String  {
 })
 }
 /**
+ * Result titles on each engine's page, best first; generic rules after them catch pages whose markup changed.
+ */
+public func coreInstantLinksResultSelectors(engine: CoreSearchEngine) -> [String]  {
+    return try!  FfiConverterSequenceString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_instant_links_result_selectors(
+        FfiConverterTypeCoreSearchEngine_lower(engine),uniffiCallStatus
+    )
+})
+}
+/**
+ * The web result links in a script's answer, in order; none unless the answer is a list of strings.
+ */
+public func coreInstantLinksResultUrls(value: String?) -> [String]  {
+    return try!  FfiConverterSequenceString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_instant_links_result_urls(
+        FfiConverterOptionString.lower(value),uniffiCallStatus
+    )
+})
+}
+/**
+ * A script that answers the result links as a JSON array once the page lists them, and an empty array before.
+ */
+public func coreInstantLinksResultsScript(engine: CoreSearchEngine) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_instant_links_results_script(
+        FfiConverterTypeCoreSearchEngine_lower(engine),uniffiCallStatus
+    )
+})
+}
+/**
  * The `openarc://` address of an internal page typed or loaded under any alias, or `None` for any other
  * address and for the pages the app serves itself.
  */
@@ -35139,6 +35519,18 @@ private let initializationResult: InitializationResult = {
     if (uniffi_openarc_core_checksum_func_core_link_route_matches() != 57877) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_openarc_core_checksum_func_core_mail_feed_url() != 18056) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_mail_preview() != 34454) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_new_document_url() != 52904) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_new_documents_matching() != 43093) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_openarc_core_checksum_func_core_note_block_from_raw() != 35083) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -35770,6 +36162,15 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_registrable_domain() != 54615) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_instant_links_result_selectors() != 13121) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_instant_links_result_urls() != 34189) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_instant_links_results_script() != 19338) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_canonical_internal_url() != 37467) {
