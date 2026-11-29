@@ -228,6 +228,16 @@ fn resolved(text: &str, base: &Url) -> Option<Url> {
     Url::parse(&result)
 }
 
+/// `URL(string: text, relativeTo: base)?.absoluteURL`: its absolute string and lowercased scheme.
+pub(crate) fn absolute_url(text: &str, base: Option<&str>) -> Option<(String, Option<String>)> {
+    let url = match base {
+        Some(base) => resolved(text, &Url::parse(base)?)?,
+        None => Url::parse(text)?,
+    };
+    let scheme = url.scheme();
+    Some((url.string, scheme))
+}
+
 fn nonempty(text: Option<&str>) -> Option<String> {
     let trimmed = trim(text?);
     (!trimmed.is_empty()).then(|| trimmed.to_owned())

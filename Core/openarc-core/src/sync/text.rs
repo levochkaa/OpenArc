@@ -99,7 +99,7 @@ pub fn has_suffix(text: &str, suffix: &str) -> bool {
 
 /// Case folds Foundation makes that differ from the lowercase mapping, for characters without a
 /// canonical decomposition (the others decompose first).
-const FOLDS: &[(char, &str)] = &[
+pub(crate) const FOLDS: &[(char, &str)] = &[
     ('\u{B5}', "\u{3BC}"),
     ('\u{DF}', "ss"),
     ('\u{149}', "\u{2BC}n"),

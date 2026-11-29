@@ -101,7 +101,7 @@ fn looks_like_address(query: &str) -> bool {
 
 /// Text folded as a case-insensitive comparison folds it: lowercase and the full case foldings lowercase leaves
 /// out, over canonical forms. Marks stay, recomposed, so "cafe" is not found in "café".
-fn folded(text: &str) -> String {
+pub(crate) fn folded(text: &str) -> String {
     use icu_normalizer::{ComposingNormalizerBorrowed, DecomposingNormalizerBorrowed};
     let decomposed = DecomposingNormalizerBorrowed::new_nfd().normalize(text);
     let mut out = String::with_capacity(decomposed.len());

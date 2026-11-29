@@ -11624,6 +11624,68 @@ public func FfiConverterTypeCoreImportedTheme_lift(_ buf: RustBuffer) throws -> 
 }
 
 
+public struct CoreInstantLinksPlan: Equatable, Hashable {
+    public var searches: [String]
+    public var resultsPerSearch: Int64
+    public var layout: CoreInstantLinksLayout
+    public var folderName: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(searches: [String], resultsPerSearch: Int64, layout: CoreInstantLinksLayout, folderName: String) {
+        self.searches = searches
+        self.resultsPerSearch = resultsPerSearch
+        self.layout = layout
+        self.folderName = folderName
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreInstantLinksPlan: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreInstantLinksPlan: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreInstantLinksPlan {
+        return
+            try CoreInstantLinksPlan(
+                searches: FfiConverterSequenceString.read(from: &buf), 
+                resultsPerSearch: FfiConverterInt64.read(from: &buf), 
+                layout: FfiConverterTypeCoreInstantLinksLayout.read(from: &buf), 
+                folderName: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreInstantLinksPlan, into buf: inout [UInt8]) {
+        FfiConverterSequenceString.write(value.searches, into: &buf)
+        FfiConverterInt64.write(value.resultsPerSearch, into: &buf)
+        FfiConverterTypeCoreInstantLinksLayout.write(value.layout, into: &buf)
+        FfiConverterString.write(value.folderName, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreInstantLinksPlan_lift(_ buf: RustBuffer) throws -> CoreInstantLinksPlan {
+    return try FfiConverterTypeCoreInstantLinksPlan.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreInstantLinksPlan_lower(_ value: CoreInstantLinksPlan) -> RustBuffer {
+    return FfiConverterTypeCoreInstantLinksPlan.lower(value)
+}
+
+
 /**
  * An internal page the command bar offers by name.
  */
@@ -11848,6 +11910,189 @@ public func FfiConverterTypeCoreListedTab_lift(_ buf: RustBuffer) throws -> Core
 #endif
 @Sendable public func FfiConverterTypeCoreListedTab_lower(_ value: CoreListedTab) -> RustBuffer {
     return FfiConverterTypeCoreListedTab.lower(value)
+}
+
+
+public struct CoreMaxLinkSummary: Equatable, Hashable {
+    public var headline: String
+    public var points: [String]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(headline: String, points: [String]) {
+        self.headline = headline
+        self.points = points
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreMaxLinkSummary: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreMaxLinkSummary: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreMaxLinkSummary {
+        return
+            try CoreMaxLinkSummary(
+                headline: FfiConverterString.read(from: &buf), 
+                points: FfiConverterSequenceString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreMaxLinkSummary, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.headline, into: &buf)
+        FfiConverterSequenceString.write(value.points, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreMaxLinkSummary_lift(_ buf: RustBuffer) throws -> CoreMaxLinkSummary {
+    return try FfiConverterTypeCoreMaxLinkSummary.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreMaxLinkSummary_lower(_ value: CoreMaxLinkSummary) -> RustBuffer {
+    return FfiConverterTypeCoreMaxLinkSummary.lower(value)
+}
+
+
+/**
+ * What a fetched page says about itself.
+ */
+public struct CoreMaxPageContent: Equatable, Hashable {
+    public var title: String?
+    public var description: String?
+    public var siteName: String?
+    /**
+     * An http or https address.
+     */
+    public var imageUrl: String?
+    public var text: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(title: String?, description: String?, siteName: String?, 
+        /**
+         * An http or https address.
+         */imageUrl: String?, text: String) {
+        self.title = title
+        self.description = description
+        self.siteName = siteName
+        self.imageUrl = imageUrl
+        self.text = text
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreMaxPageContent: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreMaxPageContent: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreMaxPageContent {
+        return
+            try CoreMaxPageContent(
+                title: FfiConverterOptionString.read(from: &buf), 
+                description: FfiConverterOptionString.read(from: &buf), 
+                siteName: FfiConverterOptionString.read(from: &buf), 
+                imageUrl: FfiConverterOptionString.read(from: &buf), 
+                text: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreMaxPageContent, into buf: inout [UInt8]) {
+        FfiConverterOptionString.write(value.title, into: &buf)
+        FfiConverterOptionString.write(value.description, into: &buf)
+        FfiConverterOptionString.write(value.siteName, into: &buf)
+        FfiConverterOptionString.write(value.imageUrl, into: &buf)
+        FfiConverterString.write(value.text, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreMaxPageContent_lift(_ buf: RustBuffer) throws -> CoreMaxPageContent {
+    return try FfiConverterTypeCoreMaxPageContent.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreMaxPageContent_lower(_ value: CoreMaxPageContent) -> RustBuffer {
+    return FfiConverterTypeCoreMaxPageContent.lower(value)
+}
+
+
+public struct CoreMaxTabGroup: Equatable, Hashable {
+    public var name: String
+    public var tabs: [Int64]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(name: String, tabs: [Int64]) {
+        self.name = name
+        self.tabs = tabs
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreMaxTabGroup: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreMaxTabGroup: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreMaxTabGroup {
+        return
+            try CoreMaxTabGroup(
+                name: FfiConverterString.read(from: &buf), 
+                tabs: FfiConverterSequenceInt64.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreMaxTabGroup, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.name, into: &buf)
+        FfiConverterSequenceInt64.write(value.tabs, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreMaxTabGroup_lift(_ buf: RustBuffer) throws -> CoreMaxTabGroup {
+    return try FfiConverterTypeCoreMaxTabGroup.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreMaxTabGroup_lower(_ value: CoreMaxTabGroup) -> RustBuffer {
+    return FfiConverterTypeCoreMaxTabGroup.lower(value)
 }
 
 
@@ -23037,6 +23282,79 @@ public func FfiConverterTypeCoreImportedSidebarNode_lift(_ buf: RustBuffer) thro
 
 
 
+
+public enum CoreInstantLinksLayout: Equatable, Hashable {
+    
+    case tabs
+    case split
+    case folder
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension CoreInstantLinksLayout: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreInstantLinksLayout: FfiConverterRustBuffer {
+    typealias SwiftType = CoreInstantLinksLayout
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreInstantLinksLayout {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .tabs
+        
+        case 2: return .split
+        
+        case 3: return .folder
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: CoreInstantLinksLayout, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .tabs:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .split:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .folder:
+            writeInt(&buf, Int32(3))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreInstantLinksLayout_lift(_ buf: RustBuffer) throws -> CoreInstantLinksLayout {
+    return try FfiConverterTypeCoreInstantLinksLayout.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreInstantLinksLayout_lower(_ value: CoreInstantLinksLayout) -> RustBuffer {
+    return FfiConverterTypeCoreInstantLinksLayout.lower(value)
+}
+
+
+
 /**
  * A row of an iPad's sidebar.
  */
@@ -31184,6 +31502,31 @@ fileprivate struct FfiConverterSequenceTypeCoreListedTab: FfiConverterRustBuffer
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeCoreMaxTabGroup: FfiConverterRustBuffer {
+    typealias SwiftType = [CoreMaxTabGroup]
+
+    public static func write(_ value: [CoreMaxTabGroup], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeCoreMaxTabGroup.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [CoreMaxTabGroup] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [CoreMaxTabGroup]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeCoreMaxTabGroup.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeCoreMobileDownload: FfiConverterRustBuffer {
     typealias SwiftType = [CoreMobileDownload]
 
@@ -35473,6 +35816,118 @@ public func coreMailPreview(feedText: String?) -> CoreMailPreview  {
 })
 }
 /**
+ * A summary without repeats: points that say the headline or an earlier point again are dropped.
+ */
+public func coreMaxCleanedSummary(summary: CoreMaxLinkSummary) -> CoreMaxLinkSummary  {
+    return try!  FfiConverterTypeCoreMaxLinkSummary_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_max_cleaned_summary(
+        FfiConverterTypeCoreMaxLinkSummary_lower(summary),uniffiCallStatus
+    )
+})
+}
+/**
+ * A model's short title, or `None` when it wrote nothing usable: no quotes, emoji decoration or trailing period,
+ * at most 60 characters, and not the original title again.
+ */
+public func coreMaxCleanedTitle(title: String, original: String) -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_max_cleaned_title(
+        FfiConverterString.lower(title),
+        FfiConverterString.lower(original),uniffiCallStatus
+    )
+})
+}
+/**
+ * The new name for a downloaded file: the model's words with the original extension, safe for the file system,
+ * or `None` to keep the old one.
+ */
+public func coreMaxDownloadFileName(suggested: String, original: String) -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_max_download_file_name(
+        FfiConverterString.lower(suggested),
+        FfiConverterString.lower(original),uniffiCallStatus
+    )
+})
+}
+/**
+ * The model's Instant Links plan, checked: queries without addresses or repeats, at most five pages in all, the
+ * typed text when nothing is left.
+ */
+public func coreMaxInstantLinksPlan(plan: CoreInstantLinksPlan, query: String) -> CoreInstantLinksPlan  {
+    return try!  FfiConverterTypeCoreInstantLinksPlan_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_max_instant_links_plan(
+        FfiConverterTypeCoreInstantLinksPlan_lower(plan),
+        FfiConverterString.lower(query),uniffiCallStatus
+    )
+})
+}
+/**
+ * A page's title, description, picture and visible text, read from its HTML. The text prefers the page's
+ * `article` or `main`, without scripts, styles, navigation and footers.
+ */
+public func coreMaxPageContent(html: String, baseUrl: String?) -> CoreMaxPageContent  {
+    return try!  FfiConverterTypeCoreMaxPageContent_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_max_page_content(
+        FfiConverterString.lower(html),
+        FfiConverterOptionString.lower(baseUrl),uniffiCallStatus
+    )
+})
+}
+/**
+ * The visible text of an HTML fragment, one line per block.
+ */
+public func coreMaxPlainText(html: String) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_max_plain_text(
+        FfiConverterString.lower(html),uniffiCallStatus
+    )
+})
+}
+/**
+ * The page's prose: its headings and paragraphs when it has enough of them, which leaves out menus, language
+ * lists and link farms; otherwise all of its visible text.
+ */
+public func coreMaxReadableText(html: String) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_max_readable_text(
+        FfiConverterString.lower(html),uniffiCallStatus
+    )
+})
+}
+/**
+ * The model's tab groups made safe: names cleaned, unknown and repeated tabs dropped, groups of one tab left
+ * ungrouped, at most `maximum_groups`.
+ */
+public func coreMaxTidyGroups(groups: [CoreMaxTabGroup], tabCount: Int64, maximumGroups: UInt32) -> [CoreMaxTabGroup]  {
+    return try!  FfiConverterSequenceTypeCoreMaxTabGroup.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_max_tidy_groups(
+        FfiConverterSequenceTypeCoreMaxTabGroup.lower(groups),
+        FfiConverterInt64.lower(tabCount),
+        FfiConverterUInt32.lower(maximumGroups),uniffiCallStatus
+    )
+})
+}
+/**
+ * Text cut to a prompt's budget at a line or word end.
+ */
+public func coreMaxTrimmed(text: String, maximumCharacters: UInt32) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_max_trimmed(
+        FfiConverterString.lower(text),
+        FfiConverterUInt32.lower(maximumCharacters),uniffiCallStatus
+    )
+})
+}
+/**
  * The panel's rows for a query over the tabs, most recent first, and the search engine's suggestions.
  */
 public func coreMobileSearchPanel(query: String, tabs: [CoreSearchTab], searches: [String], limit: UInt32) -> CoreSearchPanel  {
@@ -38728,6 +39183,33 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_mail_preview() != 34454) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_max_cleaned_summary() != 14847) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_max_cleaned_title() != 36163) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_max_download_file_name() != 33382) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_max_instant_links_plan() != 15126) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_max_page_content() != 27079) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_max_plain_text() != 24365) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_max_readable_text() != 63481) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_max_tidy_groups() != 43186) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_max_trimmed() != 34230) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_mobile_search_panel() != 2943) {
