@@ -133,9 +133,18 @@ extension BrowserChromeModel {
 
     func handleMediaStateChange(tabID: String, state: BrowserTabMediaState?) {
         if tabMediaStates[tabID]?.inPictureInPicture == true, state?.inPictureInPicture != true {
-            // The window closed: the tab has a mini player again. Its close button pauses
-            // the video, so one that keeps playing came back through "back to tab".
-            pictureInPictureDidEnd(tabID: tabID, showsTab: state?.isPlaying == true)
+            // The window closed: the tab has a mini player again. The app's window says
+            // which button closed it: only "back to tab" shows the tab; minimize leaves
+            // the video playing behind the mini player, close pauses it there. A window
+            // without the app's controls (WebKit's) pauses on close, so a video that
+            // keeps playing came back through "back to tab".
+            let showsTab =
+                switch BrowserPictureInPictureExit.take() {
+                case .backToTab: true
+                case .close, .minimize: false
+                case nil: state?.isPlaying == true
+                }
+            pictureInPictureDidEnd(tabID: tabID, showsTab: showsTab)
         }
         guard let state else {
             tabMediaStates.removeValue(forKey: tabID)

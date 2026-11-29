@@ -3088,6 +3088,66 @@ enum BrowserStrings {
         comment: "Mini player button that hides it; the media keeps playing.",
     )
 
+    static let pictureInPictureTitle = NSLocalizedString(
+        "browser.picture_in_picture.title",
+        comment: "Name of the window that holds the controls over a video in Picture in Picture.",
+    )
+
+    static let pictureInPictureBackToTab = NSLocalizedString(
+        "browser.picture_in_picture.back_to_tab",
+        comment: "Picture in Picture button, and the site's name above the video, that show the tab playing the video.",
+    )
+
+    static let pictureInPictureMinimize = NSLocalizedString(
+        "browser.picture_in_picture.minimize",
+        comment: "Picture in Picture button that closes the window; the video keeps playing behind the tab's mini player.",
+    )
+
+    static let pictureInPictureClose = NSLocalizedString(
+        "browser.picture_in_picture.close",
+        comment: "Picture in Picture button that closes the window and pauses the video.",
+    )
+
+    static let pictureInPictureReplay10 = NSLocalizedString(
+        "browser.picture_in_picture.replay_10",
+        comment: "Picture in Picture button that goes back 10 seconds in the video.",
+    )
+
+    static let pictureInPictureForward10 = NSLocalizedString(
+        "browser.picture_in_picture.forward_10",
+        comment: "Picture in Picture button that skips 10 seconds ahead in the video.",
+    )
+
+    static let pictureInPictureSkipAd = NSLocalizedString(
+        "browser.picture_in_picture.skip_ad",
+        comment: "Picture in Picture button that skips the ad the page plays.",
+    )
+
+    static let pictureInPictureLeaveCall = NSLocalizedString(
+        "browser.picture_in_picture.leave_call",
+        comment: "Picture in Picture button that hangs up the call.",
+    )
+
+    static let pictureInPictureMute = NSLocalizedString(
+        "browser.picture_in_picture.mute",
+        comment: "Picture in Picture button that silences the video.",
+    )
+
+    static let pictureInPictureUnmute = NSLocalizedString(
+        "browser.picture_in_picture.unmute",
+        comment: "Picture in Picture button that lets a silenced video play sound again.",
+    )
+
+    static let pictureInPictureProgress = NSLocalizedString(
+        "browser.picture_in_picture.progress",
+        comment: "Accessibility label of the Picture in Picture seek bar.",
+    )
+
+    static let pictureInPictureLive = NSLocalizedString(
+        "browser.picture_in_picture.live",
+        comment: "Shown in place of the time for a live video in Picture in Picture.",
+    )
+
     static let miniPlayerVolume = NSLocalizedString(
         "browser.mini_player.volume",
         comment: "Accessibility label of the mini player's volume slider.",

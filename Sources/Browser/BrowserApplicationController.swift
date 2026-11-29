@@ -332,6 +332,8 @@ NSMenuDelegate, NSUserInterfaceValidations {
         installLayoutIndependentKeyMonitor()
         installReservedShortcutMonitor()
         startBatterySaverController()
+        // Chromium's Picture in Picture windows get the app's controls.
+        BrowserPictureInPictureWindows.shared.start()
         app.delegate = self
         if let webAppConfiguration {
             createWebAppWindow(configuration: webAppConfiguration)

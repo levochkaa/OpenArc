@@ -6,6 +6,7 @@
 #define CHROME_BROWSER_UI_VIEWS_OVERLAY_VIDEO_OVERLAY_WINDOW_VIEWS_H_
 
 #include <optional>
+#include <string>
 
 #include "base/memory/raw_ptr.h"
 #include "base/memory/weak_ptr.h"
@@ -20,6 +21,7 @@
 #include "ui/display/display.h"
 #include "ui/display/display_observer.h"
 #include "ui/gfx/geometry/size.h"
+#include "ui/gfx/image/image_skia.h"
 #include "ui/views/controls/slider.h"
 #include "ui/views/view_observer.h"
 #include "ui/views/widget/widget.h"
@@ -53,6 +55,7 @@ class SkipAdLabelButton;
 class ToggleMicrophoneButton;
 class ToggleCameraButton;
 class ToggleMuteButton;
+class VideoOverlayWindowNativeWidgetMac;
 
 // The Chrome desktop implementation of VideoOverlayWindow. This will only be
 // implemented in views, which will support all desktop platforms.
@@ -460,6 +463,28 @@ class VideoOverlayWindowViews : public content::VideoOverlayWindow,
   bool volume_slider_dragging_ = false;
   base::OneShotTimer volume_slider_show_timer_;
   base::OneShotTimer volume_slider_hide_timer_;
+
+  // OpenArc: on the Mac the app draws the controls over the video, and these
+  // views stay hidden once it has taken over. See
+  // video_overlay_window_native_widget_mac.mm.
+  void StartOpenArcControls();
+  void HandleOpenArcCommand(const std::string& command, double value);
+  // Sends the state to the app soon; changes in one task go out once.
+  void ScheduleOpenArcState();
+  void PostOpenArcState();
+  void SeekOpenArc(base::TimeDelta time);
+  bool openarc_controls_ = false;
+  bool openarc_state_scheduled_ = false;
+  bool openarc_playing_ = false;
+  bool openarc_ended_ = false;
+  bool openarc_muted_ = false;
+  bool openarc_microphone_muted_ = false;
+  bool openarc_camera_on_ = false;
+  double openarc_volume_ = -1;
+  gfx::ImageSkia openarc_favicon_;
+#if BUILDFLAG(IS_MAC)
+  raw_ptr<VideoOverlayWindowNativeWidgetMac> openarc_native_widget_ = nullptr;
+#endif
 
   // Automatically hides the title view a few seconds after the window is first
   // shown.

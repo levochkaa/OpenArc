@@ -10,3 +10,5 @@ ui/base/cocoa/secure_password_input.mm
 content/browser/renderer_host/render_widget_host_view_mac.mm
 chrome/browser/ui/views/overlay/video_overlay_window_views.cc
 chrome/browser/ui/views/overlay/video_overlay_window_views.h
+chrome/browser/ui/views/overlay/video_overlay_window_native_widget_mac.h
+chrome/browser/ui/views/overlay/video_overlay_window_native_widget_mac.mm

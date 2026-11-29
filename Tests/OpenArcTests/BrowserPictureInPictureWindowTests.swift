@@ -1,0 +1,234 @@
+// BrowserPictureInPictureWindowTests.swift
+
+import AppKit
+import Testing
+
+// MARK: - BrowserPictureInPictureWindowTests
+
+@Suite(.serialized)
+@MainActor struct BrowserPictureInPictureWindowTests {
+    // MARK: Internal
+
+    @Test func theEngineStateReadsFromItsNotification() {
+        let date = Date(timeIntervalSince1970: 100)
+        let state = BrowserPictureInPictureState(userInfo: [
+            "visible": true, "playing": true, "playPause": true, "muteControl": true, "muted": false,
+            "position": 30.0, "duration": 120.0, "rate": 1.0, "volume": 0.5, "positionDate": date,
+            "sourceTitle": "www.youtube.com", "naturalSize": NSValue(size: NSSize(width: 1920, height: 1080)),
+        ])
+        #expect(state.visible && state.playing && state.canSeek)
+        #expect(state.volume == 0.5)
+        #expect(state.aspectRatio.map { abs($0 - 16.0 / 9.0) < 0.001 } == true)
+        #expect(state.position(at: date.addingTimeInterval(10)) == 40, "Playback carries on from the last report")
+        #expect(state.position(at: date.addingTimeInterval(500)) == 120, "Never past the end")
+        let unknownVolume = BrowserPictureInPictureState(userInfo: ["volume": -1.0])
+        #expect(unknownVolume.volume == nil)
+        let call = BrowserPictureInPictureState(userInfo: ["microphone": true, "duration": 60.0])
+        #expect(call.isCall && !call.canSeek, "A call has no seek bar")
+        let live = BrowserPictureInPictureState(userInfo: ["live": true, "duration": 60.0])
+        #expect(!live.canSeek)
+    }
+
+    @Test func theSiteShowsAsItsHostWithoutWWW() {
+        #expect(BrowserPictureInPictureState.displayHost("www.youtube.com") == "youtube.com")
+        #expect(BrowserPictureInPictureState.displayHost("https://www.twitch.tv") == "twitch.tv")
+        #expect(BrowserPictureInPictureState.displayHost("vimeo.com") == "vimeo.com")
+        #expect(BrowserPictureInPictureState.displayHost("wwwexample.com") == "wwwexample.com")
+    }
+
+    @Test func timeShowsHoursOnlyForLongVideos() {
+        #expect(BrowserPictureInPictureState.timeText(position: 5446, duration: 14399) == "1:30:46 / 3:59:59")
+        #expect(BrowserPictureInPictureState.timeText(position: 65, duration: 300) == "1:05 / 5:00")
+    }
+
+    @Test func aDraggedWindowStaysOnScreenAndGivesWayPastTheEdge() {
+        let screen = NSRect(x: 0, y: 0, width: 1000, height: 800)
+        let size = NSSize(width: 320, height: 180)
+        let inside = BrowserPictureInPictureSnapping.origin(NSPoint(x: 300, y: 300), size: size, in: screen)
+        #expect(inside == NSPoint(x: 300, y: 300))
+        let clamped = BrowserPictureInPictureSnapping.origin(NSPoint(x: -100, y: 900), size: size, in: screen)
+        #expect(clamped == NSPoint(x: 10, y: 800 - 10 - 180))
+        let banded = BrowserPictureInPictureSnapping.origin(
+            NSPoint(x: -90, y: 300),
+            size: size,
+            in: screen,
+            rubberBand: true,
+        )
+        #expect(abs(banded.x - (10 - 100 * 0.35)) < 0.001, "Past the edge it follows a third of the way")
+    }
+
+    @Test func aThrowLandsInTheCornerItAimsAt() {
+        let screen = NSRect(x: 0, y: 0, width: 1000, height: 800)
+        let frame = NSRect(x: 400, y: 300, width: 320, height: 180)
+        let corners = BrowserPictureInPictureSnapping.corners(for: frame.size, in: screen)
+        let topLeft = NSPoint(x: 10, y: 610)
+        let bottomRight = NSPoint(x: 670, y: 10)
+        #expect(corners.contains(topLeft) && corners.contains(bottomRight))
+        // Toward the top left corner: up and to the left.
+        let up = BrowserPictureInPictureSnapping.restingOrigin(
+            for: frame,
+            velocity: CGVector(dx: -800, dy: 600),
+            in: screen,
+        )
+        #expect(up == topLeft)
+        let down = BrowserPictureInPictureSnapping.restingOrigin(
+            for: frame,
+            velocity: CGVector(dx: 500, dy: -500),
+            in: screen,
+        )
+        #expect(down == bottomRight)
+    }
+
+    @Test func aSlowReleaseOrAThrowAtNoCornerLeavesTheWindowWhereItIs() {
+        let screen = NSRect(x: 0, y: 0, width: 1000, height: 800)
+        let frame = NSRect(x: 400, y: 300, width: 320, height: 180)
+        let slow = BrowserPictureInPictureSnapping.restingOrigin(
+            for: frame,
+            velocity: CGVector(dx: -300, dy: 0),
+            in: screen,
+        )
+        #expect(slow == frame.origin, "Under 350 points a second it is no throw")
+        // Straight down near the bottom points at no corner within 45 degrees.
+        let middle = NSRect(x: 340, y: 100, width: 320, height: 180)
+        let straightDown = BrowserPictureInPictureSnapping.restingOrigin(
+            for: middle,
+            velocity: CGVector(dx: 0, dy: -2000),
+            in: screen,
+        )
+        #expect(straightDown == middle.origin)
+        let reduced = BrowserPictureInPictureSnapping.restingOrigin(
+            for: frame,
+            velocity: CGVector(dx: -800, dy: 600),
+            in: screen,
+            reduceMotion: true,
+        )
+        #expect(reduced == frame.origin, "Reduce Motion turns throws off")
+        let outside = NSRect(x: -50, y: 300, width: 320, height: 180)
+        #expect(BrowserPictureInPictureSnapping.restingOrigin(for: outside, velocity: .zero, in: screen).x == 10)
+    }
+
+    @Test func resizingKeepsTheVideoShapeTheOppositeCornerAndTheLimits() {
+        let screen = NSRect(x: 0, y: 0, width: 1600, height: 1000)
+        let frame = NSRect(x: 100, y: 100, width: 320, height: 180)
+        let ratio: CGFloat = 16.0 / 9.0
+        let wider = BrowserPictureInPictureSnapping.resizedFrame(
+            frame,
+            edges: [.right, .bottom],
+            by: CGVector(dx: 160, dy: 0),
+            aspectRatio: ratio,
+            in: screen,
+        )
+        #expect(wider.width == 480 && wider.height == 270)
+        #expect(wider.minX == frame.minX && wider.maxY == frame.maxY, "The top left corner stays")
+        let fromLeft = BrowserPictureInPictureSnapping.resizedFrame(
+            frame,
+            edges: [.left],
+            by: CGVector(dx: -80, dy: 0),
+            aspectRatio: ratio,
+            in: screen,
+        )
+        #expect(fromLeft.maxX == frame.maxX && fromLeft.width == 400)
+        let tiny = BrowserPictureInPictureSnapping.resizedFrame(
+            frame,
+            edges: [.right],
+            by: CGVector(dx: -1000, dy: 0),
+            aspectRatio: ratio,
+            in: screen,
+        )
+        #expect(tiny.width == 224, "Never smaller than 224 wide")
+        let huge = BrowserPictureInPictureSnapping.resizedFrame(
+            frame,
+            edges: [.right],
+            by: CGVector(dx: 5000, dy: 0),
+            aspectRatio: ratio,
+            in: screen,
+        )
+        #expect(huge.width == (1600 * 0.617).rounded(), "Never wider than 0.617 of the screen")
+    }
+
+    @Test func topBarButtonsSpellOutTheirTitlesInWideWindows() {
+        let overlay = BrowserPictureInPictureOverlayView(frame: NSRect(x: 0, y: 0, width: 260, height: 146))
+        overlay.layoutSubtreeIfNeeded()
+        #expect(buttonTitles(in: overlay).isEmpty, "A narrow window shows icons")
+        overlay.setFrameSize(NSSize(width: 320, height: 180))
+        overlay.layoutSubtreeIfNeeded()
+        #expect(buttonTitles(in: overlay) == [
+            BrowserStrings.pictureInPictureMinimize,
+            BrowserStrings.pictureInPictureClose,
+        ])
+        // Wide enough for the titles, which are their keys in tests.
+        overlay.setFrameSize(NSSize(width: 1200, height: 675))
+        overlay.layoutSubtreeIfNeeded()
+        #expect(buttonTitles(in: overlay) == [
+            BrowserStrings.pictureInPictureBackToTab,
+            BrowserStrings.pictureInPictureMinimize,
+            BrowserStrings.pictureInPictureClose,
+        ])
+    }
+
+    @Test func anExitIsReadOnceAndOnlyWhileFresh() {
+        let now = Date()
+        BrowserPictureInPictureExit.record(.minimize, now: now)
+        #expect(BrowserPictureInPictureExit.take(now: now.addingTimeInterval(1)) == .minimize)
+        #expect(BrowserPictureInPictureExit.take(now: now.addingTimeInterval(1)) == nil)
+        BrowserPictureInPictureExit.record(.close, now: now)
+        #expect(BrowserPictureInPictureExit.take(now: now.addingTimeInterval(10)) == nil)
+    }
+
+    @Test func minimizeLeavesTheVideoPlayingBehindItsMiniPlayer() {
+        let (f, x) = videoInPictureInPicture()
+        BrowserPictureInPictureExit.record(.minimize)
+        endPictureInPicture(f, x, playing: true)
+        #expect(f.model.selectedTabID == f.id("y"), "Minimize stays on the tab the user is on")
+        #expect(f.model.miniPlayerItems.first.map { $0.tabID == x && $0.isPlaying } == true)
+    }
+
+    @Test func closeStaysOnTheTabEvenBeforeThePauseArrives() {
+        let (f, x) = videoInPictureInPicture()
+        BrowserPictureInPictureExit.record(.close)
+        // The page reports the window gone before it reports the pause.
+        endPictureInPicture(f, x, playing: true)
+        #expect(f.model.selectedTabID == f.id("y"))
+        endPictureInPicture(f, x, playing: false)
+        #expect(f.model.miniPlayerItems.first.map { $0.tabID == x && !$0.isPlaying } == true)
+    }
+
+    @Test func backToTabShowsTheTabWhateverThePlayback() {
+        let (f, x) = videoInPictureInPicture()
+        BrowserPictureInPictureExit.record(.backToTab)
+        endPictureInPicture(f, x, playing: false)
+        #expect(f.model.selectedTabID == x)
+    }
+
+    // MARK: Private
+
+    private func videoInPictureInPicture() -> (SidebarDragFixture, String) {
+        BrowserPictureInPictureExit.pending = nil
+        let f = SidebarDragFixture(pinned: [], temporary: ["x", "y"])
+        let x = f.id("x")
+        f.model.selectTab(id: x)
+        var state = BrowserTabMediaState(
+            isPlaying: true, audible: true, video: true, hasPreviousTrack: false, hasNextTrack: false, title: "",
+        )
+        f.model.handleMediaStateChange(tabID: x, state: state)
+        f.model.selectTab(id: f.id("y"))
+        state.inPictureInPicture = true
+        f.model.handleMediaStateChange(tabID: x, state: state)
+        return (f, x)
+    }
+
+    private func endPictureInPicture(_ f: SidebarDragFixture, _ x: String, playing: Bool) {
+        f.model.handleMediaStateChange(tabID: x, state: BrowserTabMediaState(
+            isPlaying: playing, audible: true, video: true, hasPreviousTrack: false, hasNextTrack: false, title: "",
+        ))
+    }
+
+    private func buttonTitles(in view: NSView) -> [String] {
+        view.subviews.flatMap { subview -> [String] in
+            if let button = subview as? BrowserPictureInPictureButton {
+                return button.showsTitle && !button.isHidden ? [button.accessibilityLabel() ?? ""] : []
+            }
+            return buttonTitles(in: subview)
+        }
+    }
+}

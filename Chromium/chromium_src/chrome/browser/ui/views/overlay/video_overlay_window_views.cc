@@ -18,6 +18,7 @@
 #include "base/strings/strcat.h"
 #include "base/strings/string_number_conversions.h"
 #include "base/strings/utf_string_conversions.h"
+#include "base/task/sequenced_task_runner.h"
 #include "base/time/time.h"
 #include "base/timer/timer.h"
 #include "base/values.h"
@@ -386,8 +387,10 @@ std::unique_ptr<VideoOverlayWindowViews> VideoOverlayWindowViews::Create(
   // On Mac, we override the default native widget with our own subclass, which
   // allows us to get the default window styling (e.g. corner radius) even
   // though we're using `views::Widget::InitParams::remove_standard_frame`.
-  params.native_widget =
+  auto* native_widget =
       new VideoOverlayWindowNativeWidgetMac(overlay_window.get());
+  overlay_window->openarc_native_widget_ = native_widget;
+  params.native_widget = native_widget;
 #endif  // BUILDFLAG(IS_MAC)
 
 #if BUILDFLAG(IS_CHROMEOS)
@@ -399,6 +402,7 @@ std::unique_ptr<VideoOverlayWindowViews> VideoOverlayWindowViews::Create(
 
   overlay_window->Init(std::move(params));
   overlay_window->OnRootViewReady();
+  overlay_window->StartOpenArcControls();
 
 #if BUILDFLAG(IS_WIN)
   std::wstring app_user_model_id;
@@ -809,6 +813,22 @@ bool VideoOverlayWindowViews::AreControlsVisible() const {
 
 void VideoOverlayWindowViews::UpdateControlsVisibility(bool is_visible,
                                                        bool should_animate) {
+  // OpenArc: the app's controls replace these, which stay hidden.
+  if (openarc_controls_) {
+    title_and_top_scrim_fade_animation_.reset();
+    fade_animation_.reset();
+    SetVolumeSliderVisible(false);
+    GetTitleView()->layer()->SetOpacity(0);
+    GetControlsTopScrimView()->layer()->SetOpacity(0);
+    controls_scrim_view_->layer()->SetOpacity(0);
+    controls_bottom_scrim_view_->layer()->SetOpacity(0);
+    GetControlsContainerView()->layer()->SetOpacity(0);
+    GetControlsContainerView()->SetVisible(false);
+    // Hidden from accessibility too: the app lists its own controls.
+    GetTitleView()->SetVisible(false);
+    return;
+  }
+
   if (is_moving_) {
     // If we've already queued a visibility change for the same visibility, then
     // only animate if both should animate (which matches what would have
@@ -965,6 +985,7 @@ void VideoOverlayWindowViews::OnViewVisibilityChanged(
 
   // The visibility of `overlay_view_` affects our minimum size.
   OnSizeConstraintsChanged();
+  ScheduleOpenArcState();
 }
 
 void VideoOverlayWindowViews::SetForcedTucking(bool tuck) {
@@ -1799,6 +1820,14 @@ bool VideoOverlayWindowViews::IsActive() const {
 }
 
 void VideoOverlayWindowViews::Close() {
+#if BUILDFLAG(IS_MAC)
+  // OpenArc: the app's controls leave with the window.
+  if (openarc_native_widget_) {
+    OpenArcPictureInPictureState state;
+    state.closed = true;
+    openarc_native_widget_->PostOpenArcState(state);
+  }
+#endif  // BUILDFLAG(IS_MAC)
   views::Widget::Close();
   MaybeUnregisterFrameSinkHierarchy();
   if (fade_animator_) {
@@ -1877,12 +1906,15 @@ void VideoOverlayWindowViews::ShowInactive() {
   }
   PictureInPictureWindowManager::GetInstance()->OnPictureInPictureWindowShown(
       this);
+  openarc_muted_ = controller_->GetMuteStatus();
+  ScheduleOpenArcState();
 }
 
 void VideoOverlayWindowViews::Hide() {
   // If there is an existing overlay view, remove it now.
   RemoveOverlayViewIfExists();
   views::Widget::Hide();
+  ScheduleOpenArcState();
   if (fade_animator_) {
     fade_animator_->CancelAndReset();
   }
@@ -1918,11 +1950,15 @@ void VideoOverlayWindowViews::UpdateNaturalSize(const gfx::Size& natural_size) {
   if (is_tucking_forced_) {
     tucker_->Tuck();
   }
+  ScheduleOpenArcState();
 }
 
 void VideoOverlayWindowViews::SetPlaybackState(PlaybackState playback_state) {
   playback_state_for_testing_ = playback_state;
   play_pause_controls_view_->SetPlaybackState(playback_state);
+  openarc_playing_ = playback_state == kPlaying;
+  openarc_ended_ = playback_state == kEndOfVideo;
+  ScheduleOpenArcState();
 }
 
 void VideoOverlayWindowViews::SetPlayPauseButtonVisibility(bool is_visible) {
@@ -1932,6 +1968,7 @@ void VideoOverlayWindowViews::SetPlayPauseButtonVisibility(bool is_visible) {
 
   show_play_pause_button_ = is_visible;
   UpdateControlsBounds();
+  ScheduleOpenArcState();
 }
 
 void VideoOverlayWindowViews::SetSkipAdButtonVisibility(bool is_visible) {
@@ -1941,6 +1978,7 @@ void VideoOverlayWindowViews::SetSkipAdButtonVisibility(bool is_visible) {
 
   show_skip_ad_button_ = is_visible;
   UpdateControlsBounds();
+  ScheduleOpenArcState();
 }
 
 void VideoOverlayWindowViews::SetPreviousSlideButtonVisibility(
@@ -1951,6 +1989,7 @@ void VideoOverlayWindowViews::SetPreviousSlideButtonVisibility(
 
   show_previous_slide_button_ = is_visible;
   UpdateControlsBounds();
+  ScheduleOpenArcState();
 }
 
 void VideoOverlayWindowViews::SetNextSlideButtonVisibility(bool is_visible) {
@@ -1960,6 +1999,7 @@ void VideoOverlayWindowViews::SetNextSlideButtonVisibility(bool is_visible) {
 
   show_next_slide_button_ = is_visible;
   UpdateControlsBounds();
+  ScheduleOpenArcState();
 }
 
 void VideoOverlayWindowViews::SetNextTrackButtonVisibility(bool is_visible) {
@@ -1969,6 +2009,7 @@ void VideoOverlayWindowViews::SetNextTrackButtonVisibility(bool is_visible) {
 
   show_next_track_button_ = is_visible;
   UpdateControlsBounds();
+  ScheduleOpenArcState();
 }
 
 void VideoOverlayWindowViews::SetPreviousTrackButtonVisibility(
@@ -1979,20 +2020,27 @@ void VideoOverlayWindowViews::SetPreviousTrackButtonVisibility(
 
   show_previous_track_button_ = is_visible;
   UpdateControlsBounds();
+  ScheduleOpenArcState();
 }
 
 void VideoOverlayWindowViews::SetMicrophoneMuted(bool muted) {
   toggle_microphone_button_->SetMutedState(muted);
+  openarc_microphone_muted_ = muted;
+  ScheduleOpenArcState();
 }
 
 void VideoOverlayWindowViews::SetCameraState(bool turned_on) {
   toggle_camera_button_->SetCameraState(turned_on);
+  openarc_camera_on_ = turned_on;
+  ScheduleOpenArcState();
 }
 
 void VideoOverlayWindowViews::SetMediaMuted(bool muted) {
   if (toggle_mute_button_) {
     toggle_mute_button_->SetMutedState(muted);
   }
+  openarc_muted_ = muted;
+  ScheduleOpenArcState();
 }
 
 void VideoOverlayWindowViews::SetToggleMicrophoneButtonVisibility(
@@ -2003,6 +2051,7 @@ void VideoOverlayWindowViews::SetToggleMicrophoneButtonVisibility(
 
   show_toggle_microphone_button_ = is_visible;
   UpdateControlsBounds();
+  ScheduleOpenArcState();
 }
 
 void VideoOverlayWindowViews::SetToggleCameraButtonVisibility(bool is_visible) {
@@ -2012,6 +2061,7 @@ void VideoOverlayWindowViews::SetToggleCameraButtonVisibility(bool is_visible) {
 
   show_toggle_camera_button_ = is_visible;
   UpdateControlsBounds();
+  ScheduleOpenArcState();
 }
 
 void VideoOverlayWindowViews::SetHangUpButtonVisibility(bool is_visible) {
@@ -2021,6 +2071,7 @@ void VideoOverlayWindowViews::SetHangUpButtonVisibility(bool is_visible) {
 
   show_hang_up_button_ = is_visible;
   UpdateControlsBounds();
+  ScheduleOpenArcState();
 }
 
 void VideoOverlayWindowViews::SetMediaPosition(
@@ -2028,11 +2079,13 @@ void VideoOverlayWindowViews::SetMediaPosition(
   position_ = position;
   progress_view_->UpdateProgress(position);
   UpdateTimestampLabel(position_.GetPosition(), position_.duration());
+  ScheduleOpenArcState();
 }
 
 void VideoOverlayWindowViews::SetSourceTitle(
     const std::u16string& source_title) {
   origin_->SetText(source_title);
+  ScheduleOpenArcState();
 }
 
 void VideoOverlayWindowViews::SetFaviconImages(
@@ -2081,6 +2134,7 @@ void VideoOverlayWindowViews::SetPlaybackControlsVisibility(bool is_visible) {
 
   show_playback_controls_ = is_visible;
   OnUpdateControlsBounds();
+  ScheduleOpenArcState();
 }
 
 void VideoOverlayWindowViews::SetImmersiveVideoOptions(
@@ -2089,6 +2143,13 @@ void VideoOverlayWindowViews::SetImmersiveVideoOptions(
 }
 
 void VideoOverlayWindowViews::OnNativeWidgetDestroying() {
+#if BUILDFLAG(IS_MAC)
+  if (openarc_native_widget_) {
+    OpenArcPictureInPictureState state;
+    state.closed = true;
+    openarc_native_widget_->PostOpenArcState(state);
+  }
+#endif  // BUILDFLAG(IS_MAC)
   views::Widget::OnNativeWidgetDestroying();
   MaybeUnregisterFrameSinkHierarchy();
 }
@@ -2285,6 +2346,10 @@ void VideoOverlayWindowViews::RefreshVolumeSliderValue() {
                       !overlay->volume_slider_dragging_) {
                     overlay->volume_slider_->SetValue(*volume);
                   }
+                  if (overlay && volume) {
+                    overlay->openarc_volume_ = *volume;
+                    overlay->ScheduleOpenArcState();
+                  }
                 },
                 weak_factory_.GetWeakPtr()),
             content::ISOLATED_WORLD_ID_GLOBAL);
@@ -2395,6 +2460,9 @@ void VideoOverlayWindowViews::TogglePlayPause() {
   // the media player yet.
   bool is_active = controller_->TogglePlayPause();
   play_pause_controls_view_->SetPlaybackState(is_active ? kPlaying : kPaused);
+  openarc_playing_ = is_active;
+  openarc_ended_ = false;
+  ScheduleOpenArcState();
 }
 
 void VideoOverlayWindowViews::Replay10Seconds() {
@@ -2571,6 +2639,7 @@ void VideoOverlayWindowViews::RemoveOverlayViewIfExists() {
     overlay_view_->RemoveObserver(this);
     GetContentsView()->RemoveChildViewT(overlay_view_.ExtractAsDangling());
     OnSizeConstraintsChanged();
+    ScheduleOpenArcState();
   }
 }
 
@@ -2614,6 +2683,7 @@ void VideoOverlayWindowViews::UpdateTimestampLabel(base::TimeDelta current_time,
   }
   if (was_live != is_live_) {
     OnUpdateControlsBounds();
+    ScheduleOpenArcState();
   }
 }
 
@@ -2657,6 +2727,8 @@ void VideoOverlayWindowViews::OnFaviconReceived(const SkBitmap& image) {
 }
 
 void VideoOverlayWindowViews::UpdateFavicon(const gfx::ImageSkia& favicon) {
+  openarc_favicon_ = favicon;
+  ScheduleOpenArcState();
   if (favicon.isNull()) {
     favicon_view_->SetImage(ui::ImageModel::FromVectorIcon(
         features::IsRoundedIconsEnabled() ? vector_icons::kGlobeIcon
@@ -2674,6 +2746,7 @@ void VideoOverlayWindowViews::OnInitialTitleTimerFired() {
     meets_user_interaction_ = true;
   }
   UpdateControlsVisibility(false);
+  ScheduleOpenArcState();
 }
 
 bool VideoOverlayWindowViews::AreTitleAndScrimVisible() const {
@@ -2706,5 +2779,169 @@ void VideoOverlayWindowViews::MaybeUpdateMeetsUserInteraction(
     user_interacted_before_timer_fired_ = true;
   } else {
     meets_user_interaction_ = true;
+    ScheduleOpenArcState();
   }
+}
+
+void VideoOverlayWindowViews::StartOpenArcControls() {
+#if BUILDFLAG(IS_MAC)
+  if (!openarc_native_widget_) {
+    return;
+  }
+  openarc_native_widget_->StartOpenArcControls(base::BindRepeating(
+      [](base::WeakPtr<VideoOverlayWindowViews> overlay,
+         const std::string& command, double value) {
+        if (overlay) {
+          overlay->HandleOpenArcCommand(command, value);
+        }
+      },
+      weak_factory_.GetWeakPtr()));
+  // The app finds the window by this first state.
+  ScheduleOpenArcState();
+#endif  // BUILDFLAG(IS_MAC)
+}
+
+void VideoOverlayWindowViews::HandleOpenArcCommand(const std::string& command,
+                                                   double value) {
+  if (command == "attach") {
+    openarc_controls_ = true;
+    UpdateControlsVisibility(false, /*should_animate=*/false);
+    RefreshVolumeSliderValue();
+    ScheduleOpenArcState();
+    return;
+  }
+  if (command == "refresh") {
+    RefreshVolumeSliderValue();
+    ScheduleOpenArcState();
+    return;
+  }
+
+  // A press on the app's controls counts as using the window, as a click on
+  // these views does.
+  if (initial_title_hide_timer_.IsRunning()) {
+    user_interacted_before_timer_fired_ = true;
+  } else {
+    meets_user_interaction_ = true;
+  }
+
+  using UiBehavior = PictureInPictureWindowManager::UiBehavior;
+  if (command == "backToTab") {
+    PictureInPictureWindowManager::GetInstance()
+        ->ExitPictureInPictureViaWindowUi(
+            UiBehavior::kCloseWindowAndFocusOpener);
+    return;
+  }
+  if (command == "minimize") {
+    PictureInPictureWindowManager::GetInstance()
+        ->ExitPictureInPictureViaWindowUi(UiBehavior::kCloseWindowOnly);
+    return;
+  }
+  if (command == "close") {
+    CloseAndPauseIfAvailable();
+    return;
+  }
+
+  if (command == "playPause") {
+    if (show_play_pause_button_) {
+      TogglePlayPause();
+    }
+  } else if (command == "seekBy") {
+    SeekOpenArc(position_.GetPosition() + base::Seconds(value));
+  } else if (command == "seekTo") {
+    SeekOpenArc(base::Seconds(value));
+  } else if (command == "previousTrack") {
+    if (show_previous_track_button_) {
+      controller_->PreviousTrack();
+    } else if (show_previous_slide_button_) {
+      controller_->PreviousSlide();
+    }
+  } else if (command == "nextTrack") {
+    if (show_next_track_button_) {
+      controller_->NextTrack();
+    } else if (show_next_slide_button_) {
+      controller_->NextSlide();
+    }
+  } else if (command == "skipAd") {
+    if (show_skip_ad_button_) {
+      controller_->SkipAd();
+    }
+  } else if (command == "toggleMicrophone") {
+    controller_->ToggleMicrophone();
+  } else if (command == "toggleCamera") {
+    controller_->ToggleCamera();
+  } else if (command == "hangUp") {
+    controller_->HangUp();
+  } else if (command == "toggleMute") {
+    controller_->RequestMute(!controller_->GetMuteStatus());
+  } else if (command == "setVolume") {
+    const float volume = std::clamp(static_cast<float>(value), 0.0f, 1.0f);
+    // Raising the level of muted media unmutes it.
+    if (volume > 0 && controller_->GetMuteStatus()) {
+      controller_->RequestMute(false);
+    }
+    SetPictureInPictureVolume(volume);
+    openarc_volume_ = volume;
+  }
+  ScheduleOpenArcState();
+}
+
+void VideoOverlayWindowViews::SeekOpenArc(base::TimeDelta time) {
+  const base::TimeDelta duration = position_.duration();
+  if (is_live_ || duration.is_max() || !duration.is_positive()) {
+    return;
+  }
+  controller_->SeekTo(std::clamp(time, base::TimeDelta(), duration));
+}
+
+void VideoOverlayWindowViews::ScheduleOpenArcState() {
+#if BUILDFLAG(IS_MAC)
+  if (openarc_state_scheduled_ || !openarc_native_widget_) {
+    return;
+  }
+  openarc_state_scheduled_ = true;
+  base::SequencedTaskRunner::GetCurrentDefault()->PostTask(
+      FROM_HERE, base::BindOnce(&VideoOverlayWindowViews::PostOpenArcState,
+                                weak_factory_.GetWeakPtr()));
+#endif  // BUILDFLAG(IS_MAC)
+}
+
+void VideoOverlayWindowViews::PostOpenArcState() {
+  openarc_state_scheduled_ = false;
+#if BUILDFLAG(IS_MAC)
+  if (!openarc_native_widget_ || !native_widget() || IsClosed()) {
+    return;
+  }
+  OpenArcPictureInPictureState state;
+  state.visible = IsVisible();
+  state.playing = openarc_playing_;
+  state.ended = openarc_ended_;
+  state.play_pause = show_play_pause_button_;
+  state.playback_controls = show_playback_controls_;
+  state.muted = openarc_muted_;
+  state.mute_control = !!toggle_mute_button_;
+  state.previous_track =
+      show_previous_track_button_ || show_previous_slide_button_;
+  state.next_track = show_next_track_button_ || show_next_slide_button_;
+  state.skip_ad = show_skip_ad_button_;
+  state.microphone = show_toggle_microphone_button_;
+  state.microphone_muted = openarc_microphone_muted_;
+  state.camera = show_toggle_camera_button_;
+  state.camera_on = openarc_camera_on_;
+  state.hang_up = show_hang_up_button_;
+  state.title_required =
+      !IsTrustedForMediaPlayback() && !meets_user_interaction_;
+  state.prompt_shown = IsOverlayViewShown();
+  const base::TimeDelta duration = position_.duration();
+  state.live = is_live_ || duration.is_max();
+  if (!state.live) {
+    state.position = position_.GetPosition().InSecondsF();
+    state.duration = duration.InSecondsF();
+    state.rate = position_.playback_rate();
+  }
+  state.volume = openarc_volume_;
+  state.source_title = origin_ ? origin_->GetText() : std::u16string();
+  state.favicon = openarc_favicon_;
+  state.natural_size = natural_size_;
+  openarc_native_widget_->PostOpenArcState(state);
+#endif  // BUILDFLAG(IS_MAC)
 }
