@@ -1692,8 +1692,11 @@ final class BrowserMobilePhoneViewController: UIViewController {
         pageCardMask.layer.cornerRadius = 24 / scale
     }
 
+    /// 301 points above the keyboard; on a short screen (landscape) the
+    /// panel goes up to the top of the safe area, over the page, so its
+    /// suggestions still have room above the keyboard.
     private func searchPanelTop(keyboardTop: CGFloat) -> CGFloat {
-        max(view.safeAreaInsets.top + 160, keyboardTop - 301)
+        max(view.safeAreaInsets.top, keyboardTop - 301)
     }
 
     private func layoutSearchPanel(keyboardTop: CGFloat) {

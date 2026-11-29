@@ -137,6 +137,8 @@ final class BrowserMobileSearchPanel: UIView, UITextFieldDelegate, UITableViewDa
     static let fieldTop: CGFloat = 17
     static let fieldHeight: CGFloat = 46
     static let rowHeight: CGFloat = 56
+    /// Rows on a short screen (landscape), so more of them fit above the keyboard.
+    static let compactRowHeight: CGFloat = 44
     /// The room above the first suggestion, inside the list.
     static let suggestionsTopInset: CGFloat = 6
     /// The eyes' center, from the field's trailing edge.
@@ -257,6 +259,11 @@ final class BrowserMobileSearchPanel: UIView, UITextFieldDelegate, UITableViewDa
 
     private var hasText: Bool { field.text?.isEmpty == false }
 
+    /// Compact on a short screen, where the keyboard leaves little room.
+    private var rowHeight: CGFloat {
+        traitCollection.verticalSizeClass == .compact ? Self.compactRowHeight : Self.rowHeight
+    }
+
     override init(frame: CGRect) {
         super.init(frame: frame)
         accessibilityIdentifier = "browser.searchPanel"
@@ -300,7 +307,7 @@ final class BrowserMobileSearchPanel: UIView, UITextFieldDelegate, UITableViewDa
         configureAccessories()
         table.backgroundColor = .clear
         table.separatorStyle = .none
-        table.rowHeight = Self.rowHeight
+        table.rowHeight = rowHeight
         table.dataSource = self
         table.delegate = self
         // Once the list is at its top, a drag down moves the panel and then
@@ -348,6 +355,10 @@ final class BrowserMobileSearchPanel: UIView, UITextFieldDelegate, UITableViewDa
 
     override func layoutSubviews() {
         super.layoutSubviews()
+        if table.rowHeight != rowHeight {
+            table.rowHeight = rowHeight
+            table.reloadData()
+        }
         let fieldWidth = min(bounds.width - Self.margin * 2, Self.maxFieldWidth)
         let full = CGRect(
             x: ((bounds.width - fieldWidth) / 2).rounded(), y: Self.fieldTop, width: fieldWidth,
@@ -409,7 +420,7 @@ final class BrowserMobileSearchPanel: UIView, UITextFieldDelegate, UITableViewDa
         capsuleCutout.path = cutout.cgPath
         CATransaction.commit()
         // Room under the last row, so it too can scroll up behind the field.
-        let bottomInset = hasSlots ? max(table.bounds.height - Self.rowHeight / 2, 0) : 0
+        let bottomInset = hasSlots ? max(table.bounds.height - rowHeight / 2, 0) : 0
         if table.contentInset.bottom != bottomInset { table.contentInset.bottom = bottomInset }
         layoutSlots()
         let listTop = full.maxY + Self.suggestionsTopInset
@@ -747,13 +758,13 @@ final class BrowserMobileSearchPanel: UIView, UITextFieldDelegate, UITableViewDa
     /// at the list's top edge, which runs through the field's middle.
     private func slotOffset(_ slot: Int) -> CGFloat {
         guard slot > 0 else { return -table.adjustedContentInset.top }
-        return CGFloat(slot - 1) * Self.rowHeight + Self.rowHeight / 2
+        return CGFloat(slot - 1) * rowHeight + rowHeight / 2
     }
 
     private func nearestSlot(to offset: CGFloat) -> Int {
         let first = slotOffset(1)
         guard offset > (slotOffset(0) + first) / 2 else { return 0 }
-        let row = ((offset - first) / Self.rowHeight).rounded()
+        let row = ((offset - first) / rowHeight).rounded()
         return min(max(Int(row) + 1, 1), suggestions.items.count)
     }
 
