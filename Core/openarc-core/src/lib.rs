@@ -24,5 +24,6 @@ pub mod site_search;
 pub mod split_view;
 pub mod store;
 pub mod sync;
+pub mod tab_moves;
 pub mod tab_selection;
 pub mod web;

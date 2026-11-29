@@ -1450,6 +1450,11 @@ RustBuffer uniffi_openarc_core_fn_method_coretablist_switcher_cards(uint64_t ptr
 RustBuffer uniffi_openarc_core_fn_method_coretablist_tab_after_closing(uint64_t ptr, RustBuffer split_groups, RustBuffer selection_history, RustBuffer closing, RustBuffer selected_space_id, RustBuffer excluded, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_METHOD_CORETABLIST_TAB_MOVE
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_METHOD_CORETABLIST_TAB_MOVE
+RustBuffer uniffi_openarc_core_fn_method_coretablist_tab_move(uint64_t ptr, RustBuffer context, RustBuffer request, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_METHOD_CORETABLIST_WARM_TAB_IDS
 #define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_METHOD_CORETABLIST_WARM_TAB_IDS
 RustBuffer uniffi_openarc_core_fn_method_coretablist_warm_tab_ids(uint64_t ptr, RustBuffer spaces, RustBuffer selected_space_id, RustCallStatus *_Nonnull out_status
@@ -5349,6 +5354,12 @@ uint16_t uniffi_openarc_core_checksum_method_coretablist_switcher_cards(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_METHOD_CORETABLIST_TAB_AFTER_CLOSING
 #define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_METHOD_CORETABLIST_TAB_AFTER_CLOSING
 uint16_t uniffi_openarc_core_checksum_method_coretablist_tab_after_closing(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_METHOD_CORETABLIST_TAB_MOVE
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_METHOD_CORETABLIST_TAB_MOVE
+uint16_t uniffi_openarc_core_checksum_method_coretablist_tab_move(void
     
 );
 #endif

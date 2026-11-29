@@ -1085,6 +1085,17 @@ enum BrowserWindowMode: Equatable {
         ]
     }
 
+    /// What the core's index moves read of the window besides its tabs.
+    private var tabMoveContext: CoreTabMoveContext {
+        CoreTabMoveContext(
+            spaceIds: spaces.map(\.id),
+            folders: pinnedTabFolders.map(\.placeCore),
+            selectedSpaceId: selectedSpaceID,
+            supportsAppTabs: supportsAppTabs,
+            appTabCapacity: UInt32(Self.appTabCapacity),
+        )
+    }
+
     init(
         tabDriver: BrowserTabDriving,
         sessionSnapshotStore: BrowserTabSessionSnapshotStoring,
@@ -5795,23 +5806,25 @@ enum BrowserWindowMode: Equatable {
         targetSpaceID: String?, targetPinnedFolderID: String?,
     ) -> BrowserSidebarMovePlan? {
         guard let primary = tabs.first(where: { tabIDs.contains($0.id) })?.id else { return nil }
-        let candidate = tabIDs.count == 1
-            ? reorderedTabs(
-                movingTabID: primary,
-                toPlacement: placement,
-                requestedSectionIndex: sectionIndex,
-                targetSpaceID: targetSpaceID,
-                targetPinnedFolderID: targetPinnedFolderID,
-            )
-            : reorderedTabs(
-                movingTabIDs: tabIDs,
-                toPlacement: placement,
-                requestedSectionIndex: sectionIndex,
-                targetSpaceID: targetSpaceID,
-                targetPinnedFolderID: targetPinnedFolderID,
-            )
-        guard let candidate, candidate != tabs,
-              let moved = candidate.first(where: { $0.id == primary }) else { return nil }
+        let request = CoreTabMoveRequest(
+            tabIds: tabIDs.count == 1 ? [primary] : Array(tabIDs),
+            placement: placement.core,
+            sectionIndex: Int64(sectionIndex),
+            targetSpaceId: targetSpaceID,
+            targetFolderId: targetPinnedFolderID,
+        )
+        guard let result = syncedCoreTabs().tabMove(context: tabMoveContext, request: request), result.changed
+        else { return nil }
+        var candidate = result.order.map { tabs[Int($0)] }
+        for change in result.moved {
+            for slot in change.slots {
+                candidate[Int(slot)].placement = BrowserTabPlacement(change.placement)
+                candidate[Int(slot)].spaceID = change.spaceId
+                candidate[Int(slot)].pinnedURLString = change.pinnedUrl
+                candidate[Int(slot)].pinnedFolderID = change.pinnedFolderId
+            }
+        }
+        guard let moved = candidate.first(where: { $0.id == primary }) else { return nil }
         // Index APIs retain their historical flattened-tab addressing. Resolve it
         // once to a typed sibling anchor; the actual mutation uses the shared tree.
         let unrankedTabs = candidate.map { tab in var tab = tab
@@ -8694,187 +8707,6 @@ extension BrowserChromeModel: BrowserSyncExpiryScheduling {
 
     func sanitizedSpaceTitle(from title: String?) -> String? {
         coreTrimmedTitle(title: title)
-    }
-}
-
-@MainActor extension BrowserChromeModel {
-    func reorderedTabs(
-        movingTabID: String,
-        toPlacement placement: BrowserTabPlacement,
-        requestedSectionIndex: Int,
-        targetSpaceID: String? = nil,
-        targetPinnedFolderID: String? = nil,
-    ) -> [Tab]? {
-        guard supportsAppTabs || placement != .app,
-              let movingTab = tabs.first(where: { $0.id == movingTabID })
-        else {
-            return nil
-        }
-
-        if targetSpaceID == nil, movingTab.placement != .app, movingTab.spaceID != selectedSpaceID {
-            return nil
-        }
-
-        let targetFolder = targetPinnedFolderID.flatMap { folderID in
-            pinnedTabFolders.first { $0.id == folderID }
-        }
-        guard targetPinnedFolderID == nil || targetFolder != nil else {
-            return nil
-        }
-
-        let resolvedTargetSpaceID = targetFolder?.spaceID ?? targetSpaceID ?? selectedSpaceID ?? movingTab.spaceID
-        guard placement == .app || spaces.contains(where: { $0.id == resolvedTargetSpaceID }),
-              targetFolder == nil || placement == .spacePinned, canMoveTab(
-                  movingTab,
-                  to: placement,
-              )
-        else {
-            return nil
-        }
-
-        let movingWithinTargetSection = movingTab.placement == placement
-            && (placement == .app || movingTab.spaceID == resolvedTargetSpaceID)
-        let sourceSectionTabs = tabs(
-            for: movingTab.placement,
-            inSpaceID: movingTab.placement == .app ? nil : movingTab.spaceID,
-        )
-        let sourceSectionIndex = sourceSectionTabs.firstIndex(where: { $0.id == movingTabID })
-
-        var updatedAppTabs = appTabs.filter { $0.id != movingTabID }
-        var updatedSpacePinnedTabsBySpaceID = tabsBySpaceID(for: .spacePinned, removingTabID: movingTabID)
-        var updatedTemporaryTabsBySpaceID = tabsBySpaceID(for: .temporary, removingTabID: movingTabID)
-        var updatedTab = movingTab
-        updatedTab.placement = placement
-        if placement != .app {
-            updatedTab.spaceID = resolvedTargetSpaceID
-        }
-        updatedTab.pinnedURLString = pinnedURLString(for: movingTab, movingTo: placement)
-        updatedTab.pinnedFolderID = placement == .spacePinned ? targetPinnedFolderID : nil
-
-        switch placement {
-        case .app:
-            let destinationIndex = adjustedSectionIndex(
-                requestedSectionIndex,
-                movingWithinTargetSection: movingWithinTargetSection,
-                sourceSectionIndex: sourceSectionIndex,
-                sectionCount: updatedAppTabs.count,
-            )
-            updatedAppTabs.insert(updatedTab, at: destinationIndex)
-        case .spacePinned:
-            var updatedSpacePinnedTabs = updatedSpacePinnedTabsBySpaceID[resolvedTargetSpaceID] ?? []
-            let destinationIndex =
-                if let targetPinnedFolderID {
-                    pinnedFolderChildInsertionIndex(
-                        requestedSectionIndex,
-                        in: updatedSpacePinnedTabs,
-                        folderID: targetPinnedFolderID,
-                    )
-                } else {
-                    adjustedSectionIndex(
-                        requestedSectionIndex,
-                        movingWithinTargetSection: movingWithinTargetSection,
-                        sourceSectionIndex: sourceSectionIndex,
-                        sectionCount: updatedSpacePinnedTabs.count,
-                    )
-                }
-            updatedSpacePinnedTabs.insert(updatedTab, at: destinationIndex)
-            updatedSpacePinnedTabsBySpaceID[resolvedTargetSpaceID] = updatedSpacePinnedTabs
-        case .temporary:
-            var updatedTemporaryTabs = updatedTemporaryTabsBySpaceID[resolvedTargetSpaceID] ?? []
-            let destinationIndex = adjustedSectionIndex(
-                requestedSectionIndex,
-                movingWithinTargetSection: movingWithinTargetSection,
-                sourceSectionIndex: sourceSectionIndex,
-                sectionCount: updatedTemporaryTabs.count,
-            )
-            updatedTemporaryTabs.insert(updatedTab, at: destinationIndex)
-            updatedTemporaryTabsBySpaceID[resolvedTargetSpaceID] = updatedTemporaryTabs
-        }
-
-        return tabsByReplacingTabs(
-            spacePinnedTabsBySpaceID: updatedSpacePinnedTabsBySpaceID,
-            temporaryTabsBySpaceID: updatedTemporaryTabsBySpaceID,
-            appTabs: updatedAppTabs,
-        )
-    }
-
-    func reorderedTabs(
-        movingTabIDs tabIDs: Set<String>,
-        toPlacement placement: BrowserTabPlacement,
-        requestedSectionIndex: Int,
-        targetSpaceID: String? = nil,
-        targetPinnedFolderID: String? = nil,
-    ) -> [Tab]? {
-        guard placement == .spacePinned else {
-            return nil
-        }
-
-        let movingTabIDs = Set(tabIDs)
-        let movingTabs = tabs.filter { movingTabIDs.contains($0.id) }
-        guard movingTabs.count == movingTabIDs.count, movingTabs.count > 1 else {
-            return nil
-        }
-
-        if targetSpaceID == nil,
-           movingTabs.contains(where: { $0.placement != .app && $0.spaceID != selectedSpaceID })
-        {
-            return nil
-        }
-
-        let targetFolder = targetPinnedFolderID.flatMap { folderID in
-            pinnedTabFolders.first { $0.id == folderID }
-        }
-        guard targetPinnedFolderID == nil || targetFolder != nil else {
-            return nil
-        }
-
-        let resolvedTargetSpaceID = targetFolder?.spaceID ?? targetSpaceID ?? selectedSpaceID ?? movingTabs[0].spaceID
-        guard spaces.contains(where: { $0.id == resolvedTargetSpaceID }), movingTabs.allSatisfy({ canMoveTab(
-            $0,
-            to: placement,
-        ) }) else {
-            return nil
-        }
-
-        let movingWithinTargetSection = movingTabs.allSatisfy {
-            $0.placement == placement && $0.spaceID == resolvedTargetSpaceID
-        }
-        let sourceSectionTabs = tabs(for: placement, inSpaceID: resolvedTargetSpaceID)
-        let sourceSectionIndices = sourceSectionTabs.enumerated().compactMap { index, tab -> Int? in
-            movingTabIDs.contains(tab.id) ? index : nil
-        }
-        let removedBeforeTarget = movingWithinTargetSection
-            ? sourceSectionIndices.count(where: { $0 < requestedSectionIndex })
-            : 0
-
-        var updatedSpacePinnedTabsBySpaceID = tabsBySpaceID(for: .spacePinned, removingTabIDs: movingTabIDs)
-        var targetPinnedTabs = updatedSpacePinnedTabsBySpaceID[resolvedTargetSpaceID] ?? []
-        let destinationIndex =
-            if let targetPinnedFolderID {
-                pinnedFolderChildInsertionIndex(
-                    requestedSectionIndex,
-                    in: targetPinnedTabs,
-                    folderID: targetPinnedFolderID,
-                )
-            } else {
-                min(max(requestedSectionIndex - removedBeforeTarget, 0), targetPinnedTabs.count)
-            }
-        let movedTabs = movingTabs.map { tab in
-            var updatedTab = tab
-            updatedTab.spaceID = resolvedTargetSpaceID
-            updatedTab.placement = placement
-            updatedTab.pinnedURLString = pinnedURLString(for: tab, movingTo: placement)
-            updatedTab.pinnedFolderID = targetPinnedFolderID
-            return updatedTab
-        }
-        targetPinnedTabs.insert(contentsOf: movedTabs, at: destinationIndex)
-        updatedSpacePinnedTabsBySpaceID[resolvedTargetSpaceID] = targetPinnedTabs
-
-        return tabsByReplacingTabs(
-            spacePinnedTabsBySpaceID: updatedSpacePinnedTabsBySpaceID,
-            temporaryTabsBySpaceID: tabsBySpaceID(for: .temporary, removingTabIDs: movingTabIDs),
-            appTabs: appTabs.filter { !movingTabIDs.contains($0.id) },
-        )
     }
 }
 

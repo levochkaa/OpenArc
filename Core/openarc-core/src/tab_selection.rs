@@ -438,6 +438,16 @@ impl CoreTabList {
         crate::session_restore::tab_folder_fixes(&folders, &self.tabs())
     }
 
+    /// The tabs after moving some to a row index of a section; `None` when the move is not allowed. One tab
+    /// moves to any section; several move only into pinned rows.
+    pub fn tab_move(
+        &self,
+        context: crate::tab_moves::CoreTabMoveContext,
+        request: crate::tab_moves::CoreTabMoveRequest,
+    ) -> Option<crate::tab_moves::CoreTabMove> {
+        crate::tab_moves::tab_move(&self.tabs(), &context, &request)
+    }
+
     /// The finished pages in order. Pages still being created have nothing for an extension to reach.
     pub fn extension_tab_reports(&self, selected_tab_id: Option<String>) -> Vec<CoreExtensionTabReport> {
         extension_tab_reports(&self.tabs(), selected_tab_id.as_deref())

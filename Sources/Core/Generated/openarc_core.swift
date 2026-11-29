@@ -5483,6 +5483,12 @@ public protocol CoreTabListProtocol: AnyObject, Sendable {
     func tabAfterClosing(splitGroups: [CoreTabSplitGroup], selectionHistory: [String], closing: CoreSplitTab?, selectedSpaceId: String?, excluded: [String])  -> String?
     
     /**
+     * The tabs after moving some to a row index of a section; `None` when the move is not allowed. One tab
+     * moves to any section; several move only into pinned rows.
+     */
+    func tabMove(context: CoreTabMoveContext, request: CoreTabMoveRequest)  -> CoreTabMove?
+    
+    /**
      * The shown tab of each other Space, most recently used first, up to four, so the engine keeps their
      * pages ready for a switch.
      */
@@ -5694,6 +5700,21 @@ open func tabAfterClosing(splitGroups: [CoreTabSplitGroup], selectionHistory: [S
         FfiConverterOptionTypeCoreSplitTab.lower(closing),
         FfiConverterOptionString.lower(selectedSpaceId),
         FfiConverterSequenceString.lower(excluded),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * The tabs after moving some to a row index of a section; `None` when the move is not allowed. One tab
+     * moves to any section; several move only into pinned rows.
+     */
+open func tabMove(context: CoreTabMoveContext, request: CoreTabMoveRequest) -> CoreTabMove?  {
+    return try!  FfiConverterOptionTypeCoreTabMove.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_method_coretablist_tab_move(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeCoreTabMoveContext_lower(context),
+        FfiConverterTypeCoreTabMoveRequest_lower(request),uniffiCallStatus
     )
 })
 }
@@ -7731,6 +7752,93 @@ public func FfiConverterTypeCoreListedTab_lift(_ buf: RustBuffer) throws -> Core
 #endif
 @Sendable public func FfiConverterTypeCoreListedTab_lower(_ value: CoreListedTab) -> RustBuffer {
     return FfiConverterTypeCoreListedTab.lower(value)
+}
+
+
+/**
+ * A moved tab's new place.
+ */
+public struct CoreMovedTab: Equatable, Hashable {
+    /**
+     * Its place in the list.
+     */
+    public var position: UInt32
+    /**
+     * Its places in the new order: one, or more when the window lists a Space twice. A tab of an unknown
+     * Space also keeps its old row there.
+     */
+    public var slots: [UInt32]
+    public var placement: CoreTabPlacement
+    public var spaceId: String
+    public var pinnedUrl: String?
+    public var pinnedFolderId: String?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * Its place in the list.
+         */position: UInt32, 
+        /**
+         * Its places in the new order: one, or more when the window lists a Space twice. A tab of an unknown
+         * Space also keeps its old row there.
+         */slots: [UInt32], placement: CoreTabPlacement, spaceId: String, pinnedUrl: String?, pinnedFolderId: String?) {
+        self.position = position
+        self.slots = slots
+        self.placement = placement
+        self.spaceId = spaceId
+        self.pinnedUrl = pinnedUrl
+        self.pinnedFolderId = pinnedFolderId
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreMovedTab: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreMovedTab: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreMovedTab {
+        return
+            try CoreMovedTab(
+                position: FfiConverterUInt32.read(from: &buf), 
+                slots: FfiConverterSequenceUInt32.read(from: &buf), 
+                placement: FfiConverterTypeCoreTabPlacement.read(from: &buf), 
+                spaceId: FfiConverterString.read(from: &buf), 
+                pinnedUrl: FfiConverterOptionString.read(from: &buf), 
+                pinnedFolderId: FfiConverterOptionString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreMovedTab, into buf: inout [UInt8]) {
+        FfiConverterUInt32.write(value.position, into: &buf)
+        FfiConverterSequenceUInt32.write(value.slots, into: &buf)
+        FfiConverterTypeCoreTabPlacement.write(value.placement, into: &buf)
+        FfiConverterString.write(value.spaceId, into: &buf)
+        FfiConverterOptionString.write(value.pinnedUrl, into: &buf)
+        FfiConverterOptionString.write(value.pinnedFolderId, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreMovedTab_lift(_ buf: RustBuffer) throws -> CoreMovedTab {
+    return try FfiConverterTypeCoreMovedTab.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreMovedTab_lower(_ value: CoreMovedTab) -> RustBuffer {
+    return FfiConverterTypeCoreMovedTab.lower(value)
 }
 
 
@@ -13271,6 +13379,235 @@ public func FfiConverterTypeCoreTabFolderFix_lift(_ buf: RustBuffer) throws -> C
 #endif
 @Sendable public func FfiConverterTypeCoreTabFolderFix_lower(_ value: CoreTabFolderFix) -> RustBuffer {
     return FfiConverterTypeCoreTabFolderFix.lower(value)
+}
+
+
+/**
+ * The window's tabs after a move.
+ */
+public struct CoreTabMove: Equatable, Hashable {
+    /**
+     * The list's places in their new order.
+     */
+    public var order: [UInt32]
+    public var moved: [CoreMovedTab]
+    /**
+     * The tabs differ from before, in order or in a moved tab.
+     */
+    public var changed: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * The list's places in their new order.
+         */order: [UInt32], moved: [CoreMovedTab], 
+        /**
+         * The tabs differ from before, in order or in a moved tab.
+         */changed: Bool) {
+        self.order = order
+        self.moved = moved
+        self.changed = changed
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreTabMove: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreTabMove: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreTabMove {
+        return
+            try CoreTabMove(
+                order: FfiConverterSequenceUInt32.read(from: &buf), 
+                moved: FfiConverterSequenceTypeCoreMovedTab.read(from: &buf), 
+                changed: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreTabMove, into buf: inout [UInt8]) {
+        FfiConverterSequenceUInt32.write(value.order, into: &buf)
+        FfiConverterSequenceTypeCoreMovedTab.write(value.moved, into: &buf)
+        FfiConverterBool.write(value.changed, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreTabMove_lift(_ buf: RustBuffer) throws -> CoreTabMove {
+    return try FfiConverterTypeCoreTabMove.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreTabMove_lower(_ value: CoreTabMove) -> RustBuffer {
+    return FfiConverterTypeCoreTabMove.lower(value)
+}
+
+
+/**
+ * What a move reads of the window besides its tabs.
+ */
+public struct CoreTabMoveContext: Equatable, Hashable {
+    /**
+     * Spaces in window order.
+     */
+    public var spaceIds: [String]
+    public var folders: [CoreFolderPlace]
+    public var selectedSpaceId: String?
+    /**
+     * The window shows Favorites.
+     */
+    public var supportsAppTabs: Bool
+    public var appTabCapacity: UInt32
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * Spaces in window order.
+         */spaceIds: [String], folders: [CoreFolderPlace], selectedSpaceId: String?, 
+        /**
+         * The window shows Favorites.
+         */supportsAppTabs: Bool, appTabCapacity: UInt32) {
+        self.spaceIds = spaceIds
+        self.folders = folders
+        self.selectedSpaceId = selectedSpaceId
+        self.supportsAppTabs = supportsAppTabs
+        self.appTabCapacity = appTabCapacity
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreTabMoveContext: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreTabMoveContext: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreTabMoveContext {
+        return
+            try CoreTabMoveContext(
+                spaceIds: FfiConverterSequenceString.read(from: &buf), 
+                folders: FfiConverterSequenceTypeCoreFolderPlace.read(from: &buf), 
+                selectedSpaceId: FfiConverterOptionString.read(from: &buf), 
+                supportsAppTabs: FfiConverterBool.read(from: &buf), 
+                appTabCapacity: FfiConverterUInt32.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreTabMoveContext, into buf: inout [UInt8]) {
+        FfiConverterSequenceString.write(value.spaceIds, into: &buf)
+        FfiConverterSequenceTypeCoreFolderPlace.write(value.folders, into: &buf)
+        FfiConverterOptionString.write(value.selectedSpaceId, into: &buf)
+        FfiConverterBool.write(value.supportsAppTabs, into: &buf)
+        FfiConverterUInt32.write(value.appTabCapacity, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreTabMoveContext_lift(_ buf: RustBuffer) throws -> CoreTabMoveContext {
+    return try FfiConverterTypeCoreTabMoveContext.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreTabMoveContext_lower(_ value: CoreTabMoveContext) -> RustBuffer {
+    return FfiConverterTypeCoreTabMoveContext.lower(value)
+}
+
+
+/**
+ * Where tabs go.
+ */
+public struct CoreTabMoveRequest: Equatable, Hashable {
+    public var tabIds: [String]
+    public var placement: CoreTabPlacement
+    /**
+     * The row index in the section, or among the folder's tabs.
+     */
+    public var sectionIndex: Int64
+    public var targetSpaceId: String?
+    public var targetFolderId: String?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(tabIds: [String], placement: CoreTabPlacement, 
+        /**
+         * The row index in the section, or among the folder's tabs.
+         */sectionIndex: Int64, targetSpaceId: String?, targetFolderId: String?) {
+        self.tabIds = tabIds
+        self.placement = placement
+        self.sectionIndex = sectionIndex
+        self.targetSpaceId = targetSpaceId
+        self.targetFolderId = targetFolderId
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreTabMoveRequest: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreTabMoveRequest: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreTabMoveRequest {
+        return
+            try CoreTabMoveRequest(
+                tabIds: FfiConverterSequenceString.read(from: &buf), 
+                placement: FfiConverterTypeCoreTabPlacement.read(from: &buf), 
+                sectionIndex: FfiConverterInt64.read(from: &buf), 
+                targetSpaceId: FfiConverterOptionString.read(from: &buf), 
+                targetFolderId: FfiConverterOptionString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreTabMoveRequest, into buf: inout [UInt8]) {
+        FfiConverterSequenceString.write(value.tabIds, into: &buf)
+        FfiConverterTypeCoreTabPlacement.write(value.placement, into: &buf)
+        FfiConverterInt64.write(value.sectionIndex, into: &buf)
+        FfiConverterOptionString.write(value.targetSpaceId, into: &buf)
+        FfiConverterOptionString.write(value.targetFolderId, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreTabMoveRequest_lift(_ buf: RustBuffer) throws -> CoreTabMoveRequest {
+    return try FfiConverterTypeCoreTabMoveRequest.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreTabMoveRequest_lower(_ value: CoreTabMoveRequest) -> RustBuffer {
+    return FfiConverterTypeCoreTabMoveRequest.lower(value)
 }
 
 
@@ -19202,6 +19539,30 @@ fileprivate struct FfiConverterOptionTypeCoreTabArchiveEntry: FfiConverterRustBu
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeCoreTabMove: FfiConverterRustBuffer {
+    typealias SwiftType = CoreTabMove?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeCoreTabMove.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeCoreTabMove.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypeCoreTabSplitGroup: FfiConverterRustBuffer {
     typealias SwiftType = CoreTabSplitGroup?
 
@@ -20272,6 +20633,31 @@ fileprivate struct FfiConverterSequenceTypeCoreListedTab: FfiConverterRustBuffer
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypeCoreListedTab.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeCoreMovedTab: FfiConverterRustBuffer {
+    typealias SwiftType = [CoreMovedTab]
+
+    public static func write(_ value: [CoreMovedTab], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeCoreMovedTab.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [CoreMovedTab] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [CoreMovedTab]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeCoreMovedTab.read(from: &buf))
         }
         return seq
     }
@@ -25263,6 +25649,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_method_coretablist_tab_after_closing() != 30333) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_method_coretablist_tab_move() != 56020) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_method_coretablist_warm_tab_ids() != 54026) {
