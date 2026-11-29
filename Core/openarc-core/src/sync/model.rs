@@ -416,7 +416,7 @@ impl CoreSyncFolderPatch {
 }
 
 /// Where a version 4 move puts its items: the Space list, or one tab list.
-#[derive(Clone, Debug, uniffi::Enum)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, uniffi::Enum)]
 pub enum CoreSyncFolderDestination {
     Spaces,
     Tabs { space_id: String, placement: CoreTabPlacement, pinned_folder_id: Option<String> },

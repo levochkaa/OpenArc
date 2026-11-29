@@ -26,6 +26,7 @@ pub mod search;
 pub mod session_restore;
 pub mod share;
 pub mod sidebar;
+pub mod sidebar_drop;
 pub mod site_permissions;
 pub mod site_search;
 pub mod space_theme;

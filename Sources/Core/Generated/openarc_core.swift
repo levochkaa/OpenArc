@@ -9345,6 +9345,239 @@ public func FfiConverterTypeCoreDetectedImport_lift(_ buf: RustBuffer) throws ->
 
 
 /**
+ * A row and the list it sat in when the drag captured it.
+ */
+public struct CoreDropItem: Equatable, Hashable {
+    public var item: CoreSyncEntityRef
+    public var container: CoreDropContainer
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(item: CoreSyncEntityRef, container: CoreDropContainer) {
+        self.item = item
+        self.container = container
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreDropItem: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreDropItem: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreDropItem {
+        return
+            try CoreDropItem(
+                item: FfiConverterTypeCoreSyncEntityRef.read(from: &buf), 
+                container: FfiConverterTypeCoreDropContainer.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreDropItem, into buf: inout [UInt8]) {
+        FfiConverterTypeCoreSyncEntityRef.write(value.item, into: &buf)
+        FfiConverterTypeCoreDropContainer.write(value.container, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreDropItem_lift(_ buf: RustBuffer) throws -> CoreDropItem {
+    return try FfiConverterTypeCoreDropItem.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreDropItem_lower(_ value: CoreDropItem) -> RustBuffer {
+    return FfiConverterTypeCoreDropItem.lower(value)
+}
+
+
+public struct CoreDropPlan: Equatable, Hashable {
+    public var items: [CoreSyncEntityRef]
+    public var destination: CoreSyncFolderDestination
+    public var before: CoreSyncEntityRef?
+    public var after: CoreSyncEntityRef?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(items: [CoreSyncEntityRef], destination: CoreSyncFolderDestination, before: CoreSyncEntityRef?, after: CoreSyncEntityRef?) {
+        self.items = items
+        self.destination = destination
+        self.before = before
+        self.after = after
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreDropPlan: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreDropPlan: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreDropPlan {
+        return
+            try CoreDropPlan(
+                items: FfiConverterSequenceTypeCoreSyncEntityRef.read(from: &buf), 
+                destination: FfiConverterTypeCoreSyncFolderDestination.read(from: &buf), 
+                before: FfiConverterOptionTypeCoreSyncEntityRef.read(from: &buf), 
+                after: FfiConverterOptionTypeCoreSyncEntityRef.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreDropPlan, into buf: inout [UInt8]) {
+        FfiConverterSequenceTypeCoreSyncEntityRef.write(value.items, into: &buf)
+        FfiConverterTypeCoreSyncFolderDestination.write(value.destination, into: &buf)
+        FfiConverterOptionTypeCoreSyncEntityRef.write(value.before, into: &buf)
+        FfiConverterOptionTypeCoreSyncEntityRef.write(value.after, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreDropPlan_lift(_ buf: RustBuffer) throws -> CoreDropPlan {
+    return try FfiConverterTypeCoreDropPlan.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreDropPlan_lower(_ value: CoreDropPlan) -> RustBuffer {
+    return FfiConverterTypeCoreDropPlan.lower(value)
+}
+
+
+/**
+ * What a drag carries: the rows it moves, in sidebar order, without those inside a dragged folder.
+ */
+public struct CoreDropSource: Equatable, Hashable {
+    public var items: [CoreDropItem]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(items: [CoreDropItem]) {
+        self.items = items
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreDropSource: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreDropSource: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreDropSource {
+        return
+            try CoreDropSource(
+                items: FfiConverterSequenceTypeCoreDropItem.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreDropSource, into buf: inout [UInt8]) {
+        FfiConverterSequenceTypeCoreDropItem.write(value.items, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreDropSource_lift(_ buf: RustBuffer) throws -> CoreDropSource {
+    return try FfiConverterTypeCoreDropSource.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreDropSource_lower(_ value: CoreDropSource) -> RustBuffer {
+    return FfiConverterTypeCoreDropSource.lower(value)
+}
+
+
+/**
+ * Where a drop lands: a list, and the row it lands beside or inside.
+ */
+public struct CoreDropTarget: Equatable, Hashable {
+    public var destination: CoreSyncFolderDestination
+    public var reference: CoreDropItem?
+    public var position: CoreDropPosition?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(destination: CoreSyncFolderDestination, reference: CoreDropItem?, position: CoreDropPosition?) {
+        self.destination = destination
+        self.reference = reference
+        self.position = position
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreDropTarget: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreDropTarget: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreDropTarget {
+        return
+            try CoreDropTarget(
+                destination: FfiConverterTypeCoreSyncFolderDestination.read(from: &buf), 
+                reference: FfiConverterOptionTypeCoreDropItem.read(from: &buf), 
+                position: FfiConverterOptionTypeCoreDropPosition.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreDropTarget, into buf: inout [UInt8]) {
+        FfiConverterTypeCoreSyncFolderDestination.write(value.destination, into: &buf)
+        FfiConverterOptionTypeCoreDropItem.write(value.reference, into: &buf)
+        FfiConverterOptionTypeCoreDropPosition.write(value.position, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreDropTarget_lift(_ buf: RustBuffer) throws -> CoreDropTarget {
+    return try FfiConverterTypeCoreDropTarget.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreDropTarget_lower(_ value: CoreDropTarget) -> RustBuffer {
+    return FfiConverterTypeCoreDropTarget.lower(value)
+}
+
+
+/**
  * What the install prompt and Settings read from a manifest.
  */
 public struct CoreExtensionManifest: Equatable, Hashable {
@@ -18217,6 +18450,162 @@ public func FfiConverterTypeCoreDocumentOption_lift(_ buf: RustBuffer) throws ->
 
 
 /**
+ * The list a row sits in.
+ */
+
+public enum CoreDropContainer: Equatable, Hashable {
+    
+    case favorites
+    case pinned(spaceId: String, parentFolderId: String?
+    )
+    case today(spaceId: String
+    )
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension CoreDropContainer: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreDropContainer: FfiConverterRustBuffer {
+    typealias SwiftType = CoreDropContainer
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreDropContainer {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .favorites
+        
+        case 2: return .pinned(spaceId: try FfiConverterString.read(from: &buf), parentFolderId: try FfiConverterOptionString.read(from: &buf)
+        )
+        
+        case 3: return .today(spaceId: try FfiConverterString.read(from: &buf)
+        )
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: CoreDropContainer, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .favorites:
+            writeInt(&buf, Int32(1))
+        
+        
+        case let .pinned(spaceId,parentFolderId):
+            writeInt(&buf, Int32(2))
+            FfiConverterString.write(spaceId, into: &buf)
+            FfiConverterOptionString.write(parentFolderId, into: &buf)
+            
+        
+        case let .today(spaceId):
+            writeInt(&buf, Int32(3))
+            FfiConverterString.write(spaceId, into: &buf)
+            
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreDropContainer_lift(_ buf: RustBuffer) throws -> CoreDropContainer {
+    return try FfiConverterTypeCoreDropContainer.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreDropContainer_lower(_ value: CoreDropContainer) -> RustBuffer {
+    return FfiConverterTypeCoreDropContainer.lower(value)
+}
+
+
+
+
+public enum CoreDropPosition: Equatable, Hashable {
+    
+    case before
+    case after
+    case inside
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension CoreDropPosition: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreDropPosition: FfiConverterRustBuffer {
+    typealias SwiftType = CoreDropPosition
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreDropPosition {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .before
+        
+        case 2: return .after
+        
+        case 3: return .inside
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: CoreDropPosition, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .before:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .after:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .inside:
+            writeInt(&buf, Int32(3))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreDropPosition_lift(_ buf: RustBuffer) throws -> CoreDropPosition {
+    return try FfiConverterTypeCoreDropPosition.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreDropPosition_lower(_ value: CoreDropPosition) -> RustBuffer {
+    return FfiConverterTypeCoreDropPosition.lower(value)
+}
+
+
+
+/**
  * What becomes of a manifest's background where background pages must load on events and service workers
  * do not run.
  */
@@ -24213,6 +24602,102 @@ fileprivate struct FfiConverterOptionTypeCoreCommandSuggestion: FfiConverterRust
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeCoreDropItem: FfiConverterRustBuffer {
+    typealias SwiftType = CoreDropItem?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeCoreDropItem.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeCoreDropItem.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionTypeCoreDropPlan: FfiConverterRustBuffer {
+    typealias SwiftType = CoreDropPlan?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeCoreDropPlan.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeCoreDropPlan.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionTypeCoreDropSource: FfiConverterRustBuffer {
+    typealias SwiftType = CoreDropSource?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeCoreDropSource.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeCoreDropSource.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionTypeCoreDropTarget: FfiConverterRustBuffer {
+    typealias SwiftType = CoreDropTarget?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeCoreDropTarget.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeCoreDropTarget.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypeCoreExtensionManifest: FfiConverterRustBuffer {
     typealias SwiftType = CoreExtensionManifest?
 
@@ -25021,6 +25506,30 @@ fileprivate struct FfiConverterOptionTypeCoreBoostTextCase: FfiConverterRustBuff
         switch try readInt(&buf) as Int8 {
         case 0: return nil
         case 1: return try FfiConverterTypeCoreBoostTextCase.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionTypeCoreDropPosition: FfiConverterRustBuffer {
+    typealias SwiftType = CoreDropPosition?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeCoreDropPosition.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeCoreDropPosition.read(from: &buf)
         default: throw UniffiInternalError.unexpectedOptionalTag
         }
     }
@@ -26075,6 +26584,31 @@ fileprivate struct FfiConverterSequenceTypeCoreDetectedImport: FfiConverterRustB
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypeCoreDetectedImport.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeCoreDropItem: FfiConverterRustBuffer {
+    typealias SwiftType = [CoreDropItem]
+
+    public static func write(_ value: [CoreDropItem], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeCoreDropItem.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [CoreDropItem] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [CoreDropItem]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeCoreDropItem.read(from: &buf))
         }
         return seq
     }
@@ -30271,6 +30805,79 @@ public func coreSidebarMovePlan(layout: CoreSidebarLayout, drop: CoreSidebarDrop
 })
 }
 /**
+ * Whether hovering over a folder may open it for this drag.
+ */
+public func coreSidebarDropCanExpandFolder(source: CoreDropSource, target: CoreDropTarget, snapshot: CoreSessionSnapshot, defaultSpaceTitle: String) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_sidebar_drop_can_expand_folder(
+        FfiConverterTypeCoreDropSource_lower(source),
+        FfiConverterTypeCoreDropTarget_lower(target),
+        FfiConverterTypeCoreSessionSnapshot_lower(snapshot),
+        FfiConverterString.lower(defaultSpaceTitle),uniffiCallStatus
+    )
+})
+}
+/**
+ * A drag with more rows added. Adding cannot replace a row the drag already holds: every row keeps the list it
+ * was captured in, and `ordered_items` must hold exactly both drags' rows in their own orders.
+ */
+public func coreSidebarDropExtending(source: CoreDropSource, adding: CoreDropSource, orderedItems: [CoreSyncEntityRef], snapshot: CoreSessionSnapshot, defaultSpaceTitle: String) -> CoreDropSource?  {
+    return try!  FfiConverterOptionTypeCoreDropSource.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_sidebar_drop_extending(
+        FfiConverterTypeCoreDropSource_lower(source),
+        FfiConverterTypeCoreDropSource_lower(adding),
+        FfiConverterSequenceTypeCoreSyncEntityRef.lower(orderedItems),
+        FfiConverterTypeCoreSessionSnapshot_lower(snapshot),
+        FfiConverterString.lower(defaultSpaceTitle),uniffiCallStatus
+    )
+})
+}
+/**
+ * The move a drop makes, checked as the replay checks it (dead parents, cycles, folder placements); `None` when
+ * the rows moved, or when the move would change no list's order.
+ */
+public func coreSidebarDropPlan(source: CoreDropSource, target: CoreDropTarget, snapshot: CoreSessionSnapshot, defaultSpaceTitle: String) -> CoreDropPlan?  {
+    return try!  FfiConverterOptionTypeCoreDropPlan.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_sidebar_drop_plan(
+        FfiConverterTypeCoreDropSource_lower(source),
+        FfiConverterTypeCoreDropTarget_lower(target),
+        FfiConverterTypeCoreSessionSnapshot_lower(snapshot),
+        FfiConverterString.lower(defaultSpaceTitle),uniffiCallStatus
+    )
+})
+}
+/**
+ * What dragging these rows carries. `items` come in sidebar order; the rows inside a dragged folder travel
+ * with it and are left out. `None` when a row is gone or repeated.
+ */
+public func coreSidebarDropSource(items: [CoreSyncEntityRef], snapshot: CoreSessionSnapshot, defaultSpaceTitle: String) -> CoreDropSource?  {
+    return try!  FfiConverterOptionTypeCoreDropSource.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_sidebar_drop_source(
+        FfiConverterSequenceTypeCoreSyncEntityRef.lower(items),
+        FfiConverterTypeCoreSessionSnapshot_lower(snapshot),
+        FfiConverterString.lower(defaultSpaceTitle),uniffiCallStatus
+    )
+})
+}
+/**
+ * A drop beside or inside a row; inside takes only a folder.
+ */
+public func coreSidebarDropTarget(item: CoreSyncEntityRef, position: CoreDropPosition, snapshot: CoreSessionSnapshot, defaultSpaceTitle: String) -> CoreDropTarget?  {
+    return try!  FfiConverterOptionTypeCoreDropTarget.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_sidebar_drop_target(
+        FfiConverterTypeCoreSyncEntityRef_lower(item),
+        FfiConverterTypeCoreDropPosition_lower(position),
+        FfiConverterTypeCoreSessionSnapshot_lower(snapshot),
+        FfiConverterString.lower(defaultSpaceTitle),uniffiCallStatus
+    )
+})
+}
+/**
  * An origin as a prompt shows it: its host, and its port when it has one.
  */
 public func coreSitePermissionDisplayOrigin(origin: String) -> String  {
@@ -32440,6 +33047,21 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_sidebar_move_plan() != 7989) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_sidebar_drop_can_expand_folder() != 61330) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_sidebar_drop_extending() != 1952) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_sidebar_drop_plan() != 55334) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_sidebar_drop_source() != 46574) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_sidebar_drop_target() != 48123) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_site_permission_display_origin() != 55133) {
