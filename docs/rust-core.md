@@ -159,7 +159,7 @@ The history store reads Chromium's `History` and `Favicons` databases. Reads nev
 
 ## Records across the bridge
 
-Passing a record through UniFFI costs about 1 µs on the Swift side (for a shared tree of 1000 items, Rust takes 0.27 ms and the bridge takes about 2 ms). Per-keystroke and per-page calls stay fast, while a list of thousands of records costs milliseconds. Sharing the largest Space the server accepts (1000 items) takes about 4 ms instead of 0.5 ms in Swift, once per share; a Space of 30 tabs takes 0.07 ms. Large binary data such as favicons stays on the platform and is referenced by index.
+`script/rust_core_bindings.py` patches the UniFFI-generated Swift bindings to read values straight from UniFFI's buffer instead of copying them through `Data` one field at a time, decode strings in place, and write strings from their UTF-8 storage. The script fails if the generated code changes shape, catching UniFFI updates. Passing a record across the bridge now costs about a third of what it did, and sharing the largest Space the server accepts (1000 items) takes 0.45 to 0.55 ms versus 0.40 to 0.80 ms for the old Swift code (within run-to-run noise). Logic over many records that live in Swift still pays to cross the bridge, so building the sidebar tree from all tabs stays in Swift until tab state moves into the core.
 
 ## Building
 

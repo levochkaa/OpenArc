@@ -63,8 +63,13 @@ fn trimmed(text: Option<&str>) -> Option<String> {
 
 /// An `http` or `https` address with a host.
 pub fn is_web_address(url: &str) -> bool {
-    let Some(scheme) = f::url_scheme(url) else { return false };
-    matches!(f::lowercased(&scheme).as_str(), "http" | "https") && f::url_host(url).is_some_and(|host| !host.is_empty())
+    if url.is_empty() {
+        return false;
+    }
+    let Some(components) = UrlComponents::parse(url) else { return false };
+    let Some(scheme) = components.scheme() else { return false };
+    matches!(f::lowercased(&scheme).as_str(), "http" | "https")
+        && components.url_host().is_some_and(|host| !host.is_empty())
 }
 
 /// A symbol name the server accepts: lowercase words and digits joined by dots.

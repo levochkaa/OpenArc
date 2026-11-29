@@ -97,6 +97,7 @@ generate_bindings() {
   run_cargo run --quiet --locked -p uniffi-bindgen -- generate \
     --library "$OUTPUT_DIR/$platform/$LIBRARY_NAME" --language swift --out-dir "$destination" >&2
   mv "$destination/openarc_coreFFI.modulemap" "$destination/module.modulemap"
+  python3 "$ROOT_DIR/script/rust_core_bindings.py" "$destination/openarc_core.swift"
 }
 
 refresh_bindings() {

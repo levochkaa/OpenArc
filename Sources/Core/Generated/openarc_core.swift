@@ -148,33 +148,38 @@ fileprivate func createReader(data: Data) -> (data: Data, offset: Data.Index) {
 // the offset on success. Throws if reading the integer would move the
 // offset past the end of the buffer.
 fileprivate func readInt<T: FixedWidthInteger>(_ reader: inout (data: Data, offset: Data.Index)) throws -> T {
-    let range = reader.offset..<reader.offset + MemoryLayout<T>.size
-    guard reader.data.count >= range.upperBound else {
+    let end = reader.offset + MemoryLayout<T>.size
+    guard reader.data.count >= end else {
         throw UniffiInternalError.bufferOverflow
     }
-    if T.self == UInt8.self {
-        let value = reader.data[reader.offset]
-        reader.offset += 1
-        return value as! T
-    }
-    var value: T = 0
-    let _ = withUnsafeMutableBytes(of: &value, { reader.data.copyBytes(to: $0, from: range)})
-    reader.offset = range.upperBound
-    return value.bigEndian
+    let offset = reader.offset
+    let value = reader.data.withUnsafeBytes { $0.loadUnaligned(fromByteOffset: offset, as: T.self) }
+    reader.offset = end
+    return T(bigEndian: value)
 }
 
 // Reads an arbitrary number of bytes, to be used to read
 // raw bytes, this is useful when lifting strings
 fileprivate func readBytes(_ reader: inout (data: Data, offset: Data.Index), count: Int) throws -> Array<UInt8> {
-    let range = reader.offset..<(reader.offset+count)
-    guard reader.data.count >= range.upperBound else {
+    let end = reader.offset + count
+    guard reader.data.count >= end else {
         throw UniffiInternalError.bufferOverflow
     }
-    var value = [UInt8](repeating: 0, count: count)
-    value.withUnsafeMutableBufferPointer({ buffer in
-        reader.data.copyBytes(to: buffer, from: range)
-    })
-    reader.offset = range.upperBound
+    let offset = reader.offset
+    let value = reader.data.withUnsafeBytes { Array($0[offset..<end]) }
+    reader.offset = end
+    return value
+}
+
+// Reads a string's UTF-8 bytes in place, without copying them into an array first.
+fileprivate func readString(_ reader: inout (data: Data, offset: Data.Index), count: Int) throws -> String {
+    let end = reader.offset + count
+    guard reader.data.count >= end else {
+        throw UniffiInternalError.bufferOverflow
+    }
+    let offset = reader.offset
+    let value = reader.data.withUnsafeBytes { String(decoding: UnsafeRawBufferPointer(rebasing: $0[offset..<end]), as: UTF8.self) }
+    reader.offset = end
     return value
 }
 
@@ -198,7 +203,9 @@ fileprivate func hasRemaining(_ reader: (data: Data, offset: Data.Index)) -> Boo
 // types work.  See the above discussion on Readers for details.
 
 fileprivate func createWriter() -> [UInt8] {
-    return []
+    var writer = [UInt8]()
+    writer.reserveCapacity(256)
+    return writer
 }
 
 fileprivate func writeBytes<S>(_ writer: inout [UInt8], _ byteArr: S) where S: Sequence, S.Element == UInt8 {
@@ -630,13 +637,15 @@ fileprivate struct FfiConverterString: FfiConverter {
     public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> String {
         let len: Int32 = try readInt(&buf)
         // See `lift` above for why we avoid Foundation's NSString-backed decoder here.
-        return String(decoding: try readBytes(&buf, count: Int(len)), as: UTF8.self)
+        return try readString(&buf, count: Int(len))
     }
 
     public static func write(_ value: String, into buf: inout [UInt8]) {
-        let len = Int32(value.utf8.count)
-        writeInt(&buf, len)
-        writeBytes(&buf, value.utf8)
+        var value = value
+        value.withUTF8 { bytes in
+            writeInt(&buf, Int32(bytes.count))
+            buf.append(contentsOf: bytes)
+        }
     }
 }
 
