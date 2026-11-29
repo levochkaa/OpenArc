@@ -231,9 +231,8 @@ final class BrowserMobilePhoneViewController: UIViewController {
     private var keyboardTop: CGFloat?
     /// The keyboard went down while search stayed open, so the panel sits at the bottom.
     private var isSearchKeyboardDismissed = false
-    /// What was typed for a new tab when search closed without opening
-    /// anything; the next search for a new tab starts with it selected, until
-    /// the app leaves the screen.
+    /// What was last typed for a new tab; the next search for a new tab
+    /// starts with it selected, until the app leaves the screen.
     private var leftSearchText: String?
     /// Follows the keyboard's top, as it moves under a finger too.
     private let keyboardTracker = BrowserMobileKeyboardTracker()
@@ -1144,10 +1143,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
         searchKeepsPage = false
         if closingMode == .search {
             searchPanel.stopDictation()
-            if !searchReplacesPage {
-                let typed = searchPanel.field.typedText
-                leftSearchText = typed.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : typed
-            }
+            keepTypedSearchText()
             searchPanel.field.resignFirstResponder()
             // The page's address leaves the field at once, which goes into
             // the bar showing its placeholder.
@@ -1900,7 +1896,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
         dismissCatcher = nil
         mode = .browsing
         searchKeepsPage = false
-        leftSearchText = nil
+        keepTypedSearchText()
         searchPanel.stopDictation()
         searchPanel.field.replaceText("")
         UIView.performWithoutAnimation {
@@ -1979,8 +1975,15 @@ final class BrowserMobilePhoneViewController: UIViewController {
     private func closeSearchForPage() {
         let overSwitcher = searchOverSwitcher
         closePanel()
-        leftSearchText = nil
         if overSwitcher { closeSwitcherInstantly() }
+    }
+
+    /// What was typed for a new tab comes back selected the next time search
+    /// opens for one, whether or not it opened anything.
+    private func keepTypedSearchText() {
+        guard !searchReplacesPage else { return }
+        let typed = searchPanel.field.typedText
+        leftSearchText = typed.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : typed
     }
 
     private func selectSuggestion(_ item: BrowserMobileSearchSuggestions.Item) {
