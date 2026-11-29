@@ -636,3 +636,48 @@ extension BrowserChromeModel.Tab {
         )
     }
 }
+
+extension BrowserChromeModel.Tab {
+    /// What the core's tab list holds of a tab.
+    var listedCore: CoreListedTab {
+        CoreListedTab(
+            tab: splitCore,
+            ready: creationState == .ready,
+            lastActivity: lastActivityAt.timeIntervalSinceReferenceDate,
+        )
+    }
+
+    /// Whether the core's tab list holds the same for both tabs.
+    func hasSameCore(as other: Self) -> Bool {
+        id == other.id && syncID == other.syncID && spaceID == other.spaceID && placement == other.placement
+            && pinnedFolderID == other.pinnedFolderID && creationState == other.creationState
+            && lastActivityAt == other.lastActivityAt
+    }
+}
+
+extension CoreTabList {
+    /// A list holding `tabs`.
+    convenience init(_ tabs: [BrowserChromeModel.Tab]) {
+        self.init()
+        replace(start: 0, end: 0, tabs: tabs.map(\.listedCore))
+    }
+
+    /// The list, holding `old`, sent the range between the ends `old` and `new` share.
+    func update(from old: [BrowserChromeModel.Tab], to new: [BrowserChromeModel.Tab]) {
+        let shared = min(old.count, new.count)
+        var prefix = 0
+        while prefix < shared, old[prefix].hasSameCore(as: new[prefix]) {
+            prefix += 1
+        }
+        var suffix = 0
+        while suffix < shared - prefix, old[old.count - 1 - suffix].hasSameCore(as: new[new.count - 1 - suffix]) {
+            suffix += 1
+        }
+        guard prefix < old.count || prefix < new.count else { return }
+        replace(
+            start: UInt32(prefix),
+            end: UInt32(old.count - suffix),
+            tabs: new[prefix..<new.count - suffix].map(\.listedCore),
+        )
+    }
+}

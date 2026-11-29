@@ -54,9 +54,12 @@ extension BrowserChromeModel {
         let current = selectedTabID.flatMap { selected in
             ids.firstIndex { splitPaneTabIDs(forTabID: $0).contains(selected) }
         }
-        let index = current
-            .map { ($0 + offset % ids.count + ids.count) % ids.count } ?? (offset > 0 ? 0 : ids.count - 1)
-        return selectSidebarItem(tabID: ids[index])
+        guard let index = coreWrappedIndex(
+            index: current.map(UInt32.init),
+            offset: Int64(offset),
+            count: UInt32(ids.count),
+        ) else { return false }
+        return selectSidebarItem(tabID: ids[Int(index)])
     }
 
     /// A split item returns to its last focused pane, like a click on its row.

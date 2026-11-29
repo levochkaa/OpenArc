@@ -5420,6 +5420,299 @@ public func FfiConverterTypeCoreSyncService_lift(_ handle: UInt64) throws -> Cor
 
 
 
+
+
+/**
+ * A window's tabs in model order.
+ */
+public protocol CoreTabListProtocol: AnyObject, Sendable {
+    
+    func count()  -> UInt32
+    
+    /**
+     * The finished pages in order. Pages still being created have nothing for an extension to reach.
+     */
+    func extensionTabReports(selectedTabId: String?)  -> [CoreExtensionTabReport]
+    
+    /**
+     * The tabs' IDs in order, for checks.
+     */
+    func ids()  -> [String]
+    
+    /**
+     * Tabs `start..end` replaced by `tabs`; the range is cut to the list.
+     */
+    func replace(start: UInt32, end: UInt32, tabs: [CoreListedTab]) 
+    
+    /**
+     * Each shown tab's row index in its Space, as sessions record it.
+     */
+    func spaceSelectedTabIndices(spaces: [CoreSpaceShownTab])  -> [UInt32?]
+    
+    /**
+     * Each Space's shown tab: the current one while it has a row, else the recorded row, else the recorded
+     * window position when that tab is the Space's, else the first row with a page.
+     */
+    func spaceSelectedTabs(spaces: [CoreSpaceTabChoice], withoutPage: [String])  -> [String?]
+    
+    /**
+     * The tab a Space shows when it is selected: its remembered tab while that tab is still in the Space,
+     * else its first row with a page.
+     */
+    func spaceShownTab(spaceId: String, remembered: String?, withoutPage: [String])  -> String?
+    
+    /**
+     * The tab to show after `closing` goes: its split pane, else the latest selected tab with a row in its
+     * Space, else the row now at its place, else the row before. Without `closing`, the selected Space's
+     * first row. `excluded` tabs cannot take over, such as ones closing with it.
+     */
+    func tabAfterClosing(splitGroups: [CoreTabSplitGroup], selectionHistory: [String], closing: CoreSplitTab?, selectedSpaceId: String?, excluded: [String])  -> String?
+    
+    /**
+     * The shown tab of each other Space, most recently used first, up to four, so the engine keeps their
+     * pages ready for a switch.
+     */
+    func warmTabIds(spaces: [CoreSpaceShownTab], selectedSpaceId: String?)  -> [String]
+    
+}
+/**
+ * A window's tabs in model order.
+ */
+open class CoreTabList: CoreTabListProtocol, @unchecked Sendable {
+    fileprivate let handle: UInt64
+
+    /// Used to instantiate a [FFIObject] without an actual handle, for fakes in tests, mostly.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public struct NoHandle {
+        public init() {}
+    }
+
+    // TODO: We'd like this to be `private` but for Swifty reasons,
+    // we can't implement `FfiConverter` without making this `required` and we can't
+    // make it `required` without making it `public`.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    required public init(unsafeFromHandle handle: UInt64) {
+        self.handle = handle
+    }
+
+    // This constructor can be used to instantiate a fake object.
+    // - Parameter noHandle: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
+    //
+    // - Warning:
+    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing handle the FFI lower functions will crash.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public init(noHandle: NoHandle) {
+        self.handle = 0
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public func uniffiCloneHandle() -> UInt64 {
+        return try! rustCall { uniffi_openarc_core_fn_clone_coretablist(self.handle, $0) }
+    }
+public convenience init() {
+    let handle =
+        try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_constructor_coretablist_new(uniffiCallStatus
+    )
+}
+    self.init(unsafeFromHandle: handle)
+}
+
+    deinit {
+        if handle == 0 {
+            // Mock objects have handle=0 don't try to free them
+            return
+        }
+
+        try! rustCall { uniffi_openarc_core_fn_free_coretablist(handle, $0) }
+    }
+
+    
+
+    
+open func count() -> UInt32  {
+    return try!  FfiConverterUInt32.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_method_coretablist_count(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * The finished pages in order. Pages still being created have nothing for an extension to reach.
+     */
+open func extensionTabReports(selectedTabId: String?) -> [CoreExtensionTabReport]  {
+    return try!  FfiConverterSequenceTypeCoreExtensionTabReport.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_method_coretablist_extension_tab_reports(
+            self.uniffiCloneHandle(),
+        FfiConverterOptionString.lower(selectedTabId),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * The tabs' IDs in order, for checks.
+     */
+open func ids() -> [String]  {
+    return try!  FfiConverterSequenceString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_method_coretablist_ids(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Tabs `start..end` replaced by `tabs`; the range is cut to the list.
+     */
+open func replace(start: UInt32, end: UInt32, tabs: [CoreListedTab])  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_method_coretablist_replace(
+            self.uniffiCloneHandle(),
+        FfiConverterUInt32.lower(start),
+        FfiConverterUInt32.lower(end),
+        FfiConverterSequenceTypeCoreListedTab.lower(tabs),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * Each shown tab's row index in its Space, as sessions record it.
+     */
+open func spaceSelectedTabIndices(spaces: [CoreSpaceShownTab]) -> [UInt32?]  {
+    return try!  FfiConverterSequenceOptionUInt32.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_method_coretablist_space_selected_tab_indices(
+            self.uniffiCloneHandle(),
+        FfiConverterSequenceTypeCoreSpaceShownTab.lower(spaces),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Each Space's shown tab: the current one while it has a row, else the recorded row, else the recorded
+     * window position when that tab is the Space's, else the first row with a page.
+     */
+open func spaceSelectedTabs(spaces: [CoreSpaceTabChoice], withoutPage: [String]) -> [String?]  {
+    return try!  FfiConverterSequenceOptionString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_method_coretablist_space_selected_tabs(
+            self.uniffiCloneHandle(),
+        FfiConverterSequenceTypeCoreSpaceTabChoice.lower(spaces),
+        FfiConverterSequenceString.lower(withoutPage),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * The tab a Space shows when it is selected: its remembered tab while that tab is still in the Space,
+     * else its first row with a page.
+     */
+open func spaceShownTab(spaceId: String, remembered: String?, withoutPage: [String]) -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_method_coretablist_space_shown_tab(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(spaceId),
+        FfiConverterOptionString.lower(remembered),
+        FfiConverterSequenceString.lower(withoutPage),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * The tab to show after `closing` goes: its split pane, else the latest selected tab with a row in its
+     * Space, else the row now at its place, else the row before. Without `closing`, the selected Space's
+     * first row. `excluded` tabs cannot take over, such as ones closing with it.
+     */
+open func tabAfterClosing(splitGroups: [CoreTabSplitGroup], selectionHistory: [String], closing: CoreSplitTab?, selectedSpaceId: String?, excluded: [String]) -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_method_coretablist_tab_after_closing(
+            self.uniffiCloneHandle(),
+        FfiConverterSequenceTypeCoreTabSplitGroup.lower(splitGroups),
+        FfiConverterSequenceString.lower(selectionHistory),
+        FfiConverterOptionTypeCoreSplitTab.lower(closing),
+        FfiConverterOptionString.lower(selectedSpaceId),
+        FfiConverterSequenceString.lower(excluded),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * The shown tab of each other Space, most recently used first, up to four, so the engine keeps their
+     * pages ready for a switch.
+     */
+open func warmTabIds(spaces: [CoreSpaceShownTab], selectedSpaceId: String?) -> [String]  {
+    return try!  FfiConverterSequenceString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_method_coretablist_warm_tab_ids(
+            self.uniffiCloneHandle(),
+        FfiConverterSequenceTypeCoreSpaceShownTab.lower(spaces),
+        FfiConverterOptionString.lower(selectedSpaceId),uniffiCallStatus
+    )
+})
+}
+    
+
+    
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreTabList: FfiConverter {
+    typealias FfiType = UInt64
+    typealias SwiftType = CoreTabList
+
+    public static func lift(_ handle: UInt64) throws -> CoreTabList {
+        return CoreTabList(unsafeFromHandle: handle)
+    }
+
+    public static func lower(_ value: CoreTabList) -> UInt64 {
+        return value.uniffiCloneHandle()
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreTabList {
+        let handle: UInt64 = try readInt(&buf)
+        return try lift(handle)
+    }
+
+    public static func write(_ value: CoreTabList, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreTabList_lift(_ handle: UInt64) throws -> CoreTabList {
+    return try FfiConverterTypeCoreTabList.lift(handle)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreTabList_lower(_ value: CoreTabList) -> UInt64 {
+    return FfiConverterTypeCoreTabList.lower(value)
+}
+
+
+
+
 /**
  * The parts of an AMO add-on record an install needs.
  */
@@ -6479,6 +6772,73 @@ public func FfiConverterTypeCoreDetectedImport_lift(_ buf: RustBuffer) throws ->
 }
 
 
+/**
+ * A tab as extensions see it; its index is its place in the report.
+ */
+public struct CoreExtensionTabReport: Equatable, Hashable {
+    /**
+     * The tab's place in the list.
+     */
+    public var position: UInt32
+    public var isActive: Bool
+    public var isPinned: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * The tab's place in the list.
+         */position: UInt32, isActive: Bool, isPinned: Bool) {
+        self.position = position
+        self.isActive = isActive
+        self.isPinned = isPinned
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreExtensionTabReport: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreExtensionTabReport: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreExtensionTabReport {
+        return
+            try CoreExtensionTabReport(
+                position: FfiConverterUInt32.read(from: &buf), 
+                isActive: FfiConverterBool.read(from: &buf), 
+                isPinned: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreExtensionTabReport, into buf: inout [UInt8]) {
+        FfiConverterUInt32.write(value.position, into: &buf)
+        FfiConverterBool.write(value.isActive, into: &buf)
+        FfiConverterBool.write(value.isPinned, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreExtensionTabReport_lift(_ buf: RustBuffer) throws -> CoreExtensionTabReport {
+    return try FfiConverterTypeCoreExtensionTabReport.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreExtensionTabReport_lower(_ value: CoreExtensionTabReport) -> RustBuffer {
+    return FfiConverterTypeCoreExtensionTabReport.lower(value)
+}
+
+
 public struct CoreFolderSnapshot: Equatable, Hashable {
     public var id: String
     public var spaceId: String
@@ -7169,6 +7529,79 @@ public func FfiConverterTypeCoreImportedTheme_lift(_ buf: RustBuffer) throws -> 
 #endif
 @Sendable public func FfiConverterTypeCoreImportedTheme_lower(_ value: CoreImportedTheme) -> RustBuffer {
     return FfiConverterTypeCoreImportedTheme.lower(value)
+}
+
+
+/**
+ * A tab as the window's choices read it.
+ */
+public struct CoreListedTab: Equatable, Hashable {
+    public var tab: CoreSplitTab
+    /**
+     * The engine finished creating its page.
+     */
+    public var ready: Bool
+    /**
+     * Seconds on one clock.
+     */
+    public var lastActivity: Double
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(tab: CoreSplitTab, 
+        /**
+         * The engine finished creating its page.
+         */ready: Bool, 
+        /**
+         * Seconds on one clock.
+         */lastActivity: Double) {
+        self.tab = tab
+        self.ready = ready
+        self.lastActivity = lastActivity
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreListedTab: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreListedTab: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreListedTab {
+        return
+            try CoreListedTab(
+                tab: FfiConverterTypeCoreSplitTab.read(from: &buf), 
+                ready: FfiConverterBool.read(from: &buf), 
+                lastActivity: FfiConverterDouble.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreListedTab, into buf: inout [UInt8]) {
+        FfiConverterTypeCoreSplitTab.write(value.tab, into: &buf)
+        FfiConverterBool.write(value.ready, into: &buf)
+        FfiConverterDouble.write(value.lastActivity, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreListedTab_lift(_ buf: RustBuffer) throws -> CoreListedTab {
+    return try FfiConverterTypeCoreListedTab.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreListedTab_lower(_ value: CoreListedTab) -> RustBuffer {
+    return FfiConverterTypeCoreListedTab.lower(value)
 }
 
 
@@ -8764,6 +9197,63 @@ public func FfiConverterTypeCoreSiteSearch_lift(_ buf: RustBuffer) throws -> Cor
 }
 
 
+/**
+ * A Space and the tab it shows or remembers.
+ */
+public struct CoreSpaceShownTab: Equatable, Hashable {
+    public var spaceId: String
+    public var tabId: String?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(spaceId: String, tabId: String?) {
+        self.spaceId = spaceId
+        self.tabId = tabId
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreSpaceShownTab: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreSpaceShownTab: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreSpaceShownTab {
+        return
+            try CoreSpaceShownTab(
+                spaceId: FfiConverterString.read(from: &buf), 
+                tabId: FfiConverterOptionString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreSpaceShownTab, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.spaceId, into: &buf)
+        FfiConverterOptionString.write(value.tabId, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreSpaceShownTab_lift(_ buf: RustBuffer) throws -> CoreSpaceShownTab {
+    return try FfiConverterTypeCoreSpaceShownTab.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreSpaceShownTab_lower(_ value: CoreSpaceShownTab) -> RustBuffer {
+    return FfiConverterTypeCoreSpaceShownTab.lower(value)
+}
+
+
 public struct CoreSpaceSnapshot: Equatable, Hashable {
     public var id: String
     public var title: String
@@ -8841,6 +9331,89 @@ public func FfiConverterTypeCoreSpaceSnapshot_lift(_ buf: RustBuffer) throws -> 
 #endif
 @Sendable public func FfiConverterTypeCoreSpaceSnapshot_lower(_ value: CoreSpaceSnapshot) -> RustBuffer {
     return FfiConverterTypeCoreSpaceSnapshot.lower(value)
+}
+
+
+/**
+ * A Space whose shown tab is chosen again, after a restore or a remote change.
+ */
+public struct CoreSpaceTabChoice: Equatable, Hashable {
+    public var spaceId: String
+    /**
+     * The tab it shows now, kept while it has a row.
+     */
+    public var current: String?
+    /**
+     * The row it showed, as recorded.
+     */
+    public var index: Int64?
+    /**
+     * Old sessions recorded one index into all tabs, for the selected Space only.
+     */
+    public var windowIndex: Int64?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(spaceId: String, 
+        /**
+         * The tab it shows now, kept while it has a row.
+         */current: String?, 
+        /**
+         * The row it showed, as recorded.
+         */index: Int64?, 
+        /**
+         * Old sessions recorded one index into all tabs, for the selected Space only.
+         */windowIndex: Int64?) {
+        self.spaceId = spaceId
+        self.current = current
+        self.index = index
+        self.windowIndex = windowIndex
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreSpaceTabChoice: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreSpaceTabChoice: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreSpaceTabChoice {
+        return
+            try CoreSpaceTabChoice(
+                spaceId: FfiConverterString.read(from: &buf), 
+                current: FfiConverterOptionString.read(from: &buf), 
+                index: FfiConverterOptionInt64.read(from: &buf), 
+                windowIndex: FfiConverterOptionInt64.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreSpaceTabChoice, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.spaceId, into: &buf)
+        FfiConverterOptionString.write(value.current, into: &buf)
+        FfiConverterOptionInt64.write(value.index, into: &buf)
+        FfiConverterOptionInt64.write(value.windowIndex, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreSpaceTabChoice_lift(_ buf: RustBuffer) throws -> CoreSpaceTabChoice {
+    return try FfiConverterTypeCoreSpaceTabChoice.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreSpaceTabChoice_lower(_ value: CoreSpaceTabChoice) -> RustBuffer {
+    return FfiConverterTypeCoreSpaceTabChoice.lower(value)
 }
 
 
@@ -17682,6 +18255,30 @@ fileprivate struct FfiConverterOptionTypeCoreSiteSearch: FfiConverterRustBuffer 
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeCoreSplitTab: FfiConverterRustBuffer {
+    typealias SwiftType = CoreSplitTab?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeCoreSplitTab.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeCoreSplitTab.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypeCoreSyncAutoArchive: FfiConverterRustBuffer {
     typealias SwiftType = CoreSyncAutoArchive?
 
@@ -18919,6 +19516,31 @@ fileprivate struct FfiConverterSequenceTypeCoreDetectedImport: FfiConverterRustB
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeCoreExtensionTabReport: FfiConverterRustBuffer {
+    typealias SwiftType = [CoreExtensionTabReport]
+
+    public static func write(_ value: [CoreExtensionTabReport], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeCoreExtensionTabReport.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [CoreExtensionTabReport] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [CoreExtensionTabReport]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeCoreExtensionTabReport.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeCoreFolderSnapshot: FfiConverterRustBuffer {
     typealias SwiftType = [CoreFolderSnapshot]
 
@@ -19061,6 +19683,31 @@ fileprivate struct FfiConverterSequenceTypeCoreImportedSpace: FfiConverterRustBu
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypeCoreImportedSpace.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeCoreListedTab: FfiConverterRustBuffer {
+    typealias SwiftType = [CoreListedTab]
+
+    public static func write(_ value: [CoreListedTab], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeCoreListedTab.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [CoreListedTab] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [CoreListedTab]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeCoreListedTab.read(from: &buf))
         }
         return seq
     }
@@ -19394,6 +20041,31 @@ fileprivate struct FfiConverterSequenceTypeCoreSiteSearch: FfiConverterRustBuffe
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeCoreSpaceShownTab: FfiConverterRustBuffer {
+    typealias SwiftType = [CoreSpaceShownTab]
+
+    public static func write(_ value: [CoreSpaceShownTab], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeCoreSpaceShownTab.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [CoreSpaceShownTab] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [CoreSpaceShownTab]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeCoreSpaceShownTab.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeCoreSpaceSnapshot: FfiConverterRustBuffer {
     typealias SwiftType = [CoreSpaceSnapshot]
 
@@ -19411,6 +20083,31 @@ fileprivate struct FfiConverterSequenceTypeCoreSpaceSnapshot: FfiConverterRustBu
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypeCoreSpaceSnapshot.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeCoreSpaceTabChoice: FfiConverterRustBuffer {
+    typealias SwiftType = [CoreSpaceTabChoice]
+
+    public static func write(_ value: [CoreSpaceTabChoice], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeCoreSpaceTabChoice.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [CoreSpaceTabChoice] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [CoreSpaceTabChoice]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeCoreSpaceTabChoice.read(from: &buf))
         }
         return seq
     }
@@ -20036,6 +20733,56 @@ fileprivate struct FfiConverterSequenceTypeCoreSyncMobileTabOperation: FfiConver
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypeCoreSyncMobileTabOperation.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceOptionUInt32: FfiConverterRustBuffer {
+    typealias SwiftType = [UInt32?]
+
+    public static func write(_ value: [UInt32?], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterOptionUInt32.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [UInt32?] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [UInt32?]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterOptionUInt32.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceOptionString: FfiConverterRustBuffer {
+    typealias SwiftType = [String?]
+
+    public static func write(_ value: [String?], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterOptionString.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [String?] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [String?]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterOptionString.read(from: &buf))
         }
         return seq
     }
@@ -22250,6 +22997,54 @@ public func coreSyncPushBody(mutation: CoreQueuedMutation, deviceId: String)thro
 })
 }
 /**
+ * The Space selected after the one at `index` is deleted: the next one, else the previous one.
+ */
+public func coreSpaceAfterDeleting(index: UInt32, count: UInt32) -> UInt32?  {
+    return try!  FfiConverterOptionUInt32.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_space_after_deleting(
+        FfiConverterUInt32.lower(index),
+        FfiConverterUInt32.lower(count),uniffiCallStatus
+    )
+})
+}
+/**
+ * The language Chromium's translator takes for the preferred one. It names only Chinese with a region.
+ */
+public func coreTranslationLanguage(preferred: String?) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_translation_language(
+        FfiConverterOptionString.lower(preferred),uniffiCallStatus
+    )
+})
+}
+/**
+ * A title as typed, without surrounding whitespace; `None` when nothing is left.
+ */
+public func coreTrimmedTitle(title: String?) -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_trimmed_title(
+        FfiConverterOptionString.lower(title),uniffiCallStatus
+    )
+})
+}
+/**
+ * The item `offset` steps from `index` among `count`, wrapping around; without an index, the first item
+ * going forward and the last going back.
+ */
+public func coreWrappedIndex(index: UInt32?, offset: Int64, count: UInt32) -> UInt32?  {
+    return try!  FfiConverterOptionUInt32.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_wrapped_index(
+        FfiConverterOptionUInt32.lower(index),
+        FfiConverterInt64.lower(offset),
+        FfiConverterUInt32.lower(count),uniffiCallStatus
+    )
+})
+}
+/**
  * The host without a leading `www.`.
  */
 public func coreHostDisplayString(host: String) -> String  {
@@ -23076,6 +23871,18 @@ private let initializationResult: InitializationResult = {
     if (uniffi_openarc_core_checksum_func_core_sync_push_body() != 22417) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_openarc_core_checksum_func_core_space_after_deleting() != 58608) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_translation_language() != 40896) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_trimmed_title() != 254) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_wrapped_index() != 8343) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_openarc_core_checksum_func_core_host_display_string() != 18670) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -23577,6 +24384,33 @@ private let initializationResult: InitializationResult = {
     if (uniffi_openarc_core_checksum_method_coresyncservice_set_runtime_active() != 34057) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_openarc_core_checksum_method_coretablist_count() != 25445) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_method_coretablist_extension_tab_reports() != 12628) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_method_coretablist_ids() != 63182) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_method_coretablist_replace() != 46945) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_method_coretablist_space_selected_tab_indices() != 11405) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_method_coretablist_space_selected_tabs() != 58605) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_method_coretablist_space_shown_tab() != 57153) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_method_coretablist_tab_after_closing() != 30333) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_method_coretablist_warm_tab_ids() != 54026) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_openarc_core_checksum_constructor_corebookmarkstore_new() != 13818) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -23608,6 +24442,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_constructor_coresyncservice_new() != 9514) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_constructor_coretablist_new() != 42093) {
         return InitializationResult.apiChecksumMismatch
     }
 

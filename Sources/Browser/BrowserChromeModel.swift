@@ -625,6 +625,10 @@ enum BrowserWindowMode: Equatable {
     /// The section the Library opens on again, however it was closed.
     private(set) var lastLibrarySection = BrowserLibrarySection.archive
 
+    /// The core's copy of `tabs`, and the tabs it was last brought up to date with.
+    private let coreTabList = CoreTabList()
+    private var coreTabListTabs = [Tab]()
+
     private var tabRowChangeBatchDepth = 0
     private var tabRowsChangedInBatch = false
 
@@ -1344,24 +1348,13 @@ enum BrowserWindowMode: Equatable {
 
     /// Chromium names only Chinese with a region.
     nonisolated static func translationLanguage(forPreferredLanguage language: String?) -> String {
-        guard let language, !language.isEmpty else { return "en" }
-        if language.hasPrefix("zh") {
-            return language.contains("Hant") || language.contains("TW") || language.contains("HK") ? "zh-TW" : "zh-CN"
-        }
-        return String(language.prefix(2))
+        coreTranslationLanguage(preferred: language)
     }
 
     /// Finished pages of this window, in sidebar order. Pages still being
     /// created have nothing for an extension to reach.
     nonisolated static func extensionTabReports(tabs: [Tab], selectedTabID: String?) -> [BrowserExtensionTabReport] {
-        tabs.filter { $0.creationState == .ready }.enumerated().map { index, tab in
-            BrowserExtensionTabReport(
-                tabID: tab.id,
-                index: index,
-                isActive: tab.id == selectedTabID,
-                isPinned: tab.placement != .temporary,
-            )
-        }
+        extensionTabReports(in: CoreTabList(tabs), tabs: tabs, selectedTabID: selectedTabID)
     }
 
     /// The shown tab of each other Space, most recently used first, up to four.
@@ -1370,14 +1363,7 @@ enum BrowserWindowMode: Equatable {
         selectedSpaceID: String?,
         tabs: [Tab],
     ) -> [String] {
-        let ready = Dictionary(tabs.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-        return spaces
-            .filter { $0.id != selectedSpaceID }
-            .compactMap { space in space.selectedTabID.flatMap { ready[$0] } }
-            .filter { $0.creationState == .ready }
-            .sorted { $0.lastActivityAt > $1.lastActivityAt }
-            .prefix(4)
-            .map(\.id)
+        warmTabIDs(in: CoreTabList(tabs), spaces: spaces, selectedSpaceID: selectedSpaceID)
     }
 
     /// An open tab as a page to open, with its icon and without its Space.
@@ -1391,6 +1377,33 @@ enum BrowserWindowMode: Equatable {
         )
         page.faviconURL = suggestion.faviconURL
         return page
+    }
+
+    /// `list` holds `tabs`.
+    private nonisolated static func extensionTabReports(
+        in list: CoreTabList,
+        tabs: [Tab],
+        selectedTabID: String?,
+    ) -> [BrowserExtensionTabReport] {
+        list.extensionTabReports(selectedTabId: selectedTabID).enumerated().map { index, report in
+            BrowserExtensionTabReport(
+                tabID: tabs[Int(report.position)].id,
+                index: index,
+                isActive: report.isActive,
+                isPinned: report.isPinned,
+            )
+        }
+    }
+
+    private nonisolated static func warmTabIDs(
+        in list: CoreTabList,
+        spaces: [Space],
+        selectedSpaceID: String?,
+    ) -> [String] {
+        list.warmTabIds(
+            spaces: spaces.map { CoreSpaceShownTab(spaceId: $0.id, tabId: $0.selectedTabID) },
+            selectedSpaceId: selectedSpaceID,
+        )
     }
 
     /// The operation's result, or nil when it takes longer than `seconds`.
@@ -5362,11 +5375,12 @@ enum BrowserWindowMode: Equatable {
     }
 
     private func reportExtensionTabs() {
-        tabDriver.setWarmTabs(Self.warmTabIDs(spaces: spaces, selectedSpaceID: selectedSpaceID, tabs: tabs))
+        let list = syncedCoreTabs()
+        tabDriver.setWarmTabs(Self.warmTabIDs(in: list, spaces: spaces, selectedSpaceID: selectedSpaceID))
         tabDriver.reportExtensionTabs(
             windowKey: extensionWindowKey,
             focused: tabDriver.hostView.window?.isKeyWindow ?? false,
-            tabs: Self.extensionTabReports(tabs: tabs, selectedTabID: selectedTabID),
+            tabs: Self.extensionTabReports(in: list, tabs: tabs, selectedTabID: selectedTabID),
         )
     }
 
@@ -5942,15 +5956,19 @@ enum BrowserWindowMode: Equatable {
         guard pendingRemoteTabCreations.isEmpty else { return }
         removeInvalidPinnedTabFolderAssignments()
 
-        for index in spaces.indices {
-            let visibleTabs = sidebarTabs(forSpaceID: spaces[index].id)
-            if let selectedID = spaces[index].selectedTabID, visibleTabs.contains(where: { $0.id == selectedID }) {
-                continue
-            }
-            let remoteIndex = snapshot.spaces?.first { $0.id == spaces[index].id }?.selectedTabIndex
-            spaces[index].selectedTabID = remoteIndex.flatMap {
-                visibleTabs.indices.contains($0) ? visibleTabs[$0].id : nil
-            } ?? visibleTabs.first { !hasNoPage($0.id) }?.id
+        let remoteSelections = syncedCoreTabs().spaceSelectedTabs(
+            spaces: spaces.map { space in
+                CoreSpaceTabChoice(
+                    spaceId: space.id,
+                    current: space.selectedTabID,
+                    index: snapshot.spaces?.first { $0.id == space.id }?.selectedTabIndex.map(Int64.init),
+                    windowIndex: nil,
+                )
+            },
+            withoutPage: Array(closedPinnedTabIDs.union(closedAppTabIDs)),
+        )
+        for (index, selection) in zip(spaces.indices, remoteSelections) {
+            spaces[index].selectedTabID = selection
         }
         if let selectedTab = tabs.first(where: { $0.id == selectedTabID }) {
             selectedSpaceID = selectedTab.spaceID
@@ -6441,14 +6459,17 @@ enum BrowserWindowMode: Equatable {
         // Pending remote tabs may not have a model row yet. Preserve known ranks
         // so a metadata save cannot compact their still-occupied sibling slots.
         tree.assignPinnedRanks(to: &snapshotTabs, preservingExistingRanks: true)
+        let selectedTabIndices = syncedCoreTabs().spaceSelectedTabIndices(
+            spaces: spaces.map { CoreSpaceShownTab(spaceId: $0.id, tabId: $0.selectedTabID) },
+        )
         return BrowserTabSessionSnapshot(
-            spaces: spaces.map { space in
+            spaces: zip(spaces, selectedTabIndices).map { space, selectedTabIndex in
                 BrowserSpaceSessionSnapshot(
                     id: space.id,
                     title: space.title,
                     systemImageName: space.systemImageName,
                     isPinnedSectionCollapsed: space.isPinnedSectionCollapsed,
-                    selectedTabIndex: selectedTabIndex(inSpace: space.id),
+                    selectedTabIndex: selectedTabIndex.map(Int.init),
                     colorName: spaceThemesByID[space.id]?.stored,
                     profileDirectory: spaceProfilesByID[space.id],
                 )
@@ -7908,70 +7929,28 @@ extension BrowserChromeModel: BrowserSyncExpiryScheduling {
     }
 
     func fallbackTabID(afterClosingTab closingTab: Tab?) -> String? {
-        guard let closingTab else {
-            return sidebarTabsForSelectedSpace().first?.id
-        }
-        if let splitSiblingID = splitSiblingTabID(afterClosing: closingTab, excluding: []) {
-            return splitSiblingID
-        }
-
-        let visibleTabs = sidebarTabs(forSpaceID: closingTab.spaceID)
-        if let previous = recentlySelectedTabID(among: visibleTabs, excluding: [closingTab.id]) {
-            return previous
-        }
-        let previousSidebarOrder = sidebarTabs(
-            forSpaceID: closingTab.spaceID,
-            including: closingTab,
-        )
-        guard let closingIndex = previousSidebarOrder.firstIndex(where: { $0.id == closingTab.id }) else {
-            return visibleTabs.first?.id
-        }
-
-        if visibleTabs.indices.contains(closingIndex) {
-            return visibleTabs[closingIndex].id
-        }
-
-        let previousIndex = closingIndex - 1
-        if visibleTabs.indices.contains(previousIndex) {
-            return visibleTabs[previousIndex].id
-        }
-
-        return visibleTabs.first?.id
-    }
-
-    /// The latest selected of these tabs, other than the excluded ones.
-    private func recentlySelectedTabID(among candidates: [Tab], excluding excluded: Set<String>) -> String? {
-        let ids = Set(candidates.map(\.id))
-        return selectionHistory.last { ids.contains($0) && !excluded.contains($0) }
+        tabAfterClosing(closingTab, excluding: [])
     }
 
     func fallbackTabID(afterClosingDormantTab closingTab: Tab, excluding excludedTabIDs: Set<String>) -> String? {
-        if let splitSiblingID = splitSiblingTabID(
-            afterClosing: closingTab,
-            excluding: excludedTabIDs.union(closedPinnedTabIDs),
-        ) {
-            return splitSiblingID
-        }
-        let visibleTabs = sidebarTabs(forSpaceID: closingTab.spaceID)
-            .filter { !excludedTabIDs.contains($0.id) && !closedPinnedTabIDs.contains($0.id) }
-        if let previous = recentlySelectedTabID(among: visibleTabs, excluding: [closingTab.id]) {
-            return previous
-        }
-        let previousSidebarOrder = sidebarTabs(forSpaceID: closingTab.spaceID, including: closingTab)
-        guard let closingIndex = previousSidebarOrder.firstIndex(where: { $0.id == closingTab.id }) else {
-            return visibleTabs.first?.id
-        }
+        tabAfterClosing(closingTab, excluding: excludedTabIDs.union(closedPinnedTabIDs))
+    }
 
-        if visibleTabs.indices.contains(closingIndex) {
-            return visibleTabs[closingIndex].id
-        }
+    private func tabAfterClosing(_ closing: Tab?, excluding excludedTabIDs: Set<String>) -> String? {
+        syncedCoreTabs().tabAfterClosing(
+            splitGroups: splitGroups.map(\.core),
+            selectionHistory: selectionHistory,
+            closing: closing?.splitCore,
+            selectedSpaceId: selectedSpaceID,
+            excluded: Array(excludedTabIDs),
+        )
+    }
 
-        let previousIndex = closingIndex - 1
-        if visibleTabs.indices.contains(previousIndex) {
-            return visibleTabs[previousIndex].id
-        }
-
-        return visibleTabs.first?.id
+    /// The core's copy of the tabs, sent the range that changed since the last call.
+    func syncedCoreTabs() -> CoreTabList {
+        coreTabList.update(from: coreTabListTabs, to: tabs)
+        coreTabListTabs = tabs
+        return coreTabList
     }
 
     /// The tab `finishTabClose` will select when the engine reports the shown tab closed, so the engine shows it in
@@ -8389,7 +8368,7 @@ extension BrowserChromeModel: BrowserSyncExpiryScheduling {
         }
 
         if selectedTabID == id {
-            selectedTabID = fallbackTabID(afterClosingTab: closedTab) ?? sidebarTabsForSelectedSpace().first?.id
+            selectedTabID = fallbackTabID(afterClosingTab: closedTab) ?? fallbackTabID(afterClosingTab: nil)
             if let fallback = selectedTabID,
                closedPinnedTabIDs.contains(fallback) || closedAppTabIDs.contains(fallback)
             {
@@ -8672,27 +8651,19 @@ extension BrowserChromeModel: BrowserSyncExpiryScheduling {
     }
 
     func restoreSelectedTabsForSpaces() {
-        for index in spaces.indices {
-            let spaceID = spaces[index].id
-            let visibleTabs = sidebarTabs(forSpaceID: spaceID)
-            let selectedIndex = pendingRestoredSpaces.first { $0.id == spaceID }?.selectedTabIndex
-
-            spaces[index].selectedTabID =
-                if
-                    let selectedIndex,
-                    visibleTabs.indices.contains(selectedIndex)
-                {
-                    visibleTabs[selectedIndex].id
-                } else if
-                    spaceID == selectedSpaceID,
-                    let legacySelectedTabIndex = pendingRestoredSelectedTabIndex,
-                    tabs.indices.contains(legacySelectedTabIndex),
-                    tabs[legacySelectedTabIndex].spaceID == spaceID
-                {
-                    tabs[legacySelectedTabIndex].id
-                } else {
-                    visibleTabs.first?.id
-                }
+        let restored = syncedCoreTabs().spaceSelectedTabs(
+            spaces: spaces.map { space in
+                CoreSpaceTabChoice(
+                    spaceId: space.id,
+                    current: nil,
+                    index: pendingRestoredSpaces.first { $0.id == space.id }?.selectedTabIndex.map(Int64.init),
+                    windowIndex: space.id == selectedSpaceID ? pendingRestoredSelectedTabIndex.map(Int64.init) : nil,
+                )
+            },
+            withoutPage: [],
+        )
+        for (index, selection) in zip(spaces.indices, restored) {
+            spaces[index].selectedTabID = selection
         }
     }
 
@@ -8705,13 +8676,11 @@ extension BrowserChromeModel: BrowserSyncExpiryScheduling {
             return
         }
 
-        let selectedTabIDForSpace = spaces.first { $0.id == selectedSpaceID }?.selectedTabID
-        let candidate = selectedTabIDForSpace.flatMap { tabID -> String? in
-            guard tabs.contains(where: { $0.id == tabID && $0.spaceID == selectedSpaceID }) else {
-                return nil
-            }
-            return tabID
-        } ?? sidebarTabs(forSpaceID: selectedSpaceID).first { !hasNoPage($0.id) }?.id
+        let candidate = syncedCoreTabs().spaceShownTab(
+            spaceId: selectedSpaceID,
+            remembered: spaces.first { $0.id == selectedSpaceID }?.selectedTabID,
+            withoutPage: Array(closedPinnedTabIDs.union(closedAppTabIDs)),
+        )
         // An unloaded tab has no page to show: the Space's remembered tab loads
         // through the same path as a click. A Space without a remembered tab or
         // an open page stays empty.
@@ -8747,22 +8716,17 @@ extension BrowserChromeModel: BrowserSyncExpiryScheduling {
     func selectAdjacentSpace(offset: Int) {
         guard
             spaces.count > 1,
-            let selectedSpaceIndex
-        else {
-            return
-        }
-
-        let nextIndex = (selectedSpaceIndex + offset + spaces.count) % spaces.count
-        selectSpace(id: spaces[nextIndex].id)
+            let selectedSpaceIndex,
+            let nextIndex = coreWrappedIndex(
+                index: UInt32(selectedSpaceIndex),
+                offset: Int64(offset),
+                count: UInt32(spaces.count),
+            ) else { return }
+        selectSpace(id: spaces[Int(nextIndex)].id)
     }
 
     func fallbackSpaceID(afterDeletingSpaceAt index: Int) -> String? {
-        guard spaces.count > 1 else {
-            return nil
-        }
-
-        let fallbackIndex = index < spaces.count - 1 ? index + 1 : index - 1
-        return spaces[fallbackIndex].id
+        coreSpaceAfterDeleting(index: UInt32(index), count: UInt32(spaces.count)).map { spaces[Int($0)].id }
     }
 
     func setSelectedTabID(_ tabID: String?, forSpaceID spaceID: String?) {
@@ -8787,47 +8751,12 @@ extension BrowserChromeModel: BrowserSyncExpiryScheduling {
         spaces[index].selectedTabID = nil
     }
 
-    func sidebarTabsForSelectedSpace() -> [Tab] {
-        guard let selectedSpaceID else {
-            return []
-        }
-
-        return sidebarTabs(forSpaceID: selectedSpaceID)
-    }
-
-    func sidebarTabs(forSpaceID spaceID: String, including extraTab: Tab? = nil) -> [Tab] {
-        var spaceTabs = tabs.filter { $0.spaceID == spaceID && $0.placement != .app }
-        if let extraTab, !spaceTabs.contains(where: { $0.id == extraTab.id }) {
-            spaceTabs.append(extraTab)
-        }
-
-        return spaceTabs
-            .filter { $0.placement == .spacePinned }
-            + spaceTabs.filter { $0.placement == .temporary }
-    }
-
-    func selectedTabIndex(inSpace spaceID: String) -> Int? {
-        guard
-            let selectedTabID = spaces.first(where: { $0.id == spaceID })?.selectedTabID,
-            let index = sidebarTabs(forSpaceID: spaceID).firstIndex(where: { $0.id == selectedTabID })
-        else {
-            return nil
-        }
-
-        return index
-    }
-
     func defaultSpaceTitle(forDisplayIndex displayIndex: Int) -> String {
         BrowserStrings.defaultSpaceTitle(index: displayIndex)
     }
 
     func sanitizedSpaceTitle(from title: String?) -> String? {
-        guard let title else {
-            return nil
-        }
-
-        let trimmedTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
-        return trimmedTitle.isEmpty ? nil : trimmedTitle
+        coreTrimmedTitle(title: title)
     }
 }
 
@@ -9358,12 +9287,7 @@ extension BrowserChromeModel: BrowserSyncExpiryScheduling {
     }
 
     func sanitizedPinnedTabFolderTitle(from title: String?) -> String? {
-        guard let title else {
-            return nil
-        }
-
-        let trimmedTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
-        return trimmedTitle.isEmpty ? nil : trimmedTitle
+        coreTrimmedTitle(title: title)
     }
 
     func lastActivityDate(from snapshotTab: BrowserTabSessionSnapshotTab) -> Date? {
