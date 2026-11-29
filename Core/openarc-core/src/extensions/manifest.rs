@@ -457,7 +457,7 @@ pub(crate) fn deleting_last_path_component(path: &str) -> String {
 }
 
 /// `(path as NSString).lastPathComponent`.
-fn last_path_component(path: &str) -> String {
+pub(crate) fn last_path_component(path: &str) -> String {
     let path = standardized_slashes(path);
     match path.rfind('/') {
         Some(index) if path != "/" => path[index + 1..].to_owned(),

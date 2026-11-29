@@ -5,8 +5,8 @@ import WebKit
 
 // MARK: - BrowserMobileDownload
 
-struct BrowserMobileDownload: Identifiable, Equatable, Codable {
-    enum Status: String, Codable { case downloading, saving, completed, cancelled, failed }
+struct BrowserMobileDownload: Identifiable, Equatable {
+    enum Status: String { case downloading, saving, completed, cancelled, failed }
 
     let id: UUID
     var filename: String
@@ -15,6 +15,47 @@ struct BrowserMobileDownload: Identifiable, Equatable, Codable {
     var receivedBytes: Int64
     var totalBytes: Int64?
     var error: String?
+}
+
+extension BrowserMobileDownload {
+    init?(_ core: CoreMobileDownload) {
+        guard let id = UUID(uuidString: core.id) else { return nil }
+        self.init(
+            id: id, filename: core.filename, sourceURL: core.sourceUrl.flatMap(URL.init(string:)),
+            status: .init(core.status), receivedBytes: core.receivedBytes, totalBytes: core.totalBytes,
+            error: core.error,
+        )
+    }
+
+    var core: CoreMobileDownload {
+        .init(
+            id: id.uuidString, filename: filename, sourceUrl: sourceURL?.absoluteString, status: status.core,
+            receivedBytes: receivedBytes, totalBytes: totalBytes, error: error,
+        )
+    }
+}
+
+extension BrowserMobileDownload.Status {
+    init(_ core: CoreMobileDownloadStatus) {
+        self =
+            switch core {
+            case .downloading: .downloading
+            case .saving: .saving
+            case .completed: .completed
+            case .cancelled: .cancelled
+            case .failed: .failed
+            }
+    }
+
+    var core: CoreMobileDownloadStatus {
+        switch self {
+        case .downloading: .downloading
+        case .saving: .saving
+        case .completed: .completed
+        case .cancelled: .cancelled
+        case .failed: .failed
+        }
+    }
 }
 
 // MARK: - BrowserMobileDownloadClearScope
@@ -147,21 +188,8 @@ enum BrowserMobileDownloadClearResult: Equatable {
     /// the engine's supplied URL would let its original-request fallback retain
     /// a blob token or the entire data URL in the durable manifest.
     static func persistentSourceURL(sourceURL: URL?, requestURL: URL?) -> URL? {
-        for url in [sourceURL, requestURL].compactMap(\.self) {
-            switch url.scheme?.lowercased() {
-            case "http",
-                 "https":
-                if url.host?.isEmpty == false {
-                    return url
-                }
-            case "about":
-                if url.absoluteString.lowercased().split(separator: "#").first == "about:blank" {
-                    return url
-                }
-            default: break
-            }
-        }
-        return nil
+        coreMobileDownloadSourceUrl(sourceUrl: sourceURL?.absoluteString, requestUrl: requestURL?.absoluteString)
+            .flatMap(URL.init(string:))
     }
 
     func captureCompletedClear() -> BrowserMobileDownloadClearScope? {

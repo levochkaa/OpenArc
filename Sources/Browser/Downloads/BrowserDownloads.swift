@@ -6,7 +6,7 @@ import Foundation
 
 // MARK: - BrowserDownloadState
 
-enum BrowserDownloadState: String, Codable, Equatable {
+enum BrowserDownloadState: String, Equatable {
     case inProgress
     case completed
     case canceled
@@ -48,7 +48,7 @@ struct BrowserDownloadUpdate: Equatable {
 
 // MARK: - BrowserDownloadItem
 
-struct BrowserDownloadItem: Identifiable, Codable, Equatable {
+struct BrowserDownloadItem: Identifiable, Equatable {
     let id: String
     var fileName: String
     var urlString: String
@@ -61,13 +61,7 @@ struct BrowserDownloadItem: Identifiable, Codable, Equatable {
     var updatedAt: Date
     var finishedAt: Date?
 
-    var progressFraction: Double? {
-        guard totalBytes > 0 else {
-            return nil
-        }
-
-        return min(max(Double(receivedBytes) / Double(totalBytes), 0), 1)
-    }
+    var progressFraction: Double? { coreDownloadProgress(receivedBytes: receivedBytes, totalBytes: totalBytes) }
 
     var fileURL: URL? {
         guard let fullPath, !fullPath.isEmpty else {
@@ -76,13 +70,48 @@ struct BrowserDownloadItem: Identifiable, Codable, Equatable {
 
         return URL(fileURLWithPath: fullPath, isDirectory: false)
     }
+}
 
-    func withID(_ id: String) -> Self {
-        Self(
-            id: id, fileName: fileName, urlString: urlString, fullPath: fullPath, receivedBytes: receivedBytes,
-            totalBytes: totalBytes, currentSpeedBytesPerSecond: currentSpeedBytesPerSecond, state: state,
-            startedAt: startedAt, updatedAt: updatedAt, finishedAt: finishedAt,
+extension BrowserDownloadItem {
+    init(_ core: CoreDownloadItem) {
+        self.init(
+            id: core.id, fileName: core.fileName, urlString: core.urlString, fullPath: core.fullPath,
+            receivedBytes: core.receivedBytes, totalBytes: core.totalBytes,
+            currentSpeedBytesPerSecond: core.currentSpeedBytesPerSecond, state: .init(core.state),
+            startedAt: Date(timeIntervalSinceReferenceDate: core.startedAt),
+            updatedAt: Date(timeIntervalSinceReferenceDate: core.updatedAt),
+            finishedAt: core.finishedAt.map(Date.init(timeIntervalSinceReferenceDate:)),
         )
+    }
+
+    var core: CoreDownloadItem {
+        .init(
+            id: id, fileName: fileName, urlString: urlString, fullPath: fullPath, receivedBytes: receivedBytes,
+            totalBytes: totalBytes, currentSpeedBytesPerSecond: currentSpeedBytesPerSecond, state: state.core,
+            startedAt: startedAt.timeIntervalSinceReferenceDate, updatedAt: updatedAt.timeIntervalSinceReferenceDate,
+            finishedAt: finishedAt?.timeIntervalSinceReferenceDate,
+        )
+    }
+}
+
+extension BrowserDownloadState {
+    init(_ core: CoreDownloadState) {
+        self =
+            switch core {
+            case .inProgress: .inProgress
+            case .completed: .completed
+            case .canceled: .canceled
+            case .interrupted: .interrupted
+            }
+    }
+
+    var core: CoreDownloadState {
+        switch self {
+        case .inProgress: .inProgress
+        case .completed: .completed
+        case .canceled: .canceled
+        case .interrupted: .interrupted
+        }
     }
 }
 
@@ -90,10 +119,10 @@ struct BrowserDownloadItem: Identifiable, Codable, Equatable {
 
 /// A profile's finished downloads, kept in a file so that the Library and the
 /// sidebar's tray list them after a relaunch. Every window of the profile
-/// records into it and hears what the others record.
+/// records into it and hears what the others record. The rules and the file's
+/// format live in the Rust core (`downloads`, docs/rust-core.md).
 @MainActor final class BrowserDownloadHistory {
     static let didChangeNotification = Notification.Name("BrowserDownloadHistoryDidChange")
-    static let maximumItems = 300
 
     private(set) var items: [BrowserDownloadItem]
 
@@ -101,22 +130,15 @@ struct BrowserDownloadItem: Identifiable, Codable, Equatable {
 
     init(fileURL: URL?) {
         self.fileURL = fileURL
-        let data = fileURL.flatMap { try? Data(contentsOf: $0) }
-        let decoder = JSONDecoder()
-        decoder.dateDecodingStrategy = .secondsSince1970
-        // The engine numbers downloads anew at each launch; kept ones get ids of their own.
-        self.items = (data.flatMap { try? decoder.decode([BrowserDownloadItem].self, from: $0) } ?? [])
-            .filter(\.state.isFinished)
-            .map { $0.withID("kept-" + UUID().uuidString) }
+        let data = fileURL.flatMap { try? Data(contentsOf: $0) } ?? Data()
+        self.items = coreDownloadHistoryRead(data: data).map(BrowserDownloadItem.init)
     }
 
     func record(_ item: BrowserDownloadItem) {
-        guard item.state.isFinished else { return }
-        var item = item
-        item.currentSpeedBytesPerSecond = 0
-        items.removeAll { $0.id == item.id }
-        items.insert(item, at: 0)
-        items = Array(items.sorted { $0.startedAt > $1.startedAt }.prefix(Self.maximumItems))
+        // The core skips running downloads too; this spares their progress updates the bridge.
+        guard item.state.isFinished,
+              let recorded = coreDownloadHistoryRecord(items: items.map(\.core), item: item.core) else { return }
+        items = recorded.map(BrowserDownloadItem.init)
         changed()
     }
 
@@ -138,10 +160,7 @@ struct BrowserDownloadItem: Identifiable, Codable, Equatable {
     }
 
     private func save() {
-        guard let fileURL else { return }
-        let encoder = JSONEncoder()
-        encoder.dateEncodingStrategy = .secondsSince1970
-        guard let data = try? encoder.encode(items) else { return }
+        guard let fileURL, let data = coreDownloadHistoryWrite(items: items.map(\.core)) else { return }
         try? FileManager.default.createDirectory(
             at: fileURL.deletingLastPathComponent(),
             withIntermediateDirectories: true,
@@ -224,48 +243,23 @@ struct BrowserDownloadItem: Identifiable, Codable, Equatable {
     }
 
     func apply(_ update: BrowserDownloadUpdate) {
-        let now = dateProvider()
-        // A page may suggest nothing at first: the file on disk has the name that counts.
-        let savedName = update.fullPath.map { ($0 as NSString).lastPathComponent } ?? ""
-        let fileName = savedName.isEmpty
-            ? sanitizedFileName(update.fileName, fallbackURLString: update.urlString)
-            : savedName
-
-        if let index = items.firstIndex(where: { $0.id == update.id }) {
-            items[index].fileName = fileName
-            items[index].urlString = update.urlString
-            items[index].fullPath = update.fullPath ?? items[index].fullPath
-            items[index].receivedBytes = max(update.receivedBytes, 0)
-            items[index].totalBytes = max(update.totalBytes, 0)
-            items[index].currentSpeedBytesPerSecond = max(update.currentSpeedBytesPerSecond, 0)
-            items[index].state = update.state
-            items[index].updatedAt = now
-            if update.state.isFinished, items[index].finishedAt == nil {
-                items[index].finishedAt = now
-            } else if !update.state.isFinished {
-                items[index].finishedAt = nil
-            }
-            history?.record(items[index])
-            return
-        }
-
-        items.insert(
-            BrowserDownloadItem(
-                id: update.id,
-                fileName: fileName,
-                urlString: update.urlString,
-                fullPath: update.fullPath,
-                receivedBytes: max(update.receivedBytes, 0),
-                totalBytes: max(update.totalBytes, 0),
-                currentSpeedBytesPerSecond: max(update.currentSpeedBytesPerSecond, 0),
-                state: update.state,
-                startedAt: now,
-                updatedAt: now,
-                finishedAt: update.state.isFinished ? now : nil,
+        let index = items.firstIndex { $0.id == update.id }
+        let item = BrowserDownloadItem(coreDownloadApplied(
+            existing: index.map { items[$0].core },
+            update: CoreDownloadUpdate(
+                id: update.id, fileName: update.fileName, urlString: update.urlString, fullPath: update.fullPath,
+                receivedBytes: update.receivedBytes, totalBytes: update.totalBytes,
+                currentSpeedBytesPerSecond: update.currentSpeedBytesPerSecond, state: update.state.core,
             ),
-            at: 0,
-        )
-        history?.record(items[0])
+            now: dateProvider().timeIntervalSinceReferenceDate,
+            defaultFileName: BrowserStrings.downloadsDefaultFileName,
+        ))
+        if let index {
+            items[index] = item
+        } else {
+            items.insert(item, at: 0)
+        }
+        history?.record(item)
     }
 
     /// Moves a finished download's file, as Tidy Downloads' rename and its
@@ -347,30 +341,11 @@ struct BrowserDownloadItem: Identifiable, Codable, Equatable {
     /// What other windows of the profile finished, and a clear made in one of them.
     private func mergeHistory() {
         guard let history else { return }
-        let recorded = Dictionary(history.items.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-        var merged = items.filter { !$0.state.isFinished || recorded[$0.id] != nil }
-        let known = Set(merged.map(\.id))
-        merged += history.items.filter { !known.contains($0.id) }
-        merged.sort { $0.startedAt > $1.startedAt }
+        let merged = coreDownloadsMergeHistory(items: items.map(\.core), history: history.items.map(\.core))
+            .map(BrowserDownloadItem.init)
         if merged != items {
             items = merged
         }
-    }
-
-    private func sanitizedFileName(_ fileName: String, fallbackURLString: String) -> String {
-        let trimmedFileName = fileName.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !trimmedFileName.isEmpty {
-            return trimmedFileName
-        }
-
-        if
-            let url = URL(string: fallbackURLString),
-            !url.lastPathComponent.isEmpty
-        {
-            return url.lastPathComponent
-        }
-
-        return BrowserStrings.downloadsDefaultFileName
     }
 
     private func progressDetailText(for item: BrowserDownloadItem) -> String {

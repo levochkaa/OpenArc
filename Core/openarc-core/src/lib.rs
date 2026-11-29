@@ -14,6 +14,7 @@ pub mod bytes;
 pub mod captures;
 pub mod command_bar;
 pub mod content_blocking;
+pub mod downloads;
 pub mod extensions;
 mod fasthash;
 mod foundation_json;

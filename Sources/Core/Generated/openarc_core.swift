@@ -9345,6 +9345,181 @@ public func FfiConverterTypeCoreDetectedImport_lift(_ buf: RustBuffer) throws ->
 
 
 /**
+ * A download in a window's list. Dates are seconds since 2001, as `Date` keeps them; the history file holds
+ * seconds since 1970.
+ */
+public struct CoreDownloadItem: Equatable, Hashable {
+    public var id: String
+    public var fileName: String
+    public var urlString: String
+    public var fullPath: String?
+    public var receivedBytes: Int64
+    public var totalBytes: Int64
+    public var currentSpeedBytesPerSecond: Int64
+    public var state: CoreDownloadState
+    public var startedAt: Double
+    public var updatedAt: Double
+    public var finishedAt: Double?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(id: String, fileName: String, urlString: String, fullPath: String?, receivedBytes: Int64, totalBytes: Int64, currentSpeedBytesPerSecond: Int64, state: CoreDownloadState, startedAt: Double, updatedAt: Double, finishedAt: Double?) {
+        self.id = id
+        self.fileName = fileName
+        self.urlString = urlString
+        self.fullPath = fullPath
+        self.receivedBytes = receivedBytes
+        self.totalBytes = totalBytes
+        self.currentSpeedBytesPerSecond = currentSpeedBytesPerSecond
+        self.state = state
+        self.startedAt = startedAt
+        self.updatedAt = updatedAt
+        self.finishedAt = finishedAt
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreDownloadItem: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreDownloadItem: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreDownloadItem {
+        return
+            try CoreDownloadItem(
+                id: FfiConverterString.read(from: &buf), 
+                fileName: FfiConverterString.read(from: &buf), 
+                urlString: FfiConverterString.read(from: &buf), 
+                fullPath: FfiConverterOptionString.read(from: &buf), 
+                receivedBytes: FfiConverterInt64.read(from: &buf), 
+                totalBytes: FfiConverterInt64.read(from: &buf), 
+                currentSpeedBytesPerSecond: FfiConverterInt64.read(from: &buf), 
+                state: FfiConverterTypeCoreDownloadState.read(from: &buf), 
+                startedAt: FfiConverterDouble.read(from: &buf), 
+                updatedAt: FfiConverterDouble.read(from: &buf), 
+                finishedAt: FfiConverterOptionDouble.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreDownloadItem, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.id, into: &buf)
+        FfiConverterString.write(value.fileName, into: &buf)
+        FfiConverterString.write(value.urlString, into: &buf)
+        FfiConverterOptionString.write(value.fullPath, into: &buf)
+        FfiConverterInt64.write(value.receivedBytes, into: &buf)
+        FfiConverterInt64.write(value.totalBytes, into: &buf)
+        FfiConverterInt64.write(value.currentSpeedBytesPerSecond, into: &buf)
+        FfiConverterTypeCoreDownloadState.write(value.state, into: &buf)
+        FfiConverterDouble.write(value.startedAt, into: &buf)
+        FfiConverterDouble.write(value.updatedAt, into: &buf)
+        FfiConverterOptionDouble.write(value.finishedAt, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreDownloadItem_lift(_ buf: RustBuffer) throws -> CoreDownloadItem {
+    return try FfiConverterTypeCoreDownloadItem.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreDownloadItem_lower(_ value: CoreDownloadItem) -> RustBuffer {
+    return FfiConverterTypeCoreDownloadItem.lower(value)
+}
+
+
+/**
+ * What the engine reports about a download.
+ */
+public struct CoreDownloadUpdate: Equatable, Hashable {
+    public var id: String
+    public var fileName: String
+    public var urlString: String
+    public var fullPath: String?
+    public var receivedBytes: Int64
+    public var totalBytes: Int64
+    public var currentSpeedBytesPerSecond: Int64
+    public var state: CoreDownloadState
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(id: String, fileName: String, urlString: String, fullPath: String?, receivedBytes: Int64, totalBytes: Int64, currentSpeedBytesPerSecond: Int64, state: CoreDownloadState) {
+        self.id = id
+        self.fileName = fileName
+        self.urlString = urlString
+        self.fullPath = fullPath
+        self.receivedBytes = receivedBytes
+        self.totalBytes = totalBytes
+        self.currentSpeedBytesPerSecond = currentSpeedBytesPerSecond
+        self.state = state
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreDownloadUpdate: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreDownloadUpdate: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreDownloadUpdate {
+        return
+            try CoreDownloadUpdate(
+                id: FfiConverterString.read(from: &buf), 
+                fileName: FfiConverterString.read(from: &buf), 
+                urlString: FfiConverterString.read(from: &buf), 
+                fullPath: FfiConverterOptionString.read(from: &buf), 
+                receivedBytes: FfiConverterInt64.read(from: &buf), 
+                totalBytes: FfiConverterInt64.read(from: &buf), 
+                currentSpeedBytesPerSecond: FfiConverterInt64.read(from: &buf), 
+                state: FfiConverterTypeCoreDownloadState.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreDownloadUpdate, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.id, into: &buf)
+        FfiConverterString.write(value.fileName, into: &buf)
+        FfiConverterString.write(value.urlString, into: &buf)
+        FfiConverterOptionString.write(value.fullPath, into: &buf)
+        FfiConverterInt64.write(value.receivedBytes, into: &buf)
+        FfiConverterInt64.write(value.totalBytes, into: &buf)
+        FfiConverterInt64.write(value.currentSpeedBytesPerSecond, into: &buf)
+        FfiConverterTypeCoreDownloadState.write(value.state, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreDownloadUpdate_lift(_ buf: RustBuffer) throws -> CoreDownloadUpdate {
+    return try FfiConverterTypeCoreDownloadUpdate.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreDownloadUpdate_lower(_ value: CoreDownloadUpdate) -> RustBuffer {
+    return FfiConverterTypeCoreDownloadUpdate.lower(value)
+}
+
+
+/**
  * A row and the list it sat in when the drag captured it.
  */
 public struct CoreDropItem: Equatable, Hashable {
@@ -10818,6 +10993,83 @@ public func FfiConverterTypeCoreListedTab_lift(_ buf: RustBuffer) throws -> Core
 #endif
 @Sendable public func FfiConverterTypeCoreListedTab_lower(_ value: CoreListedTab) -> RustBuffer {
     return FfiConverterTypeCoreListedTab.lower(value)
+}
+
+
+/**
+ * A download a phone keeps. `id` is a UUID in upper case; `source_url` is an absolute address.
+ */
+public struct CoreMobileDownload: Equatable, Hashable {
+    public var id: String
+    public var filename: String
+    public var sourceUrl: String?
+    public var status: CoreMobileDownloadStatus
+    public var receivedBytes: Int64
+    public var totalBytes: Int64?
+    public var error: String?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(id: String, filename: String, sourceUrl: String?, status: CoreMobileDownloadStatus, receivedBytes: Int64, totalBytes: Int64?, error: String?) {
+        self.id = id
+        self.filename = filename
+        self.sourceUrl = sourceUrl
+        self.status = status
+        self.receivedBytes = receivedBytes
+        self.totalBytes = totalBytes
+        self.error = error
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreMobileDownload: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreMobileDownload: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreMobileDownload {
+        return
+            try CoreMobileDownload(
+                id: FfiConverterString.read(from: &buf), 
+                filename: FfiConverterString.read(from: &buf), 
+                sourceUrl: FfiConverterOptionString.read(from: &buf), 
+                status: FfiConverterTypeCoreMobileDownloadStatus.read(from: &buf), 
+                receivedBytes: FfiConverterInt64.read(from: &buf), 
+                totalBytes: FfiConverterOptionInt64.read(from: &buf), 
+                error: FfiConverterOptionString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreMobileDownload, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.id, into: &buf)
+        FfiConverterString.write(value.filename, into: &buf)
+        FfiConverterOptionString.write(value.sourceUrl, into: &buf)
+        FfiConverterTypeCoreMobileDownloadStatus.write(value.status, into: &buf)
+        FfiConverterInt64.write(value.receivedBytes, into: &buf)
+        FfiConverterOptionInt64.write(value.totalBytes, into: &buf)
+        FfiConverterOptionString.write(value.error, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreMobileDownload_lift(_ buf: RustBuffer) throws -> CoreMobileDownload {
+    return try FfiConverterTypeCoreMobileDownload.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreMobileDownload_lower(_ value: CoreMobileDownload) -> RustBuffer {
+    return FfiConverterTypeCoreMobileDownload.lower(value)
 }
 
 
@@ -18509,6 +18761,86 @@ public func FfiConverterTypeCoreDocumentOption_lift(_ buf: RustBuffer) throws ->
 
 
 
+
+public enum CoreDownloadState: Equatable, Hashable {
+    
+    case inProgress
+    case completed
+    case canceled
+    case interrupted
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension CoreDownloadState: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreDownloadState: FfiConverterRustBuffer {
+    typealias SwiftType = CoreDownloadState
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreDownloadState {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .inProgress
+        
+        case 2: return .completed
+        
+        case 3: return .canceled
+        
+        case 4: return .interrupted
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: CoreDownloadState, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .inProgress:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .completed:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .canceled:
+            writeInt(&buf, Int32(3))
+        
+        
+        case .interrupted:
+            writeInt(&buf, Int32(4))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreDownloadState_lift(_ buf: RustBuffer) throws -> CoreDownloadState {
+    return try FfiConverterTypeCoreDownloadState.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreDownloadState_lower(_ value: CoreDownloadState) -> RustBuffer {
+    return FfiConverterTypeCoreDownloadState.lower(value)
+}
+
+
+
 /**
  * The list a row sits in.
  */
@@ -19896,6 +20228,164 @@ public func FfiConverterTypeCoreLinkRouteMatch_lift(_ buf: RustBuffer) throws ->
 #endif
 @Sendable public func FfiConverterTypeCoreLinkRouteMatch_lower(_ value: CoreLinkRouteMatch) -> RustBuffer {
     return FfiConverterTypeCoreLinkRouteMatch.lower(value)
+}
+
+
+
+public 
+enum CoreMobileDownloadManifestError: Swift.Error, Equatable, Hashable, Foundation.LocalizedError {
+
+    
+    
+    case Invalid
+
+    
+
+    
+
+    
+    public var errorDescription: String? {
+        String(reflecting: self)
+    }
+    
+}
+
+#if compiler(>=6)
+extension CoreMobileDownloadManifestError: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreMobileDownloadManifestError: FfiConverterRustBuffer {
+    typealias SwiftType = CoreMobileDownloadManifestError
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreMobileDownloadManifestError {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+
+        
+
+        
+        case 1: return .Invalid
+
+         default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: CoreMobileDownloadManifestError, into buf: inout [UInt8]) {
+        switch value {
+
+        
+
+        
+        
+        case .Invalid:
+            writeInt(&buf, Int32(1))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreMobileDownloadManifestError_lift(_ buf: RustBuffer) throws -> CoreMobileDownloadManifestError {
+    return try FfiConverterTypeCoreMobileDownloadManifestError.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreMobileDownloadManifestError_lower(_ value: CoreMobileDownloadManifestError) -> RustBuffer {
+    return FfiConverterTypeCoreMobileDownloadManifestError.lower(value)
+}
+
+
+
+public enum CoreMobileDownloadStatus: Equatable, Hashable {
+    
+    case downloading
+    case saving
+    case completed
+    case cancelled
+    case failed
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension CoreMobileDownloadStatus: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreMobileDownloadStatus: FfiConverterRustBuffer {
+    typealias SwiftType = CoreMobileDownloadStatus
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreMobileDownloadStatus {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .downloading
+        
+        case 2: return .saving
+        
+        case 3: return .completed
+        
+        case 4: return .cancelled
+        
+        case 5: return .failed
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: CoreMobileDownloadStatus, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .downloading:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .saving:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .completed:
+            writeInt(&buf, Int32(3))
+        
+        
+        case .cancelled:
+            writeInt(&buf, Int32(4))
+        
+        
+        case .failed:
+            writeInt(&buf, Int32(5))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreMobileDownloadStatus_lift(_ buf: RustBuffer) throws -> CoreMobileDownloadStatus {
+    return try FfiConverterTypeCoreMobileDownloadStatus.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreMobileDownloadStatus_lower(_ value: CoreMobileDownloadStatus) -> RustBuffer {
+    return FfiConverterTypeCoreMobileDownloadStatus.lower(value)
 }
 
 
@@ -24662,6 +25152,30 @@ fileprivate struct FfiConverterOptionTypeCoreCommandSuggestion: FfiConverterRust
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeCoreDownloadItem: FfiConverterRustBuffer {
+    typealias SwiftType = CoreDownloadItem?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeCoreDownloadItem.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeCoreDownloadItem.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypeCoreDropItem: FfiConverterRustBuffer {
     typealias SwiftType = CoreDropItem?
 
@@ -25910,6 +26424,30 @@ fileprivate struct FfiConverterOptionSequenceTypeCoreChromiumKeyword: FfiConvert
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionSequenceTypeCoreDownloadItem: FfiConverterRustBuffer {
+    typealias SwiftType = [CoreDownloadItem]?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterSequenceTypeCoreDownloadItem.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterSequenceTypeCoreDownloadItem.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionSequenceTypeCoreFolderSnapshot: FfiConverterRustBuffer {
     typealias SwiftType = [CoreFolderSnapshot]?
 
@@ -26676,6 +27214,31 @@ fileprivate struct FfiConverterSequenceTypeCoreDetectedImport: FfiConverterRustB
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeCoreDownloadItem: FfiConverterRustBuffer {
+    typealias SwiftType = [CoreDownloadItem]
+
+    public static func write(_ value: [CoreDownloadItem], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeCoreDownloadItem.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [CoreDownloadItem] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [CoreDownloadItem]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeCoreDownloadItem.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeCoreDropItem: FfiConverterRustBuffer {
     typealias SwiftType = [CoreDropItem]
 
@@ -26943,6 +27506,31 @@ fileprivate struct FfiConverterSequenceTypeCoreListedTab: FfiConverterRustBuffer
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypeCoreListedTab.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeCoreMobileDownload: FfiConverterRustBuffer {
+    typealias SwiftType = [CoreMobileDownload]
+
+    public static func write(_ value: [CoreMobileDownload], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeCoreMobileDownload.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [CoreMobileDownload] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [CoreMobileDownload]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeCoreMobileDownload.read(from: &buf))
         }
         return seq
     }
@@ -29559,6 +30147,133 @@ public func coreHidingStyleSheet(selectors: [String]) -> String  {
         uniffiCallStatus in
     uniffi_openarc_core_fn_func_core_hiding_style_sheet(
         FfiConverterSequenceString.lower(selectors),uniffiCallStatus
+    )
+})
+}
+/**
+ * A download after the engine reports on it at `now` (seconds since 2001); `existing` is the list's entry
+ * for it, if any, and a new one goes first in the list. The file on disk has the name that counts; negative
+ * counts read as zero.
+ */
+public func coreDownloadApplied(existing: CoreDownloadItem?, update: CoreDownloadUpdate, now: Double, defaultFileName: String) -> CoreDownloadItem  {
+    return try!  FfiConverterTypeCoreDownloadItem_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_download_applied(
+        FfiConverterOptionTypeCoreDownloadItem.lower(existing),
+        FfiConverterTypeCoreDownloadUpdate_lower(update),
+        FfiConverterDouble.lower(now),
+        FfiConverterString.lower(defaultFileName),uniffiCallStatus
+    )
+})
+}
+/**
+ * The finished downloads a history file keeps; an unreadable file keeps none. The engine numbers downloads
+ * anew at each launch, so each kept one gets an identity of its own.
+ */
+public func coreDownloadHistoryRead(data: Data) -> [CoreDownloadItem]  {
+    return try!  FfiConverterSequenceTypeCoreDownloadItem.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_download_history_read(
+        FfiConverterData.lower(data),uniffiCallStatus
+    )
+})
+}
+/**
+ * The history after a finished download: it goes first, without its speed, and replaces an earlier record of
+ * it; the latest started come first, up to 300. `None` while it runs.
+ */
+public func coreDownloadHistoryRecord(items: [CoreDownloadItem], item: CoreDownloadItem) -> [CoreDownloadItem]?  {
+    return try!  FfiConverterOptionSequenceTypeCoreDownloadItem.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_download_history_record(
+        FfiConverterSequenceTypeCoreDownloadItem.lower(items),
+        FfiConverterTypeCoreDownloadItem_lower(item),uniffiCallStatus
+    )
+})
+}
+/**
+ * The history file, as `JSONEncoder` writes it with dates in seconds since 1970; `None` when a date is not
+ * finite, which `JSONEncoder` refuses.
+ */
+public func coreDownloadHistoryWrite(items: [CoreDownloadItem]) -> Data?  {
+    return try!  FfiConverterOptionData.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_download_history_write(
+        FfiConverterSequenceTypeCoreDownloadItem.lower(items),uniffiCallStatus
+    )
+})
+}
+/**
+ * How far a download is, from 0 to 1; `None` when its size is unknown.
+ */
+public func coreDownloadProgress(receivedBytes: Int64, totalBytes: Int64) -> Double?  {
+    return try!  FfiConverterOptionDouble.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_download_progress(
+        FfiConverterInt64.lower(receivedBytes),
+        FfiConverterInt64.lower(totalBytes),uniffiCallStatus
+    )
+})
+}
+/**
+ * The list with what other windows of the profile finished, and without finished downloads a clear made in
+ * one of them dropped; the latest started first.
+ */
+public func coreDownloadsMergeHistory(items: [CoreDownloadItem], history: [CoreDownloadItem]) -> [CoreDownloadItem]  {
+    return try!  FfiConverterSequenceTypeCoreDownloadItem.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_downloads_merge_history(
+        FfiConverterSequenceTypeCoreDownloadItem.lower(items),
+        FfiConverterSequenceTypeCoreDownloadItem.lower(history),uniffiCallStatus
+    )
+})
+}
+/**
+ * The downloads a phone's manifest keeps: version 1, distinct identities, and only completed downloads whose
+ * name is safe, whose size is whole and which carry no error.
+ */
+public func coreMobileDownloadManifestRead(data: Data)throws  -> [CoreMobileDownload]  {
+    return try  FfiConverterSequenceTypeCoreMobileDownload.lift(try rustCallWithError(FfiConverterTypeCoreMobileDownloadManifestError_lift) {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_mobile_download_manifest_read(
+        FfiConverterData.lower(data),uniffiCallStatus
+    )
+})
+}
+/**
+ * The manifest, as `JSONEncoder` writes it.
+ */
+public func coreMobileDownloadManifestWrite(entries: [CoreMobileDownload]) -> Data  {
+    return try!  FfiConverterData.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_mobile_download_manifest_write(
+        FfiConverterSequenceTypeCoreMobileDownload.lower(entries),uniffiCallStatus
+    )
+})
+}
+/**
+ * The name a phone saves a download under: the suggestion's last path part without control and format
+ * characters or colons, trimmed of whitespace and dots, cut to 200 UTF-8 bytes between characters, and
+ * `Download` when nothing is left.
+ */
+public func coreMobileDownloadSafeFilename(suggested: String) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_mobile_download_safe_filename(
+        FfiConverterString.lower(suggested),uniffiCallStatus
+    )
+})
+}
+/**
+ * The address a phone keeps as a download's source: the page's, else the request's, when it is a web page
+ * with a host or `about:blank`. A generated transfer's blob or data address is never kept.
+ */
+public func coreMobileDownloadSourceUrl(sourceUrl: String?, requestUrl: String?) -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_mobile_download_source_url(
+        FfiConverterOptionString.lower(sourceUrl),
+        FfiConverterOptionString.lower(requestUrl),uniffiCallStatus
     )
 })
 }
@@ -32868,6 +33583,36 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_hiding_style_sheet() != 26148) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_download_applied() != 28438) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_download_history_read() != 9274) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_download_history_record() != 55282) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_download_history_write() != 5642) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_download_progress() != 50523) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_downloads_merge_history() != 58438) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_mobile_download_manifest_read() != 16537) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_mobile_download_manifest_write() != 33473) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_mobile_download_safe_filename() != 43795) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_mobile_download_source_url() != 10613) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_extension_background_plan() != 19438) {

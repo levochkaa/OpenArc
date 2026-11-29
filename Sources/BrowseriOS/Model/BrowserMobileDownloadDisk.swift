@@ -40,11 +40,6 @@ protocol BrowserMobileDownloadStoring: Sendable {
 actor BrowserMobileDownloadDisk: BrowserMobileDownloadStoring {
     // MARK: Private
 
-    private struct Manifest: Codable {
-        let version: Int
-        let entries: [BrowserMobileDownload]
-    }
-
     private static let maximumManifestBytes = 8 * 1024 * 1024
 
     private let directory: URL
@@ -69,17 +64,9 @@ actor BrowserMobileDownloadDisk: BrowserMobileDownloadStoring {
 
     // MARK: Internal
 
+    /// The file name rules and the manifest's format live in the Rust core (`downloads`, docs/rust-core.md).
     nonisolated static func safeFilename(_ suggested: String) -> String {
-        let last = suggested.replacing("\\", with: "/").components(separatedBy: "/").last ?? ""
-        let allowed = last.unicodeScalars.filter { !CharacterSet.controlCharacters.contains($0) && $0 != ":" }
-        let trimmed = String(String.UnicodeScalarView(allowed))
-            .trimmingCharacters(in: .whitespacesAndNewlines.union(CharacterSet(charactersIn: ".")))
-        var result = ""
-        for character in trimmed {
-            guard result.utf8.count + String(character).utf8.count <= 200 else { break }
-            result.append(character)
-        }
-        return result.isEmpty ? "Download" : result
+        coreMobileDownloadSafeFilename(suggested: suggested)
     }
 
     func load() throws -> [BrowserMobileDownload] {
@@ -214,13 +201,12 @@ actor BrowserMobileDownloadDisk: BrowserMobileDownloadStoring {
             else {
                 throw BrowserMobileDownloadError.invalidManifest
             }
-            let manifest = try JSONDecoder().decode(Manifest.self, from: Data(contentsOf: manifestURL))
-            guard manifest.version == 1, Set(manifest.entries.map(\.id)).count == manifest.entries.count,
-                  manifest.entries.allSatisfy({
-                      $0.status == .completed && $0.filename == Self.safeFilename($0.filename)
-                          && $0.receivedBytes >= 0 && $0.totalBytes == $0.receivedBytes && $0.error == nil
-                  }) else { throw BrowserMobileDownloadError.invalidManifest }
-            restored = manifest.entries
+            let data = try Data(contentsOf: manifestURL)
+            guard let stored = try? coreMobileDownloadManifestRead(data: data) else {
+                throw BrowserMobileDownloadError.invalidManifest
+            }
+            restored = stored.compactMap(BrowserMobileDownload.init)
+            guard restored.count == stored.count else { throw BrowserMobileDownloadError.invalidManifest }
         }
         // Do not touch any bytes until the manifest is known to be valid.
         // UUID directories without a committed record are interrupted transfers.
@@ -238,7 +224,7 @@ actor BrowserMobileDownloadDisk: BrowserMobileDownloadStoring {
     }
 
     private func commit(_ entries: [BrowserMobileDownload]) throws {
-        let data = try JSONEncoder().encode(Manifest(version: 1, entries: entries))
+        let data = coreMobileDownloadManifestWrite(entries: entries.map(\.core))
         guard data.count <= Self.maximumManifestBytes else { throw BrowserMobileDownloadError.invalidManifest }
         try writeManifest(data, manifestURL)
     }
