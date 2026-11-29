@@ -701,6 +701,9 @@ static __weak LadybirdWebView* s_color_panel_owner;
                 case Gfx::StandardCursor::DragCopy:
                     [[NSCursor dragCopyCursor] set];
                     break;
+                case Gfx::StandardCursor::DragLink:
+                    [[NSCursor dragLinkCursor] set];
+                    break;
                 case Gfx::StandardCursor::Move:
                     // FIXME: AppKit does not have a corresponding cursor, so we should make one.
                     [[NSCursor dragCopyCursor] set];
@@ -709,9 +712,12 @@ static __weak LadybirdWebView* s_color_panel_owner;
                     // FIXME: AppKit does not have a corresponding cursor, so we should make one.
                     [[NSCursor arrowCursor] set];
                     break;
-                case Gfx::StandardCursor::Disallowed:
+                case Gfx::StandardCursor::Progress:
                     // FIXME: AppKit does not have a corresponding cursor, so we should make one.
                     [[NSCursor arrowCursor] set];
+                    break;
+                case Gfx::StandardCursor::Disallowed:
+                    [[NSCursor operationNotAllowedCursor] set];
                     break;
                 case Gfx::StandardCursor::Eyedropper:
                     // FIXME: AppKit does not have a corresponding cursor, so we should make one.
@@ -1710,7 +1716,11 @@ static NSImage* crash_overlay_icon()
 
 - (void)quickLookWithEvent:(NSEvent*)event
 {
-    auto position = Ladybird::ns_point_to_gfx_point([self convertPoint:[event locationInWindow] fromView:nil]);
+    // Control-Command-D, the system's Look Up shortcut, arrives here as a key event, whose location means nothing; it
+    // looks up the word under the mouse pointer.
+    auto is_key_event = event.type == NSEventTypeKeyDown || event.type == NSEventTypeKeyUp || event.type == NSEventTypeFlagsChanged;
+    auto location_in_window = (is_key_event || event.window != self.window) ? self.window.mouseLocationOutsideOfEventStream : event.locationInWindow;
+    auto position = Ladybird::ns_point_to_gfx_point([self convertPoint:location_in_window fromView:nil]);
     if (!m_web_view_bridge->look_up_selected_text_at(position))
         [super quickLookWithEvent:event];
 }
