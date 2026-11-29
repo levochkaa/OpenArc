@@ -427,7 +427,10 @@ final class BrowserUserPreferencesStore: ObservableObject {
 
     /// The built-in ad, tracker and cookie banner blocker, and the sites allowed to show ads.
     @Published var contentBlocking: BrowserContentBlockingSettings {
-        didSet { userDefaults.set(try? JSONEncoder().encode(contentBlocking), forKey: Key.contentBlocking) }
+        didSet { userDefaults.set(
+            coreContentBlockingSettingsWrite(settings: contentBlocking.core),
+            forKey: Key.contentBlocking,
+        ) }
     }
 
     /// Which Max features are on; all are off until turned on in Settings.
@@ -437,7 +440,7 @@ final class BrowserUserPreferencesStore: ObservableObject {
 
     /// Each site's Boost, in the order they were made.
     @Published var boosts: [BrowserBoost] {
-        didSet { userDefaults.set(try? JSONEncoder().encode(boosts), forKey: Key.boosts) }
+        didSet { userDefaults.set(coreBoostsWrite(boosts: boosts.map(\.core)), forKey: Key.boosts) }
     }
 
     /// Pages run Boosts; off, every Boost is kept but none applies.
@@ -577,19 +580,17 @@ final class BrowserUserPreferencesStore: ObservableObject {
             .map { BrowserSiteSearch($0).withCurrentDefaultColor } ?? BrowserSiteSearch.arcDefaults
         self.sitePermissionDecisions = userDefaults.data(forKey: Key.sitePermissionDecisions)
             .map { coreSitePermissionDecisionsRead(data: $0).map(BrowserSitePermissionDecision.init) } ?? []
-        let boostData = userDefaults.data(forKey: Key.boosts)
-        let boosts = boostData.flatMap { try? JSONDecoder().decode([BrowserBoost].self, from: $0) } ?? []
-        // Boosts saved before sync got their identities while decoding; keep them.
-        if let boostData, !boosts.isEmpty,
-           (try? JSONSerialization.jsonObject(with: boostData) as? [[String: Any]])?
-            .contains(where: { $0["syncID"] == nil }) == true
-        {
-            userDefaults.set(try? JSONEncoder().encode(boosts), forKey: Key.boosts)
+        let storedBoosts = userDefaults.data(forKey: Key.boosts).map { coreBoostsRead(data: $0) }
+        let boosts = storedBoosts?.boosts.map(BrowserBoost.init) ?? []
+        // Boosts saved before sync got their identities while being read; keep them.
+        if storedBoosts?.needsSave == true {
+            userDefaults.set(coreBoostsWrite(boosts: boosts.map(\.core)), forKey: Key.boosts)
         }
         self.boosts = boosts
         self.boostsEnabled = Self.loadBool(userDefaults, key: Key.boostsEnabled, defaultValue: true)
         self.contentBlocking = userDefaults.data(forKey: Key.contentBlocking)
-            .flatMap { try? JSONDecoder().decode(BrowserContentBlockingSettings.self, from: $0) } ?? .init()
+            .flatMap { coreContentBlockingSettingsRead(data: $0) }
+            .map(BrowserContentBlockingSettings.init) ?? .init()
     }
 
     private static func loadBool(_ userDefaults: UserDefaults, key: String, defaultValue: Bool) -> Bool {

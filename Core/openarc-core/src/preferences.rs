@@ -1,13 +1,17 @@
 //! Settings the app keeps as JSON in its preferences, as `JSONEncoder` wrote them and `JSONDecoder` reads them:
-//! link routes, site searches, remembered permission answers, sites in Developer Mode and Max's features. A list
-//! with one unreadable entry reads as none, as the app's `try?` decoding did. The platform stores the bytes.
+//! link routes, site searches, remembered permission answers, sites in Developer Mode, Max's features, the
+//! content blocker's settings and Boosts. A list with one unreadable entry reads as none, as the app's `try?`
+//! decoding did. The platform stores the bytes.
 
 use serde_json::Value;
 
+use crate::boosts::CoreBoost;
 use crate::bytes::Bytes;
+use crate::content_blocking::blocker::{CoreAllowedSites, CoreContentBlockingSettings};
 use crate::site_permissions::{CoreSitePermissionDecision, CoreSitePermissionKind};
 use crate::site_search::CoreSiteSearch;
 use crate::sync::json::{self as wire, Decoded, Format, Json, Keyed, Object};
+use crate::sync::model::{CoreBoostColors, CoreBoostTextCase, CoreBoostTint};
 
 /// Where a link route sends links.
 #[derive(Clone, Debug, PartialEq, uniffi::Enum)]
@@ -46,6 +50,14 @@ pub struct CoreMaxSettings {
     pub enabled_features: Vec<String>,
     pub enables_future_features: bool,
     pub known_features: Vec<String>,
+}
+
+/// The stored Boosts, and whether they need saving again: a Boost saved before sync got its identity while being
+/// read.
+#[derive(Clone, Debug, PartialEq, uniffi::Record)]
+pub struct CoreStoredBoosts {
+    pub boosts: Vec<CoreBoost>,
+    pub needs_save: bool,
 }
 
 // MARK: - Reading
@@ -226,6 +238,108 @@ pub fn max_settings_read(data: Bytes, features: Vec<String>) -> Option<CoreMaxSe
     Some(settings)
 }
 
+/// The content blocker's settings: each list on unless turned off, and the sites allowed; `None` when the data does
+/// not read.
+#[uniffi::export(name = "core_content_blocking_settings_read")]
+pub fn content_blocking_settings_read(data: Bytes) -> Option<CoreContentBlockingSettings> {
+    let value = parse(&data).ok()?;
+    let fields = Keyed::of(&value).ok()?;
+    let by_kind = match fields.present("allowedSitesByKind") {
+        None => Vec::new(),
+        Some(Value::Object(kinds)) => kinds
+            .iter()
+            .map(|(kind, sites)| Some(CoreAllowedSites { kind: kind.clone(), sites: wire::strings(sites).ok()? }))
+            .collect::<Option<Vec<_>>>()?,
+        Some(_) => return None,
+    };
+    Some(CoreContentBlockingSettings {
+        blocks_ads: fields.decode_if_present("blocksAds", wire::boolean).ok()?.unwrap_or(true),
+        blocks_trackers: fields.decode_if_present("blocksTrackers", wire::boolean).ok()?.unwrap_or(true),
+        blocks_cookie_banners: fields.decode_if_present("blocksCookieBanners", wire::boolean).ok()?.unwrap_or(true),
+        allowed_sites: fields.decode_if_present("allowedSites", wire::strings).ok()?.unwrap_or_default(),
+        allowed_sites_by_kind: by_kind,
+    })
+}
+
+fn tint(value: &Value) -> Decoded<CoreBoostTint> {
+    let fields = Keyed::of(value)?;
+    Ok(CoreBoostTint {
+        hue: fields.decode("hue", wire::double)?,
+        saturation: fields.decode("saturation", wire::double)?,
+        secondary_hue_offset: fields.decode("secondaryHueOffset", wire::double)?,
+    })
+}
+
+/// A Boost's colors; each field that does not read takes its default.
+fn colors(value: &Value) -> Decoded<CoreBoostColors> {
+    let fields = Keyed::of(value)?;
+    Ok(CoreBoostColors {
+        tint: fields.lenient("tint", tint),
+        inverts_lightness: fields.lenient("invertsLightness", wire::boolean).unwrap_or(false),
+        contrast: fields.lenient("contrast", wire::double).unwrap_or(1.0),
+        brightness: fields.lenient("brightness", wire::double).unwrap_or(1.0),
+        original_saturation: fields.lenient("originalSaturation", wire::double).unwrap_or(0.0),
+    })
+}
+
+fn text_case(name: &str) -> Option<CoreBoostTextCase> {
+    match name {
+        "capitalize" => Some(CoreBoostTextCase::Capitalize),
+        "uppercase" => Some(CoreBoostTextCase::Uppercase),
+        "lowercase" => Some(CoreBoostTextCase::Lowercase),
+        _ => None,
+    }
+}
+
+/// A new identity, as `UUID().uuidString` makes one.
+fn new_uuid() -> String {
+    let mut bytes = [0u8; 16];
+    getrandom::fill(&mut bytes).unwrap_or_default();
+    bytes[6] = bytes[6] & 0x0F | 0x40;
+    bytes[8] = bytes[8] & 0x3F | 0x80;
+    let hex: String = bytes.iter().map(|byte| format!("{byte:02X}")).collect();
+    format!("{}-{}-{}-{}-{}", &hex[..8], &hex[8..12], &hex[12..16], &hex[16..20], &hex[20..])
+}
+
+/// The stored Boosts. Fields a later version may shape differently read leniently; a Boost saved before sync gets
+/// an identity, and the list needs saving again when an entry lacked the key.
+#[uniffi::export(name = "core_boosts_read")]
+pub fn boosts_read(data: Bytes) -> CoreStoredBoosts {
+    let value = parse(&data);
+    let boosts = value
+        .as_ref()
+        .ok()
+        .and_then(|value| {
+            wire::array(value, |value| {
+                let fields = Keyed::of(value)?;
+                Ok(CoreBoost {
+                    sync_id: fields.decode_if_present("syncID", wire::string)?.unwrap_or_else(new_uuid),
+                    host: fields.decode("host", wire::string)?,
+                    is_enabled: fields.decode_if_present("isEnabled", wire::boolean)?.unwrap_or(true),
+                    css: fields.decode_if_present("css", wire::string)?.unwrap_or_default(),
+                    java_script: fields.decode_if_present("javaScript", wire::string)?.unwrap_or_default(),
+                    zapped_selectors: fields.decode_if_present("zappedSelectors", wire::strings)?.unwrap_or_default(),
+                    title: fields.lenient("title", wire::string),
+                    colors: fields.lenient("colors", colors),
+                    font_family: fields.lenient("fontFamily", wire::string),
+                    text_case: fields.lenient("textCase", wire::string).and_then(|name| text_case(&name)),
+                    text_zoom: fields.lenient("textZoom", wire::double),
+                })
+            })
+            .ok()
+        })
+        .unwrap_or_default();
+    // `JSONSerialization`'s reading: every entry an object, one without the key; a null counts as present.
+    let lacks_identity = value.ok().is_some_and(|value| match value {
+        Value::Array(entries) => {
+            entries.iter().all(Value::is_object) && entries.iter().any(|entry| entry.get("syncID").is_none())
+        }
+        _ => false,
+    });
+    let needs_save = !boosts.is_empty() && lacks_identity;
+    CoreStoredBoosts { boosts, needs_save }
+}
+
 // MARK: - Writing
 
 fn write(json: Json) -> Bytes {
@@ -322,6 +436,77 @@ pub fn max_settings_write(settings: CoreMaxSettings) -> Bytes {
     )
 }
 
+#[uniffi::export(name = "core_content_blocking_settings_write")]
+pub fn content_blocking_settings_write(settings: CoreContentBlockingSettings) -> Bytes {
+    let mut by_kind = Object::new();
+    for item in &settings.allowed_sites_by_kind {
+        by_kind.set(&item.kind, Json::strings(&item.sites));
+    }
+    write(
+        Object::new()
+            .put("blocksAds", Json::Bool(settings.blocks_ads))
+            .put("blocksTrackers", Json::Bool(settings.blocks_trackers))
+            .put("blocksCookieBanners", Json::Bool(settings.blocks_cookie_banners))
+            .put("allowedSites", Json::strings(&settings.allowed_sites))
+            .put("allowedSitesByKind", by_kind.build())
+            .build(),
+    )
+}
+
+fn colors_json(colors: &CoreBoostColors) -> Json {
+    Object::new()
+        .put_some(
+            "tint",
+            colors.tint.as_ref().map(|tint| {
+                Object::new()
+                    .put("hue", Json::Double(tint.hue))
+                    .put("saturation", Json::Double(tint.saturation))
+                    .put("secondaryHueOffset", Json::Double(tint.secondary_hue_offset))
+                    .build()
+            }),
+        )
+        .put("invertsLightness", Json::Bool(colors.inverts_lightness))
+        .put("contrast", Json::Double(colors.contrast))
+        .put("brightness", Json::Double(colors.brightness))
+        .put("originalSaturation", Json::Double(colors.original_saturation))
+        .build()
+}
+
+/// The Boosts as `JSONEncoder` wrote them, or `None` when a number is not finite, as it throws.
+#[uniffi::export(name = "core_boosts_write")]
+pub fn boosts_write(boosts: Vec<CoreBoost>) -> Option<Bytes> {
+    let json = Json::Array(
+        boosts
+            .iter()
+            .map(|boost| {
+                Object::new()
+                    .put("syncID", Json::string(&boost.sync_id))
+                    .put("host", Json::string(&boost.host))
+                    .put("isEnabled", Json::Bool(boost.is_enabled))
+                    .put("css", Json::string(&boost.css))
+                    .put("javaScript", Json::string(&boost.java_script))
+                    .put("zappedSelectors", Json::strings(&boost.zapped_selectors))
+                    .put_some("title", boost.title.as_deref().map(Json::string))
+                    .put_some("colors", boost.colors.as_ref().map(colors_json))
+                    .put_some("fontFamily", boost.font_family.as_deref().map(Json::string))
+                    .put_some(
+                        "textCase",
+                        boost.text_case.map(|text_case| {
+                            Json::string(match text_case {
+                                CoreBoostTextCase::Capitalize => "capitalize",
+                                CoreBoostTextCase::Uppercase => "uppercase",
+                                CoreBoostTextCase::Lowercase => "lowercase",
+                            })
+                        }),
+                    )
+                    .put_some("textZoom", boost.text_zoom.map(Json::Double))
+                    .build()
+            })
+            .collect(),
+    );
+    json.write(Format::DEFAULT).ok().map(Into::into)
+}
+
 #[cfg(test)]
 mod tests {
     use std::io::Read;
@@ -376,6 +561,52 @@ mod tests {
                 "max": max_settings_read(bytes("max"), features).map(|settings| written(max_settings_write(settings))),
             });
             for field in ["routes", "searches", "decisions", "hosts", "max"] {
+                if got[field] != want[field] {
+                    failures.push(format!("{field}: {}\n  got  {}\n  want {}", case[field], got[field], want[field]));
+                }
+            }
+        }
+        assert!(
+            failures.is_empty(),
+            "{} mismatches:\n{}",
+            failures.len(),
+            failures[..failures.len().min(6)].join("\n")
+        );
+    }
+
+    /// The content blocker's settings and Boosts as the app read and wrote them
+    /// (`tests/fixtures/preference-blocking-boost-cases.json.gz`); `OPENARC_PREFERENCE_BOOST_FIXTURE` names a larger
+    /// file. An identity made while reading shows as `<generated>`.
+    #[test]
+    fn blocking_and_boosts_match_the_swift_codable() {
+        let path = std::env::var("OPENARC_PREFERENCE_BOOST_FIXTURE").map_or_else(
+            |_| crate::manifest_dir().join("tests/fixtures/preference-blocking-boost-cases.json.gz"),
+            Into::into,
+        );
+        let mut raw = String::new();
+        flate2::read::GzDecoder::new(std::fs::File::open(path).unwrap()).read_to_string(&mut raw).unwrap();
+        let fixture: Value = serde_json::from_str(&raw).unwrap();
+        let mut failures = Vec::new();
+        for (case, want) in
+            fixture["input"]["cases"].as_array().unwrap().iter().zip(fixture["expected"].as_array().unwrap())
+        {
+            let text = |name: &str| case[name].as_str().unwrap().to_owned();
+            let blocking = content_blocking_settings_read(text("blocking").into_bytes().into())
+                .map(|settings| written(content_blocking_settings_write(settings)));
+            let input: Option<Value> = crate::foundation_json::parse(text("boosts").as_bytes(), true);
+            let mut stored = boosts_read(text("boosts").into_bytes().into());
+            for (index, boost) in stored.boosts.iter_mut().enumerate() {
+                let given = input.as_ref().and_then(|input| input.get(index)).and_then(|entry| entry.get("syncID"));
+                if !given.is_some_and(Value::is_string) {
+                    boost.sync_id = "<generated>".into();
+                }
+            }
+            let got = json!({
+                "blocking": blocking,
+                "boosts": boosts_write(stored.boosts).map(written),
+                "needsSave": stored.needs_save,
+            });
+            for field in ["blocking", "boosts", "needsSave"] {
                 if got[field] != want[field] {
                     failures.push(format!("{field}: {}\n  got  {}\n  want {}", case[field], got[field], want[field]));
                 }

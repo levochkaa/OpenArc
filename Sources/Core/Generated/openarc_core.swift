@@ -16670,6 +16670,64 @@ public func FfiConverterTypeCoreSplitTab_lift(_ buf: RustBuffer) throws -> CoreS
 
 
 /**
+ * The stored Boosts, and whether they need saving again: a Boost saved before sync got its identity while being
+ * read.
+ */
+public struct CoreStoredBoosts: Equatable, Hashable {
+    public var boosts: [CoreBoost]
+    public var needsSave: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(boosts: [CoreBoost], needsSave: Bool) {
+        self.boosts = boosts
+        self.needsSave = needsSave
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreStoredBoosts: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreStoredBoosts: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreStoredBoosts {
+        return
+            try CoreStoredBoosts(
+                boosts: FfiConverterSequenceTypeCoreBoost.read(from: &buf), 
+                needsSave: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreStoredBoosts, into buf: inout [UInt8]) {
+        FfiConverterSequenceTypeCoreBoost.write(value.boosts, into: &buf)
+        FfiConverterBool.write(value.needsSave, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreStoredBoosts_lift(_ buf: RustBuffer) throws -> CoreStoredBoosts {
+    return try FfiConverterTypeCoreStoredBoosts.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreStoredBoosts_lower(_ value: CoreStoredBoosts) -> RustBuffer {
+    return FfiConverterTypeCoreStoredBoosts.lower(value)
+}
+
+
+/**
  * A card of the tab switcher: a tab, or a Split View with its panes in pane order.
  */
 public struct CoreSwitcherCard: Equatable, Hashable {
@@ -30245,6 +30303,30 @@ fileprivate struct FfiConverterOptionTypeCoreCommandSuggestion: FfiConverterRust
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeCoreContentBlockingSettings: FfiConverterRustBuffer {
+    typealias SwiftType = CoreContentBlockingSettings?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeCoreContentBlockingSettings.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeCoreContentBlockingSettings.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypeCoreCookieTransferHosts: FfiConverterRustBuffer {
     typealias SwiftType = CoreCookieTransferHosts?
 
@@ -38098,6 +38180,49 @@ public func corePinnedUrlAfterMove(placement: CoreTabPlacement, pinnedUrl: Strin
 })
 }
 /**
+ * The stored Boosts. Fields a later version may shape differently read leniently; a Boost saved before sync gets
+ * an identity, and the list needs saving again when an entry lacked the key.
+ */
+public func coreBoostsRead(data: Data) -> CoreStoredBoosts  {
+    return try!  FfiConverterTypeCoreStoredBoosts_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_boosts_read(
+        FfiConverterData.lower(data),uniffiCallStatus
+    )
+})
+}
+/**
+ * The Boosts as `JSONEncoder` wrote them, or `None` when a number is not finite, as it throws.
+ */
+public func coreBoostsWrite(boosts: [CoreBoost]) -> Data?  {
+    return try!  FfiConverterOptionData.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_boosts_write(
+        FfiConverterSequenceTypeCoreBoost.lower(boosts),uniffiCallStatus
+    )
+})
+}
+/**
+ * The content blocker's settings: each list on unless turned off, and the sites allowed; `None` when the data does
+ * not read.
+ */
+public func coreContentBlockingSettingsRead(data: Data) -> CoreContentBlockingSettings?  {
+    return try!  FfiConverterOptionTypeCoreContentBlockingSettings.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_content_blocking_settings_read(
+        FfiConverterData.lower(data),uniffiCallStatus
+    )
+})
+}
+public func coreContentBlockingSettingsWrite(settings: CoreContentBlockingSettings) -> Data  {
+    return try!  FfiConverterData.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_content_blocking_settings_write(
+        FfiConverterTypeCoreContentBlockingSettings_lower(settings),uniffiCallStatus
+    )
+})
+}
+/**
  * The sites in Developer Mode; none when the data does not read.
  */
 public func coreDeveloperModeHostsRead(data: Data) -> CoreDeveloperModeHosts?  {
@@ -41337,6 +41462,18 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_pinned_url_after_move() != 25998) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_boosts_read() != 26906) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_boosts_write() != 42139) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_content_blocking_settings_read() != 40352) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_content_blocking_settings_write() != 31498) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_developer_mode_hosts_read() != 39707) {
