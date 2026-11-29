@@ -17,9 +17,50 @@ pub type Object = Map<String, Value>;
 
 // MARK: - JSONSerialization values
 
-/// `JSONSerialization.jsonObject(with:)`: a UTF-8 document, with or without a byte order mark.
+/// `JSONSerialization.jsonObject(with:)`: a UTF-8, UTF-16 or UTF-32 document, with or without a byte order
+/// mark.
 pub fn parse_json(bytes: &[u8]) -> Option<Value> {
-    crate::foundation_json::parse(bytes, false)
+    crate::foundation_json::parse(&json_utf8(bytes)?, false)
+}
+
+/// The document as UTF-8, in the encoding `JSONSerialization` takes it to be in: the one a byte order mark
+/// names (a UTF-32 little-endian mark reads as a UTF-16 one), else, past four bytes, the one its zero bytes
+/// show. A trailing partial code unit goes; a broken one fails.
+fn json_utf8(bytes: &[u8]) -> Option<std::borrow::Cow<'_, [u8]>> {
+    enum Encoding {
+        Utf16 { big_endian: bool },
+        Utf32 { big_endian: bool },
+    }
+    let (encoding, skip) = match bytes {
+        [0xEF, 0xBB, 0xBF, ..] => return Some(std::borrow::Cow::Borrowed(bytes)),
+        [0, 0, 0xFE, 0xFF, ..] => (Encoding::Utf32 { big_endian: true }, 4),
+        [0xFF, 0xFE, ..] => (Encoding::Utf16 { big_endian: false }, 2),
+        [0xFE, 0xFF, ..] => (Encoding::Utf16 { big_endian: true }, 2),
+        _ if bytes.len() <= 4 => return Some(std::borrow::Cow::Borrowed(bytes)),
+        [0, 0, 0, _, ..] => (Encoding::Utf32 { big_endian: true }, 0),
+        [_, 0, 0, 0, ..] => (Encoding::Utf32 { big_endian: false }, 0),
+        [0, _, 0, _, ..] => (Encoding::Utf16 { big_endian: true }, 0),
+        [_, 0, _, 0, ..] => (Encoding::Utf16 { big_endian: false }, 0),
+        _ => return Some(std::borrow::Cow::Borrowed(bytes)),
+    };
+    let bytes = &bytes[skip..];
+    let text = match encoding {
+        Encoding::Utf16 { big_endian } => {
+            let units = bytes
+                .as_chunks::<2>()
+                .0
+                .iter()
+                .map(|pair| if big_endian { u16::from_be_bytes(*pair) } else { u16::from_le_bytes(*pair) });
+            char::decode_utf16(units).collect::<Result<String, _>>().ok()?
+        }
+        Encoding::Utf32 { big_endian } => bytes
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .map(|unit| char::from_u32(if big_endian { u32::from_be_bytes(*unit) } else { u32::from_le_bytes(*unit) }))
+            .collect::<Option<String>>()?,
+    };
+    Some(std::borrow::Cow::Owned(text.into_bytes()))
 }
 
 /// `value as? String`.
@@ -312,6 +353,31 @@ pub fn blob(row: &Row, column: &str) -> Option<Vec<u8>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Encodings as `JSONSerialization` takes them (recorded from Foundation).
+    #[test]
+    fn json_reads_utf16_and_utf32_as_foundation_does() {
+        let utf16le = |text: &str| text.encode_utf16().flat_map(u16::to_le_bytes).collect::<Vec<u8>>();
+        let utf16be = |text: &str| text.encode_utf16().flat_map(u16::to_be_bytes).collect::<Vec<u8>>();
+        let utf32 = |text: &str, big: bool| {
+            text.chars()
+                .flat_map(|c| if big { u32::from(c).to_be_bytes() } else { u32::from(c).to_le_bytes() })
+                .collect::<Vec<u8>>()
+        };
+        let doc = "{\"a\":\"\u{e9}\u{1d7cf}\"}";
+        for bytes in [utf16le(doc), utf16be(doc), utf32(doc, true), utf32(doc, false)] {
+            assert_eq!(parse_json(&bytes).unwrap()["a"], "\u{e9}\u{1d7cf}");
+        }
+        assert!(parse_json(&[[0xFF, 0xFE].as_slice(), &utf16le("[1]")].concat()).is_some());
+        assert!(parse_json(&[[0, 0, 0xFE, 0xFF].as_slice(), &utf32("[1]", true)].concat()).is_some());
+        // A UTF-32 little-endian mark reads as UTF-16; four bytes or fewer read as UTF-8.
+        assert!(parse_json(&[[0xFF, 0xFE, 0, 0].as_slice(), &utf32("[1]", false)].concat()).is_none());
+        assert!(parse_json(&utf16le("[]")).is_none());
+        assert!(parse_json(&utf16le("[ ]")).is_some());
+        // A trailing partial unit goes; a broken surrogate fails.
+        assert!(parse_json(&[utf16le("[1]").as_slice(), &[0x41]].concat()).is_some());
+        assert!(parse_json(&[0x5B, 0, 0x22, 0, 0x00, 0xD8, 0x22, 0, 0x5D, 0]).is_none());
+    }
 
     #[test]
     fn values_bridge_as_nsnumber_does() {
