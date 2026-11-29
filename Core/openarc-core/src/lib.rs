@@ -18,6 +18,7 @@ pub mod downloads;
 pub mod easels;
 pub mod extensions;
 mod fasthash;
+pub mod fairplay;
 pub mod favicons;
 mod foundation_json;
 pub mod import;

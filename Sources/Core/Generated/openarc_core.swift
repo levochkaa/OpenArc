@@ -30207,6 +30207,31 @@ fileprivate struct FfiConverterSequenceString: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceData: FfiConverterRustBuffer {
+    typealias SwiftType = [Data]
+
+    public static func write(_ value: [Data], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterData.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [Data] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [Data]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterData.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeCoreAgentFrame: FfiConverterRustBuffer {
     typealias SwiftType = [CoreAgentFrame]
 
@@ -34774,6 +34799,40 @@ public func coreWebExtensionUpdateIsDue(lastCheck: Double?, now: Double, interva
 })
 }
 /**
+ * The FairPlay `pssh` box among `cenc` init data's boxes.
+ */
+public func coreFairplayPssh(data: Data) -> Data?  {
+    return try!  FfiConverterOptionData.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_fairplay_pssh(
+        FfiConverterData.lower(data),uniffiCallStatus
+    )
+})
+}
+/**
+ * The key IDs of a FairPlay `pssh` box: the list of a version 1 box, else the `fkri` boxes of the `fpsd` data,
+ * each a header and a 16-byte key ID, each once.
+ */
+public func coreFairplayPsshKeyIds(pssh: Data) -> [Data]  {
+    return try!  FfiConverterSequenceData.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_fairplay_pssh_key_ids(
+        FfiConverterData.lower(pssh),uniffiCallStatus
+    )
+})
+}
+/**
+ * The default key IDs of the `tenc` boxes in a `{"sinf": [base64…]}` init data.
+ */
+public func coreFairplaySinfKeyIds(data: Data) -> [Data]  {
+    return try!  FfiConverterSequenceData.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_fairplay_sinf_key_ids(
+        FfiConverterData.lower(data),uniffiCallStatus
+    )
+})
+}
+/**
  * Whether nothing of an icon shows, like a canvas a page failed to draw on; an icon that could not be drawn
  * counts as blank.
  */
@@ -38358,6 +38417,15 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_web_extension_update_is_due() != 22871) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_fairplay_pssh() != 16486) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_fairplay_pssh_key_ids() != 10855) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_fairplay_sinf_key_ids() != 60284) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_favicon_is_blank() != 52959) {
