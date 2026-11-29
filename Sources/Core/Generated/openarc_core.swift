@@ -687,6 +687,152 @@ fileprivate struct FfiConverterData: FfiConverterRustBuffer {
 
 
 /**
+ * A DevTools `Accessibility.getFullAXTree` answer.
+ */
+public protocol CoreAgentTreeProtocol: AnyObject, Sendable {
+    
+    /**
+     * The DOM nodes of the tree's frame elements, in tree order.
+     */
+    func frameElements()  -> [Int64]
+    
+    /**
+     * The tree's nodes, of any kind.
+     */
+    func nodeCount()  -> UInt64
+    
+}
+/**
+ * A DevTools `Accessibility.getFullAXTree` answer.
+ */
+open class CoreAgentTree: CoreAgentTreeProtocol, @unchecked Sendable {
+    fileprivate let handle: UInt64
+
+    /// Used to instantiate a [FFIObject] without an actual handle, for fakes in tests, mostly.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public struct NoHandle {
+        public init() {}
+    }
+
+    // TODO: We'd like this to be `private` but for Swifty reasons,
+    // we can't implement `FfiConverter` without making this `required` and we can't
+    // make it `required` without making it `public`.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    required public init(unsafeFromHandle handle: UInt64) {
+        self.handle = handle
+    }
+
+    // This constructor can be used to instantiate a fake object.
+    // - Parameter noHandle: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
+    //
+    // - Warning:
+    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing handle the FFI lower functions will crash.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public init(noHandle: NoHandle) {
+        self.handle = 0
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public func uniffiCloneHandle() -> UInt64 {
+        return try! rustCall { uniffi_openarc_core_fn_clone_coreagenttree(self.handle, $0) }
+    }
+    // No primary constructor declared for this class.
+
+    deinit {
+        if handle == 0 {
+            // Mock objects have handle=0 don't try to free them
+            return
+        }
+
+        try! rustCall { uniffi_openarc_core_fn_free_coreagenttree(handle, $0) }
+    }
+
+    
+
+    
+    /**
+     * The DOM nodes of the tree's frame elements, in tree order.
+     */
+open func frameElements() -> [Int64]  {
+    return try!  FfiConverterSequenceInt64.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_method_coreagenttree_frame_elements(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * The tree's nodes, of any kind.
+     */
+open func nodeCount() -> UInt64  {
+    return try!  FfiConverterUInt64.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_method_coreagenttree_node_count(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+
+    
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreAgentTree: FfiConverter {
+    typealias FfiType = UInt64
+    typealias SwiftType = CoreAgentTree
+
+    public static func lift(_ handle: UInt64) throws -> CoreAgentTree {
+        return CoreAgentTree(unsafeFromHandle: handle)
+    }
+
+    public static func lower(_ value: CoreAgentTree) -> UInt64 {
+        return value.uniffiCloneHandle()
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreAgentTree {
+        let handle: UInt64 = try readInt(&buf)
+        return try lift(handle)
+    }
+
+    public static func write(_ value: CoreAgentTree, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreAgentTree_lift(_ handle: UInt64) throws -> CoreAgentTree {
+    return try FfiConverterTypeCoreAgentTree.lift(handle)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreAgentTree_lower(_ value: CoreAgentTree) -> UInt64 {
+    return FfiConverterTypeCoreAgentTree.lower(value)
+}
+
+
+
+
+
+
+/**
  * A profile's bookmarks file.
  */
 public protocol CoreBookmarkStoreProtocol: AnyObject, Sendable {
@@ -6799,6 +6945,306 @@ public func FfiConverterTypeCoreTabList_lift(_ handle: UInt64) throws -> CoreTab
 }
 
 
+
+
+/**
+ * A Space color from `#rrggbb`, as red, green and blue from 0 to 1.
+ */
+public struct CoreAgentColor: Equatable, Hashable {
+    public var red: Double
+    public var green: Double
+    public var blue: Double
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(red: Double, green: Double, blue: Double) {
+        self.red = red
+        self.green = green
+        self.blue = blue
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreAgentColor: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreAgentColor: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreAgentColor {
+        return
+            try CoreAgentColor(
+                red: FfiConverterDouble.read(from: &buf), 
+                green: FfiConverterDouble.read(from: &buf), 
+                blue: FfiConverterDouble.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreAgentColor, into buf: inout [UInt8]) {
+        FfiConverterDouble.write(value.red, into: &buf)
+        FfiConverterDouble.write(value.green, into: &buf)
+        FfiConverterDouble.write(value.blue, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreAgentColor_lift(_ buf: RustBuffer) throws -> CoreAgentColor {
+    return try FfiConverterTypeCoreAgentColor.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreAgentColor_lower(_ value: CoreAgentColor) -> RustBuffer {
+    return FfiConverterTypeCoreAgentColor.lower(value)
+}
+
+
+/**
+ * A child frame's tree, under the DOM node of its frame element.
+ */
+public struct CoreAgentFrame {
+    public var element: Int64
+    public var tree: CoreAgentTree
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(element: Int64, tree: CoreAgentTree) {
+        self.element = element
+        self.tree = tree
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreAgentFrame: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreAgentFrame: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreAgentFrame {
+        return
+            try CoreAgentFrame(
+                element: FfiConverterInt64.read(from: &buf), 
+                tree: FfiConverterTypeCoreAgentTree.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreAgentFrame, into buf: inout [UInt8]) {
+        FfiConverterInt64.write(value.element, into: &buf)
+        FfiConverterTypeCoreAgentTree.write(value.tree, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreAgentFrame_lift(_ buf: RustBuffer) throws -> CoreAgentFrame {
+    return try FfiConverterTypeCoreAgentFrame.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreAgentFrame_lower(_ value: CoreAgentFrame) -> RustBuffer {
+    return FfiConverterTypeCoreAgentFrame.lower(value)
+}
+
+
+/**
+ * A key for `Input.dispatchKeyEvent`.
+ */
+public struct CoreAgentKey: Equatable, Hashable {
+    public var key: String
+    public var code: String
+    public var virtualCode: Int64
+    public var text: String?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(key: String, code: String, virtualCode: Int64, text: String?) {
+        self.key = key
+        self.code = code
+        self.virtualCode = virtualCode
+        self.text = text
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreAgentKey: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreAgentKey: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreAgentKey {
+        return
+            try CoreAgentKey(
+                key: FfiConverterString.read(from: &buf), 
+                code: FfiConverterString.read(from: &buf), 
+                virtualCode: FfiConverterInt64.read(from: &buf), 
+                text: FfiConverterOptionString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreAgentKey, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.key, into: &buf)
+        FfiConverterString.write(value.code, into: &buf)
+        FfiConverterInt64.write(value.virtualCode, into: &buf)
+        FfiConverterOptionString.write(value.text, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreAgentKey_lift(_ buf: RustBuffer) throws -> CoreAgentKey {
+    return try FfiConverterTypeCoreAgentKey.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreAgentKey_lower(_ value: CoreAgentKey) -> RustBuffer {
+    return FfiConverterTypeCoreAgentKey.lower(value)
+}
+
+
+public struct CoreAgentOutline: Equatable, Hashable {
+    public var text: String
+    /**
+     * The page's refs, the earlier ones and any the outline added.
+     */
+    public var refs: [CoreAgentRef]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(text: String, 
+        /**
+         * The page's refs, the earlier ones and any the outline added.
+         */refs: [CoreAgentRef]) {
+        self.text = text
+        self.refs = refs
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreAgentOutline: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreAgentOutline: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreAgentOutline {
+        return
+            try CoreAgentOutline(
+                text: FfiConverterString.read(from: &buf), 
+                refs: FfiConverterSequenceTypeCoreAgentRef.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreAgentOutline, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.text, into: &buf)
+        FfiConverterSequenceTypeCoreAgentRef.write(value.refs, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreAgentOutline_lift(_ buf: RustBuffer) throws -> CoreAgentOutline {
+    return try FfiConverterTypeCoreAgentOutline.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreAgentOutline_lower(_ value: CoreAgentOutline) -> RustBuffer {
+    return FfiConverterTypeCoreAgentOutline.lower(value)
+}
+
+
+/**
+ * A ref an outline gave a DOM node; refs last as long as the page they came from.
+ */
+public struct CoreAgentRef: Equatable, Hashable {
+    public var node: Int64
+    public var name: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(node: Int64, name: String) {
+        self.node = node
+        self.name = name
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreAgentRef: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreAgentRef: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreAgentRef {
+        return
+            try CoreAgentRef(
+                node: FfiConverterInt64.read(from: &buf), 
+                name: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreAgentRef, into buf: inout [UInt8]) {
+        FfiConverterInt64.write(value.node, into: &buf)
+        FfiConverterString.write(value.name, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreAgentRef_lift(_ buf: RustBuffer) throws -> CoreAgentRef {
+    return try FfiConverterTypeCoreAgentRef.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreAgentRef_lower(_ value: CoreAgentRef) -> RustBuffer {
+    return FfiConverterTypeCoreAgentRef.lower(value)
+}
 
 
 /**
@@ -22436,6 +22882,30 @@ fileprivate struct FfiConverterOptionData: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeCoreAgentTree: FfiConverterRustBuffer {
+    typealias SwiftType = CoreAgentTree?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeCoreAgentTree.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeCoreAgentTree.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypeCoreFilterEngine: FfiConverterRustBuffer {
     typealias SwiftType = CoreFilterEngine?
 
@@ -22500,6 +22970,78 @@ fileprivate struct FfiConverterOptionTypeCoreSyncReplayMemo: FfiConverterRustBuf
         switch try readInt(&buf) as Int8 {
         case 0: return nil
         case 1: return try FfiConverterTypeCoreSyncReplayMemo.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionTypeCoreAgentColor: FfiConverterRustBuffer {
+    typealias SwiftType = CoreAgentColor?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeCoreAgentColor.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeCoreAgentColor.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionTypeCoreAgentKey: FfiConverterRustBuffer {
+    typealias SwiftType = CoreAgentKey?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeCoreAgentKey.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeCoreAgentKey.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionTypeCoreAgentOutline: FfiConverterRustBuffer {
+    typealias SwiftType = CoreAgentOutline?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeCoreAgentOutline.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeCoreAgentOutline.read(from: &buf)
         default: throw UniffiInternalError.unexpectedOptionalTag
         }
     }
@@ -23992,6 +24534,56 @@ fileprivate struct FfiConverterSequenceString: FfiConverterRustBuffer {
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterString.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeCoreAgentFrame: FfiConverterRustBuffer {
+    typealias SwiftType = [CoreAgentFrame]
+
+    public static func write(_ value: [CoreAgentFrame], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeCoreAgentFrame.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [CoreAgentFrame] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [CoreAgentFrame]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeCoreAgentFrame.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeCoreAgentRef: FfiConverterRustBuffer {
+    typealias SwiftType = [CoreAgentRef]
+
+    public static func write(_ value: [CoreAgentRef], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeCoreAgentRef.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [CoreAgentRef] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [CoreAgentRef]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeCoreAgentRef.read(from: &buf))
         }
         return seq
     }
@@ -26334,6 +26926,136 @@ public func coreAccountWebSignInUrl(baseUrl: String, provider: String, verifier:
         FfiConverterString.lower(baseUrl),
         FfiConverterString.lower(provider),
         FfiConverterString.lower(verifier),uniffiCallStatus
+    )
+})
+}
+/**
+ * Focuses a field and empties it, so typed text replaces what it held.
+ */
+public func coreAgentClearFieldFunction() -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_agent_clear_field_function(uniffiCallStatus
+    )
+})
+}
+/**
+ * Presses an element `count` times with the events a person's click sends, for a page that is not drawn.
+ */
+public func coreAgentClickScript() -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_agent_click_script(uniffiCallStatus
+    )
+})
+}
+public func coreAgentColor(hex: String) -> CoreAgentColor?  {
+    return try!  FfiConverterOptionTypeCoreAgentColor.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_agent_color(
+        FfiConverterString.lower(hex),uniffiCallStatus
+    )
+})
+}
+/**
+ * The lines that changed between two outlines: `+` for new ones, `-` for gone ones, each under the nearest
+ * unchanged line above it for context.
+ */
+public func coreAgentDiff(old: String, new: String) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_agent_diff(
+        FfiConverterString.lower(old),
+        FfiConverterString.lower(new),uniffiCallStatus
+    )
+})
+}
+/**
+ * Text as a JavaScript string literal, as `JSONSerialization` writes a JSON string.
+ */
+public func coreAgentJavascriptLiteral(text: String) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_agent_javascript_literal(
+        FfiConverterString.lower(text),uniffiCallStatus
+    )
+})
+}
+/**
+ * A key by the names people and agents use: a named key, or one character.
+ */
+public func coreAgentKey(name: String) -> CoreAgentKey?  {
+    return try!  FfiConverterOptionTypeCoreAgentKey.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_agent_key(
+        FfiConverterString.lower(name),uniffiCallStatus
+    )
+})
+}
+public func coreAgentMaximumLength() -> UInt32  {
+    return try!  FfiConverterUInt32.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_agent_maximum_length(uniffiCallStatus
+    )
+})
+}
+/**
+ * The outline of the element with DOM node `scope`, or the whole page; `None` when that element has no
+ * accessibility node. Each child frame's tree shows under its frame.
+ */
+public func coreAgentOutline(tree: CoreAgentTree, frames: [CoreAgentFrame], interactiveOnly: Bool, refs: [CoreAgentRef], scope: Int64?) -> CoreAgentOutline?  {
+    return try!  FfiConverterOptionTypeCoreAgentOutline.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_agent_outline(
+        FfiConverterTypeCoreAgentTree_lower(tree),
+        FfiConverterSequenceTypeCoreAgentFrame.lower(frames),
+        FfiConverterBool.lower(interactiveOnly),
+        FfiConverterSequenceTypeCoreAgentRef.lower(refs),
+        FfiConverterOptionInt64.lower(scope),uniffiCallStatus
+    )
+})
+}
+/**
+ * The outline from the page's own DOM, for an engine without DevTools' accessibility tree. The page keeps its
+ * elements by ref in `window[store_key]`, so refs last as long as its document. `root` is a script expression
+ * for the element a scoped outline starts at.
+ */
+public func coreAgentPageOutlineScript(storeKey: String, interactiveOnly: Bool, root: String?) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_agent_page_outline_script(
+        FfiConverterString.lower(storeKey),
+        FfiConverterBool.lower(interactiveOnly),
+        FfiConverterOptionString.lower(root),uniffiCallStatus
+    )
+})
+}
+public func coreAgentRemoveLabelsScript() -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_agent_remove_labels_script(uniffiCallStatus
+    )
+})
+}
+/**
+ * Draws each box from a JSON list of `{ref, x, y, width, height}` in viewport coordinates.
+ */
+public func coreAgentShowLabelsScript(boxesJson: String) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_agent_show_labels_script(
+        FfiConverterString.lower(boxesJson),uniffiCallStatus
+    )
+})
+}
+/**
+ * A tree from a DevTools answer; `None` when the answer is not a JSON object.
+ */
+public func coreAgentTree(json: String) -> CoreAgentTree?  {
+    return try!  FfiConverterOptionTypeCoreAgentTree.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_agent_tree(
+        FfiConverterString.lower(json),uniffiCallStatus
     )
 })
 }
@@ -29520,6 +30242,42 @@ private let initializationResult: InitializationResult = {
     if (uniffi_openarc_core_checksum_func_core_account_web_sign_in_url() != 52840) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_openarc_core_checksum_func_core_agent_clear_field_function() != 57374) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_agent_click_script() != 18610) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_agent_color() != 53143) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_agent_diff() != 33568) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_agent_javascript_literal() != 49466) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_agent_key() != 33587) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_agent_maximum_length() != 28709) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_agent_outline() != 55659) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_agent_page_outline_script() != 1433) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_agent_remove_labels_script() != 23651) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_agent_show_labels_script() != 62718) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_agent_tree() != 3641) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_openarc_core_checksum_func_core_arrangement_longest_increasing_subsequence() != 33021) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -30463,6 +31221,12 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_remove_tracking_parameters() != 24395) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_method_coreagenttree_frame_elements() != 56187) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_method_coreagenttree_node_count() != 49861) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_method_corebookmarkstore_add_bookmark() != 45006) {

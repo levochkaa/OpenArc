@@ -24,17 +24,7 @@ struct BrowserAgentError: Error {
     static let scriptNodeMissingKey = "openArcMissing"
 
     /// Focuses a field and empties it, so typed text replaces what it held.
-    static let clearFieldFunction = """
-    function() {
-      this.focus();
-      if ('value' in this) {
-        this.value = '';
-        this.dispatchEvent(new Event('input', {bubbles: true}));
-      } else if (this.isContentEditable) {
-        this.textContent = '';
-      }
-    }
-    """
+    static let clearFieldFunction = coreAgentClearFieldFunction()
 
     // MARK: Internal
 
@@ -68,19 +58,11 @@ struct BrowserAgentError: Error {
     // MARK: Encoding
 
     static func javaScriptLiteral(_ text: String) -> String? {
-        (try? JSONSerialization.data(withJSONObject: [text]))
-            .flatMap { String(data: $0, encoding: .utf8) }
-            .map { String($0.dropFirst().dropLast()) }
+        coreAgentJavascriptLiteral(text: text)
     }
 
     private static func color(hex: String) -> BrowserSpaceTheme.Color? {
-        let digits = hex.trimmingCharacters(in: CharacterSet(charactersIn: "# "))
-        guard digits.count == 6, let value = Int(digits, radix: 16) else { return nil }
-        return BrowserSpaceTheme.Color(
-            Double((value >> 16) & 0xFF) / 255,
-            Double((value >> 8) & 0xFF) / 255,
-            Double(value & 0xFF) / 255,
-        )
+        coreAgentColor(hex: hex).map { BrowserSpaceTheme.Color($0.red, $0.green, $0.blue) }
     }
 
     /// Answers one line of the socket protocol.
@@ -209,32 +191,22 @@ struct BrowserAgentError: Error {
         _ method: String,
         _ params: [String: Any] = [:],
     ) async throws -> [String: Any] {
-        let json = (try? JSONSerialization.data(withJSONObject: params)).flatMap { String(data: $0, encoding: .utf8) }
-        // A page that stopped drawing never answers some methods; the agent hears so instead of waiting forever.
-        var timedOut = false
-        let result: String? = await withCheckedContinuation { continuation in
-            var resumed = false
-            let timeout = Task { @MainActor in
-                try? await Task.sleep(for: .seconds(Self.devToolsTimeout))
-                guard !resumed else { return }
-                resumed = true
-                timedOut = true
-                continuation.resume(returning: nil)
-            }
-            model.executeDevTools(method: method, paramsJSON: json ?? "{}", tabID: tabID) { answer in
-                guard !resumed else { return }
-                resumed = true
-                timeout.cancel()
-                continuation.resume(returning: answer)
-            }
-        }
-        if timedOut {
-            throw BrowserAgentError("The page did not answer \(method) in \(Int(Self.devToolsTimeout)) seconds.")
-        }
-        guard let result, let data = result.data(using: .utf8),
+        guard let data = try await devToolsAnswer(model, tabID, method, params).data(using: .utf8),
               let dictionary = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
         else { throw BrowserAgentError("The page did not answer \(method).") }
         return dictionary
+    }
+
+    /// An accessibility tree DevTools answers, read by the core without turning it into Foundation objects.
+    func devToolsTree(
+        _ model: BrowserChromeModel,
+        _ tabID: String,
+        _ params: [String: Any] = [:],
+    ) async throws -> CoreAgentTree {
+        guard let tree = try await coreAgentTree(
+            json: devToolsAnswer(model, tabID, "Accessibility.getFullAXTree", params),
+        ) else { throw BrowserAgentError("The page did not answer Accessibility.getFullAXTree.") }
+        return tree
     }
 
     func run(_ model: BrowserChromeModel, _ tabID: String, script: String) async throws -> Any? {
@@ -429,6 +401,39 @@ struct BrowserAgentError: Error {
         return pageSummary(model, tab.id)
     }
 
+    /// DevTools' answer as JSON text.
+    private func devToolsAnswer(
+        _ model: BrowserChromeModel,
+        _ tabID: String,
+        _ method: String,
+        _ params: [String: Any],
+    ) async throws -> String {
+        let json = (try? JSONSerialization.data(withJSONObject: params)).flatMap { String(data: $0, encoding: .utf8) }
+        // A page that stopped drawing never answers some methods; the agent hears so instead of waiting forever.
+        var timedOut = false
+        let result: String? = await withCheckedContinuation { continuation in
+            var resumed = false
+            let timeout = Task { @MainActor in
+                try? await Task.sleep(for: .seconds(Self.devToolsTimeout))
+                guard !resumed else { return }
+                resumed = true
+                timedOut = true
+                continuation.resume(returning: nil)
+            }
+            model.executeDevTools(method: method, paramsJSON: json ?? "{}", tabID: tabID) { answer in
+                guard !resumed else { return }
+                resumed = true
+                timeout.cancel()
+                continuation.resume(returning: answer)
+            }
+        }
+        if timedOut {
+            throw BrowserAgentError("The page did not answer \(method) in \(Int(Self.devToolsTimeout)) seconds.")
+        }
+        guard let result else { throw BrowserAgentError("The page did not answer \(method).") }
+        return result
+    }
+
     /// The outline of Chromium's accessibility tree, with refs kept by DOM node.
     private func accessibilityOutline(
         _ params: [String: Any],
@@ -436,7 +441,7 @@ struct BrowserAgentError: Error {
         _ model: BrowserChromeModel,
         _ tab: BrowserChromeModel.Tab,
     ) async throws -> String {
-        let tree = try await devTools(model, tab.id, "Accessibility.getFullAXTree")
+        let tree = try await devToolsTree(model, tab.id)
         var known = refsByTab[tab.id]
         if known?.urlString != tab.urlString {
             known = (tab.urlString, [:])
@@ -450,11 +455,11 @@ struct BrowserAgentError: Error {
         var refs = known?.refs ?? [:]
         let frames = await frameTrees(in: tree, model, tab.id)
         guard let outline = BrowserAgentSnapshot.outline(
-            fromAXTree: tree,
+            tree: tree,
+            frames: frames,
             interactiveOnly: interactive,
             refs: &refs,
             scope: scope,
-            frames: frames,
         ) else { throw BrowserAgentError("That element is not in the page's accessibility tree.") }
         refsByTab[tab.id] = (tab.urlString, refs)
         return outline

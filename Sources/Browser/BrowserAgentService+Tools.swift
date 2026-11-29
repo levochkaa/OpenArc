@@ -25,27 +25,22 @@ extension BrowserAgentService {
     /// The accessibility trees of the page's same-site frames, by their frame element's node. A cross-site
     /// frame runs in another process, which this tab's DevTools session doesn't reach, and is left out.
     func frameTrees(
-        in tree: [String: Any],
+        in tree: CoreAgentTree,
         _ model: BrowserChromeModel,
         _ tabID: String,
-    ) async -> [Int: [String: Any]] {
-        let frameElements = (tree["nodes"] as? [[String: Any]] ?? []).compactMap { node -> Int? in
-            guard (node["role"] as? [String: Any])?["value"] as? String == "Iframe" else { return nil }
-            return node["backendDOMNodeId"] as? Int
-        }
-        var trees = [Int: [String: Any]]()
-        for element in frameElements.prefix(Self.maximumFrames) {
+    ) async -> [Int: CoreAgentTree] {
+        var trees = [Int: CoreAgentTree]()
+        for element in tree.frameElements().prefix(Self.maximumFrames).map(Int.init) {
             guard let described = try? await devTools(model, tabID, "DOM.describeNode", ["backendNodeId": element]),
                   let frameID = (described["node"] as? [String: Any])?["frameId"] as? String,
-                  var frameTree = try? await devTools(model, tabID, "Accessibility.getFullAXTree", ["frameId": frameID])
+                  var frameTree = try? await devToolsTree(model, tabID, ["frameId": frameID])
             else { continue }
             // A frame builds its tree a moment after the page turns accessibility on.
-            if (frameTree["nodes"] as? [Any] ?? []).count < 2 {
+            if frameTree.nodeCount() < 2 {
                 try? await Task.sleep(for: .milliseconds(250))
-                frameTree = await (try? devTools(model, tabID, "Accessibility.getFullAXTree", ["frameId": frameID]))
-                    ?? frameTree
+                frameTree = await (try? devToolsTree(model, tabID, ["frameId": frameID])) ?? frameTree
             }
-            guard !(frameTree["nodes"] as? [Any] ?? []).isEmpty else { continue }
+            guard frameTree.nodeCount() > 0 else { continue }
             trees[element] = frameTree
         }
         return trees
