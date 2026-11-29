@@ -10821,6 +10821,66 @@ public func FfiConverterTypeCoreListedTab_lift(_ buf: RustBuffer) throws -> Core
 }
 
 
+public struct CoreMobileTabActivity: Equatable, Hashable {
+    public var tabs: [CoreSyncMobileTabEntry]
+    /**
+     * The tabs whose activity moved, in list order.
+     */
+    public var changed: [String]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(tabs: [CoreSyncMobileTabEntry], 
+        /**
+         * The tabs whose activity moved, in list order.
+         */changed: [String]) {
+        self.tabs = tabs
+        self.changed = changed
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreMobileTabActivity: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreMobileTabActivity: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreMobileTabActivity {
+        return
+            try CoreMobileTabActivity(
+                tabs: FfiConverterSequenceTypeCoreSyncMobileTabEntry.read(from: &buf), 
+                changed: FfiConverterSequenceString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreMobileTabActivity, into buf: inout [UInt8]) {
+        FfiConverterSequenceTypeCoreSyncMobileTabEntry.write(value.tabs, into: &buf)
+        FfiConverterSequenceString.write(value.changed, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreMobileTabActivity_lift(_ buf: RustBuffer) throws -> CoreMobileTabActivity {
+    return try FfiConverterTypeCoreMobileTabActivity.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreMobileTabActivity_lower(_ value: CoreMobileTabActivity) -> RustBuffer {
+    return FfiConverterTypeCoreMobileTabActivity.lower(value)
+}
+
+
 /**
  * A moved tab's new place.
  */
@@ -24746,6 +24806,30 @@ fileprivate struct FfiConverterOptionTypeCoreImportedTheme: FfiConverterRustBuff
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeCoreMobileTabActivity: FfiConverterRustBuffer {
+    typealias SwiftType = CoreMobileTabActivity?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeCoreMobileTabActivity.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeCoreMobileTabActivity.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypeCoreNavigationResolution: FfiConverterRustBuffer {
     typealias SwiftType = CoreNavigationResolution?
 
@@ -30541,6 +30625,166 @@ public func corePinnedUrlAfterMove(placement: CoreTabPlacement, pinnedUrl: Strin
     )
 })
 }
+/**
+ * A mobile tab after it opened another page at `now` (seconds since 2001): the title waits for the page.
+ */
+public func coreMobileTabNavigated(record: CoreSyncMobileTabRecord, urlString: String, now: Double) -> CoreSyncMobileTabRecord  {
+    return try!  FfiConverterTypeCoreSyncMobileTabRecord_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_mobile_tab_navigated(
+        FfiConverterTypeCoreSyncMobileTabRecord_lower(record),
+        FfiConverterString.lower(urlString),
+        FfiConverterDouble.lower(now),uniffiCallStatus
+    )
+})
+}
+/**
+ * A mobile tab's title as the page reports it: trimmed, `None` when empty, and cut to the server's limit.
+ * A cut through a surrogate pair keeps the whole title, as `String(_: Substring.UTF16View)` does.
+ */
+public func coreMobileTabTitle(title: String) -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_mobile_tab_title(
+        FfiConverterString.lower(title),uniffiCallStatus
+    )
+})
+}
+/**
+ * This device's mobile tabs with the synced ones: a tab changed elsewhere takes the synced record (keeping
+ * the later activity), one closed elsewhere goes, and a new one joins the end. A tab sync has not heard of
+ * stays.
+ */
+public func coreMobileTabsMerge(tabs: [CoreSyncMobileTabEntry], state: CoreSyncMobileTabState) -> [CoreSyncMobileTabEntry]  {
+    return try!  FfiConverterSequenceTypeCoreSyncMobileTabEntry.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_mobile_tabs_merge(
+        FfiConverterSequenceTypeCoreSyncMobileTabEntry.lower(tabs),
+        FfiConverterTypeCoreSyncMobileTabState_lower(state),uniffiCallStatus
+    )
+})
+}
+/**
+ * The upserts that sync this device's changed mobile tabs: those sync can take, has not deleted, and does
+ * not already hold as they are.
+ */
+public func coreMobileTabsPendingUpserts(tabs: [CoreSyncMobileTabEntry], changed: [String], state: CoreSyncMobileTabState) -> [CoreSyncMobileTabOperation]  {
+    return try!  FfiConverterSequenceTypeCoreSyncMobileTabOperation.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_mobile_tabs_pending_upserts(
+        FfiConverterSequenceTypeCoreSyncMobileTabEntry.lower(tabs),
+        FfiConverterSequenceString.lower(changed),
+        FfiConverterTypeCoreSyncMobileTabState_lower(state),uniffiCallStatus
+    )
+})
+}
+/**
+ * The mobile tabs after the ones in `ids` were shown at `now` (seconds since 2001), in whole seconds; `None`
+ * when no tab's activity moves.
+ */
+public func coreMobileTabsRecordActivity(tabs: [CoreSyncMobileTabEntry], ids: [String], now: Double) -> CoreMobileTabActivity?  {
+    return try!  FfiConverterOptionTypeCoreMobileTabActivity.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_mobile_tabs_record_activity(
+        FfiConverterSequenceTypeCoreSyncMobileTabEntry.lower(tabs),
+        FfiConverterSequenceString.lower(ids),
+        FfiConverterDouble.lower(now),uniffiCallStatus
+    )
+})
+}
+/**
+ * The activity date a tab shown at `now` (seconds since 1970) records: the second it falls in, as
+ * `ISO8601DateFormatter` writes it, or `None` when the tab already has that second or a later one.
+ */
+public func coreProfileDocumentActivity(previous: Double?, now: Double) -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_profile_document_activity(
+        FfiConverterOptionDouble.lower(previous),
+        FfiConverterDouble.lower(now),uniffiCallStatus
+    )
+})
+}
+/**
+ * The session after these edits, replayed as sync replays them, or `None` when they change nothing or would
+ * leave a session the document rejects. With `today_transitions_at` (seconds since 1970), tabs the edits
+ * move to Today record that time as their activity. `version` is the current session's.
+ */
+public func coreProfileDocumentApply(snapshot: CoreSessionSnapshot, version: Int64, operations: [CoreFolderOperation], todayTransitionsAt: Double?, defaultSpaceTitle: String) -> CoreSessionSnapshot?  {
+    return try!  FfiConverterOptionTypeCoreSessionSnapshot.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_profile_document_apply(
+        FfiConverterTypeCoreSessionSnapshot_lower(snapshot),
+        FfiConverterInt64.lower(version),
+        FfiConverterSequenceTypeCoreFolderOperation.lower(operations),
+        FfiConverterOptionDouble.lower(todayTransitionsAt),
+        FfiConverterString.lower(defaultSpaceTitle),uniffiCallStatus
+    )
+})
+}
+/**
+ * The Today tabs Auto-Archive takes in one pass, in session order: unprotected, and last shown at or before
+ * `inactive_for_seconds` before `now` (seconds since 1970), never in the future.
+ */
+public func coreProfileDocumentExpiredTabs(snapshot: CoreSessionSnapshot, protectedTabIds: [String], now: Double, inactiveForSeconds: Int64) -> [String]  {
+    return try!  FfiConverterSequenceString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_profile_document_expired_tabs(
+        FfiConverterTypeCoreSessionSnapshot_lower(snapshot),
+        FfiConverterSequenceString.lower(protectedTabIds),
+        FfiConverterDouble.lower(now),
+        FfiConverterInt64.lower(inactiveForSeconds),uniffiCallStatus
+    )
+})
+}
+/**
+ * Whether a tab still counts as expired: in Today, and last shown at or before the cutoff.
+ */
+public func coreProfileDocumentIsExpired(tab: CoreTabSnapshot, now: Double, inactiveForSeconds: Int64) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_profile_document_is_expired(
+        FfiConverterTypeCoreTabSnapshot_lower(tab),
+        FfiConverterDouble.lower(now),
+        FfiConverterInt64.lower(inactiveForSeconds),uniffiCallStatus
+    )
+})
+}
+/**
+ * Whether the document takes this session: a known version, unique non-empty identities, folders in their
+ * own Space without cycles, and tabs in existing Spaces and folders.
+ */
+public func coreProfileDocumentIsValid(snapshot: CoreSessionSnapshot, version: Int64) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_profile_document_is_valid(
+        FfiConverterTypeCoreSessionSnapshot_lower(snapshot),
+        FfiConverterInt64.lower(version),uniffiCallStatus
+    )
+})
+}
+/**
+ * The session after the tabs were shown at `now` (seconds since 1970), or `None` when no tab's activity moves.
+ */
+public func coreProfileDocumentRecordActivity(snapshot: CoreSessionSnapshot, version: Int64, tabIds: [String], now: Double, defaultSpaceTitle: String) -> CoreSessionSnapshot?  {
+    return try!  FfiConverterOptionTypeCoreSessionSnapshot.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_profile_document_record_activity(
+        FfiConverterTypeCoreSessionSnapshot_lower(snapshot),
+        FfiConverterInt64.lower(version),
+        FfiConverterSequenceString.lower(tabIds),
+        FfiConverterDouble.lower(now),
+        FfiConverterString.lower(defaultSpaceTitle),uniffiCallStatus
+    )
+})
+}
+public func coreSessionSnapshotCurrentVersion() -> Int64  {
+    return try!  FfiConverterInt64.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_session_snapshot_current_version(uniffiCallStatus
+    )
+})
+}
 public func coreProfileCreateBackup(root: String, backups: String, directoryName: String, displayName: String, appVersion: String, now: Double)throws  -> String  {
     return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeCoreProfileBackupError_lift) {
         uniffiCallStatus in
@@ -32963,6 +33207,42 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_pinned_url_after_move() != 25998) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_mobile_tab_navigated() != 16855) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_mobile_tab_title() != 53698) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_mobile_tabs_merge() != 22964) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_mobile_tabs_pending_upserts() != 12915) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_mobile_tabs_record_activity() != 59678) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_profile_document_activity() != 53602) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_profile_document_apply() != 17861) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_profile_document_expired_tabs() != 39673) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_profile_document_is_expired() != 33233) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_profile_document_is_valid() != 55060) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_profile_document_record_activity() != 45705) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_session_snapshot_current_version() != 36502) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_profile_create_backup() != 33078) {

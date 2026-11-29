@@ -131,9 +131,11 @@ fn zone(reader: &mut dates::Reader) -> Option<i64> {
     Some(if positive { offset } else { -offset })
 }
 
+/// The later date, as Swift's `max` picks between two `Date`s: the second unless the first is later, so a
+/// `NaN` second wins.
 pub fn latest(left: Option<f64>, right: Option<f64>) -> Option<f64> {
     match (left, right) {
-        (Some(left), Some(right)) => Some(left.max(right)),
+        (Some(left), Some(right)) => Some(if right < left { left } else { right }),
         (Some(left), None) => Some(left),
         (None, right) => right,
     }

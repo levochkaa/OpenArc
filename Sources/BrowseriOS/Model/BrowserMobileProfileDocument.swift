@@ -26,6 +26,8 @@ import Foundation
         let hydrationCheck: @MainActor () -> Bool
     }
 
+    private static var defaultSpaceTitle: String { BrowserSyncOutboxProjection.defaultSpaceTitle }
+
     let downloads: BrowserMobileDownloads?
 
     /// The Spaces of the account's computers. This device opens their tabs
@@ -62,7 +64,6 @@ import Foundation
     private var changedMobileTabIDs = Set<String>()
     private var mobileTabFlushTask: Task<Void, Never>?
     private let mobileTabDebounce: Duration
-    private var mobileTabStore: (any BrowserMobileTabStoring)? { store as? any BrowserMobileTabStoring }
 
     var persistenceFailure: BrowserSessionPersistenceFailure? { writeBuffer.failure }
     var hasUncommittedWrites: Bool { !writeBuffer.writes.isEmpty || writeBuffer.isTerminal }
@@ -80,6 +81,8 @@ import Foundation
     var protectedTabIDs: Set<String> {
         Set(selectionLeases.values).intersection(snapshot.tabs.compactMap(\.id))
     }
+
+    private var mobileTabStore: (any BrowserMobileTabStoring)? { store as? any BrowserMobileTabStoring }
 
     init(
         store: any BrowserTabSessionSnapshotStoring,
@@ -119,21 +122,7 @@ import Foundation
         )
     }
 
-    private static func nonempty(_ value: String?) -> String? {
-        guard let text = value?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else { return nil }
-        return text
-    }
-
-    private static func newActivity(
-        tab: BrowserTabSessionSnapshotTab, now: TimeInterval, formatter: ISO8601DateFormatter,
-    ) -> String? {
-        guard now.isFinite else { return nil }
-        let second = floor(now)
-        if let previous = tab.lastActivityTimestamp, previous.isFinite, second <= previous {
-            return nil
-        }
-        return formatter.string(from: Date(timeIntervalSince1970: second))
-    }
+    private static func nonempty(_ value: String?) -> String? { coreTrimmedTitle(title: value) }
 
     private static func archiveErrorMessage(_ error: Error) -> String {
         guard let error = error as? BrowserTabArchiveError else { return error.localizedDescription }
@@ -158,39 +147,10 @@ import Foundation
         }
     }
 
+    /// The rules run in the Rust core (`profile_document`, docs/rust-core.md).
     private static func validate(_ snapshot: BrowserTabSessionSnapshot) throws {
-        guard (1...BrowserTabSessionSnapshot.currentVersion).contains(snapshot.version) else {
+        guard coreProfileDocumentIsValid(snapshot: snapshot.core, version: Int64(snapshot.version)) else {
             throw BrowserMobileProfileDocumentError.invalidSnapshot
-        }
-        let tabs = snapshot.tabs.compactMap(\.id)
-        let spaces = (snapshot.spaces ?? []).map(\.id)
-        let folders = snapshot.pinnedTabFolders ?? []
-        guard tabs.count == snapshot.tabs.count, tabs.allSatisfy({ !$0.isEmpty }), Set(tabs).count == tabs.count,
-              spaces.allSatisfy({ !$0.isEmpty }), Set(spaces).count == spaces.count,
-              folders.allSatisfy({ !$0.id.isEmpty }), Set(folders.map(\.id)).count == folders.count
-        else {
-            throw BrowserMobileProfileDocumentError.invalidSnapshot
-        }
-        let byID = Dictionary(uniqueKeysWithValues: folders.map { ($0.id, $0) })
-        let spaceIDs = Set(spaces)
-        for folder in folders {
-            guard spaceIDs.contains(folder.spaceID) else { throw BrowserMobileProfileDocumentError.invalidSnapshot }
-            var parent = folder.parentFolderID
-            var visited: Set<String> = [folder.id]
-            while let id = parent {
-                guard visited.insert(id).inserted, let value = byID[id], value.spaceID == folder.spaceID else {
-                    throw BrowserMobileProfileDocumentError.invalidSnapshot
-                }
-                parent = value.parentFolderID
-            }
-        }
-        for tab in snapshot.tabs {
-            guard !tab.urlString.isEmpty,
-                  tab.placement == .app || tab.spaceID.map(spaceIDs.contains) == true,
-                  tab.pinnedFolderID.map({ tab.placement == .spacePinned && byID[$0]?.spaceID == tab.spaceID }) ?? true
-            else {
-                throw BrowserMobileProfileDocumentError.invalidSnapshot
-            }
         }
     }
 
@@ -289,20 +249,14 @@ import Foundation
                 lastLocalActivityRefresh = now
             }
             guard let interval = state.inactiveForSeconds else { return }
-            let cutoff = now - Double(interval)
-            let candidates = snapshot.tabs
-                .filter { tab in
-                    guard tab.placement == .temporary, let id = tab.id, !state.protectedTabIDs.contains(id),
-                          let activity = tab.lastActivityTimestamp, activity.isFinite, activity <= now
-                    else { return false }
-                    return activity <= cutoff
-                }
-                .prefix(100)
-                .compactMap(\.id)
+            let candidates = coreProfileDocumentExpiredTabs(
+                snapshot: snapshot.core, protectedTabIds: Array(state.protectedTabIDs), now: now,
+                inactiveForSeconds: Int64(interval),
+            )
             for id in candidates {
                 guard expirySchedulingState()?.inactiveForSeconds == interval, !protectedTabIDs.contains(id),
-                      let tab = snapshot.tabs.first(where: { $0.id == id }), tab.placement == .temporary,
-                      let activity = tab.lastActivityTimestamp, activity.isFinite, activity <= cutoff,
+                      let tab = snapshot.tabs.first(where: { $0.id == id }),
+                      coreProfileDocumentIsExpired(tab: tab.core, now: now, inactiveForSeconds: Int64(interval)),
                       try sqlite.syncOwner() == nil, archiveTab(id: id), !hasUncommittedWrites else { return }
             }
         } catch {
@@ -317,16 +271,11 @@ import Foundation
     @discardableResult func recordActivity(tabIDs: Set<String>) -> Bool {
         guard canEdit, !tabIDs.isEmpty else { return false }
         let recordedMobileTab = recordMobileTabActivity(ids: tabIDs)
-        let now = dateProvider().timeIntervalSince1970
-        let formatter = ISO8601DateFormatter()
-        let operations: [BrowserSyncFolderOperation] = snapshot.tabs.compactMap { tab in
-            guard let id = tab.id, tabIDs.contains(id),
-                  let activity = Self.newActivity(tab: tab, now: now, formatter: formatter)
-            else { return nil }
-            return .patchTab(id: id, fields: .init(lastActivityAt: .set(activity)))
-        }
-        guard !operations.isEmpty else { return recordedMobileTab }
-        return apply(operations) || recordedMobileTab
+        guard let next = coreProfileDocumentRecordActivity(
+            snapshot: snapshot.core, version: Int64(snapshot.version), tabIds: Array(tabIDs),
+            now: dateProvider().timeIntervalSince1970, defaultSpaceTitle: Self.defaultSpaceTitle,
+        ) else { return recordedMobileTab }
+        return commit(BrowserTabSessionSnapshot(next), moveIntent: nil) || recordedMobileTab
     }
 
     func archivePage(before: BrowserTabArchiveCursor? = nil, limit: Int = 50) throws -> BrowserTabArchivePage {
@@ -479,7 +428,7 @@ import Foundation
         placement: BrowserTabPlacement = .temporary, pinnedFolderID: String? = nil,
     ) -> String? {
         guard Self.nonempty(urlString) != nil, let id = newID(type: .tab) else { return nil }
-        let date = ISO8601DateFormatter().string(from: dateProvider())
+        let date = coreSyncFormatActivity(seconds: dateProvider().timeIntervalSince1970)
         return apply([.createTab(id: id, data: .init(
             spaceID: spaceID, placement: placement, pinnedFolderID: pinnedFolderID,
             urlString: urlString, lastActivityAt: date,
@@ -489,8 +438,8 @@ import Foundation
     @discardableResult func updateURL(tabID: String, urlString: String) -> Bool {
         guard Self.nonempty(urlString) != nil, let tab = snapshot.tabs.first(where: { $0.id == tabID }),
               tab.urlString != urlString else { return false }
-        let activity = Self.newActivity(
-            tab: tab, now: dateProvider().timeIntervalSince1970, formatter: ISO8601DateFormatter(),
+        let activity = coreProfileDocumentActivity(
+            previous: tab.lastActivityTimestamp, now: dateProvider().timeIntervalSince1970,
         )
         return apply([.patchTab(id: tabID, fields: .init(
             urlString: urlString, lastActivityAt: activity.map(BrowserSyncPatchValue.set) ?? .unchanged,
@@ -622,16 +571,14 @@ import Foundation
         guard Self.nonempty(urlString) != nil, let index = mobileTabs.firstIndex(where: { $0.id == id }),
               mobileTabs[index].record.urlString != urlString else { return false }
         var tabs = mobileTabs
-        tabs[index].record.urlString = urlString
-        tabs[index].record.title = nil
-        tabs[index].record.lastActivityAt = BrowserSyncMobileTabRecord.latest(
-            tabs[index].record.lastActivityAt, dateProvider(),
-        )
+        tabs[index].record = BrowserSyncMobileTabRecord(coreMobileTabNavigated(
+            record: tabs[index].record.core, urlString: urlString, now: dateProvider().timeIntervalSinceReferenceDate,
+        ))
         return saveMobileTabs(tabs, changed: [id])
     }
 
     @discardableResult func setMobileTabTitle(id: String, title: String) -> Bool {
-        let title = Self.nonempty(title).map { String($0.utf16.prefix(BrowserSyncMobileTabRecord.titleLimit)) ?? $0 }
+        let title = coreMobileTabTitle(title: title)
         guard let index = mobileTabs.firstIndex(where: { $0.id == id }), mobileTabs[index].record.title != title
         else { return false }
         var tabs = mobileTabs
@@ -713,15 +660,16 @@ import Foundation
         changedMobileTabIDs = []
         do {
             guard let state = try mobileTabStore.loadSyncMobileTabState() else { return }
-            let operations: [BrowserSyncMobileTabOperation] = mobileTabs.compactMap { entry in
-                guard changed.contains(entry.id), entry.record.isSyncable, !state.deleted.contains(entry.id),
-                      state.live[entry.id] != entry.record else { return nil }
-                return .upsert(id: entry.id, record: entry.record)
-            }
+            let operations = coreMobileTabsPendingUpserts(
+                tabs: mobileTabs.map(\.core), changed: Array(changed), state: state.core,
+            ).map(BrowserSyncMobileTabOperation.init)
             guard !operations.isEmpty else { return }
-            if try mobileTabStore.saveMobileTabs(mobileTabs, operations: operations, archiving: nil,
-                                                 restoringArchiveID: nil)
-            {
+            if try mobileTabStore.saveMobileTabs(
+                mobileTabs,
+                operations: operations,
+                archiving: nil,
+                restoringArchiveID: nil,
+            ) {
                 (syncCoordinator as? BrowserSyncService)?.scheduleQueuedPush()
             }
         } catch {
@@ -746,19 +694,8 @@ import Foundation
         guard let mobileTabStore else { return }
         do {
             guard let state = try mobileTabStore.loadSyncMobileTabState() else { return }
-            var merged = [BrowserSyncMobileTabEntry]()
-            for entry in mobileTabs where !state.deleted.contains(entry.id) {
-                guard var record = state.live[entry.id] else {
-                    merged.append(entry)
-                    continue
-                }
-                record.lastActivityAt = BrowserSyncMobileTabRecord.latest(
-                    record.lastActivityAt, entry.record.lastActivityAt,
-                )
-                merged.append(.init(id: entry.id, record: record))
-            }
-            let known = Set(merged.map(\.id))
-            merged += state.entries.filter { !known.contains($0.id) }
+            let merged = coreMobileTabsMerge(tabs: mobileTabs.map(\.core), state: state.core)
+                .map(BrowserSyncMobileTabEntry.init)
             guard merged != mobileTabs else { return }
             try mobileTabStore.saveMobileTabs(merged, operations: [], archiving: nil, restoringArchiveID: nil)
             mobileTabs = merged
@@ -771,18 +708,10 @@ import Foundation
     }
 
     private func recordMobileTabActivity(ids: Set<String>) -> Bool {
-        let now = dateProvider()
-        guard now.timeIntervalSince1970.isFinite else { return false }
-        let second = Date(timeIntervalSince1970: floor(now.timeIntervalSince1970))
-        var tabs = mobileTabs
-        var changed = Set<String>()
-        for index in tabs.indices where ids.contains(tabs[index].id) {
-            if let previous = tabs[index].record.lastActivityAt, previous >= second { continue }
-            tabs[index].record.lastActivityAt = second
-            changed.insert(tabs[index].id)
-        }
-        guard !changed.isEmpty else { return false }
-        return saveMobileTabs(tabs, changed: changed)
+        guard let activity = coreMobileTabsRecordActivity(
+            tabs: mobileTabs.map(\.core), ids: Array(ids), now: dateProvider().timeIntervalSinceReferenceDate,
+        ) else { return false }
+        return saveMobileTabs(activity.tabs.map(BrowserSyncMobileTabEntry.init), changed: Set(activity.changed))
     }
 
     /// Saves the list at once; sync writes for `changed` wait for a pause,
@@ -896,30 +825,12 @@ import Foundation
         _ operations: [BrowserSyncFolderOperation], moveIntent: BrowserSyncMoveIntent? = nil,
         archiveAction: BrowserTabArchiveAction? = nil, recordTodayTransitions: Bool = false,
     ) -> Bool {
-        guard canEdit else { return false }
-        var values = Dictionary(uniqueKeysWithValues: BrowserSyncFolderProjection.canonicalChanges(snapshot).map {
-            (BrowserSyncOutboxProjection.key($0), $0)
-        })
-        let previousValues = values
-        var deleted = Set<String>()
-        BrowserSyncFolderProjection.apply(operations, to: &values, deleted: &deleted)
-        if recordTodayTransitions {
-            let now = dateProvider().timeIntervalSince1970
-            let formatter = ISO8601DateFormatter()
-            let activity: [BrowserSyncFolderOperation] = snapshot.tabs.compactMap { tab in
-                guard tab.placement != .temporary, let id = tab.id,
-                      values[BrowserSyncOutboxProjection.key(type: .tab, id: id)]?.tabData?.placement == .temporary,
-                      let date = Self.newActivity(tab: tab, now: now, formatter: formatter)
-                else { return nil }
-                return .patchTab(id: id, fields: .init(lastActivityAt: .set(date)))
-            }
-            BrowserSyncFolderProjection.apply(activity, to: &values, deleted: &deleted)
-        }
-        values = values.filter { $0.value.op == .upsert && !deleted.contains($0.key) }
-        guard values != previousValues else { return false }
-        let next = BrowserSyncFolderProjection.snapshot(values: values, local: snapshot)
-        guard next != snapshot, (try? Self.validate(next)) != nil else { return false }
-        return commit(next, moveIntent: moveIntent, archiveAction: archiveAction)
+        guard canEdit, let next = coreProfileDocumentApply(
+            snapshot: snapshot.core, version: Int64(snapshot.version), operations: operations.map(\.core),
+            todayTransitionsAt: recordTodayTransitions ? dateProvider().timeIntervalSince1970 : nil,
+            defaultSpaceTitle: Self.defaultSpaceTitle,
+        ) else { return false }
+        return commit(BrowserTabSessionSnapshot(next), moveIntent: moveIntent, archiveAction: archiveAction)
     }
 
     /// Returns whether the user action was admitted, including a bounded failed

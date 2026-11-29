@@ -242,7 +242,8 @@ struct BrowserTabSessionSnapshot: Codable, Equatable {
 
     // MARK: Internal
 
-    static let currentVersion = 4
+    /// The version the Rust core checks sessions against (`profile_document`).
+    static let currentVersion = Int(coreSessionSnapshotCurrentVersion())
 
     let version: Int
     let spaces: [BrowserSpaceSessionSnapshot]?

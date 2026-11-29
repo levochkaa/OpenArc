@@ -21,6 +21,7 @@ pub mod import;
 pub mod link_routing;
 pub mod notes;
 pub mod pinned_url;
+pub mod profile_document;
 pub mod profiles;
 pub mod search;
 pub mod session_restore;
