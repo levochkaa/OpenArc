@@ -24,7 +24,7 @@ func legacyRemoteSnapshotReadsCanonicalMicrosecondActivity(fraction: TimeInterva
         )),
         createdAt: "2026-10-03T10:00:01Z",
     )
-    let projected = BrowserSyncSnapshotMerger.snapshot(applying: [event], to: old)
+    let projected = try syncProjection(applying: [event], to: old)
     let tab = try #require(projected.tabs.first)
     let timestamp = try #require(tab.lastActivityTimestamp)
     #expect(abs(timestamp - (1_791_021_600 + fraction)) < 0.0000003)

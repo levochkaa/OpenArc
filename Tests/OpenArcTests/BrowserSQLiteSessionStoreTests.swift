@@ -89,7 +89,7 @@ import Testing
     #expect(changes.contains { $0.entityID == "tab-old" && $0.op == .delete })
 }
 
-@Test func syncSnapshotMergerAppliesRemoteEvents() throws {
+@Test func syncProjectionAppliesRemoteEvents() throws {
     let current = BrowserTabSessionSnapshot(
         spaces: [
             BrowserSpaceSessionSnapshot(id: "space-old", title: "Old", systemImageName: "clock"),
@@ -150,12 +150,13 @@ import Testing
         ),
     ]
 
-    let merged = BrowserSyncSnapshotMerger.snapshot(applying: events, to: current)
+    let merged = try syncProjection(applying: events, to: current)
     let space = try #require(merged.spaces?.first)
     let tab = try #require(merged.tabs.first)
 
     #expect(space.id == "space-new")
-    #expect(space.selectedTabIndex == 0)
+    // The selected tab stays the local window's choice.
+    #expect(space.selectedTabIndex == nil)
     #expect(tab.id == "tab-new")
     #expect(tab.urlString == "https://remote.example")
     #expect(tab.pinnedURLString == "https://remote.example")
@@ -163,7 +164,7 @@ import Testing
     #expect(tab.placement == .spacePinned)
 }
 
-@Test func syncSnapshotMergerPreservesLocalPinnedTabFolders() throws {
+@Test func syncProjectionPreservesLocalPinnedTabFolders() throws {
     let current = BrowserTabSessionSnapshot(
         spaces: [
             BrowserSpaceSessionSnapshot(id: "space-1", title: "Work", systemImageName: "briefcase"),
@@ -212,7 +213,7 @@ import Testing
         ),
     ]
 
-    let merged = BrowserSyncSnapshotMerger.snapshot(applying: events, to: current)
+    let merged = try syncProjection(applying: events, to: current)
     let tab = try #require(merged.tabs.first)
 
     #expect(merged.pinnedTabFolders == current.pinnedTabFolders)
@@ -222,7 +223,7 @@ import Testing
 }
 
 @Test(arguments: [false, true], [false, true])
-func syncSnapshotMergerKeepsGlobalFavoritesAfterSpaceDeletion(applying: Bool, hasRemainingSpace: Bool) {
+func syncProjectionKeepsGlobalFavoritesAfterSpaceDeletion(applying: Bool, hasRemainingSpace: Bool) throws {
     let favorite = BrowserTabSessionSnapshotTab(
         id: "favorite", urlString: "https://favorite.example", userTitleOverride: "Favorite",
         placement: .app, spaceID: "deleted-space", lastActivityTimestamp: 123,
@@ -273,16 +274,18 @@ func syncSnapshotMergerKeepsGlobalFavoritesAfterSpaceDeletion(applying: Bool, ha
         ),
     ]
 
-    let merged = applying
-        ? BrowserSyncSnapshotMerger.snapshot(applying: events, to: current)
-        : BrowserSyncSnapshotMerger.snapshot(removing: events, from: current)
+    let merged = try applying
+        ? try syncProjection(applying: events, to: current)
+        : BrowserSyncOutboxProjection.removingDeletedEntities(
+            from: current, baseline: syncBaseline(current, applying: events),
+        )
 
     #expect(merged.tabs == [favorite] + remainingTabs)
     #expect(merged.spaces ?? [] == remainingSpaces)
     #expect(merged.pinnedTabFolders?.isEmpty != false)
 }
 
-@Test func syncSnapshotMergerAcceptsRemoteFavoriteWithoutParentSpace() {
+@Test func syncProjectionAcceptsRemoteFavoriteWithoutParentSpace() throws {
     let event = BrowserSyncEvent(
         serverSeq: 1, deviceID: "remote", entityType: "tab", entityID: "favorite", op: "upsert",
         data: .tab(BrowserSyncEventTabData(
@@ -291,7 +294,7 @@ func syncSnapshotMergerKeepsGlobalFavoritesAfterSpaceDeletion(applying: Bool, ha
             userTitleOverride: "Favorite", faviconURLString: nil, lastActivityAt: nil,
         )), createdAt: "2026-10-03T00:00:00Z",
     )
-    let merged = BrowserSyncSnapshotMerger.snapshot(applying: [event], to: nil)
+    let merged = try syncProjection(applying: [event], to: nil)
 
     #expect(merged.tabs.first?.id == "favorite")
     #expect(merged.tabs.first?.placement == .app)
@@ -318,4 +321,25 @@ private struct SQLiteSessionHarness {
     func cleanup() {
         try? FileManager.default.removeItem(at: directoryURL)
     }
+}
+
+/// The session sync shows once the server's events land on a baseline that holds `snapshot`.
+func syncProjection(
+    applying events: [BrowserSyncEvent], to snapshot: BrowserTabSessionSnapshot?,
+) throws -> BrowserTabSessionSnapshot {
+    try BrowserSyncOutboxProjection.snapshot(
+        baseline: syncBaseline(snapshot, applying: events), pending: [BrowserSyncMutation](), local: snapshot,
+    )
+}
+
+/// A baseline of `snapshot`'s entities with the server's events applied.
+func syncBaseline(
+    _ snapshot: BrowserTabSessionSnapshot?, applying events: [BrowserSyncEvent],
+) throws -> BrowserSyncOutboxBaseline {
+    var baseline = BrowserSyncOutboxBaseline()
+    for change in snapshot.map(BrowserSyncOutboxProjection.canonicalChanges) ?? [] {
+        baseline.entities[BrowserSyncOutboxProjection.key(change)] = .init(serverSeq: 0, change: change)
+    }
+    try baseline.apply(events)
+    return baseline
 }

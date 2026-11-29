@@ -2264,7 +2264,7 @@ import Testing
         data: .deleted(id: deletedSyncID),
         createdAt: "2026-10-03T00:00:00Z",
     )
-    let merged = BrowserSyncSnapshotMerger.snapshot(applying: [staleDelete], to: restoredSnapshot)
+    let merged = try syncProjection(applying: [staleDelete], to: restoredSnapshot)
     #expect(merged.tabs.contains { $0.id == restoredTab.syncID })
     #expect(!merged.tabs.contains { $0.id == deletedSyncID })
     #expect(restoredTab.userTitleOverride == "Docs")
