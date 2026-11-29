@@ -131,6 +131,9 @@ final class BrowserMobileSearchPanel: UIView, UITextFieldDelegate, UITableViewDa
     // MARK: Internal
 
     static let margin: CGFloat = 16
+    /// The widest the field gets: on a wide screen (landscape, an open
+    /// iPhone Duo) it and its suggestions stay a centered column.
+    static let maxFieldWidth: CGFloat = 492
     static let fieldTop: CGFloat = 17
     static let fieldHeight: CGFloat = 46
     static let rowHeight: CGFloat = 56
@@ -345,9 +348,13 @@ final class BrowserMobileSearchPanel: UIView, UITextFieldDelegate, UITableViewDa
 
     override func layoutSubviews() {
         super.layoutSubviews()
+        let fieldWidth = min(bounds.width - Self.margin * 2, Self.maxFieldWidth)
         let full = CGRect(
-            x: Self.margin, y: Self.fieldTop, width: bounds.width - Self.margin * 2, height: Self.fieldHeight,
+            x: ((bounds.width - fieldWidth) / 2).rounded(), y: Self.fieldTop, width: fieldWidth,
+            height: Self.fieldHeight,
         )
+        // The suggestions keep the field's margins on either side of it.
+        let column = full.insetBy(dx: -Self.margin, dy: 0)
         let capsule = CGRect(
             x: (bounds.width - BrowserMobilePhoneBarView.plusWidth) / 2, y: BrowserMobilePhoneBarView.controlTopInset,
             width: BrowserMobilePhoneBarView.plusWidth, height: BrowserMobilePhoneBarView.controlHeight,
@@ -384,7 +391,7 @@ final class BrowserMobileSearchPanel: UIView, UITextFieldDelegate, UITableViewDa
         // From the field's middle down: nothing shows above the field, only
         // around the lower half of its rounded ends.
         suggestionsClip.frame = CGRect(
-            x: 0, y: full.midY, width: bounds.width, height: max(bounds.height - full.midY, 0),
+            x: column.minX, y: full.midY, width: column.width, height: max(bounds.height - full.midY, 0),
         )
         table.frame = suggestionsClip.bounds
         // The list clips itself at its animated bottom; the mask only cuts
@@ -394,7 +401,7 @@ final class BrowserMobileSearchPanel: UIView, UITextFieldDelegate, UITableViewDa
         maskBounds.size.height = max(maskBounds.height, window?.bounds.height ?? 0)
         let cutout = UIBezierPath(rect: maskBounds)
         cutout.append(UIBezierPath(
-            roundedRect: full.offsetBy(dx: 0, dy: -full.midY), cornerRadius: full.height / 2,
+            roundedRect: full.offsetBy(dx: -column.minX, dy: -full.midY), cornerRadius: full.height / 2,
         ))
         CATransaction.begin()
         CATransaction.setDisableActions(true)
@@ -407,7 +414,7 @@ final class BrowserMobileSearchPanel: UIView, UITextFieldDelegate, UITableViewDa
         layoutSlots()
         let listTop = full.maxY + Self.suggestionsTopInset
         incognitoNote.frame = CGRect(
-            x: Self.margin, y: listTop, width: bounds.width - Self.margin * 2, height: max(bounds.height - listTop, 0),
+            x: full.minX, y: listTop, width: full.width, height: max(bounds.height - listTop, 0),
         )
         incognitoShade.frame = bounds
     }

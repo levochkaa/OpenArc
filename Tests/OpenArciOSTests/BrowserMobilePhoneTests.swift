@@ -424,6 +424,20 @@ import UIKit
     #expect(!panel.dragMovesPanel(at: CGPoint(x: 200, y: 200), downward: false), "Up over suggestions scrolls")
 }
 
+@MainActor @Test func mobileSearchFieldStaysACenteredColumnOnWideScreens() throws {
+    for width: CGFloat in [402, 951] {
+        let panel = BrowserMobileSearchPanel(frame: CGRect(x: 0, y: 0, width: width, height: 400))
+        panel.prepare(text: "")
+        panel.setFieldExpanded(true)
+        panel.layoutIfNeeded()
+        let holder = try #require(panel.field.superview)
+        let capsule = holder.convert(holder.bounds, to: panel)
+        let expected = min(width - BrowserMobileSearchPanel.margin * 2, BrowserMobileSearchPanel.maxFieldWidth)
+        #expect(abs(capsule.width - expected) < 0.5)
+        #expect(abs(capsule.midX - width / 2) < 1, "The field sits in the middle")
+    }
+}
+
 @MainActor @Test func mobileSearchFieldHandlesKeystrokesThatLandBeforeTheFilledInPart() {
     let panel = BrowserMobileSearchPanel(frame: CGRect(x: 0, y: 0, width: 402, height: 400))
     // Incognito asks the web for nothing.
