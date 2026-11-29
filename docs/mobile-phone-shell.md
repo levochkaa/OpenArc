@@ -14,7 +14,7 @@ The bar holds three controls:
 
 - the tab stack: two tilted pictures of the previous tabs; tap opens the switcher;
 - New Tab, a 76×40 capsule;
-- the page menu chevron, a 34-point circle.
+- the page menu chevron, a 34-point circle; holding it for half a second shares the page.
 
 In landscape the side controls move in from the screen's edges into the safe area's sides: the tab stack 24 points short of its left inset and the chevron 8 points short of its right one, so both sit clear of the sensor housing and the screen's rounded corners.
 

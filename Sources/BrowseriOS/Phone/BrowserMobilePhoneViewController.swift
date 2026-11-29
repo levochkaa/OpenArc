@@ -366,6 +366,10 @@ final class BrowserMobilePhoneViewController: UIViewController {
             for: .touchUpInside,
         )
         bar.moreButton.addAction(UIAction { [weak self] _ in self?.openPageMenu() }, for: .touchUpInside)
+        // Holding the page menu button shares the page.
+        let holdMore = UILongPressGestureRecognizer(target: self, action: #selector(moreHeld(_:)))
+        holdMore.minimumPressDuration = 0.5
+        bar.moreButton.addGestureRecognizer(holdMore)
         bar.spacesButton.addAction(UIAction { [weak self] _ in self?.showSpaces() }, for: .touchUpInside)
         bar.settingsButton.addAction(UIAction { [weak self] _ in self?.showSettings() }, for: .touchUpInside)
         bar.expandRecognizer.addTarget(self, action: #selector(expandBar))
@@ -2488,6 +2492,12 @@ final class BrowserMobilePhoneViewController: UIViewController {
             controller.showExtensions(animated: false)
         }
         present(navigation, animated: true)
+    }
+
+    @objc private func moreHeld(_ gesture: UILongPressGestureRecognizer) {
+        guard gesture.state == .began, mode == .browsing, presentedViewController == nil else { return }
+        bar.moreButton.cancelTracking(with: nil)
+        sharePage()
     }
 
     @objc private func stackHeld(_ gesture: UILongPressGestureRecognizer) {
