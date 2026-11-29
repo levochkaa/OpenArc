@@ -12,6 +12,10 @@ use icu_properties::props::GeneralCategory;
 use unicode_segmentation::UnicodeSegmentation;
 
 fn nfc(text: &str) -> Cow<'_, str> {
+    // ASCII text is already in NFC.
+    if text.is_ascii() {
+        return Cow::Borrowed(text);
+    }
     ComposingNormalizerBorrowed::new_nfc().normalize(text)
 }
 

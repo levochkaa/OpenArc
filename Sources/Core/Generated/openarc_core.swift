@@ -18173,6 +18173,374 @@ public func FfiConverterTypeCoreThemeSwatch_lift(_ buf: RustBuffer) throws -> Co
 
 
 /**
+ * A heading Tidy Tabs proposes, with the tabs under it.
+ */
+public struct CoreTidyGroup: Equatable, Hashable {
+    public var title: String
+    public var tabIds: [String]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(title: String, tabIds: [String]) {
+        self.title = title
+        self.tabIds = tabIds
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreTidyGroup: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreTidyGroup: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreTidyGroup {
+        return
+            try CoreTidyGroup(
+                title: FfiConverterString.read(from: &buf), 
+                tabIds: FfiConverterSequenceString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreTidyGroup, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.title, into: &buf)
+        FfiConverterSequenceString.write(value.tabIds, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreTidyGroup_lift(_ buf: RustBuffer) throws -> CoreTidyGroup {
+    return try FfiConverterTypeCoreTidyGroup.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreTidyGroup_lower(_ value: CoreTidyGroup) -> RustBuffer {
+    return FfiConverterTypeCoreTidyGroup.lower(value)
+}
+
+
+public struct CoreTodayFolderPlan: Equatable, Hashable {
+    public var edit: CoreTodayGroupEdit
+    public var memberSyncIds: [String]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(edit: CoreTodayGroupEdit, memberSyncIds: [String]) {
+        self.edit = edit
+        self.memberSyncIds = memberSyncIds
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreTodayFolderPlan: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreTodayFolderPlan: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreTodayFolderPlan {
+        return
+            try CoreTodayFolderPlan(
+                edit: FfiConverterTypeCoreTodayGroupEdit.read(from: &buf), 
+                memberSyncIds: FfiConverterSequenceString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreTodayFolderPlan, into buf: inout [UInt8]) {
+        FfiConverterTypeCoreTodayGroupEdit.write(value.edit, into: &buf)
+        FfiConverterSequenceString.write(value.memberSyncIds, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreTodayFolderPlan_lift(_ buf: RustBuffer) throws -> CoreTodayFolderPlan {
+    return try FfiConverterTypeCoreTodayFolderPlan.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreTodayFolderPlan_lower(_ value: CoreTodayFolderPlan) -> RustBuffer {
+    return FfiConverterTypeCoreTodayFolderPlan.lower(value)
+}
+
+
+public struct CoreTodayGroup: Equatable, Hashable {
+    public var id: String
+    public var spaceId: String
+    public var title: String
+    public var tabSyncIds: [String]
+    /**
+     * A folder row instead of a heading; `None` in groups saved before folders.
+     */
+    public var isFolder: Bool?
+    /**
+     * A closed folder shows only its row and its shown tab.
+     */
+    public var isCollapsed: Bool?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(id: String, spaceId: String, title: String, tabSyncIds: [String], 
+        /**
+         * A folder row instead of a heading; `None` in groups saved before folders.
+         */isFolder: Bool?, 
+        /**
+         * A closed folder shows only its row and its shown tab.
+         */isCollapsed: Bool?) {
+        self.id = id
+        self.spaceId = spaceId
+        self.title = title
+        self.tabSyncIds = tabSyncIds
+        self.isFolder = isFolder
+        self.isCollapsed = isCollapsed
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreTodayGroup: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreTodayGroup: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreTodayGroup {
+        return
+            try CoreTodayGroup(
+                id: FfiConverterString.read(from: &buf), 
+                spaceId: FfiConverterString.read(from: &buf), 
+                title: FfiConverterString.read(from: &buf), 
+                tabSyncIds: FfiConverterSequenceString.read(from: &buf), 
+                isFolder: FfiConverterOptionBool.read(from: &buf), 
+                isCollapsed: FfiConverterOptionBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreTodayGroup, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.id, into: &buf)
+        FfiConverterString.write(value.spaceId, into: &buf)
+        FfiConverterString.write(value.title, into: &buf)
+        FfiConverterSequenceString.write(value.tabSyncIds, into: &buf)
+        FfiConverterOptionBool.write(value.isFolder, into: &buf)
+        FfiConverterOptionBool.write(value.isCollapsed, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreTodayGroup_lift(_ buf: RustBuffer) throws -> CoreTodayGroup {
+    return try FfiConverterTypeCoreTodayGroup.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreTodayGroup_lower(_ value: CoreTodayGroup) -> RustBuffer {
+    return FfiConverterTypeCoreTodayGroup.lower(value)
+}
+
+
+/**
+ * Groups after a change, and the new order of the Space's Today tabs by tab identity.
+ */
+public struct CoreTodayGroupEdit: Equatable, Hashable {
+    public var groups: [CoreTodayGroup]
+    public var order: [String]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(groups: [CoreTodayGroup], order: [String]) {
+        self.groups = groups
+        self.order = order
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreTodayGroupEdit: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreTodayGroupEdit: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreTodayGroupEdit {
+        return
+            try CoreTodayGroupEdit(
+                groups: FfiConverterSequenceTypeCoreTodayGroup.read(from: &buf), 
+                order: FfiConverterSequenceString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreTodayGroupEdit, into buf: inout [UInt8]) {
+        FfiConverterSequenceTypeCoreTodayGroup.write(value.groups, into: &buf)
+        FfiConverterSequenceString.write(value.order, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreTodayGroupEdit_lift(_ buf: RustBuffer) throws -> CoreTodayGroupEdit {
+    return try FfiConverterTypeCoreTodayGroupEdit.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreTodayGroupEdit_lower(_ value: CoreTodayGroupEdit) -> RustBuffer {
+    return FfiConverterTypeCoreTodayGroupEdit.lower(value)
+}
+
+
+/**
+ * A Space's Today tabs by sync identity, in sidebar order.
+ */
+public struct CoreTodaySpace: Equatable, Hashable {
+    public var spaceId: String
+    public var syncIds: [String]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(spaceId: String, syncIds: [String]) {
+        self.spaceId = spaceId
+        self.syncIds = syncIds
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreTodaySpace: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreTodaySpace: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreTodaySpace {
+        return
+            try CoreTodaySpace(
+                spaceId: FfiConverterString.read(from: &buf), 
+                syncIds: FfiConverterSequenceString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreTodaySpace, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.spaceId, into: &buf)
+        FfiConverterSequenceString.write(value.syncIds, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreTodaySpace_lift(_ buf: RustBuffer) throws -> CoreTodaySpace {
+    return try FfiConverterTypeCoreTodaySpace.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreTodaySpace_lower(_ value: CoreTodaySpace) -> RustBuffer {
+    return FfiConverterTypeCoreTodaySpace.lower(value)
+}
+
+
+/**
+ * A Today tab, in sidebar order.
+ */
+public struct CoreTodayTab: Equatable, Hashable {
+    public var id: String
+    public var syncId: String
+    public var spaceId: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(id: String, syncId: String, spaceId: String) {
+        self.id = id
+        self.syncId = syncId
+        self.spaceId = spaceId
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreTodayTab: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreTodayTab: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreTodayTab {
+        return
+            try CoreTodayTab(
+                id: FfiConverterString.read(from: &buf), 
+                syncId: FfiConverterString.read(from: &buf), 
+                spaceId: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreTodayTab, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.id, into: &buf)
+        FfiConverterString.write(value.syncId, into: &buf)
+        FfiConverterString.write(value.spaceId, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreTodayTab_lift(_ buf: RustBuffer) throws -> CoreTodayTab {
+    return try FfiConverterTypeCoreTodayTab.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreTodayTab_lower(_ value: CoreTodayTab) -> RustBuffer {
+    return FfiConverterTypeCoreTodayTab.lower(value)
+}
+
+
+/**
  * What installing the page takes from it and its manifest. Addresses are `URL.absoluteString`s.
  */
 public struct CoreWebAppInstallMetadata: Equatable, Hashable {
@@ -26397,6 +26765,54 @@ fileprivate struct FfiConverterOptionTypeCoreTabSplitGroup: FfiConverterRustBuff
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeCoreTodayFolderPlan: FfiConverterRustBuffer {
+    typealias SwiftType = CoreTodayFolderPlan?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeCoreTodayFolderPlan.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeCoreTodayFolderPlan.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionTypeCoreTodayGroupEdit: FfiConverterRustBuffer {
+    typealias SwiftType = CoreTodayGroupEdit?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeCoreTodayGroupEdit.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeCoreTodayGroupEdit.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypeCoreWebExtensionStoreItem: FfiConverterRustBuffer {
     typealias SwiftType = CoreWebExtensionStoreItem?
 
@@ -26989,6 +27405,54 @@ fileprivate struct FfiConverterOptionSequenceTypeCoreTabSplitGroup: FfiConverter
         switch try readInt(&buf) as Int8 {
         case 0: return nil
         case 1: return try FfiConverterSequenceTypeCoreTabSplitGroup.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionSequenceTypeCoreTodayGroup: FfiConverterRustBuffer {
+    typealias SwiftType = [CoreTodayGroup]?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterSequenceTypeCoreTodayGroup.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterSequenceTypeCoreTodayGroup.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionSequenceTypeCoreTodaySpace: FfiConverterRustBuffer {
+    typealias SwiftType = [CoreTodaySpace]?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterSequenceTypeCoreTodaySpace.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterSequenceTypeCoreTodaySpace.read(from: &buf)
         default: throw UniffiInternalError.unexpectedOptionalTag
         }
     }
@@ -29038,6 +29502,106 @@ fileprivate struct FfiConverterSequenceTypeCoreThemeSwatch: FfiConverterRustBuff
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypeCoreThemeSwatch.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeCoreTidyGroup: FfiConverterRustBuffer {
+    typealias SwiftType = [CoreTidyGroup]
+
+    public static func write(_ value: [CoreTidyGroup], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeCoreTidyGroup.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [CoreTidyGroup] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [CoreTidyGroup]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeCoreTidyGroup.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeCoreTodayGroup: FfiConverterRustBuffer {
+    typealias SwiftType = [CoreTodayGroup]
+
+    public static func write(_ value: [CoreTodayGroup], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeCoreTodayGroup.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [CoreTodayGroup] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [CoreTodayGroup]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeCoreTodayGroup.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeCoreTodaySpace: FfiConverterRustBuffer {
+    typealias SwiftType = [CoreTodaySpace]
+
+    public static func write(_ value: [CoreTodaySpace], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeCoreTodaySpace.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [CoreTodaySpace] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [CoreTodaySpace]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeCoreTodaySpace.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeCoreTodayTab: FfiConverterRustBuffer {
+    typealias SwiftType = [CoreTodayTab]
+
+    public static func write(_ value: [CoreTodayTab], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeCoreTodayTab.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [CoreTodayTab] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [CoreTodayTab]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeCoreTodayTab.read(from: &buf))
         }
         return seq
     }
@@ -33490,6 +34054,144 @@ public func coreWrappedIndex(index: UInt32?, offset: Int64, count: UInt32) -> UI
 })
 }
 /**
+ * A folder of the chosen tabs where the first of them was: they leave the groups they were in and move
+ * together. `today` is the Space's Today tabs. The platform reorders the tabs, then adds the folder with the
+ * returned members. `None` without a chosen tab.
+ */
+public func coreTodayFolderCreated(groups: [CoreTodayGroup], today: [CoreTodayTab], tabIds: [String]) -> CoreTodayFolderPlan?  {
+    return try!  FfiConverterOptionTypeCoreTodayFolderPlan.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_today_folder_created(
+        FfiConverterSequenceTypeCoreTodayGroup.lower(groups),
+        FfiConverterSequenceTypeCoreTodayTab.lower(today),
+        FfiConverterSequenceString.lower(tabIds),uniffiCallStatus
+    )
+})
+}
+/**
+ * A folder's members after a reordering: a moved tab between two members joins, a moved member away from the
+ * others leaves, and what is still apart keeps only the longest run. `order` is the Space's Today tabs.
+ */
+public func coreTodayFolderMembers(members: [String], order: [String], moved: [String], otherGroupMembers: [String]) -> [String]  {
+    return try!  FfiConverterSequenceString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_today_folder_members(
+        FfiConverterSequenceString.lower(members),
+        FfiConverterSequenceString.lower(order),
+        FfiConverterSequenceString.lower(moved),
+        FfiConverterSequenceString.lower(otherGroupMembers),uniffiCallStatus
+    )
+})
+}
+/**
+ * Keeps groups true to Today after a change: tabs that left Today or closed go, empty groups go, and a folder
+ * follows drags. A tab dragged out of a folder leaves it; one dropped between two of its tabs joins. `today`
+ * and `previous` are the Spaces' Today tabs after and before the change; `previous` is `None` when they did
+ * not change. `None` when the groups stay as they are.
+ */
+public func coreTodayGroupsPruned(groups: [CoreTodayGroup], today: [CoreTodaySpace], previous: [CoreTodaySpace]?) -> [CoreTodayGroup]?  {
+    return try!  FfiConverterOptionSequenceTypeCoreTodayGroup.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_today_groups_pruned(
+        FfiConverterSequenceTypeCoreTodayGroup.lower(groups),
+        FfiConverterSequenceTypeCoreTodaySpace.lower(today),
+        FfiConverterOptionSequenceTypeCoreTodaySpace.lower(previous),uniffiCallStatus
+    )
+})
+}
+/**
+ * The groups a window kept; `None` when the data does not read.
+ */
+public func coreTodayGroupsRead(data: Data) -> [CoreTodayGroup]?  {
+    return try!  FfiConverterOptionSequenceTypeCoreTodayGroup.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_today_groups_read(
+        FfiConverterData.lower(data),uniffiCallStatus
+    )
+})
+}
+/**
+ * The groups after Tidy Tabs: the Space's earlier headings go, folders stay without the tabs it moved, and
+ * the new headings follow.
+ */
+public func coreTodayGroupsRegrouped(groups: [CoreTodayGroup], spaceId: String, newGroups: [CoreTodayGroup]) -> [CoreTodayGroup]  {
+    return try!  FfiConverterSequenceTypeCoreTodayGroup.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_today_groups_regrouped(
+        FfiConverterSequenceTypeCoreTodayGroup.lower(groups),
+        FfiConverterString.lower(spaceId),
+        FfiConverterSequenceTypeCoreTodayGroup.lower(newGroups),uniffiCallStatus
+    )
+})
+}
+/**
+ * Tidy Tabs: the Space's Today tabs in the proposed groups, in their order and under their headings, after
+ * the rest, which stay as they were. `today` is the Space's Today tabs and `group_ids` one new identity per
+ * proposed group. The edit's groups are the new headings, for `core_today_groups_regrouped` once the tabs
+ * are in order. `None` when a proposal would leave out a tab.
+ */
+public func coreTodayGroupsTidied(today: [CoreTodayTab], spaceId: String, proposals: [CoreTidyGroup], groupIds: [String]) -> CoreTodayGroupEdit?  {
+    return try!  FfiConverterOptionTypeCoreTodayGroupEdit.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_today_groups_tidied(
+        FfiConverterSequenceTypeCoreTodayTab.lower(today),
+        FfiConverterString.lower(spaceId),
+        FfiConverterSequenceTypeCoreTidyGroup.lower(proposals),
+        FfiConverterSequenceString.lower(groupIds),uniffiCallStatus
+    )
+})
+}
+/**
+ * The groups as `JSONEncoder` writes them.
+ */
+public func coreTodayGroupsWrite(groups: [CoreTodayGroup]) -> Data  {
+    return try!  FfiConverterData.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_today_groups_write(
+        FfiConverterSequenceTypeCoreTodayGroup.lower(groups),uniffiCallStatus
+    )
+})
+}
+/**
+ * The tabs a reordering moved: all but the longest run kept in the old order. Tabs new to Today did not move.
+ */
+public func coreTodayMovedSyncIds(old: [String], new: [String]) -> [String]  {
+    return try!  FfiConverterSequenceString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_today_moved_sync_ids(
+        FfiConverterSequenceString.lower(old),
+        FfiConverterSequenceString.lower(new),uniffiCallStatus
+    )
+})
+}
+/**
+ * Moves a Today tab to the end of a folder of its Space, opening the folder. `today` is every Today tab.
+ */
+public func coreTodayTabMovedToFolder(groups: [CoreTodayGroup], today: [CoreTodayTab], tabId: String, folderId: String) -> CoreTodayGroupEdit?  {
+    return try!  FfiConverterOptionTypeCoreTodayGroupEdit.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_today_tab_moved_to_folder(
+        FfiConverterSequenceTypeCoreTodayGroup.lower(groups),
+        FfiConverterSequenceTypeCoreTodayTab.lower(today),
+        FfiConverterString.lower(tabId),
+        FfiConverterString.lower(folderId),uniffiCallStatus
+    )
+})
+}
+/**
+ * Takes a tab out of its Today group; it goes right below the group. `today` is every Today tab.
+ */
+public func coreTodayTabRemovedFromGroup(groups: [CoreTodayGroup], today: [CoreTodayTab], tabId: String) -> CoreTodayGroupEdit?  {
+    return try!  FfiConverterOptionTypeCoreTodayGroupEdit.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_today_tab_removed_from_group(
+        FfiConverterSequenceTypeCoreTodayGroup.lower(groups),
+        FfiConverterSequenceTypeCoreTodayTab.lower(today),
+        FfiConverterString.lower(tabId),uniffiCallStatus
+    )
+})
+}
+/**
  * Palette items not on the toolbar; a flexible space stays available.
  */
 public func coreToolbarAvailable(items: [String], palette: [String]) -> [String]  {
@@ -35005,6 +35707,36 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_wrapped_index() != 8343) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_today_folder_created() != 62129) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_today_folder_members() != 65244) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_today_groups_pruned() != 8405) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_today_groups_read() != 6327) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_today_groups_regrouped() != 3275) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_today_groups_tidied() != 45153) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_today_groups_write() != 4784) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_today_moved_sync_ids() != 36988) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_today_tab_moved_to_folder() != 31447) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_today_tab_removed_from_group() != 19246) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_toolbar_available() != 8185) {

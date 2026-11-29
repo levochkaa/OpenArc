@@ -37,6 +37,7 @@ pub mod store;
 pub mod sync;
 pub mod tab_moves;
 pub mod tab_selection;
+pub mod today_groups;
 pub mod toolbar;
 pub mod web;
 pub mod web_apps;

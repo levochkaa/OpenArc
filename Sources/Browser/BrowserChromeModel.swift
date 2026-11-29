@@ -1631,32 +1631,18 @@ enum BrowserWindowMode: Equatable {
     /// order and under their headings; the rest, folders included, stay above
     /// them as they were. One Undo puts the order back.
     func applyTodayGroups(_ groups: [(title: String, tabIDs: [String])], inSpaceID spaceID: String) {
-        let temporary = tabs(for: .temporary, inSpaceID: spaceID)
-        let grouped = Set(groups.flatMap(\.tabIDs))
-        let byID = Dictionary(temporary.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-        var ordered = temporary.filter { !grouped.contains($0.id) }
-        var newGroups = [BrowserTodayGroup]()
-        for group in groups {
-            let members = group.tabIDs.compactMap { byID[$0] }
-            guard !members.isEmpty else { continue }
-            ordered += members
-            newGroups.append(BrowserTodayGroup(
-                id: UUID().uuidString,
-                spaceID: spaceID,
-                title: group.title,
-                tabSyncIDs: members.map(\.syncID),
-            ))
-        }
-        guard ordered.count == temporary.count else { return }
-        reorderTodayTabs(ordered.map(\.id), inSpaceID: spaceID, undoActionName: BrowserStrings.maxTidyTabs)
-        let regrouped = Set(newGroups.flatMap(\.tabSyncIDs))
-        todayGroups = todayGroups.compactMap { group in
-            // Headings Tidy made before go; folders stay, without the tabs it moved.
-            guard group.spaceID != spaceID || group.showsAsFolder else { return nil }
-            var group = group
-            group.tabSyncIDs.removeAll { regrouped.contains($0) }
-            return group.tabSyncIDs.isEmpty ? nil : group
-        } + newGroups
+        guard let tidied = coreTodayGroupsTidied(
+            today: tabs(for: .temporary, inSpaceID: spaceID).map {
+                CoreTodayTab(id: $0.id, syncId: $0.syncID, spaceId: $0.spaceID)
+            },
+            spaceId: spaceID,
+            proposals: groups.map { CoreTidyGroup(title: $0.title, tabIds: $0.tabIDs) },
+            groupIds: groups.map { _ in UUID().uuidString },
+        ) else { return }
+        reorderTodayTabs(tidied.order, inSpaceID: spaceID, undoActionName: BrowserStrings.maxTidyTabs)
+        todayGroups = coreTodayGroupsRegrouped(
+            groups: todayGroups.map(\.core), spaceId: spaceID, newGroups: tidied.groups,
+        ).map(BrowserTodayGroup.init)
         saveTodayGroups()
     }
 
