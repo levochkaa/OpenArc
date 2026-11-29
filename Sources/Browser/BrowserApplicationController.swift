@@ -885,6 +885,10 @@ NSMenuDelegate, NSUserInterfaceValidations {
 
     public func archiveCurrentTab(_: Any?) {
         guard !closeActiveAuxiliaryWindow() else { return }
+        if let model = activeChromeModel, model.closesWindowOnArchive {
+            model.hostView.window?.performClose(nil)
+            return
+        }
         activeChromeModel?.archiveSelectedTab()
     }
 
@@ -1144,6 +1148,7 @@ NSMenuDelegate, NSUserInterfaceValidations {
             return activeChromeModel != nil && !isTerminationRequested
         case #selector(archiveCurrentTab(_:)):
             return focusedArchiveWindowController != nil || activeChromeModel?.canArchiveSelectedTab == true
+                || activeChromeModel?.closesWindowOnArchive == true
         case #selector(showArchive(_:)):
             return !isTerminationRequested && archiveContextModel?.canBrowseArchive == true
         case #selector(clearArchive(_:)):

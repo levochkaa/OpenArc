@@ -841,6 +841,12 @@ enum BrowserWindowMode: Equatable {
         selectedTab != nil && !isShuttingDown
     }
 
+    /// Command-W in a window that shows no tab closes the window, so a window
+    /// opened for one page goes away with two presses.
+    var closesWindowOnArchive: Bool {
+        selectedTab == nil && sidebarMultiSelection.count < 2 && !isShuttingDown && hostView.window != nil
+    }
+
     var canClearTemporaryTabs: Bool {
         hasTemporaryTabs && !isShuttingDown
     }
