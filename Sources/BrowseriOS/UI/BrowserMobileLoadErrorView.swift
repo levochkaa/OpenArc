@@ -4,9 +4,9 @@ import UIKit
 
 // MARK: - BrowserMobileLoadErrorView
 
-/// What shows in place of a page that failed to load: a sad face, the
-/// error, and a button that loads the page again. It fills its own
-/// background and centers its content inside `contentInsets`.
+/// What shows in place of a page that failed to load: a sad face and the
+/// error. Reloading stays in the page menu. It fills its own background and
+/// centers its content inside `contentInsets`.
 final class BrowserMobileLoadErrorView: UIView {
     // MARK: Internal
 
@@ -36,8 +36,6 @@ final class BrowserMobileLoadErrorView: UIView {
     /// title's baseline to the message's cap height.
     private static let faceToTitle: CGFloat = 70.7
     private static let titleToMessage: CGFloat = 30.3
-    private static let messageToButton: CGFloat = 28
-    private static let buttonHeight: CGFloat = 40
     private static let sideInset: CGFloat = 40
     /// Room the words keep from a side inset, such as the camera column.
     private static let insetGap: CGFloat = 16
@@ -50,14 +48,11 @@ final class BrowserMobileLoadErrorView: UIView {
         didSet { if contentInsets != oldValue { setNeedsLayout() } }
     }
 
-    var onReload: (() -> Void)?
-
     // MARK: Private
 
     private let face = BrowserMobileLoadErrorFace()
     private let titleLabel = UILabel()
     private let messageLabel = UILabel()
-    private let reloadButton = UIButton(type: .custom)
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -79,35 +74,9 @@ final class BrowserMobileLoadErrorView: UIView {
         messageLabel.textColor = Self.messageColor
         messageLabel.textAlignment = .center
         messageLabel.numberOfLines = 0
-        var configuration = UIButton.Configuration.plain()
-        configuration.title = String(localized: "Reload", table: "Mobile")
-        configuration.image = UIImage(
-            systemName: "arrow.clockwise",
-            withConfiguration: UIImage.SymbolConfiguration(pointSize: 15, weight: .semibold),
-        )
-        configuration.imagePadding = 8
-        configuration.contentInsets = NSDirectionalEdgeInsets(top: 0, leading: 20, bottom: 0, trailing: 20)
-        configuration.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer {
-            var attributes = $0
-            attributes.font = UIFontMetrics(forTextStyle: .body).scaledFont(for: .systemFont(
-                ofSize: 17,
-                weight: .semibold,
-            ))
-            return attributes
-        }
-        configuration.baseForegroundColor = BrowserMobileBackdrop.glyph
-        reloadButton.configuration = configuration
-        reloadButton.accessibilityIdentifier = "browser.loadError.reload"
-        reloadButton.backgroundColor = BrowserMobileBackdrop.buttonFill
-        reloadButton.layer.cornerRadius = Self.buttonHeight / 2
-        reloadButton.layer.cornerCurve = .continuous
-        reloadButton.layer.borderWidth = 1 / 3
-        reloadButton.addAction(UIAction { [weak self] _ in self?.onReload?() }, for: .touchUpInside)
-        for view in [face, titleLabel, messageLabel, reloadButton] as [UIView] {
+        for view in [face, titleLabel, messageLabel] as [UIView] {
             addSubview(view)
         }
-        registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (view: Self, _) in view.applyBorder() }
-        applyBorder()
     }
 
     @available(*, unavailable) required init?(coder _: NSCoder) { fatalError("init(coder:) is not supported") }
@@ -136,7 +105,7 @@ final class BrowserMobileLoadErrorView: UIView {
         let titleGap = Self.faceToTitle - (titleFont.ascender - titleFont.capHeight)
         let messageGap = Self.titleToMessage + titleFont.descender - (messageFont.ascender - messageFont.capHeight)
         let faceSize = BrowserMobileLoadErrorFace.size
-        // The face and the words center in the area; the button hangs below them.
+        // The face and the words center in the area.
         let blockHeight = faceSize.height + titleGap + titleHeight + (messageLabel.isHidden
             ? 0
             : messageGap + messageHeight)
@@ -153,23 +122,13 @@ final class BrowserMobileLoadErrorView: UIView {
         if !messageLabel.isHidden {
             y += messageGap
             messageLabel.frame = CGRect(x: centerX - width / 2, y: y, width: width, height: messageHeight)
-            y += messageHeight
         }
-        let buttonWidth = min(reloadButton.sizeThatFits(CGSize(width: width, height: Self.buttonHeight)).width, width)
-        reloadButton.frame = CGRect(
-            x: (centerX - buttonWidth / 2).rounded(), y: (y + Self.messageToButton).rounded(),
-            width: buttonWidth, height: Self.buttonHeight,
-        )
     }
 
     func setMessage(_ message: String?) {
         messageLabel.text = message
         messageLabel.isHidden = message?.isEmpty ?? true
         setNeedsLayout()
-    }
-
-    private func applyBorder() {
-        reloadButton.layer.borderColor = BrowserMobileBackdrop.buttonBorder.resolvedColor(with: traitCollection).cgColor
     }
 }
 

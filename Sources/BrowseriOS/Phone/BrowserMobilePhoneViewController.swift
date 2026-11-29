@@ -873,7 +873,6 @@ final class BrowserMobilePhoneViewController: UIViewController {
         emptyState.addArrangedSubview(UIView())
         pageContainer.addSubview(emptyState)
         loadError.isHidden = true
-        loadError.onReload = { [weak self] in self?.workspace.reload() }
         pageContainer.insertSubview(loadError, belowSubview: pageDim)
     }
 

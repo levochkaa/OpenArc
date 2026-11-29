@@ -481,24 +481,13 @@ import UIKit
     let labels = view.subviews.compactMap { $0 as? UILabel }
     let face = try #require(view.subviews.first)
     let message = try #require(labels.last)
-    let reload = try #require(view.subviews.first { $0.accessibilityIdentifier == "browser.loadError.reload" })
     #expect(abs(face.frame.midX - 201) < 1)
     let middle = (face.frame.minY + message.frame.maxY) / 2
     #expect(abs(middle - (62 + 874 - 76) / 2) < 1, "The face and the words center between the status bar and the bar")
-    #expect(reload.frame.minY > message.frame.maxY, "The reload button hangs below the words")
+    #expect(!view.subviews.contains { $0 is UIButton }, "Reloading stays in the page menu")
 
     view.setMessage(nil)
     #expect(message.isHidden)
-}
-
-@MainActor @Test func mobileLoadErrorReloadButtonCallsBack() throws {
-    let view = BrowserMobileLoadErrorView()
-    var reloads = 0
-    view.onReload = { reloads += 1 }
-    let reload = try #require(view.subviews
-        .first { $0.accessibilityIdentifier == "browser.loadError.reload" } as? UIButton)
-    reload.sendActions(for: .touchUpInside)
-    #expect(reloads == 1)
 }
 
 @MainActor @Test func mobileLoadErrorCentersOnTheScreenBesideACameraColumn() throws {

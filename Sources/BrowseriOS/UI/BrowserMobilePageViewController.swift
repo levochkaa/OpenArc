@@ -132,7 +132,6 @@ final class BrowserMobilePageViewController: UIViewController, UITextFieldDelega
         content.addSubview(emptyState)
         loadError.isHidden = true
         loadError.translatesAutoresizingMaskIntoConstraints = false
-        loadError.onReload = { [weak self] in self?.workspace.reload() }
         content.addSubview(loadError)
         NSLayoutConstraint.activate([
             loadError.topAnchor.constraint(equalTo: content.topAnchor),
