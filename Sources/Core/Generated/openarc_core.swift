@@ -28193,6 +28193,77 @@ public func coreWrappedIndex(index: UInt32?, offset: Int64, count: UInt32) -> UI
 })
 }
 /**
+ * Palette items not on the toolbar; a flexible space stays available.
+ */
+public func coreToolbarAvailable(items: [String], palette: [String]) -> [String]  {
+    return try!  FfiConverterSequenceString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_toolbar_available(
+        FfiConverterSequenceString.lower(items),
+        FfiConverterSequenceString.lower(palette),uniffiCallStatus
+    )
+})
+}
+/**
+ * The item put at `index`; one already there moves instead, but flexible spaces repeat.
+ */
+public func coreToolbarInserting(items: [String], item: String, index: Int64) -> [String]  {
+    return try!  FfiConverterSequenceString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_toolbar_inserting(
+        FfiConverterSequenceString.lower(items),
+        FfiConverterString.lower(item),
+        FfiConverterInt64.lower(index),uniffiCallStatus
+    )
+})
+}
+/**
+ * The toolbar of stored names: names a newer or older version knows are dropped, and only a flexible space
+ * stays twice. `commands` are the command IDs this version knows.
+ */
+public func coreToolbarItems(stored: [String], commands: [String]) -> [String]  {
+    return try!  FfiConverterSequenceString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_toolbar_items(
+        FfiConverterSequenceString.lower(stored),
+        FfiConverterSequenceString.lower(commands),uniffiCallStatus
+    )
+})
+}
+/**
+ * The item at `from` moved to `to`, which counts the current items as the drop indicator shows them.
+ */
+public func coreToolbarMoving(items: [String], from: Int64, to: Int64) -> [String]  {
+    return try!  FfiConverterSequenceString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_toolbar_moving(
+        FfiConverterSequenceString.lower(items),
+        FfiConverterInt64.lower(from),
+        FfiConverterInt64.lower(to),uniffiCallStatus
+    )
+})
+}
+public func coreToolbarRemoving(items: [String], index: Int64) -> [String]  {
+    return try!  FfiConverterSequenceString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_toolbar_removing(
+        FfiConverterSequenceString.lower(items),
+        FfiConverterInt64.lower(index),uniffiCallStatus
+    )
+})
+}
+/**
+ * The toolbar's items, each once but flexible spaces.
+ */
+public func coreToolbarUnique(items: [String]) -> [String]  {
+    return try!  FfiConverterSequenceString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_toolbar_unique(
+        FfiConverterSequenceString.lower(items),uniffiCallStatus
+    )
+})
+}
+/**
  * The host without a leading `www.`.
  */
 public func coreHostDisplayString(host: String) -> String  {
@@ -29233,6 +29304,24 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_wrapped_index() != 8343) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_toolbar_available() != 8185) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_toolbar_inserting() != 53164) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_toolbar_items() != 64630) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_toolbar_moving() != 62675) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_toolbar_removing() != 4445) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_toolbar_unique() != 2704) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_host_display_string() != 18670) {

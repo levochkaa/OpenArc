@@ -84,18 +84,20 @@ struct BrowserToolbarConfiguration: Equatable {
 
     /// Palette items not on the toolbar. A flexible space stays available.
     var availableItems: [BrowserToolbarItem] {
-        BrowserToolbarItem.palette.filter { $0 == .flexibleSpace || !items.contains($0) }
+        Self.items(coreToolbarAvailable(items: storedValues, palette: BrowserToolbarItem.palette.map(\.rawValue)))
     }
 
+    /// Only a flexible space can appear twice (`Core/openarc-core/src/toolbar.rs`).
     init(items: [BrowserToolbarItem]) {
-        var seen = Set<BrowserToolbarItem>()
-        // Only a flexible space can appear twice.
-        self.items = items.filter { $0 == .flexibleSpace || seen.insert($0).inserted }
+        self.items = Self.items(coreToolbarUnique(items: items.map(\.rawValue)))
     }
 
     /// Unknown items from a newer or older version are dropped, not fatal.
     init(storedValues: [String]) {
-        self.init(items: storedValues.compactMap(BrowserToolbarItem.init(rawValue:)))
+        self.items = Self.items(coreToolbarItems(
+            stored: storedValues,
+            commands: BrowserCommandID.allCases.map(\.rawValue),
+        ))
     }
 
     // MARK: Layout
@@ -134,24 +136,20 @@ struct BrowserToolbarConfiguration: Equatable {
         }
     }
 
+    private static func items(_ values: [String]) -> [BrowserToolbarItem] {
+        values.compactMap(BrowserToolbarItem.init(rawValue:))
+    }
+
     /// `index` counts the current items, as the drop indicator shows them.
     mutating func move(from source: Int, to index: Int) {
-        guard items.indices.contains(source) else { return }
-        let item = items.remove(at: source)
-        let target = source < index ? index - 1 : index
-        items.insert(item, at: min(max(target, 0), items.count))
+        items = Self.items(coreToolbarMoving(items: storedValues, from: Int64(source), to: Int64(index)))
     }
 
     mutating func insert(_ item: BrowserToolbarItem, at index: Int) {
-        if item != .flexibleSpace, let existing = items.firstIndex(of: item) {
-            move(from: existing, to: index)
-            return
-        }
-        items.insert(item, at: min(max(index, 0), items.count))
+        items = Self.items(coreToolbarInserting(items: storedValues, item: item.rawValue, index: Int64(index)))
     }
 
     mutating func remove(at index: Int) {
-        guard items.indices.contains(index) else { return }
-        items.remove(at: index)
+        items = Self.items(coreToolbarRemoving(items: storedValues, index: Int64(index)))
     }
 }

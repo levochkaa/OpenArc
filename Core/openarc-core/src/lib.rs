@@ -30,4 +30,5 @@ pub mod store;
 pub mod sync;
 pub mod tab_moves;
 pub mod tab_selection;
+pub mod toolbar;
 pub mod web;

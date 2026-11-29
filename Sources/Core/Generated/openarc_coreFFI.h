@@ -3059,6 +3059,36 @@ RustBuffer uniffi_openarc_core_fn_func_core_trimmed_title(RustBuffer title, Rust
 RustBuffer uniffi_openarc_core_fn_func_core_wrapped_index(RustBuffer index, int64_t offset, uint32_t count, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_TOOLBAR_AVAILABLE
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_TOOLBAR_AVAILABLE
+RustBuffer uniffi_openarc_core_fn_func_core_toolbar_available(RustBuffer items, RustBuffer palette, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_TOOLBAR_INSERTING
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_TOOLBAR_INSERTING
+RustBuffer uniffi_openarc_core_fn_func_core_toolbar_inserting(RustBuffer items, RustBuffer item, int64_t index, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_TOOLBAR_ITEMS
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_TOOLBAR_ITEMS
+RustBuffer uniffi_openarc_core_fn_func_core_toolbar_items(RustBuffer stored, RustBuffer commands, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_TOOLBAR_MOVING
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_TOOLBAR_MOVING
+RustBuffer uniffi_openarc_core_fn_func_core_toolbar_moving(RustBuffer items, int64_t from, int64_t to, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_TOOLBAR_REMOVING
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_TOOLBAR_REMOVING
+RustBuffer uniffi_openarc_core_fn_func_core_toolbar_removing(RustBuffer items, int64_t index, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_TOOLBAR_UNIQUE
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_TOOLBAR_UNIQUE
+RustBuffer uniffi_openarc_core_fn_func_core_toolbar_unique(RustBuffer items, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_HOST_DISPLAY_STRING
 #define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_HOST_DISPLAY_STRING
 RustBuffer uniffi_openarc_core_fn_func_core_host_display_string(RustBuffer host, RustCallStatus *_Nonnull out_status
@@ -5101,6 +5131,42 @@ uint16_t uniffi_openarc_core_checksum_func_core_trimmed_title(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_WRAPPED_INDEX
 #define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_WRAPPED_INDEX
 uint16_t uniffi_openarc_core_checksum_func_core_wrapped_index(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_TOOLBAR_AVAILABLE
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_TOOLBAR_AVAILABLE
+uint16_t uniffi_openarc_core_checksum_func_core_toolbar_available(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_TOOLBAR_INSERTING
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_TOOLBAR_INSERTING
+uint16_t uniffi_openarc_core_checksum_func_core_toolbar_inserting(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_TOOLBAR_ITEMS
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_TOOLBAR_ITEMS
+uint16_t uniffi_openarc_core_checksum_func_core_toolbar_items(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_TOOLBAR_MOVING
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_TOOLBAR_MOVING
+uint16_t uniffi_openarc_core_checksum_func_core_toolbar_moving(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_TOOLBAR_REMOVING
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_TOOLBAR_REMOVING
+uint16_t uniffi_openarc_core_checksum_func_core_toolbar_removing(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_TOOLBAR_UNIQUE
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_TOOLBAR_UNIQUE
+uint16_t uniffi_openarc_core_checksum_func_core_toolbar_unique(void
     
 );
 #endif
