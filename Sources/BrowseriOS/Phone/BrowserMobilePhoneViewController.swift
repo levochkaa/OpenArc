@@ -85,7 +85,9 @@ final class BrowserMobilePhoneViewController: UIViewController {
 
     override var preferredStatusBarStyle: UIStatusBarStyle {
         // Leaving the switcher, the status bar takes the page's colors as its card starts to grow.
-        if mode == .switcher && !isLeavingSwitcher || mode == .search || showsHome { return .lightContent }
+        if mode == .switcher && !isLeavingSwitcher || mode == .search && !searchKeepsPage || showsHome {
+            return .lightContent
+        }
         // A swipe's row of cards shows the app's backdrop until it lets go.
         if let swipe, swipe.isRow, !swipe.isSettling { return .lightContent }
         // The empty state or the load error fills the page's place.
@@ -191,6 +193,9 @@ final class BrowserMobilePhoneViewController: UIViewController {
     /// A light panel's material.
     private var surfaceGlass: BrowserMobileBarMaterial?
     private var dismissCatcher: UIView?
+    /// Search opened from the page menu: the page stays full screen under
+    /// the menu's dimming instead of shrinking into a card.
+    private var searchKeepsPage = false
     /// Drags the open search panel down to close it.
     private weak var surfacePan: UIPanGestureRecognizer?
     private var surfaceGhosts = [UIView]()
@@ -1020,7 +1025,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
             catcher.backgroundColor = .black
             catcher.alpha = 0
             UIView.animate(withDuration: 0.25, delay: 0, options: [.allowUserInteraction]) {
-                catcher.alpha = 0.18
+                catcher.alpha = 0.2
             }
         }
         // The material keeps one size, anchored to the bottom, and the
@@ -1104,6 +1109,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
         let closingMode = mode
         mode = closingMode == .search && searchOverSwitcher ? .switcher : .browsing
         searchOverSwitcher = false
+        searchKeepsPage = false
         if closingMode == .search {
             searchPanel.stopDictation()
             if !searchReplacesPage {
@@ -1205,6 +1211,64 @@ final class BrowserMobilePhoneViewController: UIViewController {
         setNeedsStatusBarAppearanceUpdate()
     }
 
+    /// The page menu's address row opens search in the menu's place: the
+    /// menu fades out where it is, and the search panel comes up out of it
+    /// instead of out of the bar.
+    private func turnPageMenuIntoSearch() {
+        guard mode == .pageMenu, let menu = surface else { return }
+        let url = workspace.selectedTab?.urlString
+        let text = url == nil || url == "about:blank" ? "" : url!
+        let menuFrame = menu.layer.presentation()?.frame ?? menu.frame
+        menu.layer.removeAllAnimations()
+        menu.frame = menuFrame
+        menu.isUserInteractionEnabled = false
+        surfacePan = nil
+        surface = nil
+        surfaceGhosts.forEach { $0.removeFromSuperview() }
+        surfaceGhosts = []
+        surfacePlusGhost = nil
+        surfaceGlass = nil
+        // The menu's dimming stays over the page and goes with search.
+        let catcher = dismissCatcher
+        dismissCatcher = nil
+        mode = .browsing
+        // The bar under the menu is copied into the search panel's ghosts,
+        // which close search the usual way.
+        UIView.performWithoutAnimation {
+            bar.sideControls.forEach { $0.alpha = 1 }
+            bar.plusButton.alpha = 1
+        }
+        guard beginSearch(text: text, replacesPage: true), let search = surface else {
+            menu.removeFromSuperview()
+            catcher?.removeFromSuperview()
+            return
+        }
+        searchKeepsPage = true
+        setNeedsStatusBarAppearanceUpdate()
+        if let catcher {
+            dismissCatcher?.removeFromSuperview()
+            dismissCatcher = catcher
+        }
+        UIView.performWithoutAnimation {
+            surfaceGhosts.forEach { $0.alpha = 0 }
+            search.frame = menuFrame
+            search.layer.cornerRadius = 36
+            searchPanel.setFieldExpanded(true)
+            search.layoutIfNeeded()
+        }
+        view.insertSubview(menu, belowSubview: search)
+        search.alpha = 0
+        UIView.animate(withDuration: 0.1, delay: 0, options: [.curveEaseOut]) {
+            search.alpha = 1
+        }
+        UIView.animate(withDuration: 0.15, delay: 0, options: [.curveEaseOut]) {
+            menu.alpha = 0
+        } completion: { _ in
+            menu.removeFromSuperview()
+        }
+        finishOpeningSearch()
+    }
+
     // MARK: Page menu
 
     private func openPageMenu() {
@@ -1215,9 +1279,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
         pagePanel.onForward = { [weak self] in self?.workspace.goForward() }
         pagePanel.onReload = { [weak self] in self?.workspace.reloadOrStop() }
         pagePanel.onCopy = { [weak self] in self?.copyLink() }
-        pagePanel.onAddress = { [weak self] in
-            self?.closePanel { self?.editAddress() }
-        }
+        pagePanel.onAddress = { [weak self] in self?.turnPageMenuIntoSearch() }
         pagePanel.onZoomOut = { [weak self] in self?.changeZoom(larger: false) }
         pagePanel.onZoomIn = { [weak self] in self?.changeZoom(larger: true) }
         pagePanel.onToggleDesktop = { [weak self] in
@@ -1466,6 +1528,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
         }
         workspace.dismissFindInPage()
         searchOverSwitcher = overSwitcher
+        searchKeepsPage = false
         mode = .search
         searchReplacesPage = replacesPage
         searchPanel.candidates = searchCandidates()
@@ -1550,6 +1613,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
     }
 
     private func applyPageCard(_ frame: CGRect) {
+        guard !searchKeepsPage else { return }
         let scale = frame.width / view.bounds.width
         pageContainer.bounds = view.bounds
         pageContainer.center = CGPoint(x: frame.midX, y: frame.midY)
