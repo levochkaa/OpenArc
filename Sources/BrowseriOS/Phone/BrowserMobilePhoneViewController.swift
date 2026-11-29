@@ -291,6 +291,18 @@ final class BrowserMobilePhoneViewController: UIViewController {
         )
     }
 
+    /// The side insets the bar's controls keep clear of. A status corner
+    /// block (iPhone Duo) makes the safe area's inset on its side, but it ends
+    /// above the bar, so the controls there stay at the screen's edge.
+    private var barSideInsets: (left: CGFloat, right: CGFloat) {
+        let safe = view.safeAreaInsets
+        guard let corner = statusCorner, corner.maxY < expandedBarFrame.minY else { return (safe.left, safe.right) }
+        return (
+            corner.minX <= 1 ? 0 : safe.left,
+            corner.maxX >= view.bounds.width - 1 ? 0 : safe.right,
+        )
+    }
+
     private var expandedBarFrame: CGRect {
         CGRect(
             x: 0, y: view.bounds.height - expandedBarHeight, width: view.bounds.width, height: expandedBarHeight,
@@ -440,6 +452,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
         homeLogo.bounds = CGRect(origin: .zero, size: logoSize)
         homeLogo.center = CGPoint(x: view.bounds.midX, y: view.bounds.midY)
         updateStatusCorner()
+        bar.sideInsets = barSideInsets
         if laidOutSize != view.bounds.size {
             laidOutSize = view.bounds.size
             layoutOpenPanel()

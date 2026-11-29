@@ -33,6 +33,16 @@ final class BrowserMobilePhoneBarView: UIView {
 
     private(set) var isCollapsed = false
 
+    /// The side insets the side controls keep clear of. Nil takes the safe
+    /// area's; a status column at the side (iPhone Duo) ends far above the
+    /// bar, so the controller leaves its inset out.
+    var sideInsets: (left: CGFloat, right: CGFloat)? {
+        didSet {
+            guard sideInsets?.left != oldValue?.left || sideInsets?.right != oldValue?.right else { return }
+            setNeedsLayout()
+        }
+    }
+
     /// Spaces and Settings in place of the tab stack and the page menu.
     private(set) var showsSwitcherControls = false
 
@@ -151,11 +161,11 @@ final class BrowserMobilePhoneBarView: UIView {
         let centerY = Self.controlTopInset + Self.controlHeight / 2
         plusButton.bounds = CGRect(x: 0, y: 0, width: Self.plusWidth, height: Self.controlHeight)
         plusButton.center = CGPoint(x: bounds.midX, y: centerY)
-        // Beside a side inset (landscape, the camera's side on iPhone Duo)
-        // the side controls move in, most of the inset on the left and all
-        // but 8 points of it on the right.
-        let left = max(safeAreaInsets.left - 24, 0)
-        let right = max(safeAreaInsets.right - 8, 0)
+        // Beside a side inset (landscape) the side controls move in, most of
+        // the inset on the left and all but 8 points of it on the right.
+        let insets = sideInsets ?? (safeAreaInsets.left, safeAreaInsets.right)
+        let left = max(insets.left - 24, 0)
+        let right = max(insets.right - 8, 0)
         moreButton.bounds = CGRect(x: 0, y: 0, width: Self.roundButtonSide, height: Self.roundButtonSide)
         moreButton.center = CGPoint(x: bounds.maxX - right - 24 - Self.roundButtonSide / 2, y: centerY)
         insecureBadge.center = CGPoint(x: Self.roundButtonSide / 2 + 12.8, y: Self.roundButtonSide / 2 - 13.2)
