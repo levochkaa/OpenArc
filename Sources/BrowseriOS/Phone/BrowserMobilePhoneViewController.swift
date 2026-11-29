@@ -173,6 +173,10 @@ final class BrowserMobilePhoneViewController: UIViewController {
     private var pageMenuReachesStatus = false
     private var appliedObscuredInsets: UIEdgeInsets?
     private let emptyState = UIStackView()
+    /// A launch shows the bar on a dark screen while the tabs come back, and
+    /// says what it is doing only once that takes longer than a second.
+    private var showsRestoreNotice = false
+    private var restoreNoticeTimer: Timer?
     private let emptyTitle = UILabel()
     private let emptyMessage = UILabel()
     private let emptyAction = UIButton(type: .system)
@@ -877,6 +881,11 @@ final class BrowserMobilePhoneViewController: UIViewController {
         pageContainer.insertSubview(loadError, belowSubview: pageDim)
     }
 
+    private func showRestoreNotice() {
+        showsRestoreNotice = true
+        updateEmptyState()
+    }
+
     private func updateEmptyState() {
         let tab = workspace.selectedTab
         let error = workspace.sessionError ?? tab?.state.error ?? workspace.navigationError
@@ -894,6 +903,14 @@ final class BrowserMobilePhoneViewController: UIViewController {
             setBackdropDark(home || traitCollection.userInterfaceStyle == .dark)
         }
         if !workspace.isReady {
+            if !showsRestoreNotice, workspace.sessionError == nil {
+                emptyState.isHidden = true
+                if restoreNoticeTimer == nil {
+                    restoreNoticeTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: false) { [weak self] _ in
+                        MainActor.assumeIsolated { self?.showRestoreNotice() }
+                    }
+                }
+            }
             emptyTitle.text = String(localized: "Opening your tabs", table: "Mobile")
             emptyMessage.text = workspace.sessionError ?? String(
                 localized: "Restoring this window’s session…", table: "Mobile",
