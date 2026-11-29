@@ -906,8 +906,9 @@ OpenArc's Chromium update started on the Linux build host.
 - Override conflicts so far: {conflicts}
 - Host log: {log}
 
-You own this update from start to finish. Follow the chromium-update skill
-(.claude/skills/chromium-update/SKILL.md): resolve the override conflicts as
+You own this update from start to finish. Follow the engine-update skill
+(.claude/skills/engine-update/SKILL.md) and its Chromium part
+(.claude/skills/engine-update/chromium.md): resolve the override conflicts as
 soon as the merge phase lists them, while the host keeps building; fix every
 failure of the host pipeline (fetch, prepare, build) and of the app build;
 then verify, publish a Beta release and message the owner. The Mac sends the
@@ -930,14 +931,20 @@ def start_thread(checkout: Path, status: dict, dry_run: bool) -> dict | None:
         conflicts=", ".join(status.get("conflicts") or []) or "none",
         log=status.get("log"),
     )
+    return start_agent_thread(
+        checkout,
+        title=f"Chromium {status.get('chromium_tag')} update",
+        branch=f"tech/chromium-{number or status.get('chromium_tag')}",
+        prompt=prompt,
+        dry_run=dry_run,
+    )
+
+
+def start_agent_thread(checkout: Path, *, title: str, branch: str, prompt: str, dry_run: bool) -> dict | None:
+    """Starts a T3 thread in a new worktree on `branch` from main; returns t3's JSON
+    (threadId, link). Also used by script/ladybird_watch.py."""
     t3 = os.environ.get("OPENARC_T3_BIN") or shutil.which("t3") or "t3"
-    cmd = [
-        t3, "thread", "start", "--json",
-        "--title", f"Chromium {status.get('chromium_tag')} update",
-        "--worktree", "main",
-        "--branch", f"tech/chromium-{number or status.get('chromium_tag')}",
-        str(checkout), "-",
-    ]
+    cmd = [t3, "thread", "start", "--json", "--title", title, "--worktree", "main", "--branch", branch, str(checkout), "-"]
     if dry_run:
         log(f"dry run: would run {shlex.join(cmd)} with the prompt:\n{prompt}")
         return None

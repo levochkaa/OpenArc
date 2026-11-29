@@ -1,10 +1,10 @@
 # Chromium updates
 
-OpenArc follows stable Chromium as closely as the build allows. A watcher on the Linux build host starts the CEF build as soon as a new stable appears, and the Mac opens an agent thread for it right away. The agent resolves override conflicts while the host builds, fixes the pipeline when it fails, then adapts OpenArc, verifies it and publishes a Beta. The stable channel gets the release only after the owner checks the Beta and says OK.
+OpenArc follows stable Chromium as closely as the build allows. Ladybird releases go through the same kind of automation, on the Mac ([ladybird-updates.md](ladybird-updates.md)). A watcher on the Linux build host starts the CEF build as soon as a new stable appears, and the Mac opens an agent thread for it right away. The agent resolves override conflicts while the host builds, fixes the pipeline when it fails, then adapts OpenArc, verifies it and publishes a Beta. The stable channel gets the release only after the owner checks the Beta and says OK.
 
 ```text
 Linux build host, every 30 min              Mac, every 5 min                     Agent thread
-check: newer stable?  ── yes ──> pipeline   mac-tick: push main's tools,         chromium-update skill:
+check: newer stable?  ── yes ──> pipeline   mac-tick: push main's tools,         engine-update skill:
   (CEF builds index,             snapshot     read host status ── started ──>    resolve conflicts during the build,
    CEF branch head)              fetch        start one thread per version,      fix failures, retry, rebuild,
                                  merge        send it the milestones:            pull, build, test, smoke,
@@ -44,7 +44,7 @@ The LaunchAgent runs `chromium_watch.py mac-tick` from the main checkout:
 
 1. When the host is idle, pushes `main`'s committed `script/cef_cross` and `Chromium/chromium_src` and the export's version to `~/cef-mac/openarc/main` on the host. The watcher and its timer run from that copy, so uncommitted work never reaches an automatic build. Manual `cef_remote_build.sh` steps keep using `openarc/tools` and `openarc/chromium_src`.
 2. Reads the host's status over ssh.
-3. For an update it has no thread for (running, built, conflicts or failed), starts one T3 thread in this project, in a new worktree on `tech/chromium-<version>` from `main`, told to follow the `chromium-update` skill (`.claude/skills/chromium-update/SKILL.md`), and sends the owner the "started" message with its link.
+3. For an update it has no thread for (running, built, conflicts or failed), starts one T3 thread in this project, in a new worktree on `tech/chromium-<version>` from `main`, told to follow the `engine-update` skill and its Chromium part (`.claude/skills/engine-update/chromium.md`), and sends the owner the "started" message with its link.
 4. For an update that has a thread, sends it each milestone of the host's current run once, with `t3 thread send`: the conflicts the merge left, a failure (phase and error), the end of the build. A busy thread gets the message as its next turn; a finished one wakes up. A retried run reports its milestones again.
 
 Its state, with each update's thread and the milestones sent, is `~/Library/Application Support/OpenArc-Automation/chromium-update.json`; a lock keeps two ticks from starting two threads.
@@ -60,13 +60,13 @@ Telegram messages go through the bot in `KODYA_BOT_TOKEN` to `KODYA_CHAT_ID`, re
 Land the automation on `main` first: the LaunchAgent runs the main checkout, and the host runs `main`'s copy.
 
 ```bash
-./script/automation_install.sh install --dry-run   # prints the plist, the units and the commands
-./script/automation_install.sh install             # LaunchAgent + host timer
-./script/automation_install.sh status
-./script/automation_install.sh uninstall           # state and logs stay
+./script/automation_install.sh install --chromium-only --dry-run   # prints the plist, the units and the commands
+./script/automation_install.sh install --chromium-only             # LaunchAgent + host timer
+./script/automation_install.sh status --chromium-only
+./script/automation_install.sh uninstall --chromium-only           # state and logs stay
 ```
 
-`install` pushes `main` to the host, writes `~/.config/systemd/user/openarc-chromium-watch.{service,timer}` there and enables the timer, and loads `~/Library/LaunchAgents/com.levochkaa.OpenArc.chromium-update.plist`. The host needs lingering (`loginctl enable-linger`) so the timer runs without a login. The Mac needs `t3` with the T3 server running, and ssh to the host without a prompt.
+Without `--chromium-only` the script also installs the Ladybird update's LaunchAgent. `install` pushes `main` to the host, writes `~/.config/systemd/user/openarc-chromium-watch.{service,timer}` there and enables the timer, and loads `~/Library/LaunchAgents/com.levochkaa.OpenArc.chromium-update.plist`. The host needs lingering (`loginctl enable-linger`) so the timer runs without a login. The Mac needs `t3` with the T3 server running, and ssh to the host without a prompt.
 
 ## By hand
 

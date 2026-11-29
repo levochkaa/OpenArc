@@ -1,20 +1,24 @@
 #!/usr/bin/env bash
-# Installs the Chromium update automation: the Mac's LaunchAgent and the Linux
-# build host's systemd user timer. See docs/chromium-updates.md.
+# Installs the engine update automation: the Chromium update's Mac LaunchAgent and
+# Linux build host timer, and the Ladybird update's Mac LaunchAgent. See
+# docs/chromium-updates.md and docs/ladybird-updates.md.
 set -euo pipefail
 
 usage() {
   cat >&2 <<'EOF'
-Usage: ./script/automation_install.sh install|uninstall|status [--dry-run] [--mac-only|--host-only]
+Usage: ./script/automation_install.sh install|uninstall|status [--dry-run]
+         [--mac-only|--host-only] [--chromium-only|--ladybird-only]
 
-  install    render and load the LaunchAgent (every OPENARC_AUTOMATION_INTERVAL
-             seconds, default 300), push main's tools to the host and enable its
-             timer (every 30 minutes)
-  uninstall  unload and remove both; state and logs stay
-  status     whether both run, their last lines of log, the host's update status
+  install    Chromium: render and load its LaunchAgent (every
+             OPENARC_AUTOMATION_INTERVAL seconds, default 300), push main's tools
+             to the host and enable its timer (every 30 minutes).
+             Ladybird: render and load its LaunchAgent (every
+             OPENARC_LADYBIRD_INTERVAL seconds, default 1800); Mac only.
+  uninstall  unload and remove them; state and logs stay
+  status     whether they run, their last lines of log, the updates' status
 
 --dry-run prints the rendered files and the commands instead of running them.
-The installed LaunchAgent runs the primary checkout's main, so land the
+The installed LaunchAgents run the primary checkout's main, so land the
 automation on main before installing it.
 EOF
   exit 2
@@ -26,22 +30,29 @@ shift
 DRY_RUN=0
 DO_MAC=1
 DO_HOST=1
+DO_CHROMIUM=1
+DO_LADYBIRD=1
 for arg in "$@"; do
   case "$arg" in
     --dry-run) DRY_RUN=1 ;;
     --mac-only) DO_HOST=0 ;;
     --host-only) DO_MAC=0 ;;
+    --chromium-only) DO_LADYBIRD=0 ;;
+    --ladybird-only) DO_CHROMIUM=0 ;;
     *) usage ;;
   esac
 done
+# Ladybird has no host part.
+[[ "$DO_CHROMIUM" == 1 ]] || DO_HOST=0
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 CHECKOUT="$(dirname "$(git -C "$ROOT_DIR" rev-parse --path-format=absolute --git-common-dir)")"
 TEMPLATES="$ROOT_DIR/script/automation"
 LABEL="com.levochkaa.OpenArc.chromium-update"
-PLIST="$HOME/Library/LaunchAgents/$LABEL.plist"
+LADYBIRD_LABEL="com.levochkaa.OpenArc.ladybird-update"
 LOG_DIR="$HOME/Library/Logs/OpenArc-Automation"
 INTERVAL="${OPENARC_AUTOMATION_INTERVAL:-300}"
+LADYBIRD_INTERVAL="${OPENARC_LADYBIRD_INTERVAL:-1800}"
 REMOTE_HOST="${OPENARC_CEF_REMOTE_HOST:-wsl}"
 REMOTE_ROOT="${OPENARC_CEF_REMOTE_ROOT:-cef-mac}"
 UNIT="openarc-chromium-watch"
@@ -105,18 +116,29 @@ python_path() {
   command -v python3
 }
 
+plist_path() { printf '%s' "$HOME/Library/LaunchAgents/$1.plist"; }
+
+# render_plist <label> <script in the checkout> <command> <interval> <log name>
 render_plist() {
   local content
-  content="$(<"$TEMPLATES/chromium-update.plist.template")"
-  content="${content//@LABEL@/$LABEL}"
+  content="$(<"$TEMPLATES/launch-agent.plist.template")"
+  content="${content//@LABEL@/$1}"
   content="${content//@PYTHON@/$(python_path)}"
   content="${content//@CHECKOUT@/$CHECKOUT}"
+  content="${content//@SCRIPT@/$2}"
+  content="${content//@COMMAND@/$3}"
   content="${content//@PATH@/$(tool_path)}"
   content="${content//@REMOTE_HOST@/$REMOTE_HOST}"
   content="${content//@REMOTE_ROOT@/$REMOTE_ROOT}"
-  content="${content//@INTERVAL@/$INTERVAL}"
-  content="${content//@LOG@/$LOG_DIR/chromium-update.log}"
+  content="${content//@INTERVAL@/$4}"
+  content="${content//@LOG@/$LOG_DIR/$5}"
   printf '%s\n' "$content"
+}
+
+# load_agent <label>: (re)loads the rendered plist.
+load_agent() {
+  act launchctl bootout "gui/$(id -u)/$1" 2>/dev/null || true
+  act launchctl bootstrap "gui/$(id -u)" "$(plist_path "$1")"
 }
 
 render_unit() {
@@ -126,21 +148,34 @@ render_unit() {
   printf '%s\n' "${content//@ROOT@/$root}"
 }
 
-install_mac() {
-  if ! git -C "$CHECKOUT" cat-file -e main:script/cef_cross/chromium_watch.py 2>/dev/null; then
-    if [[ "$DRY_RUN" == 1 ]]; then
-      say "warning: main in $CHECKOUT has no script/cef_cross/chromium_watch.py yet; land the automation first"
-    else
-      say "error: main in $CHECKOUT has no script/cef_cross/chromium_watch.py; land the automation on main first" >&2
-      exit 1
-    fi
+# require_on_main <path>: the LaunchAgents run main's copy of their script.
+require_on_main() {
+  git -C "$CHECKOUT" cat-file -e "main:$1" 2>/dev/null && return
+  if [[ "$DRY_RUN" == 1 ]]; then
+    say "warning: main in $CHECKOUT has no $1 yet; land the automation first"
+  else
+    say "error: main in $CHECKOUT has no $1; land the automation on main first" >&2
+    exit 1
   fi
-  command -v t3 >/dev/null || say "warning: no t3 on PATH; the LaunchAgent cannot start agent threads"
+}
+
+install_mac() {
+  command -v t3 >/dev/null || say "warning: no t3 on PATH; the LaunchAgents cannot start agent threads"
   act mkdir -p "$LOG_DIR"
-  render_plist | write_file "$PLIST"
-  act launchctl bootout "gui/$(id -u)/$LABEL" 2>/dev/null || true
-  act launchctl bootstrap "gui/$(id -u)" "$PLIST"
-  say "Mac: $LABEL runs every ${INTERVAL}s, log $LOG_DIR/chromium-update.log"
+  if [[ "$DO_CHROMIUM" == 1 ]]; then
+    require_on_main script/cef_cross/chromium_watch.py
+    render_plist "$LABEL" script/cef_cross/chromium_watch.py mac-tick "$INTERVAL" chromium-update.log |
+      write_file "$(plist_path "$LABEL")"
+    load_agent "$LABEL"
+    say "Mac: $LABEL runs every ${INTERVAL}s, log $LOG_DIR/chromium-update.log"
+  fi
+  if [[ "$DO_LADYBIRD" == 1 ]]; then
+    require_on_main script/ladybird_watch.py
+    render_plist "$LADYBIRD_LABEL" script/ladybird_watch.py tick "$LADYBIRD_INTERVAL" ladybird-update.log |
+      write_file "$(plist_path "$LADYBIRD_LABEL")"
+    load_agent "$LADYBIRD_LABEL"
+    say "Mac: $LADYBIRD_LABEL runs every ${LADYBIRD_INTERVAL}s, log $LOG_DIR/ladybird-update.log"
+  fi
 }
 
 install_host() {
@@ -157,9 +192,14 @@ install_host() {
 }
 
 uninstall_mac() {
-  act launchctl bootout "gui/$(id -u)/$LABEL" 2>/dev/null || true
-  act rm -f "$PLIST"
-  say "Mac: removed $LABEL"
+  local label labels=()
+  [[ "$DO_CHROMIUM" == 1 ]] && labels+=("$LABEL")
+  [[ "$DO_LADYBIRD" == 1 ]] && labels+=("$LADYBIRD_LABEL")
+  for label in "${labels[@]}"; do
+    act launchctl bootout "gui/$(id -u)/$label" 2>/dev/null || true
+    act rm -f "$(plist_path "$label")"
+    say "Mac: removed $label"
+  done
 }
 
 uninstall_host() {
@@ -168,10 +208,17 @@ uninstall_host() {
 }
 
 show_status() {
-  if [[ "$DO_MAC" == 1 ]]; then
+  if [[ "$DO_MAC" == 1 && "$DO_CHROMIUM" == 1 ]]; then
     say "== Mac LaunchAgent $LABEL"
     launchctl print "gui/$(id -u)/$LABEL" 2>/dev/null | grep -E '^\s+(state|last exit code|run interval) ' || say "not loaded"
     tail -n 5 "$LOG_DIR/chromium-update.log" 2>/dev/null || true
+  fi
+  if [[ "$DO_MAC" == 1 && "$DO_LADYBIRD" == 1 ]]; then
+    say "== Mac LaunchAgent $LADYBIRD_LABEL"
+    launchctl print "gui/$(id -u)/$LADYBIRD_LABEL" 2>/dev/null | grep -E '^\s+(state|last exit code|run interval) ' || say "not loaded"
+    tail -n 5 "$LOG_DIR/ladybird-update.log" 2>/dev/null || true
+    say "== Ladybird update status"
+    python3 -I "$ROOT_DIR/script/ladybird_watch.py" status || true
   fi
   if [[ "$DO_HOST" == 1 ]]; then
     say "== $REMOTE_HOST $UNIT.timer"

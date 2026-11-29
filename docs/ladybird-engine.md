@@ -99,9 +99,11 @@ carries no CEF either.
   The layer's event loop keeps a notifier alive until its activation returns, as Ladybird's own loops do: a request
   or a helper that lets its notifier go from that activation crashed the process otherwise.
 
-  To move to a newer Ladybird, set `LADYBIRD_COMMIT`, run `fetch` and `build`, and port `appkit/` and `openarc/` to
-  what changed in `LibWebView`; Ladybird's Hub (`Services/Hub/View.cpp`, `Application.cpp`) shows what a view and
-  the application must do, and its Qt UI (`UI/Qt`) how the macOS parts work.
+  A new Ladybird release is handed to an agent thread automatically ([ladybird-updates.md](ladybird-updates.md)),
+  which follows the `engine-update` skill's Ladybird part (`.claude/skills/engine-update/ladybird.md`): set
+  `LADYBIRD_COMMIT`, run `fetch` and `build`, and port `appkit/` and `openarc/` to what changed in `LibWebView`;
+  Ladybird's Hub (`Services/Hub`) shows what a view and the application must do, and its Qt UI (`UI/Qt`) how the
+  macOS parts work.
 
 ## Building
 

@@ -1,0 +1,90 @@
+---
+name: engine-update
+description: Move OpenArc to a new release of an engine it builds itself - CEF/Chromium (the automation builds it on the Linux build host) or Ladybird (built on the Mac) - port OpenArc's changes, fix pipeline, build and API breaks, verify, publish a Beta and report to the owner. Use when a thread says a Chromium or Ladybird update started or is ready, or when asked to update Chromium, CEF or Ladybird.
+---
+
+# Engine update
+
+The automation found a new upstream release and opened this thread in a worktree on `tech/<engine>-<version>`, based on `main`. You own the update from there to a Beta release and a Telegram message to the owner. The stable channel waits for the owner's OK.
+
+| Engine | Automation | Engine part |
+| --- | --- | --- |
+| CEF/Chromium | `docs/chromium-updates.md`: a watcher on the Linux build host builds CEF; the Mac's `mac-tick` opened this thread and sends the pipeline's milestones as `[chromium-watch]` messages. | [chromium.md](chromium.md) |
+| Ladybird | `docs/ladybird-updates.md`: the Mac's `script/ladybird_watch.py tick` saw a new Ladybird release tag and opened this thread; you build it on the Mac. | [ladybird.md](ladybird.md) |
+
+Read the engine part now. Its steps bring the new engine to this worktree; this file has the steps every engine shares.
+
+Rules:
+
+- Read first: the engine's automation doc, `docs/releasing.md`, `docs/cef-smoke-test.md`, `AGENTS.md`, and `LOCAL.md` in the main checkout when it exists (`$(git rev-parse --git-common-dir)/../LOCAL.md`); its rules apply to every file, commit and release text you write.
+- Run every command from this worktree.
+- Wait for long builds inside the turn (a background command, then `t3_background_wait` or an `until` loop), not by ending the turn.
+- Keep every OpenArc behavior. Port each OpenArc change to the new upstream code, not to the old lines. Drop one only when upstream now does the same thing, and say so in the commit message.
+- Telegram is for the owner's attention only: the Mac already sent "started" with this thread's link. Send `notify` once at the end (step 7) and otherwise only when you are blocked on something only the owner can do or decide.
+
+## 1. Engine steps
+
+Do the engine part's steps until it says to come back here. The app then builds against the new engine from this worktree; other checkouts keep the old one until step 6.
+
+## 2. Build and test the app
+
+```bash
+./build.sh build
+./build.sh test
+./build.sh ios-build     # the iOS app shares the sync core; it must still build
+```
+
+Fix every error and every warning in OpenArc's code; a warning-free build is the bar. Run SwiftFormat with the repository `.swiftformat` on each Swift file you changed.
+
+## 3. Smoke test
+
+Run the engine part's smoke tests. Every FAIL is yours to fix before a release. Keep each WARN and SKIP with its reason for the message in step 7. Never launch or touch the owner's running OpenArc; live checks use an isolated copy (`docs/cef-smoke-test.md`).
+
+## 4. Version, credits and docs
+
+- Version text: the engine part lists the files; `git grep` the old version strings to find them all. Refresh the engine's license text in `Sources/Browser/Resources/Credits.html` if upstream changed it.
+- Build number: Sparkle compares `CURRENT_PROJECT_VERSION`. Set it in `project.yml` to one more than the highest of `main`'s value and every published release's build (`gh release list --repo levochkaa/OpenArc --limit 20`; tags read `v<version>-<build>`). Keep `MARKETING_VERSION` unless the owner asks. Another engine's update may publish in the meantime: check again right before step 5.
+
+## 5. Commit and publish the Beta
+
+Focused commits, for example `tech(cef): move the base to cef 156.0.33` or `tech(ladybird): move to ladybird 2026.48.1`, and `fix(<engine>): ...` for each API fix that needs its own explanation. Follow AGENTS.md's commit rules and attribution, and check the staged diff and message against LOCAL.md's grep before each commit.
+
+Write release notes for people who use the app: which engine version OpenArc now runs, what it brings (Chromium's security fixes; Ladybird's notable fixes from its release notes), and any visible change. Then, from this worktree:
+
+```bash
+MAIN="$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")"
+SPARKLE_UPDATES_DIR="$MAIN/.build/releases/sparkle-updates" \
+  ./script/create_sparkle_release.sh --repo levochkaa/OpenArc --prerelease --notes <notes.md>
+```
+
+`SPARKLE_UPDATES_DIR` keeps the earlier archives, so the appcast gets deltas. `--prerelease` reaches only the Beta channel. Never publish without it here.
+
+## 6. Land
+
+Rebase this branch onto `main` and fast-forward `main` in the main checkout (it stays checked out on `main`): `git -C "$MAIN" merge --ff-only <branch>`. Then do the engine part's handover, which makes the new engine the shared one, and release the watcher's hold with its `done` command. Do not push unless the owner asked.
+
+## 7. Tell the owner, then stop
+
+```bash
+script/chromium_watch.sh notify "<message>"     # or script/ladybird_watch.py notify; both send the same way
+```
+
+This is the "finished" message; the owner gets no other one from the update unless you are blocked. Write it in the owner's language from the thread's instructions. Include: the old and new engine versions, the release tag and that it is on Beta only, which OpenArc changes needed porting by hand and what changed in them, the API fixes, the smoke test's WARN/SKIP lines, and what to check by hand: the engine part's list plus each behavior you ported by hand, named concretely.
+
+End with: reply OK to promote it to stable. Then stop. Do not promote without that reply.
+
+## Promote to stable (only after the owner's OK)
+
+```bash
+gh release edit <tag> --repo levochkaa/OpenArc --prerelease=false --latest
+curl -s https://api.openarc.su/appcast.xml | grep -o 'sparkle:version="[0-9]*"'   # shows the new build
+```
+
+Then notify the owner that it is on stable.
+
+## Roll back
+
+- Shared engine: the engine part says how to swap the old export back.
+- Code: `git revert` the update's commits on `main`.
+- A Beta with a bad engine: publish a fixed build with a higher build number on Beta (roll forward; Sparkle never offers a lower build). Build it against the old engine when the new one cannot be fixed quickly, and tell the owner.
+- An update you abandon: the engine part's `done --result abandoned --note "<why>"`, and tell the owner.
