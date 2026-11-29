@@ -91,6 +91,10 @@ enum BrowserMobileDownloadClearResult: Equatable {
     // MARK: Internal
 
     private(set) var entries = [BrowserMobileDownload]()
+    /// Asked once a transfer knows its file name, before anything is written:
+    /// `answer(false)` drops the transfer and its entry. Without it, every
+    /// transfer goes ahead.
+    var confirmation: (@MainActor (BrowserMobileDownload, _ answer: @escaping @MainActor (Bool) -> Void) -> Void)?
     private(set) var isLoading = false
     private(set) var error: String?
 
@@ -338,21 +342,26 @@ enum BrowserMobileDownloadClearResult: Equatable {
             $0.totalBytes = response.expectedContentLength >= 0 ? response.expectedContentLength : nil
         }
         notify()
-        Task { [self] in
-            let url: URL
-            do {
-                url = try await disk.prepare(id: transfer.id, filename: filename)
-            } catch {
-                fail(key: key, message: String(localized: "downloads.error.destination", table: "Mobile"))
+        guard let confirmation, let entry = entries.first(where: { $0.id == transfer.id }) else {
+            prepareDestination(key: key, transfer: transfer, filename: filename, completionHandler: completionHandler)
+            return
+        }
+        confirmation(entry) { [weak self] accepted in
+            guard let self, transfers[key] === transfer else {
                 completionHandler(nil)
                 return
             }
-            guard transfers[key] === transfer else {
+            guard accepted else {
+                // Nothing was written yet: the transfer leaves no trace.
+                transfers.removeValue(forKey: key)
+                download.delegate = nil
+                entries.removeAll { $0.id == transfer.id }
+                stopProgressUpdatesIfIdle()
                 completionHandler(nil)
-                await discardIncompleteDownload(id: transfer.id)
+                notify()
                 return
             }
-            completionHandler(url)
+            prepareDestination(key: key, transfer: transfer, filename: filename, completionHandler: completionHandler)
         }
     }
 
@@ -378,6 +387,28 @@ enum BrowserMobileDownloadClearResult: Equatable {
             try await acceptCleanup(disk.discardState(id: id), id: id)
         } catch {
             reportCleanupFailure(id: id)
+        }
+    }
+
+    private func prepareDestination(
+        key: ObjectIdentifier, transfer: Transfer, filename: String,
+        completionHandler: @escaping @MainActor (URL?) -> Void,
+    ) {
+        Task { [self] in
+            let url: URL
+            do {
+                url = try await disk.prepare(id: transfer.id, filename: filename)
+            } catch {
+                fail(key: key, message: String(localized: "downloads.error.destination", table: "Mobile"))
+                completionHandler(nil)
+                return
+            }
+            guard transfers[key] === transfer else {
+                completionHandler(nil)
+                await discardIncompleteDownload(id: transfer.id)
+                return
+            }
+            completionHandler(url)
         }
     }
 

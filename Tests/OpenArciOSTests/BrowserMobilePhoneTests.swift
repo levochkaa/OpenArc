@@ -627,3 +627,27 @@ import UIKit
     #expect(BrowserPullToRefresh.progress(pull: BrowserPullToRefresh.threshold) == 1)
     #expect(BrowserPullToRefresh.progress(pull: 400) == 1, "A longer pull keeps the ring whole")
 }
+
+// MARK: - Download toasts
+
+@MainActor @Test func downloadToastSaysWhatItsDownloadIsDoing() {
+    var download = BrowserMobileDownload(
+        id: UUID(), filename: "sample.zip", sourceURL: nil, status: .downloading,
+        receivedBytes: 1_300_000, totalBytes: 3_000_000, error: nil,
+    )
+    let received = ByteCountFormatter.string(fromByteCount: 1_300_000, countStyle: .file)
+    let total = ByteCountFormatter.string(fromByteCount: 3_000_000, countStyle: .file)
+    let progress = String(format: String(localized: "downloads.toast.progress", table: "Mobile"), received, total)
+    #expect(BrowserMobileDownloadToasts.subtitle(for: download) == progress)
+    download.totalBytes = nil
+    #expect(BrowserMobileDownloadToasts.subtitle(for: download) == received, "An unknown size shows what arrived")
+    download.status = .completed
+    let open = BrowserMobileDownloadToasts.subtitle(for: download)
+    download.status = .saving
+    #expect(BrowserMobileDownloadToasts.subtitle(for: download) == open, "Saving already reads as done")
+    download.status = .cancelled
+    #expect(BrowserMobileDownloadToasts.subtitle(for: download) != open)
+    download.status = .failed
+    download.error = "The download failed."
+    #expect(BrowserMobileDownloadToasts.subtitle(for: download) == "The download failed.")
+}

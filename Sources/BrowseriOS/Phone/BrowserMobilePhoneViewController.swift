@@ -109,6 +109,12 @@ final class BrowserMobilePhoneViewController: UIViewController {
             if mode != .pageMenu {
                 updateVerticalBar(pageMenuHeight: nil)
             }
+            if (mode == .browsing) != (oldValue == .browsing) {
+                let visible = mode == .browsing
+                UIView.animate(withDuration: visible ? 0.2 : 0.1, delay: 0, options: [.beginFromCurrentState]) {
+                    self.downloadToasts.alpha = visible ? 1 : 0
+                }
+            }
             if statusCorner != nil, Self.hidesStatusCorner(mode) != Self.hidesStatusCorner(oldValue) {
                 setNeedsStatusBarAppearanceUpdate()
             }
@@ -145,6 +151,13 @@ final class BrowserMobilePhoneViewController: UIViewController {
     /// Darkens the page while it is the search panel's card.
     private let pageDim = UIView()
     private let bar = BrowserMobilePhoneBarView()
+    private let downloadToasts = BrowserMobileDownloadToasts()
+    /// Downloads confirmed in this window, newest first, while their toasts show.
+    private var toastDownloadIDs = [UUID]()
+    /// The downloads whose confirmation this window asks for.
+    private weak var confirmingDownloads: BrowserMobileDownloads?
+    /// The last toast is sliding away under the bar.
+    private var isDroppingToast = false
     /// Fills the screen while no page is open.
     private let appBackdrop = BrowserMobileAppBackdrop()
     private let homeLogo = BrowserMobileHomeLogo()
@@ -336,6 +349,10 @@ final class BrowserMobilePhoneViewController: UIViewController {
         pageDim.isUserInteractionEnabled = false
         pageContainer.addSubview(pageDim)
         configureEmptyState()
+        // Under the bar, so a closed toast slides down behind it.
+        downloadToasts.onOpen = { [weak self] id in self?.openDownload(id) }
+        downloadToasts.onClose = { [weak self] id in self?.closeDownloadToast(id) }
+        view.addSubview(downloadToasts)
         view.addSubview(bar)
         bar.tabStack.addAction(UIAction { [weak self] _ in self?.openSwitcher() }, for: .touchUpInside)
         // Holding the tab stack opens the Spaces sheet.
@@ -446,6 +463,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
 
     func render() {
         guard isViewLoaded else { return }
+        updateDownloadToasts()
         let tab = workspace.selectedTab
         if renderedTabID != tab?.id {
             if let previous = renderedTabID, mode == .browsing {
@@ -588,6 +606,15 @@ final class BrowserMobilePhoneViewController: UIViewController {
 
     private func layoutBar() {
         bar.frame = barFrame
+        layoutDownloadToasts()
+    }
+
+    /// The toasts sit 20 points above the bar's top edge and ride it.
+    private func layoutDownloadToasts() {
+        let width = min(view.bounds.width - 40, BrowserMobileDownloadToasts.maxWidth)
+        let height = downloadToasts.contentHeight
+        downloadToasts.bounds = CGRect(x: 0, y: 0, width: width, height: height)
+        downloadToasts.center = CGPoint(x: view.bounds.midX, y: barFrame.minY - 20 - height / 2)
     }
 
     /// Folding, unfolding or turning with a panel up: the panel and the
@@ -2505,6 +2532,114 @@ final class BrowserMobilePhoneViewController: UIViewController {
         workspace.dismissFindInPage()
         if let id = workspace.selectedTabID, mode == .browsing {
             thumbnails.capture(id, workspace: workspace, width: thumbnailWidth)
+        }
+    }
+
+    // MARK: Downloads
+
+    /// Asks before a download is written, and keeps the toasts in step with
+    /// the downloads they show.
+    private func updateDownloadToasts() {
+        let downloads = workspace.downloads
+        if confirmingDownloads !== downloads {
+            confirmingDownloads?.confirmation = nil
+            confirmingDownloads = downloads
+            toastDownloadIDs = []
+            downloads?.confirmation = { [weak self] download, answer in
+                guard let self else { return answer(true) }
+                confirmDownload(download, answer: answer)
+            }
+        }
+        let entries = downloads?.entries ?? []
+        toastDownloadIDs.removeAll { id in !entries.contains { $0.id == id } }
+        let shown = toastDownloadIDs.compactMap { id in entries.first { $0.id == id } }
+        if isDroppingToast, shown.isEmpty { return }
+        isDroppingToast = false
+        guard shown != downloadToasts.downloads else { return }
+        let grows = shown.count != downloadToasts.downloads.count
+        let appears = downloadToasts.downloads.isEmpty && !shown.isEmpty
+        downloadToasts.show(shown)
+        guard grows else { return }
+        downloadToasts.layer.removeAllAnimations()
+        downloadToasts.transform = .identity
+        downloadToasts.alpha = mode == .browsing ? 1 : 0
+        layoutDownloadToasts()
+        guard appears else { return }
+        // The first toast rises out from under the bar once the alert has
+        // gone; more stack above it at once.
+        let toasts = downloadToasts
+        toasts.transform = CGAffineTransform(translationX: 0, y: barFrame.maxY - toasts.frame.minY)
+        UIView.animate(springDuration: 0.16, bounce: 0, initialSpringVelocity: 0, delay: 0.1, options: [
+            .allowUserInteraction, .beginFromCurrentState,
+        ]) {
+            toasts.transform = .identity
+        }
+    }
+
+    /// The system alert naming the file and where it comes from; Download
+    /// starts it with a toast above the bar.
+    private func confirmDownload(_ download: BrowserMobileDownload, answer: @escaping @MainActor (Bool) -> Void) {
+        var presenter: UIViewController = self
+        while let presented = presenter.presentedViewController, !presented.isBeingDismissed {
+            presenter = presented
+        }
+        let alert = UIAlertController(
+            title: String(
+                format: String(localized: "downloads.confirm.title", table: "Mobile"), download.filename,
+            ),
+            message: download.sourceURL?.host().map {
+                String(format: String(localized: "downloads.confirm.source", table: "Mobile"), $0)
+            },
+            preferredStyle: .alert,
+        )
+        alert.addAction(UIAlertAction(title: String(localized: "Cancel", table: "Mobile"), style: .cancel) { _ in
+            answer(false)
+        })
+        let confirm = UIAlertAction(
+            title: String(localized: "downloads.confirm.download", table: "Mobile"), style: .default,
+        ) { [weak self] _ in
+            self?.toastDownloadIDs.insert(download.id, at: 0)
+            answer(true)
+            self?.updateDownloadToasts()
+        }
+        alert.addAction(confirm)
+        presenter.present(alert, animated: true)
+    }
+
+    private func openDownload(_ id: UUID) {
+        toastDownloadIDs.removeAll { $0 == id }
+        updateDownloadToasts()
+        showDownloads()
+    }
+
+    /// The cross cancels a transfer still running. The last toast slides
+    /// down under the bar; with others left, it goes at once and they
+    /// close the gap.
+    private func closeDownloadToast(_ id: UUID) {
+        let downloads = workspace.downloads
+        if downloads?.entries.first(where: { $0.id == id })?.status == .downloading {
+            downloads?.cancel(id: id)
+        }
+        guard toastDownloadIDs.count == 1, toastDownloadIDs.first == id else {
+            toastDownloadIDs.removeAll { $0 == id }
+            updateDownloadToasts()
+            return
+        }
+        // Shows the cancelled state while it leaves.
+        if let entry = downloads?.entries.first(where: { $0.id == id }) {
+            downloadToasts.show([entry])
+        }
+        toastDownloadIDs = []
+        isDroppingToast = true
+        let toasts = downloadToasts
+        let drop = barFrame.maxY - toasts.frame.minY
+        UIView.animate(withDuration: 0.06, delay: 0, options: [.curveEaseIn, .beginFromCurrentState]) {
+            toasts.transform = CGAffineTransform(translationX: 0, y: drop)
+        } completion: { [weak self] _ in
+            guard let self, isDroppingToast else { return }
+            isDroppingToast = false
+            toasts.show([])
+            toasts.transform = .identity
         }
     }
 

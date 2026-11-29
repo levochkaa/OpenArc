@@ -178,6 +178,12 @@
 "This download can no longer be deleted." = "This download can no longer be deleted.";
 "downloads.error.remove" = "Couldn’t delete this download. Try again.";
 "downloads.error.clear" = "Couldn’t clear completed downloads. Try again.";
+"downloads.confirm.title" = "Download %@?";
+"downloads.confirm.source" = "from %@";
+"downloads.confirm.download" = "Download";
+"downloads.toast.open" = "Tap to open download";
+"downloads.toast.cancelled" = "Download Cancelled";
+"downloads.toast.progress" = "%1$@ of %2$@";
 "This download cannot be saved while its removal is pending." = "This download cannot be saved while its removal is pending.";
 "Clear Completed…" = "Clear Completed…";
 "Clear Completed Downloads?" = "Clear Completed Downloads?";
