@@ -1,5 +1,6 @@
 //! The store's records the apps pass in and get back.
 
+use crate::bytes::Bytes;
 use crate::sync::model::*;
 
 /// The account a profile's synced data belongs to: the server address as `BrowserSyncOwner` spells it,
@@ -63,7 +64,7 @@ pub struct CoreSyncExpirySchedulingState {
 /// Expiry candidates and the baseline bytes they were read from.
 #[derive(Clone, Debug, uniffi::Record)]
 pub struct CoreSyncExpiryCandidateBatch {
-    pub baseline: Vec<u8>,
+    pub baseline: Bytes,
     pub operations: Vec<CoreSyncExpiryOperation>,
 }
 

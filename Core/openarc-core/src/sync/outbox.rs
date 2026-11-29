@@ -1,6 +1,7 @@
 //! The outbox projection: canonical entities of a session, the acknowledged baseline, and the replay of
 //! queued rows over it into the session the app shows.
 
+use crate::bytes::Bytes;
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex};
 
@@ -622,7 +623,7 @@ pub fn effective_changes(baseline: &Baseline, pending: &[CoreQueuedMutation]) ->
 #[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
 pub struct CoreSyncQueuedRowIdentity {
     pub protocol_version: i64,
-    pub payload: Vec<u8>,
+    pub payload: Bytes,
 }
 
 #[derive(Default)]

@@ -4,6 +4,7 @@
 
 pub mod markdown;
 
+use crate::bytes::Bytes;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
@@ -526,7 +527,7 @@ pub fn notes_export_file_names(titles: Vec<String>, existing: Vec<String>, untit
 }
 
 #[uniffi::export(name = "core_notes_export_image_extension")]
-pub fn notes_export_image_extension(head: Vec<u8>) -> String {
+pub fn notes_export_image_extension(head: Bytes) -> String {
     export_image_extension(&head)
 }
 
@@ -546,7 +547,7 @@ pub fn notes_local_image_references(markdown: String) -> Vec<CoreNoteImageRefere
 }
 
 #[uniffi::export(name = "core_notes_html_title")]
-pub fn notes_html_title(data: Vec<u8>) -> Option<String> {
+pub fn notes_html_title(data: Bytes) -> Option<String> {
     html_title(&data)
 }
 

@@ -16,6 +16,7 @@
 use super::entities::ENTITIES;
 use super::foundation as f;
 use super::*;
+use crate::bytes::Bytes;
 
 /// Files larger than this are not read.
 pub const MAXIMUM_FILE_SIZE: usize = 50 * 1024 * 1024;
@@ -739,7 +740,7 @@ fn items(list: &Element, untitled_folder: &str) -> Vec<CoreBookmarkImportItem> {
 }
 
 #[uniffi::export(name = "core_import_netscape_bookmarks")]
-pub fn import_netscape_bookmarks(data: Vec<u8>, untitled_folder: String) -> Vec<CoreBookmarkImportItem> {
+pub fn import_netscape_bookmarks(data: Bytes, untitled_folder: String) -> Vec<CoreBookmarkImportItem> {
     bookmark_items(&data, &untitled_folder)
 }
 

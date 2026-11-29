@@ -1,6 +1,7 @@
 //! Another browser's Spaces, pinned tabs, folders and Favorites, read from its own files. Each browser's
 //! reader fills the same shape.
 
+use crate::bytes::Bytes;
 use std::collections::HashMap;
 use std::path::Path;
 use std::sync::Arc;
@@ -389,12 +390,12 @@ pub fn import_sidebar(
 }
 
 #[uniffi::export(name = "core_import_arc_sidebar")]
-pub fn import_arc_sidebar(data: Vec<u8>, symbols: Arc<dyn CoreImportSymbols>) -> SidebarResult {
+pub fn import_arc_sidebar(data: Bytes, symbols: Arc<dyn CoreImportSymbols>) -> SidebarResult {
     super::arc::sidebar(&data, symbols.as_ref())
 }
 
 #[uniffi::export(name = "core_import_cra_sidebar")]
-pub fn import_cra_sidebar(data: Vec<u8>) -> SidebarResult {
+pub fn import_cra_sidebar(data: Bytes) -> SidebarResult {
     super::cra::cra_sidebar(&data)
 }
 
@@ -404,7 +405,7 @@ pub fn import_crest_session(path: String) -> SidebarResult {
 }
 
 #[uniffi::export(name = "core_import_crest_checkpoint")]
-pub fn import_crest_checkpoint(data: Vec<u8>) -> SidebarResult {
+pub fn import_crest_checkpoint(data: Bytes) -> SidebarResult {
     super::cra::crest_checkpoint(&data)
 }
 

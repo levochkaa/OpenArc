@@ -2,6 +2,7 @@
 //! state, and the archive entries expiry recovery imports. Every function runs inside the caller's
 //! transaction.
 
+use crate::bytes::Bytes;
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -210,7 +211,7 @@ pub fn read_queue(db: &Connection, limit: Option<i64>) -> Result<Vec<(CoreQueued
             if !same(mutation.id(), &id) {
                 return Err(CoreStoreError::InvalidMutationIdentity);
             }
-            Ok((mutation, CoreSyncQueuedRowIdentity { protocol_version: version, payload }))
+            Ok((mutation, CoreSyncQueuedRowIdentity { protocol_version: version, payload: Bytes(payload) }))
         })
         .collect()
 }
@@ -616,7 +617,7 @@ pub fn expiry_candidates(
         _ => return Err(CoreStoreError::OwnerMismatch),
     }
     let payload = stored_baseline_bytes(db)?.unwrap_or_default();
-    let empty = CoreSyncExpiryCandidateBatch { baseline: payload.clone(), operations: Vec::new() };
+    let empty = CoreSyncExpiryCandidateBatch { baseline: Bytes(payload.clone()), operations: Vec::new() };
     let Some(seconds) = state.inactive_for_seconds else { return Ok(empty) };
     if !now.is_finite()
         || !crate::sync::is_sync_expiry_interval(seconds)
@@ -687,7 +688,7 @@ pub fn expiry_candidates(
             inactive_for_seconds: seconds,
         })
         .collect();
-    Ok(CoreSyncExpiryCandidateBatch { baseline: payload, operations })
+    Ok(CoreSyncExpiryCandidateBatch { baseline: Bytes(payload), operations })
 }
 
 /// Imports the archive entries expired tabs' recovery copies give, once per event. Must precede baseline

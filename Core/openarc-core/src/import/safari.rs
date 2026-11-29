@@ -1,6 +1,7 @@
 //! The ZIP Safari writes with File > Export Browsing Data: `Bookmarks.html`, one `History.json` per Safari
 //! profile and `Passwords.csv`. Files are told apart by type and content rather than by name.
 
+use crate::bytes::Bytes;
 use std::collections::HashMap;
 use std::fs::File;
 use std::io::Read;
@@ -245,12 +246,12 @@ pub fn archive_logins(archive: &Path) -> Vec<CoreImportedLogin> {
 // MARK: - Exports
 
 #[uniffi::export(name = "core_import_safari_history_documents")]
-pub fn import_safari_history_documents(data: Vec<u8>) -> Option<Vec<CoreSearchDocument>> {
+pub fn import_safari_history_documents(data: Bytes) -> Option<Vec<CoreSearchDocument>> {
     history_documents(&data)
 }
 
 #[uniffi::export(name = "core_import_safari_logins")]
-pub fn import_safari_logins(data: Vec<u8>) -> Vec<CoreImportedLogin> {
+pub fn import_safari_logins(data: Bytes) -> Vec<CoreImportedLogin> {
     logins(&data)
 }
 

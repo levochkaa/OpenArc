@@ -2,6 +2,7 @@
 //! addresses a package and its updates come from, the answers of Google's update service and Mozilla's API,
 //! version order, and when to check for updates. The platform downloads, verifies and loads packages.
 
+use crate::bytes::Bytes;
 use std::cmp::Ordering;
 
 use icu_properties::CodePointMapData;
@@ -436,12 +437,12 @@ pub fn web_extension_is_trusted_download(url: String, source: CoreWebExtensionSo
 }
 
 #[uniffi::export(name = "core_web_extension_chrome_updates")]
-pub fn web_extension_chrome_updates(data: Vec<u8>) -> Vec<CoreChromeExtensionUpdate> {
+pub fn web_extension_chrome_updates(data: Bytes) -> Vec<CoreChromeExtensionUpdate> {
     chrome_updates(&data)
 }
 
 #[uniffi::export(name = "core_web_extension_amo_addon")]
-pub fn web_extension_amo_addon(data: Vec<u8>) -> Result<CoreAmoAddon, CoreAmoAddonError> {
+pub fn web_extension_amo_addon(data: Bytes) -> Result<CoreAmoAddon, CoreAmoAddonError> {
     amo_addon(&data)
 }
 

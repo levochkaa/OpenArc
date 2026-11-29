@@ -15,6 +15,7 @@ mod sync_rows;
 #[cfg(test)]
 mod tests;
 
+use crate::bytes::Bytes;
 use std::path::Path;
 use std::sync::{Arc, Mutex, MutexGuard};
 
@@ -488,13 +489,13 @@ ON CONFLICT(id) DO UPDATE SET title = excluded.title, markdown = excluded.markdo
         })
     }
 
-    pub fn load_note_image(&self, id: String) -> Result<Option<Vec<u8>>> {
+    pub fn load_note_image(&self, id: String) -> Result<Option<Bytes>> {
         self.read(|db| {
             Ok(db.query_row("SELECT data FROM browser_note_images WHERE id = ?", [id], |row| row.get(0)).optional()?)
         })
     }
 
-    pub fn save_note_images(&self, images: std::collections::HashMap<String, Vec<u8>>, note_id: String) -> Result<()> {
+    pub fn save_note_images(&self, images: std::collections::HashMap<String, Bytes>, note_id: String) -> Result<()> {
         if images.is_empty() {
             return Ok(());
         }
@@ -701,9 +702,9 @@ DELETE FROM browser_sync_mobile_tab_baseline;",
         id: String,
         operations: Vec<CoreSyncExpiryOperation>,
         owner: CoreSyncOwner,
-        automatic_baseline: Option<Vec<u8>>,
+        automatic_baseline: Option<Bytes>,
     ) -> Result<()> {
-        self.write(|db| sync_rows::enqueue_expiry(db, id, operations, &owner, automatic_baseline))
+        self.write(|db| sync_rows::enqueue_expiry(db, id, operations, &owner, automatic_baseline.map(Vec::from)))
     }
 
     /// Tabs that automatic expiry may ask the server to expire: canonical temporary tabs inactive both on
@@ -747,12 +748,7 @@ DELETE FROM browser_sync_mobile_tab_baseline;",
 
     /// Only never-attempted automatic requests can go without an ACK; invalidating any member cancels the
     /// batch. Returns whether the request stays to be sent.
-    pub fn prepare_automatic_expiry(
-        &self,
-        id: String,
-        baseline: Option<Vec<u8>>,
-        owner: CoreSyncOwner,
-    ) -> Result<bool> {
+    pub fn prepare_automatic_expiry(&self, id: String, baseline: Option<Bytes>, owner: CoreSyncOwner) -> Result<bool> {
         self.write(|db| {
             sync_rows::require_owner(db, &owner)?;
             let attempted: Option<bool> = db

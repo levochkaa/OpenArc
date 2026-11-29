@@ -3,6 +3,7 @@
 //! only now and then. The engine may hold its databases locked; then reads answer at once from what is in
 //! memory instead of waiting.
 
+use crate::bytes::Bytes;
 use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -38,7 +39,7 @@ pub struct CoreHistorySuggestion {
     pub detail: Option<String>,
     pub url_string: String,
     /// The engine's saved icon of the page.
-    pub icon: Option<Vec<u8>>,
+    pub icon: Option<Bytes>,
 }
 
 fn now() -> f64 {
@@ -249,7 +250,7 @@ impl CoreHistoryStore {
         self.load_icons(&urls);
         let state = self.lock();
         for suggestion in &mut suggestions {
-            suggestion.icon = state.icons.get(&suggestion.url_string).cloned().flatten();
+            suggestion.icon = state.icons.get(&suggestion.url_string).cloned().flatten().map(Bytes);
         }
         suggestions
     }
@@ -719,12 +720,12 @@ impl CoreHistoryStore {
     }
 
     /// The engine's saved icons of these pages, by address; pages without one are left out.
-    pub fn page_icons(&self, url_strings: Vec<String>) -> HashMap<String, Vec<u8>> {
+    pub fn page_icons(&self, url_strings: Vec<String>) -> HashMap<String, Bytes> {
         self.load_icons(&url_strings);
         let state = self.lock();
         url_strings
             .into_iter()
-            .filter_map(|url| state.icons.get(&url).cloned().flatten().map(|icon| (url, icon)))
+            .filter_map(|url| state.icons.get(&url).cloned().flatten().map(|icon| (url, Bytes(icon))))
             .collect()
     }
 }

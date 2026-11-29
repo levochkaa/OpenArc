@@ -64,7 +64,7 @@ fn same(left: &Value, right: &Value) -> bool {
     }
 }
 
-fn hex(data: &Option<Vec<u8>>) -> Value {
+fn hex(data: &Option<crate::bytes::Bytes>) -> Value {
     data.as_ref().map_or(Value::Null, |data| json!(data.iter().map(|byte| format!("{byte:02x}")).collect::<String>()))
 }
 

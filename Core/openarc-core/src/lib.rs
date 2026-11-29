@@ -8,6 +8,7 @@ pub mod arrangement;
 mod base64;
 pub mod bookmarks;
 pub mod boosts;
+pub mod bytes;
 pub mod captures;
 pub mod command_bar;
 pub mod content_blocking;

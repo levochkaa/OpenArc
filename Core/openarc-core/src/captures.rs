@@ -1,6 +1,7 @@
 //! Captures saved to the Library: PNG files in one folder and `Captures.json`, an index of where each came
 //! from, written as `JSONEncoder` wrote it (pretty, sorted keys, ISO 8601 dates, slashes escaped).
 
+use crate::bytes::Bytes;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -174,7 +175,7 @@ impl CoreCaptureStore {
     /// Saves a capture's picture and records it; `now` is in seconds since 1970.
     pub fn save(
         &self,
-        png: Vec<u8>,
+        png: Bytes,
         kind: CoreCaptureKind,
         page_url: Option<String>,
         title: Option<String>,
@@ -195,7 +196,7 @@ impl CoreCaptureStore {
     }
 
     /// Replaces the picture of a saved capture, after an edit.
-    pub fn replace_png(&self, png: Vec<u8>, capture: CoreCapture) -> bool {
+    pub fn replace_png(&self, png: Bytes, capture: CoreCapture) -> bool {
         let _guard = self.guard();
         write_atomically(&self.file(&capture), &png)
     }

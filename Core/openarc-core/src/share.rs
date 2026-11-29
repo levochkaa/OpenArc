@@ -2,6 +2,7 @@
 //! back as the tree OpenArc adds, `openarc://share/<id>` links, and the icons and colors a shared page
 //! draws. The platform publishes and reads links on the server, and draws icons as PNGs.
 
+use crate::bytes::Bytes;
 use unicode_segmentation::UnicodeSegmentation;
 
 use crate::import::foundation as f;
@@ -360,13 +361,13 @@ pub fn share_link_url(id: String) -> Option<String> {
 }
 
 #[uniffi::export(name = "core_share_png_data_url")]
-pub fn share_png_data_url(png: Vec<u8>) -> String {
+pub fn share_png_data_url(png: Bytes) -> String {
     png_data_url(&png)
 }
 
 #[uniffi::export(name = "core_share_png_from_data_url")]
-pub fn share_png_from_data_url(data_url: String) -> Option<Vec<u8>> {
-    png_from_data_url(&data_url)
+pub fn share_png_from_data_url(data_url: String) -> Option<Bytes> {
+    png_from_data_url(&data_url).map(Bytes)
 }
 
 #[cfg(test)]
