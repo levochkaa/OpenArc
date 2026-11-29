@@ -89,6 +89,9 @@ final class BrowserMobileTabSwitcherView: UIView, UIScrollViewDelegate, UIGestur
         scroller.delegate = self
         scroller.showsHorizontalScrollIndicator = false
         scroller.decelerationRate = .fast
+        // The row pages by its own offset: a safe-area inset (the camera's
+        // side in landscape) would shift every card off its place.
+        scroller.contentInsetAdjustmentBehavior = .never
         scroller.alwaysBounceHorizontal = true
         scroller.backgroundColor = .clear
         scroller.isAccessibilityElement = false
