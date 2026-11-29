@@ -603,6 +603,18 @@ extension BrowserChromeModel.SplitGroup {
         )
     }
 
+    init(_ core: CoreTabSplitGroup) {
+        self.init(
+            id: core.id,
+            tabSyncIDs: core.tabIds,
+            orientation: core.orientation == .vertical ? .vertical : .horizontal,
+            fractions: core.fractions,
+            focusedTabSyncID: core.focusedTabId,
+            title: core.title,
+            systemImageName: core.systemImageName,
+        )
+    }
+
     /// This group with the members, sizes and focus the core gave it.
     func updated(from core: CoreTabSplitGroup) -> Self {
         var group = self

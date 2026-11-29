@@ -5494,6 +5494,63 @@ public func FfiConverterTypeCoreAmoAddon_lift(_ buf: RustBuffer) throws -> CoreA
 
 
 /**
+ * One container's items in an arrangement; tabs are named by sync ID, so a reopened tab is the same item.
+ */
+public struct CoreArrangedContainer: Equatable, Hashable {
+    public var container: CoreSidebarContainer
+    public var items: [CoreSidebarItem]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(container: CoreSidebarContainer, items: [CoreSidebarItem]) {
+        self.container = container
+        self.items = items
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreArrangedContainer: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreArrangedContainer: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreArrangedContainer {
+        return
+            try CoreArrangedContainer(
+                container: FfiConverterTypeCoreSidebarContainer.read(from: &buf), 
+                items: FfiConverterSequenceTypeCoreSidebarItem.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreArrangedContainer, into buf: inout [UInt8]) {
+        FfiConverterTypeCoreSidebarContainer.write(value.container, into: &buf)
+        FfiConverterSequenceTypeCoreSidebarItem.write(value.items, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreArrangedContainer_lift(_ buf: RustBuffer) throws -> CoreArrangedContainer {
+    return try FfiConverterTypeCoreArrangedContainer.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreArrangedContainer_lower(_ value: CoreArrangedContainer) -> RustBuffer {
+    return FfiConverterTypeCoreArrangedContainer.lower(value)
+}
+
+
+/**
  * A signed-in session: the bearer token, the account, this device's registration and the server that
  * issued it. Legacy sessions have no server and need a new sign-in.
  */
@@ -18637,6 +18694,31 @@ fileprivate struct FfiConverterSequenceString: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeCoreArrangedContainer: FfiConverterRustBuffer {
+    typealias SwiftType = [CoreArrangedContainer]
+
+    public static func write(_ value: [CoreArrangedContainer], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeCoreArrangedContainer.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [CoreArrangedContainer] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [CoreArrangedContainer]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeCoreArrangedContainer.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeCoreBookmarkImportItem: FfiConverterRustBuffer {
     typealias SwiftType = [CoreBookmarkImportItem]
 
@@ -20246,6 +20328,33 @@ public func coreAccountWebSignInUrl(baseUrl: String, provider: String, verifier:
         FfiConverterString.lower(baseUrl),
         FfiConverterString.lower(provider),
         FfiConverterString.lower(verifier),uniffiCallStatus
+    )
+})
+}
+public func coreArrangementLongestIncreasingSubsequence(values: [Int64]) -> [UInt32]  {
+    return try!  FfiConverterSequenceUInt32.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_arrangement_longest_increasing_subsequence(
+        FfiConverterSequenceInt64.lower(values),uniffiCallStatus
+    )
+})
+}
+public func coreArrangementMovedItems(before: [CoreArrangedContainer], after: [CoreArrangedContainer]) -> [CoreSidebarItem]  {
+    return try!  FfiConverterSequenceTypeCoreSidebarItem.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_arrangement_moved_items(
+        FfiConverterSequenceTypeCoreArrangedContainer.lower(before),
+        FfiConverterSequenceTypeCoreArrangedContainer.lower(after),uniffiCallStatus
+    )
+})
+}
+public func coreArrangementRestoredSplitGroups(target: [CoreTabSplitGroup], changed: [CoreTabSplitGroup], current: [CoreTabSplitGroup]) -> [CoreTabSplitGroup]?  {
+    return try!  FfiConverterOptionSequenceTypeCoreTabSplitGroup.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_arrangement_restored_split_groups(
+        FfiConverterSequenceTypeCoreTabSplitGroup.lower(target),
+        FfiConverterSequenceTypeCoreTabSplitGroup.lower(changed),
+        FfiConverterSequenceTypeCoreTabSplitGroup.lower(current),uniffiCallStatus
     )
 })
 }
@@ -22347,6 +22456,15 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_account_web_sign_in_url() != 52840) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_arrangement_longest_increasing_subsequence() != 33021) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_arrangement_moved_items() != 58039) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_arrangement_restored_split_groups() != 29323) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_bookmark_normalized_text() != 8996) {
