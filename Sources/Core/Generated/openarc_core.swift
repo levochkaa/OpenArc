@@ -4602,6 +4602,13 @@ public protocol CoreSidebarTreeProtocol: AnyObject, Sendable {
      */
     func orderedTabIds()  -> [String]
     
+    /**
+     * A Space's pinned rows in order: folders, the children of open ones, and the tabs closed ones reveal
+     * (`revealed`, plus the selected tab). `pinned_tab_ids` are the Space's pinned tabs; rows for other tabs
+     * are left out.
+     */
+    func pinnedRows(spaceId: String, pinnedTabIds: [String], revealed: [CoreSidebarRevealedTabs], selected: CoreSidebarSelection?)  -> [CoreSidebarPinnedRow]
+    
     func removeFolder(folderId: String) 
     
     /**
@@ -4781,6 +4788,24 @@ open func orderedTabIds() -> [String]  {
         uniffiCallStatus in
     uniffi_openarc_core_fn_method_coresidebartree_ordered_tab_ids(
             self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * A Space's pinned rows in order: folders, the children of open ones, and the tabs closed ones reveal
+     * (`revealed`, plus the selected tab). `pinned_tab_ids` are the Space's pinned tabs; rows for other tabs
+     * are left out.
+     */
+open func pinnedRows(spaceId: String, pinnedTabIds: [String], revealed: [CoreSidebarRevealedTabs], selected: CoreSidebarSelection?) -> [CoreSidebarPinnedRow]  {
+    return try!  FfiConverterSequenceTypeCoreSidebarPinnedRow.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_method_coresidebartree_pinned_rows(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(spaceId),
+        FfiConverterSequenceString.lower(pinnedTabIds),
+        FfiConverterSequenceTypeCoreSidebarRevealedTabs.lower(revealed),
+        FfiConverterOptionTypeCoreSidebarSelection.lower(selected),uniffiCallStatus
     )
 })
 }
@@ -13434,6 +13459,120 @@ public func FfiConverterTypeCoreSidebarMovePlan_lift(_ buf: RustBuffer) throws -
 #endif
 @Sendable public func FfiConverterTypeCoreSidebarMovePlan_lower(_ value: CoreSidebarMovePlan) -> RustBuffer {
     return FfiConverterTypeCoreSidebarMovePlan.lower(value)
+}
+
+
+/**
+ * The tabs a closed folder shows under it.
+ */
+public struct CoreSidebarRevealedTabs: Equatable, Hashable {
+    public var folderId: String
+    public var tabIds: [String]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(folderId: String, tabIds: [String]) {
+        self.folderId = folderId
+        self.tabIds = tabIds
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreSidebarRevealedTabs: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreSidebarRevealedTabs: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreSidebarRevealedTabs {
+        return
+            try CoreSidebarRevealedTabs(
+                folderId: FfiConverterString.read(from: &buf), 
+                tabIds: FfiConverterSequenceString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreSidebarRevealedTabs, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.folderId, into: &buf)
+        FfiConverterSequenceString.write(value.tabIds, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreSidebarRevealedTabs_lift(_ buf: RustBuffer) throws -> CoreSidebarRevealedTabs {
+    return try FfiConverterTypeCoreSidebarRevealedTabs.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreSidebarRevealedTabs_lower(_ value: CoreSidebarRevealedTabs) -> RustBuffer {
+    return FfiConverterTypeCoreSidebarRevealedTabs.lower(value)
+}
+
+
+/**
+ * The selected tab and the folder it is pinned in.
+ */
+public struct CoreSidebarSelection: Equatable, Hashable {
+    public var tabId: String
+    public var pinnedFolderId: String?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(tabId: String, pinnedFolderId: String?) {
+        self.tabId = tabId
+        self.pinnedFolderId = pinnedFolderId
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreSidebarSelection: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreSidebarSelection: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreSidebarSelection {
+        return
+            try CoreSidebarSelection(
+                tabId: FfiConverterString.read(from: &buf), 
+                pinnedFolderId: FfiConverterOptionString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreSidebarSelection, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.tabId, into: &buf)
+        FfiConverterOptionString.write(value.pinnedFolderId, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreSidebarSelection_lift(_ buf: RustBuffer) throws -> CoreSidebarSelection {
+    return try FfiConverterTypeCoreSidebarSelection.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreSidebarSelection_lower(_ value: CoreSidebarSelection) -> RustBuffer {
+    return FfiConverterTypeCoreSidebarSelection.lower(value)
 }
 
 
@@ -22623,6 +22762,97 @@ public func FfiConverterTypeCoreSidebarItem_lift(_ buf: RustBuffer) throws -> Co
 
 
 
+/**
+ * A row of a Space's pinned section, in sidebar order. Section indices count the Space's pinned tabs in the
+ * order the platform passes them.
+ */
+
+public enum CoreSidebarPinnedRow: Equatable, Hashable {
+    
+    case folder(folderId: String, 
+        /**
+         * The tabs directly inside it.
+         */childCount: UInt64, firstSectionIndex: Int64, afterSectionIndex: Int64, depth: UInt64, 
+        /**
+         * Closed with some of its tabs shown under it.
+         */showsOpenTabs: Bool
+    )
+    case tab(tabId: String, sectionIndex: UInt64, pinnedFolderId: String?, folderChildIndex: UInt64?, depth: UInt64
+    )
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension CoreSidebarPinnedRow: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreSidebarPinnedRow: FfiConverterRustBuffer {
+    typealias SwiftType = CoreSidebarPinnedRow
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreSidebarPinnedRow {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .folder(folderId: try FfiConverterString.read(from: &buf), childCount: try FfiConverterUInt64.read(from: &buf), firstSectionIndex: try FfiConverterInt64.read(from: &buf), afterSectionIndex: try FfiConverterInt64.read(from: &buf), depth: try FfiConverterUInt64.read(from: &buf), showsOpenTabs: try FfiConverterBool.read(from: &buf)
+        )
+        
+        case 2: return .tab(tabId: try FfiConverterString.read(from: &buf), sectionIndex: try FfiConverterUInt64.read(from: &buf), pinnedFolderId: try FfiConverterOptionString.read(from: &buf), folderChildIndex: try FfiConverterOptionUInt64.read(from: &buf), depth: try FfiConverterUInt64.read(from: &buf)
+        )
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: CoreSidebarPinnedRow, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case let .folder(folderId,childCount,firstSectionIndex,afterSectionIndex,depth,showsOpenTabs):
+            writeInt(&buf, Int32(1))
+            FfiConverterString.write(folderId, into: &buf)
+            FfiConverterUInt64.write(childCount, into: &buf)
+            FfiConverterInt64.write(firstSectionIndex, into: &buf)
+            FfiConverterInt64.write(afterSectionIndex, into: &buf)
+            FfiConverterUInt64.write(depth, into: &buf)
+            FfiConverterBool.write(showsOpenTabs, into: &buf)
+            
+        
+        case let .tab(tabId,sectionIndex,pinnedFolderId,folderChildIndex,depth):
+            writeInt(&buf, Int32(2))
+            FfiConverterString.write(tabId, into: &buf)
+            FfiConverterUInt64.write(sectionIndex, into: &buf)
+            FfiConverterOptionString.write(pinnedFolderId, into: &buf)
+            FfiConverterOptionUInt64.write(folderChildIndex, into: &buf)
+            FfiConverterUInt64.write(depth, into: &buf)
+            
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreSidebarPinnedRow_lift(_ buf: RustBuffer) throws -> CoreSidebarPinnedRow {
+    return try FfiConverterTypeCoreSidebarPinnedRow.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreSidebarPinnedRow_lower(_ value: CoreSidebarPinnedRow) -> RustBuffer {
+    return FfiConverterTypeCoreSidebarPinnedRow.lower(value)
+}
+
+
+
 
 public enum CoreSidebarSection: Equatable, Hashable {
     
@@ -25693,6 +25923,30 @@ fileprivate struct FfiConverterOptionUInt32: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionUInt64: FfiConverterRustBuffer {
+    typealias SwiftType = UInt64?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterUInt64.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterUInt64.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionInt64: FfiConverterRustBuffer {
     typealias SwiftType = Int64?
 
@@ -26477,6 +26731,30 @@ fileprivate struct FfiConverterOptionTypeCoreSidebarMovePlan: FfiConverterRustBu
         switch try readInt(&buf) as Int8 {
         case 0: return nil
         case 1: return try FfiConverterTypeCoreSidebarMovePlan.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionTypeCoreSidebarSelection: FfiConverterRustBuffer {
+    typealias SwiftType = CoreSidebarSelection?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeCoreSidebarSelection.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeCoreSidebarSelection.read(from: &buf)
         default: throw UniffiInternalError.unexpectedOptionalTag
         }
     }
@@ -29158,6 +29436,31 @@ fileprivate struct FfiConverterSequenceTypeCoreSidebarFolder: FfiConverterRustBu
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeCoreSidebarRevealedTabs: FfiConverterRustBuffer {
+    typealias SwiftType = [CoreSidebarRevealedTabs]
+
+    public static func write(_ value: [CoreSidebarRevealedTabs], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeCoreSidebarRevealedTabs.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [CoreSidebarRevealedTabs] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [CoreSidebarRevealedTabs]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeCoreSidebarRevealedTabs.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeCoreSidebarTab: FfiConverterRustBuffer {
     typealias SwiftType = [CoreSidebarTab]
 
@@ -30200,6 +30503,31 @@ fileprivate struct FfiConverterSequenceTypeCoreSidebarItem: FfiConverterRustBuff
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypeCoreSidebarItem.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeCoreSidebarPinnedRow: FfiConverterRustBuffer {
+    typealias SwiftType = [CoreSidebarPinnedRow]
+
+    public static func write(_ value: [CoreSidebarPinnedRow], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeCoreSidebarPinnedRow.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [CoreSidebarPinnedRow] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [CoreSidebarPinnedRow]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeCoreSidebarPinnedRow.read(from: &buf))
         }
         return seq
     }
@@ -36456,6 +36784,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_method_coresidebartree_ordered_tab_ids() != 56443) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_method_coresidebartree_pinned_rows() != 19804) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_method_coresidebartree_remove_folder() != 21858) {

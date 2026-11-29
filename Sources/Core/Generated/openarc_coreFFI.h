@@ -984,6 +984,11 @@ RustBuffer uniffi_openarc_core_fn_method_coresidebartree_items(uint64_t ptr, Rus
 RustBuffer uniffi_openarc_core_fn_method_coresidebartree_ordered_tab_ids(uint64_t ptr, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_METHOD_CORESIDEBARTREE_PINNED_ROWS
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_METHOD_CORESIDEBARTREE_PINNED_ROWS
+RustBuffer uniffi_openarc_core_fn_method_coresidebartree_pinned_rows(uint64_t ptr, RustBuffer space_id, RustBuffer pinned_tab_ids, RustBuffer revealed, RustBuffer selected, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_METHOD_CORESIDEBARTREE_REMOVE_FOLDER
 #define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_METHOD_CORESIDEBARTREE_REMOVE_FOLDER
 void uniffi_openarc_core_fn_method_coresidebartree_remove_folder(uint64_t ptr, RustBuffer folder_id, RustCallStatus *_Nonnull out_status
@@ -7010,6 +7015,12 @@ uint16_t uniffi_openarc_core_checksum_method_coresidebartree_items(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_METHOD_CORESIDEBARTREE_ORDERED_TAB_IDS
 #define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_METHOD_CORESIDEBARTREE_ORDERED_TAB_IDS
 uint16_t uniffi_openarc_core_checksum_method_coresidebartree_ordered_tab_ids(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_METHOD_CORESIDEBARTREE_PINNED_ROWS
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_METHOD_CORESIDEBARTREE_PINNED_ROWS
+uint16_t uniffi_openarc_core_checksum_method_coresidebartree_pinned_rows(void
     
 );
 #endif

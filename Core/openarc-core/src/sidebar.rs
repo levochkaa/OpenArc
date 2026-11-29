@@ -648,6 +648,43 @@ pub fn move_plan(
     })
 }
 
+/// The tabs a closed folder shows under it.
+#[derive(Clone, Debug, PartialEq, uniffi::Record)]
+pub struct CoreSidebarRevealedTabs {
+    pub folder_id: String,
+    pub tab_ids: Vec<String>,
+}
+
+/// A row of a Space's pinned section, in sidebar order. Section indices count the Space's pinned tabs in the
+/// order the platform passes them.
+#[derive(Clone, Debug, PartialEq, uniffi::Enum)]
+pub enum CoreSidebarPinnedRow {
+    Folder {
+        folder_id: String,
+        /// The tabs directly inside it.
+        child_count: u64,
+        first_section_index: i64,
+        after_section_index: i64,
+        depth: u64,
+        /// Closed with some of its tabs shown under it.
+        shows_open_tabs: bool,
+    },
+    Tab {
+        tab_id: String,
+        section_index: u64,
+        pinned_folder_id: Option<String>,
+        folder_child_index: Option<u64>,
+        depth: u64,
+    },
+}
+
+/// The selected tab and the folder it is pinned in.
+#[derive(Clone, Debug, PartialEq, uniffi::Record)]
+pub struct CoreSidebarSelection {
+    pub tab_id: String,
+    pub pinned_folder_id: Option<String>,
+}
+
 /// The sidebar's tree, built from a layout. The platform reads and edits it as a value: `copy` before
 /// changing a shared one.
 #[derive(uniffi::Object)]
@@ -764,6 +801,41 @@ impl CoreSidebarTree {
         })
     }
 
+    /// A Space's pinned rows in order: folders, the children of open ones, and the tabs closed ones reveal
+    /// (`revealed`, plus the selected tab). `pinned_tab_ids` are the Space's pinned tabs; rows for other tabs
+    /// are left out.
+    pub fn pinned_rows(
+        &self,
+        space_id: String,
+        pinned_tab_ids: Vec<String>,
+        revealed: Vec<CoreSidebarRevealedTabs>,
+        selected: Option<CoreSidebarSelection>,
+    ) -> Vec<CoreSidebarPinnedRow> {
+        let indices: HashMap<&str, usize> =
+            pinned_tab_ids.iter().enumerate().map(|(index, id)| (id.as_str(), index)).collect();
+        let expanded: HashMap<String, bool> =
+            self.folders().into_iter().map(|folder| (folder.id, folder.is_expanded)).collect();
+        let container = |folder_id: Option<&str>| CoreSidebarContainer {
+            section: CoreSidebarSection::SpacePinned,
+            space_id: Some(space_id.clone()),
+            folder_id: folder_id.map(str::to_owned),
+        };
+        let mut rows = Vec::new();
+        let mut visited: HashSet<String> = HashSet::new();
+        self.append_pinned_rows(
+            &mut rows,
+            &mut visited,
+            &container,
+            None,
+            0,
+            &indices,
+            &expanded,
+            &revealed,
+            selected.as_ref(),
+        );
+        rows
+    }
+
     /// Favorites, then each Space's pinned tabs and other tabs, then any tab the tree does not show.
     pub fn ordered_tab_ids(&self) -> Vec<String> {
         self.read(|tree| tree.ordered_tabs().into_iter().map(|id| tree.names.name(id).to_owned()).collect())
@@ -812,6 +884,115 @@ impl CoreSidebarTree {
                 })
                 .collect()
         })
+    }
+}
+
+impl CoreSidebarTree {
+    #[allow(clippy::too_many_arguments, reason = "the walk carries the section's lookups down each folder")]
+    fn append_pinned_rows(
+        &self,
+        rows: &mut Vec<CoreSidebarPinnedRow>,
+        visited: &mut HashSet<String>,
+        container: &dyn Fn(Option<&str>) -> CoreSidebarContainer,
+        folder_id: Option<&str>,
+        depth: u64,
+        indices: &HashMap<&str, usize>,
+        expanded: &HashMap<String, bool>,
+        revealed: &[CoreSidebarRevealedTabs],
+        selected: Option<&CoreSidebarSelection>,
+    ) {
+        let items = self.items(container(folder_id));
+        let tabs_in = |items: &[CoreSidebarItem]| -> Vec<String> {
+            items
+                .iter()
+                .filter_map(|item| match item {
+                    CoreSidebarItem::Tab { id } => Some(id.clone()),
+                    CoreSidebarItem::Folder { .. } => None,
+                })
+                .collect()
+        };
+        let direct_tabs = tabs_in(&items);
+        for item in &items {
+            match item {
+                CoreSidebarItem::Tab { id } => {
+                    let Some(index) = indices.get(id.as_str()) else { continue };
+                    rows.push(CoreSidebarPinnedRow::Tab {
+                        tab_id: id.clone(),
+                        section_index: *index as u64,
+                        pinned_folder_id: folder_id.map(str::to_owned),
+                        folder_child_index: folder_id
+                            .and_then(|_| direct_tabs.iter().position(|other| other == id))
+                            .map(|index| index as u64),
+                        depth,
+                    });
+                }
+                CoreSidebarItem::Folder { id } => {
+                    let Some(is_expanded) = expanded.get(id).copied() else { continue };
+                    if !visited.insert(id.clone()) {
+                        continue;
+                    }
+                    let child = container(Some(id));
+                    let child_indices: Vec<i64> = self
+                        .tab_ids(child.clone())
+                        .iter()
+                        .filter_map(|tab| indices.get(tab.as_str()))
+                        .map(|index| *index as i64)
+                        .collect();
+                    let first = child_indices.iter().min().copied().unwrap_or(0);
+                    let after = child_indices.iter().max().copied().unwrap_or(first - 1) + 1;
+                    let children = tabs_in(&self.items(child));
+                    let mut revealed_rows = Vec::new();
+                    if !is_expanded {
+                        let mut shown: HashSet<&str> = revealed
+                            .iter()
+                            .filter(|entry| entry.folder_id == *id)
+                            .flat_map(|entry| entry.tab_ids.iter().map(String::as_str))
+                            .collect();
+                        if let Some(selected) =
+                            selected.filter(|selected| selected.pinned_folder_id.as_deref() == Some(id))
+                        {
+                            shown.insert(&selected.tab_id);
+                        }
+                        for (child_index, child_id) in children.iter().enumerate() {
+                            if !shown.contains(child_id.as_str()) {
+                                continue;
+                            }
+                            let Some(index) = indices.get(child_id.as_str()) else { continue };
+                            revealed_rows.push(CoreSidebarPinnedRow::Tab {
+                                tab_id: child_id.clone(),
+                                section_index: *index as u64,
+                                pinned_folder_id: Some(id.clone()),
+                                folder_child_index: Some(child_index as u64),
+                                depth: depth + 1,
+                            });
+                        }
+                    }
+                    rows.push(CoreSidebarPinnedRow::Folder {
+                        folder_id: id.clone(),
+                        child_count: children.len() as u64,
+                        first_section_index: first,
+                        after_section_index: after,
+                        depth,
+                        shows_open_tabs: !revealed_rows.is_empty(),
+                    });
+                    if is_expanded {
+                        self.append_pinned_rows(
+                            rows,
+                            visited,
+                            container,
+                            Some(id),
+                            depth + 1,
+                            indices,
+                            expanded,
+                            revealed,
+                            selected,
+                        );
+                    } else {
+                        rows.extend(revealed_rows);
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -1136,3 +1317,6 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod pinned_rows_tests;

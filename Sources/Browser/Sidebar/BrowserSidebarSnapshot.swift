@@ -132,81 +132,26 @@ struct BrowserSidebarSnapshot: Equatable {
     ) -> [BrowserSidebarPinnedRow] {
         let tree = BrowserSidebarTabTree(snapshot: self)
         let pinned = spacePinnedTabs(in: spaceID)
-        let indices = Dictionary(uniqueKeysWithValues: pinned.enumerated().map { ($0.element.id, $0.offset) })
-        let tabsByID = Dictionary(uniqueKeysWithValues: pinned.map { ($0.id, $0) })
-        var result = [BrowserSidebarPinnedRow]()
-        var visited = Set<String>()
-        func append(_ container: BrowserSidebarDropContainer, depth: Int) {
-            let items = tree.items(in: container)
-            let directTabs = items.compactMap {
-                item -> String? in if case .tab(let id) = item {
-                    id
-                } else {
-                    nil
-                }
-            }
-            for item in items {
-                switch item {
-                case .tab(let id):
-                    guard let tab = tabsByID[id], let index = indices[id] else { continue }
-                    result.append(.tab(.init(
-                        tab: tab,
-                        sectionIndex: index,
-                        pinnedFolderID: container.folderID,
-                        folderChildIndex: container.folderID == nil
-                            ? nil
-                            : directTabs.firstIndex(of: id),
-                        depth: depth,
-                    )))
-                case .folder(let id):
-                    guard visited.insert(id).inserted, let folder = tree.folders[id] else { continue }
-                    let childContainer = BrowserSidebarDropContainer.pinned(spaceID, folderID: id)
-                    let allChildren = tree.tabIDs(in: childContainer)
-                    let childIndices = allChildren.compactMap { indices[$0] }
-                    let first = childIndices.min() ?? 0
-                    let after = (childIndices.max() ?? (first - 1)) + 1
-                    let directChildren = tree.items(in: childContainer).compactMap { item -> String? in
-                        if case .tab(let id) = item {
-                            id
-                        } else {
-                            nil
-                        }
-                    }
-                    var revealedRows = [BrowserSidebarPinnedTabRow]()
-                    if !folder.isExpanded {
-                        var revealed = revealedTabIDsByFolderID[id] ?? []
-                        if let selected = selectedTab, selected.pinnedFolderID == id {
-                            revealed.insert(selected.id)
-                        }
-                        for (childIndex, childID) in directChildren.enumerated() where revealed.contains(childID) {
-                            guard let tab = tabsByID[childID], let index = indices[childID] else { continue }
-                            revealedRows.append(.init(
-                                tab: tab,
-                                sectionIndex: index,
-                                pinnedFolderID: id,
-                                folderChildIndex: childIndex,
-                                depth: depth + 1,
-                            ))
-                        }
-                    }
-                    result.append(.folder(.init(
-                        folder: folder,
-                        childCount: directChildren.count,
-                        firstSectionIndex: first,
-                        afterSectionIndex: after,
-                        depth: depth,
-                        showsOpenTabs: !revealedRows.isEmpty,
-                    )))
-                    if folder.isExpanded {
-                        append(childContainer, depth: depth + 1)
-                    } else {
-                        result += revealedRows.map { .tab($0) }
-                    }
-                }
+        let tabsByID = Dictionary(pinned.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let folders = tree.folders
+        return tree.pinnedRows(
+            spaceID: spaceID, pinnedTabIDs: pinned.map(\.id), revealedTabIDsByFolderID: revealedTabIDsByFolderID,
+            selectedTab: selectedTab,
+        )
+        .compactMap { row -> BrowserSidebarPinnedRow? in
+            switch row {
+            case .folder(let id, let childCount, let first, let after, let depth, let showsOpenTabs):
+                folders[id].map { .folder(.init(
+                    folder: $0, childCount: Int(childCount), firstSectionIndex: Int(first),
+                    afterSectionIndex: Int(after), depth: Int(depth), showsOpenTabs: showsOpenTabs,
+                )) }
+            case .tab(let id, let sectionIndex, let pinnedFolderID, let folderChildIndex, let depth):
+                tabsByID[id].map { .tab(.init(
+                    tab: $0, sectionIndex: Int(sectionIndex), pinnedFolderID: pinnedFolderID,
+                    folderChildIndex: folderChildIndex.map(Int.init), depth: Int(depth),
+                )) }
             }
         }
-        append(.pinned(spaceID), depth: 0)
-        return result
     }
 
     // MARK: Private

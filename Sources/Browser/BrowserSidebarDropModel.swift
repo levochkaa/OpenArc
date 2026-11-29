@@ -130,6 +130,20 @@ struct BrowserSidebarTabTree {
         }
     }
 
+    /// A Space's pinned rows in order (`sidebar`, docs/rust-core.md).
+    func pinnedRows(
+        spaceID: String, pinnedTabIDs: [String], revealedTabIDsByFolderID: [String: Set<String>],
+        selectedTab: BrowserChromeModel.Tab?,
+    ) -> [CoreSidebarPinnedRow] {
+        core.pinnedRows(
+            spaceId: spaceID,
+            pinnedTabIds: pinnedTabIDs,
+            revealed: revealedTabIDsByFolderID
+                .map { CoreSidebarRevealedTabs(folderId: $0.key, tabIds: Array($0.value)) },
+            selected: selectedTab.map { CoreSidebarSelection(tabId: $0.id, pinnedFolderId: $0.pinnedFolderID) },
+        )
+    }
+
     func items(in container: BrowserSidebarDropContainer) -> [BrowserSidebarItemID] {
         core.items(container: container.core).map(BrowserSidebarItemID.init)
     }
