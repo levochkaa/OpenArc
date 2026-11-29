@@ -69,6 +69,10 @@ enum BrowserStrings {
         "browser.settings.engine.chrome.missing",
         comment: "Shown under the Chrome engine toggle in a build without the engine.",
     )
+    static let settingsChromeEngineOnly = NSLocalizedString(
+        "browser.settings.engine.chrome.only",
+        comment: "Shown under the Chrome engine toggle, on and dimmed, in a build with Chrome's engine but without CEF.",
+    )
     static let settingsWebKitEngine = NSLocalizedString(
         "browser.settings.engine.webkit",
         comment: "Settings toggle: draw every page with WebKit, with no Chromium engine.",
@@ -79,7 +83,7 @@ enum BrowserStrings {
     )
     static let settingsWebKitEngineOnly = NSLocalizedString(
         "browser.settings.engine.webkit.only",
-        comment: "Shown under the WebKit engine toggle in a build without CEF, such as the Mac App Store one.",
+        comment: "Shown under the WebKit engine toggle in a build with no other engine, such as the Mac App Store one.",
     )
     static let webKitEngineInternalPageTitle = NSLocalizedString(
         "browser.webkit_engine.internal_page.title",
@@ -3541,6 +3545,41 @@ enum BrowserStrings {
     static let settingsUpdateChannelDetail = NSLocalizedString(
         "browser.settings.general.update_channel.detail",
         comment: "Update channel setting detail.",
+    )
+
+    static let settingsUpdateEdition = NSLocalizedString(
+        "browser.settings.general.update_edition",
+        comment: "Setting title: which edition, the set of page engines, updates install.",
+    )
+
+    static let settingsUpdateEditionDetail = NSLocalizedString(
+        "browser.settings.general.update_edition.detail",
+        comment: "Explains the edition setting.",
+    )
+
+    static let updateEditionCEF = NSLocalizedString(
+        "browser.updates.edition.cef",
+        comment: "Edition option: the CEF edition of the app.",
+    )
+
+    static let updateEditionFull = NSLocalizedString(
+        "browser.updates.edition.full",
+        comment: "Edition option: the Full edition of the app.",
+    )
+
+    static let updateEditionChrome = NSLocalizedString(
+        "browser.updates.edition.chrome",
+        comment: "Edition option: the Chrome edition of the app.",
+    )
+
+    static let updateEditionLadybird = NSLocalizedString(
+        "browser.updates.edition.ladybird",
+        comment: "Edition option: the Ladybird edition of the app.",
+    )
+
+    static let updateEditionWebKit = NSLocalizedString(
+        "browser.updates.edition.webkit",
+        comment: "Edition option: the WebKit edition of the app.",
     )
 
     static let updateChannelStable = NSLocalizedString(

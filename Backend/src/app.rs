@@ -15,7 +15,7 @@ use crate::shares::{Kind, ShareService, page};
 use crate::signin::{SignInService, WebProvider};
 use crate::sync::{SyncService, parse_uuid};
 use crate::updates::{
-    Channel, Download, EDITION_ERROR, UpdatesService, content_disposition, parse_channel, parse_edition,
+    Channel, Download, EDITION_ERROR, UpdatesService, content_disposition, parse_channel, parse_edition, without_deltas,
 };
 use axum::Router;
 use axum::body::Body;
@@ -362,16 +362,30 @@ const LIMIT_ERROR: &str = "Release limit must be an integer from 1 to 100";
 async fn appcast(State(state): State<AppState>, request: Request) -> ApiResult<Response> {
     let query = query_values(&request);
     let channel = parse_channel(single(&query, "channel", CHANNEL_ERROR)?.unwrap_or("stable"))?;
-    let edition = parse_edition(single(&query, "edition", EDITION_ERROR)?)?;
-    appcast_response(&state, channel, edition).await
+    appcast_response(&state, channel, &query).await
 }
 
-async fn beta_appcast(State(state): State<AppState>) -> ApiResult<Response> {
-    appcast_response(&state, Channel::Beta, None).await
+async fn beta_appcast(State(state): State<AppState>, request: Request) -> ApiResult<Response> {
+    appcast_response(&state, Channel::Beta, &query_values(&request)).await
 }
 
-async fn appcast_response(state: &AppState, channel: Channel, edition: Option<&str>) -> ApiResult<Response> {
-    let mut response = state.updates.sparkle_appcast(channel, edition).await?.into_response();
+/// `edition` picks the appcast. `from`, the edition installed, when it
+/// differs, drops the deltas, which patch the chosen edition's own builds.
+async fn appcast_response(
+    state: &AppState,
+    channel: Channel,
+    query: &HashMap<String, Vec<String>>,
+) -> ApiResult<Response> {
+    let edition = parse_edition(single(query, "edition", EDITION_ERROR)?)?;
+    let switching = match single(query, "from", EDITION_ERROR)? {
+        Some(from) => parse_edition(Some(from))? != edition,
+        None => false,
+    };
+    let mut appcast = state.updates.sparkle_appcast(channel, edition).await?;
+    if switching {
+        appcast = without_deltas(&appcast);
+    }
+    let mut response = appcast.into_response();
     let headers = response.headers_mut();
     headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("public, max-age=60"));
     headers.insert(header::VARY, HeaderValue::from_static("Accept"));

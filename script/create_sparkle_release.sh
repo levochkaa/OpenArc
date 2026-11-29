@@ -8,7 +8,7 @@ source "$ROOT_DIR/script/bundle_engines.sh"
 
 usage() {
   printf 'Usage: %s --repo OWNER/REPO [--tag TAG] [--notes FILE] [--app PATH] [--editions LIST] [--prerelease] [--no-build] [--no-publish] [--no-notarize]\n' "$0" >&2
-  printf 'Editions: %s; a stable release publishes all of them, a pre-release only full.\n' "${OPENARC_EDITIONS[*]}" >&2
+  printf 'Editions: %s; every release publishes all of them unless --editions names some.\n' "${OPENARC_EDITIONS[*]}" >&2
   exit 2
 }
 
@@ -81,22 +81,15 @@ if [[ -n "${SPARKLE_ED_KEY_FILE:-}" && -n "${SPARKLE_ED_PRIVATE_KEY:-}" ]]; then
   exit 2
 fi
 
-# Betas ship only the full edition, which every build is; stable releases publish every edition.
+# Every release publishes every edition: both channels ship cef, and each other edition updates within itself on
+# either channel.
 if [[ -z "$editions_list" ]]; then
-  if [[ "$prerelease" == true ]]; then
-    editions_list=full
-  else
-    editions_list="${OPENARC_EDITIONS[*]}"
-  fi
+  editions_list="${OPENARC_EDITIONS[*]}"
 fi
 editions=()
 for edition in $(printf '%s' "$editions_list" | tr ',' ' '); do
   if ! openarc_is_edition "$edition"; then
     echo "error: unknown edition '$edition' (expected one of: ${OPENARC_EDITIONS[*]})" >&2
-    exit 2
-  fi
-  if [[ "$prerelease" == true && "$edition" != full ]]; then
-    echo "error: a pre-release ships only the full edition; the Beta channel serves its appcast to every edition" >&2
     exit 2
   fi
   editions+=("$edition")
@@ -131,7 +124,7 @@ build_version="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$info_plis
 tag="${tag:-v$short_version-$build_version}"
 
 release_root="${RELEASE_OUTPUT_DIR:-$ROOT_DIR/.build/releases}"
-full_updates_dir="${SPARKLE_UPDATES_DIR:-$release_root/sparkle-updates}"
+sparkle_updates_dir="${SPARKLE_UPDATES_DIR:-$release_root/sparkle-updates}"
 work_dir="$release_root/work/$tag"
 # The server proxies downloads, so they work while the repository is private.
 download_url_prefix="${OPENARC_UPDATE_DOWNLOAD_URL_PREFIX:-https://api.openarc.su/downloads/}"
@@ -189,19 +182,19 @@ assets=()
 summary=()
 
 # Each edition has its own Sparkle directory, so its appcast and deltas come from its own earlier archives, and its
-# users keep updating within it. The full edition keeps the names releases had before editions, which installed apps
-# read: .build/releases/sparkle-updates, OpenArc-<version>-<build>.zip and the appcast.xml asset. Another edition's
-# are sparkle-updates-<edition>, OpenArc-<Title>-<version>-<build>.zip and appcast-<edition>.xml.
+# users keep updating within it. cef, which both channels ship, keeps .build/releases/sparkle-updates, where the
+# archives from before editions are, so they get deltas to it, and the appcast.xml asset, which a feed without an
+# edition reads, as every app from before editions does. Another edition's are sparkle-updates-<edition> and
+# appcast-<edition>.xml. Every edition's archive is OpenArc-<Title>-<version>-<build>.zip.
 build_edition() {
   local edition="$1" title updates_dir archive_base appcast_asset
   title="$(openarc_edition_title "$edition")"
-  if [[ "$edition" == full ]]; then
-    updates_dir="$full_updates_dir"
-    archive_base="OpenArc-$short_version-$build_version"
+  archive_base="OpenArc-$title-$short_version-$build_version"
+  if [[ "$edition" == cef ]]; then
+    updates_dir="$sparkle_updates_dir"
     appcast_asset="appcast.xml"
   else
-    updates_dir="$full_updates_dir-$edition"
-    archive_base="OpenArc-$title-$short_version-$build_version"
+    updates_dir="$sparkle_updates_dir-$edition"
     appcast_asset="appcast-$edition.xml"
   fi
   local archive_path="$updates_dir/$archive_base.zip"
@@ -245,33 +238,28 @@ build_edition() {
     exit 1
   fi
 
-  local delta_asset
-  if [[ "$edition" == full ]]; then
-    assets+=("$archive_path" "$dmg_path" "$generated_notes_path" "$appcast_path")
-    # macOS ships bash 3.2, which has no mapfile.
-    while IFS= read -r delta_asset; do
-      assets+=("$delta_asset")
-    done < <(find "$updates_dir" -maxdepth 1 -type f -name '*.delta' -print)
-  else
-    # Sparkle names deltas <app name><build>-<old build>.delta, the same in every edition, and a release holds one
-    # asset per name. They go up as OpenArc-<Title>-<build>-<old build>.delta, and the uploaded appcast links those
-    # names. The files in $updates_dir keep Sparkle's names, which generate_appcast looks for next time; EdDSA signs
-    # a delta's bytes, not its name.
-    local upload_dir="$edition_dir/upload"
-    local uploaded_appcast="$upload_dir/$appcast_asset"
-    mkdir -p "$upload_dir"
-    cp "$appcast_path" "$uploaded_appcast"
-    assets+=("$archive_path" "$dmg_path" "$uploaded_appcast")
-    local delta_name uploaded_name
-    while IFS= read -r delta_asset; do
-      delta_name="$(basename "$delta_asset")"
-      uploaded_name="OpenArc-$title-${delta_name#OpenArc}"
-      cp -c "$delta_asset" "$upload_dir/$uploaded_name" 2>/dev/null || cp "$delta_asset" "$upload_dir/$uploaded_name"
-      OLD_URL="$download_url_prefix$delta_name\"" NEW_URL="$download_url_prefix$uploaded_name\"" \
-        /usr/bin/perl -pi -e 's/\Q$ENV{OLD_URL}\E/$ENV{NEW_URL}/g' "$uploaded_appcast"
-      assets+=("$upload_dir/$uploaded_name")
-    done < <(find "$updates_dir" -maxdepth 1 -type f -name '*.delta' -print)
+  # Sparkle names deltas <app name><build>-<old build>.delta, the same in every edition, and a release holds one
+  # asset per name. They go up as OpenArc-<Title>-<build>-<old build>.delta, and the uploaded appcast links those
+  # names. The files in $updates_dir keep Sparkle's names, which generate_appcast looks for next time; EdDSA signs a
+  # delta's bytes, not its name. The appcast embeds the release notes; their file goes up once, with cef.
+  local upload_dir="$edition_dir/upload"
+  local uploaded_appcast="$upload_dir/$appcast_asset"
+  mkdir -p "$upload_dir"
+  cp "$appcast_path" "$uploaded_appcast"
+  assets+=("$archive_path" "$dmg_path" "$uploaded_appcast")
+  if [[ "$edition" == cef ]]; then
+    assets+=("$generated_notes_path")
   fi
+  local delta_asset delta_name uploaded_name
+  # macOS ships bash 3.2, which has no mapfile.
+  while IFS= read -r delta_asset; do
+    delta_name="$(basename "$delta_asset")"
+    uploaded_name="OpenArc-$title-${delta_name#OpenArc}"
+    cp -c "$delta_asset" "$upload_dir/$uploaded_name" 2>/dev/null || cp "$delta_asset" "$upload_dir/$uploaded_name"
+    OLD_URL="$download_url_prefix$delta_name\"" NEW_URL="$download_url_prefix$uploaded_name\"" \
+      /usr/bin/perl -pi -e 's/\Q$ENV{OLD_URL}\E/$ENV{NEW_URL}/g' "$uploaded_appcast"
+    assets+=("$upload_dir/$uploaded_name")
+  done < <(find "$updates_dir" -maxdepth 1 -type f -name '*.delta' -print)
 
   summary+=("$edition: $archive_path ($(du -h "$archive_path" | cut -f1)), $dmg_path ($(du -h "$dmg_path" | cut -f1))")
 }

@@ -53,6 +53,7 @@ struct BrowserSettingsIcon {
         // General
         "automatic-updates": .init("arrow.down.circle.fill", .systemGray),
         "update-channel": .init("shippingbox.fill", .systemGray),
+        "update-edition": .init("square.stack.3d.up.fill", .systemGray),
         "appearance": .init("circle.lefthalf.filled", .systemIndigo),
         "sidebar-position": .init("sidebar.left", .systemIndigo),
         "recent-pages-previews": .init("rectangle.stack.fill", .systemBlue),
@@ -702,6 +703,16 @@ final class BrowserSettingsViewController: NSViewController, @MainActor Settings
             set: { preferences.updateChannel = $0 },
         )
         updateChannelRow.isHidden = !BrowserHostedService.isEnabled
+        let updateEditionRow = picker(
+            "update-edition",
+            BrowserStrings.settingsUpdateEdition,
+            detail: BrowserStrings.settingsUpdateEditionDetail,
+            options: BrowserEdition.allCases,
+            title: { $0.title },
+            get: { preferences.updateEdition },
+            set: { preferences.updateEdition = $0 },
+        )
+        updateEditionRow.isHidden = !BrowserHostedService.isEnabled
         scrollView.setViews([
             section(BrowserStrings.settingsGeneralTab, rows: [
                 toggle(
@@ -712,6 +723,7 @@ final class BrowserSettingsViewController: NSViewController, @MainActor Settings
                     set: { preferences.automaticUpdatesEnabled = $0 },
                 ),
                 updateChannelRow,
+                updateEditionRow,
                 picker(
                     "appearance",
                     BrowserStrings.settingsAppearance,
@@ -1837,10 +1849,12 @@ final class BrowserSettingsViewController: NSViewController, @MainActor Settings
     }
 
     /// The Chrome engine instead of CEF. A process loads one of them at launch, so the change waits for a relaunch
-    /// unless the app already runs on the chosen one. Off and dimmed in a build without its framework, and dimmed
-    /// while WebKit or Ladybird draws every page, which keeps this choice for when it is turned off.
+    /// unless the app already runs on the chosen one. Off and dimmed in a build without its framework, on and dimmed
+    /// in a build that carries it without CEF, and dimmed while WebKit or Ladybird draws every page, which keeps this
+    /// choice for when it is turned off.
     private func engineRow() -> NSView {
-        let available = BrowserEngineChoice.isChromeEngineAvailable && BrowserEngineChoice.isCEFAvailable
+        let chrome = BrowserEngineChoice.isChromeEngineAvailable
+        let cef = BrowserEngineChoice.isCEFAvailable
         let control = BrowserActionToggle()
         control.setAccessibilityLabel(BrowserStrings.settingsChromeEngine)
         control.setAccessibilityIdentifier("browser.settings.chrome-engine")
@@ -1850,19 +1864,24 @@ final class BrowserSettingsViewController: NSViewController, @MainActor Settings
         }
         updateBindings.append { [weak control] in
             let webKit = BrowserEngineChoice.isWebKitPreferred() || BrowserEngineChoice.isLadybirdPreferred()
-            control?.isEnabled = available && !webKit
-            control?.state = available && !webKit && BrowserEngineChoice.preferredChromiumEngine() == .chrome
-                ? .on
-                : .off
+            control?.isEnabled = chrome && cef && !webKit
+            let chromePicked = !cef || BrowserEngineChoice.preferredChromiumEngine() == .chrome
+            control?.state = chrome && !webKit && chromePicked ? .on : .off
         }
-        let detail = available ? BrowserStrings.settingsChromeEngineDetail : BrowserStrings.settingsChromeEngineMissing
+        let detail =
+            switch (chrome, cef) {
+            case (true, true): BrowserStrings.settingsChromeEngineDetail
+            case (true, false): BrowserStrings.settingsChromeEngineOnly
+            case (false, _): BrowserStrings.settingsChromeEngineMissing
+            }
         return row(BrowserStrings.settingsChromeEngine, detail: detail, icon: "chrome-engine", control: control)
     }
 
     /// WebKit for every page, at once. A separate toggle: off, the app goes back to CEF, Chrome or Ladybird as chosen.
     /// On and dimmed in a build that carries no other engine.
     private func webKitEngineRow() -> NSView {
-        let otherEngineAvailable = BrowserEngineChoice.isCEFAvailable || BrowserEngineChoice.isLadybirdEngineAvailable
+        let otherEngineAvailable = BrowserEngineChoice.isCEFAvailable || BrowserEngineChoice.isChromeEngineAvailable
+            || BrowserEngineChoice.isLadybirdEngineAvailable
         let control = BrowserActionToggle()
         control.setAccessibilityLabel(BrowserStrings.settingsWebKitEngine)
         control.setAccessibilityIdentifier("browser.settings.webkit-engine")

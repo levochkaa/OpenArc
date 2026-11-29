@@ -90,8 +90,8 @@ sign() {
   /usr/bin/codesign --force --timestamp --options runtime --sign "$identity" "$@"
 }
 
-# An edition without CEF (script/release_edition.sh) carries none of the Chromium parts: CEF, its helpers and the
-# Chrome engine.
+# An edition without CEF (script/release_edition.sh) carries neither it nor its helpers, and may carry the Chrome
+# engine without it.
 cef="$frameworks/Chromium Embedded Framework.framework"
 if [[ -d "$cef" ]]; then
   for library in "$cef/Versions/A/Libraries/"*.dylib; do

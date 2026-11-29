@@ -343,23 +343,27 @@ fn release_json(id: i64, prerelease: bool, published_at: &str, assets: &[&str]) 
 }
 
 #[tokio::test]
-async fn editions_read_the_newest_stable_release_with_their_appcast() {
+async fn editions_read_the_newest_release_in_their_channel_with_their_appcast() {
     let github = fake_github_with_releases(json!([
-        release_json(1, false, "2026-11-01T00:00:00Z", &["appcast.xml", "appcast-webkit.xml", "appcast-cef.xml"]),
-        release_json(2, false, "2026-11-02T00:00:00Z", &["appcast.xml", "appcast-cef.xml"]),
+        release_json(1, false, "2026-11-01T00:00:00Z", &["appcast.xml", "appcast-webkit.xml", "appcast-full.xml"]),
+        release_json(2, false, "2026-11-02T00:00:00Z", &["appcast.xml", "appcast-full.xml"]),
         release_json(3, true, "2026-11-03T00:00:00Z", &["appcast.xml", "appcast-webkit.xml"]),
     ]))
     .await;
     let cases = [
+        // The main appcast is cef's, which both channels ship and apps from before editions read.
         ("/appcast.xml", "2/appcast.xml"),
-        ("/appcast.xml?edition=full", "2/appcast.xml"),
-        ("/appcast.xml?edition=cef", "2/appcast-cef.xml"),
+        ("/appcast.xml?edition=cef", "2/appcast.xml"),
+        ("/appcast.xml?channel=beta", "3/appcast.xml"),
+        ("/appcast.xml?channel=beta&edition=cef", "3/appcast.xml"),
+        ("/appcast.xml?edition=full", "2/appcast-full.xml"),
         // The newest stable release has no WebKit edition; the beta's appcast is not for stable users.
         ("/appcast.xml?edition=webkit", "1/appcast-webkit.xml"),
         ("/appcast.xml?channel=stable&edition=webkit", "1/appcast-webkit.xml"),
-        // Betas ship only the full edition.
-        ("/appcast.xml?channel=beta&edition=webkit", "3/appcast.xml"),
-        ("/appcast-beta.xml?edition=webkit", "3/appcast.xml"),
+        // Beta follows the newest release of either kind that carries the edition.
+        ("/appcast.xml?channel=beta&edition=webkit", "3/appcast-webkit.xml"),
+        ("/appcast-beta.xml?edition=webkit", "3/appcast-webkit.xml"),
+        ("/appcast.xml?channel=beta&edition=full", "2/appcast-full.xml"),
     ];
     for (path, expected) in cases {
         let (status, headers, body) =
@@ -371,18 +375,60 @@ async fn editions_read_the_newest_stable_release_with_their_appcast() {
 }
 
 #[tokio::test]
-async fn an_edition_without_a_stable_release_serves_an_empty_appcast_and_unknown_ones_fail() {
+async fn an_app_moving_to_another_edition_gets_its_appcast_without_deltas() {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let base = format!("http://{}", listener.local_addr().unwrap());
+    let appcast = "<item><enclosure url=\"OpenArc-WebKit-1-2.zip\"/><sparkle:deltas><enclosure url=\"d\"/></sparkle:deltas></item>";
+    let releases = json!([release_json(1, false, "2026-11-01T00:00:00Z", &["appcast.xml", "appcast-webkit.xml"])]);
+    let releases: Value = serde_json::from_str(&releases.to_string().replace("{base}", &base)).unwrap();
+    let app = Router::new().fallback(get(move |request: Request<Body>| {
+        let releases = releases.clone();
+        async move {
+            if request.uri().path() == "/repos/openarc/app/releases" {
+                axum::Json(releases).into_response()
+            } else {
+                appcast.into_response()
+            }
+        }
+    }));
+    tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    let cases = [
+        ("/appcast.xml?edition=webkit", true),
+        ("/appcast.xml?edition=webkit&from=webkit", true),
+        ("/appcast.xml?edition=webkit&from=cef", false),
+        ("/appcast.xml?from=full", false),
+        ("/appcast.xml?from=cef", true),
+        ("/appcast-beta.xml?edition=webkit&from=full", false),
+    ];
+    for (path, keeps_deltas) in cases {
+        let (status, _, body) = send(app_with(&base, &[]), Request::get(path).body(Body::empty()).unwrap()).await;
+        assert_eq!(status, StatusCode::OK, "{path}: {body}");
+        assert_eq!(body.contains("<sparkle:deltas>"), keeps_deltas, "{path}: {body}");
+        assert!(body.contains("OpenArc-WebKit-1-2.zip"), "{path}: {body}");
+    }
+    let (status, _, _) =
+        send(app_with(&base, &[]), Request::get("/appcast.xml?from=chromium").body(Body::empty()).unwrap()).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+}
+
+#[tokio::test]
+async fn an_edition_without_a_release_serves_an_empty_appcast_and_unknown_ones_fail() {
     let github = fake_github_with_releases(json!([
         release_json(1, false, "2026-11-01T00:00:00Z", &["appcast.xml"]),
         release_json(2, true, "2026-11-02T00:00:00Z", &["appcast.xml", "appcast-ladybird.xml"]),
     ]))
     .await;
-    let (status, _, body) =
-        send(app_with(&github, &[]), Request::get("/appcast.xml?edition=ladybird").body(Body::empty()).unwrap()).await;
-    assert_eq!(status, StatusCode::OK);
-    assert!(body.contains("<channel>") && !body.contains("<item>"), "{body}");
-    for path in ["/appcast.xml?edition=nightly", "/appcast.xml?edition=WebKit", "/appcast.xml?edition=cef&edition=full"]
-    {
+    for path in ["/appcast.xml?edition=ladybird", "/appcast.xml?channel=beta&edition=chrome"] {
+        let (status, _, body) = send(app_with(&github, &[]), Request::get(path).body(Body::empty()).unwrap()).await;
+        assert_eq!(status, StatusCode::OK, "{path}: {body}");
+        assert!(body.contains("<channel>") && !body.contains("<item>"), "{path}: {body}");
+    }
+    for path in [
+        "/appcast.xml?edition=nightly",
+        "/appcast.xml?edition=WebKit",
+        "/appcast.xml?edition=chromium",
+        "/appcast.xml?edition=cef&edition=full",
+    ] {
         let (status, _, body) = send(app_with(&github, &[]), Request::get(path).body(Body::empty()).unwrap()).await;
         assert_eq!(status, StatusCode::BAD_REQUEST, "{path}: {body}");
         assert!(body.contains("Release edition must be"), "{path}: {body}");
@@ -396,9 +442,12 @@ async fn the_release_index_names_the_edition_of_each_download() {
         false,
         "2026-11-01T00:00:00Z",
         &[
-            "OpenArc-0.5.8-21.dmg",
+            "OpenArc-CEF-0.5.8-21.dmg",
+            "OpenArc-Full-0.5.8-21.dmg",
+            "OpenArc-Chrome-0.5.8-21.dmg",
             "OpenArc-WebKit-0.5.8-21.dmg",
             "OpenArc-Ladybird-0.5.8-21.zip",
+            "OpenArc-0.5.7-20.dmg",
             "Extra.txt",
             "appcast-webkit.xml",
             "OpenArc-WebKit-21-20.delta"
@@ -418,9 +467,12 @@ async fn the_release_index_names_the_edition_of_each_download() {
     assert_eq!(
         editions,
         vec![
-            ("OpenArc-0.5.8-21.dmg".to_string(), json!("full")),
+            ("OpenArc-CEF-0.5.8-21.dmg".to_string(), json!("cef")),
+            ("OpenArc-Full-0.5.8-21.dmg".to_string(), json!("full")),
+            ("OpenArc-Chrome-0.5.8-21.dmg".to_string(), json!("chrome")),
             ("OpenArc-WebKit-0.5.8-21.dmg".to_string(), json!("webkit")),
             ("OpenArc-Ladybird-0.5.8-21.zip".to_string(), json!("ladybird")),
+            ("OpenArc-0.5.7-20.dmg".to_string(), json!("full")),
             ("Extra.txt".to_string(), Value::Null),
         ]
     );

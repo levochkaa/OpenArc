@@ -169,6 +169,7 @@ final class BrowserUserPreferencesStore: ObservableObject {
     private enum Key {
         static let automaticUpdatesEnabled = "browser.settings.automaticUpdatesEnabled"
         static let updateChannel = "browser.settings.updateChannel"
+        static let updateEdition = "browser.settings.updateEdition"
         static let appearancePreference = "browser.settings.appearancePreference"
         static let sidebarPosition = "browser.settings.sidebarPosition"
         static let warnBeforeQuitting = "browser.settings.warnBeforeQuitting"
@@ -231,6 +232,11 @@ final class BrowserUserPreferencesStore: ObservableObject {
 
     @Published var updateChannel: BrowserUpdateChannel {
         didSet { userDefaults.set(updateChannel.rawValue, forKey: Key.updateChannel) }
+    }
+
+    /// The edition updates install; this bundle's until Settings picks another.
+    @Published var updateEdition: BrowserEdition {
+        didSet { userDefaults.set(updateEdition.rawValue, forKey: Key.updateEdition) }
     }
 
     @Published var appearancePreference: BrowserAppearancePreference {
@@ -472,6 +478,8 @@ final class BrowserUserPreferencesStore: ObservableObject {
         self.automaticUpdatesEnabled = Self.loadBool(userDefaults, key: Key.automaticUpdatesEnabled, defaultValue: true)
         let rawUpdateChannel = userDefaults.string(forKey: Key.updateChannel)
         self.updateChannel = rawUpdateChannel.flatMap(BrowserUpdateChannel.init(rawValue:)) ?? .stable
+        let rawUpdateEdition = userDefaults.string(forKey: Key.updateEdition)
+        self.updateEdition = rawUpdateEdition.flatMap(BrowserEdition.init(rawValue:)) ?? .current
         let rawAppearancePreference = userDefaults.string(forKey: Key.appearancePreference)
         self.appearancePreference = rawAppearancePreference
             .flatMap(BrowserAppearancePreference.init(rawValue:)) ?? .system

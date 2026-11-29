@@ -58,10 +58,11 @@ if [[ "$sign" == current ]]; then
   identity="${identity:--}"
 fi
 
-if ! openarc_edition_has "$edition" cef; then
-  openarc_remove_chromium "$app"
-elif ! openarc_edition_has "$edition" chrome; then
+if ! openarc_edition_has "$edition" chrome; then
   rm -rf "${app:?}/$OPENARC_CHROME_ENGINE_PATH"
+fi
+if ! openarc_edition_has "$edition" cef; then
+  openarc_remove_cef "$app"
 fi
 if ! openarc_edition_has "$edition" ladybird; then
   rm -rf "${app:?}/$OPENARC_LADYBIRD_ENGINE_PATH"

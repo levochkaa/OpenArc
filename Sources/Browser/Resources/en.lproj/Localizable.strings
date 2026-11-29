@@ -552,6 +552,8 @@
 "browser.settings.general.automatic_updates.detail" = "Download on Wi-Fi and install after quitting.";
 "browser.settings.general.update_channel" = "Update Channel";
 "browser.settings.general.update_channel.detail" = "Beta receives GitHub pre-releases.";
+"browser.settings.general.update_edition" = "Edition";
+"browser.settings.general.update_edition.detail" = "CEF is the default. Change only if you know what you're doing. Another edition installs on the next update check.";
 "browser.settings.general.appearance" = "Appearance";
 "browser.settings.general.appearance.detail" = "Follow macOS or always use one theme.";
 "browser.settings.general.appearance.system" = "Automatic";
@@ -559,6 +561,11 @@
 "browser.settings.general.appearance.dark" = "Dark";
 "browser.updates.channel.stable" = "Stable";
 "browser.updates.channel.beta" = "Beta";
+"browser.updates.edition.cef" = "CEF (Standard)";
+"browser.updates.edition.full" = "Full";
+"browser.updates.edition.chrome" = "Chrome";
+"browser.updates.edition.ladybird" = "Ladybird";
+"browser.updates.edition.webkit" = "WebKit";
 "browser.updates.ready.title" = "New OpenArc Version Available";
 "browser.updates.restart_action" = "Restart and Update";
 "browser.updates.failed.title" = "Update Failed";
@@ -1061,6 +1068,7 @@
 "browser.settings.engine.chrome" = "Use Chrome's engine";
 "browser.settings.engine.chrome.detail" = "Pages run on Chrome's framework instead of CEF using the same profile, so tabs, sign-ins, and extensions stay. Experimental: Peek cards, small windows, and some page features still need CEF. Switching between CEF and Chrome's engine requires a relaunch.";
 "browser.settings.engine.chrome.missing" = "This build doesn't include Chrome's engine.";
+"browser.settings.engine.chrome.only" = "This build doesn't include CEF, so pages run on Chrome's engine unless you turn on WebKit or Ladybird.";
 "browser.settings.engine.webkit" = "Use WebKit for every page";
 "browser.settings.engine.webkit.detail" = "Pages switch to Safari's engine at once; launching on WebKit loads no Chromium. WebKit keeps its own cookies and data, so sites ask you to sign in again. Extensions run where WebKit supports them. Peek cards, small windows, Developer Tools, and Chromium's pages (such as settings and history) are unavailable.";
 "browser.settings.engine.webkit.only" = "This build runs on WebKit only.";

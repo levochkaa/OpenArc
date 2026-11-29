@@ -336,10 +336,10 @@ paths:
       description: >-
         The Sparkle appcast the Mac app reads, proxied from GitHub Releases; also at `/updates/appcast.xml`, and for
         the Beta channel at `/appcast-beta.xml`. Stable serves the newest release that is not a pre-release, beta the
-        newest release of either kind. An edition other than `full` reads the newest stable release that carries
-        `appcast-<edition>.xml`, so each edition keeps updating within itself; betas ship only the full edition, so
-        the Beta channel serves the main appcast whatever the edition. A channel or edition without a release yet
-        gets an appcast without items.
+        newest release of either kind. Both channels ship the `cef` edition, whose appcast is the release's main
+        `appcast.xml`, which a request without an edition reads too. Another edition reads the newest release in the
+        channel that carries `appcast-<edition>.xml`, so each edition keeps updating within itself. A channel or
+        edition without a release yet gets an appcast without items.
       tags: [Updates]
       parameters:
         - name: channel
@@ -352,8 +352,16 @@ paths:
           in: query
           schema:
             type: string
-            enum: [full, cef, chromium, ladybird, webkit]
-            default: full
+            enum: [cef, full, chrome, ladybird, webkit]
+            default: cef
+        - name: from
+          in: query
+          description: >-
+            The edition installed. When it differs from `edition`, the appcast comes without its deltas, which patch
+            only that edition's earlier builds.
+          schema:
+            type: string
+            enum: [cef, full, chrome, ladybird, webkit]
       responses:
         "200":
           description: Sparkle appcast.
@@ -2478,9 +2486,9 @@ components:
           type: string
           nullable: true
           description: >-
-            The edition an archive or disk image holds (full, cef, chromium, ladybird or webkit), from its name:
-            `OpenArc-<version>-<build>.dmg` is `full`,
-            `OpenArc-WebKit-<version>-<build>.dmg` is `webkit`. Null for other assets.
+            The edition an archive or disk image holds (cef, full, chrome, ladybird or webkit), from its name:
+            `OpenArc-WebKit-<version>-<build>.dmg` is `webkit`, and `OpenArc-<version>-<build>.dmg`, from before
+            editions, `full`. Null for other assets.
     Release:
       type: object
       required: [id, tagName, name, channel, isLatestStable, publishedAt, htmlURL, notes, assets]

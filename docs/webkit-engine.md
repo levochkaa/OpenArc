@@ -6,9 +6,9 @@ Chrome's engine" chose. Open pages switch to WebKit immediately without a relaun
 (or `cef`, `chrome`, `ladybird`) overrides the setting for one launch. "Use Ladybird for every page"
 ([ladybird-engine.md](ladybird-engine.md)) is the other such toggle; turning one on turns the other off.
 
-A bundle without `Chromium Embedded Framework.framework` runs on WebKit, whatever the setting or the argument says,
-unless it carries Ladybird's framework and Ladybird is chosen. That is the base of a Mac App Store build (below) and of
-the `webkit` and `ladybird` release editions ([releasing.md](releasing.md#editions)).
+Unless WebKit or Ladybird is chosen, a bundle without `Chromium Embedded Framework.framework` uses the Chrome engine if
+present, then Ladybird if its framework is present, and otherwise WebKit. This is the base of a Mac App Store build
+(below) and the `chrome`, `ladybird`, and `webkit` release editions ([releasing.md](releasing.md#editions)).
 
 ## Why
 

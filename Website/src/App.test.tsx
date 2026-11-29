@@ -275,7 +275,7 @@ describe("App", () => {
     );
   });
 
-  it("points primary download actions at the full edition's DMG when editions are listed first", async () => {
+  it("points primary download actions at the cef edition's DMG when other editions are listed first", async () => {
     const edition = (name: string, id: number, editionName: string) => ({
       id,
       name,
@@ -292,8 +292,9 @@ describe("App", () => {
           assets: [
             edition("OpenArc-WebKit-1.4.0-9.dmg", 204, "webkit"),
             edition("OpenArc-Ladybird-1.4.0-9.dmg", 205, "ladybird"),
-            edition("OpenArc-1.4.0-9.dmg", 206, "full"),
-            edition("OpenArc-CEF-1.4.0-9.dmg", 207, "cef"),
+            edition("OpenArc-Full-1.4.0-9.dmg", 206, "full"),
+            edition("OpenArc-Chrome-1.4.0-9.dmg", 207, "chrome"),
+            edition("OpenArc-CEF-1.4.0-9.dmg", 208, "cef"),
           ],
         },
       ],
@@ -304,7 +305,7 @@ describe("App", () => {
     await waitFor(() => {
       expect(screen.getByRole("link", { name: /download for macos/i })).toHaveAttribute(
         "href",
-        "https://api.openarc.su/downloads/OpenArc-1.4.0-9.dmg",
+        "https://api.openarc.su/downloads/OpenArc-CEF-1.4.0-9.dmg",
       );
     });
   });

@@ -44,6 +44,11 @@ import Sparkle
         BrowserHostedService.isEnabled ? preferencesStore.updateChannel : .stable
     }
 
+    /// Like the channel, only the server serves another edition.
+    private var updateEdition: BrowserEdition {
+        BrowserHostedService.isEnabled ? preferencesStore.updateEdition : .current
+    }
+
     private var configuredFeedURL: URL? {
         guard
             let feedURLString = Bundle.main.object(forInfoDictionaryKey: "SUFeedURL") as? String,
@@ -64,7 +69,8 @@ import Sparkle
         return BrowserUpdateFeed.url(
             configured: configuredFeedURL,
             channel: updateChannel,
-            edition: BrowserEdition.current,
+            edition: updateEdition,
+            installed: BrowserEdition.current,
         )?.absoluteString
     }
 
@@ -163,7 +169,15 @@ import Sparkle
         preferencesStore.$updateChannel
             .removeDuplicates()
             .sink { [weak self] _ in
-                self?.handleUpdateChannelChange()
+                self?.handleUpdateFeedChange()
+            }
+            .store(in: &cancellables)
+
+        preferencesStore.$updateEdition
+            .removeDuplicates()
+            .dropFirst()
+            .sink { [weak self] _ in
+                self?.handleUpdateFeedChange()
             }
             .store(in: &cancellables)
     }
@@ -200,7 +214,7 @@ import Sparkle
         updater.checkForUpdatesInBackground()
     }
 
-    private func handleUpdateChannelChange() {
+    private func handleUpdateFeedChange() {
         toastState.reset()
         immediateInstallHandler = nil
 
@@ -225,6 +239,10 @@ import Sparkle
 extension BrowserUpdateController: SPUUpdaterDelegate {
     func feedURLString(for _: SPUUpdater) -> String? {
         selectedFeedURLString
+    }
+
+    func versionComparator(for _: SPUUpdater) -> (any SUVersionComparison)? {
+        BrowserEditionVersionComparator(switchesEdition: updateEdition != .current)
     }
 
     func allowedChannels(for _: SPUUpdater) -> Set<String> {
@@ -275,5 +293,22 @@ extension BrowserUpdateController: SPUUpdaterDelegate {
         self.immediateInstallHandler = immediateInstallHandler
         showDownloadedUpdateToast(for: item)
         return true
+    }
+}
+
+// MARK: - BrowserEditionVersionComparator
+
+/// Sparkle's version order, except that while updates install another edition than this bundle's, the chosen
+/// edition's build of this same version counts as newer, so the switch comes without waiting for a release.
+final class BrowserEditionVersionComparator: NSObject, SUVersionComparison {
+    private let switchesEdition: Bool
+
+    init(switchesEdition: Bool) {
+        self.switchesEdition = switchesEdition
+    }
+
+    func compareVersion(_ versionA: String, toVersion versionB: String) -> ComparisonResult {
+        let result = SUStandardVersionComparator.default.compareVersion(versionA, toVersion: versionB)
+        return switchesEdition && result == .orderedSame ? .orderedAscending : result
     }
 }

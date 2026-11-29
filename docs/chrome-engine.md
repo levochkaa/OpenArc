@@ -5,6 +5,8 @@ Settings ▸ Advanced ▸ Engine ▸ "Use Chrome's engine" switches it; CEF stay
 `--openarc-engine=chrome` or `--openarc-engine=cef` overrides the setting once. "Use WebKit for every page", a
 toggle of its own beside it, runs the app with no Chromium at all ([webkit-engine.md](webkit-engine.md)); while it is
 on, this setting waits for it to be turned off; so does "Use Ladybird for every page" ([ladybird-engine.md](ladybird-engine.md)).
+The `chrome` release edition carries the Chrome engine without CEF. It uses the Chrome engine by default, with the
+setting on and dimmed ([releasing.md](releasing.md#editions)).
 
 ## Why
 

@@ -39,8 +39,8 @@ import Foundation
 /// (`applyPreferredEngine`): WebKit and Ladybird start inside any process, but CEF and the Chrome engine load only at
 /// launch and never together, so a switch to a Chromium engine this process did not launch with waits for a
 /// relaunch. CEF stays the default. A build without the Chrome engine's framework runs Chrome's choice on CEF, a
-/// build without Ladybird's framework runs Ladybird's choice on the Chromium engine, and a build without CEF runs on
-/// Ladybird when it carries Ladybird, else on WebKit.
+/// build without Ladybird's framework runs Ladybird's choice on the Chromium engine, and a build without CEF runs
+/// CEF's choice on the Chrome engine when it carries it, else on Ladybird when it carries Ladybird, else on WebKit.
 @objcMembers final class BrowserEngineChoice: NSObject {
     static let defaultsKey = "BrowserChromiumEngine"
     static let webKitDefaultsKey = "BrowserWebKitEngine"
@@ -152,8 +152,8 @@ import Foundation
     }
 
     /// The engine a launch runs on: the argument's, else the setting's. Ladybird without its framework runs on
-    /// the Chromium engine, Chrome without its framework on CEF, and CEF without its framework on Ladybird when the
-    /// bundle carries it, else on WebKit.
+    /// the Chromium engine, Chrome without its framework on CEF, and CEF without its framework on the Chrome engine,
+    /// Ladybird or WebKit, the first the bundle carries.
     static func launchEngine(
         arguments: [String],
         preferred: BrowserEngine,
@@ -175,7 +175,7 @@ import Foundation
             engine = .cef
         }
         if engine == .cef, !cefAvailable {
-            engine = ladybirdAvailable ? .ladybird : .webKit
+            engine = chromeEngineAvailable ? .chrome : ladybirdAvailable ? .ladybird : .webKit
         }
         return engine
     }
