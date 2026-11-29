@@ -234,6 +234,12 @@ pub(crate) fn url_parts(text: &str) -> Option<(Option<String>, Option<String>, S
     Some((url.scheme(), url.host(), url.components.percent_encoded_path()))
 }
 
+/// `URL(string:)`'s host and `path` (decoded, without a trailing slash except the root's).
+pub(crate) fn url_host_and_path(text: &str) -> Option<(Option<String>, String)> {
+    let url = Url::parse(text)?;
+    Some((url.host(), url.path()))
+}
+
 /// `URL(string: text, relativeTo: base)?.absoluteURL`: its absolute string and lowercased scheme.
 pub(crate) fn absolute_url(text: &str, base: Option<&str>) -> Option<(String, Option<String>)> {
     let url = match base {

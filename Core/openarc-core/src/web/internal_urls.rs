@@ -7,10 +7,10 @@ pub const CANONICAL_SCHEME: &str = "openarc";
 pub const CHROMIUM_SCHEME: &str = "chrome";
 const ALIAS_SCHEMES: &[&str] = &[CANONICAL_SCHEME, CHROMIUM_SCHEME, "arc", "dia"];
 
-const SETTINGS_HOST: &str = "settings";
-const EXTENSIONS_HOST: &str = "extensions";
-const BOOKMARKS_HOST: &str = "bookmarks";
-const PASSWORD_MANAGER_HOST: &str = "password-manager";
+pub(crate) const SETTINGS_HOST: &str = "settings";
+pub(crate) const EXTENSIONS_HOST: &str = "extensions";
+pub(crate) const BOOKMARKS_HOST: &str = "bookmarks";
+pub(crate) const PASSWORD_MANAGER_HOST: &str = "password-manager";
 pub const CREDITS_HOST: &str = "credits";
 /// Easels: the engine shows an empty page there and the window draws the canvas.
 pub const EASEL_HOST: &str = "easel";

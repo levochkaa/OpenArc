@@ -24078,6 +24078,191 @@ public func FfiConverterTypeCoreInstantLinksLayout_lift(_ buf: RustBuffer) throw
 
 
 /**
+ * The engine that shows the page.
+ */
+
+public enum CoreInternalPageEngine: Equatable, Hashable {
+    
+    case webKit
+    /**
+     * Ladybird shows its own settings and has no history, bookmarks or extensions pages.
+     */
+    case ladybird
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension CoreInternalPageEngine: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreInternalPageEngine: FfiConverterRustBuffer {
+    typealias SwiftType = CoreInternalPageEngine
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreInternalPageEngine {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .webKit
+        
+        case 2: return .ladybird
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: CoreInternalPageEngine, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .webKit:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .ladybird:
+            writeInt(&buf, Int32(2))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreInternalPageEngine_lift(_ buf: RustBuffer) throws -> CoreInternalPageEngine {
+    return try FfiConverterTypeCoreInternalPageEngine.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreInternalPageEngine_lower(_ value: CoreInternalPageEngine) -> RustBuffer {
+    return FfiConverterTypeCoreInternalPageEngine.lower(value)
+}
+
+
+
+/**
+ * What an internal address shows.
+ */
+
+public enum CoreInternalPageKind: Equatable, Hashable {
+    
+    case easel
+    case note
+    case credits
+    /**
+     * OpenArc keeps saved sign-ins in Settings; the page links there.
+     */
+    case passwords
+    /**
+     * A Chromium page WebKit has no counterpart for, with WebKit's text.
+     */
+    case unavailable
+    /**
+     * A page Ladybird keeps no counterpart for (extensions; history and bookmarks, which OpenArc keeps itself).
+     */
+    case unavailableOnLadybird
+    case notFound
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension CoreInternalPageKind: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreInternalPageKind: FfiConverterRustBuffer {
+    typealias SwiftType = CoreInternalPageKind
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreInternalPageKind {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .easel
+        
+        case 2: return .note
+        
+        case 3: return .credits
+        
+        case 4: return .passwords
+        
+        case 5: return .unavailable
+        
+        case 6: return .unavailableOnLadybird
+        
+        case 7: return .notFound
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: CoreInternalPageKind, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .easel:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .note:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .credits:
+            writeInt(&buf, Int32(3))
+        
+        
+        case .passwords:
+            writeInt(&buf, Int32(4))
+        
+        
+        case .unavailable:
+            writeInt(&buf, Int32(5))
+        
+        
+        case .unavailableOnLadybird:
+            writeInt(&buf, Int32(6))
+        
+        
+        case .notFound:
+            writeInt(&buf, Int32(7))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreInternalPageKind_lift(_ buf: RustBuffer) throws -> CoreInternalPageKind {
+    return try FfiConverterTypeCoreInternalPageKind.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreInternalPageKind_lower(_ value: CoreInternalPageKind) -> RustBuffer {
+    return FfiConverterTypeCoreInternalPageKind.lower(value)
+}
+
+
+
+/**
  * A row of an iPad's sidebar.
  */
 
@@ -39561,6 +39746,64 @@ public func coreInstantLinksResultsScript(engine: CoreSearchEngine) -> String  {
 })
 }
 /**
+ * A short page with a title, a message and an optional link.
+ */
+public func coreInternalMessagePageHtml(title: String, message: String, linkTitle: String?, linkUrl: String?) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_internal_message_page_html(
+        FfiConverterString.lower(title),
+        FfiConverterString.lower(message),
+        FfiConverterOptionString.lower(linkTitle),
+        FfiConverterOptionString.lower(linkUrl),uniffiCallStatus
+    )
+})
+}
+/**
+ * The page for an internal address.
+ */
+public func coreInternalPage(urlString: String, engine: CoreInternalPageEngine) -> CoreInternalPageKind  {
+    return try!  FfiConverterTypeCoreInternalPageKind_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_internal_page(
+        FfiConverterString.lower(urlString),
+        FfiConverterTypeCoreInternalPageEngine_lower(engine),uniffiCallStatus
+    )
+})
+}
+/**
+ * The HTML of an empty page, or of the not-found page; `None` for the others, which need text or a file.
+ */
+public func coreInternalPageHtml(page: CoreInternalPageKind) -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_internal_page_html(
+        FfiConverterTypeCoreInternalPageKind_lower(page),uniffiCallStatus
+    )
+})
+}
+/**
+ * Whether an address is the passwords page's link to Settings.
+ */
+public func coreIsPasswordSettingsUrl(urlString: String) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_is_password_settings_url(
+        FfiConverterString.lower(urlString),uniffiCallStatus
+    )
+})
+}
+/**
+ * The passwords page's link to Settings, which the app takes rather than a page.
+ */
+public func corePasswordSettingsUrl() -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_password_settings_url(uniffiCallStatus
+    )
+})
+}
+/**
  * The `openarc://` address of an internal page typed or loaded under any alias, or `None` for any other
  * address and for the pages the app serves itself.
  */
@@ -41174,6 +41417,21 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_instant_links_results_script() != 19338) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_internal_message_page_html() != 51188) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_internal_page() != 41414) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_internal_page_html() != 33272) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_is_password_settings_url() != 58842) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_password_settings_url() != 61616) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_canonical_internal_url() != 37467) {

@@ -22,7 +22,7 @@ import WebKit
     @objc static let openPasswordSettings = Notification.Name("BrowserOpenPasswordSettings")
 
     /// The passwords page's link to Settings, which the app takes rather than a page.
-    static let passwordSettingsURLString = "openarc://\(BrowserInternalURLNormalizer.passwordManagerHost)/open-settings"
+    static let passwordSettingsURLString = corePasswordSettingsUrl()
 
     static let shared = BrowserWebKitInternalPages()
 
@@ -33,43 +33,12 @@ import WebKit
     private static let notFound = Response(
         statusCode: 404,
         mimeType: "text/html",
-        body: Data("<!doctype html><title>Not Found</title><h1>Not Found</h1>".utf8),
+        body: Data((coreInternalPageHtml(page: .notFound) ?? "").utf8),
     )
 
-    /// The page for an internal address; `bundle` holds the credits.
+    /// The page for an internal address; `bundle` holds the credits. The Rust core (`internal_pages`) picks it.
     static func response(for url: URL, bundle: Bundle = .main) -> Response {
-        let host = url.host?.lowercased() ?? ""
-        switch host {
-        case BrowserInternalURLNormalizer.easelHost:
-            return html(
-                #"<!doctype html><meta charset="utf-8"><meta name="color-scheme" content="light dark"><title>Easel</title>"#,
-            )
-        case BrowserInternalURLNormalizer.notesHost:
-            return html(#"<!doctype html><meta name="color-scheme" content="light dark">"#)
-        case BrowserInternalURLNormalizer.creditsHost where url.path.isEmpty || url.path == "/":
-            for name in ["CEFCredits", "Credits"] {
-                if let file = bundle.url(forResource: name, withExtension: "html"),
-                   let data = try? Data(contentsOf: file)
-                {
-                    return Response(statusCode: 200, mimeType: "text/html", body: data)
-                }
-            }
-            return notFound
-        case BrowserInternalURLNormalizer.passwordManagerHost:
-            return html(unavailablePage(
-                title: BrowserStrings.settingsPasswords,
-                message: BrowserStrings.passwordsInSettingsMessage,
-                link: (BrowserStrings.shareOpenSettings, passwordSettingsURLString),
-            ))
-        case BrowserInternalURLNormalizer.bookmarksHost, BrowserInternalURLNormalizer.extensionsHost,
-             BrowserInternalURLNormalizer.historyHost, BrowserInternalURLNormalizer.settingsHost:
-            return html(unavailablePage(
-                title: BrowserStrings.webKitEngineInternalPageTitle,
-                message: BrowserStrings.webKitEngineInternalPageMessage,
-            ))
-        default:
-            return notFound
-        }
+        response(for: coreInternalPage(urlString: url.absoluteString, engine: .webKit), bundle: bundle)
     }
 
     /// The page for an internal address on Ladybird, which shows its own settings and takes the rest from here:
@@ -78,56 +47,62 @@ import WebKit
     /// OpenArc's own, in Settings. Its status code goes to `statusCode`.
     @objc(ladybirdPageHTMLForURLString:statusCode:)
     static func ladybirdPageHTML(forURLString urlString: String, statusCode: UnsafeMutablePointer<Int>) -> String {
-        guard let url = URL(string: urlString) else {
-            statusCode.pointee = notFound.statusCode
-            return String(decoding: notFound.body, as: UTF8.self)
-        }
-        switch url.host?.lowercased() ?? "" {
-        case BrowserInternalURLNormalizer.bookmarksHost, BrowserInternalURLNormalizer.extensionsHost,
-             BrowserInternalURLNormalizer.historyHost:
-            statusCode.pointee = 200
-            return unavailablePage(
-                title: BrowserStrings.ladybirdEngineInternalPageTitle,
-                message: BrowserStrings.ladybirdEngineInternalPageMessage,
-            )
-        default:
-            let page = response(for: url)
-            statusCode.pointee = page.statusCode
-            return String(decoding: page.body, as: UTF8.self)
-        }
+        let page = response(for: coreInternalPage(urlString: urlString, engine: .ladybird), bundle: .main)
+        statusCode.pointee = page.statusCode
+        return String(decoding: page.body, as: UTF8.self)
     }
 
     /// Takes an address the app handles instead of a page (the passwords page's Open Settings link): true when it
     /// did, and the navigation should stop.
     @objc static func takeAppAddress(_ urlString: String) -> Bool {
-        guard let url = URL(string: urlString), isPasswordSettingsAddress(url) else { return false }
+        guard coreIsPasswordSettingsUrl(urlString: urlString) else { return false }
         DispatchQueue.main.async {
             NotificationCenter.default.post(name: openPasswordSettings, object: nil)
         }
         return true
     }
 
-    private static func isPasswordSettingsAddress(_ url: URL) -> Bool {
-        url.host?.lowercased() == BrowserInternalURLNormalizer.passwordManagerHost && url.path == "/open-settings"
+    private static func response(for page: CoreInternalPageKind, bundle: Bundle) -> Response {
+        switch page {
+        case .credits:
+            for name in ["CEFCredits", "Credits"] {
+                if let file = bundle.url(forResource: name, withExtension: "html"),
+                   let data = try? Data(contentsOf: file)
+                {
+                    return Response(statusCode: 200, mimeType: "text/html", body: data)
+                }
+            }
+            return notFound
+        case .passwords:
+            return html(coreInternalMessagePageHtml(
+                title: BrowserStrings.settingsPasswords,
+                message: BrowserStrings.passwordsInSettingsMessage,
+                linkTitle: BrowserStrings.shareOpenSettings,
+                linkUrl: passwordSettingsURLString,
+            ))
+        case .unavailable:
+            return html(coreInternalMessagePageHtml(
+                title: BrowserStrings.webKitEngineInternalPageTitle,
+                message: BrowserStrings.webKitEngineInternalPageMessage,
+                linkTitle: nil,
+                linkUrl: nil,
+            ))
+        case .unavailableOnLadybird:
+            return html(coreInternalMessagePageHtml(
+                title: BrowserStrings.ladybirdEngineInternalPageTitle,
+                message: BrowserStrings.ladybirdEngineInternalPageMessage,
+                linkTitle: nil,
+                linkUrl: nil,
+            ))
+        case .notFound:
+            return notFound
+        case .easel, .note:
+            return coreInternalPageHtml(page: page).map(html) ?? notFound
+        }
     }
 
     private static func html(_ source: String) -> Response {
         Response(statusCode: 200, mimeType: "text/html", body: Data(source.utf8))
-    }
-
-    private static func unavailablePage(title: String, message: String, link: (String, String)? = nil) -> String {
-        func escaped(_ text: String) -> String {
-            text.replacingOccurrences(of: "&", with: "&amp;")
-                .replacingOccurrences(of: "<", with: "&lt;")
-                .replacingOccurrences(of: "\"", with: "&quot;")
-        }
-        let linkHTML = link.map { #"<p><a href="\#(escaped($0.1))">\#(escaped($0.0))</a></p>"# } ?? ""
-        return """
-        <!doctype html><meta charset="utf-8"><meta name="color-scheme" content="light dark">\
-        <title>\(escaped(title))</title>\
-        <style>body{font:15px -apple-system,sans-serif;display:grid;place-content:center;height:90vh;margin:0}\
-        p{max-width:28em;text-align:center;opacity:.7}</style><p>\(escaped(message))</p>\(linkHTML)
-        """
     }
 
     func webView(_: WKWebView, start task: any WKURLSchemeTask) {
