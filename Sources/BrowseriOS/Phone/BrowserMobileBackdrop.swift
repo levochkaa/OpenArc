@@ -71,7 +71,7 @@ enum BrowserMobileBackdrop {
 
 // MARK: - BrowserMobileBarMaterial
 
-/// The bar's surface: the page blurred under a thin light or ultra-thin dark
+/// The bar's surface: the page blurred under a thin light or thin dark
 /// material, following the view's interface style, with a wash over it that
 /// is strongest along the top edge and lets more of the page through toward
 /// the bottom edge of the screen.
@@ -79,8 +79,9 @@ final class BrowserMobileBarMaterial: UIVisualEffectView {
     /// The wash over the material: its white and its opacity at the top and
     /// at the bottom, the bottom one reached at the view's bottom edge.
     struct Wash: Equatable {
-        static let light = Wash(white: 0.973, top: 0.34, bottom: 0.11)
-        static let dark = Wash(white: 0.067, top: 0.09, bottom: 0.01)
+        static let light = Wash(white: 0.973, top: 0.38, bottom: 0.2)
+        /// None: the thin dark material alone keeps a colored page's color.
+        static let dark = Wash(white: 0.067, top: 0, bottom: 0)
 
         var white: CGFloat
         var top: CGFloat
@@ -179,7 +180,7 @@ final class BrowserMobileBarMaterial: UIVisualEffectView {
     private var restingEffect: UIVisualEffect? {
         guard showsMaterial, !isCovered else { return nil }
         let dark = traitCollection.userInterfaceStyle == .dark
-        return UIBlurEffect(style: dark ? .systemUltraThinMaterialDark : .systemThinMaterialLight)
+        return UIBlurEffect(style: dark ? .systemThinMaterialDark : .systemThinMaterialLight)
     }
 
     init() {
