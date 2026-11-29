@@ -816,8 +816,8 @@ final class BrowserMobileSearchPanel: UIView, UITextFieldDelegate, UITableViewDa
     }
 
     /// While the list moves off a resting slot, the field's own text gives
-    /// way to the slots' texts, which ride the rows through the field; above
-    /// it they show up to the panel's top, below it the field cuts them off.
+    /// way to the slots' texts, which ride the rows through the field and
+    /// show only inside it.
     private func layoutSlots() {
         let offset = table.contentOffset.y
         let moving = hasSlots && panelPullStart == nil && slotLabels.count == suggestions.items.count + 1
@@ -829,10 +829,15 @@ final class BrowserMobileSearchPanel: UIView, UITextFieldDelegate, UITableViewDa
         }
         guard moving else { return }
         let box = fieldBackground.frame
-        slotStrip.frame = CGRect(x: box.minX + field.frame.minX, y: 0, width: field.frame.width, height: box.maxY)
+        slotStrip.frame = CGRect(
+            x: box.minX + field.frame.minX,
+            y: box.minY,
+            width: field.frame.width,
+            height: box.height,
+        )
         for (index, label) in slotLabels.enumerated() {
             label.frame = CGRect(
-                x: 0, y: box.minY + slotOffset(index) - offset, width: slotStrip.bounds.width, height: box.height,
+                x: 0, y: slotOffset(index) - offset, width: slotStrip.bounds.width, height: box.height,
             )
         }
     }
