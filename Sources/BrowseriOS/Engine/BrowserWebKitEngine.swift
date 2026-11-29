@@ -87,6 +87,7 @@ import WebKit
         var state: BrowserMobilePageState
         var lastEmitted: BrowserMobilePageState?
         var observations = [NSKeyValueObservation]()
+        var pullToRefresh: BrowserPullToRefresh?
         var retryLoad: RetryLoad
         var committedState: BrowserMobilePageState?
         var committedRetryLoad: RetryLoad?
@@ -906,9 +907,9 @@ import WebKit
         webView.allowsBackForwardNavigationGestures = true
         webView.navigationDelegate = self
         webView.uiDelegate = self
-        let refreshControl = UIRefreshControl()
-        refreshControl.addAction(UIAction { [weak self] _ in self?.reload(id: id) }, for: .valueChanged)
-        webView.scrollView.refreshControl = refreshControl
+        record.pullToRefresh = BrowserPullToRefresh(scrollView: webView.scrollView, host: webView) { [weak self] in
+            self?.reload(id: id)
+        }
         record.observations = [
             observe(\.title, webView: webView, id: id),
             observe(\.url, webView: webView, id: id),
@@ -1004,9 +1005,6 @@ import WebKit
         }
         if record.state.isLoading, record.hasStartedCurrentNavigation {
             record.state.progress = max(record.state.progress, webView.estimatedProgress)
-        }
-        if !webView.isLoading, let refreshControl = webView.scrollView.refreshControl, refreshControl.isRefreshing {
-            refreshControl.endRefreshing()
         }
         record.state.canGoBack = webView.canGoBack
         record.state.canGoForward = webView.canGoForward

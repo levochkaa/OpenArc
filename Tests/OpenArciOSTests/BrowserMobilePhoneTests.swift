@@ -616,3 +616,14 @@ import UIKit
     #expect(rgb(below)[2] > 200 && rgb(below)[0] < 50, "The page sits below it")
     #expect(BrowserMobileTabThumbnails.padTop(page, by: 0) === page)
 }
+
+// MARK: - Pull to refresh
+
+@MainActor @Test func pullToRefreshRingFillsBetweenItsStartAndTheReloadThreshold() {
+    #expect(BrowserPullToRefresh.progress(pull: 0) == 0)
+    #expect(BrowserPullToRefresh.progress(pull: BrowserPullToRefresh.ringStart) == 0)
+    let halfway = (BrowserPullToRefresh.ringStart + BrowserPullToRefresh.threshold) / 2
+    #expect(abs(BrowserPullToRefresh.progress(pull: halfway) - 0.5) < 0.001)
+    #expect(BrowserPullToRefresh.progress(pull: BrowserPullToRefresh.threshold) == 1)
+    #expect(BrowserPullToRefresh.progress(pull: 400) == 1, "A longer pull keeps the ring whole")
+}
