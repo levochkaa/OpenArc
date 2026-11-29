@@ -8788,6 +8788,75 @@ public func FfiConverterTypeCoreSpaceSnapshot_lift(_ buf: RustBuffer) throws -> 
 
 
 /**
+ * What the rules read of a tab.
+ */
+public struct CoreSplitTab: Equatable, Hashable {
+    public var id: String
+    public var syncId: String
+    public var spaceId: String
+    public var placement: CoreTabPlacement
+    public var pinnedFolderId: String?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(id: String, syncId: String, spaceId: String, placement: CoreTabPlacement, pinnedFolderId: String?) {
+        self.id = id
+        self.syncId = syncId
+        self.spaceId = spaceId
+        self.placement = placement
+        self.pinnedFolderId = pinnedFolderId
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreSplitTab: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreSplitTab: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreSplitTab {
+        return
+            try CoreSplitTab(
+                id: FfiConverterString.read(from: &buf), 
+                syncId: FfiConverterString.read(from: &buf), 
+                spaceId: FfiConverterString.read(from: &buf), 
+                placement: FfiConverterTypeCoreTabPlacement.read(from: &buf), 
+                pinnedFolderId: FfiConverterOptionString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreSplitTab, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.id, into: &buf)
+        FfiConverterString.write(value.syncId, into: &buf)
+        FfiConverterString.write(value.spaceId, into: &buf)
+        FfiConverterTypeCoreTabPlacement.write(value.placement, into: &buf)
+        FfiConverterOptionString.write(value.pinnedFolderId, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreSplitTab_lift(_ buf: RustBuffer) throws -> CoreSplitTab {
+    return try FfiConverterTypeCoreSplitTab.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreSplitTab_lower(_ value: CoreSplitTab) -> RustBuffer {
+    return FfiConverterTypeCoreSplitTab.lower(value)
+}
+
+
+/**
  * The server's copy of a tab it expired, kept apart from the deleted identity.
  */
 public struct CoreSyncAutoArchive: Equatable, Hashable {
@@ -17940,6 +18009,30 @@ fileprivate struct FfiConverterOptionTypeCoreTabArchiveEntry: FfiConverterRustBu
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeCoreTabSplitGroup: FfiConverterRustBuffer {
+    typealias SwiftType = CoreTabSplitGroup?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeCoreTabSplitGroup.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeCoreTabSplitGroup.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypeCoreWebExtensionStoreItem: FfiConverterRustBuffer {
     typealias SwiftType = CoreWebExtensionStoreItem?
 
@@ -19236,6 +19329,31 @@ fileprivate struct FfiConverterSequenceTypeCoreSpaceSnapshot: FfiConverterRustBu
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypeCoreSpaceSnapshot.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeCoreSplitTab: FfiConverterRustBuffer {
+    typealias SwiftType = [CoreSplitTab]
+
+    public static func write(_ value: [CoreSplitTab], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeCoreSplitTab.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [CoreSplitTab] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [CoreSplitTab]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeCoreSplitTab.read(from: &buf))
         }
         return seq
     }
@@ -21293,6 +21411,52 @@ public func coreSiteSearchWithCurrentDefaultColor(search: CoreSiteSearch) -> Cor
     )
 })
 }
+public func coreSplitMaximumPanes() -> UInt32  {
+    return try!  FfiConverterUInt32.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_split_maximum_panes(uniffiCallStatus
+    )
+})
+}
+public func coreSplitMovingPane(group: CoreTabSplitGroup, from: UInt32, to: UInt32) -> CoreTabSplitGroup?  {
+    return try!  FfiConverterOptionTypeCoreTabSplitGroup.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_split_moving_pane(
+        FfiConverterTypeCoreTabSplitGroup_lower(group),
+        FfiConverterUInt32.lower(from),
+        FfiConverterUInt32.lower(to),uniffiCallStatus
+    )
+})
+}
+public func coreSplitRemoving(groups: [CoreTabSplitGroup], syncId: String) -> [CoreTabSplitGroup]  {
+    return try!  FfiConverterSequenceTypeCoreTabSplitGroup.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_split_removing(
+        FfiConverterSequenceTypeCoreTabSplitGroup.lower(groups),
+        FfiConverterString.lower(syncId),uniffiCallStatus
+    )
+})
+}
+public func coreSplitSiblingAfterClosing(groups: [CoreTabSplitGroup], tabs: [CoreSplitTab], closing: CoreSplitTab, excluded: [String]) -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_split_sibling_after_closing(
+        FfiConverterSequenceTypeCoreTabSplitGroup.lower(groups),
+        FfiConverterSequenceTypeCoreSplitTab.lower(tabs),
+        FfiConverterTypeCoreSplitTab_lower(closing),
+        FfiConverterSequenceString.lower(excluded),uniffiCallStatus
+    )
+})
+}
+public func coreSplitValidatedGroups(groups: [CoreTabSplitGroup], tabs: [CoreSplitTab]) -> [CoreTabSplitGroup]  {
+    return try!  FfiConverterSequenceTypeCoreTabSplitGroup.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_split_validated_groups(
+        FfiConverterSequenceTypeCoreTabSplitGroup.lower(groups),
+        FfiConverterSequenceTypeCoreSplitTab.lower(tabs),uniffiCallStatus
+    )
+})
+}
 /**
  * The migration identifiers, in order; tests read them.
  */
@@ -22579,6 +22743,21 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_site_search_with_current_default_color() != 32281) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_split_maximum_panes() != 64049) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_split_moving_pane() != 7363) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_split_removing() != 20531) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_split_sibling_after_closing() != 7712) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_split_validated_groups() != 39036) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_session_store_migrations() != 24446) {

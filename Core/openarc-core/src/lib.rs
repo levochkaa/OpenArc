@@ -18,6 +18,7 @@ pub mod search;
 pub mod share;
 pub mod sidebar;
 pub mod site_search;
+pub mod split_view;
 pub mod store;
 pub mod sync;
 pub mod web;

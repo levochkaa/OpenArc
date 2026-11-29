@@ -48,40 +48,33 @@ extension BrowserChromeModel {
         return result
     }
 
+    /// The Rust core (`split_view`) applies the rules; only the groups' tabs cross over.
     private func computeValidatedSplitGroups() -> [SplitGroup] {
-        let tabsBySyncID = Dictionary(tabs.map { ($0.syncID, $0) }, uniquingKeysWith: { first, _ in first })
-        var claimed = Set<String>()
-        var groupIDs = Set<String>()
-        var result = [SplitGroup]()
-        for group in splitGroups where groupIDs.insert(group.id).inserted {
-            var seen = Set<String>()
-            let candidates = group.tabSyncIDs.filter { id in
-                guard !claimed.contains(id), seen.insert(id).inserted, let tab = tabsBySyncID[id] else { return false }
-                return tab.placement != .app
-            }
-            let preferred = group.focusedTabSyncID.flatMap { tabsBySyncID[$0] }.map(SplitContainerKey.init)
-            guard let key = Self.dominantSplitKey(
-                candidates.compactMap { tabsBySyncID[$0].map(SplitContainerKey.init) },
-                preferring: preferred,
-            ) else { continue }
-            let members = Array(
-                candidates.filter { tabsBySyncID[$0].map(SplitContainerKey.init) == key }
-                    .prefix(Self.maximumSplitPaneCount),
-            )
-            guard members.count >= 2 else { continue }
-            claimed.formUnion(members)
-            var valid = group
-            if members != group.tabSyncIDs {
-                valid.tabSyncIDs = members
-                valid.fractions = nil
-            }
-            valid.fractions = BrowserTabSplitGroupSessionSnapshot.validFractions(valid.fractions, count: members.count)
-            if let focused = valid.focusedTabSyncID, !members.contains(focused) {
-                valid.focusedTabSyncID = nil
-            }
-            result.append(valid)
+        Self.merging(splitGroups, coreSplitValidatedGroups(groups: splitGroups.map(\.core), tabs: splitMemberTabs()))
+    }
+
+    /// The groups the core kept, matched in order to the ones they came from: the core drops groups but
+    /// never reorders them.
+    private static func merging(_ groups: [SplitGroup], _ kept: [CoreTabSplitGroup]) -> [SplitGroup] {
+        var remaining = groups[...]
+        return kept.compactMap { core in
+            guard let index = remaining.firstIndex(where: { $0.id == core.id }) else { return nil }
+            let group = remaining[index].updated(from: core)
+            remaining = remaining[(index + 1)...]
+            return group
         }
-        return result
+    }
+
+    /// The tabs a group names, in session order.
+    private func splitMemberTabs() -> [CoreSplitTab] {
+        var named = Set<String>()
+        for group in splitGroups {
+            named.formUnion(group.tabSyncIDs)
+            if let focused = group.focusedTabSyncID {
+                named.insert(focused)
+            }
+        }
+        return tabs.filter { named.contains($0.syncID) }.map(\.splitCore)
     }
 
     func pruneSplitGroupsIfNeeded() {
@@ -420,17 +413,11 @@ extension BrowserChromeModel {
                   let syncID = tabs.first(where: { $0.id == tabID })?.syncID,
                   let index = group.tabSyncIDs.firstIndex(of: syncID),
                   group.tabSyncIDs.indices.contains(destination), destination != index,
-                  let groupIndex = splitGroups.firstIndex(where: { $0.id == group.id })
+                  let groupIndex = splitGroups.firstIndex(where: { $0.id == group.id }),
+                  let moved = coreSplitMovingPane(group: group.core, from: UInt32(index), to: UInt32(destination))
             else { return false }
-            var members = group.tabSyncIDs
-            members.insert(members.remove(at: index), at: destination)
-            var fractions = group.fractions
-            if var sizes = fractions, sizes.count == members.count {
-                sizes.insert(sizes.remove(at: index), at: destination)
-                fractions = sizes
-            }
-            splitGroups[groupIndex].tabSyncIDs = members
-            splitGroups[groupIndex].fractions = fractions
+            splitGroups[groupIndex].tabSyncIDs = moved.tabIds
+            splitGroups[groupIndex].fractions = moved.fractions
             persistSplitGroupChange()
             if selectedTabID != tabID {
                 selectTab(id: tabID)
@@ -507,15 +494,13 @@ extension BrowserChromeModel {
     /// The pane that takes focus when `closingTab` leaves its split: the next
     /// pane, else the previous one. Nil outside a split.
     func splitSiblingTabID(afterClosing closingTab: Tab, excluding excludedTabIDs: Set<String>) -> String? {
-        guard let group = splitGroups.first(where: { $0.tabSyncIDs.contains(closingTab.syncID) }),
-              let index = group.tabSyncIDs.firstIndex(of: closingTab.syncID)
-        else { return nil }
-        let tabsBySyncID = Dictionary(tabs.map { ($0.syncID, $0) }, uniquingKeysWith: { first, _ in first })
-        let candidates = group.tabSyncIDs[(index + 1)...] + group.tabSyncIDs[..<index].reversed()
-        return candidates.lazy
-            .compactMap { tabsBySyncID[$0] }
-            .first { $0.id != closingTab.id && $0.spaceID == closingTab.spaceID && !excludedTabIDs.contains($0.id) }?
-            .id
+        guard splitGroups.contains(where: { $0.tabSyncIDs.contains(closingTab.syncID) }) else { return nil }
+        return coreSplitSiblingAfterClosing(
+            groups: splitGroups.map(\.core),
+            tabs: splitMemberTabs(),
+            closing: closingTab.splitCore,
+            excluded: Array(excludedTabIDs),
+        )
     }
 
     /// "Separate All Tabs": members stay in pane order at the group's
@@ -572,53 +557,13 @@ extension BrowserChromeModel {
 
     // MARK: Private
 
-    private struct SplitContainerKey: Hashable {
-        // MARK: Internal
-
-        let spaceID: String
-        let placement: BrowserTabPlacement
-        let folderID: String?
-
-        init(_ tab: Tab) {
-            self.spaceID = tab.spaceID
-            self.placement = tab.placement
-            self.folderID = tab.pinnedFolderID
-        }
-    }
-
-    /// The container holding most members keeps the group; ties prefer the
-    /// focused member's container, then the earliest member's.
-    private static func dominantSplitKey(
-        _ keys: [SplitContainerKey],
-        preferring preferred: SplitContainerKey?,
-    ) -> SplitContainerKey? {
-        var counts = [SplitContainerKey: Int]()
-        for key in keys {
-            counts[key, default: 0] += 1
-        }
-        guard let best = counts.values.max() else { return nil }
-        if let preferred, counts[preferred] == best {
-            return preferred
-        }
-        return keys.first { counts[$0] == best }
-    }
-
     private func runtimeTabID(syncID: String) -> String? {
         tabs.first { $0.syncID == syncID }?.id
     }
 
     private func removeFromSplitGroups(syncID: String) {
         guard splitGroups.contains(where: { $0.tabSyncIDs.contains(syncID) }) else { return }
-        splitGroups = splitGroups.compactMap { group in
-            guard group.tabSyncIDs.contains(syncID) else { return group }
-            var group = group
-            group.tabSyncIDs.removeAll { $0 == syncID }
-            group.fractions = nil
-            if group.focusedTabSyncID == syncID {
-                group.focusedTabSyncID = nil
-            }
-            return group.tabSyncIDs.count >= 2 ? group : nil
-        }
+        splitGroups = Self.merging(splitGroups, coreSplitRemoving(groups: splitGroups.map(\.core), syncId: syncID))
     }
 
     /// Puts `tabID` directly after `anchorID` in the anchor's container through
@@ -638,6 +583,44 @@ extension BrowserChromeModel {
         return commitSidebarDrop(
             payload: .init(primary: .tab(tabID), tabIDs: [tabID]),
             destination: .init(container: container, beforeItem: next),
+        )
+    }
+}
+
+// MARK: - Core conversions
+
+extension BrowserChromeModel.SplitGroup {
+    /// The group as the core reads it; members are sync IDs.
+    var core: CoreTabSplitGroup {
+        CoreTabSplitGroup(
+            id: id,
+            tabIds: tabSyncIDs,
+            orientation: orientation == .vertical ? .vertical : .horizontal,
+            fractions: fractions,
+            focusedTabId: focusedTabSyncID,
+            title: title,
+            systemImageName: systemImageName,
+        )
+    }
+
+    /// This group with the members, sizes and focus the core gave it.
+    func updated(from core: CoreTabSplitGroup) -> Self {
+        var group = self
+        group.tabSyncIDs = core.tabIds
+        group.fractions = core.fractions
+        group.focusedTabSyncID = core.focusedTabId
+        return group
+    }
+}
+
+extension BrowserChromeModel.Tab {
+    var splitCore: CoreSplitTab {
+        CoreSplitTab(
+            id: id,
+            syncId: syncID,
+            spaceId: spaceID,
+            placement: placement.core,
+            pinnedFolderId: pinnedFolderID,
         )
     }
 }
