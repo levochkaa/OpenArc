@@ -22,10 +22,10 @@ fn tenc_key_id(bytes: &[u8]) -> Option<Vec<u8>> {
     (start + 16 <= bytes.len()).then(|| bytes[start..start + 16].to_vec())
 }
 
-/// The default key IDs of the `tenc` boxes in a `{"sinf": [base64…]}` init data.
+/// The default key IDs of the `tenc` boxes in a `{"sinf": [base64…]}` init data, read as `JSONSerialization` reads it.
 #[uniffi::export(name = "core_fairplay_sinf_key_ids")]
 pub fn sinf_key_ids(data: Bytes) -> Vec<Bytes> {
-    let Ok(serde_json::Value::Object(object)) = serde_json::from_slice::<serde_json::Value>(&data) else {
+    let Some(serde_json::Value::Object(object)) = crate::foundation_json::parse(&data, false) else {
         return Vec::new();
     };
     let Some(serde_json::Value::Array(boxes)) = object.get("sinf") else { return Vec::new() };

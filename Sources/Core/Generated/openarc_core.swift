@@ -35292,7 +35292,7 @@ public func coreFairplayPsshKeyIds(pssh: Data) -> [Data]  {
 })
 }
 /**
- * The default key IDs of the `tenc` boxes in a `{"sinf": [base64…]}` init data.
+ * The default key IDs of the `tenc` boxes in a `{"sinf": [base64…]}` init data, read as `JSONSerialization` reads it.
  */
 public func coreFairplaySinfKeyIds(data: Data) -> [Data]  {
     return try!  FfiConverterSequenceData.lift(try! rustCall() {
@@ -39023,7 +39023,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_openarc_core_checksum_func_core_fairplay_pssh_key_ids() != 10855) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_openarc_core_checksum_func_core_fairplay_sinf_key_ids() != 60284) {
+    if (uniffi_openarc_core_checksum_func_core_fairplay_sinf_key_ids() != 47463) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_favicon_is_blank() != 52959) {
