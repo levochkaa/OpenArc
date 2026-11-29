@@ -212,7 +212,8 @@ final class BrowserMobilePagePanel: UIView {
     }
 
     func update(
-        host: String, canGoBack: Bool, canGoForward: Bool, isLoading: Bool, canCopy: Bool, canReload: Bool,
+        host: String, isInsecure: Bool = false,
+        canGoBack: Bool, canGoForward: Bool, isLoading: Bool, canCopy: Bool, canReload: Bool,
         tiles newTiles: [Tile], display: DisplayOptions?, hasSiteSettings: Bool,
     ) {
         let fill = BrowserMobileBackdrop.buttonFill
@@ -223,6 +224,18 @@ final class BrowserMobilePagePanel: UIView {
             for: .normal,
         )
         hostButton.setTitleColor(host.isEmpty ? .secondaryLabel : glyph, for: .normal)
+        // A page without encryption says so in gray before its host; a long
+        // address loses its start, so the host's end stays.
+        if isInsecure, !host.isEmpty, let font = hostButton.titleLabel?.font {
+            let title = NSMutableAttributedString(
+                string: String(localized: "Not Secure", table: "Mobile") + " - ",
+                attributes: [.font: font, .foregroundColor: UIColor.secondaryLabel],
+            )
+            title.append(NSAttributedString(string: host, attributes: [.font: font, .foregroundColor: glyph]))
+            hostButton.setAttributedTitle(title, for: .normal)
+        } else {
+            hostButton.setAttributedTitle(nil, for: .normal)
+        }
         backButton.isEnabled = canGoBack
         forwardButton.isEnabled = canGoForward
         copyButton.isEnabled = canCopy

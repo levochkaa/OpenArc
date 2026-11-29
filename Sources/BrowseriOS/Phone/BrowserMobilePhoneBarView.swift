@@ -81,8 +81,10 @@ final class BrowserMobilePhoneBarView: UIView {
             for: .normal,
         )
         moreButton.layer.cornerRadius = Self.roundButtonSide / 2
-        insecureBadge.backgroundColor = .black
         insecureBadge.isUserInteractionEnabled = false
+        insecureBadge.layer.shadowColor = UIColor.black.cgColor
+        insecureBadge.layer.shadowOffset = .zero
+        insecureBadge.layer.shadowRadius = 3
         insecureBadge.isHidden = true
         insecureBadge.bounds = CGRect(x: 0, y: 0, width: 18.7, height: 18.7)
         insecureBadge.layer.cornerRadius = 18.7 / 2
@@ -92,7 +94,7 @@ final class BrowserMobilePhoneBarView: UIView {
                 weight: .semibold,
             ),
         ))
-        lock.tintColor = UIColor(red: 0.51, green: 0.51, blue: 0.53, alpha: 1)
+        lock.tintColor = UIColor(red: 0.545, green: 0.545, blue: 0.565, alpha: 1)
         lock.center = CGPoint(x: 18.7 / 2, y: 18.7 / 2)
         insecureBadge.addSubview(lock)
         moreButton.addSubview(insecureBadge)
@@ -202,6 +204,9 @@ final class BrowserMobilePhoneBarView: UIView {
                 .cgColor
             button.tintColor = BrowserMobileBackdrop.glyph
         }
+        // A white badge with a soft shadow on the light bar, a black one on the dark bar.
+        insecureBadge.backgroundColor = isDark ? .black : .white
+        insecureBadge.layer.shadowOpacity = isDark ? 0 : 0.14
     }
 
     @objc private func pressDown(_ sender: UIButton) {

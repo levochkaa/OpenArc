@@ -1267,8 +1267,11 @@ final class BrowserMobilePhoneViewController: UIViewController {
             self?.closePanel { self?.sharePage() }
         })
         let zoom = workspace.pageZoom
+        let components = (tab?.urlString).flatMap { URLComponents(string: $0) }
+        let port = components?.host == nil ? nil : components?.port
         pagePanel.update(
-            host: BrowserMobilePageViewController.displayAddress(tab?.urlString),
+            host: BrowserMobilePageViewController.displayAddress(tab?.urlString) + (port.map { ":\($0)" } ?? ""),
+            isInsecure: components?.scheme?.lowercased() == "http",
             canGoBack: tab?.state.canGoBack == true, canGoForward: tab?.state.canGoForward == true,
             isLoading: tab?.state.isLoading == true, canCopy: isWebPage,
             canReload: tab != nil && tab?.urlString != "about:blank",

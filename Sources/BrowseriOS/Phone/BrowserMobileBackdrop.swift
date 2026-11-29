@@ -71,18 +71,18 @@ enum BrowserMobileBackdrop {
 
 // MARK: - BrowserMobileBarMaterial
 
-/// The bar's surface: the page blurred under a thin light or dark material,
-/// following the view's interface style, with a wash over it that lets more
-/// of the page through than the system material and darkens toward the
-/// bottom edge of the screen.
+/// The bar's surface: the page blurred under a thin light or ultra-thin dark
+/// material, following the view's interface style, with a wash over it that
+/// is strongest along the top edge and lets more of the page through toward
+/// the bottom edge of the screen.
 final class BrowserMobileBarMaterial: UIVisualEffectView {
-    /// The wash over the material: its opacity and its top and bottom
-    /// whites, the bottom one reached at the view's bottom edge.
+    /// The wash over the material: its white and its opacity at the top and
+    /// at the bottom, the bottom one reached at the view's bottom edge.
     struct Wash: Equatable {
-        static let light = Wash(alpha: 0.47, top: 0.92, bottom: 0.675)
-        static let dark = Wash(alpha: 0.15, top: 0.116, bottom: 0.018)
+        static let light = Wash(white: 0.973, top: 0.34, bottom: 0.11)
+        static let dark = Wash(white: 0.067, top: 0.09, bottom: 0.01)
 
-        var alpha: CGFloat
+        var white: CGFloat
         var top: CGFloat
         var bottom: CGFloat
 
@@ -91,8 +91,8 @@ final class BrowserMobileBarMaterial: UIVisualEffectView {
         }
     }
 
-    /// The wash: one tone down to `span` above the bottom edge, then a
-    /// linear ramp to the bottom tone.
+    /// The wash: one opacity down to `span` above the bottom edge, then a
+    /// linear ramp to the bottom opacity.
     private final class WashView: UIView {
         override static var layerClass: AnyClass { CAGradientLayer.self }
 
@@ -117,8 +117,8 @@ final class BrowserMobileBarMaterial: UIVisualEffectView {
 
         private func updateGradient() {
             guard let gradient = layer as? CAGradientLayer else { return }
-            let top = UIColor(white: wash.top, alpha: wash.alpha).cgColor
-            let bottom = UIColor(white: wash.bottom, alpha: wash.alpha).cgColor
+            let top = UIColor(white: wash.white, alpha: wash.top).cgColor
+            let bottom = UIColor(white: wash.white, alpha: wash.bottom).cgColor
             let start = bounds.height > span ? 1 - span / bounds.height : 0
             CATransaction.begin()
             CATransaction.setDisableActions(true)
@@ -128,8 +128,8 @@ final class BrowserMobileBarMaterial: UIVisualEffectView {
         }
     }
 
-    /// Height over which the wash darkens, up from the bottom edge: the
-    /// expanded bar's height, so a taller panel keeps the top tone above it.
+    /// Height over which the wash thins, up from the bottom edge: the
+    /// expanded bar's height, so a taller panel keeps the top opacity above it.
     static let washSpan: CGFloat = 76
     /// Opacity of the top hairline: black on the light material, white on
     /// the dark one.
@@ -179,7 +179,7 @@ final class BrowserMobileBarMaterial: UIVisualEffectView {
     private var restingEffect: UIVisualEffect? {
         guard showsMaterial, !isCovered else { return nil }
         let dark = traitCollection.userInterfaceStyle == .dark
-        return UIBlurEffect(style: dark ? .systemThinMaterialDark : .systemThinMaterialLight)
+        return UIBlurEffect(style: dark ? .systemUltraThinMaterialDark : .systemThinMaterialLight)
     }
 
     init() {
