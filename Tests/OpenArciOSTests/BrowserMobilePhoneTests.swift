@@ -665,3 +665,15 @@ import UIKit
     switcher.layoutIfNeeded()
     #expect(abs(switcher.position - 2) < 0.001, "So does turning back")
 }
+
+@MainActor @Test func pullToRefreshStretchFollowsTheFingerThenGives() {
+    #expect(BrowserPullToRefresh.stretch(0) == 0)
+    #expect(abs(BrowserPullToRefresh.stretch(10) - 10) < 0.2, "One to one at first")
+    #expect(abs(BrowserPullToRefresh.stretch(175) - 145) < 2)
+    #expect(abs(BrowserPullToRefresh.stretch(350) - 248) < 2)
+    #expect(BrowserPullToRefresh.stretch(5000) < 850)
+    for travel in [20.0, 175, 350] {
+        let back = BrowserPullToRefresh.travel(forStretch: BrowserPullToRefresh.stretch(travel))
+        #expect(abs(back - travel) < 0.01)
+    }
+}

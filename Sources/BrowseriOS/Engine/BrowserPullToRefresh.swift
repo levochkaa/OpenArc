@@ -7,17 +7,19 @@ import WebKit
 
 /// Pull to refresh for a page's scroll view: a ring over the top of the page
 /// that fills as the page is pulled down past its top, and a reload when the
-/// finger lets go past the full ring. The scroll view keeps its own rubber
-/// band: nothing holds the page down, and the reload starts once the page is
-/// back at its top, so a quick reload never cuts the page's return short.
+/// finger lets go past the full ring. Past its top the page follows the
+/// finger almost one to one and gives harder further down
+/// (`stretch(_:)`); let go, the scroll view's own bounce takes it back. Nothing
+/// holds the page down, and the reload starts once the page is back at its
+/// top, so a quick reload never cuts the page's return short.
 @MainActor final class BrowserPullToRefresh: NSObject {
     // MARK: Internal
 
     /// How far past its top the page is pulled when the ring starts to show.
-    static let ringStart: CGFloat = 70
+    static let ringStart: CGFloat = 90
     /// How far past its top the page is pulled when the ring is whole, the
     /// least a release needs to reload.
-    static let threshold: CGFloat = 95
+    static let threshold: CGFloat = 150
     static let ringDiameter: CGFloat = 26
 
     // MARK: Private
@@ -28,8 +30,10 @@ import WebKit
     private let ring = Ring()
     private var observation: NSKeyValueObservation?
     /// Let go past the threshold: the ring fades out and stays hidden until
-    /// the page is back at its top.
+    /// the page is back at its top and the reload starts.
     private var isReleased = false
+    /// How far the page was scrolled down from its top when the finger came down.
+    private var dragStartScroll: CGFloat = 0
 
     private var pull: CGFloat {
         guard let scrollView else { return 0 }
@@ -50,6 +54,22 @@ import WebKit
         }
     }
 
+    /// How far past its top the page goes for a finger `travel` points past
+    /// the point where the page reached its top: one to one at first,
+    /// giving harder, never past 850.
+    static func stretch(_ travel: CGFloat) -> CGFloat {
+        guard travel > 0 else { return 0 }
+        let limit: CGFloat = 850
+        return (1 - 1 / (travel / limit + 1)) * limit
+    }
+
+    /// The finger travel `stretch(_:)` turns into `stretch` points.
+    static func travel(forStretch stretch: CGFloat) -> CGFloat {
+        let limit: CGFloat = 850
+        let share = min(max(stretch, 0) / limit, 0.99)
+        return (1 / (1 - share) - 1) * limit
+    }
+
     /// The share of the ring drawn at a pull of `pull` points.
     static func progress(pull: CGFloat) -> CGFloat {
         min(max((pull - ringStart) / (threshold - ringStart), 0), 1)
@@ -58,10 +78,6 @@ import WebKit
     private func update() {
         guard let host else { return }
         let pull = pull
-        if pull <= 0.5, isReleased {
-            isReleased = false
-            onRefresh()
-        }
         ring.bounds = CGRect(x: 0, y: 0, width: Self.ringDiameter, height: Self.ringDiameter)
         ring.center = CGPoint(x: host.bounds.midX, y: host.safeAreaInsets.top + 21)
         host.bringSubviewToFront(ring)
@@ -81,11 +97,42 @@ import WebKit
     }
 
     @objc private func panned(_ gesture: UIPanGestureRecognizer) {
-        guard gesture.state == .ended || gesture.state == .cancelled, pull >= Self.threshold,
-              gesture.state == .ended else { return }
-        isReleased = true
-        UIView.animate(withDuration: 0.12, delay: 0, options: [.beginFromCurrentState]) {
-            self.ring.alpha = 0
+        guard let scrollView else { return }
+        switch gesture.state {
+        case .began:
+            // A page caught while still past its top carries on from there.
+            let caught = pull > 0 ? -Self.travel(forStretch: pull) : -pull
+            dragStartScroll = caught + gesture.translation(in: scrollView).y
+        case .changed:
+            // Runs after the scroll view's own handler, so the page takes this
+            // stretch instead of the scroll view's stiffer rubber band.
+            let travel = gesture.translation(in: scrollView).y - dragStartScroll
+            guard travel > 0 else { return }
+            scrollView.contentOffset.y = -scrollView.adjustedContentInset.top - Self.stretch(travel)
+            return
+        default: break
+        }
+        guard gesture.state == .ended || gesture.state == .cancelled, pull > 0 else { return }
+        let reloads = gesture.state == .ended && pull >= Self.threshold
+        if reloads {
+            isReleased = true
+            UIView.animate(withDuration: 0.12, delay: 0, options: [.beginFromCurrentState]) {
+                self.ring.alpha = 0
+            }
+        }
+        // Let go, the page starts back from rest and eases into its top on a
+        // critically damped 0.5 s spring, in place of the scroll view's bounce,
+        // which starts fast. The reload waits for it.
+        let top = CGPoint(x: scrollView.contentOffset.x, y: -scrollView.adjustedContentInset.top)
+        scrollView.setContentOffset(scrollView.contentOffset, animated: false)
+        UIView.animate(springDuration: 0.5, bounce: 0, initialSpringVelocity: 0, delay: 0, options: [
+            .allowUserInteraction,
+        ]) {
+            scrollView.contentOffset = top
+        } completion: { [weak self] _ in
+            guard let self, reloads, isReleased else { return }
+            isReleased = false
+            onRefresh()
         }
     }
 }
