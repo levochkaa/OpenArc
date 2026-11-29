@@ -2825,6 +2825,13 @@ extension BrowserMobilePhoneViewController: UIGestureRecognizerDelegate {
         var pullNow: PulledCard?
         var pullLink: CADisplayLink?
         var pullLastTime: CFTimeInterval = 0
+        /// A sideways swipe's page trails the finger: where the finger puts
+        /// it, where it is and how fast it moves there, in points.
+        var followTarget: CGFloat = 0
+        var followNow: CGFloat = 0
+        var followVelocity: CGFloat = 0
+        var followLink: CADisplayLink?
+        var followLastTime: CFTimeInterval = 0
 
         init(
             kind: Kind, fromID: String, toID: String?, direction: CGFloat,
@@ -2875,6 +2882,10 @@ extension BrowserMobilePhoneViewController: UIGestureRecognizerDelegate {
     private static let pullCardScale: CGFloat = 0.4
     private static let pullGrip = CGPoint(x: 0.65, y: 0.28)
     private static let pullLag: CFTimeInterval = 0.12
+    /// How fast a sideways swipe's page catches up with the finger: a
+    /// critically damped spring at this angular frequency, about 70 ms
+    /// behind a steady finger.
+    nonisolated static let followStiffness: CGFloat = 14
 
     func gestureRecognizerShouldBegin(_ gesture: UIGestureRecognizer) -> Bool {
         if let edgePan = gesture as? UIScreenEdgePanGestureRecognizer {
@@ -2975,7 +2986,11 @@ extension BrowserMobilePhoneViewController: UIGestureRecognizerDelegate {
             let translation = gesture.translation(in: view)
             if let swipe {
                 swipe.finger = gesture.location(in: view)
-                updateSwipe(progress: swipeProgress(swipe, translation: translation))
+                if swipe.kind == .sideways {
+                    follow(swipe, to: swipeProgress(swipe, translation: translation))
+                } else {
+                    updateSwipe(progress: swipeProgress(swipe, translation: translation))
+                }
             } else if mode == .search, let surface, surfacePan != nil {
                 dragSearchUp(surface, by: translation.y)
             }
@@ -3143,10 +3158,11 @@ extension BrowserMobilePhoneViewController: UIGestureRecognizerDelegate {
         let width = view.bounds.width
         switch swipe.kind {
         case .sideways:
-            // Toward the other tab the page follows the finger; without one,
-            // or back past where it started, it only gives a little.
+            // Toward the other tab the page follows the finger, and on the bar
+            // also toward no tab; from the edge without one, or back past
+            // where it started, it only gives a little.
             let along = translation.x * swipe.direction
-            let travel = swipe.toID == nil || along < 0
+            let travel = (swipe.toID == nil && swipe.edgeAction != nil) || along < 0
                 ? (along < 0 ? -rubberBand(-along, limit: width * 0.12) : rubberBand(along, limit: width * 0.12))
                 : along
             return travel * swipe.direction / width
@@ -3182,15 +3198,19 @@ extension BrowserMobilePhoneViewController: UIGestureRecognizerDelegate {
         swipe.isSettling = true
         swipe.pullLink?.invalidate()
         swipe.pullLink = nil
+        swipe.followLink?.invalidate()
+        swipe.followLink = nil
         let landedID = completes ? land(swipe) : nil
         if let landedID {
             matchBackdrop(toPictureOf: landedID)
             updateStatusBand()
         }
         UIView.animate(withDuration: 0.2) { self.setNeedsStatusBarAppearanceUpdate() }
+        // A page with no tab behind it comes back a little faster and firmer.
+        let backFromNothing = swipe.kind == .sideways && swipe.toID == nil
         UIView.animate(
-            springDuration: swipe.kind == .sideways ? (completes ? 0.2 : 0.32) : 0.3,
-            bounce: completes ? 0 : 0.15,
+            springDuration: swipe.kind == .sideways ? (completes ? 0.2 : backFromNothing ? 0.28 : 0.32) : 0.3,
+            bounce: completes ? 0 : backFromNothing ? 0.1 : 0.15,
             initialSpringVelocity: 0,
             delay: 0,
             options: [.allowUserInteraction, .beginFromCurrentState],
@@ -3587,6 +3607,45 @@ extension BrowserMobilePhoneViewController: UIGestureRecognizerDelegate {
             center: card.center, scale: card.scale, angle: card.angle, radius: card.radius,
         )
         swipe.incomingCard.alpha = 1
+    }
+
+    /// Sets where a sideways swipe's page heads; it gets there on a
+    /// critically damped spring, one step per frame.
+    private func follow(_ swipe: BarSwipe, to progress: CGFloat) {
+        swipe.followTarget = progress * view.bounds.width
+        guard swipe.followLink == nil else { return }
+        let link = CADisplayLink(target: self, selector: #selector(stepFollow(_:)))
+        link.add(to: .main, forMode: .common)
+        swipe.followLink = link
+        swipe.followLastTime = CACurrentMediaTime()
+    }
+
+    @objc private func stepFollow(_ link: CADisplayLink) {
+        guard let swipe, swipe.followLink === link, !swipe.isSettling, view.bounds.width > 0 else {
+            link.invalidate()
+            return
+        }
+        let time = CACurrentMediaTime()
+        let step = Self.followStep(
+            position: swipe.followNow, velocity: swipe.followVelocity, target: swipe.followTarget,
+            time: CGFloat(min(time - swipe.followLastTime, 1.0 / 30)),
+        )
+        swipe.followLastTime = time
+        (swipe.followNow, swipe.followVelocity) = step
+        updateSwipe(progress: swipe.followNow / view.bounds.width)
+    }
+
+    /// Where a critically damped spring at `followStiffness` that starts at
+    /// `position` with `velocity` is, and how fast it moves, `time` later
+    /// on its way to `target`.
+    nonisolated static func followStep(
+        position: CGFloat, velocity: CGFloat, target: CGFloat, time: CGFloat,
+    ) -> (position: CGFloat, velocity: CGFloat) {
+        let omega = followStiffness
+        let offset = position - target
+        let decay = exp(-omega * time)
+        let lead = velocity + omega * offset
+        return (target + (offset + lead * time) * decay, (velocity - omega * lead * time) * decay)
     }
 
     /// Moves the pulled card a step toward where it heads, so it trails the finger.

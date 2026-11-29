@@ -641,6 +641,31 @@ import UIKit
     #expect(BrowserMobileDownloadToasts.subtitle(for: download) == "The download failed.")
 }
 
+@Test func barSwipePageTrailsTheFingerOnACriticallyDampedSpring() {
+    // A finger moving at a steady 233 points a second: the page settles
+    // 2v/ω behind it, about 33 points, and never passes it.
+    var state: (position: CGFloat, velocity: CGFloat) = (0, 0)
+    var finger: CGFloat = 0
+    for _ in 0..<54 {
+        finger += 233.0 / 60
+        state = BrowserMobilePhoneViewController.followStep(
+            position: state.position, velocity: state.velocity, target: finger, time: 1.0 / 60,
+        )
+        #expect(state.position <= finger)
+    }
+    let lag = finger - state.position
+    #expect(abs(lag - 2 * 233 / BrowserMobilePhoneViewController.followStiffness) < 2)
+
+    // Held still, it closes the gap without going past.
+    for _ in 0..<60 {
+        state = BrowserMobilePhoneViewController.followStep(
+            position: state.position, velocity: state.velocity, target: finger, time: 1.0 / 60,
+        )
+        #expect(state.position <= finger + 0.001)
+    }
+    #expect(abs(state.position - finger) < 0.5)
+}
+
 @MainActor @Test func mobileSwitcherKeepsTheMiddleCardWhenTheScreenTurns() {
     let switcher = BrowserMobileTabSwitcherView(frame: CGRect(x: 0, y: 0, width: 402, height: 874))
     let entries = (0..<6).map { BrowserMobileTabSwitcherView.Entry(id: "\($0)", title: "", urlString: "") }
