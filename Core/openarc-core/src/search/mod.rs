@@ -29,7 +29,7 @@ pub fn normalized(text: &str) -> String {
 }
 
 /// Swift's `Character.isLetter || isNumber`, which look at a character's first scalar.
-fn is_word_character(grapheme: &str) -> bool {
+pub(crate) fn is_word_character(grapheme: &str) -> bool {
     let Some(first) = grapheme.chars().next() else { return false };
     if CodePointSetData::new::<Alphabetic>().contains(first) {
         return true;

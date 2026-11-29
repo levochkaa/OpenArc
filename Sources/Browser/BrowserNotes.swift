@@ -18,8 +18,7 @@ struct BrowserNote: Codable, Equatable, Identifiable {
 
     /// The title, or "Untitled" for a note without one.
     var displayTitle: String {
-        let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
-        return trimmed.isEmpty ? BrowserStrings.noteUntitled : trimmed
+        coreNoteDisplayTitle(title: title, untitled: BrowserStrings.noteUntitled)
     }
 
     /// The body without Markdown marks, for search and previews.
@@ -29,13 +28,17 @@ struct BrowserNote: Codable, Equatable, Identifiable {
 
     /// No title and no text: closing it deletes it.
     var isEmpty: Bool {
-        title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-            && markdown.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        coreNoteIsEmpty(title: title, markdown: markdown)
     }
 
     /// Image IDs the body shows, in order.
     var imageIDs: [String] {
         BrowserNoteMarkdownText.imageIDs(inMarkdown: markdown)
+    }
+
+    /// What the search index keeps of it.
+    var coreText: CoreNoteText {
+        CoreNoteText(id: id, title: title, markdown: markdown, updatedAt: updatedAt.timeIntervalSinceReferenceDate)
     }
 }
 
@@ -49,22 +52,12 @@ enum BrowserNoteURL {
     static let symbolName = "note.text"
 
     static func urlString(forNoteID noteID: String) -> String {
-        "\(BrowserInternalURLNormalizer.canonicalScheme)://\(host)/\(noteID)"
+        coreNoteUrlString(noteId: noteID)
     }
 
     /// The note a tab address shows, if it is a note address.
     static func noteID(fromURLString urlString: String?) -> String? {
-        guard
-            let urlString,
-            let components = URLComponents(string: urlString.trimmingCharacters(in: .whitespacesAndNewlines)),
-            components.scheme?.lowercased() == BrowserInternalURLNormalizer.canonicalScheme,
-            components.host?.lowercased() == host
-        else {
-            return nil
-        }
-
-        let id = components.path.split(separator: "/").first.map(String.init) ?? ""
-        return isValidNoteID(id) ? id : nil
+        urlString.flatMap { coreNoteId(url: $0) }
     }
 
     static func isNoteURLString(_ urlString: String?) -> Bool {
@@ -73,8 +66,7 @@ enum BrowserNoteURL {
 
     /// IDs are UUIDs; a hand-made address with anything else opens no note.
     static func isValidNoteID(_ id: String) -> Bool {
-        !id.isEmpty && id.count <= 64 && id.allSatisfy { $0.isLetter || $0.isNumber || $0 == "-" }
-            && id.allSatisfy(\.isASCII)
+        coreNoteIsValidId(id: id)
     }
 }
 
@@ -162,6 +154,8 @@ final class BrowserInMemoryNotesPersistence: BrowserNotesPersisting {
     private var notesByID = [String: BrowserNote]()
     private var imageCache = [String: Data?]()
     private var openNoteIDsByOwner = [ObjectIdentifier: Set<String>]()
+    /// The notes by their words, in the Rust core.
+    private let index = CoreNotesIndex(untitled: BrowserStrings.noteUntitled)
 
     /// Every note, the latest edited first.
     var notes: [BrowserNote] {
@@ -176,14 +170,11 @@ final class BrowserInMemoryNotesPersistence: BrowserNotesPersisting {
         do {
             for note in try self.persistence.loadNotes() {
                 notesByID[note.id] = note
+                index.set(note: note.coreText)
             }
         } catch {
             NSLog("OpenArc notes: loading failed: \(error)")
         }
-    }
-
-    private static func folded(_ text: String) -> String {
-        text.folding(options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive], locale: nil)
     }
 
     func note(id: String) -> BrowserNote? {
@@ -202,6 +193,7 @@ final class BrowserInMemoryNotesPersistence: BrowserNotesPersisting {
             updatedAt: now,
         )
         notesByID[note.id] = note
+        index.set(note: note.coreText)
         write(note, images: images)
         changes.send(Change(noteID: note.id, kind: .created, origin: nil))
         return note
@@ -223,6 +215,7 @@ final class BrowserInMemoryNotesPersistence: BrowserNotesPersisting {
         note.markdown = newMarkdown
         note.updatedAt = max(dateProvider(), note.updatedAt)
         notesByID[id] = note
+        index.set(note: note.coreText)
         write(note, images: images)
         changes.send(Change(noteID: id, kind: .updated, origin: origin.map(ObjectIdentifier.init)))
     }
@@ -240,6 +233,7 @@ final class BrowserInMemoryNotesPersistence: BrowserNotesPersisting {
 
     func delete(id: String) {
         guard let note = notesByID.removeValue(forKey: id) else { return }
+        index.remove(id: id)
         for imageID in note.imageIDs {
             imageCache.removeValue(forKey: imageID)
         }
@@ -286,43 +280,12 @@ final class BrowserInMemoryNotesPersistence: BrowserNotesPersisting {
     /// Notes whose title or text contain every word of the query; title
     /// matches first, then the latest edited.
     func search(_ query: String, limit: Int = 20) -> [BrowserNote] {
-        let words = Self.folded(query).split(whereSeparator: \.isWhitespace).map(String.init)
-        guard !words.isEmpty, limit > 0 else { return [] }
-        var titleMatches = [BrowserNote]()
-        var textMatches = [BrowserNote]()
-        for note in notes {
-            let title = Self.folded(note.displayTitle)
-            if words.allSatisfy(title.contains) {
-                titleMatches.append(note)
-                continue
-            }
-            let text = title + " " + Self.folded(note.plainText)
-            if words.allSatisfy(text.contains) {
-                textMatches.append(note)
-            }
-        }
-        return Array((titleMatches + textMatches).prefix(limit))
+        index.search(query: query, limit: UInt32(clamping: max(limit, 0))).compactMap { notesByID[$0] }
     }
 
     /// A line of the note's text around the first match, for a result's detail.
     func snippet(for note: BrowserNote, matching query: String, length: Int = 80) -> String? {
-        let text = note.plainText
-            .replacingOccurrences(of: "\n", with: " ")
-            .trimmingCharacters(in: .whitespaces)
-        guard !text.isEmpty else { return nil }
-        let word = Self.folded(query).split(whereSeparator: \.isWhitespace).first.map(String.init) ?? ""
-        guard
-            !word.isEmpty,
-            let range = text.range(of: word, options: [.caseInsensitive, .diacriticInsensitive])
-        else {
-            return String(text.prefix(length))
-        }
-        let start = text.index(range.lowerBound, offsetBy: -min(24, text.distance(
-            from: text.startIndex,
-            to: range.lowerBound,
-        )))
-        let end = text.index(start, offsetBy: min(length, text.distance(from: start, to: text.endIndex)))
-        return (start == text.startIndex ? "" : "…") + text[start..<end] + (end == text.endIndex ? "" : "…")
+        coreNoteSnippet(markdown: note.markdown, query: query, length: UInt32(clamping: max(length, 0)))
     }
 
     private func write(_ note: BrowserNote, images: [String: Data]) {
@@ -347,22 +310,13 @@ enum BrowserNoteMarkdownText {
     static let imageScheme = "note-image"
 
     static func imageIDs(inMarkdown markdown: String) -> [String] {
-        let pattern = "!\\[[^\\]]*\\]\\(\(imageScheme):([A-Za-z0-9-]+)\\)"
-        guard let regex = try? NSRegularExpression(pattern: pattern) else { return [] }
-        let string = markdown as NSString
-        return regex.matches(in: markdown, range: NSRange(location: 0, length: string.length)).map {
-            string.substring(with: $0.range(at: 1))
-        }
+        coreNoteImageIds(markdown: markdown)
     }
 
     /// The text a reader sees: no heading, list or emphasis marks, link text
     /// without its address, no images.
     static func plainText(fromMarkdown markdown: String) -> String {
-        markdown.split(separator: "\n", omittingEmptySubsequences: false)
-            .map { line in
-                BrowserNoteInlineMarkdown.plainText(BrowserNoteMarkdown.parseBlock(String(line)).1)
-            }
-            .joined(separator: "\n")
+        coreNotePlainText(markdown: markdown)
     }
 }
 

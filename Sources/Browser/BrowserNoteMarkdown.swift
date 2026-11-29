@@ -13,44 +13,49 @@ enum BrowserNoteBlock: Hashable {
     case bulleted(level: Int)
     case numbered(level: Int)
 
-    // MARK: Lifecycle
-
-    init(rawValue: String) {
-        let parts = rawValue.split(separator: ":")
-        let number = parts.count > 1 ? Int(parts[1]) ?? 0 : 0
-        switch parts.first {
-        case "heading": self = .heading(min(max(number, 1), 3))
-        case "bulleted": self = .bulleted(level: min(max(number, 0), Self.maximumLevel))
-        case "numbered": self = .numbered(level: min(max(number, 0), Self.maximumLevel))
-        default: self = .paragraph
-        }
-    }
-
     // MARK: Internal
 
     static let maximumLevel = 5
 
     var rawValue: String {
+        coreNoteBlockRaw(block: core)
+    }
+
+    var core: CoreNoteBlock {
         switch self {
-        case .paragraph: "paragraph"
-        case .heading(let level): "heading:\(level)"
-        case .bulleted(let level): "bulleted:\(level)"
-        case .numbered(let level): "numbered:\(level)"
+        case .paragraph: .paragraph
+        case .heading(let level): .heading(level: UInt32(clamping: level))
+        case .bulleted(let level): .bulleted(level: UInt32(clamping: level))
+        case .numbered(let level): .numbered(level: UInt32(clamping: level))
         }
     }
 
     var isList: Bool {
         switch self {
         case .bulleted, .numbered: true
-        case .paragraph, .heading: false
+        case .heading, .paragraph: false
         }
     }
 
     var listLevel: Int {
         switch self {
         case .bulleted(let level), .numbered(let level): level
-        case .paragraph, .heading: 0
+        case .heading, .paragraph: 0
         }
+    }
+
+    init(rawValue: String) {
+        self.init(coreNoteBlockFromRaw(raw: rawValue))
+    }
+
+    init(_ core: CoreNoteBlock) {
+        self =
+            switch core {
+            case .paragraph: .paragraph
+            case .heading(let level): .heading(Int(level))
+            case .bulleted(let level): .bulleted(level: Int(level))
+            case .numbered(let level): .numbered(level: Int(level))
+            }
     }
 
     /// The same kind of list one level in or out.
@@ -59,7 +64,7 @@ enum BrowserNoteBlock: Hashable {
         return switch self {
         case .bulleted: .bulleted(level: clamped)
         case .numbered: .numbered(level: clamped)
-        case .paragraph, .heading: self
+        case .heading, .paragraph: self
         }
     }
 }
@@ -90,7 +95,7 @@ enum BrowserNoteTextStyle {
         case .heading(1): .systemFont(ofSize: 26, weight: .bold)
         case .heading(2): .systemFont(ofSize: 21, weight: .bold)
         case .heading: .systemFont(ofSize: 17, weight: .semibold)
-        case .paragraph, .bulleted, .numbered: .systemFont(ofSize: bodySize)
+        case .bulleted, .numbered, .paragraph: .systemFont(ofSize: bodySize)
         }
     }
 
@@ -144,45 +149,14 @@ enum BrowserNoteTextStyle {
 
     /// The marker drawn before a list item.
     static func listMarker(for block: BrowserNoteBlock, number: Int) -> String? {
-        switch block {
-        case .bulleted(let level): ["•", "◦", "▪︎"][level % 3]
-        case .numbered(let level):
-            level % 3 == 1 ? "\(letters(number))." : level % 3 == 2 ? "\(roman(number))." : "\(number)."
-        case .paragraph, .heading: nil
-        }
-    }
-
-    private static func letters(_ number: Int) -> String {
-        var value = max(number, 1)
-        var result = ""
-        while value > 0 {
-            value -= 1
-            result = String(UnicodeScalar(UInt8(97 + value % 26))) + result
-            value /= 26
-        }
-        return result
-    }
-
-    private static func roman(_ number: Int) -> String {
-        let table: [(Int, String)] = [
-            (1000, "m"), (900, "cm"), (500, "d"), (400, "cd"), (100, "c"), (90, "xc"),
-            (50, "l"), (40, "xl"), (10, "x"), (9, "ix"), (5, "v"), (4, "iv"), (1, "i"),
-        ]
-        var value = min(max(number, 1), 3999)
-        var result = ""
-        for (amount, letters) in table {
-            while value >= amount {
-                result += letters
-                value -= amount
-            }
-        }
-        return result
+        coreNoteListMarker(block: block.core, number: Int64(number))
     }
 }
 
 // MARK: - BrowserNoteInlineMarkdown
 
-/// Emphasis, links and images inside one line of Markdown.
+/// Emphasis, links and images inside one line of Markdown. The Rust core
+/// (`notes::markdown`) reads and writes the marks; this draws them.
 enum BrowserNoteInlineMarkdown {
     // MARK: Internal
 
@@ -193,406 +167,89 @@ enum BrowserNoteInlineMarkdown {
         block: BrowserNoteBlock = .paragraph,
         image: @escaping (String) -> NSImage? = { _ in nil },
     ) -> NSAttributedString {
-        var parser = Parser(characters: Array(line), block: block, image: image)
-        parser.parse(until: nil)
-        return parser.output
+        attributedString(runs: coreNoteInlineRuns(line: line), block: block, image: image)
     }
 
-    /// The text of a line without marks, and without images.
-    static func plainText(_ line: String) -> String {
-        attributedString(line).string.replacingOccurrences(of: "\u{FFFC}", with: "")
-    }
-
-    /// One paragraph's rich text as Markdown, without the paragraph's own prefix.
-    static func markdown(from text: NSAttributedString) -> String {
-        let string = text.string as NSString
-        guard string.length > 0 else { return "" }
-
-        struct Mark: Equatable {
-            var bold = false
-            var italic = false
-            var underline = false
-            var strike = false
-        }
-
-        // Each character's marks; spaces take the marks both neighbors share, so
-        // delimiters always touch text.
-        var marks = [Mark]()
-        var links = [String?]()
-        var images = [String?]()
-        marks.reserveCapacity(string.length)
-        for index in 0 ..< string.length {
-            let attributes = text.attributes(at: index, effectiveRange: nil)
-            let block = (attributes[.browserNoteBlock] as? String).map(BrowserNoteBlock.init(rawValue:)) ??
-                .paragraph
-            let isHeading = if case .heading = block { true } else { false }
-            marks.append(Mark(
-                bold: (attributes[.browserNoteBold] as? Bool ?? false) && !isHeading,
-                italic: attributes[.browserNoteItalic] as? Bool ?? false,
-                underline: (attributes[.underlineStyle] as? Int ?? 0) != 0,
-                strike: (attributes[.strikethroughStyle] as? Int ?? 0) != 0,
-            ))
-            links.append(linkString(attributes[.link]))
-            images.append(attributes[.browserNoteImageID] as? String)
-        }
-        let characters = Array(text.string.utf16)
-        func isSpace(_ index: Int) -> Bool {
-            characters[index] == 32 || characters[index] == 9
-        }
-        var index = 0
-        while index < marks.count {
-            guard isSpace(index) else {
-                index += 1
-                continue
-            }
-            var end = index
-            while end < marks.count, isSpace(end) {
-                end += 1
-            }
-            let before = index > 0 ? marks[index - 1] : Mark()
-            let after = end < marks.count ? marks[end] : Mark()
-            let shared = Mark(
-                bold: before.bold && after.bold,
-                italic: before.italic && after.italic,
-                underline: before.underline && after.underline,
-                strike: before.strike && after.strike,
-            )
-            for space in index ..< end {
-                marks[space] = shared
-            }
-            index = end
-        }
-
-        var output = ""
-        var open = [String]()
-        func close(to depth: Int) {
-            while open.count > depth {
-                output += closing(open.removeLast())
-            }
-        }
-        func wanted(_ mark: Mark) -> [String] {
-            var result = [String]()
-            if mark.bold { result.append("**") }
-            if mark.italic { result.append("*") }
-            if mark.strike { result.append("~~") }
-            if mark.underline { result.append("<u>") }
-            return result
-        }
-        func apply(_ mark: Mark) {
-            let desired = wanted(mark)
-            var keep = 0
-            while keep < open.count, keep < desired.count, open[keep] == desired[keep] {
-                keep += 1
-            }
-            // A mark that ends closes those opened after it, which reopen.
-            let stillWanted = Set(desired)
-            if open.dropFirst(keep).contains(where: { !stillWanted.contains($0) }) || desired.count < open.count {
-                close(to: keep)
-            }
-            for delimiter in desired.dropFirst(open.count) {
-                output += delimiter
-                open.append(delimiter)
-            }
-        }
-
-        var position = 0
-        while position < marks.count {
-            if let imageID = images[position] {
-                close(to: 0)
-                output += "![](\(BrowserNoteMarkdownText.imageScheme):\(imageID))"
-                position += 1
-                continue
-            }
-            if let link = links[position] {
-                var end = position
-                while end < marks.count, links[end] == link, images[end] == nil {
-                    end += 1
-                }
-                close(to: 0)
-                output += "["
-                for inner in position ..< end {
-                    apply(marks[inner])
-                    output += escaped(string.substring(with: NSRange(location: inner, length: 1)), atLineStart: false)
-                }
-                close(to: 0)
-                output += "](\(link.replacingOccurrences(of: " ", with: "%20").replacingOccurrences(of: ")", with: "%29")))"
-                position = end
-                continue
-            }
-            apply(marks[position])
-            let character = string.substring(with: NSRange(location: position, length: 1))
-            if character != "\u{FFFC}" {
-                output += escaped(character, atLineStart: position == 0)
-            }
-            position += 1
-        }
-        close(to: 0)
-        return output
-    }
-
-    // MARK: Private
-
-    private struct Parser {
-        let characters: [Character]
-        let block: BrowserNoteBlock
-        let image: (String) -> NSImage?
-        var index = 0
-        var bold = false
-        var italic = false
-        var underline = false
-        var strike = false
-        var link: String?
+    /// Runs the core read, drawn in a block's style.
+    static func attributedString(
+        runs: [CoreNoteRun],
+        block: BrowserNoteBlock,
+        image: (String) -> NSImage?,
+    ) -> NSAttributedString {
         let output = NSMutableAttributedString()
-
-        init(characters: [Character], block: BrowserNoteBlock, image: @escaping (String) -> NSImage?) {
-            self.characters = characters
-            self.block = block
-            self.image = image
-        }
-
-        mutating func parse(until terminator: Character?) {
-            while index < characters.count {
-                let character = characters[index]
-                if let terminator, character == terminator {
-                    return
-                }
-                if character == "\\", index + 1 < characters.count, Self.escapable.contains(characters[index + 1]) {
-                    append(String(characters[index + 1]))
-                    index += 2
-                    continue
-                }
-                if starts(with: "<u>") {
-                    underline = true
-                    index += 3
-                    continue
-                }
-                if starts(with: "</u>") {
-                    underline = false
-                    index += 4
-                    continue
-                }
-                if character == "!", index + 1 < characters.count, characters[index + 1] == "[",
-                   parseImage()
-                {
-                    continue
-                }
-                if character == "[", parseLink() {
-                    continue
-                }
-                if character == "<", parseAutolink() {
-                    continue
-                }
-                if starts(with: "**") || starts(with: "__") {
-                    let delimiter = String(characters[index ..< index + 2])
-                    if bold || hasClosing(delimiter, from: index + 2) {
-                        bold.toggle()
-                        index += 2
-                        continue
-                    }
-                }
-                if starts(with: "~~") {
-                    if strike || hasClosing("~~", from: index + 2) {
-                        strike.toggle()
-                        index += 2
-                        continue
-                    }
-                }
-                if character == "*" || character == "_" {
-                    if italic, closesEmphasis(at: index) {
-                        italic = false
-                        index += 1
-                        continue
-                    }
-                    if !italic, opensEmphasis(at: index), hasClosing(String(character), from: index + 1) {
-                        italic = true
-                        index += 1
-                        continue
-                    }
-                }
-                append(String(character))
-                index += 1
-            }
-        }
-
-        private static let escapable: Set<Character> = [
-            "\\", "*", "_", "~", "[", "]", "(", ")", "<", ">", "#", "-", "+", "!", "`", ".",
-        ]
-
-        private func starts(with text: String) -> Bool {
-            let needle = Array(text)
-            guard index + needle.count <= characters.count else { return false }
-            return Array(characters[index ..< index + needle.count]) == needle
-        }
-
-        private func hasClosing(_ delimiter: String, from start: Int) -> Bool {
-            let needle = Array(delimiter)
-            guard start < characters.count, !characters[start].isWhitespace else { return false }
-            var position = start + 1
-            while position + needle.count <= characters.count {
-                if characters[position] == "\\" {
-                    position += 2
-                    continue
-                }
-                if Array(characters[position ..< position + needle.count]) == needle,
-                   !characters[position - 1].isWhitespace
-                {
-                    if needle.count == 1, needle[0] == "_" {
-                        let next = position + 1
-                        if next < characters.count, characters[next].isLetter || characters[next].isNumber {
-                            position += 1
-                            continue
-                        }
-                    }
-                    return true
-                }
-                position += 1
-            }
-            return false
-        }
-
-        private func opensEmphasis(at position: Int) -> Bool {
-            guard position + 1 < characters.count, !characters[position + 1].isWhitespace else { return false }
-            if characters[position] == "_", position > 0 {
-                let previous = characters[position - 1]
-                return !(previous.isLetter || previous.isNumber)
-            }
-            return true
-        }
-
-        private func closesEmphasis(at position: Int) -> Bool {
-            guard position > 0, !characters[position - 1].isWhitespace else { return false }
-            if characters[position] == "_", position + 1 < characters.count {
-                let next = characters[position + 1]
-                return !(next.isLetter || next.isNumber)
-            }
-            return true
-        }
-
-        /// `[text](address)`.
-        private mutating func parseLink() -> Bool {
-            guard let close = matchingBracket(from: index),
-                  close + 1 < characters.count, characters[close + 1] == "(",
-                  let end = characters[(close + 2)...].firstIndex(of: ")")
-            else { return false }
-            let address = String(characters[(close + 2) ..< end]).trimmingCharacters(in: .whitespaces)
-            guard !address.isEmpty else { return false }
-            let saved = link
-            link = address.replacingOccurrences(of: "%20", with: " ").replacingOccurrences(of: "%29", with: ")")
-            index += 1
-            var inner = Parser(characters: Array(characters[index ..< close]), block: block, image: image)
-            inner.bold = bold
-            inner.italic = italic
-            inner.underline = underline
-            inner.strike = strike
-            inner.link = link
-            inner.parse(until: nil)
-            output.append(inner.output)
-            link = saved
-            index = end + 1
-            return true
-        }
-
-        /// `![alt](note-image:id)`; another image address becomes a link with its alt text.
-        private mutating func parseImage() -> Bool {
-            guard let close = matchingBracket(from: index + 1),
-                  close + 1 < characters.count, characters[close + 1] == "(",
-                  let end = characters[(close + 2)...].firstIndex(of: ")")
-            else { return false }
-            let alt = String(characters[(index + 2) ..< close])
-            let address = String(characters[(close + 2) ..< end]).trimmingCharacters(in: .whitespaces)
-            let prefix = BrowserNoteMarkdownText.imageScheme + ":"
-            if address.hasPrefix(prefix) {
-                let id = String(address.dropFirst(prefix.count))
+        for run in runs {
+            if let id = run.imageId {
                 let attachment = NSTextAttachment()
                 if let picture = image(id) {
                     attachment.image = picture
                     attachment.bounds = BrowserNoteImages.bounds(for: picture.size)
                 }
                 let attachmentString = NSMutableAttributedString(attachment: attachment)
-                attachmentString.addAttributes(
-                    BrowserNoteTextStyle.attributes(for: block),
-                    range: NSRange(location: 0, length: attachmentString.length),
-                )
-                attachmentString.addAttribute(
-                    .browserNoteImageID,
-                    value: id,
-                    range: NSRange(location: 0, length: attachmentString.length),
-                )
+                let range = NSRange(location: 0, length: attachmentString.length)
+                attachmentString.addAttributes(BrowserNoteTextStyle.attributes(for: block), range: range)
+                attachmentString.addAttribute(.browserNoteImageID, value: id, range: range)
                 output.append(attachmentString)
-            } else {
-                let saved = link
-                link = address
-                append(alt.isEmpty ? address : alt)
-                link = saved
+                continue
             }
-            index = end + 1
-            return true
-        }
-
-        /// `<https://example.com>`.
-        private mutating func parseAutolink() -> Bool {
-            guard let end = characters[index...].firstIndex(of: ">") else { return false }
-            let address = String(characters[(index + 1) ..< end])
-            guard address.contains("://") || address.hasPrefix("mailto:"), !address.contains(" ") else { return false }
-            let saved = link
-            link = address
-            append(address)
-            link = saved
-            index = end + 1
-            return true
-        }
-
-        private func matchingBracket(from start: Int) -> Int? {
-            var depth = 0
-            var position = start
-            while position < characters.count {
-                switch characters[position] {
-                case "\\": position += 1
-                case "[": depth += 1
-                case "]":
-                    depth -= 1
-                    if depth == 0 { return position }
-                default: break
-                }
-                position += 1
-            }
-            return nil
-        }
-
-        private func append(_ text: String) {
-            var attributes = BrowserNoteTextStyle.attributes(for: block, bold: bold, italic: italic)
-            if underline {
+            var attributes = BrowserNoteTextStyle.attributes(for: block, bold: run.bold, italic: run.italic)
+            if run.underline {
                 attributes[.underlineStyle] = NSUnderlineStyle.single.rawValue
             }
-            if strike {
+            if run.strike {
                 attributes[.strikethroughStyle] = NSUnderlineStyle.single.rawValue
             }
-            if let link, let url = URL(string: link) {
+            if let link = run.link, let url = URL(string: link) {
                 attributes[.link] = url
             }
-            output.append(NSAttributedString(string: text, attributes: attributes))
+            output.append(NSAttributedString(string: run.text, attributes: attributes))
         }
+        return output
     }
 
-    private static func closing(_ delimiter: String) -> String {
-        delimiter == "<u>" ? "</u>" : delimiter
+    /// The text of a line without marks, and without images.
+    static func plainText(_ line: String) -> String {
+        coreNoteInlinePlainText(line: line)
     }
+
+    /// One paragraph's rich text as Markdown, without the paragraph's own prefix.
+    static func markdown(from text: NSAttributedString) -> String {
+        guard text.length > 0 else { return "" }
+        let block = (text.attribute(.browserNoteBlock, at: 0, effectiveRange: nil) as? String)
+            .map(BrowserNoteBlock.init(rawValue:)) ?? .paragraph
+        let isHeading =
+            if case .heading = block {
+                true
+            } else {
+                false
+            }
+        return coreNoteInlineMarkdown(runs: runs(in: text), heading: isHeading)
+    }
+
+    /// The marks of rich text, run by run, as the core reads them.
+    static func runs(in text: NSAttributedString) -> [CoreNoteRun] {
+        var runs = [CoreNoteRun]()
+        let string = text.string as NSString
+        text.enumerateAttributes(in: NSRange(location: 0, length: text.length)) { attributes, range, _ in
+            runs.append(CoreNoteRun(
+                text: string.substring(with: range),
+                bold: attributes[.browserNoteBold] as? Bool ?? false,
+                italic: attributes[.browserNoteItalic] as? Bool ?? false,
+                underline: (attributes[.underlineStyle] as? Int ?? 0) != 0,
+                strike: (attributes[.strikethroughStyle] as? Int ?? 0) != 0,
+                link: linkString(attributes[.link]),
+                imageId: attributes[.browserNoteImageID] as? String,
+            ))
+        }
+        return runs
+    }
+
+    // MARK: Private
 
     private static func linkString(_ value: Any?) -> String? {
         if let url = value as? URL {
             return url.absoluteString
         }
         return value as? String
-    }
-
-    private static func escaped(_ character: String, atLineStart: Bool) -> String {
-        if ["\\", "*", "_", "~", "[", "]", "<", ">", "`"].contains(character) {
-            return "\\" + character
-        }
-        if atLineStart, ["#", "-", "+"].contains(character) {
-            return "\\" + character
-        }
-        return character
     }
 }
 
@@ -624,14 +281,11 @@ enum BrowserNoteMarkdown {
         image: @escaping (String) -> NSImage? = { _ in nil },
     ) -> NSAttributedString {
         let result = NSMutableAttributedString()
-        let lines = markdown.replacingOccurrences(of: "\r\n", with: "\n").split(
-            separator: "\n",
-            omittingEmptySubsequences: false,
-        )
-        for (index, line) in lines.enumerated() {
-            let (block, content) = parseBlock(String(line))
-            result.append(BrowserNoteInlineMarkdown.attributedString(content, block: block, image: image))
-            if index < lines.count - 1 {
+        let paragraphs = coreNoteBody(markdown: markdown)
+        for (index, paragraph) in paragraphs.enumerated() {
+            let block = BrowserNoteBlock(paragraph.block)
+            result.append(BrowserNoteInlineMarkdown.attributedString(runs: paragraph.runs, block: block, image: image))
+            if index < paragraphs.count - 1 {
                 result.append(NSAttributedString(string: "\n", attributes: BrowserNoteTextStyle.attributes(for: block)))
             }
         }
@@ -641,8 +295,7 @@ enum BrowserNoteMarkdown {
 
     /// The text as Markdown, one line per paragraph.
     static func markdown(from text: NSAttributedString) -> String {
-        var lines = [String]()
-        var counters = [Int](repeating: 0, count: BrowserNoteBlock.maximumLevel + 1)
+        var paragraphs = [CoreNoteParagraph]()
         let string = text.string as NSString
         var location = 0
         repeat {
@@ -652,75 +305,25 @@ enum BrowserNoteMarkdown {
                 content.length -= 1
             }
             let block = BrowserNoteFormatting.block(in: text, at: range.location)
-            let inline = BrowserNoteInlineMarkdown.markdown(from: text.attributedSubstring(from: content))
-            switch block {
-            case .paragraph:
-                counters = counters.map { _ in 0 }
-                lines.append(escapingListNumber(inline))
-            case .heading(let level):
-                counters = counters.map { _ in 0 }
-                lines.append(String(repeating: "#", count: level) + " " + inline)
-            case .bulleted(let level):
-                for deeper in (level + 1) ..< counters.count {
-                    counters[deeper] = 0
-                }
-                lines.append(String(repeating: "    ", count: level) + "- " + inline)
-            case .numbered(let level):
-                for deeper in (level + 1) ..< counters.count {
-                    counters[deeper] = 0
-                }
-                counters[level] += 1
-                lines.append(String(repeating: "    ", count: level) + "\(counters[level]). " + inline)
-            }
+            paragraphs.append(CoreNoteParagraph(
+                block: block.core,
+                runs: BrowserNoteInlineMarkdown.runs(in: text.attributedSubstring(from: content)),
+            ))
             location = NSMaxRange(range)
         } while location < string.length
-        if string.length > 0, string.character(at: string.length - 1) == 10 {
-            lines.append("")
-        }
-        return lines.joined(separator: "\n")
+        let endsWithLineBreak = string.length > 0 && string.character(at: string.length - 1) == 10
+        return coreNoteMarkdown(paragraphs: paragraphs, endsWithLineBreak: endsWithLineBreak)
     }
 
     /// Text that starts like a numbered item ("1. ") keeps its number as text.
     static func escapingListNumber(_ line: String) -> String {
-        let digits = line.prefix { $0.isASCII && $0.isNumber }
-        guard !digits.isEmpty, digits.count <= 9 else { return line }
-        let rest = line.dropFirst(digits.count)
-        guard let mark = rest.first, mark == "." || mark == ")", rest.dropFirst().hasPrefix(" ") else { return line }
-        return digits + "\\" + rest
+        coreNoteEscapingListNumber(line: line)
     }
 
     /// A line's block and the text after its prefix.
     static func parseBlock(_ line: String) -> (BrowserNoteBlock, String) {
-        var indent = 0
-        var rest = Substring(line)
-        while let first = rest.first, first == " " || first == "\t" {
-            indent += first == "\t" ? 4 : 1
-            rest = rest.dropFirst()
-        }
-        let level = min(Int((Double(indent) / 4).rounded()), BrowserNoteBlock.maximumLevel)
-        if indent < 4 {
-            for (prefix, level) in [("### ", 3), ("## ", 2), ("# ", 1)] where rest.hasPrefix(prefix) {
-                return (.heading(level), String(rest.dropFirst(prefix.count)))
-            }
-            if rest.hasPrefix("#### ") || rest.hasPrefix("##### ") || rest.hasPrefix("###### ") {
-                return (.heading(3), String(rest.drop { $0 == "#" }.dropFirst()))
-            }
-        }
-        for prefix in ["- ", "* ", "+ "] where rest.hasPrefix(prefix) {
-            var content = rest.dropFirst(prefix.count)
-            // A task item keeps its text; the box is not part of a note.
-            for box in ["[ ] ", "[x] ", "[X] "] where content.hasPrefix(box) {
-                content = content.dropFirst(box.count)
-            }
-            return (.bulleted(level: level), String(content))
-        }
-        if let marker = rest.firstIndex(where: { $0 == "." || $0 == ")" }), !rest[..<marker].isEmpty,
-           rest[..<marker].count <= 9, rest[..<marker].allSatisfy(\.isASCII), rest[..<marker].allSatisfy(\.isNumber),
-           rest[rest.index(after: marker)...].hasPrefix(" ")
-        {
-            return (.numbered(level: level), String(rest[rest.index(marker, offsetBy: 2)...]))
-        }
-        return (.paragraph, indent > 0 && indent < 4 ? String(rest) : line)
+        let parsed = coreNoteParseBlock(line: line)
+        return (BrowserNoteBlock(parsed.block), parsed.content)
     }
 }
 
@@ -737,6 +340,17 @@ enum BrowserNoteFormatting {
         case italic
         case underline
         case strikethrough
+    }
+
+    // MARK: Markdown shortcuts
+
+    /// A change the editor makes after a keystroke: replace a range with
+    /// text and put the caret at a location.
+    struct ShortcutEdit: Equatable {
+        let range: NSRange
+        let replacement: NSAttributedString
+        let selection: Int
+        let block: BrowserNoteBlock?
     }
 
     static func block(in text: NSAttributedString, at location: Int) -> BrowserNoteBlock {
@@ -794,20 +408,24 @@ enum BrowserNoteFormatting {
             let block = block(in: text, at: paragraph.location)
             switch block {
             case .numbered(let level):
-                for deeper in (level + 1) ..< counters.count {
+                for deeper in (level + 1)..<counters.count {
                     counters[deeper] = 0
                 }
                 counters[level] += 1
-                let current = text.attribute(.browserNoteListNumber, at: paragraph.location, effectiveRange: nil) as? Int
+                let current = text.attribute(
+                    .browserNoteListNumber,
+                    at: paragraph.location,
+                    effectiveRange: nil,
+                ) as? Int
                 if current != counters[level] {
                     text.addAttribute(.browserNoteListNumber, value: counters[level], range: paragraph)
                 }
             case .bulleted(let level):
-                for deeper in (level + 1) ..< counters.count {
+                for deeper in (level + 1)..<counters.count {
                     counters[deeper] = 0
                 }
                 counters[level] = 0
-            case .paragraph, .heading:
+            case .heading, .paragraph:
                 counters = counters.map { _ in 0 }
             }
         }
@@ -822,9 +440,11 @@ enum BrowserNoteFormatting {
         } && block != .paragraph
         for paragraph in paragraphs where paragraph.length > 0 {
             let current = self.block(in: text, at: paragraph.location)
-            let target: BrowserNoteBlock = toggledOff ? .paragraph : block.isList && current.isList
-                ? block.withListLevel(current.listLevel)
-                : block
+            let target: BrowserNoteBlock = toggledOff
+                ? .paragraph
+                : block.isList && current.isList
+                    ? block.withListLevel(current.listLevel)
+                    : block
             text.addAttribute(.browserNoteBlock, value: target.rawValue, range: paragraph)
         }
         restyle(text, in: range)
@@ -905,33 +525,10 @@ enum BrowserNoteFormatting {
         }
     }
 
-    // MARK: Markdown shortcuts
-
-    /// A change the editor makes after a keystroke: replace a range with
-    /// text and put the caret at a location.
-    struct ShortcutEdit: Equatable {
-        let range: NSRange
-        let replacement: NSAttributedString
-        let selection: Int
-        let block: BrowserNoteBlock?
-    }
-
     /// The block a typed prefix asks for when the user types a space after it
     /// at the start of a paragraph: "#", "##", "###", "-", "*", "1.".
     static func blockShortcut(forPrefix prefix: String, current: BrowserNoteBlock) -> BrowserNoteBlock? {
-        switch prefix {
-        case "#": return .heading(1)
-        case "##": return .heading(2)
-        case "###": return .heading(3)
-        case "-", "*", "+", "•": return .bulleted(level: current.listLevel)
-        default:
-            if prefix.count <= 4, prefix.hasSuffix(".") || prefix.hasSuffix(")"),
-               prefix.dropLast().allSatisfy(\.isNumber), !prefix.dropLast().isEmpty
-            {
-                return .numbered(level: current.listLevel)
-            }
-            return nil
-        }
+        coreNoteBlockShortcut(prefix: prefix, current: current.core).map(BrowserNoteBlock.init)
     }
 
     /// The block a shortcut typed before the caret asks for, if any.
@@ -973,61 +570,39 @@ enum BrowserNoteFormatting {
         guard caret > 1, caret <= string.length else { return nil }
         let paragraph = string.paragraphRange(for: NSRange(location: caret - 1, length: 0))
         let before = string.substring(with: NSRange(location: paragraph.location, length: caret - paragraph.location))
-        let rules: [(String, InlineMark, Bool)] = [
-            ("**", .bold, false),
-            ("~~", .strikethrough, false),
-            ("*", .bold, false),
-            ("_", .italic, false),
-            ("~", .strikethrough, false),
-            ("-", .strikethrough, true),
-        ]
-        for (delimiter, mark, needsSpaceAfter) in rules {
-            var candidate = before
-            var trailing = ""
-            if needsSpaceAfter {
-                guard candidate.hasSuffix(" ") else { continue }
-                candidate.removeLast()
-                trailing = " "
+        guard let shortcut = coreNoteInlineShortcut(before: before) else { return nil }
+        let mark: InlineMark =
+            switch shortcut.mark {
+            case .bold: .bold
+            case .italic: .italic
+            case .strikethrough: .strikethrough
             }
-            guard candidate.hasSuffix(delimiter) else { continue }
-            let body = candidate.dropLast(delimiter.count)
-            guard let open = body.range(of: delimiter, options: .backwards) else { continue }
-            let inner = body[open.upperBound...]
-            let beforeOpen = body[..<open.lowerBound]
-            guard
-                !inner.isEmpty, !inner.hasPrefix(" "), !inner.hasSuffix(" "),
-                !inner.contains(delimiter),
-                beforeOpen.isEmpty || beforeOpen.last?.isWhitespace == true,
-                // "**" is not a pair of "*", and "~~" not a pair of "~".
-                !(delimiter.count == 1 && (beforeOpen.hasSuffix(delimiter) || inner.hasPrefix(delimiter)))
-            else { continue }
-            let openLocation = paragraph.location + (beforeOpen as Substring).utf16.count
-            let innerLength = (inner as Substring).utf16.count
-            let delimiterLength = delimiter.utf16.count
-            let innerRange = NSRange(location: openLocation + delimiterLength, length: innerLength)
-            let content = NSMutableAttributedString(attributedString: text.attributedSubstring(from: innerRange))
-            content.addAttribute(key(for: mark), value: value(for: mark), range: NSRange(
-                location: 0,
-                length: content.length,
-            ))
-            restyle(content, in: NSRange(location: 0, length: content.length))
-            if !trailing.isEmpty {
-                var attributes = text.attributes(at: max(caret - 1, 0), effectiveRange: nil)
-                attributes.removeValue(forKey: key(for: mark))
-                content.append(NSAttributedString(string: trailing, attributes: attributes))
-            }
-            let replaced = NSRange(location: openLocation, length: caret - openLocation)
-            text.replaceCharacters(in: replaced, with: content)
-            return openLocation + content.length
+        let openLocation = paragraph.location + Int(shortcut.openLocation)
+        let innerRange = NSRange(
+            location: openLocation + Int(shortcut.delimiterLength),
+            length: Int(shortcut.innerLength),
+        )
+        let content = NSMutableAttributedString(attributedString: text.attributedSubstring(from: innerRange))
+        content.addAttribute(
+            key(for: mark),
+            value: value(for: mark),
+            range: NSRange(location: 0, length: content.length),
+        )
+        restyle(content, in: NSRange(location: 0, length: content.length))
+        if shortcut.trailingSpace {
+            var attributes = text.attributes(at: max(caret - 1, 0), effectiveRange: nil)
+            attributes.removeValue(forKey: key(for: mark))
+            content.append(NSAttributedString(string: " ", attributes: attributes))
         }
-        return nil
+        text.replaceCharacters(in: NSRange(location: openLocation, length: caret - openLocation), with: content)
+        return openLocation + content.length
     }
 
     // MARK: Private
 
     static func sameKind(_ lhs: BrowserNoteBlock, _ rhs: BrowserNoteBlock) -> Bool {
         switch (lhs, rhs) {
-        case (.paragraph, .paragraph), (.bulleted, .bulleted), (.numbered, .numbered): true
+        case (.bulleted, .bulleted), (.numbered, .numbered), (.paragraph, .paragraph): true
         case (.heading(let a), .heading(let b)): a == b
         default: false
         }
@@ -1045,7 +620,7 @@ enum BrowserNoteFormatting {
     private static func value(for mark: InlineMark) -> Any {
         switch mark {
         case .bold, .italic: true
-        case .underline, .strikethrough: NSUnderlineStyle.single.rawValue
+        case .strikethrough, .underline: NSUnderlineStyle.single.rawValue
         }
     }
 

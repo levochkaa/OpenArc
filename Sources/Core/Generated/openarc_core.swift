@@ -1744,6 +1744,171 @@ public func FfiConverterTypeCoreImportSymbols_lift(_ handle: UInt64) throws -> C
 
 
 /**
+ * A profile's notes by their words, for the command bar and the notes list.
+ */
+public protocol CoreNotesIndexProtocol: AnyObject, Sendable {
+    
+    func remove(id: String) 
+    
+    /**
+     * Notes whose title or text hold every word of the query: title matches first, then the latest edited.
+     */
+    func search(query: String, limit: UInt32)  -> [String]
+    
+    func set(note: CoreNoteText) 
+    
+}
+/**
+ * A profile's notes by their words, for the command bar and the notes list.
+ */
+open class CoreNotesIndex: CoreNotesIndexProtocol, @unchecked Sendable {
+    fileprivate let handle: UInt64
+
+    /// Used to instantiate a [FFIObject] without an actual handle, for fakes in tests, mostly.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public struct NoHandle {
+        public init() {}
+    }
+
+    // TODO: We'd like this to be `private` but for Swifty reasons,
+    // we can't implement `FfiConverter` without making this `required` and we can't
+    // make it `required` without making it `public`.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    required public init(unsafeFromHandle handle: UInt64) {
+        self.handle = handle
+    }
+
+    // This constructor can be used to instantiate a fake object.
+    // - Parameter noHandle: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
+    //
+    // - Warning:
+    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing handle the FFI lower functions will crash.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public init(noHandle: NoHandle) {
+        self.handle = 0
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public func uniffiCloneHandle() -> UInt64 {
+        return try! rustCall { uniffi_openarc_core_fn_clone_corenotesindex(self.handle, $0) }
+    }
+    /**
+     * `untitled` names a note without a title.
+     */
+public convenience init(untitled: String) {
+    let handle =
+        try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_constructor_corenotesindex_new(
+        FfiConverterString.lower(untitled),uniffiCallStatus
+    )
+}
+    self.init(unsafeFromHandle: handle)
+}
+
+    deinit {
+        if handle == 0 {
+            // Mock objects have handle=0 don't try to free them
+            return
+        }
+
+        try! rustCall { uniffi_openarc_core_fn_free_corenotesindex(handle, $0) }
+    }
+
+    
+
+    
+open func remove(id: String)  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_method_corenotesindex_remove(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(id),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * Notes whose title or text hold every word of the query: title matches first, then the latest edited.
+     */
+open func search(query: String, limit: UInt32) -> [String]  {
+    return try!  FfiConverterSequenceString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_method_corenotesindex_search(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(query),
+        FfiConverterUInt32.lower(limit),uniffiCallStatus
+    )
+})
+}
+    
+open func set(note: CoreNoteText)  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_method_corenotesindex_set(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeCoreNoteText_lower(note),uniffiCallStatus
+    )
+}
+}
+    
+
+    
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreNotesIndex: FfiConverter {
+    typealias FfiType = UInt64
+    typealias SwiftType = CoreNotesIndex
+
+    public static func lift(_ handle: UInt64) throws -> CoreNotesIndex {
+        return CoreNotesIndex(unsafeFromHandle: handle)
+    }
+
+    public static func lower(_ value: CoreNotesIndex) -> UInt64 {
+        return value.uniffiCloneHandle()
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreNotesIndex {
+        let handle: UInt64 = try readInt(&buf)
+        return try lift(handle)
+    }
+
+    public static func write(_ value: CoreNotesIndex, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreNotesIndex_lift(_ handle: UInt64) throws -> CoreNotesIndex {
+    return try FfiConverterTypeCoreNotesIndex.lift(handle)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreNotesIndex_lower(_ value: CoreNotesIndex) -> UInt64 {
+    return FfiConverterTypeCoreNotesIndex.lower(value)
+}
+
+
+
+
+
+
+/**
  * Pages searchable by the words of their host, title and path.
  */
 public protocol CoreSearchIndexProtocol: AnyObject, Sendable {
@@ -5873,6 +6038,63 @@ public func FfiConverterTypeCoreImportedLogin_lift(_ buf: RustBuffer) throws -> 
 }
 
 
+/**
+ * A note read from a file.
+ */
+public struct CoreImportedNoteText: Equatable, Hashable {
+    public var title: String
+    public var markdown: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(title: String, markdown: String) {
+        self.title = title
+        self.markdown = markdown
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreImportedNoteText: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreImportedNoteText: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreImportedNoteText {
+        return
+            try CoreImportedNoteText(
+                title: FfiConverterString.read(from: &buf), 
+                markdown: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreImportedNoteText, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.title, into: &buf)
+        FfiConverterString.write(value.markdown, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreImportedNoteText_lift(_ buf: RustBuffer) throws -> CoreImportedNoteText {
+    return try FfiConverterTypeCoreImportedNoteText.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreImportedNoteText_lower(_ value: CoreImportedNoteText) -> RustBuffer {
+    return FfiConverterTypeCoreImportedNoteText.lower(value)
+}
+
+
 public struct CoreImportedSidebar: Equatable, Hashable {
     public var spaces: [CoreImportedSpace]
     public var favorites: [CoreImportedSidebarNode]
@@ -6225,6 +6447,468 @@ public func FfiConverterTypeCoreNote_lift(_ buf: RustBuffer) throws -> CoreNote 
 #endif
 @Sendable public func FfiConverterTypeCoreNote_lower(_ value: CoreNote) -> RustBuffer {
     return FfiConverterTypeCoreNote.lower(value)
+}
+
+
+/**
+ * A picture an export writes beside the note, and the file it goes to.
+ */
+public struct CoreNoteExportImage: Equatable, Hashable {
+    public var id: String
+    public var fileName: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(id: String, fileName: String) {
+        self.id = id
+        self.fileName = fileName
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreNoteExportImage: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreNoteExportImage: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreNoteExportImage {
+        return
+            try CoreNoteExportImage(
+                id: FfiConverterString.read(from: &buf), 
+                fileName: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreNoteExportImage, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.id, into: &buf)
+        FfiConverterString.write(value.fileName, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreNoteExportImage_lift(_ buf: RustBuffer) throws -> CoreNoteExportImage {
+    return try FfiConverterTypeCoreNoteExportImage.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreNoteExportImage_lower(_ value: CoreNoteExportImage) -> RustBuffer {
+    return FfiConverterTypeCoreNoteExportImage.lower(value)
+}
+
+
+/**
+ * A picture a Markdown file shows from beside it, `![alt](path)`, in UTF-16 units of the body.
+ */
+public struct CoreNoteImageReference: Equatable, Hashable {
+    public var location: UInt32
+    public var length: UInt32
+    public var path: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(location: UInt32, length: UInt32, path: String) {
+        self.location = location
+        self.length = length
+        self.path = path
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreNoteImageReference: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreNoteImageReference: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreNoteImageReference {
+        return
+            try CoreNoteImageReference(
+                location: FfiConverterUInt32.read(from: &buf), 
+                length: FfiConverterUInt32.read(from: &buf), 
+                path: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreNoteImageReference, into buf: inout [UInt8]) {
+        FfiConverterUInt32.write(value.location, into: &buf)
+        FfiConverterUInt32.write(value.length, into: &buf)
+        FfiConverterString.write(value.path, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreNoteImageReference_lift(_ buf: RustBuffer) throws -> CoreNoteImageReference {
+    return try FfiConverterTypeCoreNoteImageReference.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreNoteImageReference_lower(_ value: CoreNoteImageReference) -> RustBuffer {
+    return FfiConverterTypeCoreNoteImageReference.lower(value)
+}
+
+
+/**
+ * A typed inline shortcut: the mark, and where its text sits in UTF-16 units from the paragraph's start.
+ */
+public struct CoreNoteInlineShortcut: Equatable, Hashable {
+    public var mark: CoreNoteInlineMark
+    public var openLocation: UInt32
+    public var delimiterLength: UInt32
+    public var innerLength: UInt32
+    /**
+     * The shortcut ended with a space, which stays after the marked text.
+     */
+    public var trailingSpace: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(mark: CoreNoteInlineMark, openLocation: UInt32, delimiterLength: UInt32, innerLength: UInt32, 
+        /**
+         * The shortcut ended with a space, which stays after the marked text.
+         */trailingSpace: Bool) {
+        self.mark = mark
+        self.openLocation = openLocation
+        self.delimiterLength = delimiterLength
+        self.innerLength = innerLength
+        self.trailingSpace = trailingSpace
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreNoteInlineShortcut: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreNoteInlineShortcut: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreNoteInlineShortcut {
+        return
+            try CoreNoteInlineShortcut(
+                mark: FfiConverterTypeCoreNoteInlineMark.read(from: &buf), 
+                openLocation: FfiConverterUInt32.read(from: &buf), 
+                delimiterLength: FfiConverterUInt32.read(from: &buf), 
+                innerLength: FfiConverterUInt32.read(from: &buf), 
+                trailingSpace: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreNoteInlineShortcut, into buf: inout [UInt8]) {
+        FfiConverterTypeCoreNoteInlineMark.write(value.mark, into: &buf)
+        FfiConverterUInt32.write(value.openLocation, into: &buf)
+        FfiConverterUInt32.write(value.delimiterLength, into: &buf)
+        FfiConverterUInt32.write(value.innerLength, into: &buf)
+        FfiConverterBool.write(value.trailingSpace, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreNoteInlineShortcut_lift(_ buf: RustBuffer) throws -> CoreNoteInlineShortcut {
+    return try FfiConverterTypeCoreNoteInlineShortcut.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreNoteInlineShortcut_lower(_ value: CoreNoteInlineShortcut) -> RustBuffer {
+    return FfiConverterTypeCoreNoteInlineShortcut.lower(value)
+}
+
+
+/**
+ * A line's block, and the text after its prefix.
+ */
+public struct CoreNoteLine: Equatable, Hashable {
+    public var block: CoreNoteBlock
+    public var content: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(block: CoreNoteBlock, content: String) {
+        self.block = block
+        self.content = content
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreNoteLine: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreNoteLine: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreNoteLine {
+        return
+            try CoreNoteLine(
+                block: FfiConverterTypeCoreNoteBlock.read(from: &buf), 
+                content: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreNoteLine, into buf: inout [UInt8]) {
+        FfiConverterTypeCoreNoteBlock.write(value.block, into: &buf)
+        FfiConverterString.write(value.content, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreNoteLine_lift(_ buf: RustBuffer) throws -> CoreNoteLine {
+    return try FfiConverterTypeCoreNoteLine.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreNoteLine_lower(_ value: CoreNoteLine) -> RustBuffer {
+    return FfiConverterTypeCoreNoteLine.lower(value)
+}
+
+
+/**
+ * A paragraph to write: its block and its runs. A heading's runs are bold by its style, so their bold mark
+ * is not written.
+ */
+public struct CoreNoteParagraph: Equatable, Hashable {
+    public var block: CoreNoteBlock
+    public var runs: [CoreNoteRun]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(block: CoreNoteBlock, runs: [CoreNoteRun]) {
+        self.block = block
+        self.runs = runs
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreNoteParagraph: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreNoteParagraph: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreNoteParagraph {
+        return
+            try CoreNoteParagraph(
+                block: FfiConverterTypeCoreNoteBlock.read(from: &buf), 
+                runs: FfiConverterSequenceTypeCoreNoteRun.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreNoteParagraph, into buf: inout [UInt8]) {
+        FfiConverterTypeCoreNoteBlock.write(value.block, into: &buf)
+        FfiConverterSequenceTypeCoreNoteRun.write(value.runs, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreNoteParagraph_lift(_ buf: RustBuffer) throws -> CoreNoteParagraph {
+    return try FfiConverterTypeCoreNoteParagraph.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreNoteParagraph_lower(_ value: CoreNoteParagraph) -> RustBuffer {
+    return FfiConverterTypeCoreNoteParagraph.lower(value)
+}
+
+
+/**
+ * Text with the same marks: a stretch of one line, or one picture.
+ */
+public struct CoreNoteRun: Equatable, Hashable {
+    public var text: String
+    public var bold: Bool
+    public var italic: Bool
+    public var underline: Bool
+    public var strike: Bool
+    public var link: String?
+    /**
+     * A picture the note keeps, drawn in place of `U+FFFC`.
+     */
+    public var imageId: String?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(text: String, bold: Bool, italic: Bool, underline: Bool, strike: Bool, link: String?, 
+        /**
+         * A picture the note keeps, drawn in place of `U+FFFC`.
+         */imageId: String?) {
+        self.text = text
+        self.bold = bold
+        self.italic = italic
+        self.underline = underline
+        self.strike = strike
+        self.link = link
+        self.imageId = imageId
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreNoteRun: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreNoteRun: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreNoteRun {
+        return
+            try CoreNoteRun(
+                text: FfiConverterString.read(from: &buf), 
+                bold: FfiConverterBool.read(from: &buf), 
+                italic: FfiConverterBool.read(from: &buf), 
+                underline: FfiConverterBool.read(from: &buf), 
+                strike: FfiConverterBool.read(from: &buf), 
+                link: FfiConverterOptionString.read(from: &buf), 
+                imageId: FfiConverterOptionString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreNoteRun, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.text, into: &buf)
+        FfiConverterBool.write(value.bold, into: &buf)
+        FfiConverterBool.write(value.italic, into: &buf)
+        FfiConverterBool.write(value.underline, into: &buf)
+        FfiConverterBool.write(value.strike, into: &buf)
+        FfiConverterOptionString.write(value.link, into: &buf)
+        FfiConverterOptionString.write(value.imageId, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreNoteRun_lift(_ buf: RustBuffer) throws -> CoreNoteRun {
+    return try FfiConverterTypeCoreNoteRun.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreNoteRun_lower(_ value: CoreNoteRun) -> RustBuffer {
+    return FfiConverterTypeCoreNoteRun.lower(value)
+}
+
+
+/**
+ * A note as the search index keeps it.
+ */
+public struct CoreNoteText: Equatable, Hashable {
+    public var id: String
+    public var title: String
+    public var markdown: String
+    /**
+     * Seconds on one clock; the latest edited sorts first.
+     */
+    public var updatedAt: Double
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(id: String, title: String, markdown: String, 
+        /**
+         * Seconds on one clock; the latest edited sorts first.
+         */updatedAt: Double) {
+        self.id = id
+        self.title = title
+        self.markdown = markdown
+        self.updatedAt = updatedAt
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreNoteText: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreNoteText: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreNoteText {
+        return
+            try CoreNoteText(
+                id: FfiConverterString.read(from: &buf), 
+                title: FfiConverterString.read(from: &buf), 
+                markdown: FfiConverterString.read(from: &buf), 
+                updatedAt: FfiConverterDouble.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreNoteText, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.id, into: &buf)
+        FfiConverterString.write(value.title, into: &buf)
+        FfiConverterString.write(value.markdown, into: &buf)
+        FfiConverterDouble.write(value.updatedAt, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreNoteText_lift(_ buf: RustBuffer) throws -> CoreNoteText {
+    return try FfiConverterTypeCoreNoteText.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreNoteText_lower(_ value: CoreNoteText) -> RustBuffer {
+    return FfiConverterTypeCoreNoteText.lower(value)
 }
 
 
@@ -11336,6 +12020,177 @@ public func FfiConverterTypeCoreNavigationKind_lift(_ buf: RustBuffer) throws ->
 
 
 /**
+ * What a paragraph of a note is.
+ */
+
+public enum CoreNoteBlock: Equatable, Hashable {
+    
+    case paragraph
+    /**
+     * Levels 1 to 3.
+     */
+    case heading(level: UInt32
+    )
+    case bulleted(level: UInt32
+    )
+    case numbered(level: UInt32
+    )
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension CoreNoteBlock: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreNoteBlock: FfiConverterRustBuffer {
+    typealias SwiftType = CoreNoteBlock
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreNoteBlock {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .paragraph
+        
+        case 2: return .heading(level: try FfiConverterUInt32.read(from: &buf)
+        )
+        
+        case 3: return .bulleted(level: try FfiConverterUInt32.read(from: &buf)
+        )
+        
+        case 4: return .numbered(level: try FfiConverterUInt32.read(from: &buf)
+        )
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: CoreNoteBlock, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .paragraph:
+            writeInt(&buf, Int32(1))
+        
+        
+        case let .heading(level):
+            writeInt(&buf, Int32(2))
+            FfiConverterUInt32.write(level, into: &buf)
+            
+        
+        case let .bulleted(level):
+            writeInt(&buf, Int32(3))
+            FfiConverterUInt32.write(level, into: &buf)
+            
+        
+        case let .numbered(level):
+            writeInt(&buf, Int32(4))
+            FfiConverterUInt32.write(level, into: &buf)
+            
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreNoteBlock_lift(_ buf: RustBuffer) throws -> CoreNoteBlock {
+    return try FfiConverterTypeCoreNoteBlock.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreNoteBlock_lower(_ value: CoreNoteBlock) -> RustBuffer {
+    return FfiConverterTypeCoreNoteBlock.lower(value)
+}
+
+
+
+/**
+ * An inline mark a shortcut applies.
+ */
+
+public enum CoreNoteInlineMark: Equatable, Hashable {
+    
+    case bold
+    case italic
+    case strikethrough
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension CoreNoteInlineMark: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreNoteInlineMark: FfiConverterRustBuffer {
+    typealias SwiftType = CoreNoteInlineMark
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreNoteInlineMark {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .bold
+        
+        case 2: return .italic
+        
+        case 3: return .strikethrough
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: CoreNoteInlineMark, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .bold:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .italic:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .strikethrough:
+            writeInt(&buf, Int32(3))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreNoteInlineMark_lift(_ buf: RustBuffer) throws -> CoreNoteInlineMark {
+    return try FfiConverterTypeCoreNoteInlineMark.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreNoteInlineMark_lower(_ value: CoreNoteInlineMark) -> RustBuffer {
+    return FfiConverterTypeCoreNoteInlineMark.lower(value)
+}
+
+
+
+/**
  * A patch field: left out, set, or cleared with an explicit null.
  */
 
@@ -14760,6 +15615,30 @@ fileprivate struct FfiConverterOptionTypeCoreNavigationResolution: FfiConverterR
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeCoreNoteInlineShortcut: FfiConverterRustBuffer {
+    typealias SwiftType = CoreNoteInlineShortcut?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeCoreNoteInlineShortcut.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeCoreNoteInlineShortcut.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypeCoreParsedHost: FfiConverterRustBuffer {
     typealias SwiftType = CoreParsedHost?
 
@@ -15280,6 +16159,30 @@ fileprivate struct FfiConverterOptionTypeCoreImportSource: FfiConverterRustBuffe
         switch try readInt(&buf) as Int8 {
         case 0: return nil
         case 1: return try FfiConverterTypeCoreImportSource.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionTypeCoreNoteBlock: FfiConverterRustBuffer {
+    typealias SwiftType = CoreNoteBlock?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeCoreNoteBlock.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeCoreNoteBlock.read(from: &buf)
         default: throw UniffiInternalError.unexpectedOptionalTag
         }
     }
@@ -16065,6 +16968,106 @@ fileprivate struct FfiConverterSequenceTypeCoreNote: FfiConverterRustBuffer {
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypeCoreNote.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeCoreNoteExportImage: FfiConverterRustBuffer {
+    typealias SwiftType = [CoreNoteExportImage]
+
+    public static func write(_ value: [CoreNoteExportImage], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeCoreNoteExportImage.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [CoreNoteExportImage] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [CoreNoteExportImage]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeCoreNoteExportImage.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeCoreNoteImageReference: FfiConverterRustBuffer {
+    typealias SwiftType = [CoreNoteImageReference]
+
+    public static func write(_ value: [CoreNoteImageReference], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeCoreNoteImageReference.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [CoreNoteImageReference] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [CoreNoteImageReference]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeCoreNoteImageReference.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeCoreNoteParagraph: FfiConverterRustBuffer {
+    typealias SwiftType = [CoreNoteParagraph]
+
+    public static func write(_ value: [CoreNoteParagraph], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeCoreNoteParagraph.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [CoreNoteParagraph] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [CoreNoteParagraph]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeCoreNoteParagraph.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeCoreNoteRun: FfiConverterRustBuffer {
+    typealias SwiftType = [CoreNoteRun]
+
+    public static func write(_ value: [CoreNoteRun], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeCoreNoteRun.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [CoreNoteRun] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [CoreNoteRun]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeCoreNoteRun.read(from: &buf))
         }
         return seq
     }
@@ -17615,6 +18618,257 @@ public func coreImportVaneContainer(locations: CoreImportLocations) -> String  {
     )
 })
 }
+public func coreNoteBlockFromRaw(raw: String) -> CoreNoteBlock  {
+    return try!  FfiConverterTypeCoreNoteBlock_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_note_block_from_raw(
+        FfiConverterString.lower(raw),uniffiCallStatus
+    )
+})
+}
+public func coreNoteBlockRaw(block: CoreNoteBlock) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_note_block_raw(
+        FfiConverterTypeCoreNoteBlock_lower(block),uniffiCallStatus
+    )
+})
+}
+public func coreNoteBlockShortcut(prefix: String, current: CoreNoteBlock) -> CoreNoteBlock?  {
+    return try!  FfiConverterOptionTypeCoreNoteBlock.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_note_block_shortcut(
+        FfiConverterString.lower(prefix),
+        FfiConverterTypeCoreNoteBlock_lower(current),uniffiCallStatus
+    )
+})
+}
+/**
+ * A body's paragraphs to draw: each line's block and runs.
+ */
+public func coreNoteBody(markdown: String) -> [CoreNoteParagraph]  {
+    return try!  FfiConverterSequenceTypeCoreNoteParagraph.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_note_body(
+        FfiConverterString.lower(markdown),uniffiCallStatus
+    )
+})
+}
+public func coreNoteDisplayTitle(title: String, untitled: String) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_note_display_title(
+        FfiConverterString.lower(title),
+        FfiConverterString.lower(untitled),uniffiCallStatus
+    )
+})
+}
+public func coreNoteEscapingListNumber(line: String) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_note_escaping_list_number(
+        FfiConverterString.lower(line),uniffiCallStatus
+    )
+})
+}
+public func coreNoteId(url: String) -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_note_id(
+        FfiConverterString.lower(url),uniffiCallStatus
+    )
+})
+}
+public func coreNoteImageIds(markdown: String) -> [String]  {
+    return try!  FfiConverterSequenceString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_note_image_ids(
+        FfiConverterString.lower(markdown),uniffiCallStatus
+    )
+})
+}
+public func coreNoteInlineMarkdown(runs: [CoreNoteRun], heading: Bool) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_note_inline_markdown(
+        FfiConverterSequenceTypeCoreNoteRun.lower(runs),
+        FfiConverterBool.lower(heading),uniffiCallStatus
+    )
+})
+}
+public func coreNoteInlinePlainText(line: String) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_note_inline_plain_text(
+        FfiConverterString.lower(line),uniffiCallStatus
+    )
+})
+}
+public func coreNoteInlineRuns(line: String) -> [CoreNoteRun]  {
+    return try!  FfiConverterSequenceTypeCoreNoteRun.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_note_inline_runs(
+        FfiConverterString.lower(line),uniffiCallStatus
+    )
+})
+}
+public func coreNoteInlineShortcut(before: String) -> CoreNoteInlineShortcut?  {
+    return try!  FfiConverterOptionTypeCoreNoteInlineShortcut.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_note_inline_shortcut(
+        FfiConverterString.lower(before),uniffiCallStatus
+    )
+})
+}
+public func coreNoteIsEmpty(title: String, markdown: String) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_note_is_empty(
+        FfiConverterString.lower(title),
+        FfiConverterString.lower(markdown),uniffiCallStatus
+    )
+})
+}
+public func coreNoteIsValidId(id: String) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_note_is_valid_id(
+        FfiConverterString.lower(id),uniffiCallStatus
+    )
+})
+}
+public func coreNoteListMarker(block: CoreNoteBlock, number: Int64) -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_note_list_marker(
+        FfiConverterTypeCoreNoteBlock_lower(block),
+        FfiConverterInt64.lower(number),uniffiCallStatus
+    )
+})
+}
+public func coreNoteMarkdown(paragraphs: [CoreNoteParagraph], endsWithLineBreak: Bool) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_note_markdown(
+        FfiConverterSequenceTypeCoreNoteParagraph.lower(paragraphs),
+        FfiConverterBool.lower(endsWithLineBreak),uniffiCallStatus
+    )
+})
+}
+public func coreNoteParseBlock(line: String) -> CoreNoteLine  {
+    return try!  FfiConverterTypeCoreNoteLine_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_note_parse_block(
+        FfiConverterString.lower(line),uniffiCallStatus
+    )
+})
+}
+public func coreNotePlainText(markdown: String) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_note_plain_text(
+        FfiConverterString.lower(markdown),uniffiCallStatus
+    )
+})
+}
+public func coreNoteSnippet(markdown: String, query: String, length: UInt32) -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_note_snippet(
+        FfiConverterString.lower(markdown),
+        FfiConverterString.lower(query),
+        FfiConverterUInt32.lower(length),uniffiCallStatus
+    )
+})
+}
+public func coreNoteUrlString(noteId: String) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_note_url_string(
+        FfiConverterString.lower(noteId),uniffiCallStatus
+    )
+})
+}
+public func coreNotesExportBody(markdown: String, images: [CoreNoteExportImage]) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_notes_export_body(
+        FfiConverterString.lower(markdown),
+        FfiConverterSequenceTypeCoreNoteExportImage.lower(images),uniffiCallStatus
+    )
+})
+}
+public func coreNotesExportDocument(title: String, body: String) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_notes_export_document(
+        FfiConverterString.lower(title),
+        FfiConverterString.lower(body),uniffiCallStatus
+    )
+})
+}
+public func coreNotesExportFileName(title: String, untitled: String) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_notes_export_file_name(
+        FfiConverterString.lower(title),
+        FfiConverterString.lower(untitled),uniffiCallStatus
+    )
+})
+}
+public func coreNotesExportFileNames(titles: [String], existing: [String], untitled: String) -> [String]  {
+    return try!  FfiConverterSequenceString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_notes_export_file_names(
+        FfiConverterSequenceString.lower(titles),
+        FfiConverterSequenceString.lower(existing),
+        FfiConverterString.lower(untitled),uniffiCallStatus
+    )
+})
+}
+public func coreNotesExportImageExtension(head: Data) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_notes_export_image_extension(
+        FfiConverterData.lower(head),uniffiCallStatus
+    )
+})
+}
+public func coreNotesHtmlTitle(data: Data) -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_notes_html_title(
+        FfiConverterData.lower(data),uniffiCallStatus
+    )
+})
+}
+public func coreNotesImportHtml(title: String?, markdown: String, fallbackTitle: String) -> CoreImportedNoteText  {
+    return try!  FfiConverterTypeCoreImportedNoteText_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_notes_import_html(
+        FfiConverterOptionString.lower(title),
+        FfiConverterString.lower(markdown),
+        FfiConverterString.lower(fallbackTitle),uniffiCallStatus
+    )
+})
+}
+public func coreNotesImportMarkdown(text: String, fallbackTitle: String) -> CoreImportedNoteText  {
+    return try!  FfiConverterTypeCoreImportedNoteText_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_notes_import_markdown(
+        FfiConverterString.lower(text),
+        FfiConverterString.lower(fallbackTitle),uniffiCallStatus
+    )
+})
+}
+public func coreNotesLocalImageReferences(markdown: String) -> [CoreNoteImageReference]  {
+    return try!  FfiConverterSequenceTypeCoreNoteImageReference.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_notes_local_image_references(
+        FfiConverterString.lower(markdown),uniffiCallStatus
+    )
+})
+}
 public func coreSearchEditDistance(a: Data, b: Data, limit: UInt32) -> UInt32  {
     return try!  FfiConverterUInt32.lift(try! rustCall() {
         uniffiCallStatus in
@@ -18967,6 +20221,93 @@ private let initializationResult: InitializationResult = {
     if (uniffi_openarc_core_checksum_func_core_import_vane_container() != 9017) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_openarc_core_checksum_func_core_note_block_from_raw() != 35083) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_note_block_raw() != 34531) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_note_block_shortcut() != 21904) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_note_body() != 65192) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_note_display_title() != 36534) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_note_escaping_list_number() != 15629) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_note_id() != 38759) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_note_image_ids() != 11055) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_note_inline_markdown() != 65190) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_note_inline_plain_text() != 47782) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_note_inline_runs() != 14839) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_note_inline_shortcut() != 15557) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_note_is_empty() != 49500) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_note_is_valid_id() != 26311) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_note_list_marker() != 64974) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_note_markdown() != 33440) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_note_parse_block() != 58700) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_note_plain_text() != 39040) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_note_snippet() != 54627) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_note_url_string() != 13394) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_notes_export_body() != 47922) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_notes_export_document() != 35241) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_notes_export_file_name() != 42563) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_notes_export_file_names() != 2379) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_notes_export_image_extension() != 58666) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_notes_html_title() != 61247) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_notes_import_html() != 56200) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_notes_import_markdown() != 4928) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_notes_local_image_references() != 50707) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_openarc_core_checksum_func_core_search_edit_distance() != 10105) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -19363,6 +20704,15 @@ private let initializationResult: InitializationResult = {
     if (uniffi_openarc_core_checksum_method_coreimportsymbols_symbol_exists() != 36990) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_openarc_core_checksum_method_corenotesindex_remove() != 27909) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_method_corenotesindex_search() != 3121) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_method_corenotesindex_set() != 1876) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_openarc_core_checksum_method_coresearchindex_all_documents() != 6661) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -19700,6 +21050,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_constructor_corecapturestore_new() != 30290) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_constructor_corenotesindex_new() != 11853) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_constructor_coresearchindex_new() != 6750) {

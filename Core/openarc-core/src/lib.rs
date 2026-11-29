@@ -10,6 +10,7 @@ pub mod captures;
 pub mod extensions;
 mod foundation_json;
 pub mod import;
+pub mod notes;
 pub mod search;
 pub mod share;
 pub mod site_search;
