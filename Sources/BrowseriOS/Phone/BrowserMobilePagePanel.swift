@@ -73,6 +73,13 @@ final class BrowserMobilePagePanel: UIView {
     private var backButton = UIButton()
     private var forwardButton = UIButton()
     private let hostButton = UIButton(type: .system)
+    /// The address as the row shows it: an http page's gray "Not Secure -"
+    /// and the host, which loses its start under a fade when it is too long.
+    private let addressText = UIView()
+    private let insecureLabel = UILabel()
+    private let hostClip = UIView()
+    private let hostLabel = UILabel()
+    private let hostFade = CAGradientLayer()
     private var copyButton = UIButton()
     private var reloadButton = UIButton()
     private var tiles = [UIButton]()
@@ -137,6 +144,21 @@ final class BrowserMobilePagePanel: UIView {
         for view in [backButton, forwardButton, hostButton, copyButton, reloadButton] {
             addressContent.addSubview(view)
         }
+        let hostFont = UIFont.systemFont(ofSize: 17, weight: .medium)
+        // The warning is a step smaller and lighter than the host.
+        insecureLabel.font = .systemFont(ofSize: 16, weight: .regular)
+        insecureLabel.textColor = .secondaryLabel
+        insecureLabel.text = String(localized: "Not Secure", table: "Mobile") + " - "
+        hostLabel.font = hostFont
+        hostClip.clipsToBounds = true
+        hostFade.startPoint = CGPoint(x: 0, y: 0.5)
+        hostFade.endPoint = CGPoint(x: 1, y: 0.5)
+        hostFade.colors = [UIColor.clear.cgColor, UIColor.black.cgColor]
+        hostClip.addSubview(hostLabel)
+        addressText.isUserInteractionEnabled = false
+        addressText.addSubview(insecureLabel)
+        addressText.addSubview(hostClip)
+        addressContent.addSubview(addressText)
         configureDisplayOptions()
         siteSettingsRow.configure(
             title: String(localized: "Site Settings", table: "Mobile"), symbol: "gear",
@@ -176,6 +198,7 @@ final class BrowserMobilePagePanel: UIView {
         copyButton.frame = CGRect(x: width - 45 - side, y: midY - side / 2, width: side, height: side)
         let hostInset: CGFloat = 88
         hostButton.frame = CGRect(x: hostInset, y: 0, width: width - hostInset * 2, height: Self.rowHeight)
+        layoutAddressText()
         let count = CGFloat(max(tiles.count, 1))
         let spacing = (width - Self.tileSide * count) / max(count - 1, 1)
         for (index, (tile, label)) in zip(tiles, tileLabels).enumerated() {
@@ -219,23 +242,21 @@ final class BrowserMobilePagePanel: UIView {
         let fill = BrowserMobileBackdrop.buttonFill
         let border = BrowserMobileBackdrop.buttonBorder.resolvedColor(with: traitCollection).cgColor
         let glyph = BrowserMobileBackdrop.glyph
+        // The button keeps only the placeholder; a host is drawn by the
+        // labels over it, so a long one can fade out at its start.
         hostButton.setTitle(
-            host.isEmpty ? String(localized: "Search or enter address", table: "Mobile") : host,
+            host.isEmpty ? String(localized: "Search or enter address", table: "Mobile") : nil,
             for: .normal,
         )
-        hostButton.setTitleColor(host.isEmpty ? .secondaryLabel : glyph, for: .normal)
-        // A page without encryption says so in gray before its host; a long
-        // address loses its start, so the host's end stays.
-        if isInsecure, !host.isEmpty, let font = hostButton.titleLabel?.font {
-            let title = NSMutableAttributedString(
-                string: String(localized: "Not Secure", table: "Mobile") + " - ",
-                attributes: [.font: font, .foregroundColor: UIColor.secondaryLabel],
-            )
-            title.append(NSAttributedString(string: host, attributes: [.font: font, .foregroundColor: glyph]))
-            hostButton.setAttributedTitle(title, for: .normal)
-        } else {
-            hostButton.setAttributedTitle(nil, for: .normal)
-        }
+        hostButton.setTitleColor(.secondaryLabel, for: .normal)
+        hostButton.accessibilityLabel = host.isEmpty
+            ? nil
+            : (isInsecure ? String(localized: "Not Secure", table: "Mobile") + ", " + host : host)
+        addressText.isHidden = host.isEmpty
+        insecureLabel.isHidden = !isInsecure
+        hostLabel.text = host
+        hostLabel.textColor = glyph
+        layoutAddressText()
         backButton.isEnabled = canGoBack
         forwardButton.isEnabled = canGoForward
         copyButton.isEnabled = canCopy
@@ -348,6 +369,34 @@ final class BrowserMobilePagePanel: UIView {
         }
         siteSettingsRow.isEnabled = hasSiteSettings
         siteSettingsRow.alpha = hasSiteSettings ? 1 : 0.45
+    }
+
+    /// Centers "Not Secure -" and the host in the button's place while they
+    /// fit; otherwise the prefix starts at its left edge and the host keeps
+    /// its end, its start fading out over 16 points.
+    private func layoutAddressText() {
+        addressText.frame = hostButton.frame
+        let width = addressText.bounds.width
+        let height = addressText.bounds.height
+        let prefix = insecureLabel.isHidden ? 0 : ceil(insecureLabel.intrinsicContentSize.width)
+        let hostWidth = ceil(hostLabel.intrinsicContentSize.width)
+        let fits = prefix + hostWidth <= width
+        let x = fits ? ((width - prefix - hostWidth) / 2).rounded() : 0
+        insecureLabel.frame = CGRect(x: x, y: 0, width: prefix, height: height)
+        let clipWidth = max(fits ? hostWidth : width - prefix, 0)
+        hostClip.frame = CGRect(x: x + prefix, y: 0, width: clipWidth, height: height)
+        hostLabel.frame = CGRect(x: clipWidth - hostWidth, y: 0, width: hostWidth, height: height)
+        if fits {
+            hostClip.layer.mask = nil
+        } else {
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            hostFade.frame = hostClip.bounds
+            let fade = NSNumber(value: Double(min(16 / max(clipWidth, 1), 1)))
+            hostFade.locations = [0, fade]
+            CATransaction.commit()
+            hostClip.layer.mask = hostFade
+        }
     }
 
     private func configureDisplayOptions() {
