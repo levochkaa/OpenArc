@@ -6,6 +6,7 @@ uniffi::setup_scaffolding!("openarc_core");
 pub mod account;
 pub mod agent;
 pub mod arrangement;
+pub mod autofill;
 mod base64;
 pub mod bookmarks;
 pub mod boosts;

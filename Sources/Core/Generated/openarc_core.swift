@@ -25509,6 +25509,30 @@ fileprivate struct FfiConverterOptionSequenceTypeCoreTabSplitGroup: FfiConverter
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionDictionaryStringString: FfiConverterRustBuffer {
+    typealias SwiftType = [String: String]?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterDictionaryStringString.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterDictionaryStringString.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceUInt32: FfiConverterRustBuffer {
     typealias SwiftType = [UInt32]
 
@@ -28250,6 +28274,99 @@ public func coreArrangementRestoredSplitGroups(target: [CoreTabSplitGroup], chan
         FfiConverterSequenceTypeCoreTabSplitGroup.lower(target),
         FfiConverterSequenceTypeCoreTabSplitGroup.lower(changed),
         FfiConverterSequenceTypeCoreTabSplitGroup.lower(current),uniffiCallStatus
+    )
+})
+}
+/**
+ * An address's identity in lists: its summary, phone and email.
+ */
+public func coreAddressId(fields: [String: String]) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_address_id(
+        FfiConverterDictionaryStringString.lower(fields),uniffiCallStatus
+    )
+})
+}
+/**
+ * The same place and person typed again is not a new address: every field of `fields` is in `other`.
+ */
+public func coreAddressIsCovered(fields: [String: String], other: [String: String]) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_address_is_covered(
+        FfiConverterDictionaryStringString.lower(fields),
+        FfiConverterDictionaryStringString.lower(other),uniffiCallStatus
+    )
+})
+}
+/**
+ * What the prompt and Settings show for an address: the person and the place.
+ */
+public func coreAddressSummary(fields: [String: String]) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_address_summary(
+        FfiConverterDictionaryStringString.lower(fields),uniffiCallStatus
+    )
+})
+}
+/**
+ * Addresses stay with the page the tab shows: a frame from elsewhere can't read or offer them. `tab_url` is
+ * `None` when the tab is gone.
+ */
+public func coreAutofillIsAddressFrame(frameUrl: String, tabUrl: String?) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_autofill_is_address_frame(
+        FfiConverterString.lower(frameUrl),
+        FfiConverterOptionString.lower(tabUrl),uniffiCallStatus
+    )
+})
+}
+/**
+ * Cards go only through encryption, or to this computer itself.
+ */
+public func coreAutofillIsCardFrame(frameUrl: String, tabUrl: String?) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_autofill_is_card_frame(
+        FfiConverterString.lower(frameUrl),
+        FfiConverterOptionString.lower(tabUrl),uniffiCallStatus
+    )
+})
+}
+/**
+ * The Peek a prompt's tab ID names, as `peek-<session>`.
+ */
+public func coreAutofillPeekSession(tabId: String) -> Int64?  {
+    return try!  FfiConverterOptionInt64.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_autofill_peek_session(
+        FfiConverterString.lower(tabId),uniffiCallStatus
+    )
+})
+}
+/**
+ * What the prompt and Settings show for a card: never the whole number.
+ */
+public func coreCardSummary(fields: [String: String]) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_card_summary(
+        FfiConverterDictionaryStringString.lower(fields),uniffiCallStatus
+    )
+})
+}
+/**
+ * A card from a form's fields, its number without spaces and dashes; `None` unless the number has 12 to 19
+ * digits that pass the check every card number carries.
+ */
+public func coreSavedCard(fields: [String: String]) -> [String: String]?  {
+    return try!  FfiConverterOptionDictionaryStringString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_saved_card(
+        FfiConverterDictionaryStringString.lower(fields),uniffiCallStatus
     )
 })
 }
@@ -31708,6 +31825,30 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_arrangement_restored_split_groups() != 29323) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_address_id() != 40494) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_address_is_covered() != 39683) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_address_summary() != 62144) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_autofill_is_address_frame() != 49633) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_autofill_is_card_frame() != 14128) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_autofill_peek_session() != 40792) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_card_summary() != 46075) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_saved_card() != 17786) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_bookmark_normalized_text() != 8996) {

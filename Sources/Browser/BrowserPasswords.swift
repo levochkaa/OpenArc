@@ -122,19 +122,13 @@ struct BrowserKeychainPasswordStore: BrowserPasswordStoring {
 struct BrowserSavedAddress: Codable, Equatable, Identifiable {
     var fields: [String: String]
 
-    var id: String { summary + (fields["tel"] ?? "") + (fields["email"] ?? "") }
+    var id: String { coreAddressId(fields: fields) }
 
-    var summary: String {
-        let name = fields["name"] ?? [fields["given-name"], fields["family-name"]]
-            .compactMap(\.self)
-            .joined(separator: " ")
-        let place = fields["street-address"] ?? fields["address-line1"] ?? fields["address-level2"] ?? ""
-        return [name, place].filter { !$0.isEmpty }.joined(separator: ", ")
-    }
+    var summary: String { coreAddressSummary(fields: fields) }
 
     /// The same place and person typed again is not a new address.
     func isCovered(by other: Self) -> Bool {
-        fields.allSatisfy { other.fields[$0.key] == $0.value }
+        coreAddressIsCovered(fields: fields, other: other.fields)
     }
 }
 
@@ -147,31 +141,12 @@ struct BrowserSavedCard: Codable, Equatable, Identifiable {
     var id: String { fields["cc-number"] ?? "" }
 
     /// What the prompt and Settings show: never the whole number.
-    var summary: String {
-        let expiry = fields["cc-exp"] ?? [fields["cc-exp-month"], fields["cc-exp-year"]]
-            .compactMap(\.self)
-            .joined(separator: "/")
-        return ["•••• " + String((fields["cc-number"] ?? "").suffix(4)), expiry]
-            .filter { !$0.isEmpty }
-            .joined(separator: ", ")
-    }
+    var summary: String { coreCardSummary(fields: fields) }
 
     /// A card comes from a form whose number passes the check every card number carries.
     init?(fields: [String: String]) {
-        let number = (fields["cc-number"] ?? "").filter { !$0.isWhitespace && $0 != "-" }
-        guard (12...19).contains(number.count), Self.isValidNumber(number) else { return nil }
+        guard let fields = coreSavedCard(fields: fields) else { return nil }
         self.fields = fields
-        self.fields["cc-number"] = number
-    }
-
-    private static func isValidNumber(_ number: String) -> Bool {
-        var sum = 0
-        for (index, character) in number.reversed().enumerated() {
-            guard let digit = character.wholeNumberValue, character.isASCII else { return false }
-            let value = index.isMultiple(of: 2) ? digit : digit * 2
-            sum += value > 9 ? value - 9 : value
-        }
-        return sum.isMultiple(of: 10)
     }
 }
 
@@ -298,7 +273,7 @@ enum BrowserPasswordPrompt: Equatable {
 
     /// A page in a Peek or small window has this for its tab.
     var peekSessionID: Int? {
-        tabID.hasPrefix("peek-") ? Int(tabID.dropFirst(5)) : nil
+        coreAutofillPeekSession(tabId: tabID).map(Int.init)
     }
 
     var tabID: String {
@@ -318,11 +293,7 @@ enum BrowserPasswordPrompt: Equatable {
 extension BrowserChromeModel {
     /// The scheme, host and any port: what a saved password belongs to.
     nonisolated static func passwordOrigin(ofURLString urlString: String) -> String? {
-        guard let components = URLComponents(string: urlString),
-              let scheme = components.scheme?.lowercased(), scheme == "https" || scheme == "http",
-              let host = components.host?.lowercased(), !host.isEmpty
-        else { return nil }
-        return scheme + "://" + host + (components.port.map { ":\($0)" } ?? "")
+        corePasswordOrigin(url: urlString)
     }
 
     /// Incognito windows and web apps neither keep nor offer passwords.
@@ -385,18 +356,12 @@ extension BrowserChromeModel {
 
     /// Addresses stay with the page the tab shows: a frame from elsewhere can't read or offer them.
     private func isAddressFrame(urlString: String, ofTab tabID: String) -> Bool {
-        guard let origin = Self.passwordOrigin(ofURLString: urlString) else { return false }
-        guard let tab = tabs.first(where: { $0.id == tabID }) else { return true }
-        return Self.passwordOrigin(ofURLString: tab.urlString) == origin
+        coreAutofillIsAddressFrame(frameUrl: urlString, tabUrl: tabs.first { $0.id == tabID }?.urlString)
     }
 
     /// Cards go only through encryption, or to this Mac itself.
     private func isCardFrame(urlString: String, ofTab tabID: String) -> Bool {
-        guard isAddressFrame(urlString: urlString, ofTab: tabID),
-              let origin = Self.passwordOrigin(ofURLString: urlString),
-              let url = URL(string: origin)
-        else { return false }
-        return url.scheme == "https" || url.host == "127.0.0.1" || url.host == "localhost"
+        coreAutofillIsCardFrame(frameUrl: urlString, tabUrl: tabs.first { $0.id == tabID }?.urlString)
     }
 
     func handleCardFormFound(tabID: String, frameID: String, urlString: String) {
