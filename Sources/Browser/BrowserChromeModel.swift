@@ -4202,35 +4202,59 @@ enum BrowserWindowMode: Equatable {
         remoteProjectionSnapshot = snapshot
         hasCreatedInitialTab = true
         let previousSpaceSelections = Dictionary(uniqueKeysWithValues: spaces.map { ($0.id, $0.selectedTabID) })
-        var seenSyncIDs = Set<String>()
-        let remoteTabs = snapshot.tabs.filter { tab in
-            guard let id = tab.id, !id.isEmpty else { return false }
-            return seenSyncIDs.insert(id).inserted
-        }
-        let remoteTabsByID = Dictionary(uniqueKeysWithValues: remoteTabs.compactMap { tab in
-            tab.id.map { ($0, tab) }
-        })
+        // The Rust core (`remote_projection`) decides which tabs close, which
+        // pending creations still stand, and which remote tabs to create.
+        let bindings = Array(pendingRemoteTabCreations)
+        let localTabs = tabs
+        let plan = coreRemoteProjectionPlan(
+            remote: snapshot.tabs.map {
+                CoreProjectionRemoteTab(syncId: $0.id, placement: $0.placement.core, urlString: $0.urlString)
+            },
+            local: localTabs.map {
+                CoreProjectionLocalTab(
+                    syncId: $0.syncID, placement: $0.placement.core,
+                    closedPage: closedAppTabIDs.contains($0.id) || closedPinnedTabIDs.contains($0.id),
+                )
+            },
+            pending: bindings.map {
+                CoreProjectionPending(
+                    engineId: $0.key,
+                    syncId: $0.value.snapshot.id,
+                    urlString: $0.value.snapshot.urlString,
+                )
+            },
+        )
+        let remoteTabsByID = Dictionary(
+            plan.remote.compactMap { index in snapshot.tabs[Int(index)].id.map { ($0, snapshot.tabs[Int(index)]) } },
+            uniquingKeysWith: { first, _ in first },
+        )
 
-        for (engineID, binding) in pendingRemoteTabCreations {
-            guard let replacement = remoteTabsByID[binding.snapshot.id ?? ""] else {
-                pendingRemoteTabCreations.removeValue(forKey: engineID)
-                discardedRemoteTabCreationIDs.insert(engineID)
-                tabDriver.closeTab(withID: engineID, forceClose: true)
+        for update in plan.pending {
+            guard let index = update.replacement else {
+                pendingRemoteTabCreations.removeValue(forKey: update.engineId)
+                discardedRemoteTabCreationIDs.insert(update.engineId)
+                tabDriver.closeTab(withID: update.engineId, forceClose: true)
                 continue
             }
-            pendingRemoteTabCreations[engineID] = RemoteTabCreation(
+            let replacement = snapshot.tabs[Int(index)]
+            pendingRemoteTabCreations[update.engineId] = RemoteTabCreation(
                 snapshot: replacement, generation: remoteProjectionGeneration,
             )
-            if replacement.urlString != binding.snapshot.urlString {
-                tabDriver.navigateTab(withID: engineID, toURLString: resolvedBrowserURLString(replacement.urlString))
+            if update.navigates {
+                tabDriver.navigateTab(
+                    withID: update.engineId, toURLString: resolvedBrowserURLString(replacement.urlString),
+                )
             }
         }
 
-        for tab in tabs where !seenSyncIDs.contains(tab.syncID)
-            || ((closedAppTabIDs.contains(tab.id) || closedPinnedTabIDs.contains(tab.id))
-                && remoteTabsByID[tab.syncID]?.placement != tab.placement)
-        {
+        // A tab that would not close stays, and stands for its remote tab.
+        var keptSyncIDs = Set<String>()
+        for position in plan.close {
+            let tab = localTabs[Int(position)]
             closeTab(id: tab.id, forceClose: true, registersUndo: false, reason: .remoteProjection)
+            if tabs.contains(where: { $0.id == tab.id }) {
+                keptSyncIDs.insert(tab.syncID)
+            }
         }
 
         let restoredSpaces = snapshot.spaces?.isEmpty != false ? [] : restoredSpaces(from: snapshot)
@@ -4278,12 +4302,9 @@ enum BrowserWindowMode: Equatable {
             spaces[index].selectedTabID = previousSpaceSelections[spaces[index].id] ?? nil
         }
 
-        let existingSyncIDs = Set(tabs.map(\.syncID))
-        let pendingSyncIDs = Set(pendingRemoteTabCreations.values.compactMap(\.snapshot.id))
-        for remoteTab in remoteTabs {
-            guard let syncID = remoteTab.id,
-                  !existingSyncIDs.contains(syncID), !pendingSyncIDs.contains(syncID)
-            else { continue }
+        for index in plan.create {
+            let remoteTab = snapshot.tabs[Int(index)]
+            guard let syncID = remoteTab.id, !keptSyncIDs.contains(syncID) else { continue }
             if isApplyingPeerSnapshot {
                 appendTabWithoutPage(remoteTab, syncID: syncID)
                 continue
@@ -5992,19 +6013,8 @@ enum BrowserWindowMode: Equatable {
               let snapshot = remoteProjectionSnapshot
         else { return }
 
-        var remoteOrder = [String: Int]()
-        for (index, tab) in snapshot.tabs.enumerated() {
-            if let id = tab.id, remoteOrder[id] == nil {
-                remoteOrder[id] = index
-            }
-        }
-        tabs = tabs.enumerated()
-            .sorted { lhs, rhs in
-                let left = remoteOrder[lhs.element.syncID] ?? snapshot.tabs.count + lhs.offset
-                let right = remoteOrder[rhs.element.syncID] ?? snapshot.tabs.count + rhs.offset
-                return left < right
-            }
-            .map(\.element)
+        let order = coreRemoteProjectionOrder(remote: snapshot.tabs.map(\.id), local: tabs.map(\.syncID))
+        tabs = order.map { tabs[Int($0)] }
         guard pendingRemoteTabCreations.isEmpty else { return }
         removeInvalidPinnedTabFolderAssignments()
 
@@ -6464,21 +6474,16 @@ enum BrowserWindowMode: Equatable {
         let current = currentSessionSnapshot()
         guard let remoteProjectionSnapshot else { return current }
         var mergedTabs = current.tabs
-        let pendingByID = Dictionary(uniqueKeysWithValues: pendingRemoteTabCreations.values.compactMap { binding in
-            binding.snapshot.id.map { ($0, binding.snapshot) }
-        })
+        let pending = pendingRemoteTabCreations.values.map(\.snapshot).filter { $0.id != nil }
         // Place pending creations before their next surviving remote sibling.
         // Existing tabs keep the user's current relative order, including moves
         // and deletions performed while the engine creates remote tabs.
-        for (index, tab) in remoteProjectionSnapshot.tabs.enumerated().reversed() {
-            guard let id = tab.id, let pending = pendingByID[id] else { continue }
-            let followingIDs = remoteProjectionSnapshot.tabs.dropFirst(index + 1).compactMap(\.id)
-            let insertion = followingIDs.lazy
-                .compactMap { nextID in
-                    mergedTabs.firstIndex { $0.id == nextID }
-                }
-                .first ?? mergedTabs.count
-            mergedTabs.insert(pending, at: insertion)
+        for insertion in coreRemoteProjectionInsertions(
+            current: mergedTabs.map(\.id),
+            remote: remoteProjectionSnapshot.tabs.map(\.id),
+            pending: pending.compactMap(\.id),
+        ) {
+            mergedTabs.insert(pending[Int(insertion.pending)], at: Int(insertion.position))
         }
         let spaceSnapshots = current.spaces?.map { space in
             let selectedID = spaces.first { $0.id == space.id }?.selectedTabID

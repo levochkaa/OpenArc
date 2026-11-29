@@ -12887,6 +12887,408 @@ public func FfiConverterTypeCoreProfile_lift(_ buf: RustBuffer) throws -> CorePr
 }
 
 
+/**
+ * Where pending creations go in the session this window writes: each before its next remote sibling the
+ * session has, else last. Returns `(pending index, insertion position)` pairs, applied in order.
+ */
+public struct CoreProjectionInsertion: Equatable, Hashable {
+    public var pending: UInt32
+    public var position: UInt32
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(pending: UInt32, position: UInt32) {
+        self.pending = pending
+        self.position = position
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreProjectionInsertion: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreProjectionInsertion: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreProjectionInsertion {
+        return
+            try CoreProjectionInsertion(
+                pending: FfiConverterUInt32.read(from: &buf), 
+                position: FfiConverterUInt32.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreProjectionInsertion, into buf: inout [UInt8]) {
+        FfiConverterUInt32.write(value.pending, into: &buf)
+        FfiConverterUInt32.write(value.position, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreProjectionInsertion_lift(_ buf: RustBuffer) throws -> CoreProjectionInsertion {
+    return try FfiConverterTypeCoreProjectionInsertion.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreProjectionInsertion_lower(_ value: CoreProjectionInsertion) -> RustBuffer {
+    return FfiConverterTypeCoreProjectionInsertion.lower(value)
+}
+
+
+/**
+ * A tab of this window.
+ */
+public struct CoreProjectionLocalTab: Equatable, Hashable {
+    public var syncId: String
+    public var placement: CoreTabPlacement
+    /**
+     * A pinned or app tab whose page this window closed: it reopens when its placement changes.
+     */
+    public var closedPage: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(syncId: String, placement: CoreTabPlacement, 
+        /**
+         * A pinned or app tab whose page this window closed: it reopens when its placement changes.
+         */closedPage: Bool) {
+        self.syncId = syncId
+        self.placement = placement
+        self.closedPage = closedPage
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreProjectionLocalTab: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreProjectionLocalTab: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreProjectionLocalTab {
+        return
+            try CoreProjectionLocalTab(
+                syncId: FfiConverterString.read(from: &buf), 
+                placement: FfiConverterTypeCoreTabPlacement.read(from: &buf), 
+                closedPage: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreProjectionLocalTab, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.syncId, into: &buf)
+        FfiConverterTypeCoreTabPlacement.write(value.placement, into: &buf)
+        FfiConverterBool.write(value.closedPage, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreProjectionLocalTab_lift(_ buf: RustBuffer) throws -> CoreProjectionLocalTab {
+    return try FfiConverterTypeCoreProjectionLocalTab.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreProjectionLocalTab_lower(_ value: CoreProjectionLocalTab) -> RustBuffer {
+    return FfiConverterTypeCoreProjectionLocalTab.lower(value)
+}
+
+
+/**
+ * An engine tab this window is creating for an earlier remote tab.
+ */
+public struct CoreProjectionPending: Equatable, Hashable {
+    public var engineId: String
+    public var syncId: String?
+    public var urlString: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(engineId: String, syncId: String?, urlString: String) {
+        self.engineId = engineId
+        self.syncId = syncId
+        self.urlString = urlString
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreProjectionPending: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreProjectionPending: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreProjectionPending {
+        return
+            try CoreProjectionPending(
+                engineId: FfiConverterString.read(from: &buf), 
+                syncId: FfiConverterOptionString.read(from: &buf), 
+                urlString: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreProjectionPending, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.engineId, into: &buf)
+        FfiConverterOptionString.write(value.syncId, into: &buf)
+        FfiConverterString.write(value.urlString, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreProjectionPending_lift(_ buf: RustBuffer) throws -> CoreProjectionPending {
+    return try FfiConverterTypeCoreProjectionPending.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreProjectionPending_lower(_ value: CoreProjectionPending) -> RustBuffer {
+    return FfiConverterTypeCoreProjectionPending.lower(value)
+}
+
+
+/**
+ * What becomes of a pending creation.
+ */
+public struct CoreProjectionPendingUpdate: Equatable, Hashable {
+    public var engineId: String
+    /**
+     * The remote tab it now stands for; `None` closes it, as the remote session no longer has it.
+     */
+    public var replacement: UInt32?
+    /**
+     * The remote tab moved to another page.
+     */
+    public var navigates: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(engineId: String, 
+        /**
+         * The remote tab it now stands for; `None` closes it, as the remote session no longer has it.
+         */replacement: UInt32?, 
+        /**
+         * The remote tab moved to another page.
+         */navigates: Bool) {
+        self.engineId = engineId
+        self.replacement = replacement
+        self.navigates = navigates
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreProjectionPendingUpdate: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreProjectionPendingUpdate: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreProjectionPendingUpdate {
+        return
+            try CoreProjectionPendingUpdate(
+                engineId: FfiConverterString.read(from: &buf), 
+                replacement: FfiConverterOptionUInt32.read(from: &buf), 
+                navigates: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreProjectionPendingUpdate, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.engineId, into: &buf)
+        FfiConverterOptionUInt32.write(value.replacement, into: &buf)
+        FfiConverterBool.write(value.navigates, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreProjectionPendingUpdate_lift(_ buf: RustBuffer) throws -> CoreProjectionPendingUpdate {
+    return try FfiConverterTypeCoreProjectionPendingUpdate.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreProjectionPendingUpdate_lower(_ value: CoreProjectionPendingUpdate) -> RustBuffer {
+    return FfiConverterTypeCoreProjectionPendingUpdate.lower(value)
+}
+
+
+public struct CoreProjectionPlan: Equatable, Hashable {
+    /**
+     * The remote tabs that count, in order: those with an identity, each identity once.
+     */
+    public var remote: [UInt32]
+    public var pending: [CoreProjectionPendingUpdate]
+    /**
+     * This window's tabs to close, as positions in its list.
+     */
+    public var close: [UInt32]
+    /**
+     * The remote tabs to create now, which this window neither keeps nor is creating. A tab that does not
+     * close stays, and the platform leaves out the remote tab it stands for.
+     */
+    public var create: [UInt32]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * The remote tabs that count, in order: those with an identity, each identity once.
+         */remote: [UInt32], pending: [CoreProjectionPendingUpdate], 
+        /**
+         * This window's tabs to close, as positions in its list.
+         */close: [UInt32], 
+        /**
+         * The remote tabs to create now, which this window neither keeps nor is creating. A tab that does not
+         * close stays, and the platform leaves out the remote tab it stands for.
+         */create: [UInt32]) {
+        self.remote = remote
+        self.pending = pending
+        self.close = close
+        self.create = create
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreProjectionPlan: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreProjectionPlan: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreProjectionPlan {
+        return
+            try CoreProjectionPlan(
+                remote: FfiConverterSequenceUInt32.read(from: &buf), 
+                pending: FfiConverterSequenceTypeCoreProjectionPendingUpdate.read(from: &buf), 
+                close: FfiConverterSequenceUInt32.read(from: &buf), 
+                create: FfiConverterSequenceUInt32.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreProjectionPlan, into buf: inout [UInt8]) {
+        FfiConverterSequenceUInt32.write(value.remote, into: &buf)
+        FfiConverterSequenceTypeCoreProjectionPendingUpdate.write(value.pending, into: &buf)
+        FfiConverterSequenceUInt32.write(value.close, into: &buf)
+        FfiConverterSequenceUInt32.write(value.create, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreProjectionPlan_lift(_ buf: RustBuffer) throws -> CoreProjectionPlan {
+    return try FfiConverterTypeCoreProjectionPlan.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreProjectionPlan_lower(_ value: CoreProjectionPlan) -> RustBuffer {
+    return FfiConverterTypeCoreProjectionPlan.lower(value)
+}
+
+
+/**
+ * A tab of the remote session.
+ */
+public struct CoreProjectionRemoteTab: Equatable, Hashable {
+    public var syncId: String?
+    public var placement: CoreTabPlacement
+    public var urlString: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(syncId: String?, placement: CoreTabPlacement, urlString: String) {
+        self.syncId = syncId
+        self.placement = placement
+        self.urlString = urlString
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreProjectionRemoteTab: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreProjectionRemoteTab: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreProjectionRemoteTab {
+        return
+            try CoreProjectionRemoteTab(
+                syncId: FfiConverterOptionString.read(from: &buf), 
+                placement: FfiConverterTypeCoreTabPlacement.read(from: &buf), 
+                urlString: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreProjectionRemoteTab, into buf: inout [UInt8]) {
+        FfiConverterOptionString.write(value.syncId, into: &buf)
+        FfiConverterTypeCoreTabPlacement.write(value.placement, into: &buf)
+        FfiConverterString.write(value.urlString, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreProjectionRemoteTab_lift(_ buf: RustBuffer) throws -> CoreProjectionRemoteTab {
+    return try FfiConverterTypeCoreProjectionRemoteTab.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreProjectionRemoteTab_lower(_ value: CoreProjectionRemoteTab) -> RustBuffer {
+    return FfiConverterTypeCoreProjectionRemoteTab.lower(value)
+}
+
+
 public struct CoreProtobufField: Equatable, Hashable {
     public var number: UInt64
     public var value: CoreProtobufValue
@@ -30663,6 +31065,131 @@ fileprivate struct FfiConverterSequenceTypeCoreProfile: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeCoreProjectionInsertion: FfiConverterRustBuffer {
+    typealias SwiftType = [CoreProjectionInsertion]
+
+    public static func write(_ value: [CoreProjectionInsertion], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeCoreProjectionInsertion.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [CoreProjectionInsertion] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [CoreProjectionInsertion]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeCoreProjectionInsertion.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeCoreProjectionLocalTab: FfiConverterRustBuffer {
+    typealias SwiftType = [CoreProjectionLocalTab]
+
+    public static func write(_ value: [CoreProjectionLocalTab], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeCoreProjectionLocalTab.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [CoreProjectionLocalTab] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [CoreProjectionLocalTab]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeCoreProjectionLocalTab.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeCoreProjectionPending: FfiConverterRustBuffer {
+    typealias SwiftType = [CoreProjectionPending]
+
+    public static func write(_ value: [CoreProjectionPending], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeCoreProjectionPending.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [CoreProjectionPending] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [CoreProjectionPending]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeCoreProjectionPending.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeCoreProjectionPendingUpdate: FfiConverterRustBuffer {
+    typealias SwiftType = [CoreProjectionPendingUpdate]
+
+    public static func write(_ value: [CoreProjectionPendingUpdate], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeCoreProjectionPendingUpdate.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [CoreProjectionPendingUpdate] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [CoreProjectionPendingUpdate]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeCoreProjectionPendingUpdate.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeCoreProjectionRemoteTab: FfiConverterRustBuffer {
+    typealias SwiftType = [CoreProjectionRemoteTab]
+
+    public static func write(_ value: [CoreProjectionRemoteTab], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeCoreProjectionRemoteTab.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [CoreProjectionRemoteTab] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [CoreProjectionRemoteTab]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeCoreProjectionRemoteTab.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeCoreProtobufField: FfiConverterRustBuffer {
     typealias SwiftType = [CoreProtobufField]
 
@@ -34988,6 +35515,42 @@ public func coreProfileDisplayName(directoryName: String, name: String) -> Strin
     )
 })
 }
+public func coreRemoteProjectionInsertions(current: [String?], remote: [String?], pending: [String]) -> [CoreProjectionInsertion]  {
+    return try!  FfiConverterSequenceTypeCoreProjectionInsertion.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_remote_projection_insertions(
+        FfiConverterSequenceOptionString.lower(current),
+        FfiConverterSequenceOptionString.lower(remote),
+        FfiConverterSequenceString.lower(pending),uniffiCallStatus
+    )
+})
+}
+/**
+ * This window's tabs in the remote session's order; tabs it lacks keep their order after the rest. Returns
+ * positions into `local`.
+ */
+public func coreRemoteProjectionOrder(remote: [String?], local: [String]) -> [UInt32]  {
+    return try!  FfiConverterSequenceUInt32.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_remote_projection_order(
+        FfiConverterSequenceOptionString.lower(remote),
+        FfiConverterSequenceString.lower(local),uniffiCallStatus
+    )
+})
+}
+/**
+ * The closes, the creations and the pending creations' fate for a remote session.
+ */
+public func coreRemoteProjectionPlan(remote: [CoreProjectionRemoteTab], local: [CoreProjectionLocalTab], pending: [CoreProjectionPending]) -> CoreProjectionPlan  {
+    return try!  FfiConverterTypeCoreProjectionPlan_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_remote_projection_plan(
+        FfiConverterSequenceTypeCoreProjectionRemoteTab.lower(remote),
+        FfiConverterSequenceTypeCoreProjectionLocalTab.lower(local),
+        FfiConverterSequenceTypeCoreProjectionPending.lower(pending),uniffiCallStatus
+    )
+})
+}
 public func coreSearchEditDistance(a: Data, b: Data, limit: UInt32) -> UInt32  {
     return try!  FfiConverterUInt32.lift(try! rustCall() {
         uniffiCallStatus in
@@ -37774,6 +38337,15 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_profile_display_name() != 54439) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_remote_projection_insertions() != 30908) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_remote_projection_order() != 13452) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_remote_projection_plan() != 6741) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_search_edit_distance() != 10105) {
