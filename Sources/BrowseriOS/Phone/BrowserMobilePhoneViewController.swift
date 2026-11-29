@@ -1117,6 +1117,9 @@ final class BrowserMobilePhoneViewController: UIViewController {
                 leftSearchText = typed.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : typed
             }
             searchPanel.field.resignFirstResponder()
+            // The page's address leaves the field at once, which goes into
+            // the bar showing its placeholder.
+            if searchReplacesPage { searchPanel.field.replaceText("") }
         }
         if let catcher = dismissCatcher {
             catcher.isUserInteractionEnabled = false
