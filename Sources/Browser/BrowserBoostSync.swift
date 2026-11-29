@@ -30,55 +30,18 @@ enum BrowserBoostSyncMerge {
         local: [BrowserBoost],
         state: BrowserSyncBoostState,
     ) -> [BrowserSyncBoostOperation] {
-        var operations = [BrowserSyncBoostOperation]()
-        var deleting = Set<String>()
-        var written = Set<String>()
-        for boost in local where changedIDs.contains(boost.syncID) {
-            let record = boost.syncRecord
-            guard record.isSyncable, !state.deleted.contains(boost.syncID) else { continue }
-            written.insert(boost.syncID)
-            if state.live[boost.syncID]?.record != record {
-                operations.append(.upsert(id: boost.syncID, record: record))
-            }
-            for other in state.liveIDs(forHost: boost.host) where other != boost.syncID {
-                if deleting.insert(other).inserted {
-                    operations.append(.delete(id: other))
-                }
-            }
-        }
-        let localHosts = Set(local.map(\.host))
-        for (id, host) in removed.sorted(by: { $0.key < $1.key }) {
-            if state.live[id] != nil, !written.contains(id), deleting.insert(id).inserted {
-                operations.append(.delete(id: id))
-            }
-            guard !localHosts.contains(host) else { continue }
-            for other in state.liveIDs(forHost: host) where deleting.insert(other).inserted {
-                operations.append(.delete(id: other))
-            }
-        }
-        return operations
+        coreBoostSyncOperations(
+            changedIds: Array(changedIDs),
+            removed: removed.map { CoreRemovedBoost(id: $0.key, host: $0.value) },
+            local: local.map(\.core),
+            state: state.core,
+        ).map(BrowserSyncBoostOperation.init)
     }
 
     /// The boosts to show: each host's synced boost in this Mac's order, then
     /// hosts that are new here. A local boost sync does not know yet stays.
     static func merged(local: [BrowserBoost], state: BrowserSyncBoostState) -> [BrowserBoost] {
-        let winners = state.winners
-        let winnerByHost = Dictionary(winners.map { ($0.record.host, $0) }, uniquingKeysWith: { first, _ in first })
-        var result = [BrowserBoost]()
-        var shownHosts = Set<String>()
-        for boost in local where !shownHosts.contains(boost.host) {
-            if let winner = winnerByHost[boost.host] {
-                result.append(BrowserBoost(winner))
-                shownHosts.insert(boost.host)
-            } else if !state.knows(boost.syncID) {
-                result.append(boost)
-                shownHosts.insert(boost.host)
-            }
-        }
-        for winner in winners where shownHosts.insert(winner.record.host).inserted {
-            result.append(BrowserBoost(winner))
-        }
-        return result
+        coreBoostSyncMerged(local: local.map(\.core), state: state.core).map(BrowserBoost.init)
     }
 }
 

@@ -1044,6 +1044,230 @@ public func FfiConverterTypeCoreBookmarkStore_lift(_ handle: UInt64) throws -> C
 
 
 /**
+ * The boosts both page engines read as documents start, kept on this side so a document does not send them
+ * across again.
+ */
+public protocol CoreBoostCatalogProtocol: AnyObject, Sendable {
+    
+    /**
+     * The place of the boost a page applies: the closest domain's boost that is on and adds something.
+     */
+    func applicable(url: String)  -> UInt32?
+    
+    /**
+     * The scripts a new document of the address runs, stylesheet first.
+     */
+    func documentScripts(url: String)  -> [String]
+    
+    /**
+     * The host whose boost a page edits: the closest existing one, else the page's own site.
+     */
+    func editableHost(url: String)  -> String?
+    
+    /**
+     * The place of the boost of the closest domain that has one, on or off.
+     */
+    func matching(url: String)  -> UInt32?
+    
+    /**
+     * What each open page needs when these boosts become `new`.
+     */
+    func refreshes(new: CoreBoostCatalog, urls: [String])  -> [CoreBoostRefresh]
+    
+    func update(boosts: [CoreBoost]) 
+    
+}
+/**
+ * The boosts both page engines read as documents start, kept on this side so a document does not send them
+ * across again.
+ */
+open class CoreBoostCatalog: CoreBoostCatalogProtocol, @unchecked Sendable {
+    fileprivate let handle: UInt64
+
+    /// Used to instantiate a [FFIObject] without an actual handle, for fakes in tests, mostly.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public struct NoHandle {
+        public init() {}
+    }
+
+    // TODO: We'd like this to be `private` but for Swifty reasons,
+    // we can't implement `FfiConverter` without making this `required` and we can't
+    // make it `required` without making it `public`.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    required public init(unsafeFromHandle handle: UInt64) {
+        self.handle = handle
+    }
+
+    // This constructor can be used to instantiate a fake object.
+    // - Parameter noHandle: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
+    //
+    // - Warning:
+    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing handle the FFI lower functions will crash.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public init(noHandle: NoHandle) {
+        self.handle = 0
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public func uniffiCloneHandle() -> UInt64 {
+        return try! rustCall { uniffi_openarc_core_fn_clone_coreboostcatalog(self.handle, $0) }
+    }
+public convenience init() {
+    let handle =
+        try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_constructor_coreboostcatalog_new(uniffiCallStatus
+    )
+}
+    self.init(unsafeFromHandle: handle)
+}
+
+    deinit {
+        if handle == 0 {
+            // Mock objects have handle=0 don't try to free them
+            return
+        }
+
+        try! rustCall { uniffi_openarc_core_fn_free_coreboostcatalog(handle, $0) }
+    }
+
+    
+
+    
+    /**
+     * The place of the boost a page applies: the closest domain's boost that is on and adds something.
+     */
+open func applicable(url: String) -> UInt32?  {
+    return try!  FfiConverterOptionUInt32.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_method_coreboostcatalog_applicable(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(url),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * The scripts a new document of the address runs, stylesheet first.
+     */
+open func documentScripts(url: String) -> [String]  {
+    return try!  FfiConverterSequenceString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_method_coreboostcatalog_document_scripts(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(url),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * The host whose boost a page edits: the closest existing one, else the page's own site.
+     */
+open func editableHost(url: String) -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_method_coreboostcatalog_editable_host(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(url),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * The place of the boost of the closest domain that has one, on or off.
+     */
+open func matching(url: String) -> UInt32?  {
+    return try!  FfiConverterOptionUInt32.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_method_coreboostcatalog_matching(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(url),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * What each open page needs when these boosts become `new`.
+     */
+open func refreshes(new: CoreBoostCatalog, urls: [String]) -> [CoreBoostRefresh]  {
+    return try!  FfiConverterSequenceTypeCoreBoostRefresh.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_method_coreboostcatalog_refreshes(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeCoreBoostCatalog_lower(new),
+        FfiConverterSequenceString.lower(urls),uniffiCallStatus
+    )
+})
+}
+    
+open func update(boosts: [CoreBoost])  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_method_coreboostcatalog_update(
+            self.uniffiCloneHandle(),
+        FfiConverterSequenceTypeCoreBoost.lower(boosts),uniffiCallStatus
+    )
+}
+}
+    
+
+    
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreBoostCatalog: FfiConverter {
+    typealias FfiType = UInt64
+    typealias SwiftType = CoreBoostCatalog
+
+    public static func lift(_ handle: UInt64) throws -> CoreBoostCatalog {
+        return CoreBoostCatalog(unsafeFromHandle: handle)
+    }
+
+    public static func lower(_ value: CoreBoostCatalog) -> UInt64 {
+        return value.uniffiCloneHandle()
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreBoostCatalog {
+        let handle: UInt64 = try readInt(&buf)
+        return try lift(handle)
+    }
+
+    public static func write(_ value: CoreBoostCatalog, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreBoostCatalog_lift(_ handle: UInt64) throws -> CoreBoostCatalog {
+    return try FfiConverterTypeCoreBoostCatalog.lift(handle)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreBoostCatalog_lower(_ value: CoreBoostCatalog) -> UInt64 {
+    return FfiConverterTypeCoreBoostCatalog.lower(value)
+}
+
+
+
+
+
+
+/**
  * A Library folder of captures.
  */
 public protocol CoreCaptureStoreProtocol: AnyObject, Sendable {
@@ -6761,6 +6985,111 @@ public func FfiConverterTypeCoreBookmarkItem_lift(_ buf: RustBuffer) throws -> C
 }
 
 
+/**
+ * A site's boost as this device keeps it.
+ */
+public struct CoreBoost: Equatable, Hashable {
+    /**
+     * The boost's identity across devices.
+     */
+    public var syncId: String
+    public var host: String
+    public var isEnabled: Bool
+    public var css: String
+    public var javaScript: String
+    /**
+     * CSS selectors of hidden elements, in the order they were zapped.
+     */
+    public var zappedSelectors: [String]
+    public var title: String?
+    public var colors: CoreBoostColors?
+    public var fontFamily: String?
+    public var textCase: CoreBoostTextCase?
+    public var textZoom: Double?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * The boost's identity across devices.
+         */syncId: String, host: String, isEnabled: Bool, css: String, javaScript: String, 
+        /**
+         * CSS selectors of hidden elements, in the order they were zapped.
+         */zappedSelectors: [String], title: String?, colors: CoreBoostColors?, fontFamily: String?, textCase: CoreBoostTextCase?, textZoom: Double?) {
+        self.syncId = syncId
+        self.host = host
+        self.isEnabled = isEnabled
+        self.css = css
+        self.javaScript = javaScript
+        self.zappedSelectors = zappedSelectors
+        self.title = title
+        self.colors = colors
+        self.fontFamily = fontFamily
+        self.textCase = textCase
+        self.textZoom = textZoom
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreBoost: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreBoost: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreBoost {
+        return
+            try CoreBoost(
+                syncId: FfiConverterString.read(from: &buf), 
+                host: FfiConverterString.read(from: &buf), 
+                isEnabled: FfiConverterBool.read(from: &buf), 
+                css: FfiConverterString.read(from: &buf), 
+                javaScript: FfiConverterString.read(from: &buf), 
+                zappedSelectors: FfiConverterSequenceString.read(from: &buf), 
+                title: FfiConverterOptionString.read(from: &buf), 
+                colors: FfiConverterOptionTypeCoreBoostColors.read(from: &buf), 
+                fontFamily: FfiConverterOptionString.read(from: &buf), 
+                textCase: FfiConverterOptionTypeCoreBoostTextCase.read(from: &buf), 
+                textZoom: FfiConverterOptionDouble.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreBoost, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.syncId, into: &buf)
+        FfiConverterString.write(value.host, into: &buf)
+        FfiConverterBool.write(value.isEnabled, into: &buf)
+        FfiConverterString.write(value.css, into: &buf)
+        FfiConverterString.write(value.javaScript, into: &buf)
+        FfiConverterSequenceString.write(value.zappedSelectors, into: &buf)
+        FfiConverterOptionString.write(value.title, into: &buf)
+        FfiConverterOptionTypeCoreBoostColors.write(value.colors, into: &buf)
+        FfiConverterOptionString.write(value.fontFamily, into: &buf)
+        FfiConverterOptionTypeCoreBoostTextCase.write(value.textCase, into: &buf)
+        FfiConverterOptionDouble.write(value.textZoom, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreBoost_lift(_ buf: RustBuffer) throws -> CoreBoost {
+    return try FfiConverterTypeCoreBoost.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreBoost_lower(_ value: CoreBoost) -> RustBuffer {
+    return FfiConverterTypeCoreBoost.lower(value)
+}
+
+
 public struct CoreBoostColors: Equatable, Hashable {
     public var tint: CoreBoostTint?
     public var invertsLightness: Bool
@@ -6827,6 +7156,266 @@ public func FfiConverterTypeCoreBoostColors_lift(_ buf: RustBuffer) throws -> Co
 }
 
 
+/**
+ * The IDs a boost's elements take in a page.
+ */
+public struct CoreBoostElementIds: Equatable, Hashable {
+    public var style: String
+    public var filter: String
+    public var tint: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(style: String, filter: String, tint: String) {
+        self.style = style
+        self.filter = filter
+        self.tint = tint
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreBoostElementIds: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreBoostElementIds: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreBoostElementIds {
+        return
+            try CoreBoostElementIds(
+                style: FfiConverterString.read(from: &buf), 
+                filter: FfiConverterString.read(from: &buf), 
+                tint: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreBoostElementIds, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.style, into: &buf)
+        FfiConverterString.write(value.filter, into: &buf)
+        FfiConverterString.write(value.tint, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreBoostElementIds_lift(_ buf: RustBuffer) throws -> CoreBoostElementIds {
+    return try FfiConverterTypeCoreBoostElementIds.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreBoostElementIds_lower(_ value: CoreBoostElementIds) -> RustBuffer {
+    return FfiConverterTypeCoreBoostElementIds.lower(value)
+}
+
+
+/**
+ * What a boost adds to pages, and what the editor reads of it.
+ */
+public struct CoreBoostFacts: Equatable, Hashable {
+    public var hasContent: Bool
+    public var hasStyle: Bool
+    public var isEmpty: Bool
+    public var zoom: Double
+    public var activeJavaScript: String
+    public var activeStylesheet: String
+    public var activePageStylesheet: String
+    public var activeTintFilter: CoreBoostTintFilter?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(hasContent: Bool, hasStyle: Bool, isEmpty: Bool, zoom: Double, activeJavaScript: String, activeStylesheet: String, activePageStylesheet: String, activeTintFilter: CoreBoostTintFilter?) {
+        self.hasContent = hasContent
+        self.hasStyle = hasStyle
+        self.isEmpty = isEmpty
+        self.zoom = zoom
+        self.activeJavaScript = activeJavaScript
+        self.activeStylesheet = activeStylesheet
+        self.activePageStylesheet = activePageStylesheet
+        self.activeTintFilter = activeTintFilter
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreBoostFacts: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreBoostFacts: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreBoostFacts {
+        return
+            try CoreBoostFacts(
+                hasContent: FfiConverterBool.read(from: &buf), 
+                hasStyle: FfiConverterBool.read(from: &buf), 
+                isEmpty: FfiConverterBool.read(from: &buf), 
+                zoom: FfiConverterDouble.read(from: &buf), 
+                activeJavaScript: FfiConverterString.read(from: &buf), 
+                activeStylesheet: FfiConverterString.read(from: &buf), 
+                activePageStylesheet: FfiConverterString.read(from: &buf), 
+                activeTintFilter: FfiConverterOptionTypeCoreBoostTintFilter.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreBoostFacts, into buf: inout [UInt8]) {
+        FfiConverterBool.write(value.hasContent, into: &buf)
+        FfiConverterBool.write(value.hasStyle, into: &buf)
+        FfiConverterBool.write(value.isEmpty, into: &buf)
+        FfiConverterDouble.write(value.zoom, into: &buf)
+        FfiConverterString.write(value.activeJavaScript, into: &buf)
+        FfiConverterString.write(value.activeStylesheet, into: &buf)
+        FfiConverterString.write(value.activePageStylesheet, into: &buf)
+        FfiConverterOptionTypeCoreBoostTintFilter.write(value.activeTintFilter, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreBoostFacts_lift(_ buf: RustBuffer) throws -> CoreBoostFacts {
+    return try FfiConverterTypeCoreBoostFacts.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreBoostFacts_lower(_ value: CoreBoostFacts) -> RustBuffer {
+    return FfiConverterTypeCoreBoostFacts.lower(value)
+}
+
+
+/**
+ * A font the editor's grid offers and its generic family.
+ */
+public struct CoreBoostFont: Equatable, Hashable {
+    public var family: String
+    public var generic: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(family: String, generic: String) {
+        self.family = family
+        self.generic = generic
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreBoostFont: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreBoostFont: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreBoostFont {
+        return
+            try CoreBoostFont(
+                family: FfiConverterString.read(from: &buf), 
+                generic: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreBoostFont, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.family, into: &buf)
+        FfiConverterString.write(value.generic, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreBoostFont_lift(_ buf: RustBuffer) throws -> CoreBoostFont {
+    return try FfiConverterTypeCoreBoostFont.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreBoostFont_lower(_ value: CoreBoostFont) -> RustBuffer {
+    return FfiConverterTypeCoreBoostFont.lower(value)
+}
+
+
+/**
+ * What a page's style element and SVG filter hold for a boost.
+ */
+public struct CoreBoostStyle: Equatable, Hashable {
+    public var stylesheet: String
+    public var pageStylesheet: String
+    public var tint: CoreBoostTintFilter?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(stylesheet: String, pageStylesheet: String, tint: CoreBoostTintFilter?) {
+        self.stylesheet = stylesheet
+        self.pageStylesheet = pageStylesheet
+        self.tint = tint
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreBoostStyle: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreBoostStyle: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreBoostStyle {
+        return
+            try CoreBoostStyle(
+                stylesheet: FfiConverterString.read(from: &buf), 
+                pageStylesheet: FfiConverterString.read(from: &buf), 
+                tint: FfiConverterOptionTypeCoreBoostTintFilter.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreBoostStyle, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.stylesheet, into: &buf)
+        FfiConverterString.write(value.pageStylesheet, into: &buf)
+        FfiConverterOptionTypeCoreBoostTintFilter.write(value.tint, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreBoostStyle_lift(_ buf: RustBuffer) throws -> CoreBoostStyle {
+    return try FfiConverterTypeCoreBoostStyle.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreBoostStyle_lower(_ value: CoreBoostStyle) -> RustBuffer {
+    return FfiConverterTypeCoreBoostStyle.lower(value)
+}
+
+
 public struct CoreBoostTint: Equatable, Hashable {
     public var hue: Double
     public var saturation: Double
@@ -6882,6 +7471,153 @@ public func FfiConverterTypeCoreBoostTint_lift(_ buf: RustBuffer) throws -> Core
 #endif
 @Sendable public func FfiConverterTypeCoreBoostTint_lower(_ value: CoreBoostTint) -> RustBuffer {
     return FfiConverterTypeCoreBoostTint.lower(value)
+}
+
+
+/**
+ * The SVG filter of a tint: the page's lightness mapped onto the tint's colors, one table per channel,
+ * mixed with its own colors by `original`.
+ */
+public struct CoreBoostTintFilter: Equatable, Hashable {
+    public var red: [Double]
+    public var green: [Double]
+    public var blue: [Double]
+    public var original: Double
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(red: [Double], green: [Double], blue: [Double], original: Double) {
+        self.red = red
+        self.green = green
+        self.blue = blue
+        self.original = original
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreBoostTintFilter: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreBoostTintFilter: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreBoostTintFilter {
+        return
+            try CoreBoostTintFilter(
+                red: FfiConverterSequenceDouble.read(from: &buf), 
+                green: FfiConverterSequenceDouble.read(from: &buf), 
+                blue: FfiConverterSequenceDouble.read(from: &buf), 
+                original: FfiConverterDouble.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreBoostTintFilter, into buf: inout [UInt8]) {
+        FfiConverterSequenceDouble.write(value.red, into: &buf)
+        FfiConverterSequenceDouble.write(value.green, into: &buf)
+        FfiConverterSequenceDouble.write(value.blue, into: &buf)
+        FfiConverterDouble.write(value.original, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreBoostTintFilter_lift(_ buf: RustBuffer) throws -> CoreBoostTintFilter {
+    return try FfiConverterTypeCoreBoostTintFilter.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreBoostTintFilter_lower(_ value: CoreBoostTintFilter) -> RustBuffer {
+    return FfiConverterTypeCoreBoostTintFilter.lower(value)
+}
+
+
+/**
+ * The scripts that let the user hide page elements by clicking them.
+ */
+public struct CoreBoostZapScripts: Equatable, Hashable {
+    /**
+     * Starts zapping: the element under the pointer is outlined, a click hides it and records its
+     * selector, Escape ends. Answers "started", or "active" when the page already zaps.
+     */
+    public var start: String
+    /**
+     * The elements zapped since the last poll, and whether zapping ended.
+     */
+    public var poll: String
+    /**
+     * Ends zapping and answers as the poll does.
+     */
+    public var stop: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * Starts zapping: the element under the pointer is outlined, a click hides it and records its
+         * selector, Escape ends. Answers "started", or "active" when the page already zaps.
+         */start: String, 
+        /**
+         * The elements zapped since the last poll, and whether zapping ended.
+         */poll: String, 
+        /**
+         * Ends zapping and answers as the poll does.
+         */stop: String) {
+        self.start = start
+        self.poll = poll
+        self.stop = stop
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreBoostZapScripts: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreBoostZapScripts: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreBoostZapScripts {
+        return
+            try CoreBoostZapScripts(
+                start: FfiConverterString.read(from: &buf), 
+                poll: FfiConverterString.read(from: &buf), 
+                stop: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreBoostZapScripts, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.start, into: &buf)
+        FfiConverterString.write(value.poll, into: &buf)
+        FfiConverterString.write(value.stop, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreBoostZapScripts_lift(_ buf: RustBuffer) throws -> CoreBoostZapScripts {
+    return try FfiConverterTypeCoreBoostZapScripts.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreBoostZapScripts_lower(_ value: CoreBoostZapScripts) -> RustBuffer {
+    return FfiConverterTypeCoreBoostZapScripts.lower(value)
 }
 
 
@@ -9807,6 +10543,63 @@ public func FfiConverterTypeCoreProfile_lift(_ buf: RustBuffer) throws -> CorePr
 #endif
 @Sendable public func FfiConverterTypeCoreProfile_lower(_ value: CoreProfile) -> RustBuffer {
     return FfiConverterTypeCoreProfile.lower(value)
+}
+
+
+/**
+ * A removed boost's identity and host.
+ */
+public struct CoreRemovedBoost: Equatable, Hashable {
+    public var id: String
+    public var host: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(id: String, host: String) {
+        self.id = id
+        self.host = host
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreRemovedBoost: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreRemovedBoost: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreRemovedBoost {
+        return
+            try CoreRemovedBoost(
+                id: FfiConverterString.read(from: &buf), 
+                host: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreRemovedBoost, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.id, into: &buf)
+        FfiConverterString.write(value.host, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreRemovedBoost_lift(_ buf: RustBuffer) throws -> CoreRemovedBoost {
+    return try FfiConverterTypeCoreRemovedBoost.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreRemovedBoost_lower(_ value: CoreRemovedBoost) -> RustBuffer {
+    return FfiConverterTypeCoreRemovedBoost.lower(value)
 }
 
 
@@ -15197,6 +15990,63 @@ public func FfiConverterTypeCoreWebExtensionVersion_lift(_ buf: RustBuffer) thro
 }
 
 
+/**
+ * The elements zapped since the last poll, and whether zapping ended.
+ */
+public struct CoreZapPoll: Equatable, Hashable {
+    public var picked: [String]
+    public var done: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(picked: [String], done: Bool) {
+        self.picked = picked
+        self.done = done
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreZapPoll: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreZapPoll: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreZapPoll {
+        return
+            try CoreZapPoll(
+                picked: FfiConverterSequenceString.read(from: &buf), 
+                done: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreZapPoll, into buf: inout [UInt8]) {
+        FfiConverterSequenceString.write(value.picked, into: &buf)
+        FfiConverterBool.write(value.done, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreZapPoll_lift(_ buf: RustBuffer) throws -> CoreZapPoll {
+    return try FfiConverterTypeCoreZapPoll.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreZapPoll_lower(_ value: CoreZapPoll) -> RustBuffer {
+    return FfiConverterTypeCoreZapPoll.lower(value)
+}
+
+
 public 
 enum CoreAmoAddonError: Swift.Error, Equatable, Hashable, Foundation.LocalizedError {
 
@@ -15266,6 +16116,91 @@ public func FfiConverterTypeCoreAmoAddonError_lift(_ buf: RustBuffer) throws -> 
 @Sendable public func FfiConverterTypeCoreAmoAddonError_lower(_ value: CoreAmoAddonError) -> RustBuffer {
     return FfiConverterTypeCoreAmoAddonError.lower(value)
 }
+
+
+/**
+ * What an open page needs after the boosts changed.
+ */
+
+public enum CoreBoostRefresh: Equatable, Hashable {
+    
+    case none
+    /**
+     * The page's stylesheet changed: this script puts the new one in place.
+     */
+    case restyle(script: String
+    )
+    /**
+     * The page's JavaScript changed, which only a new document undoes or runs.
+     */
+    case reload
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension CoreBoostRefresh: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreBoostRefresh: FfiConverterRustBuffer {
+    typealias SwiftType = CoreBoostRefresh
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreBoostRefresh {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .none
+        
+        case 2: return .restyle(script: try FfiConverterString.read(from: &buf)
+        )
+        
+        case 3: return .reload
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: CoreBoostRefresh, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .none:
+            writeInt(&buf, Int32(1))
+        
+        
+        case let .restyle(script):
+            writeInt(&buf, Int32(2))
+            FfiConverterString.write(script, into: &buf)
+            
+        
+        case .reload:
+            writeInt(&buf, Int32(3))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreBoostRefresh_lift(_ buf: RustBuffer) throws -> CoreBoostRefresh {
+    return try FfiConverterTypeCoreBoostRefresh.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreBoostRefresh_lower(_ value: CoreBoostRefresh) -> RustBuffer {
+    return FfiConverterTypeCoreBoostRefresh.lower(value)
+}
+
 
 
 
@@ -20485,6 +21420,30 @@ fileprivate struct FfiConverterOptionTypeCoreBoostTint: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeCoreBoostTintFilter: FfiConverterRustBuffer {
+    typealias SwiftType = CoreBoostTintFilter?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeCoreBoostTintFilter.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeCoreBoostTintFilter.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypeCoreCapture: FfiConverterRustBuffer {
     typealias SwiftType = CoreCapture?
 
@@ -21253,6 +22212,30 @@ fileprivate struct FfiConverterOptionTypeCoreWebExtensionStoreItem: FfiConverter
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeCoreZapPoll: FfiConverterRustBuffer {
+    typealias SwiftType = CoreZapPoll?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeCoreZapPoll.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeCoreZapPoll.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypeCoreBoostTextCase: FfiConverterRustBuffer {
     typealias SwiftType = CoreBoostTextCase?
 
@@ -21933,6 +22916,56 @@ fileprivate struct FfiConverterSequenceTypeCoreBookmarkItem: FfiConverterRustBuf
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeCoreBoost: FfiConverterRustBuffer {
+    typealias SwiftType = [CoreBoost]
+
+    public static func write(_ value: [CoreBoost], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeCoreBoost.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [CoreBoost] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [CoreBoost]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeCoreBoost.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeCoreBoostFont: FfiConverterRustBuffer {
+    typealias SwiftType = [CoreBoostFont]
+
+    public static func write(_ value: [CoreBoostFont], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeCoreBoostFont.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [CoreBoostFont] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [CoreBoostFont]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeCoreBoostFont.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeCoreCapture: FfiConverterRustBuffer {
     typealias SwiftType = [CoreCapture]
 
@@ -22550,6 +23583,31 @@ fileprivate struct FfiConverterSequenceTypeCoreProfile: FfiConverterRustBuffer {
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypeCoreProfile.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeCoreRemovedBoost: FfiConverterRustBuffer {
+    typealias SwiftType = [CoreRemovedBoost]
+
+    public static func write(_ value: [CoreRemovedBoost], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeCoreRemovedBoost.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [CoreRemovedBoost] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [CoreRemovedBoost]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeCoreRemovedBoost.read(from: &buf))
         }
         return seq
     }
@@ -23333,6 +24391,31 @@ fileprivate struct FfiConverterSequenceTypeCoreWebExtensionVersion: FfiConverter
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeCoreBoostRefresh: FfiConverterRustBuffer {
+    typealias SwiftType = [CoreBoostRefresh]
+
+    public static func write(_ value: [CoreBoostRefresh], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeCoreBoostRefresh.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [CoreBoostRefresh] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [CoreBoostRefresh]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeCoreBoostRefresh.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeCoreDocumentOption: FfiConverterRustBuffer {
     typealias SwiftType = [CoreDocumentOption]
 
@@ -24010,6 +25093,320 @@ public func coreBookmarkNormalizedUrl(url: String) -> String  {
         uniffiCallStatus in
     uniffi_openarc_core_fn_func_core_bookmark_normalized_url(
         FfiConverterString.lower(url),uniffiCallStatus
+    )
+})
+}
+/**
+ * The host, then each parent domain: `a.b.c`, `b.c`, `c`.
+ */
+public func coreBoostCandidateHosts(host: String) -> [String]  {
+    return try!  FfiConverterSequenceString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_boost_candidate_hosts(
+        FfiConverterString.lower(host),uniffiCallStatus
+    )
+})
+}
+/**
+ * The root's filter rules of the colors.
+ */
+public func coreBoostColorRules(colors: CoreBoostColors, filterId: String) -> [String]  {
+    return try!  FfiConverterSequenceString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_boost_color_rules(
+        FfiConverterTypeCoreBoostColors_lower(colors),
+        FfiConverterString.lower(filterId),uniffiCallStatus
+    )
+})
+}
+/**
+ * Whether the colors change nothing on the page.
+ */
+public func coreBoostColorsAreOriginal(colors: CoreBoostColors) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_boost_colors_are_original(
+        FfiConverterTypeCoreBoostColors_lower(colors),uniffiCallStatus
+    )
+})
+}
+/**
+ * A number as CSS takes it: at most three decimals, no trailing zeros.
+ */
+public func coreBoostCssNumber(value: Double) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_boost_css_number(
+        FfiConverterDouble.lower(value),uniffiCallStatus
+    )
+})
+}
+/**
+ * The name lists and the editor show: the boost's own unless blank.
+ */
+public func coreBoostDisplayTitle(title: String?) -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_boost_display_title(
+        FfiConverterOptionString.lower(title),uniffiCallStatus
+    )
+})
+}
+/**
+ * The scripts a new document of the boost runs, stylesheet first.
+ */
+public func coreBoostDocumentScripts(boost: CoreBoost) -> [String]  {
+    return try!  FfiConverterSequenceString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_boost_document_scripts(
+        FfiConverterTypeCoreBoost_lower(boost),uniffiCallStatus
+    )
+})
+}
+public func coreBoostElementIds() -> CoreBoostElementIds  {
+    return try!  FfiConverterTypeCoreBoostElementIds_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_boost_element_ids(uniffiCallStatus
+    )
+})
+}
+public func coreBoostFacts(boost: CoreBoost) -> CoreBoostFacts  {
+    return try!  FfiConverterTypeCoreBoostFacts_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_boost_facts(
+        FfiConverterTypeCoreBoost_lower(boost),uniffiCallStatus
+    )
+})
+}
+/**
+ * The family quoted, then its generic family as the fallback.
+ */
+public func coreBoostFontCssValue(family: String) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_boost_font_css_value(
+        FfiConverterString.lower(family),uniffiCallStatus
+    )
+})
+}
+/**
+ * The fonts the editor's grid offers, five to a row: sans, rounded and monospaced, serif, then display faces.
+ */
+public func coreBoostFonts() -> [CoreBoostFont]  {
+    return try!  FfiConverterSequenceTypeCoreBoostFont.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_boost_fonts(uniffiCallStatus
+    )
+})
+}
+/**
+ * A synced boost as this device keeps it.
+ */
+public func coreBoostFromSync(entry: CoreSyncBoostEntry) -> CoreBoost  {
+    return try!  FfiConverterTypeCoreBoost_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_boost_from_sync(
+        FfiConverterTypeCoreSyncBoostEntry_lower(entry),uniffiCallStatus
+    )
+})
+}
+/**
+ * The site of a web address: its normalized host. `None` for other schemes.
+ */
+public func coreBoostHost(url: String) -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_boost_host(
+        FfiConverterString.lower(url),uniffiCallStatus
+    )
+})
+}
+/**
+ * Runs the user's JavaScript once per document, after the page is parsed.
+ */
+public func coreBoostJavaScriptScript(javaScript: String) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_boost_java_script_script(
+        FfiConverterString.lower(javaScript),uniffiCallStatus
+    )
+})
+}
+/**
+ * A host as boosts store it: lowercased, without trailing dots or a leading `www.`; `None` when nothing is
+ * left.
+ */
+public func coreBoostNormalizedHost(host: String) -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_boost_normalized_host(
+        FfiConverterString.lower(host),uniffiCallStatus
+    )
+})
+}
+/**
+ * A hue moved into 0 up to 360.
+ */
+public func coreBoostNormalizedHue(hue: Double) -> Double  {
+    return try!  FfiConverterDouble.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_boost_normalized_hue(
+        FfiConverterDouble.lower(hue),uniffiCallStatus
+    )
+})
+}
+/**
+ * The red, green and blue of a hue, saturation and lightness, each 0 to 1.
+ */
+public func coreBoostRgb(hue: Double, saturation: Double, lightness: Double) -> [Double]  {
+    return try!  FfiConverterSequenceDouble.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_boost_rgb(
+        FfiConverterDouble.lower(hue),
+        FfiConverterDouble.lower(saturation),
+        FfiConverterDouble.lower(lightness),uniffiCallStatus
+    )
+})
+}
+/**
+ * Puts the stylesheet last in the document, replacing an earlier one, and moves it last again once the
+ * page is parsed, so its rules win ties. The top document also takes the page rules and the tint's SVG
+ * filter. An empty style removes both.
+ */
+public func coreBoostStyleScript(style: CoreBoostStyle) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_boost_style_script(
+        FfiConverterTypeCoreBoostStyle_lower(style),uniffiCallStatus
+    )
+})
+}
+/**
+ * The boosts to show: each host's synced boost in this device's order, then hosts that are new here. A
+ * local boost sync does not know yet stays.
+ */
+public func coreBoostSyncMerged(local: [CoreBoost], state: CoreSyncBoostState) -> [CoreBoost]  {
+    return try!  FfiConverterSequenceTypeCoreBoost.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_boost_sync_merged(
+        FfiConverterSequenceTypeCoreBoost.lower(local),
+        FfiConverterTypeCoreSyncBoostState_lower(state),uniffiCallStatus
+    )
+})
+}
+/**
+ * Writes for local edits. A changed boost replaces its synced record and retires the host's other synced
+ * boosts; a removed boost is deleted with the host's others, unless another local boost now holds the host.
+ * A boost deleted elsewhere stays deleted: the edit does not bring it back.
+ */
+public func coreBoostSyncOperations(changedIds: [String], removed: [CoreRemovedBoost], local: [CoreBoost], state: CoreSyncBoostState) -> [CoreSyncBoostOperation]  {
+    return try!  FfiConverterSequenceTypeCoreSyncBoostOperation.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_boost_sync_operations(
+        FfiConverterSequenceString.lower(changedIds),
+        FfiConverterSequenceTypeCoreRemovedBoost.lower(removed),
+        FfiConverterSequenceTypeCoreBoost.lower(local),
+        FfiConverterTypeCoreSyncBoostState_lower(state),uniffiCallStatus
+    )
+})
+}
+public func coreBoostSyncRecord(boost: CoreBoost) -> CoreSyncBoostRecord  {
+    return try!  FfiConverterTypeCoreSyncBoostRecord_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_boost_sync_record(
+        FfiConverterTypeCoreBoost_lower(boost),uniffiCallStatus
+    )
+})
+}
+/**
+ * A boost's style with every number moved into the bounds sync accepts.
+ */
+public func coreBoostSyncStyle(boost: CoreBoost) -> CoreSyncBoostStyle  {
+    return try!  FfiConverterTypeCoreSyncBoostStyle_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_boost_sync_style(
+        FfiConverterTypeCoreBoost_lower(boost),uniffiCallStatus
+    )
+})
+}
+/**
+ * A tint as the editor makes one: its hue on the wheel and its saturation from 0 to 1.
+ */
+public func coreBoostTint(hue: Double, saturation: Double, secondaryHueOffset: Double) -> CoreBoostTint  {
+    return try!  FfiConverterTypeCoreBoostTint_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_boost_tint(
+        FfiConverterDouble.lower(hue),
+        FfiConverterDouble.lower(saturation),
+        FfiConverterDouble.lower(secondaryHueOffset),uniffiCallStatus
+    )
+})
+}
+/**
+ * The SVG filter of a tint.
+ */
+public func coreBoostTintFilter(tint: CoreBoostTint, originalSaturation: Double) -> CoreBoostTintFilter  {
+    return try!  FfiConverterTypeCoreBoostTintFilter_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_boost_tint_filter(
+        FfiConverterTypeCoreBoostTint_lower(tint),
+        FfiConverterDouble.lower(originalSaturation),uniffiCallStatus
+    )
+})
+}
+/**
+ * The tint's color for a lightness of the page.
+ */
+public func coreBoostTintRgb(tint: CoreBoostTint, lightness: Double) -> [Double]  {
+    return try!  FfiConverterSequenceDouble.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_boost_tint_rgb(
+        FfiConverterTypeCoreBoostTint_lower(tint),
+        FfiConverterDouble.lower(lightness),uniffiCallStatus
+    )
+})
+}
+/**
+ * WebKit's user scripts: every boost's scripts, each run only where its boost is the one that applies. They
+ * run in every frame at document start.
+ */
+public func coreBoostWebkitUserScripts(boosts: [CoreBoost]) -> [String]  {
+    return try!  FfiConverterSequenceString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_boost_webkit_user_scripts(
+        FfiConverterSequenceTypeCoreBoost.lower(boosts),uniffiCallStatus
+    )
+})
+}
+/**
+ * A zap poll's answer as `JSONDecoder` reads it.
+ */
+public func coreBoostZapPoll(json: String?) -> CoreZapPoll?  {
+    return try!  FfiConverterOptionTypeCoreZapPoll.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_boost_zap_poll(
+        FfiConverterOptionString.lower(json),uniffiCallStatus
+    )
+})
+}
+public func coreBoostZapScripts() -> CoreBoostZapScripts  {
+    return try!  FfiConverterTypeCoreBoostZapScripts_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_boost_zap_scripts(uniffiCallStatus
+    )
+})
+}
+/**
+ * The boosts with `boost`, just changed, kept under `host`: zapped selectors once each and none blank, colors
+ * and size that change nothing and a blank name left out. A boost left with nothing to add and no name goes.
+ */
+public func coreBoostsPutting(boosts: [CoreBoost], boost: CoreBoost, host: String) -> [CoreBoost]  {
+    return try!  FfiConverterSequenceTypeCoreBoost.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_boosts_putting(
+        FfiConverterSequenceTypeCoreBoost.lower(boosts),
+        FfiConverterTypeCoreBoost_lower(boost),
+        FfiConverterString.lower(host),uniffiCallStatus
     )
 })
 }
@@ -26494,6 +27891,90 @@ private let initializationResult: InitializationResult = {
     if (uniffi_openarc_core_checksum_func_core_bookmark_normalized_url() != 59635) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_openarc_core_checksum_func_core_boost_candidate_hosts() != 37473) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_boost_color_rules() != 53321) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_boost_colors_are_original() != 31167) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_boost_css_number() != 22465) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_boost_display_title() != 43357) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_boost_document_scripts() != 59453) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_boost_element_ids() != 63877) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_boost_facts() != 1703) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_boost_font_css_value() != 35584) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_boost_fonts() != 26467) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_boost_from_sync() != 19691) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_boost_host() != 63085) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_boost_java_script_script() != 51043) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_boost_normalized_host() != 38837) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_boost_normalized_hue() != 2590) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_boost_rgb() != 53427) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_boost_style_script() != 45016) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_boost_sync_merged() != 45726) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_boost_sync_operations() != 50212) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_boost_sync_record() != 59099) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_boost_sync_style() != 37719) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_boost_tint() != 25323) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_boost_tint_filter() != 15689) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_boost_tint_rgb() != 23001) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_boost_webkit_user_scripts() != 12901) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_boost_zap_poll() != 38391) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_boost_zap_scripts() != 65446) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_boosts_putting() != 21749) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_openarc_core_checksum_func_core_command_bar_assemble() != 48862) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -27286,6 +28767,24 @@ private let initializationResult: InitializationResult = {
     if (uniffi_openarc_core_checksum_method_corebookmarkstore_update_bookmark_address() != 40347) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_openarc_core_checksum_method_coreboostcatalog_applicable() != 11856) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_method_coreboostcatalog_document_scripts() != 41022) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_method_coreboostcatalog_editable_host() != 27736) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_method_coreboostcatalog_matching() != 45161) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_method_coreboostcatalog_refreshes() != 15581) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_method_coreboostcatalog_update() != 28902) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_openarc_core_checksum_method_corecapturestore_capture_for_file() != 13990) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -27785,6 +29284,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_constructor_corebookmarkstore_new() != 13818) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_constructor_coreboostcatalog_new() != 55505) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_constructor_corecapturestore_new() != 30290) {

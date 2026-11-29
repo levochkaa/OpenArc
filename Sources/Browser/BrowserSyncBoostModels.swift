@@ -43,13 +43,6 @@ struct BrowserSyncBoostStyle: Codable, Equatable {
         case colors, fontFamily, textCase, textZoom
     }
 
-    static let fontFamilyLimit = 256
-    static let hueRange: ClosedRange<Double> = 0...360
-    static let secondaryHueOffsetRange: ClosedRange<Double> = -360...360
-    static let unitRange: ClosedRange<Double> = 0...1
-    static let colorScaleRange: ClosedRange<Double> = 0...4
-    static let textZoomRange: ClosedRange<Double> = 0.25...4
-
     var colors: BrowserBoostColors?
     var fontFamily: String?
     var textCase: BrowserBoostTextCase?
@@ -66,10 +59,7 @@ struct BrowserSyncBoostStyle: Codable, Equatable {
     /// A boost's style with every number moved into the bounds sync accepts.
     /// The iPhone keeps synced boosts without showing them, so only the Mac makes one.
     init(_ boost: BrowserBoost) {
-        self.colors = boost.colors.map(Self.bounded)
-        self.fontFamily = boost.fontFamily
-        self.textCase = boost.textCase
-        self.textZoom = boost.textZoom.map { Self.bounded($0, to: Self.textZoomRange, default: 1) }
+        self.init(coreBoostSyncStyle(boost: boost.core))
     }
     #endif
 
@@ -94,29 +84,6 @@ struct BrowserSyncBoostStyle: Codable, Equatable {
         self.textCase = (try? values.decodeIfPresent(String.self, forKey: .textCase))
             .flatMap(BrowserBoostTextCase.init(rawValue:))
         self.textZoom = try? values.decodeIfPresent(Double.self, forKey: .textZoom)
-    }
-
-    private static func bounded(_ colors: BrowserBoostColors) -> BrowserBoostColors {
-        BrowserBoostColors(
-            tint: colors.tint.map {
-                .init(
-                    hue: bounded($0.hue, to: hueRange, default: 0),
-                    saturation: bounded($0.saturation, to: unitRange, default: 0),
-                    secondaryHueOffset: bounded(
-                        $0.secondaryHueOffset, to: secondaryHueOffsetRange,
-                        default: BrowserBoostColors.Tint.defaultSecondaryHueOffset,
-                    ),
-                )
-            },
-            invertsLightness: colors.invertsLightness,
-            contrast: bounded(colors.contrast, to: colorScaleRange, default: 1),
-            brightness: bounded(colors.brightness, to: colorScaleRange, default: 1),
-            originalSaturation: bounded(colors.originalSaturation, to: unitRange, default: 0),
-        )
-    }
-
-    private static func bounded(_ value: Double, to range: ClosedRange<Double>, default fallback: Double) -> Double {
-        value.isFinite ? min(max(value, range.lowerBound), range.upperBound) : fallback
     }
 }
 

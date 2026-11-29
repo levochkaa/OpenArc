@@ -107,8 +107,9 @@ extension BrowserChromeModel {
     /// place, changed JavaScript reloads the page.
     func applyBoostChange(from old: [BrowserBoost], to new: [BrowserBoost]) {
         guard !isIncognito else { return }
-        for tab in tabs {
-            switch BrowserBoostRefresh.refresh(forURLString: tab.urlString, from: old, to: new) {
+        let refreshes = BrowserBoostRefresh.refreshes(forURLStrings: tabs.map(\.urlString), from: old, to: new)
+        for (tab, refresh) in zip(tabs, refreshes) {
+            switch refresh {
             case .none:
                 break
             case .restyle(let script):
