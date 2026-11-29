@@ -7390,12 +7390,24 @@ enum BrowserWindowMode: Equatable {
                 }
                 archived = entry
             }
-            let destination: String
-            if spaces.contains(where: { $0.id == original.spaceID }) {
-                destination = original.spaceID
-            } else if request.archiveID == nil, let fallback = selectedSpaceID ?? spaces.first?.id {
-                destination = fallback
-            } else {
+            let now = dateProvider().timeIntervalSince1970.rounded(.down)
+            let restore = coreHistoryRestore(input: CoreHistoryRestoreInput(
+                original: CoreTabSnapshot(
+                    id: original.syncID, urlString: original.urlString, pinnedUrlString: original.pinnedURLString,
+                    userTitleOverride: original.userTitleOverride, placement: original.placement.core,
+                    spaceId: original.spaceID, pinnedFolderId: original.pinnedFolderID,
+                    pinnedSiblingRank: original.pinnedSiblingRank, lastActivityTimestamp: nil,
+                    pageTitle: original.title.isEmpty ? nil : original.title,
+                    systemImageName: tabIconsBySyncID[original.syncID],
+                ),
+                archived: archived?.tab.core,
+                restoredId: request.syncID,
+                spaceIds: spaces.map(\.id),
+                selectedSpaceId: selectedSpaceID,
+                folders: pinnedTabFolders.map(\.placeCore),
+                now: now,
+            ))
+            guard let restoredTab = restore.tab else {
                 archiveError = BrowserStrings.archiveDestinationMissing
                 finishHistoryRestore(request, outcome: .cancelled)
                 return false
@@ -7405,25 +7417,9 @@ enum BrowserWindowMode: Equatable {
             else {
                 throw BrowserTabArchiveError.restoredTabIDNotFresh
             }
-            let now = dateProvider().timeIntervalSince1970.rounded(.down)
             guard now.isFinite else { throw BrowserTabArchiveError.invalidEntry }
-            let placement = archived == nil ? original.placement : .temporary
-            let folderID = placement == .spacePinned && pinnedTabFolders
-                .contains(where: { $0.id == original.pinnedFolderID && $0.spaceID == destination })
-                ? original.pinnedFolderID
-                : nil
-            let restored = BrowserTabSessionSnapshotTab(
-                id: request.syncID, urlString: archived?.tab.urlString ?? original.urlString,
-                pinnedURLString: placement.keepsPinnedURL ? original.pinnedURLString : nil,
-                userTitleOverride: archived?.tab.userTitleOverride ?? original.userTitleOverride,
-                placement: placement, spaceID: destination, pinnedFolderID: folderID,
-                lastActivityTimestamp: now,
-                pinnedSiblingRank: destination == original.spaceID && folderID == original.pinnedFolderID
-                    ? original.pinnedSiblingRank
-                    : nil,
-                pageTitle: archived?.tab.pageTitle ?? (original.title.isEmpty ? nil : original.title),
-                systemImageName: archived?.tab.systemImageName ?? tabIconsBySyncID[original.syncID],
-            )
+            let restored = BrowserTabSessionSnapshotTab(restoredTab)
+            let destination = restoredTab.spaceId ?? original.spaceID
             let shouldSelect = request.snapshot.wasSelectedTab || selectedTabID == nil
             let outgoing = shouldSelect && canRecordExplicitViewingActivity && selectedTab?.creationState == .ready
                 ? selectedTab

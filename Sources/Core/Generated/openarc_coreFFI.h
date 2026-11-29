@@ -2081,6 +2081,11 @@ RustBuffer uniffi_openarc_core_fn_func_core_page_address_text(RustBuffer url, Ru
 RustBuffer uniffi_openarc_core_fn_func_core_folder_and_descendants(RustBuffer folders, RustBuffer id, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_HISTORY_RESTORE
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_HISTORY_RESTORE
+RustBuffer uniffi_openarc_core_fn_func_core_history_restore(RustBuffer input, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_RESTORED_FOLDERS
 #define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_RESTORED_FOLDERS
 RustBuffer uniffi_openarc_core_fn_func_core_restored_folders(RustBuffer folders, RustBuffer space_ids, RustCallStatus *_Nonnull out_status
@@ -3672,6 +3677,12 @@ uint16_t uniffi_openarc_core_checksum_func_core_page_address_text(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_FOLDER_AND_DESCENDANTS
 #define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_FOLDER_AND_DESCENDANTS
 uint16_t uniffi_openarc_core_checksum_func_core_folder_and_descendants(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_HISTORY_RESTORE
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_HISTORY_RESTORE
+uint16_t uniffi_openarc_core_checksum_func_core_history_restore(void
     
 );
 #endif

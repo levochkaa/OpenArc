@@ -7090,6 +7090,160 @@ public func FfiConverterTypeCoreFolderSnapshot_lift(_ buf: RustBuffer) throws ->
 
 
 /**
+ * The tab a restore brings back, or `None` when an archived tab's Space is gone.
+ */
+public struct CoreHistoryRestore: Equatable, Hashable {
+    public var tab: CoreTabSnapshot?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(tab: CoreTabSnapshot?) {
+        self.tab = tab
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreHistoryRestore: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreHistoryRestore: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreHistoryRestore {
+        return
+            try CoreHistoryRestore(
+                tab: FfiConverterOptionTypeCoreTabSnapshot.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreHistoryRestore, into buf: inout [UInt8]) {
+        FfiConverterOptionTypeCoreTabSnapshot.write(value.tab, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreHistoryRestore_lift(_ buf: RustBuffer) throws -> CoreHistoryRestore {
+    return try FfiConverterTypeCoreHistoryRestore.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreHistoryRestore_lower(_ value: CoreHistoryRestore) -> RustBuffer {
+    return FfiConverterTypeCoreHistoryRestore.lower(value)
+}
+
+
+/**
+ * A closed or archived tab coming back.
+ */
+public struct CoreHistoryRestoreInput: Equatable, Hashable {
+    /**
+     * The tab as it was closed; its page title is `None` when it had none.
+     */
+    public var original: CoreTabSnapshot
+    /**
+     * The archive's copy, when it comes back from the archive.
+     */
+    public var archived: CoreTabSnapshot?
+    /**
+     * The fresh sync ID the restored tab takes.
+     */
+    public var restoredId: String
+    public var spaceIds: [String]
+    public var selectedSpaceId: String?
+    public var folders: [CoreFolderPlace]
+    /**
+     * Seconds since 1970, whole.
+     */
+    public var now: Double
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * The tab as it was closed; its page title is `None` when it had none.
+         */original: CoreTabSnapshot, 
+        /**
+         * The archive's copy, when it comes back from the archive.
+         */archived: CoreTabSnapshot?, 
+        /**
+         * The fresh sync ID the restored tab takes.
+         */restoredId: String, spaceIds: [String], selectedSpaceId: String?, folders: [CoreFolderPlace], 
+        /**
+         * Seconds since 1970, whole.
+         */now: Double) {
+        self.original = original
+        self.archived = archived
+        self.restoredId = restoredId
+        self.spaceIds = spaceIds
+        self.selectedSpaceId = selectedSpaceId
+        self.folders = folders
+        self.now = now
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreHistoryRestoreInput: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreHistoryRestoreInput: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreHistoryRestoreInput {
+        return
+            try CoreHistoryRestoreInput(
+                original: FfiConverterTypeCoreTabSnapshot.read(from: &buf), 
+                archived: FfiConverterOptionTypeCoreTabSnapshot.read(from: &buf), 
+                restoredId: FfiConverterString.read(from: &buf), 
+                spaceIds: FfiConverterSequenceString.read(from: &buf), 
+                selectedSpaceId: FfiConverterOptionString.read(from: &buf), 
+                folders: FfiConverterSequenceTypeCoreFolderPlace.read(from: &buf), 
+                now: FfiConverterDouble.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreHistoryRestoreInput, into buf: inout [UInt8]) {
+        FfiConverterTypeCoreTabSnapshot.write(value.original, into: &buf)
+        FfiConverterOptionTypeCoreTabSnapshot.write(value.archived, into: &buf)
+        FfiConverterString.write(value.restoredId, into: &buf)
+        FfiConverterSequenceString.write(value.spaceIds, into: &buf)
+        FfiConverterOptionString.write(value.selectedSpaceId, into: &buf)
+        FfiConverterSequenceTypeCoreFolderPlace.write(value.folders, into: &buf)
+        FfiConverterDouble.write(value.now, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreHistoryRestoreInput_lift(_ buf: RustBuffer) throws -> CoreHistoryRestoreInput {
+    return try FfiConverterTypeCoreHistoryRestoreInput.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreHistoryRestoreInput_lower(_ value: CoreHistoryRestoreInput) -> RustBuffer {
+    return FfiConverterTypeCoreHistoryRestoreInput.lower(value)
+}
+
+
+/**
  * A visited page as a row shows it.
  */
 public struct CoreHistorySuggestion: Equatable, Hashable {
@@ -19609,6 +19763,30 @@ fileprivate struct FfiConverterOptionTypeCoreTabMove: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeCoreTabSnapshot: FfiConverterRustBuffer {
+    typealias SwiftType = CoreTabSnapshot?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeCoreTabSnapshot.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeCoreTabSnapshot.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypeCoreTabSplitGroup: FfiConverterRustBuffer {
     typealias SwiftType = CoreTabSplitGroup?
 
@@ -23254,6 +23432,19 @@ public func coreFolderAndDescendants(folders: [CoreFolderPlace], id: String) -> 
 })
 }
 /**
+ * The tab a restore brings back: in its Space, else (a closed tab only) in the selected or first Space; an
+ * archived tab comes back temporary with the archive's page. It keeps its folder while that folder is still
+ * in the Space, and its place among siblings while both stay.
+ */
+public func coreHistoryRestore(input: CoreHistoryRestoreInput) -> CoreHistoryRestore  {
+    return try!  FfiConverterTypeCoreHistoryRestore_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_history_restore(
+        FfiConverterTypeCoreHistoryRestoreInput_lower(input),uniffiCallStatus
+    )
+})
+}
+/**
  * The folders a session keeps: trimmed IDs, each once, in a Space the window has. A folder keeps its parent
  * when a saved folder of that ID is in the same Space.
  */
@@ -24849,6 +25040,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_folder_and_descendants() != 23985) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_history_restore() != 64279) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_restored_folders() != 41086) {

@@ -6,7 +6,7 @@
 use crate::fasthash::{FastMap, FastSet};
 use crate::import::foundation::trim;
 use crate::pinned_url::effective_pinned_url;
-use crate::sync::model::CoreTabPlacement;
+use crate::sync::model::{CoreTabPlacement, CoreTabSnapshot};
 use crate::sync::text::{canonical, same, same_option};
 use crate::tab_selection::{Listed, trimmed_title};
 
@@ -204,6 +204,75 @@ pub(crate) fn tab_folder_fixes(folders: &[CoreFolderPlace], tabs: &[Listed]) -> 
         .collect()
 }
 
+/// A closed or archived tab coming back.
+#[derive(Clone, Debug, uniffi::Record)]
+pub struct CoreHistoryRestoreInput {
+    /// The tab as it was closed; its page title is `None` when it had none.
+    pub original: CoreTabSnapshot,
+    /// The archive's copy, when it comes back from the archive.
+    pub archived: Option<CoreTabSnapshot>,
+    /// The fresh sync ID the restored tab takes.
+    pub restored_id: String,
+    pub space_ids: Vec<String>,
+    pub selected_space_id: Option<String>,
+    pub folders: Vec<CoreFolderPlace>,
+    /// Seconds since 1970, whole.
+    pub now: f64,
+}
+
+/// The tab a restore brings back, or `None` when an archived tab's Space is gone.
+#[derive(Clone, Debug, uniffi::Record)]
+pub struct CoreHistoryRestore {
+    pub tab: Option<CoreTabSnapshot>,
+}
+
+/// The tab a restore brings back: in its Space, else (a closed tab only) in the selected or first Space; an
+/// archived tab comes back temporary with the archive's page. It keeps its folder while that folder is still
+/// in the Space, and its place among siblings while both stay.
+#[uniffi::export(name = "core_history_restore")]
+pub fn history_restore(input: CoreHistoryRestoreInput) -> CoreHistoryRestore {
+    let original = &input.original;
+    let original_space = original.space_id.as_deref().unwrap_or_default();
+    let destination = if input.space_ids.iter().any(|space| same(space, original_space)) {
+        Some(original_space.to_owned())
+    } else if input.archived.is_none() {
+        input.selected_space_id.clone().or_else(|| input.space_ids.first().cloned())
+    } else {
+        None
+    };
+    let Some(destination) = destination else {
+        return CoreHistoryRestore { tab: None };
+    };
+    let archived = input.archived.as_ref();
+    let placement = if archived.is_none() { original.placement } else { CoreTabPlacement::Temporary };
+    let folder = original.pinned_folder_id.as_ref().filter(|folder| {
+        placement == CoreTabPlacement::SpacePinned
+            && input.folders.iter().any(|place| same(&place.id, folder) && same(&place.space_id, &destination))
+    });
+    let keeps_rank = same(&destination, original_space)
+        && same_option(folder.map(String::as_str), original.pinned_folder_id.as_deref());
+    let tab = CoreTabSnapshot {
+        id: Some(input.restored_id.clone()),
+        url_string: archived.map_or_else(|| original.url_string.clone(), |tab| tab.url_string.clone()),
+        pinned_url_string: matches!(placement, CoreTabPlacement::SpacePinned | CoreTabPlacement::App)
+            .then(|| original.pinned_url_string.clone())
+            .flatten(),
+        user_title_override: archived
+            .and_then(|tab| tab.user_title_override.clone())
+            .or_else(|| original.user_title_override.clone()),
+        placement,
+        space_id: Some(destination),
+        pinned_folder_id: folder.cloned(),
+        pinned_sibling_rank: if keeps_rank { original.pinned_sibling_rank } else { None },
+        last_activity_timestamp: Some(input.now),
+        page_title: archived.and_then(|tab| tab.page_title.clone()).or_else(|| original.page_title.clone()),
+        system_image_name: archived
+            .and_then(|tab| tab.system_image_name.clone())
+            .or_else(|| original.system_image_name.clone()),
+    };
+    CoreHistoryRestore { tab: Some(tab) }
+}
+
 #[cfg(test)]
 mod tests {
     use std::io::Read;
@@ -360,6 +429,109 @@ mod tests {
             "{} mismatches:\n{}",
             failures.len(),
             failures[..failures.len().min(20)].join("\n")
+        );
+    }
+
+    /// The Swift model's restored tabs for made-up closes and archive entries
+    /// (`tests/fixtures/history-restore-cases.json.gz`).
+    #[test]
+    fn history_restores_match_the_swift_model() {
+        let path =
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/history-restore-cases.json.gz");
+        let mut compressed = String::new();
+        flate2::read::GzDecoder::new(std::fs::File::open(path).unwrap()).read_to_string(&mut compressed).unwrap();
+        let fixture: Value = serde_json::from_str(&compressed).unwrap();
+        let placement = |name: &str| match name {
+            "app" => CoreTabPlacement::App,
+            "spacePinned" => CoreTabPlacement::SpacePinned,
+            _ => CoreTabPlacement::Temporary,
+        };
+        let mut failures = Vec::new();
+        for (number, (case, want)) in fixture["cases"]["cases"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .zip(fixture["expected"].as_array().unwrap())
+            .enumerate()
+        {
+            let o = &case["original"];
+            let title = text(&o["title"]);
+            let original = CoreTabSnapshot {
+                id: Some(text(&o["sync"])),
+                url_string: text(&o["url"]),
+                pinned_url_string: optional(&o["pinned"]),
+                user_title_override: optional(&o["user"]),
+                placement: placement(o["placement"].as_str().unwrap()),
+                space_id: Some(text(&o["space"])),
+                pinned_folder_id: optional(&o["folder"]),
+                pinned_sibling_rank: o["rank"].as_f64(),
+                last_activity_timestamp: None,
+                page_title: (!title.is_empty()).then_some(title),
+                system_image_name: optional(&case["icon"]),
+            };
+            let archived = case["archived"].as_object().map(|archived| CoreTabSnapshot {
+                id: None,
+                url_string: text(&archived["url"]),
+                pinned_url_string: None,
+                user_title_override: archived.get("user").and_then(Value::as_str).map(str::to_owned),
+                placement: CoreTabPlacement::Temporary,
+                space_id: None,
+                pinned_folder_id: None,
+                pinned_sibling_rank: None,
+                last_activity_timestamp: None,
+                page_title: archived.get("page").and_then(Value::as_str).map(str::to_owned),
+                system_image_name: archived.get("icon").and_then(Value::as_str).map(str::to_owned),
+            });
+            let restored = history_restore(CoreHistoryRestoreInput {
+                original,
+                archived,
+                restored_id: "NEW".to_owned(),
+                space_ids: case["spaces"].as_array().unwrap().iter().map(text).collect(),
+                selected_space_id: optional(&case["selectedSpace"]),
+                folders: case["folders"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .map(|folder| CoreFolderPlace {
+                        id: text(&folder["id"]),
+                        space_id: text(&folder["space"]),
+                        parent_folder_id: None,
+                    })
+                    .collect(),
+                now: case["now"].as_f64().unwrap(),
+            });
+            let got = restored.tab.map_or(Value::Null, |tab| {
+                json!({
+                    "id": tab.id, "url": tab.url_string, "pinned": tab.pinned_url_string, "user": tab.user_title_override,
+                    "placement": match tab.placement {
+                        CoreTabPlacement::App => "app",
+                        CoreTabPlacement::SpacePinned => "spacePinned",
+                        CoreTabPlacement::Temporary => "temporary",
+                    },
+                    "space": tab.space_id, "folder": tab.pinned_folder_id, "activity": tab.last_activity_timestamp,
+                    "rank": tab.pinned_sibling_rank, "page": tab.page_title, "icon": tab.system_image_name,
+                })
+            });
+            let same_value = |left: &Value, right: &Value| match (left.as_f64(), right.as_f64()) {
+                (Some(left), Some(right)) => left == right,
+                _ => left == right,
+            };
+            let matches = match (got.as_object(), want.as_object()) {
+                (Some(got), Some(want)) => {
+                    got.len() == want.len()
+                        && got.iter().all(|(key, value)| want.get(key).is_some_and(|other| same_value(value, other)))
+                }
+                _ => got == *want,
+            };
+            if !matches {
+                failures.push(format!("case {number}: {got} != {want}"));
+            }
+        }
+        assert!(
+            failures.is_empty(),
+            "{} mismatches:\n{}",
+            failures.len(),
+            failures[..failures.len().min(10)].join("\n")
         );
     }
 }
