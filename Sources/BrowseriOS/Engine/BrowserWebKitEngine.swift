@@ -1492,7 +1492,7 @@ extension BrowserWebKitEngine: WKUIDelegate {
             ) { _ in self?.onEvent?(.openInNewTab(url, inBackground: false)) }
             let background = UIAction(
                 title: String(localized: "Open in Background Tab", table: "Mobile"),
-                image: UIImage(systemName: "square.on.square.dashed"),
+                image: UIImage(systemName: "square.badge.plus"),
             ) { _ in self?.onEvent?(.openInNewTab(url, inBackground: true)) }
             let copy = UIAction(
                 title: String(localized: "Copy Link", table: "Mobile"), image: UIImage(systemName: "link"),
