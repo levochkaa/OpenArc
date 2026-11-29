@@ -10044,6 +10044,63 @@ public func FfiConverterTypeCoreDetectedImport_lift(_ buf: RustBuffer) throws ->
 
 
 /**
+ * Sites in Developer Mode, and the local servers turned out of it.
+ */
+public struct CoreDeveloperModeHosts: Equatable, Hashable {
+    public var enabled: [String]
+    public var disabledDefaults: [String]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(enabled: [String], disabledDefaults: [String]) {
+        self.enabled = enabled
+        self.disabledDefaults = disabledDefaults
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreDeveloperModeHosts: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreDeveloperModeHosts: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreDeveloperModeHosts {
+        return
+            try CoreDeveloperModeHosts(
+                enabled: FfiConverterSequenceString.read(from: &buf), 
+                disabledDefaults: FfiConverterSequenceString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreDeveloperModeHosts, into buf: inout [UInt8]) {
+        FfiConverterSequenceString.write(value.enabled, into: &buf)
+        FfiConverterSequenceString.write(value.disabledDefaults, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreDeveloperModeHosts_lift(_ buf: RustBuffer) throws -> CoreDeveloperModeHosts {
+    return try FfiConverterTypeCoreDeveloperModeHosts.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreDeveloperModeHosts_lower(_ value: CoreDeveloperModeHosts) -> RustBuffer {
+    return FfiConverterTypeCoreDeveloperModeHosts.lower(value)
+}
+
+
+/**
  * A download in a window's list. Dates are seconds since 2001, as `Date` keeps them; the history file holds
  * seconds since 1970.
  */
@@ -12286,6 +12343,93 @@ public func FfiConverterTypeCoreInternalPage_lift(_ buf: RustBuffer) throws -> C
 
 
 /**
+ * A rule that sends links from other apps to a Space or to the small window.
+ */
+public struct CoreLinkRoute: Equatable, Hashable {
+    /**
+     * A UUID in its uppercase form.
+     */
+    public var id: String
+    /**
+     * `site` or `contains`.
+     */
+    public var siteMatch: Bool
+    public var pattern: String
+    public var destination: CoreLinkRouteDestination
+    /**
+     * The Space's title when the rule was set.
+     */
+    public var spaceTitle: String?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * A UUID in its uppercase form.
+         */id: String, 
+        /**
+         * `site` or `contains`.
+         */siteMatch: Bool, pattern: String, destination: CoreLinkRouteDestination, 
+        /**
+         * The Space's title when the rule was set.
+         */spaceTitle: String?) {
+        self.id = id
+        self.siteMatch = siteMatch
+        self.pattern = pattern
+        self.destination = destination
+        self.spaceTitle = spaceTitle
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreLinkRoute: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreLinkRoute: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreLinkRoute {
+        return
+            try CoreLinkRoute(
+                id: FfiConverterString.read(from: &buf), 
+                siteMatch: FfiConverterBool.read(from: &buf), 
+                pattern: FfiConverterString.read(from: &buf), 
+                destination: FfiConverterTypeCoreLinkRouteDestination.read(from: &buf), 
+                spaceTitle: FfiConverterOptionString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreLinkRoute, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.id, into: &buf)
+        FfiConverterBool.write(value.siteMatch, into: &buf)
+        FfiConverterString.write(value.pattern, into: &buf)
+        FfiConverterTypeCoreLinkRouteDestination.write(value.destination, into: &buf)
+        FfiConverterOptionString.write(value.spaceTitle, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreLinkRoute_lift(_ buf: RustBuffer) throws -> CoreLinkRoute {
+    return try FfiConverterTypeCoreLinkRoute.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreLinkRoute_lower(_ value: CoreLinkRoute) -> RustBuffer {
+    return FfiConverterTypeCoreLinkRoute.lower(value)
+}
+
+
+/**
  * What a link rule matches on.
  */
 public struct CoreLinkRouteRule: Equatable, Hashable {
@@ -12561,6 +12705,67 @@ public func FfiConverterTypeCoreMaxPageContent_lift(_ buf: RustBuffer) throws ->
 #endif
 @Sendable public func FfiConverterTypeCoreMaxPageContent_lower(_ value: CoreMaxPageContent) -> RustBuffer {
     return FfiConverterTypeCoreMaxPageContent.lower(value)
+}
+
+
+/**
+ * Which Max features are on, whether new ones turn on by themselves, and every feature offered so far.
+ */
+public struct CoreMaxSettings: Equatable, Hashable {
+    public var enabledFeatures: [String]
+    public var enablesFutureFeatures: Bool
+    public var knownFeatures: [String]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(enabledFeatures: [String], enablesFutureFeatures: Bool, knownFeatures: [String]) {
+        self.enabledFeatures = enabledFeatures
+        self.enablesFutureFeatures = enablesFutureFeatures
+        self.knownFeatures = knownFeatures
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreMaxSettings: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreMaxSettings: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreMaxSettings {
+        return
+            try CoreMaxSettings(
+                enabledFeatures: FfiConverterSequenceString.read(from: &buf), 
+                enablesFutureFeatures: FfiConverterBool.read(from: &buf), 
+                knownFeatures: FfiConverterSequenceString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreMaxSettings, into buf: inout [UInt8]) {
+        FfiConverterSequenceString.write(value.enabledFeatures, into: &buf)
+        FfiConverterBool.write(value.enablesFutureFeatures, into: &buf)
+        FfiConverterSequenceString.write(value.knownFeatures, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreMaxSettings_lift(_ buf: RustBuffer) throws -> CoreMaxSettings {
+    return try FfiConverterTypeCoreMaxSettings.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreMaxSettings_lower(_ value: CoreMaxSettings) -> RustBuffer {
+    return FfiConverterTypeCoreMaxSettings.lower(value)
 }
 
 
@@ -24340,6 +24545,82 @@ public func FfiConverterTypeCoreIpadSidebarRow_lift(_ buf: RustBuffer) throws ->
 
 
 /**
+ * Where a link route sends links.
+ */
+
+public enum CoreLinkRouteDestination: Equatable, Hashable {
+    
+    /**
+     * A profile's Space; Space IDs repeat across profiles, so both are kept.
+     */
+    case space(profileId: String, spaceId: String
+    )
+    case littleWindow
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension CoreLinkRouteDestination: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreLinkRouteDestination: FfiConverterRustBuffer {
+    typealias SwiftType = CoreLinkRouteDestination
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreLinkRouteDestination {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .space(profileId: try FfiConverterString.read(from: &buf), spaceId: try FfiConverterString.read(from: &buf)
+        )
+        
+        case 2: return .littleWindow
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: CoreLinkRouteDestination, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case let .space(profileId,spaceId):
+            writeInt(&buf, Int32(1))
+            FfiConverterString.write(profileId, into: &buf)
+            FfiConverterString.write(spaceId, into: &buf)
+            
+        
+        case .littleWindow:
+            writeInt(&buf, Int32(2))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreLinkRouteDestination_lift(_ buf: RustBuffer) throws -> CoreLinkRouteDestination {
+    return try FfiConverterTypeCoreLinkRouteDestination.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreLinkRouteDestination_lower(_ value: CoreLinkRouteDestination) -> RustBuffer {
+    return FfiConverterTypeCoreLinkRouteDestination.lower(value)
+}
+
+
+
+/**
  * How a rule matches a link.
  */
 
@@ -29988,6 +30269,30 @@ fileprivate struct FfiConverterOptionTypeCoreCookieTransferHosts: FfiConverterRu
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeCoreDeveloperModeHosts: FfiConverterRustBuffer {
+    typealias SwiftType = CoreDeveloperModeHosts?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeCoreDeveloperModeHosts.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeCoreDeveloperModeHosts.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypeCoreDownloadItem: FfiConverterRustBuffer {
     typealias SwiftType = CoreDownloadItem?
 
@@ -30172,6 +30477,30 @@ fileprivate struct FfiConverterOptionTypeCoreImportedTheme: FfiConverterRustBuff
         switch try readInt(&buf) as Int8 {
         case 0: return nil
         case 1: return try FfiConverterTypeCoreImportedTheme.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionTypeCoreMaxSettings: FfiConverterRustBuffer {
+    typealias SwiftType = CoreMaxSettings?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeCoreMaxSettings.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeCoreMaxSettings.read(from: &buf)
         default: throw UniffiInternalError.unexpectedOptionalTag
         }
     }
@@ -31500,6 +31829,30 @@ fileprivate struct FfiConverterOptionSequenceTypeCoreSidebarTab: FfiConverterRus
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionSequenceTypeCoreSiteSearch: FfiConverterRustBuffer {
+    typealias SwiftType = [CoreSiteSearch]?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterSequenceTypeCoreSiteSearch.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterSequenceTypeCoreSiteSearch.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionSequenceTypeCoreSpaceSnapshot: FfiConverterRustBuffer {
     typealias SwiftType = [CoreSpaceSnapshot]?
 
@@ -32684,6 +33037,31 @@ fileprivate struct FfiConverterSequenceTypeCoreInternalPage: FfiConverterRustBuf
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypeCoreInternalPage.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeCoreLinkRoute: FfiConverterRustBuffer {
+    typealias SwiftType = [CoreLinkRoute]
+
+    public static func write(_ value: [CoreLinkRoute], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeCoreLinkRoute.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [CoreLinkRoute] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [CoreLinkRoute]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeCoreLinkRoute.read(from: &buf))
         }
         return seq
     }
@@ -37720,6 +38098,106 @@ public func corePinnedUrlAfterMove(placement: CoreTabPlacement, pinnedUrl: Strin
 })
 }
 /**
+ * The sites in Developer Mode; none when the data does not read.
+ */
+public func coreDeveloperModeHostsRead(data: Data) -> CoreDeveloperModeHosts?  {
+    return try!  FfiConverterOptionTypeCoreDeveloperModeHosts.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_developer_mode_hosts_read(
+        FfiConverterData.lower(data),uniffiCallStatus
+    )
+})
+}
+public func coreDeveloperModeHostsWrite(hosts: CoreDeveloperModeHosts) -> Data  {
+    return try!  FfiConverterData.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_developer_mode_hosts_write(
+        FfiConverterTypeCoreDeveloperModeHosts_lower(hosts),uniffiCallStatus
+    )
+})
+}
+/**
+ * The stored link routes.
+ */
+public func coreLinkRoutesRead(data: Data) -> [CoreLinkRoute]  {
+    return try!  FfiConverterSequenceTypeCoreLinkRoute.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_link_routes_read(
+        FfiConverterData.lower(data),uniffiCallStatus
+    )
+})
+}
+public func coreLinkRoutesWrite(routes: [CoreLinkRoute]) -> Data  {
+    return try!  FfiConverterData.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_link_routes_write(
+        FfiConverterSequenceTypeCoreLinkRoute.lower(routes),uniffiCallStatus
+    )
+})
+}
+/**
+ * Max's settings, with features this version adds taken in (on when the person asked for future features to turn
+ * on), or `None` when the data does not read. `features` lists every feature this version has.
+ */
+public func coreMaxSettingsRead(data: Data, features: [String]) -> CoreMaxSettings?  {
+    return try!  FfiConverterOptionTypeCoreMaxSettings.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_max_settings_read(
+        FfiConverterData.lower(data),
+        FfiConverterSequenceString.lower(features),uniffiCallStatus
+    )
+})
+}
+/**
+ * Max's settings, features in sorted order (their names are ASCII, so bytes sort them as Swift does).
+ */
+public func coreMaxSettingsWrite(settings: CoreMaxSettings) -> Data  {
+    return try!  FfiConverterData.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_max_settings_write(
+        FfiConverterTypeCoreMaxSettings_lower(settings),uniffiCallStatus
+    )
+})
+}
+/**
+ * The remembered permission answers.
+ */
+public func coreSitePermissionDecisionsRead(data: Data) -> [CoreSitePermissionDecision]  {
+    return try!  FfiConverterSequenceTypeCoreSitePermissionDecision.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_site_permission_decisions_read(
+        FfiConverterData.lower(data),uniffiCallStatus
+    )
+})
+}
+public func coreSitePermissionDecisionsWrite(decisions: [CoreSitePermissionDecision]) -> Data  {
+    return try!  FfiConverterData.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_site_permission_decisions_write(
+        FfiConverterSequenceTypeCoreSitePermissionDecision.lower(decisions),uniffiCallStatus
+    )
+})
+}
+/**
+ * The stored site searches, before the default colors are brought up to date.
+ */
+public func coreSiteSearchesRead(data: Data) -> [CoreSiteSearch]?  {
+    return try!  FfiConverterOptionSequenceTypeCoreSiteSearch.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_site_searches_read(
+        FfiConverterData.lower(data),uniffiCallStatus
+    )
+})
+}
+public func coreSiteSearchesWrite(searches: [CoreSiteSearch]) -> Data  {
+    return try!  FfiConverterData.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_site_searches_write(
+        FfiConverterSequenceTypeCoreSiteSearch.lower(searches),uniffiCallStatus
+    )
+})
+}
+/**
  * A mobile tab after it opened another page at `now` (seconds since 2001): the title waits for the page.
  */
 public func coreMobileTabNavigated(record: CoreSyncMobileTabRecord, urlString: String, now: Double) -> CoreSyncMobileTabRecord  {
@@ -40859,6 +41337,36 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_pinned_url_after_move() != 25998) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_developer_mode_hosts_read() != 39707) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_developer_mode_hosts_write() != 54680) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_link_routes_read() != 21329) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_link_routes_write() != 63582) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_max_settings_read() != 14138) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_max_settings_write() != 52893) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_site_permission_decisions_read() != 28986) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_site_permission_decisions_write() != 33660) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_site_searches_read() != 55270) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_site_searches_write() != 63971) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_mobile_tab_navigated() != 16855) {

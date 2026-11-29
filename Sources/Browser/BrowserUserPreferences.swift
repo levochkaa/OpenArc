@@ -332,7 +332,10 @@ final class BrowserUserPreferencesStore: ObservableObject {
 
     @Published var developerModeHosts: BrowserDeveloperModeHosts {
         didSet {
-            userDefaults.set(try? JSONEncoder().encode(developerModeHosts), forKey: Key.developerModeHosts)
+            userDefaults.set(
+                coreDeveloperModeHostsWrite(hosts: developerModeHosts.core),
+                forKey: Key.developerModeHosts,
+            )
         }
     }
 
@@ -414,12 +417,12 @@ final class BrowserUserPreferencesStore: ObservableObject {
 
     /// Rules for links from other apps, in order.
     @Published var linkRoutes: [BrowserLinkRoute] {
-        didSet { userDefaults.set(try? JSONEncoder().encode(linkRoutes), forKey: Key.linkRoutes) }
+        didSet { userDefaults.set(coreLinkRoutesWrite(routes: linkRoutes.map(\.stored)), forKey: Key.linkRoutes) }
     }
 
     /// Site searches for the command bar, in order; the default set until edited.
     @Published var siteSearches: [BrowserSiteSearch] {
-        didSet { userDefaults.set(try? JSONEncoder().encode(siteSearches), forKey: Key.siteSearches) }
+        didSet { userDefaults.set(coreSiteSearchesWrite(searches: siteSearches.map(\.core)), forKey: Key.siteSearches) }
     }
 
     /// The built-in ad, tracker and cookie banner blocker, and the sites allowed to show ads.
@@ -429,7 +432,7 @@ final class BrowserUserPreferencesStore: ObservableObject {
 
     /// Which Max features are on; all are off until turned on in Settings.
     @Published var maxSettings: BrowserMaxSettings {
-        didSet { userDefaults.set(try? JSONEncoder().encode(maxSettings), forKey: Key.max) }
+        didSet { userDefaults.set(coreMaxSettingsWrite(settings: maxSettings.core), forKey: Key.max) }
     }
 
     /// Each site's Boost, in the order they were made.
@@ -445,7 +448,10 @@ final class BrowserUserPreferencesStore: ObservableObject {
     /// Remembered camera and microphone answers of every profile.
     @Published var sitePermissionDecisions: [BrowserSitePermissionDecision] {
         didSet {
-            userDefaults.set(try? JSONEncoder().encode(sitePermissionDecisions), forKey: Key.sitePermissionDecisions)
+            userDefaults.set(
+                coreSitePermissionDecisionsWrite(decisions: sitePermissionDecisions.map(\.core)),
+                forKey: Key.sitePermissionDecisions,
+            )
         }
     }
 
@@ -516,8 +522,10 @@ final class BrowserUserPreferencesStore: ObservableObject {
         )
         self.soundEffectsEnabled = Self.loadBool(userDefaults, key: Key.soundEffectsEnabled, defaultValue: true)
         self.passwordNeverOrigins = Set(userDefaults.stringArray(forKey: Key.passwordNeverOrigins) ?? [])
+        // The Rust core (`preferences`) reads and writes these settings' JSON.
         self.developerModeHosts = userDefaults.data(forKey: Key.developerModeHosts)
-            .flatMap { try? JSONDecoder().decode(BrowserDeveloperModeHosts.self, from: $0) } ?? .init()
+            .flatMap { coreDeveloperModeHostsRead(data: $0) }
+            .map(BrowserDeveloperModeHosts.init) ?? .init()
         self.developerReloadBehavior = userDefaults.string(forKey: Key.developerReloadBehavior)
             .flatMap(BrowserDeveloperReloadBehavior.init(rawValue:)) ?? .reload
         self.allowsJavaScriptFromAppleEvents = Self.loadBool(
@@ -559,16 +567,16 @@ final class BrowserUserPreferencesStore: ObservableObject {
             .flatMap(BrowserNewDocumentsApp.init(rawValue:)) ?? .googleDocs
         self.folderPreviewsEnabled = Self.loadBool(userDefaults, key: Key.folderPreviewsEnabled, defaultValue: true)
         self.peeksLinksToOtherSites = Self.loadBool(userDefaults, key: Key.peeksLinksToOtherSites, defaultValue: false)
-        let storedMax = userDefaults.data(forKey: Key.max)
-            .flatMap { try? JSONDecoder().decode(BrowserMaxSettings.self, from: $0) }
-        self.maxSettings = storedMax?.addingNewFeatures() ?? BrowserMaxSettings()
+        self.maxSettings = userDefaults.data(forKey: Key.max)
+            .flatMap { coreMaxSettingsRead(data: $0, features: BrowserMaxFeature.allCases.map(\.rawValue)) }
+            .map(BrowserMaxSettings.init) ?? BrowserMaxSettings()
         self.linkRoutes = userDefaults.data(forKey: Key.linkRoutes)
-            .flatMap { try? JSONDecoder().decode([BrowserLinkRoute].self, from: $0) } ?? []
+            .map { coreLinkRoutesRead(data: $0).compactMap(BrowserLinkRoute.init(stored:)) } ?? []
         self.siteSearches = userDefaults.data(forKey: Key.siteSearches)
-            .flatMap { try? JSONDecoder().decode([BrowserSiteSearch].self, from: $0) }?
-            .map(\.withCurrentDefaultColor) ?? BrowserSiteSearch.arcDefaults
+            .flatMap { coreSiteSearchesRead(data: $0) }?
+            .map { BrowserSiteSearch($0).withCurrentDefaultColor } ?? BrowserSiteSearch.arcDefaults
         self.sitePermissionDecisions = userDefaults.data(forKey: Key.sitePermissionDecisions)
-            .flatMap { try? JSONDecoder().decode([BrowserSitePermissionDecision].self, from: $0) } ?? []
+            .map { coreSitePermissionDecisionsRead(data: $0).map(BrowserSitePermissionDecision.init) } ?? []
         let boostData = userDefaults.data(forKey: Key.boosts)
         let boosts = boostData.flatMap { try? JSONDecoder().decode([BrowserBoost].self, from: $0) } ?? []
         // Boosts saved before sync got their identities while decoding; keep them.
@@ -1406,5 +1414,63 @@ enum BrowserLibraryMediaSource: String, CaseIterable {
         case .downloads:
             return BrowserDownloadLocation.directory(customPath: downloadDirectoryPath)
         }
+    }
+}
+
+// MARK: - Stored settings
+
+/// The settings as the Rust core (`preferences`) stores them.
+extension BrowserLinkRoute {
+    init?(stored: CoreLinkRoute) {
+        guard let id = UUID(uuidString: stored.id) else { return nil }
+        let destination: Destination =
+            switch stored.destination {
+            case .space(let profileID, let spaceID): .space(profileID: profileID, spaceID: spaceID)
+            case .littleWindow: .littleWindow
+            }
+        self.init(
+            id: id, match: stored.siteMatch ? .site : .contains, pattern: stored.pattern,
+            destination: destination, spaceTitle: stored.spaceTitle,
+        )
+    }
+
+    var stored: CoreLinkRoute {
+        let destination: CoreLinkRouteDestination =
+            switch destination {
+            case .space(let profileID, let spaceID): .space(profileId: profileID, spaceId: spaceID)
+            case .littleWindow: .littleWindow
+            }
+        return CoreLinkRoute(
+            id: id.uuidString, siteMatch: match == .site, pattern: pattern, destination: destination,
+            spaceTitle: spaceTitle,
+        )
+    }
+}
+
+extension BrowserDeveloperModeHosts {
+    init(_ core: CoreDeveloperModeHosts) {
+        self.init(enabled: Set(core.enabled), disabledDefaults: Set(core.disabledDefaults))
+    }
+
+    var core: CoreDeveloperModeHosts {
+        CoreDeveloperModeHosts(enabled: Array(enabled), disabledDefaults: Array(disabledDefaults))
+    }
+}
+
+extension BrowserMaxSettings {
+    init(_ core: CoreMaxSettings) {
+        self.init(
+            enabledFeatures: Set(core.enabledFeatures.compactMap(BrowserMaxFeature.init(rawValue:))),
+            enablesFutureFeatures: core.enablesFutureFeatures,
+            knownFeatures: Set(core.knownFeatures),
+        )
+    }
+
+    var core: CoreMaxSettings {
+        CoreMaxSettings(
+            enabledFeatures: enabledFeatures.map(\.rawValue),
+            enablesFutureFeatures: enablesFutureFeatures,
+            knownFeatures: Array(knownFeatures),
+        )
     }
 }
