@@ -111,6 +111,9 @@ final class BrowserMobilePagePanel: UIView {
         siteSettingsTop + Self.rowHeight * 2
     }
 
+    /// Where the host shows in the address row, in this view's coordinates.
+    var hostFrame: CGRect { addressContent.convert(hostButton.frame, to: self) }
+
     /// The rows Display Options open, top to bottom.
     private var optionRows: [BrowserMobilePagePanelRow] { [translateRow, readerRow, zoomRow, desktopRow] }
 

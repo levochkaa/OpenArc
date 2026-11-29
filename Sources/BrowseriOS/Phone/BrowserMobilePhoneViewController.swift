@@ -228,9 +228,9 @@ final class BrowserMobilePhoneViewController: UIViewController {
     /// Drags the open search panel down to close it.
     private weak var surfacePan: UIPanGestureRecognizer?
     private var surfaceGhosts = [UIView]()
-    /// The New Tab capsule riding the page menu's top edge, as the tab stack
-    /// and the page menu button do.
-    private var surfacePlusGhost: UIView?
+    /// The New Tab capsule widening into the page menu's address on its top
+    /// edge: its fill goes under the address row, its glyph over it.
+    private var surfacePlusMorph: (capsule: UIView, glyph: UIView)?
     private var surfaceDragStartTop: CGFloat = 0
     /// Where the finger last turned, in the drag's translation, and whether it
     /// was going up from there: a panel brought back up is let go open.
@@ -274,6 +274,12 @@ final class BrowserMobilePhoneViewController: UIViewController {
     private let translator = BrowserMobilePageTranslator()
     /// The translation filling in a tab, if one is.
     private var translationRun: (id: UUID, tabID: String)?
+
+    /// The tab stack, the page menu button and the New Tab capsule's parts,
+    /// all riding the open panel's top edge.
+    private var surfaceRiders: [UIView] {
+        surfaceGhosts + (surfacePlusMorph.map { [$0.capsule, $0.glyph] } ?? [])
+    }
 
     private var thumbnailWidth: CGFloat { (view.bounds.width * 0.66).rounded() }
     private var safeBottom: CGFloat { view.safeAreaInsets.bottom }
@@ -1135,6 +1141,25 @@ final class BrowserMobilePhoneViewController: UIViewController {
         }
         rise.isUserInteractionEnabled = true
         rise.startAnimation()
+        guard let (capsule, glyph) = surfacePlusMorph else { return }
+        // The New Tab capsule widens into the host's place in the address
+        // row in about a sixth of a second, its glyph going first, then fades
+        // into the row.
+        let host = pagePanel.hostFrame
+        let morphTarget = CGRect(
+            x: host.minX, y: host.midY - BrowserMobilePhoneBarView.controlHeight / 2,
+            width: host.width, height: BrowserMobilePhoneBarView.controlHeight,
+        )
+        UIView.animate(withDuration: 0.18, delay: 0, options: [.beginFromCurrentState, .curveEaseOut]) {
+            capsule.frame = morphTarget
+            glyph.center = CGPoint(x: morphTarget.midX, y: morphTarget.midY)
+        }
+        UIView.animate(withDuration: 0.09, delay: 0, options: [.beginFromCurrentState, .curveEaseIn]) {
+            glyph.alpha = 0
+        }
+        UIView.animate(withDuration: 0.1, delay: 0.05, options: [.beginFromCurrentState, .curveEaseIn]) {
+            capsule.alpha = 0
+        }
     }
 
     /// Puts a surface over the bar with the bar's frame and color, holding
@@ -1210,9 +1235,9 @@ final class BrowserMobilePhoneViewController: UIViewController {
             return ghost
         }
         surfaceGhosts = bar.sideControls.compactMap(ghost(of:))
-        // The page menu's address row takes over the New Tab capsule, which
-        // fades on it; the search field morphs out of the capsule itself.
-        surfacePlusGhost = content === pagePanel ? ghost(of: bar.plusButton) : nil
+        // The page menu's address row grows out of the New Tab capsule; the
+        // search field morphs out of the capsule itself.
+        surfacePlusMorph = content === pagePanel ? plusMorph(in: surface, under: content) : nil
         view.insertSubview(surface, aboveSubview: bar)
         self.surface = surface
         if revealsContent {
@@ -1225,12 +1250,33 @@ final class BrowserMobilePhoneViewController: UIViewController {
             self.bar.plusButton.alpha = 0
         }
         if !followsFinger {
-            let ghosts = surfaceGhosts + [surfacePlusGhost].compactMap(\.self)
+            let ghosts = surfaceGhosts
             UIView.animate(withDuration: 0.12, delay: 0, options: [.beginFromCurrentState, .curveEaseOut]) {
                 ghosts.forEach { $0.alpha = 0 }
             }
         }
         return surface
+    }
+
+    /// A copy of the New Tab capsule on `surface`, where the bar's one is:
+    /// its fill under `content`, so the page menu's address row shows
+    /// through it, and its glyph on top.
+    private func plusMorph(in surface: UIView, under content: UIView) -> (capsule: UIView, glyph: UIView) {
+        let plus = bar.plusButton
+        let capsule = UIView(frame: plus.frame)
+        capsule.isUserInteractionEnabled = false
+        capsule.backgroundColor = plus.backgroundColor
+        capsule.layer.borderWidth = plus.layer.borderWidth
+        capsule.layer.borderColor = plus.layer.borderColor
+        capsule.layer.cornerRadius = plus.layer.cornerRadius
+        capsule.layer.cornerCurve = plus.layer.cornerCurve
+        surface.insertSubview(capsule, belowSubview: content)
+        let glyph = UIImageView(image: plus.image(for: .normal))
+        glyph.tintColor = plus.tintColor
+        glyph.isUserInteractionEnabled = false
+        glyph.center = CGPoint(x: plus.frame.midX, y: plus.frame.midY)
+        surface.addSubview(glyph)
+        return (capsule, glyph)
     }
 
     /// Shrinks the open panel back into the bar. A panel let go by a finger
@@ -1263,7 +1309,9 @@ final class BrowserMobilePhoneViewController: UIViewController {
         }
         dismissCatcher = nil
         surfacePan = nil
-        let ghosts = surfaceGhosts + [surfacePlusGhost].compactMap(\.self)
+        let ghosts = surfaceRiders
+        let plusMorph = surfacePlusMorph
+        let plusFrame = bar.plusButton.frame
         matchSurfaceTintToBar()
         searchPanel.collapsedStyle = bar.isDark ? .dark : .light
         let distance = max(expandedBarFrame.minY - surface.frame.minY, 1)
@@ -1286,6 +1334,11 @@ final class BrowserMobilePhoneViewController: UIViewController {
             surface.frame = self.expandedBarFrame
             surface.layer.cornerRadius = 0
             self.setSurfaceTint(1)
+            // The address narrows back into the New Tab capsule.
+            if let (capsule, glyph) = plusMorph {
+                capsule.frame = plusFrame
+                glyph.center = CGPoint(x: plusFrame.midX, y: plusFrame.midY)
+            }
             // The field or the address row narrows back into the New Tab capsule.
             if closingMode == .search {
                 self.searchPanel.setFieldExpanded(false)
@@ -1304,7 +1357,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
                 surface.removeFromSuperview()
                 self.surface = nil
                 self.surfaceGhosts = []
-                self.surfacePlusGhost = nil
+                self.surfacePlusMorph = nil
                 self.surfaceTint = nil
                 self.surfaceGlass = nil
                 self.pagePanel.alpha = 1
@@ -1361,7 +1414,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
         surface = nil
         surfaceGhosts.forEach { $0.removeFromSuperview() }
         surfaceGhosts = []
-        surfacePlusGhost = nil
+        surfacePlusMorph = nil
         surfaceGlass = nil
         // The menu's dimming stays over the page and goes with search.
         let catcher = dismissCatcher
@@ -2066,7 +2119,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
         self.surface = nil
         surfacePan = nil
         surfaceGhosts = []
-        surfacePlusGhost = nil
+        surfacePlusMorph = nil
         surfaceTint = nil
         dismissCatcher?.removeFromSuperview()
         dismissCatcher = nil
