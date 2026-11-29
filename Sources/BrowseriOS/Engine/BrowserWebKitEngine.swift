@@ -156,6 +156,8 @@ import WebKit
     /// The in-memory store all private tabs share; it goes with the last of them.
     private var privateDataStore: WKWebsiteDataStore?
     private var records = [String: Record]()
+    private var lastFindText: String?
+    private weak var lastFindWebView: WKWebView?
     private var idsByWebView = [ObjectIdentifier: String]()
     private weak var mountedWebView: WKWebView?
     private var isShutDown = false
@@ -619,17 +621,25 @@ import WebKit
         return true
     }
 
+    /// Find starts from what was last looked for on any page that is not
+    /// private, as long as the app runs.
     @discardableResult func presentFindInPage(id: String) -> Bool {
         guard canFindInPage(id: id), let webView = records[id]?.webView else { return false }
+        rememberFindText(of: lastFindWebView)
         webView.isFindInteractionEnabled = true
         guard let interaction = webView.findInteraction else { return false }
         guard !interaction.isFindNavigatorVisible else { return true }
+        if let lastFindText, interaction.searchText?.isEmpty != false {
+            interaction.searchText = lastFindText
+        }
+        lastFindWebView = webView
         interaction.presentFindNavigator(showingReplace: false)
         return true
     }
 
     func dismissFindInPage() {
         guard let webView = mountedWebView else { return }
+        rememberFindText(of: webView)
         webView.findInteraction?.dismissFindNavigator()
         // Disabled outside an admitted context so WebKit's own Cmd-F cannot
         // reopen a hidden, failed or competing page behind a modal.
@@ -761,6 +771,13 @@ import WebKit
         record.state.isReading = false
         record.state.isTranslated = false
         emit(record)
+    }
+
+    /// What was looked for in a private tab is not kept.
+    private func rememberFindText(of webView: WKWebView?) {
+        guard let webView, let text = webView.findInteraction?.searchText, !text.isEmpty,
+              let id = idsByWebView[ObjectIdentifier(webView)], records[id]?.isPrivate == false else { return }
+        lastFindText = text
     }
 
     private func createTab(id: String, url: URL, isPrivate: Bool) {

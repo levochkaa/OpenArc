@@ -1357,7 +1357,9 @@ final class BrowserMobilePhoneViewController: UIViewController {
             title: String(localized: "Find on Page", table: "Mobile"), symbol: "doc.text.magnifyingglass",
             identifier: "browser.findInPage", isEnabled: isWebPage,
         ) { [weak self] in
-            self?.closePanel { self?.findInPage() }
+            // The find bar comes up with the keyboard while the menu goes down.
+            self?.closePanel()
+            self?.findInPage()
         })
         tiles.append(.init(
             title: String(localized: "Downloads", table: "Mobile"), symbol: "arrow.down.circle",
@@ -1437,7 +1439,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
         }
         let height = pageMenuHeight
         updateVerticalBar(pageMenuHeight: height)
-        UIView.animate(springDuration: 0.22, bounce: 0, initialSpringVelocity: 0, delay: 0, options: [
+        UIView.animate(springDuration: 0.25, bounce: 0, initialSpringVelocity: 0, delay: 0, options: [
             .allowUserInteraction, .beginFromCurrentState,
         ]) {
             surface.frame = CGRect(
