@@ -24,6 +24,7 @@ pub mod import;
 pub mod link_routing;
 pub mod mail_feed;
 pub mod mobile_search;
+pub mod mobile_workspace;
 pub mod remote_projection;
 pub mod new_documents;
 pub mod notes;

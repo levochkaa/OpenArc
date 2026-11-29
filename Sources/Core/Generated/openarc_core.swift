@@ -15433,6 +15433,89 @@ public func FfiConverterTypeCoreSwitcherCard_lift(_ buf: RustBuffer) throws -> C
 
 
 /**
+ * A tab the switcher may list.
+ */
+public struct CoreSwitcherTab: Equatable, Hashable {
+    public var id: String
+    /**
+     * Not pinned and not an app tab.
+     */
+    public var temporary: Bool
+    /**
+     * A saved tab this window has not loaded.
+     */
+    public var unloaded: Bool
+    /**
+     * Seconds since 1970 the tab was last used, 0 when the profile has no record.
+     */
+    public var activity: Double
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(id: String, 
+        /**
+         * Not pinned and not an app tab.
+         */temporary: Bool, 
+        /**
+         * A saved tab this window has not loaded.
+         */unloaded: Bool, 
+        /**
+         * Seconds since 1970 the tab was last used, 0 when the profile has no record.
+         */activity: Double) {
+        self.id = id
+        self.temporary = temporary
+        self.unloaded = unloaded
+        self.activity = activity
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreSwitcherTab: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreSwitcherTab: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreSwitcherTab {
+        return
+            try CoreSwitcherTab(
+                id: FfiConverterString.read(from: &buf), 
+                temporary: FfiConverterBool.read(from: &buf), 
+                unloaded: FfiConverterBool.read(from: &buf), 
+                activity: FfiConverterDouble.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreSwitcherTab, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.id, into: &buf)
+        FfiConverterBool.write(value.temporary, into: &buf)
+        FfiConverterBool.write(value.unloaded, into: &buf)
+        FfiConverterDouble.write(value.activity, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreSwitcherTab_lift(_ buf: RustBuffer) throws -> CoreSwitcherTab {
+    return try FfiConverterTypeCoreSwitcherTab.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreSwitcherTab_lower(_ value: CoreSwitcherTab) -> RustBuffer {
+    return FfiConverterTypeCoreSwitcherTab.lower(value)
+}
+
+
+/**
  * The server's copy of a tab it expired, kept apart from the deleted identity.
  */
 public struct CoreSyncAutoArchive: Equatable, Hashable {
@@ -31765,6 +31848,31 @@ fileprivate struct FfiConverterSequenceTypeCoreSwitcherCard: FfiConverterRustBuf
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeCoreSwitcherTab: FfiConverterRustBuffer {
+    typealias SwiftType = [CoreSwitcherTab]
+
+    public static func write(_ value: [CoreSwitcherTab], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeCoreSwitcherTab.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [CoreSwitcherTab] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [CoreSwitcherTab]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeCoreSwitcherTab.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeCoreSyncBoostEntry: FfiConverterRustBuffer {
     typealias SwiftType = [CoreSyncBoostEntry]
 
@@ -34995,6 +35103,20 @@ public func coreMobileSearchPanel(query: String, tabs: [CoreSearchTab], searches
 })
 }
 /**
+ * The switcher's tabs, the oldest first, as positions in `tabs`: the ones this window showed, by last
+ * selection, after them the rest by activity and then by their order. Pinned and app tabs come only when this
+ * window showed and loaded them. `recent` lists the shown tabs, the latest first.
+ */
+public func coreMobileSwitcherOrder(tabs: [CoreSwitcherTab], recent: [String]) -> [UInt32]  {
+    return try!  FfiConverterSequenceUInt32.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_mobile_switcher_order(
+        FfiConverterSequenceTypeCoreSwitcherTab.lower(tabs),
+        FfiConverterSequenceString.lower(recent),uniffiCallStatus
+    )
+})
+}
+/**
  * The page that starts the document.
  */
 public func coreNewDocumentUrl(document: CoreNewDocument) -> String  {
@@ -38187,6 +38309,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_mobile_search_panel() != 2943) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_mobile_switcher_order() != 45343) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_new_document_url() != 52904) {

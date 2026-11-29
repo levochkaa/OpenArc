@@ -123,28 +123,21 @@ struct BrowserMobileTab: Identifiable, Equatable {
     /// The tabs a phone's switcher lists, the oldest first: the ones this
     /// window showed by last selection, after them the rest by activity.
     var switcherTabs: [BrowserMobileTab] {
-        let recentRank = Dictionary(recentTabIDs.enumerated().map { ($1, $0) }) { first, _ in first }
         let activity = Dictionary(
             (profileDocument?.mobileTabs ?? []).map { entry in
                 (entry.id, entry.record.lastActivityAt?.timeIntervalSince1970 ?? 0)
             },
         ) { first, _ in first }
-        let order = Dictionary(tabs.enumerated().map { ($1.id, $0) }) { first, _ in first }
-        return tabs.filter { tab in
-            tab.placement == .temporary
-                || (recentRank[tab.id] != nil && !unloadedPersistentIDs.contains(tab.id))
-        }
-        .sorted { lhs, rhs in
-            switch (recentRank[lhs.id], recentRank[rhs.id]) {
-            case (let left?, let right?): return left > right
-            case (nil, _?): return true
-            case (_?, nil): return false
-            case (nil, nil):
-                let left = activity[lhs.id] ?? 0
-                let right = activity[rhs.id] ?? 0
-                return left == right ? order[lhs.id, default: 0] < order[rhs.id, default: 0] : left < right
-            }
-        }
+        // The Rust core (`mobile_workspace`) orders them.
+        return coreMobileSwitcherOrder(
+            tabs: tabs.map { tab in
+                CoreSwitcherTab(
+                    id: tab.id, temporary: tab.placement == .temporary,
+                    unloaded: unloadedPersistentIDs.contains(tab.id), activity: activity[tab.id] ?? 0,
+                )
+            },
+            recent: recentTabIDs,
+        ).map { tabs[Int($0)] }
     }
 
     var supportsArchive: Bool { profileDocument?.supportsArchive == true }
