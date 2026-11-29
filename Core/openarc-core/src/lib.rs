@@ -14,6 +14,7 @@ mod fasthash;
 mod foundation_json;
 pub mod import;
 pub mod notes;
+pub mod pinned_url;
 pub mod profiles;
 pub mod search;
 pub mod share;

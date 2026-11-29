@@ -21960,6 +21960,68 @@ public func coreNotesLocalImageReferences(markdown: String) -> [CoreNoteImageRef
     )
 })
 }
+/**
+ * `url` with the case of its scheme and host and a bare `/` path left out, to compare pages.
+ */
+public func coreComparablePinnedUrl(url: String) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_comparable_pinned_url(
+        FfiConverterString.lower(url),uniffiCallStatus
+    )
+})
+}
+/**
+ * The page a pinned tab or Favorite comes back to; `None` for a temporary tab.
+ */
+public func coreEffectivePinnedUrl(placement: CoreTabPlacement, pinnedUrl: String?, url: String) -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_effective_pinned_url(
+        FfiConverterTypeCoreTabPlacement_lower(placement),
+        FfiConverterOptionString.lower(pinnedUrl),
+        FfiConverterString.lower(url),uniffiCallStatus
+    )
+})
+}
+/**
+ * Whether two addresses name the same page.
+ */
+public func coreEquivalentPinnedUrls(left: String, right: String) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_equivalent_pinned_urls(
+        FfiConverterString.lower(left),
+        FfiConverterString.lower(right),uniffiCallStatus
+    )
+})
+}
+/**
+ * The page to keep for `url`, or `None` when it names none.
+ */
+public func coreNormalizedPinnedUrl(url: String?) -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_normalized_pinned_url(
+        FfiConverterOptionString.lower(url),uniffiCallStatus
+    )
+})
+}
+/**
+ * The page a tab keeps after it moves to `placement`: none outside pinned rows and Favorites, else its own
+ * pinned page while it was pinned, else the page it shows.
+ */
+public func corePinnedUrlAfterMove(placement: CoreTabPlacement, pinnedUrl: String?, url: String, to: CoreTabPlacement) -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_pinned_url_after_move(
+        FfiConverterTypeCoreTabPlacement_lower(placement),
+        FfiConverterOptionString.lower(pinnedUrl),
+        FfiConverterString.lower(url),
+        FfiConverterTypeCoreTabPlacement_lower(to),uniffiCallStatus
+    )
+})
+}
 public func coreProfileCreateBackup(root: String, backups: String, directoryName: String, displayName: String, appVersion: String, now: Double)throws  -> String  {
     return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeCoreProfileBackupError_lift) {
         uniffiCallStatus in
@@ -23551,6 +23613,21 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_notes_local_image_references() != 50707) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_comparable_pinned_url() != 49318) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_effective_pinned_url() != 50092) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_equivalent_pinned_urls() != 16396) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_normalized_pinned_url() != 27405) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_pinned_url_after_move() != 25998) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_profile_create_backup() != 33078) {

@@ -7862,70 +7862,28 @@ extension BrowserChromeModel: BrowserSyncExpiryScheduling {
     }
 
     func normalizedPinnedURLString(from urlString: String?) -> String? {
-        guard let urlString else {
-            return nil
-        }
-
-        let trimmedURLString = urlString.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmedURLString.isEmpty else {
-            return nil
-        }
-
-        if let canonicalInternalURLString = BrowserInternalURLNormalizer.canonicalURLString(for: trimmedURLString) {
-            return canonicalInternalURLString
-        }
-
-        if
-            let components = URLComponents(string: trimmedURLString),
-            components.scheme?.isEmpty == false,
-            let url = components.url
-        {
-            return url.absoluteString
-        }
-
-        guard let resolution = navigationResolver.resolve(trimmedURLString), resolution.kind == .url else {
-            return nil
-        }
-
-        return resolution.resolvedURLString
+        coreNormalizedPinnedUrl(url: urlString)
     }
 
     func effectivePinnedURLString(forPinnedTab tab: Tab) -> String? {
-        guard tab.placement.keepsPinnedURL else {
-            return nil
-        }
-
-        return normalizedPinnedURLString(from: tab.pinnedURLString ?? tab.urlString)
+        coreEffectivePinnedUrl(placement: tab.placement.core, pinnedUrl: tab.pinnedURLString, url: tab.urlString)
     }
 
     func pinnedURLString(for tab: Tab, movingTo placement: BrowserTabPlacement) -> String? {
-        guard placement.keepsPinnedURL else {
-            return nil
-        }
-
-        if tab.placement == .spacePinned, let pinnedURLString = normalizedPinnedURLString(from: tab.pinnedURLString) {
-            return pinnedURLString
-        }
-
-        return normalizedPinnedURLString(from: tab.urlString)
+        corePinnedUrlAfterMove(
+            placement: tab.placement.core,
+            pinnedUrl: tab.pinnedURLString,
+            url: tab.urlString,
+            to: placement.core,
+        )
     }
 
     func areEquivalentPinnedURLStrings(_ lhs: String, _ rhs: String) -> Bool {
-        comparablePinnedURLString(lhs) == comparablePinnedURLString(rhs)
+        coreEquivalentPinnedUrls(left: lhs, right: rhs)
     }
 
     func comparablePinnedURLString(_ urlString: String) -> String {
-        let resolvedURLString = resolvedBrowserURLString(urlString)
-        guard var components = URLComponents(string: resolvedURLString) else {
-            return resolvedURLString.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        }
-
-        components.scheme = components.scheme?.lowercased()
-        components.host = components.host?.lowercased()
-        if components.path == "/" {
-            components.path = ""
-        }
-        return components.url?.absoluteString ?? resolvedURLString.lowercased()
+        coreComparablePinnedUrl(url: urlString)
     }
 
     func fallbackTabID(afterClosingTab closingTab: Tab?) -> String? {
