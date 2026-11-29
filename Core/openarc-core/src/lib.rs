@@ -35,6 +35,7 @@ pub mod tab_moves;
 pub mod tab_selection;
 pub mod toolbar;
 pub mod web;
+pub mod web_apps;
 
 /// The crate's directory, for tests that read fixtures: `OPENARC_CORE_DIR` where the tests run away from the
 /// checkout, as on an Android device.

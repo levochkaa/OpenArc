@@ -446,7 +446,7 @@ fn standardized_slashes(path: &str) -> String {
 }
 
 /// `(path as NSString).deletingLastPathComponent`.
-fn deleting_last_path_component(path: &str) -> String {
+pub(crate) fn deleting_last_path_component(path: &str) -> String {
     let path = standardized_slashes(path);
     match path.rfind('/') {
         _ if path == "/" => path,

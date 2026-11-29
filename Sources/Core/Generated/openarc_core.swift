@@ -17361,6 +17361,103 @@ public func FfiConverterTypeCoreThemeSwatch_lift(_ buf: RustBuffer) throws -> Co
 
 
 /**
+ * What installing the page takes from it and its manifest. Addresses are `URL.absoluteString`s.
+ */
+public struct CoreWebAppInstallMetadata: Equatable, Hashable {
+    public var sourcePageUrl: String
+    public var manifestUrl: String?
+    public var applicationIdUrl: String
+    public var name: String?
+    public var shortName: String?
+    public var appDescription: String?
+    public var startUrl: String
+    public var scopeUrl: String
+    public var displayMode: CoreWebAppDisplayMode?
+    public var themeColor: String?
+    public var backgroundColor: String?
+    public var iconUrl: String?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(sourcePageUrl: String, manifestUrl: String?, applicationIdUrl: String, name: String?, shortName: String?, appDescription: String?, startUrl: String, scopeUrl: String, displayMode: CoreWebAppDisplayMode?, themeColor: String?, backgroundColor: String?, iconUrl: String?) {
+        self.sourcePageUrl = sourcePageUrl
+        self.manifestUrl = manifestUrl
+        self.applicationIdUrl = applicationIdUrl
+        self.name = name
+        self.shortName = shortName
+        self.appDescription = appDescription
+        self.startUrl = startUrl
+        self.scopeUrl = scopeUrl
+        self.displayMode = displayMode
+        self.themeColor = themeColor
+        self.backgroundColor = backgroundColor
+        self.iconUrl = iconUrl
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreWebAppInstallMetadata: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreWebAppInstallMetadata: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreWebAppInstallMetadata {
+        return
+            try CoreWebAppInstallMetadata(
+                sourcePageUrl: FfiConverterString.read(from: &buf), 
+                manifestUrl: FfiConverterOptionString.read(from: &buf), 
+                applicationIdUrl: FfiConverterString.read(from: &buf), 
+                name: FfiConverterOptionString.read(from: &buf), 
+                shortName: FfiConverterOptionString.read(from: &buf), 
+                appDescription: FfiConverterOptionString.read(from: &buf), 
+                startUrl: FfiConverterString.read(from: &buf), 
+                scopeUrl: FfiConverterString.read(from: &buf), 
+                displayMode: FfiConverterOptionTypeCoreWebAppDisplayMode.read(from: &buf), 
+                themeColor: FfiConverterOptionString.read(from: &buf), 
+                backgroundColor: FfiConverterOptionString.read(from: &buf), 
+                iconUrl: FfiConverterOptionString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreWebAppInstallMetadata, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.sourcePageUrl, into: &buf)
+        FfiConverterOptionString.write(value.manifestUrl, into: &buf)
+        FfiConverterString.write(value.applicationIdUrl, into: &buf)
+        FfiConverterOptionString.write(value.name, into: &buf)
+        FfiConverterOptionString.write(value.shortName, into: &buf)
+        FfiConverterOptionString.write(value.appDescription, into: &buf)
+        FfiConverterString.write(value.startUrl, into: &buf)
+        FfiConverterString.write(value.scopeUrl, into: &buf)
+        FfiConverterOptionTypeCoreWebAppDisplayMode.write(value.displayMode, into: &buf)
+        FfiConverterOptionString.write(value.themeColor, into: &buf)
+        FfiConverterOptionString.write(value.backgroundColor, into: &buf)
+        FfiConverterOptionString.write(value.iconUrl, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreWebAppInstallMetadata_lift(_ buf: RustBuffer) throws -> CoreWebAppInstallMetadata {
+    return try FfiConverterTypeCoreWebAppInstallMetadata.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreWebAppInstallMetadata_lower(_ value: CoreWebAppInstallMetadata) -> RustBuffer {
+    return FfiConverterTypeCoreWebAppInstallMetadata.lower(value)
+}
+
+
+/**
  * An extension's page in a store: the Chrome Web Store's ID, or an AMO slug, numeric ID or GUID.
  */
 public struct CoreWebExtensionStoreItem: Equatable, Hashable {
@@ -23382,6 +23479,93 @@ public func FfiConverterTypeCoreThemeWheel_lift(_ buf: RustBuffer) throws -> Cor
 
 
 
+
+public enum CoreWebAppDisplayMode: Equatable, Hashable {
+    
+    case browser
+    case fullscreen
+    case minimalUi
+    case standalone
+    case windowControlsOverlay
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension CoreWebAppDisplayMode: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreWebAppDisplayMode: FfiConverterRustBuffer {
+    typealias SwiftType = CoreWebAppDisplayMode
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreWebAppDisplayMode {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .browser
+        
+        case 2: return .fullscreen
+        
+        case 3: return .minimalUi
+        
+        case 4: return .standalone
+        
+        case 5: return .windowControlsOverlay
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: CoreWebAppDisplayMode, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .browser:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .fullscreen:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .minimalUi:
+            writeInt(&buf, Int32(3))
+        
+        
+        case .standalone:
+            writeInt(&buf, Int32(4))
+        
+        
+        case .windowControlsOverlay:
+            writeInt(&buf, Int32(5))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreWebAppDisplayMode_lift(_ buf: RustBuffer) throws -> CoreWebAppDisplayMode {
+    return try FfiConverterTypeCoreWebAppDisplayMode.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreWebAppDisplayMode_lower(_ value: CoreWebAppDisplayMode) -> RustBuffer {
+    return FfiConverterTypeCoreWebAppDisplayMode.lower(value)
+}
+
+
+
 /**
  * Where an extension came from, which decides how it installs and updates.
  */
@@ -24981,6 +25165,30 @@ fileprivate struct FfiConverterOptionTypeCoreTabPlacement: FfiConverterRustBuffe
         switch try readInt(&buf) as Int8 {
         case 0: return nil
         case 1: return try FfiConverterTypeCoreTabPlacement.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionTypeCoreWebAppDisplayMode: FfiConverterRustBuffer {
+    typealias SwiftType = CoreWebAppDisplayMode?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeCoreWebAppDisplayMode.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeCoreWebAppDisplayMode.read(from: &buf)
         default: throw UniffiInternalError.unexpectedOptionalTag
         }
     }
@@ -31348,6 +31556,78 @@ public func coreRemoveTrackingParameters(url: String) -> String  {
     )
 })
 }
+/**
+ * What installing a page takes from the page script's answer (`payload_json`, the document's address, link
+ * icons, the manifest's address and the manifest), falling back to the page itself.
+ */
+public func coreWebAppInstallMetadata(payloadJson: String?, fallbackPageUrl: String, fallbackIconUrl: String?) -> CoreWebAppInstallMetadata  {
+    return try!  FfiConverterTypeCoreWebAppInstallMetadata_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_web_app_install_metadata(
+        FfiConverterOptionString.lower(payloadJson),
+        FfiConverterString.lower(fallbackPageUrl),
+        FfiConverterOptionString.lower(fallbackIconUrl),uniffiCallStatus
+    )
+})
+}
+public func coreWebAppSameOrigin(left: String, right: String) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_web_app_same_origin(
+        FfiConverterString.lower(left),
+        FfiConverterString.lower(right),uniffiCallStatus
+    )
+})
+}
+/**
+ * The site a page's app covers: its scheme, host and port with the root path.
+ */
+public func coreWebAppScopeUrl(pageUrl: String) -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_web_app_scope_url(
+        FfiConverterString.lower(pageUrl),uniffiCallStatus
+    )
+})
+}
+/**
+ * An app's identifier for a profile: an FNV-1a hash of its identity address and the profile's directory. The
+ * identity is the manifest's ID, which must share the page's origin, or the page's scope.
+ */
+public func coreWebAppStableIdentifier(pageUrl: String, profileDirectoryName: String, applicationIdUrl: String?) -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_web_app_stable_identifier(
+        FfiConverterString.lower(pageUrl),
+        FfiConverterString.lower(profileDirectoryName),
+        FfiConverterOptionString.lower(applicationIdUrl),uniffiCallStatus
+    )
+})
+}
+/**
+ * The app's name from the page: the shortest part of its title up to 40 characters, or the host's
+ * second-level label capitalized. `None` leaves the platform's default name.
+ */
+public func coreWebAppSuggestedName(pageTitle: String, pageUrl: String) -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_web_app_suggested_name(
+        FfiConverterString.lower(pageTitle),
+        FfiConverterString.lower(pageUrl),uniffiCallStatus
+    )
+})
+}
+/**
+ * Whether an address is an http or https one with a host, and whether two share an origin.
+ */
+public func coreWebAppValidatedUrl(text: String) -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_web_app_validated_url(
+        FfiConverterString.lower(text),uniffiCallStatus
+    )
+})
+}
 
 private enum InitializationResult {
     case ok
@@ -32415,6 +32695,24 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_remove_tracking_parameters() != 24395) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_web_app_install_metadata() != 40744) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_web_app_same_origin() != 12180) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_web_app_scope_url() != 39753) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_web_app_stable_identifier() != 1033) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_web_app_suggested_name() != 49887) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_web_app_validated_url() != 56548) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_method_coreagenttree_frame_elements() != 56187) {

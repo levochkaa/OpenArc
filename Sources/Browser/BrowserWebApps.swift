@@ -153,20 +153,7 @@ struct BrowserWebAppConfiguration: Equatable {
     }
 
     static func scopeURL(for pageURL: URL) -> URL? {
-        guard
-            let scheme = pageURL.scheme?.lowercased(),
-            scheme == "http" || scheme == "https",
-            let host = pageURL.host?.lowercased()
-        else {
-            return nil
-        }
-
-        var components = URLComponents()
-        components.scheme = scheme
-        components.host = host
-        components.port = pageURL.port
-        components.path = "/"
-        return components.url
+        coreWebAppScopeUrl(pageUrl: pageURL.absoluteString).flatMap(URL.init(string:))
     }
 
     static func stableIdentifier(
@@ -174,37 +161,17 @@ struct BrowserWebAppConfiguration: Equatable {
         profileDirectoryName: String,
         applicationIDURL: URL? = nil,
     ) -> String? {
-        guard let scopeURL = scopeURL(for: pageURL) else {
-            return nil
-        }
-
-        let identityURL = applicationIDURL ?? scopeURL
-        guard sameOrigin(identityURL, scopeURL) else {
-            return nil
-        }
-
-        let input = "\(identityURL.absoluteString)|\(profileDirectoryName)"
-        var hash: UInt64 = 14_695_981_039_346_656_037
-        for byte in input.utf8 {
-            hash ^= UInt64(byte)
-            hash &*= 1_099_511_628_211
-        }
-        return String(format: "app-%016llx", hash)
+        coreWebAppStableIdentifier(
+            pageUrl: pageURL.absoluteString,
+            profileDirectoryName: profileDirectoryName,
+            applicationIdUrl: applicationIDURL?.absoluteString,
+        )
     }
 
     // MARK: Private
 
     private static func validatedWebURL(_ string: String) -> URL? {
-        guard
-            let url = URL(string: string),
-            let scheme = url.scheme?.lowercased(),
-            scheme == "http" || scheme == "https",
-            url.host?.isEmpty == false
-        else {
-            return nil
-        }
-
-        return url
+        coreWebAppValidatedUrl(text: string).flatMap(URL.init(string:))
     }
 
     private static func optionalWebURL(_ value: Any?) -> URL? {
@@ -221,16 +188,7 @@ struct BrowserWebAppConfiguration: Equatable {
     }
 
     private static func sameOrigin(_ lhs: URL, _ rhs: URL) -> Bool {
-        lhs.scheme?.lowercased() == rhs.scheme?.lowercased()
-            && lhs.host?.lowercased() == rhs.host?.lowercased()
-            && effectivePort(lhs) == effectivePort(rhs)
-    }
-
-    private static func effectivePort(_ url: URL) -> Int? {
-        if let port = url.port {
-            return port
-        }
-        return url.scheme?.lowercased() == "https" ? 443 : url.scheme?.lowercased() == "http" ? 80 : nil
+        coreWebAppSameOrigin(left: lhs.absoluteString, right: rhs.absoluteString)
     }
 }
 
@@ -266,325 +224,48 @@ struct BrowserWebAppInstallMetadata: Equatable {
 
 // MARK: - BrowserWebAppManifestParser
 
+/// What installing a page takes from it and its web app manifest; the Rust core reads them
+/// (`Core/openarc-core/src/web_apps.rs`).
 enum BrowserWebAppManifestParser {
-    // MARK: Private
-
-    private struct Payload: Decodable {
-        let documentURL: String
-        let documentIcons: [DocumentIcon]?
-        let manifestURL: String?
-        let manifest: Manifest?
-    }
-
-    private struct DocumentIcon: Decodable {
-        let href: String?
-        let rel: String?
-        let sizes: String?
-        let type: String?
-    }
-
-    private struct Manifest: Decodable {
-        enum CodingKeys: String, CodingKey {
-            case id
-            case name
-            case shortName = "short_name"
-            case description
-            case startURL = "start_url"
-            case scope
-            case display
-            case displayOverride = "display_override"
-            case themeColor = "theme_color"
-            case backgroundColor = "background_color"
-            case icons
-        }
-
-        let id: String?
-        let name: String?
-        let shortName: String?
-        let description: String?
-        let startURL: String?
-        let scope: String?
-        let display: String?
-        let displayOverride: [String]?
-        let themeColor: String?
-        let backgroundColor: String?
-        let icons: [ManifestIcon]?
-    }
-
-    private struct ManifestIcon: Decodable {
-        let src: String?
-        let type: String?
-        let sizes: String?
-        let purpose: String?
-    }
-
-    private struct IconCandidate {
-        let url: URL
-        let purposePriority: Int
-        let pixelSize: Int
-        let formatPriority: Int
-    }
-
-    // MARK: Internal
-
     static func installMetadata(
         payloadJSON: String?,
         fallbackPageURL: URL,
         fallbackTitle _: String,
         fallbackIconURL: URL?,
     ) -> BrowserWebAppInstallMetadata {
-        let fallbackScopeURL = BrowserWebAppConfiguration.scopeURL(for: fallbackPageURL) ?? fallbackPageURL
-        let fallback = BrowserWebAppInstallMetadata(
-            sourcePageURL: fallbackPageURL,
-            manifestURL: nil,
-            applicationIDURL: fallbackScopeURL,
-            name: nil,
-            shortName: nil,
-            appDescription: nil,
-            startURL: fallbackPageURL,
-            scopeURL: fallbackScopeURL,
-            displayMode: nil,
-            themeColor: nil,
-            backgroundColor: nil,
-            iconURL: fallbackIconURL,
+        let core = coreWebAppInstallMetadata(
+            payloadJson: payloadJSON,
+            fallbackPageUrl: fallbackPageURL.absoluteString,
+            fallbackIconUrl: fallbackIconURL?.absoluteString,
         )
-
-        guard
-            let payloadJSON,
-            let payloadData = payloadJSON.data(using: .utf8),
-            let payload = try? JSONDecoder().decode(Payload.self, from: payloadData),
-            let documentURL = validatedWebURL(payload.documentURL),
-            sameOrigin(documentURL, fallbackPageURL)
-        else {
-            return fallback
-        }
-
-        let documentIconURL = preferredDocumentIconURL(
-            from: payload.documentIcons ?? [],
-            documentURL: documentURL,
-        )
-        guard
-            let rawManifest = payload.manifest,
-            let manifestURL = validatedWebURL(payload.manifestURL)
-        else {
-            return BrowserWebAppInstallMetadata(
-                sourcePageURL: documentURL,
-                manifestURL: nil,
-                applicationIDURL: BrowserWebAppConfiguration.scopeURL(for: documentURL) ?? documentURL,
-                name: nil,
-                shortName: nil,
-                appDescription: nil,
-                startURL: documentURL,
-                scopeURL: BrowserWebAppConfiguration.scopeURL(for: documentURL) ?? documentURL,
-                displayMode: nil,
-                themeColor: nil,
-                backgroundColor: nil,
-                iconURL: documentIconURL ?? fallbackIconURL,
-            )
-        }
-
-        let startURL = resolvedWebURL(rawManifest.startURL, relativeTo: manifestURL)
-            .flatMap { sameOrigin($0, documentURL) ? removingFragment(from: $0) : nil }
-            ?? removingFragment(from: documentURL)
-        let defaultScope = defaultScopeURL(for: startURL)
-        let specifiedScope = resolvedWebURL(rawManifest.scope, relativeTo: manifestURL)
-            .flatMap { scopeURL in
-                sameOrigin(scopeURL, startURL) && contains(startURL, in: scopeURL)
-                    ? removingFragment(from: scopeURL)
-                    : nil
-            }
-        let scopeURL = specifiedScope ?? defaultScope
-        let applicationIDURL = resolvedWebURL(rawManifest.id, relativeTo: startURL)
-            .flatMap { sameOrigin($0, startURL) ? removingFragment(from: $0) : nil }
-            ?? startURL
-        let displayMode = preferredDisplayMode(rawManifest)
-        let manifestIconURL = preferredManifestIconURL(
-            from: rawManifest.icons ?? [],
-            manifestURL: manifestURL,
-        )
-
+        let url = { (string: String) in URL(string: string) ?? fallbackPageURL }
         return BrowserWebAppInstallMetadata(
-            sourcePageURL: documentURL,
-            manifestURL: manifestURL,
-            applicationIDURL: applicationIDURL,
-            name: nonempty(rawManifest.name),
-            shortName: nonempty(rawManifest.shortName),
-            appDescription: nonempty(rawManifest.description),
-            startURL: startURL,
-            scopeURL: scopeURL,
-            displayMode: displayMode,
-            themeColor: nonempty(rawManifest.themeColor),
-            backgroundColor: nonempty(rawManifest.backgroundColor),
-            iconURL: manifestIconURL ?? documentIconURL ?? fallbackIconURL,
+            sourcePageURL: url(core.sourcePageUrl),
+            manifestURL: core.manifestUrl.flatMap(URL.init(string:)),
+            applicationIDURL: url(core.applicationIdUrl),
+            name: core.name,
+            shortName: core.shortName,
+            appDescription: core.appDescription,
+            startURL: url(core.startUrl),
+            scopeURL: url(core.scopeUrl),
+            displayMode: core.displayMode.map(BrowserWebAppDisplayMode.init),
+            themeColor: core.themeColor,
+            backgroundColor: core.backgroundColor,
+            iconURL: core.iconUrl.flatMap(URL.init(string:)),
         )
     }
+}
 
-    private static func preferredDisplayMode(_ manifest: Manifest) -> BrowserWebAppDisplayMode? {
-        let candidates = (manifest.displayOverride ?? []) + [manifest.display].compactMap(\.self)
-        return candidates.lazy
-            .compactMap { rawValue in
-                BrowserWebAppDisplayMode(rawValue: rawValue.lowercased())
+extension BrowserWebAppDisplayMode {
+    init(_ core: CoreWebAppDisplayMode) {
+        self =
+            switch core {
+            case .browser: .browser
+            case .fullscreen: .fullscreen
+            case .minimalUi: .minimalUI
+            case .standalone: .standalone
+            case .windowControlsOverlay: .windowControlsOverlay
             }
-            .first
-    }
-
-    private static func preferredManifestIconURL(from icons: [ManifestIcon], manifestURL: URL) -> URL? {
-        icons.compactMap { icon -> IconCandidate? in
-            guard let url = resolvedWebURL(icon.src, relativeTo: manifestURL) else {
-                return nil
-            }
-
-            let purposes = Set((nonempty(icon.purpose) ?? "any")
-                .lowercased()
-                .split(whereSeparator: { $0.isWhitespace })
-                .map(String.init))
-            let purposePriority = purposes.contains("maskable") ? 2 : purposes.contains("any") ? 1 : 0
-            return IconCandidate(
-                url: url,
-                purposePriority: purposePriority,
-                pixelSize: largestPixelSize(icon.sizes),
-                formatPriority: imageFormatPriority(type: icon.type, url: url),
-            )
-        }
-        .max(by: iconCandidateIsLessPreferred)?
-        .url
-    }
-
-    private static func preferredDocumentIconURL(from icons: [DocumentIcon], documentURL: URL) -> URL? {
-        icons.compactMap { icon -> IconCandidate? in
-            guard let url = resolvedWebURL(icon.href, relativeTo: documentURL) else {
-                return nil
-            }
-
-            let relations = Set((icon.rel ?? "")
-                .lowercased()
-                .split(whereSeparator: { $0.isWhitespace })
-                .map(String.init))
-            let relationPriority = relations.contains("apple-touch-icon")
-                || relations.contains("apple-touch-icon-precomposed") ? 2 : relations.contains("icon") ? 1 : 0
-            guard relationPriority > 0 else {
-                return nil
-            }
-            return IconCandidate(
-                url: url,
-                purposePriority: relationPriority,
-                pixelSize: largestPixelSize(icon.sizes),
-                formatPriority: imageFormatPriority(type: icon.type, url: url),
-            )
-        }
-        .max(by: iconCandidateIsLessPreferred)?
-        .url
-    }
-
-    private static func iconCandidateIsLessPreferred(_ lhs: IconCandidate, _ rhs: IconCandidate) -> Bool {
-        if lhs.purposePriority != rhs.purposePriority {
-            return lhs.purposePriority < rhs.purposePriority
-        }
-        if lhs.pixelSize != rhs.pixelSize {
-            return lhs.pixelSize < rhs.pixelSize
-        }
-        return lhs.formatPriority < rhs.formatPriority
-    }
-
-    private static func largestPixelSize(_ rawSizes: String?) -> Int {
-        guard let rawSizes = nonempty(rawSizes) else {
-            return 0
-        }
-        if rawSizes.lowercased().split(whereSeparator: { $0.isWhitespace }).contains("any") {
-            return Int.max
-        }
-
-        return rawSizes.lowercased()
-            .split(whereSeparator: { $0.isWhitespace })
-            .compactMap { token in
-                let dimensions = token.split(separator: "x", maxSplits: 1).compactMap { Int($0) }
-                guard dimensions.count == 2 else {
-                    return nil
-                }
-                return min(dimensions[0], dimensions[1])
-            }
-            .max() ?? 0
-    }
-
-    private static func imageFormatPriority(type: String?, url: URL) -> Int {
-        let normalizedType = type?.lowercased() ?? ""
-        let pathExtension = url.pathExtension.lowercased()
-        if normalizedType == "image/png" || pathExtension == "png" {
-            return 3
-        }
-        if normalizedType == "image/jpeg" || pathExtension == "jpg" || pathExtension == "jpeg" {
-            return 2
-        }
-        return 1
-    }
-
-    private static func defaultScopeURL(for startURL: URL) -> URL {
-        var components = URLComponents(url: startURL, resolvingAgainstBaseURL: false) ?? URLComponents()
-        components.query = nil
-        components.fragment = nil
-        let path = components.path
-        if !path.hasSuffix("/") {
-            let directoryPath = (path as NSString).deletingLastPathComponent
-            components.path = directoryPath.hasSuffix("/") ? directoryPath : directoryPath + "/"
-        }
-        if components.path.isEmpty {
-            components.path = "/"
-        }
-        return components.url ?? startURL
-    }
-
-    private static func contains(_ startURL: URL, in scopeURL: URL) -> Bool {
-        guard sameOrigin(startURL, scopeURL) else {
-            return false
-        }
-        return startURL.path.hasPrefix(scopeURL.path)
-    }
-
-    private static func resolvedWebURL(_ rawValue: String?, relativeTo baseURL: URL) -> URL? {
-        guard
-            let rawValue = nonempty(rawValue),
-            let url = URL(string: rawValue, relativeTo: baseURL)?.absoluteURL
-        else {
-            return nil
-        }
-        return validatedWebURL(url.absoluteString)
-    }
-
-    private static func validatedWebURL(_ rawValue: String?) -> URL? {
-        guard
-            let rawValue,
-            let url = URL(string: rawValue),
-            let scheme = url.scheme?.lowercased(),
-            scheme == "http" || scheme == "https",
-            url.host?.isEmpty == false
-        else {
-            return nil
-        }
-        return url
-    }
-
-    private static func removingFragment(from url: URL) -> URL {
-        var components = URLComponents(url: url, resolvingAgainstBaseURL: false)
-        components?.fragment = nil
-        return components?.url ?? url
-    }
-
-    private static func sameOrigin(_ lhs: URL, _ rhs: URL) -> Bool {
-        lhs.scheme?.lowercased() == rhs.scheme?.lowercased()
-            && lhs.host?.lowercased() == rhs.host?.lowercased()
-            && effectivePort(lhs) == effectivePort(rhs)
-    }
-
-    private static func effectivePort(_ url: URL) -> Int? {
-        if let port = url.port {
-            return port
-        }
-        return url.scheme?.lowercased() == "https" ? 443 : url.scheme?.lowercased() == "http" ? 80 : nil
-    }
-
-    private static func nonempty(_ rawValue: String?) -> String? {
-        let trimmedValue = rawValue?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        return trimmedValue.isEmpty ? nil : trimmedValue
     }
 }
 
@@ -659,27 +340,7 @@ struct BrowserWebAppBundleInstaller {
     }
 
     static func suggestedName(pageTitle: String, pageURL: URL) -> String {
-        let trimmedTitle = pageTitle.trimmingCharacters(in: .whitespacesAndNewlines)
-        let titleComponents = [" — ", " – ", " | ", " - "].reduce([trimmedTitle]) { components, separator in
-            components.flatMap { $0.components(separatedBy: separator) }
-        }
-        if let conciseTitle = titleComponents
-            .map({ $0.trimmingCharacters(in: .whitespacesAndNewlines) })
-            .filter({ !$0.isEmpty && $0.count <= 40 })
-            .min(by: { $0.count < $1.count })
-        {
-            return conciseTitle
-        }
-
-        if let host = pageURL.host {
-            let hostComponents = host.lowercased().split(separator: ".")
-            let brand = hostComponents.count > 1 ? hostComponents[hostComponents.count - 2] : hostComponents.first
-            if let brand, !brand.isEmpty {
-                return brand.prefix(1).uppercased() + brand.dropFirst()
-            }
-        }
-
-        return BrowserStrings.applicationName
+        coreWebAppSuggestedName(pageTitle: pageTitle, pageUrl: pageURL.absoluteString) ?? BrowserStrings.applicationName
     }
 
     private static func sanitizedAppName(_ rawName: String) -> String {

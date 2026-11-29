@@ -607,6 +607,11 @@ impl UrlComponents {
         self.fragment = Some(None);
     }
 
+    pub fn clear_query(&mut self) {
+        self.changed = true;
+        self.query = Some(None);
+    }
+
     pub fn percent_encoded_path(&self) -> String {
         match &self.path {
             Some(path) => path.clone(),
