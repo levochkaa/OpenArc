@@ -34,9 +34,12 @@ import WebKit
         #expect(try !String(contentsOf: url, encoding: .utf8).contains("secret"))
 
         // A link opened from the private page stays private.
+        var backgroundOpens = 0
+        workspace.onTabOpensInBackground = { backgroundOpens += 1 }
         try engine.onEvent?(.openInNewTab(#require(URL(string: "https://example.com/linked")), inBackground: true))
         let linked = try #require(workspace.tabs.last)
         #expect(linked.isPrivate && workspace.selectedTabID == secret.id)
+        #expect(backgroundOpens == 1, "The tab stack hears of a tab joining it behind the page")
         #expect(engine.privateIDs == [secret.runtimeID, linked.runtimeID])
 
         workspace.closeTab(id: secret.id)

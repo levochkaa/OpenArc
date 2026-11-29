@@ -312,6 +312,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
         super.init(nibName: nil, bundle: nil)
         workspace.onChange = { [weak self] in self?.render() }
         workspace.onPageOpensTab = { [weak self] in self?.flyPageIntoStack() }
+        workspace.onTabOpensInBackground = { [weak self] in self?.bar.tabStack.fanOutBack() }
     }
 
     @available(*, unavailable) required init?(coder _: NSCoder) { fatalError("init(coder:) is not supported") }

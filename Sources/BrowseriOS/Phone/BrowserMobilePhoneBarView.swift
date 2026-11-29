@@ -306,6 +306,24 @@ final class BrowserMobileTabStackButton: UIControl {
         return view
     }
 
+    /// The back card slides out from under the front one to its place, as
+    /// when a tab joins the stack behind the page.
+    func fanOutBack() {
+        layoutIfNeeded()
+        let center = CGPoint(x: bounds.midX, y: bounds.midY)
+        back.center = CGPoint(x: center.x + Self.frontOffset.x, y: center.y + Self.frontOffset.y)
+        back.transform = CGAffineTransform(rotationAngle: Self.frontAngle)
+        // Starting at the spring's own pace (velocity = 2π / duration), the
+        // card closes the gap at a steady 1 − e^(−22t) with no slow start.
+        UIView.animate(
+            springDuration: 0.285, bounce: 0, initialSpringVelocity: 22, delay: 1 / 60,
+            options: [.allowUserInteraction, .beginFromCurrentState],
+        ) {
+            self.back.center = CGPoint(x: center.x + Self.backOffset.x, y: center.y + Self.backOffset.y)
+            self.back.transform = CGAffineTransform(rotationAngle: Self.backAngle)
+        }
+    }
+
     func setImages(front frontImage: UIImage?, back backImage: UIImage?) {
         fill(front, frontImage)
         fill(back, backImage)

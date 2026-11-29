@@ -33,6 +33,8 @@ struct BrowserMobileTab: Identifiable, Equatable {
     /// A page is about to open a tab of its own and select it; the page
     /// still shows.
     var onPageOpensTab: (() -> Void)?
+    /// A link opened in a new tab behind the selected one.
+    var onTabOpensInBackground: (() -> Void)?
     private(set) var tabs = [BrowserMobileTab]()
     private(set) var selectedTabID: String? {
         didSet {
@@ -260,6 +262,7 @@ struct BrowserMobileTab: Identifiable, Equatable {
     /// background, the current tab stays selected.
     func openLinkInNewTab(_ url: URL, inBackground: Bool) {
         guard canEdit, let url = BrowserMobileSession.allowedURL(url.absoluteString) else { return }
+        if inBackground { onTabOpensInBackground?() }
         // A link from a private page stays private.
         if selectedTab?.isPrivate == true {
             insertPrivateTab(url: url, selects: !inBackground)
