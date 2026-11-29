@@ -578,9 +578,9 @@ fn difference(old: &[&str], new: &[&str]) -> Vec<Change> {
 /// The lines that changed between two outlines: `+` for new ones, `-` for gone ones, each under the nearest
 /// unchanged line above it for context.
 #[uniffi::export(name = "core_agent_diff")]
-pub fn diff(old: String, new: String) -> String {
-    let before: Vec<&str> = old.split('\n').collect();
-    let after: Vec<&str> = new.split('\n').collect();
+pub fn diff(old_text: String, new_text: String) -> String {
+    let before: Vec<&str> = old_text.split('\n').collect();
+    let after: Vec<&str> = new_text.split('\n').collect();
     let changes = difference(&before, &after);
     if changes.is_empty() {
         return "(no changes)".to_owned();

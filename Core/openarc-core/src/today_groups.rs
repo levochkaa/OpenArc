@@ -65,9 +65,9 @@ fn keys<'a>(ids: impl IntoIterator<Item = &'a String>) -> Keys<'a> {
 
 /// The tabs a reordering moved: all but the longest run kept in the old order. Tabs new to Today did not move.
 #[uniffi::export(name = "core_today_moved_sync_ids")]
-pub fn moved_sync_ids(old: Vec<String>, new: Vec<String>) -> Vec<String> {
+pub fn moved_sync_ids(old_order: Vec<String>, new_order: Vec<String>) -> Vec<String> {
     let (old, new): (Vec<&str>, Vec<&str>) =
-        (old.iter().map(String::as_str).collect(), new.iter().map(String::as_str).collect());
+        (old_order.iter().map(String::as_str).collect(), new_order.iter().map(String::as_str).collect());
     let mut moved: Vec<String> = moved(&old, &new).into_iter().map(str::to_owned).collect();
     moved.sort();
     moved

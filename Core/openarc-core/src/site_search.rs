@@ -298,18 +298,18 @@ pub fn site_search_defaults() -> Vec<CoreSiteSearch> {
 }
 
 #[uniffi::export(name = "core_site_search_url")]
-pub fn site_search_url(template: String, query: String) -> Option<String> {
-    search_url(&template, &query)
+pub fn site_search_url(url_template: String, query: String) -> Option<String> {
+    search_url(&url_template, &query)
 }
 
 #[uniffi::export(name = "core_site_search_is_usable")]
-pub fn site_search_is_usable(keyword: String, template: String) -> bool {
-    is_usable(&keyword, &template)
+pub fn site_search_is_usable(keyword: String, url_template: String) -> bool {
+    is_usable(&keyword, &url_template)
 }
 
 #[uniffi::export(name = "core_site_search_results_prefix")]
-pub fn site_search_results_prefix(template: String) -> Option<String> {
-    results_prefix(&template)
+pub fn site_search_results_prefix(url_template: String) -> Option<String> {
+    results_prefix(&url_template)
 }
 
 #[uniffi::export(name = "core_site_search_match")]
@@ -318,8 +318,8 @@ pub fn site_search_match(query: String, searches: Vec<CoreSiteSearch>) -> Option
 }
 
 #[uniffi::export(name = "core_site_search_same_address")]
-pub fn site_search_same_address(template: String, other: String) -> bool {
-    same_address(&template, &other)
+pub fn site_search_same_address(url_template: String, other: String) -> bool {
+    same_address(&url_template, &other)
 }
 
 #[uniffi::export(name = "core_site_search_merge")]

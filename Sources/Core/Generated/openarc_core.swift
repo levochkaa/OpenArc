@@ -1232,9 +1232,9 @@ public protocol CoreBoostCatalogProtocol: AnyObject, Sendable {
     func matching(url: String)  -> UInt32?
     
     /**
-     * What each open page needs when these boosts become `new`.
+     * What each open page needs when these boosts become `updated`.
      */
-    func refreshes(new: CoreBoostCatalog, urls: [String])  -> [CoreBoostRefresh]
+    func refreshes(updated: CoreBoostCatalog, urls: [String])  -> [CoreBoostRefresh]
     
     func update(boosts: [CoreBoost]) 
     
@@ -1357,14 +1357,14 @@ open func matching(url: String) -> UInt32?  {
 }
     
     /**
-     * What each open page needs when these boosts become `new`.
+     * What each open page needs when these boosts become `updated`.
      */
-open func refreshes(new: CoreBoostCatalog, urls: [String]) -> [CoreBoostRefresh]  {
+open func refreshes(updated: CoreBoostCatalog, urls: [String]) -> [CoreBoostRefresh]  {
     return try!  FfiConverterSequenceTypeCoreBoostRefresh.lift(try! rustCall() {
         uniffiCallStatus in
     uniffi_openarc_core_fn_method_coreboostcatalog_refreshes(
             self.uniffiCloneHandle(),
-        FfiConverterTypeCoreBoostCatalog_lower(new),
+        FfiConverterTypeCoreBoostCatalog_lower(updated),
         FfiConverterSequenceString.lower(urls),uniffiCallStatus
     )
 })
@@ -35646,12 +35646,12 @@ public func coreAgentColor(hex: String) -> CoreAgentColor?  {
  * The lines that changed between two outlines: `+` for new ones, `-` for gone ones, each under the nearest
  * unchanged line above it for context.
  */
-public func coreAgentDiff(old: String, new: String) -> String  {
+public func coreAgentDiff(oldText: String, newText: String) -> String  {
     return try!  FfiConverterString.lift(try! rustCall() {
         uniffiCallStatus in
     uniffi_openarc_core_fn_func_core_agent_diff(
-        FfiConverterString.lower(old),
-        FfiConverterString.lower(new),uniffiCallStatus
+        FfiConverterString.lower(oldText),
+        FfiConverterString.lower(newText),uniffiCallStatus
     )
 })
 }
@@ -38993,12 +38993,12 @@ public func coreSiteSearchFromChromium(name: String?, keyword: String?, url: Str
     )
 })
 }
-public func coreSiteSearchIsUsable(keyword: String, template: String) -> Bool  {
+public func coreSiteSearchIsUsable(keyword: String, urlTemplate: String) -> Bool  {
     return try!  FfiConverterBool.lift(try! rustCall() {
         uniffiCallStatus in
     uniffi_openarc_core_fn_func_core_site_search_is_usable(
         FfiConverterString.lower(keyword),
-        FfiConverterString.lower(template),uniffiCallStatus
+        FfiConverterString.lower(urlTemplate),uniffiCallStatus
     )
 })
 }
@@ -39028,11 +39028,11 @@ public func coreSiteSearchNormalizedKeyword(keyword: String) -> String  {
     )
 })
 }
-public func coreSiteSearchResultsPrefix(template: String) -> String?  {
+public func coreSiteSearchResultsPrefix(urlTemplate: String) -> String?  {
     return try!  FfiConverterOptionString.lift(try! rustCall() {
         uniffiCallStatus in
     uniffi_openarc_core_fn_func_core_site_search_results_prefix(
-        FfiConverterString.lower(template),uniffiCallStatus
+        FfiConverterString.lower(urlTemplate),uniffiCallStatus
     )
 })
 }
@@ -39046,20 +39046,20 @@ public func coreSiteSearchResultsTitle(title: String, name: String, keyword: Str
     )
 })
 }
-public func coreSiteSearchSameAddress(template: String, other: String) -> Bool  {
+public func coreSiteSearchSameAddress(urlTemplate: String, other: String) -> Bool  {
     return try!  FfiConverterBool.lift(try! rustCall() {
         uniffiCallStatus in
     uniffi_openarc_core_fn_func_core_site_search_same_address(
-        FfiConverterString.lower(template),
+        FfiConverterString.lower(urlTemplate),
         FfiConverterString.lower(other),uniffiCallStatus
     )
 })
 }
-public func coreSiteSearchUrl(template: String, query: String) -> String?  {
+public func coreSiteSearchUrl(urlTemplate: String, query: String) -> String?  {
     return try!  FfiConverterOptionString.lift(try! rustCall() {
         uniffiCallStatus in
     uniffi_openarc_core_fn_func_core_site_search_url(
-        FfiConverterString.lower(template),
+        FfiConverterString.lower(urlTemplate),
         FfiConverterString.lower(query),uniffiCallStatus
     )
 })
@@ -40151,12 +40151,12 @@ public func coreTodayGroupsWrite(groups: [CoreTodayGroup]) -> Data  {
 /**
  * The tabs a reordering moved: all but the longest run kept in the old order. Tabs new to Today did not move.
  */
-public func coreTodayMovedSyncIds(old: [String], new: [String]) -> [String]  {
+public func coreTodayMovedSyncIds(oldOrder: [String], newOrder: [String]) -> [String]  {
     return try!  FfiConverterSequenceString.lift(try! rustCall() {
         uniffiCallStatus in
     uniffi_openarc_core_fn_func_core_today_moved_sync_ids(
-        FfiConverterSequenceString.lower(old),
-        FfiConverterSequenceString.lower(new),uniffiCallStatus
+        FfiConverterSequenceString.lower(oldOrder),
+        FfiConverterSequenceString.lower(newOrder),uniffiCallStatus
     )
 })
 }
@@ -40345,6 +40345,30 @@ public func coreInstantLinksResultsScript(engine: CoreSearchEngine) -> String  {
         uniffiCallStatus in
     uniffi_openarc_core_fn_func_core_instant_links_results_script(
         FfiConverterTypeCoreSearchEngine_lower(engine),uniffiCallStatus
+    )
+})
+}
+/**
+ * The page a Chromium tab shows at an `openarc://` host the app serves itself, given lowercased: the empty page
+ * under an Easel or a note; any other host is not found. Strings only, for the C ABI the CEF scheme handler calls
+ * on Chromium's IO thread.
+ */
+public func coreAppSchemePageHtml(host: String) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_app_scheme_page_html(
+        FfiConverterString.lower(host),uniffiCallStatus
+    )
+})
+}
+/**
+ * The status of `core_app_scheme_page_html`'s page: 200, or 404 when the host is not found.
+ */
+public func coreAppSchemePageStatus(host: String) -> UInt16  {
+    return try!  FfiConverterUInt16.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_app_scheme_page_status(
+        FfiConverterString.lower(host),uniffiCallStatus
     )
 })
 }
@@ -40732,7 +40756,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_openarc_core_checksum_func_core_agent_color() != 53143) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_openarc_core_checksum_func_core_agent_diff() != 33568) {
+    if (uniffi_openarc_core_checksum_func_core_agent_diff() != 15779) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_agent_javascript_literal() != 49466) {
@@ -41686,7 +41710,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_openarc_core_checksum_func_core_site_search_from_chromium() != 30232) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_openarc_core_checksum_func_core_site_search_is_usable() != 58901) {
+    if (uniffi_openarc_core_checksum_func_core_site_search_is_usable() != 59388) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_site_search_match() != 47557) {
@@ -41698,16 +41722,16 @@ private let initializationResult: InitializationResult = {
     if (uniffi_openarc_core_checksum_func_core_site_search_normalized_keyword() != 57801) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_openarc_core_checksum_func_core_site_search_results_prefix() != 1385) {
+    if (uniffi_openarc_core_checksum_func_core_site_search_results_prefix() != 59302) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_site_search_results_title() != 31452) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_openarc_core_checksum_func_core_site_search_same_address() != 60245) {
+    if (uniffi_openarc_core_checksum_func_core_site_search_same_address() != 5121) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_openarc_core_checksum_func_core_site_search_url() != 20874) {
+    if (uniffi_openarc_core_checksum_func_core_site_search_url() != 28956) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_site_search_with_current_default_color() != 32281) {
@@ -42013,7 +42037,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_openarc_core_checksum_func_core_today_groups_write() != 4784) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_openarc_core_checksum_func_core_today_moved_sync_ids() != 36988) {
+    if (uniffi_openarc_core_checksum_func_core_today_moved_sync_ids() != 47276) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_today_tab_moved_to_folder() != 31447) {
@@ -42062,6 +42086,12 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_instant_links_results_script() != 19338) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_app_scheme_page_html() != 20414) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_app_scheme_page_status() != 62984) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_internal_message_page_html() != 51188) {
@@ -42208,7 +42238,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_openarc_core_checksum_method_coreboostcatalog_matching() != 45161) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_openarc_core_checksum_method_coreboostcatalog_refreshes() != 15581) {
+    if (uniffi_openarc_core_checksum_method_coreboostcatalog_refreshes() != 42072) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_method_coreboostcatalog_update() != 28902) {

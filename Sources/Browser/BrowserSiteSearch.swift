@@ -34,12 +34,12 @@ struct BrowserSiteSearch: Codable, Equatable, Identifiable {
 
     /// A keyword without spaces and an http(s) address with the placeholder.
     var isUsable: Bool {
-        coreSiteSearchIsUsable(keyword: keyword, template: urlTemplate)
+        coreSiteSearchIsUsable(keyword: keyword, urlTemplate: urlTemplate)
     }
 
     /// The address before the query, which every results page of the site starts with.
     var resultsURLPrefix: String? {
-        coreSiteSearchResultsPrefix(template: urlTemplate)
+        coreSiteSearchResultsPrefix(urlTemplate: urlTemplate)
     }
 
     var core: CoreSiteSearch {
@@ -74,7 +74,7 @@ struct BrowserSiteSearch: Codable, Equatable, Identifiable {
     /// Chromium's encoding: `+` for spaces in the query string, `%20` in the
     /// path or fragment (Gmail's `#apps/%s`).
     func searchURLString(for query: String) -> String? {
-        coreSiteSearchUrl(template: urlTemplate, query: query)
+        coreSiteSearchUrl(urlTemplate: urlTemplate, query: query)
     }
 }
 
@@ -139,7 +139,7 @@ extension BrowserSiteSearch {
     /// The same search address: host without `www.`, path and query. Two
     /// searches of one site with different queries (`!w` on DuckDuckGo) differ.
     func hasSameAddress(as template: String) -> Bool {
-        coreSiteSearchSameAddress(template: urlTemplate, other: template)
+        coreSiteSearchSameAddress(urlTemplate: urlTemplate, other: template)
     }
 
     /// A built-in entry still on an earlier built-in color takes the current one.

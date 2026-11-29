@@ -281,7 +281,7 @@ enum BrowserBoostRefresh: Equatable {
         to new: [BrowserBoost],
     ) -> [Self] {
         BrowserBoost.catalog(for: old)
-            .refreshes(new: BrowserBoost.catalog(for: new), urls: urlStrings)
+            .refreshes(updated: BrowserBoost.catalog(for: new), urls: urlStrings)
             .map {
                 switch $0 {
                 case .none: .none

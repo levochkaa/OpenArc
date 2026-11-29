@@ -65,7 +65,7 @@ enum BrowserAgentSnapshot {
     /// The lines that changed between two outlines: `+` for new ones, `-` for gone ones, each under
     /// the nearest unchanged line above it for context.
     static func diff(from old: String, to new: String) -> String {
-        coreAgentDiff(old: old, new: new)
+        coreAgentDiff(oldText: old, newText: new)
     }
 
     /// Draws each box from a JSON list of `{ref, x, y, width, height}` in viewport coordinates.

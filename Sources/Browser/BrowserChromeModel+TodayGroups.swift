@@ -227,7 +227,7 @@ extension BrowserChromeModel {
 enum BrowserTodayGroupOrder {
     /// The tabs a reordering moved: all but the longest run kept in the old order.
     static func movedSyncIDs(from old: [String], to new: [String]) -> Set<String> {
-        Set(coreTodayMovedSyncIds(old: old, new: new))
+        Set(coreTodayMovedSyncIds(oldOrder: old, newOrder: new))
     }
 
     /// A folder's members after a reordering: a moved tab between two members

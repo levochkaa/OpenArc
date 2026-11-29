@@ -84,6 +84,28 @@ pub fn internal_page_html(page: CoreInternalPageKind) -> Option<String> {
     )
 }
 
+/// The page a Chromium tab shows at an `openarc://` host the app serves itself, given lowercased: the empty page
+/// under an Easel or a note; any other host is not found. Strings only, for the C ABI the CEF scheme handler calls
+/// on Chromium's IO thread.
+#[uniffi::export(name = "core_app_scheme_page_html")]
+pub fn app_scheme_page_html(host: String) -> String {
+    internal_page_html(app_scheme_page(&host)).unwrap_or_default()
+}
+
+/// The status of `core_app_scheme_page_html`'s page: 200, or 404 when the host is not found.
+#[uniffi::export(name = "core_app_scheme_page_status")]
+pub fn app_scheme_page_status(host: String) -> u16 {
+    if app_scheme_page(&host) == CoreInternalPageKind::NotFound { 404 } else { 200 }
+}
+
+fn app_scheme_page(host: &str) -> CoreInternalPageKind {
+    match host {
+        EASEL_HOST => CoreInternalPageKind::Easel,
+        NOTES_HOST => CoreInternalPageKind::Note,
+        _ => CoreInternalPageKind::NotFound,
+    }
+}
+
 fn escaped(text: &str) -> String {
     text.replace('&', "&amp;").replace('<', "&lt;").replace('"', "&quot;")
 }
@@ -172,5 +194,23 @@ mod tests {
             internal_page_html(CoreInternalPageKind::NotFound).unwrap(),
             "<!doctype html><title>Not Found</title><h1>Not Found</h1>"
         );
+    }
+
+    /// The pages `BrowserSchemeHandlers.mm` wrote for CEF tabs before it asked the core.
+    #[test]
+    fn app_scheme_pages_match_the_cef_handler() {
+        let easel = r#"<!doctype html><meta charset="utf-8"><meta name="color-scheme" content="light dark"><title>Easel</title>"#;
+        let note = r#"<!doctype html><meta name="color-scheme" content="light dark">"#;
+        let not_found = "<!doctype html><title>Not Found</title><h1>Not Found</h1>";
+        for (host, html, status) in [
+            ("easel", easel, 200),
+            ("notes", note, 200),
+            ("", not_found, 404),
+            ("Easel", not_found, 404),
+            ("share", not_found, 404),
+        ] {
+            assert_eq!(app_scheme_page_html(host.into()), html, "{host}");
+            assert_eq!(app_scheme_page_status(host.into()), status, "{host}");
+        }
     }
 }

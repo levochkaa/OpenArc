@@ -947,11 +947,11 @@ impl CoreBoostCatalog {
         matching(&boosts, &url).map(|index| boosts[index].host.clone()).or_else(|| host_of_url(url))
     }
 
-    /// What each open page needs when these boosts become `new`.
-    pub fn refreshes(&self, new: Arc<CoreBoostCatalog>, urls: Vec<String>) -> Vec<CoreBoostRefresh> {
+    /// What each open page needs when these boosts become `updated`.
+    pub fn refreshes(&self, updated: Arc<CoreBoostCatalog>, urls: Vec<String>) -> Vec<CoreBoostRefresh> {
         // Each list is copied out under its own lock, so one catalog may be both.
         let old = self.boosts().clone();
-        let new = new.boosts().clone();
+        let new = updated.boosts().clone();
         urls.iter().map(|url| refresh(url, &old, &new)).collect()
     }
 }

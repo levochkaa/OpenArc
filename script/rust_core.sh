@@ -172,6 +172,13 @@ case "$action" in
       exit 1
     fi
     rm -rf "$generated"
+    # Objective-C++ and the C++ apps include the C header too: a parameter named like a C++ keyword breaks them.
+    for header in "$BINDINGS_DIR"/openarc_coreFFI.h "$BINDINGS_DIR"/AgentCLI/openarc_agent_cliFFI.h; do
+      if ! printf '#include "%s"\n' "$header" | xcrun clang++ -x c++ -std=c++20 -fsyntax-only -Werror -; then
+        echo "error: $(basename "$header") does not compile as C++; rename the parameter in the Rust core" >&2
+        exit 1
+      fi
+    done
     echo "Rust core bindings are current"
     ;;
   test)
