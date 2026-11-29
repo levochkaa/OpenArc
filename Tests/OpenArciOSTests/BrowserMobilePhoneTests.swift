@@ -342,6 +342,20 @@ import UIKit
     )
 }
 
+@MainActor @Test func mobileSwitcherCardsOutrunTheDraggingFinger() {
+    let width: CGFloat = 402
+    let switcher = BrowserMobileTabSwitcherView(frame: CGRect(x: 0, y: 0, width: width, height: 874))
+    let entries = (0..<4).map { BrowserMobileTabSwitcherView.Entry(id: "\($0)", title: "", urlString: "") }
+    switcher.setEntries(entries, focus: 2)
+    let drag = UIScrollView()
+    drag.contentOffset.x = width * BrowserMobileTabSwitcherView.scrollStep
+    switcher.scrollViewDidScroll(drag)
+    #expect(abs(switcher.position - 1) < 0.001, "One scroll step moves the row one card")
+    let travel = switcher.cardFrame(index: 2, position: 1).minX - switcher.cardFrame(index: 2, position: 2).minX
+    let ratio = travel / (width * BrowserMobileTabSwitcherView.scrollStep)
+    #expect(ratio > 1.3 && ratio < 1.5, "A dragged card moves about 1.4 times as far as the finger")
+}
+
 @Test func mobileFaviconsPlateOnlyIconsThatVanishOnDarkBackgrounds() throws {
     func icon(_ color: UIColor, background: UIColor?) throws -> CGImage {
         let format = UIGraphicsImageRendererFormat()

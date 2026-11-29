@@ -21,6 +21,10 @@ final class BrowserMobileTabSwitcherView: UIView, UIScrollViewDelegate, UIGestur
 
     /// Room between neighbors to the right of the focused card, as a share of the width.
     static let forwardStep: CGFloat = 0.495
+    /// The finger's travel that moves the row one card, as a share of the
+    /// width: shorter than the room between cards, so a dragged card moves
+    /// about 1.4 times as far as the finger.
+    static let scrollStep: CGFloat = 0.345
     /// How far the card left of the focused one sits, as a share of the width.
     static let backwardStep: CGFloat = 0.18
     static let newestExtraStep: CGFloat = 0.062
@@ -30,7 +34,9 @@ final class BrowserMobileTabSwitcherView: UIView, UIScrollViewDelegate, UIGestur
     /// it: one critically damped spring.
     static let closeDuration: TimeInterval = 0.3
     /// How long a flick's speed carries the row on before it settles on a card.
-    static let flickReach: CGFloat = 0.2
+    static let flickReach: CGFloat = 0.14
+    /// How fast the row closes on its card once let go, per second.
+    static let settleRate: CGFloat = 10.7
 
     var onOpen: ((String) -> Void)?
     var onClose: ((String) -> Void)?
@@ -73,7 +79,7 @@ final class BrowserMobileTabSwitcherView: UIView, UIScrollViewDelegate, UIGestur
     /// Brings the row to rest on a card after a flick, faster than the
     /// scroll view's own deceleration.
     private var settleLink: CADisplayLink?
-    private var settle: (start: CGFloat, target: CGFloat, velocity: CGFloat, began: CFTimeInterval)?
+    private var settle: (start: CGFloat, target: CGFloat, began: CFTimeInterval)?
 
     var cardSize: CGSize {
         // A card is the page below the status bar, as wide as that is for
@@ -118,7 +124,7 @@ final class BrowserMobileTabSwitcherView: UIView, UIScrollViewDelegate, UIGestur
             view.frame = bounds
         }
         cards.values.forEach(applyCrop)
-        let step = bounds.width * Self.forwardStep
+        let step = bounds.width * Self.scrollStep
         scroller.contentSize = CGSize(width: bounds.width + step * CGFloat(max(entries.count - 1, 0)), height: 1)
         isResizing = false
         if !scroller.isDragging, !scroller.isDecelerating, settle == nil {
@@ -261,7 +267,7 @@ final class BrowserMobileTabSwitcherView: UIView, UIScrollViewDelegate, UIGestur
 
     func scrollViewDidScroll(_ scrollView: UIScrollView) {
         guard !isResizing else { return }
-        let step = max(bounds.width * Self.forwardStep, 1)
+        let step = max(bounds.width * Self.scrollStep, 1)
         position = scrollView.contentOffset.x / step
         layoutCards()
     }
@@ -269,15 +275,16 @@ final class BrowserMobileTabSwitcherView: UIView, UIScrollViewDelegate, UIGestur
     func scrollViewWillEndDragging(
         _ scrollView: UIScrollView, withVelocity velocity: CGPoint, targetContentOffset: UnsafeMutablePointer<CGPoint>,
     ) {
-        let step = max(bounds.width * Self.forwardStep, 1)
-        // A flick carries the row on for a fifth of a second at its speed
-        // (`velocity` is in points per millisecond): a quick one moves it two cards.
+        let step = max(bounds.width * Self.scrollStep, 1)
+        // A flick carries the row on for 0.14 s at its speed (`velocity` is in
+        // points per millisecond): a quick one moves it two cards.
         let projected = (scrollView.contentOffset.x + velocity.x * 1000 * Self.flickReach) / step
         let current = scrollView.contentOffset.x / step
-        // One flick moves one card or more, never back toward where it started.
+        // One flick moves one card or more, never back toward where it started;
+        // a slow drag settles on the nearest card.
         var target = projected.rounded()
-        if velocity.x > 0.2 { target = max(target, current.rounded(.up)) }
-        if velocity.x < -0.2 { target = min(target, current.rounded(.down)) }
+        if velocity.x > 0.35 { target = max(target, current.rounded(.up)) }
+        if velocity.x < -0.35 { target = min(target, current.rounded(.down)) }
         let targetX = clampedPosition(target) * step
         let x = scrollView.contentOffset.x
         let maxX = max(scrollView.contentSize.width - scrollView.bounds.width, 0)
@@ -287,7 +294,7 @@ final class BrowserMobileTabSwitcherView: UIView, UIScrollViewDelegate, UIGestur
             return
         }
         targetContentOffset.pointee.x = x
-        startSettle(from: x, to: targetX, velocity: velocity.x * 1000)
+        startSettle(from: x, to: targetX)
     }
 
     func scrollViewWillBeginDragging(_: UIScrollView) {
@@ -301,10 +308,13 @@ final class BrowserMobileTabSwitcherView: UIView, UIScrollViewDelegate, UIGestur
         )
     }
 
-    /// A critically damped spring from the flick's speed to the card's place.
-    private func startSettle(from start: CGFloat, to target: CGFloat, velocity: CGFloat) {
+    /// Slides the row to the card's place on an exponential ease-out, the way a
+    /// scroll view decelerates onto a page: it leaves at once at a speed set by
+    /// the distance, whatever the finger was doing, and covers 30 percent of
+    /// what is left every 33 ms.
+    private func startSettle(from start: CGFloat, to target: CGFloat) {
         stopSettle()
-        settle = (start, target, velocity, CACurrentMediaTime())
+        settle = (start, target, CACurrentMediaTime())
         let link = CADisplayLink(target: self, selector: #selector(settleStep))
         link.preferredFrameRateRange = CAFrameRateRange(minimum: 60, maximum: 120, preferred: 120)
         link.add(to: .main, forMode: .common)
@@ -319,13 +329,9 @@ final class BrowserMobileTabSwitcherView: UIView, UIScrollViewDelegate, UIGestur
 
     @objc private func settleStep() {
         guard let settle else { return }
-        let omega: CGFloat = 20
         let t = CGFloat(CACurrentMediaTime() - settle.began)
-        let distance = settle.start - settle.target
-        let decay = exp(-omega * t)
-        let x = settle.target + (distance + (settle.velocity + omega * distance) * t) * decay
-        let speed = (settle.velocity - (settle.velocity + omega * distance) * omega * t) * decay
-        if abs(x - settle.target) < 0.5, abs(speed) < 10 {
+        let x = settle.target + (settle.start - settle.target) * exp(-Self.settleRate * t)
+        if abs(x - settle.target) < 0.5 {
             scroller.contentOffset.x = settle.target
             stopSettle()
         } else {
@@ -418,7 +424,7 @@ final class BrowserMobileTabSwitcherView: UIView, UIScrollViewDelegate, UIGestur
         // leaving, and the one before it takes the middle; with no older card
         // the newer one slides in instead.
         let newPosition = clampedPosition(position > CGFloat(index) - 0.5 ? position - 1 : position)
-        let step = bounds.width * Self.forwardStep
+        let step = bounds.width * Self.scrollStep
         UIView.animate(
             springDuration: Self.closeDuration, bounce: 0, initialSpringVelocity: 0, delay: 0,
             options: [.allowUserInteraction, .beginFromCurrentState],
