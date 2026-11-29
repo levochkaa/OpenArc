@@ -7,6 +7,8 @@ pub mod account;
 mod base64;
 pub mod bookmarks;
 pub mod captures;
+pub mod extensions;
+mod foundation_json;
 pub mod import;
 pub mod search;
 pub mod share;

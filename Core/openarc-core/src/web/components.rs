@@ -527,6 +527,11 @@ impl UrlComponents {
         host.or_else(|| (self.port().is_some() || self.percent_encoded_user().is_some()).then(String::new))
     }
 
+    /// The host as `URL.host()` gives it: as the address spells it, percent escapes and all.
+    pub fn percent_encoded_host(&self) -> Option<String> {
+        self.encoded_host()
+    }
+
     /// The host as `URL.host` gives it: percent-decoded, but an IDNA host in its ASCII form.
     pub fn url_host(&self) -> Option<String> {
         let encoded = self.encoded_host()?;

@@ -4703,6 +4703,79 @@ public func FfiConverterTypeCoreSyncService_lift(_ handle: UInt64) throws -> Cor
 
 
 /**
+ * The parts of an AMO add-on record an install needs.
+ */
+public struct CoreAmoAddon: Equatable, Hashable {
+    public var guid: String
+    public var slug: String
+    public var version: String
+    public var fileUrl: String
+    public var fileHash: String
+    public var fileSize: Int64?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(guid: String, slug: String, version: String, fileUrl: String, fileHash: String, fileSize: Int64?) {
+        self.guid = guid
+        self.slug = slug
+        self.version = version
+        self.fileUrl = fileUrl
+        self.fileHash = fileHash
+        self.fileSize = fileSize
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreAmoAddon: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreAmoAddon: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreAmoAddon {
+        return
+            try CoreAmoAddon(
+                guid: FfiConverterString.read(from: &buf), 
+                slug: FfiConverterString.read(from: &buf), 
+                version: FfiConverterString.read(from: &buf), 
+                fileUrl: FfiConverterString.read(from: &buf), 
+                fileHash: FfiConverterString.read(from: &buf), 
+                fileSize: FfiConverterOptionInt64.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreAmoAddon, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.guid, into: &buf)
+        FfiConverterString.write(value.slug, into: &buf)
+        FfiConverterString.write(value.version, into: &buf)
+        FfiConverterString.write(value.fileUrl, into: &buf)
+        FfiConverterString.write(value.fileHash, into: &buf)
+        FfiConverterOptionInt64.write(value.fileSize, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreAmoAddon_lift(_ buf: RustBuffer) throws -> CoreAmoAddon {
+    return try FfiConverterTypeCoreAmoAddon.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreAmoAddon_lower(_ value: CoreAmoAddon) -> RustBuffer {
+    return FfiConverterTypeCoreAmoAddon.lower(value)
+}
+
+
+/**
  * A signed-in session: the bearer token, the account, this device's registration and the server that
  * issued it. Legacy sessions have no server and need a new sign-in.
  */
@@ -5164,6 +5237,71 @@ public func FfiConverterTypeCoreCapture_lift(_ buf: RustBuffer) throws -> CoreCa
 #endif
 @Sendable public func FfiConverterTypeCoreCapture_lower(_ value: CoreCapture) -> RustBuffer {
     return FfiConverterTypeCoreCapture.lower(value)
+}
+
+
+/**
+ * A newer version Google's update service offers.
+ */
+public struct CoreChromeExtensionUpdate: Equatable, Hashable {
+    public var id: String
+    public var version: String
+    public var codebase: String
+    public var sha256: String?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(id: String, version: String, codebase: String, sha256: String?) {
+        self.id = id
+        self.version = version
+        self.codebase = codebase
+        self.sha256 = sha256
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreChromeExtensionUpdate: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreChromeExtensionUpdate: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreChromeExtensionUpdate {
+        return
+            try CoreChromeExtensionUpdate(
+                id: FfiConverterString.read(from: &buf), 
+                version: FfiConverterString.read(from: &buf), 
+                codebase: FfiConverterString.read(from: &buf), 
+                sha256: FfiConverterOptionString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreChromeExtensionUpdate, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.id, into: &buf)
+        FfiConverterString.write(value.version, into: &buf)
+        FfiConverterString.write(value.codebase, into: &buf)
+        FfiConverterOptionString.write(value.sha256, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreChromeExtensionUpdate_lift(_ buf: RustBuffer) throws -> CoreChromeExtensionUpdate {
+    return try FfiConverterTypeCoreChromeExtensionUpdate.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreChromeExtensionUpdate_lower(_ value: CoreChromeExtensionUpdate) -> RustBuffer {
+    return FfiConverterTypeCoreChromeExtensionUpdate.lower(value)
 }
 
 
@@ -10140,6 +10278,188 @@ public func FfiConverterTypeCoreThemeColor_lift(_ buf: RustBuffer) throws -> Cor
 }
 
 
+/**
+ * An extension's page in a store: the Chrome Web Store's ID, or an AMO slug, numeric ID or GUID.
+ */
+public struct CoreWebExtensionStoreItem: Equatable, Hashable {
+    public var source: CoreWebExtensionSource
+    public var identifier: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(source: CoreWebExtensionSource, identifier: String) {
+        self.source = source
+        self.identifier = identifier
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreWebExtensionStoreItem: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreWebExtensionStoreItem: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreWebExtensionStoreItem {
+        return
+            try CoreWebExtensionStoreItem(
+                source: FfiConverterTypeCoreWebExtensionSource.read(from: &buf), 
+                identifier: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreWebExtensionStoreItem, into buf: inout [UInt8]) {
+        FfiConverterTypeCoreWebExtensionSource.write(value.source, into: &buf)
+        FfiConverterString.write(value.identifier, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreWebExtensionStoreItem_lift(_ buf: RustBuffer) throws -> CoreWebExtensionStoreItem {
+    return try FfiConverterTypeCoreWebExtensionStoreItem.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreWebExtensionStoreItem_lower(_ value: CoreWebExtensionStoreItem) -> RustBuffer {
+    return FfiConverterTypeCoreWebExtensionStoreItem.lower(value)
+}
+
+
+public struct CoreWebExtensionVersion: Equatable, Hashable {
+    public var id: String
+    public var version: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(id: String, version: String) {
+        self.id = id
+        self.version = version
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreWebExtensionVersion: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreWebExtensionVersion: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreWebExtensionVersion {
+        return
+            try CoreWebExtensionVersion(
+                id: FfiConverterString.read(from: &buf), 
+                version: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreWebExtensionVersion, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.id, into: &buf)
+        FfiConverterString.write(value.version, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreWebExtensionVersion_lift(_ buf: RustBuffer) throws -> CoreWebExtensionVersion {
+    return try FfiConverterTypeCoreWebExtensionVersion.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreWebExtensionVersion_lower(_ value: CoreWebExtensionVersion) -> RustBuffer {
+    return FfiConverterTypeCoreWebExtensionVersion.lower(value)
+}
+
+
+public 
+enum CoreAmoAddonError: Swift.Error, Equatable, Hashable, Foundation.LocalizedError {
+
+    
+    
+    case Unreadable
+
+    
+
+    
+
+    
+    public var errorDescription: String? {
+        String(reflecting: self)
+    }
+    
+}
+
+#if compiler(>=6)
+extension CoreAmoAddonError: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreAmoAddonError: FfiConverterRustBuffer {
+    typealias SwiftType = CoreAmoAddonError
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreAmoAddonError {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+
+        
+
+        
+        case 1: return .Unreadable
+
+         default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: CoreAmoAddonError, into buf: inout [UInt8]) {
+        switch value {
+
+        
+
+        
+        
+        case .Unreadable:
+            writeInt(&buf, Int32(1))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreAmoAddonError_lift(_ buf: RustBuffer) throws -> CoreAmoAddonError {
+    return try FfiConverterTypeCoreAmoAddonError.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreAmoAddonError_lower(_ value: CoreAmoAddonError) -> RustBuffer {
+    return FfiConverterTypeCoreAmoAddonError.lower(value)
+}
+
+
 
 public enum CoreBoostTextCase: Equatable, Hashable {
     
@@ -13937,6 +14257,85 @@ public func FfiConverterTypeCoreTabSplitOrientation_lift(_ buf: RustBuffer) thro
 
 
 
+/**
+ * Where an extension came from, which decides how it installs and updates.
+ */
+
+public enum CoreWebExtensionSource: Equatable, Hashable {
+    
+    case chromeWebStore
+    case firefoxAddons
+    /**
+     * Installed by Chromium in the Mac profile; WebKit pages load it read-only.
+     */
+    case chromiumProfile
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension CoreWebExtensionSource: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreWebExtensionSource: FfiConverterRustBuffer {
+    typealias SwiftType = CoreWebExtensionSource
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreWebExtensionSource {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .chromeWebStore
+        
+        case 2: return .firefoxAddons
+        
+        case 3: return .chromiumProfile
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: CoreWebExtensionSource, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .chromeWebStore:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .firefoxAddons:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .chromiumProfile:
+            writeInt(&buf, Int32(3))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreWebExtensionSource_lift(_ buf: RustBuffer) throws -> CoreWebExtensionSource {
+    return try FfiConverterTypeCoreWebExtensionSource.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreWebExtensionSource_lower(_ value: CoreWebExtensionSource) -> RustBuffer {
+    return FfiConverterTypeCoreWebExtensionSource.lower(value)
+}
+
+
+
 public 
 enum CoreWebSignInCallbackError: Swift.Error, Equatable, Hashable, Foundation.LocalizedError {
 
@@ -14817,6 +15216,30 @@ fileprivate struct FfiConverterOptionTypeCoreTabArchiveEntry: FfiConverterRustBu
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeCoreWebExtensionStoreItem: FfiConverterRustBuffer {
+    typealias SwiftType = CoreWebExtensionStoreItem?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeCoreWebExtensionStoreItem.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeCoreWebExtensionStoreItem.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypeCoreBoostTextCase: FfiConverterRustBuffer {
     typealias SwiftType = CoreBoostTextCase?
 
@@ -15392,6 +15815,31 @@ fileprivate struct FfiConverterSequenceTypeCoreCapture: FfiConverterRustBuffer {
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypeCoreCapture.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeCoreChromeExtensionUpdate: FfiConverterRustBuffer {
+    typealias SwiftType = [CoreChromeExtensionUpdate]
+
+    public static func write(_ value: [CoreChromeExtensionUpdate], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeCoreChromeExtensionUpdate.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [CoreChromeExtensionUpdate] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [CoreChromeExtensionUpdate]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeCoreChromeExtensionUpdate.read(from: &buf))
         }
         return seq
     }
@@ -16075,6 +16523,31 @@ fileprivate struct FfiConverterSequenceTypeCoreThemeColor: FfiConverterRustBuffe
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeCoreWebExtensionVersion: FfiConverterRustBuffer {
+    typealias SwiftType = [CoreWebExtensionVersion]
+
+    public static func write(_ value: [CoreWebExtensionVersion], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeCoreWebExtensionVersion.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [CoreWebExtensionVersion] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [CoreWebExtensionVersion]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeCoreWebExtensionVersion.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeCoreFolderOperation: FfiConverterRustBuffer {
     typealias SwiftType = [CoreFolderOperation]
 
@@ -16600,6 +17073,130 @@ public func coreBookmarkNormalizedUrl(url: String) -> String  {
         uniffiCallStatus in
     uniffi_openarc_core_fn_func_core_bookmark_normalized_url(
         FfiConverterString.lower(url),uniffiCallStatus
+    )
+})
+}
+public func coreWebExtensionAmoAddon(data: Data)throws  -> CoreAmoAddon  {
+    return try  FfiConverterTypeCoreAmoAddon_lift(try rustCallWithError(FfiConverterTypeCoreAmoAddonError_lift) {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_web_extension_amo_addon(
+        FfiConverterData.lower(data),uniffiCallStatus
+    )
+})
+}
+public func coreWebExtensionAmoAddonUrl(identifier: String) -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_web_extension_amo_addon_url(
+        FfiConverterString.lower(identifier),uniffiCallStatus
+    )
+})
+}
+public func coreWebExtensionChromeDownloadUrl(id: String) -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_web_extension_chrome_download_url(
+        FfiConverterString.lower(id),uniffiCallStatus
+    )
+})
+}
+public func coreWebExtensionChromeUpdateCheckUrl(versions: [CoreWebExtensionVersion]) -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_web_extension_chrome_update_check_url(
+        FfiConverterSequenceTypeCoreWebExtensionVersion.lower(versions),uniffiCallStatus
+    )
+})
+}
+public func coreWebExtensionChromeUpdates(data: Data) -> [CoreChromeExtensionUpdate]  {
+    return try!  FfiConverterSequenceTypeCoreChromeExtensionUpdate.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_web_extension_chrome_updates(
+        FfiConverterData.lower(data),uniffiCallStatus
+    )
+})
+}
+public func coreWebExtensionChromiumVersion() -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_web_extension_chromium_version(uniffiCallStatus
+    )
+})
+}
+public func coreWebExtensionIsAddonSlug(text: String) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_web_extension_is_addon_slug(
+        FfiConverterString.lower(text),uniffiCallStatus
+    )
+})
+}
+public func coreWebExtensionIsChromeId(text: String) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_web_extension_is_chrome_id(
+        FfiConverterString.lower(text),uniffiCallStatus
+    )
+})
+}
+public func coreWebExtensionIsNewer(candidate: String, installed: String) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_web_extension_is_newer(
+        FfiConverterString.lower(candidate),
+        FfiConverterString.lower(installed),uniffiCallStatus
+    )
+})
+}
+public func coreWebExtensionIsTrustedDownload(url: String, source: CoreWebExtensionSource) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_web_extension_is_trusted_download(
+        FfiConverterString.lower(url),
+        FfiConverterTypeCoreWebExtensionSource_lower(source),uniffiCallStatus
+    )
+})
+}
+public func coreWebExtensionMetadataUrl(item: CoreWebExtensionStoreItem) -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_web_extension_metadata_url(
+        FfiConverterTypeCoreWebExtensionStoreItem_lower(item),uniffiCallStatus
+    )
+})
+}
+public func coreWebExtensionNextUpdateCheck(lastCheck: Double?, now: Double, interval: Double) -> Double  {
+    return try!  FfiConverterDouble.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_web_extension_next_update_check(
+        FfiConverterOptionDouble.lower(lastCheck),
+        FfiConverterDouble.lower(now),
+        FfiConverterDouble.lower(interval),uniffiCallStatus
+    )
+})
+}
+public func coreWebExtensionStoreItem(pageUrl: String) -> CoreWebExtensionStoreItem?  {
+    return try!  FfiConverterOptionTypeCoreWebExtensionStoreItem.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_web_extension_store_item(
+        FfiConverterString.lower(pageUrl),uniffiCallStatus
+    )
+})
+}
+public func coreWebExtensionUpdateInterval() -> Double  {
+    return try!  FfiConverterDouble.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_web_extension_update_interval(uniffiCallStatus
+    )
+})
+}
+public func coreWebExtensionUpdateIsDue(lastCheck: Double?, now: Double, interval: Double) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_web_extension_update_is_due(
+        FfiConverterOptionDouble.lower(lastCheck),
+        FfiConverterDouble.lower(now),
+        FfiConverterDouble.lower(interval),uniffiCallStatus
     )
 })
 }
@@ -18188,6 +18785,51 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_bookmark_normalized_url() != 59635) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_web_extension_amo_addon() != 48008) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_web_extension_amo_addon_url() != 39532) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_web_extension_chrome_download_url() != 45068) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_web_extension_chrome_update_check_url() != 37751) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_web_extension_chrome_updates() != 33330) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_web_extension_chromium_version() != 20482) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_web_extension_is_addon_slug() != 15387) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_web_extension_is_chrome_id() != 17698) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_web_extension_is_newer() != 7901) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_web_extension_is_trusted_download() != 22180) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_web_extension_metadata_url() != 51610) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_web_extension_next_update_check() != 65130) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_web_extension_store_item() != 29759) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_web_extension_update_interval() != 51566) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_web_extension_update_is_due() != 22871) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_import_chromium_bookmarks() != 47984) {

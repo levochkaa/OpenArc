@@ -19,8 +19,7 @@ pub type Object = Map<String, Value>;
 
 /// `JSONSerialization.jsonObject(with:)`: a UTF-8 document, with or without a byte order mark.
 pub fn parse_json(bytes: &[u8]) -> Option<Value> {
-    let bytes = bytes.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(bytes);
-    serde_json::from_slice(bytes).ok()
+    crate::foundation_json::parse(bytes, false)
 }
 
 /// `value as? String`.
@@ -120,6 +119,14 @@ pub fn url_scheme(text: &str) -> Option<String> {
         return None;
     }
     crate::web::components::UrlComponents::parse(text)?.scheme()
+}
+
+/// `URL(string:)?.absoluteString`: the address with what it may not hold as typed percent-encoded.
+pub fn url_string(text: &str) -> Option<String> {
+    if text.is_empty() {
+        return None;
+    }
+    crate::web::components::UrlComponents::parse(text)?.string()
 }
 
 /// `URL(string:)?.host`.
