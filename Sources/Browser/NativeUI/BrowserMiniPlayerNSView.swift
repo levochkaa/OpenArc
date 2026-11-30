@@ -7,8 +7,7 @@ import AppKit
 /// Mini player above the Space dock, for media playing in a tab off
 /// screen: the tab's icon (back to the tab), previous track, play or pause,
 /// next track and mute. On hover it grows upward by a row with the title and
-/// Close, and the speaker under the pointer opens a volume row above the
-/// controls.
+/// Close; a long press on the speaker opens a volume row under the controls.
 final class BrowserMiniPlayerNSView: NSView {
     // MARK: Internal
 
@@ -18,6 +17,7 @@ final class BrowserMiniPlayerNSView: NSView {
     }
 
     private static let volumeRowHeight: CGFloat = 32
+    private static let volumeInset: CGFloat = 8
 
     override var isFlipped: Bool { true }
 
@@ -36,8 +36,6 @@ final class BrowserMiniPlayerNSView: NSView {
     /// How far the volume row has opened, from 0 to 1.
     private var volumeProgress: CGFloat = 0
     private let volumeAnimation = BrowserNativeAnimation()
-    /// Opens the volume row once the pointer rests on the speaker.
-    private var volumeHover: DispatchWorkItem?
     private let material = NSVisualEffectView()
     private let outline = BrowserNativeSurface()
     private let titleLabel = BrowserNativeControls.label(
@@ -157,9 +155,7 @@ final class BrowserMiniPlayerNSView: NSView {
         ]
         for (button, action) in actions {
             button.onAction = { [weak self] in self?.onAction(action) }
-            if button !== muteButton {
-                button.tooltipPlacement = .aboveCapsule
-            }
+            button.tooltipPlacement = .aboveCapsule
         }
         for view in [
             titleClip,
@@ -180,10 +176,10 @@ final class BrowserMiniPlayerNSView: NSView {
         volumeSlider.alphaValue = 0
         volumeSlider.onChange = { [weak self] in self?.onVolumeChange($0) }
         volumeSlider.onTrackingEnd = { [weak self] in self?.closeIfPointerLeft(at: $0) }
-        muteButton.onLongPress = { [weak self] in self?.setShowsVolume(true) }
-        muteButton.onHoverChanged = { [weak self] hovered in self?.speakerHoverChanged(hovered) }
-        // The volume row opens above the speaker, so its tooltip goes beside it.
-        muteButton.tooltipPlacement = .trailingCapsule
+        muteButton.onLongPress = { [weak self] in
+            guard let self else { return }
+            setShowsVolume(!showsVolume)
+        }
         tabButton.setAccessibilityIdentifier("browser.mini-player.tab")
         previousButton.setAccessibilityIdentifier("browser.mini-player.previous")
         playButton.setAccessibilityIdentifier("browser.mini-player.play-pause")
@@ -222,7 +218,6 @@ final class BrowserMiniPlayerNSView: NSView {
     override func mouseExited(with _: NSEvent) {
         // A drag on the slider keeps the row open until it ends.
         guard !volumeSlider.isTracking else { return }
-        volumeHover?.cancel()
         setShowsVolume(false)
         setExpanded(false)
     }
@@ -233,7 +228,9 @@ final class BrowserMiniPlayerNSView: NSView {
         outline.frame = bounds
         let size = BrowserChromeLayout.sidebarMiniPlayerButtonSize
         let inset = BrowserChromeLayout.sidebarMiniPlayerInset
-        let controlsY = bounds.height - (BrowserChromeLayout.sidebarMiniPlayerHeight + size) / 2
+        // The volume row opens under the controls, which move up with the title.
+        let volumeRow = Self.volumeRowHeight * volumeProgress
+        let controlsY = bounds.height - volumeRow - (BrowserChromeLayout.sidebarMiniPlayerHeight + size) / 2
         // A call's player has its microphone and camera in place of the tracks.
         let controls: [NSView] = item?.call == nil
             ? [tabButton, previousButton, playButton, nextButton, muteButton]
@@ -242,14 +239,12 @@ final class BrowserMiniPlayerNSView: NSView {
         for (index, view) in controls.enumerated() {
             view.frame = NSRect(x: inset + CGFloat(index) * step, y: controlsY, width: size, height: size)
         }
-        // The volume row sits between the title and the controls, which stay
-        // under the pointer as the player grows upward.
+        let sliderHeight = volumeSlider.intrinsicContentSize.height
         volumeSlider.frame = NSRect(
-            x: inset,
-            y: bounds.height - BrowserChromeLayout.sidebarMiniPlayerHeight - Self.volumeRowHeight * volumeProgress
-                + (Self.volumeRowHeight - 24) / 2,
-            width: bounds.width - inset * 2,
-            height: 24,
+            x: Self.volumeInset,
+            y: bounds.height - volumeRow + ((Self.volumeRowHeight - sliderHeight) / 2).rounded(),
+            width: bounds.width - Self.volumeInset * 2,
+            height: sliderHeight,
         )
         favicon.frame = tabButton.bounds.insetClamped(dx: 4, dy: 4)
         let titleRowY = (BrowserChromeLayout.sidebarMiniPlayerHeight - size) / 2
@@ -289,7 +284,10 @@ final class BrowserMiniPlayerNSView: NSView {
             item.isMuted ? "speaker.slash.fill" : "speaker.wave.2.fill",
             title: item.isMuted ? BrowserStrings.tabUnmuteAction : BrowserStrings.tabMuteAction,
         )
-        volumeSlider.value = item.volume
+        // A drag in progress keeps its own value over the page's echo.
+        if !volumeSlider.isTracking {
+            volumeSlider.value = item.volume
+        }
         previousButton.isEnabled = item.hasPreviousTrack
         nextButton.isEnabled = item.hasNextTrack
         let call = item.call
@@ -334,7 +332,7 @@ final class BrowserMiniPlayerNSView: NSView {
         }
     }
 
-    /// Opens or closes the volume row between the title and the controls.
+    /// Opens or closes the volume row under the controls.
     func setShowsVolume(_ shows: Bool) {
         guard shows != showsVolume else { return }
         showsVolume = shows
@@ -381,17 +379,6 @@ final class BrowserMiniPlayerNSView: NSView {
         animation.duration = total
         animation.repeatCount = .infinity
         layer.add(animation, forKey: key)
-    }
-
-    /// The pointer resting on the speaker opens the volume row; leaving the
-    /// speaker for the rest of the player keeps it open.
-    private func speakerHoverChanged(_ hovered: Bool) {
-        volumeHover?.cancel()
-        volumeHover = nil
-        guard hovered, !showsVolume else { return }
-        let work = DispatchWorkItem { [weak self] in self?.setShowsVolume(true) }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15, execute: work)
-        volumeHover = work
     }
 
     /// A drag on the slider ended at a point in the window; the pointer may
@@ -522,89 +509,48 @@ final class BrowserMiniPlayerStackNSView: NSView {
 
 // MARK: - BrowserMiniPlayerVolumeSlider
 
-/// A thin track with a white knob; the filled part takes the accent color.
-private final class BrowserMiniPlayerVolumeSlider: NSView {
+/// The system slider, from silent to full volume, filled in the text color.
+private final class BrowserMiniPlayerVolumeSlider: NSSlider {
     // MARK: Internal
-
-    override var isFlipped: Bool { true }
 
     var onChange: (Double) -> Void = { _ in }
     /// A drag on the slider ended, at this point in the window.
     var onTrackingEnd: (NSPoint) -> Void = { _ in }
-    var value = 1.0 { didSet { needsDisplay = true } }
     private(set) var isTracking = false
+
+    var value: Double {
+        get { doubleValue }
+        set { doubleValue = newValue }
+    }
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
-        setAccessibilityElement(true)
-        setAccessibilityRole(.slider)
+        minValue = 0
+        maxValue = 1
+        doubleValue = 1
+        isContinuous = true
+        controlSize = .regular
+        trackFillColor = BrowserChromeColors.primaryText
+        target = self
+        action = #selector(changed)
         setAccessibilityLabel(BrowserStrings.miniPlayerVolume)
         setAccessibilityIdentifier("browser.mini-player.volume")
     }
 
     @available(*, unavailable) required init?(coder _: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
-    override func accessibilityValue() -> Any? { NSNumber(value: value) }
-    override func accessibilityMinValue() -> Any? { NSNumber(value: 0) }
-    override func accessibilityMaxValue() -> Any? { NSNumber(value: 1) }
-
-    override func accessibilityPerformIncrement() -> Bool {
-        change(to: value + 0.1)
-        return true
-    }
-
-    override func accessibilityPerformDecrement() -> Bool {
-        change(to: value - 0.1)
-        return true
-    }
-
-    override func draw(_: NSRect) {
-        let knob: CGFloat = 18
-        let track = NSRect(x: 0, y: (bounds.height - 4) / 2, width: bounds.width, height: 4)
-        NSColor.separatorColor.setFill()
-        NSBezierPath(roundedRect: track, xRadius: 2, yRadius: 2).fill()
-        let x = (bounds.width - knob) * value
-        NSColor.controlAccentColor.setFill()
-        NSBezierPath(
-            roundedRect: NSRect(x: 0, y: track.minY, width: x + knob / 2, height: 4),
-            xRadius: 2,
-            yRadius: 2,
-        ).fill()
-        NSColor.white.setFill()
-        let oval = NSBezierPath(ovalIn: NSRect(x: x, y: (bounds.height - knob) / 2, width: knob, height: knob))
-        let shadow = NSShadow()
-        shadow.shadowColor = NSColor.black.withAlphaComponent(0.25)
-        shadow.shadowBlurRadius = 2
-        shadow.shadowOffset = NSSize(width: 0, height: -1)
-        NSGraphicsContext.saveGraphicsState()
-        shadow.set()
-        oval.fill()
-        NSGraphicsContext.restoreGraphicsState()
-    }
+    /// A drag works in a window behind others, as the buttons beside it do.
+    override func acceptsFirstMouse(for _: NSEvent?) -> Bool { true }
 
     override func mouseDown(with event: NSEvent) {
         isTracking = true
-        update(event)
-    }
-
-    override func mouseDragged(with event: NSEvent) { update(event) }
-
-    override func mouseUp(with event: NSEvent) {
-        update(event)
+        // Tracks the drag until the button comes up.
+        super.mouseDown(with: event)
         isTracking = false
-        onTrackingEnd(event.locationInWindow)
+        onTrackingEnd(window?.mouseLocationOutsideOfEventStream ?? event.locationInWindow)
     }
 
-    private func update(_ event: NSEvent) {
-        let x = convert(event.locationInWindow, from: nil).x
-        change(to: (x - 9) / max(bounds.width - 18, 1))
-    }
-
-    private func change(to newValue: Double) {
-        let clamped = min(max(newValue, 0), 1)
-        guard clamped != value else { return }
-        value = clamped
-        onChange(value)
-        NSAccessibility.post(element: self, notification: .valueChanged)
+    @objc private func changed() {
+        onChange(doubleValue)
     }
 }
