@@ -44,6 +44,15 @@ Deploy the backend before the first release with editions. An older server ignor
 - `gh`, signed in with access to the repository.
 - A Release CEF export in `ThirdParty/cef/export`, built as [cef-build.md](cef-build.md) describes.
 
+## Release notes
+
+Notes are written for people who use the app, and their span depends on the release kind:
+
+- A pre-release covers the changes since the release just before it, stable or pre-release.
+- A stable release covers everything since the previous stable release, since stable-channel users install it straight from that one. Merge the pre-releases' notes in between and add anything they missed; drop fixes for bugs that appeared after the previous stable release, and describe a feature reworked across pre-releases in its final form. The first sentence names the previous stable release, as in "covers everything since 0.5.0 (build 12), the previous stable release".
+
+Promoting an already published pre-release to stable (`gh release edit TAG --prerelease=false`) keeps its pre-release notes, so rewrite them in the same step: the release body (`gh release edit TAG --notes-file`), the `.md` asset, and the `<description>` of every edition's appcast asset, which embed the notes (download them with `gh release download`, replace the CDATA text, upload with `--clobber`). Also replace the edition copies of the `.md` in the local Sparkle directories, which `generate_appcast` reads again.
+
 ## Publishing
 
 ```bash
