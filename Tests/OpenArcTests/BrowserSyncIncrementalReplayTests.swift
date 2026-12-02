@@ -244,7 +244,7 @@ func incrementalReplayMatchesFullReplayAcrossRandomDrains(kind: ReplayQueueKind)
         let expected = try reference.acknowledgeSyncMutation(
             id: head.id, protocolVersion: 3, events: events, for: owner,
         )
-        #expect(try reference.syncReplayReuses() == 0)
+        #expect(reference.syncReplayReuses() == 0)
         #expect(projected == expected)
         #expect(primary.loadSnapshot() == reference.loadSnapshot())
         #expect(try replayStoredTables(primaryURL) == replayStoredTables(referenceURL))
@@ -252,7 +252,7 @@ func incrementalReplayMatchesFullReplayAcrossRandomDrains(kind: ReplayQueueKind)
     #expect(try primary.pendingSyncQueue(for: owner).isEmpty)
     // The first ACK and the retry after the rollback replay the queue; the
     // other ACKs and the rolled-back attempt reuse it.
-    #expect(try primary.syncReplayReuses() == queue.count - 1)
+    #expect(primary.syncReplayReuses() == queue.count - 1)
 }
 
 // MARK: - ReplayQueueKind
