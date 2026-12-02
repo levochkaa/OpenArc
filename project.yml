@@ -411,9 +411,9 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: com.levochkaa.OpenArc
         INFOPLIST_FILE: Support/OpenArciOS-Info.plist
         CODE_SIGN_ENTITLEMENTS: Support/OpenArciOS.entitlements
-        # YES once the entitlements hold com.apple.developer.web-browser, which Apple grants
-        # on request; it shows Settings ▸ Default Browser.
-        OPENARC_DEFAULT_BROWSER: NO
+        # YES while the entitlements hold com.apple.developer.web-browser (a managed
+        # capability of the App ID); it shows Settings ▸ Default Browser and the welcome's step.
+        OPENARC_DEFAULT_BROWSER: YES
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         # Settings ▸ Change App Icon; script/app_icon/make_icons.py draws them.
         ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES: >-

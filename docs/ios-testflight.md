@@ -5,7 +5,7 @@ The iOS and iPadOS app ships through TestFlight. The Mac app keeps its own chann
 ## One-time setup
 
 - An app record in App Store Connect for the app's bundle ID, `com.levochkaa.OpenArc`. The public API cannot create one: App Store Connect > Apps > + > New App, platform iOS, name `OpenArc`, primary language English (U.S.), bundle ID `com.levochkaa.OpenArc`, SKU `OpenArc`.
-- The bundle ID on the developer portal with the Sign in with Apple capability, which `Support/OpenArciOS.entitlements` declares.
+- The bundle ID on the developer portal with the Sign in with Apple capability and the Default Web Browser managed capability (Additional Capabilities tab), which `Support/OpenArciOS.entitlements` declares. Apple assigns Default Web Browser to the account on request; the App Store Connect API cannot turn managed capabilities on, and Xcode refuses a profile without it.
 - An Apple Distribution certificate with its private key in the login keychain. Xcode's automatic signing makes the App Store provisioning profile.
 - The Paid Apps or Free Apps agreement accepted in App Store Connect > Business. Uploads fail without it.
 - An App Store Connect API key with the Admin or App Manager role, exported in the shell:
