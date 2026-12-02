@@ -77,8 +77,10 @@ enum BrowserMobileDefaultBrowser {
         (try? UIApplication.shared.isDefault(.webBrowser)) ?? false
     }
 
+    /// Opens Settings ▸ Apps ▸ Default Apps, where the browser is picked; the
+    /// app's own Settings page has no such row.
     @MainActor static func openSystemSettings() {
-        guard let url = URL(string: UIApplication.openSettingsURLString) else { return }
+        guard let url = URL(string: UIApplication.openDefaultApplicationsSettingsURLString) else { return }
         UIApplication.shared.open(url)
     }
 }
