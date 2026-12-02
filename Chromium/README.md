@@ -3,7 +3,7 @@
 `Chromium/chromium_src` contains Brave-style upstream WebUI overrides for the
 project-local Chromium checkout.
 
-Each file is a full copy of a CEF 158.0.6+g23f1736 / Chromium 158.0.8127.89
+Each file is a full copy of a CEF 158.0.7+g8900448 / Chromium 158.0.8127.108
 source with OpenArc's changes. `cef/patch/patches` holds CEF's own patches with
 OpenArc's changes folded in, applied before CEF's project generation.
 
