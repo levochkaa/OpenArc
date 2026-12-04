@@ -1,0 +1,15 @@
+diff --git a/ui/events/keycodes/keyboard_code_conversion_mac.mm b/ui/events/keycodes/keyboard_code_conversion_mac.mm
+index 133fc8f..061ea76 100644
+--- a/ui/events/keycodes/keyboard_code_conversion_mac.mm
++++ b/ui/events/keycodes/keyboard_code_conversion_mac.mm
+@@ -894,7 +894,9 @@ DomKey DomKeyFromNSEvent(NSEvent* event) {
+       return DomKeyFromKeyCode(event.keyCode);
+     }
+     default:
+-      NOTREACHED();
++      // OpenArc: an event of another type, which pages hosted in the app's
++      // windows can be handed, gets no key instead of stopping the browser.
++      return ui::DomKey::NONE;
+   }
+ }
+ 

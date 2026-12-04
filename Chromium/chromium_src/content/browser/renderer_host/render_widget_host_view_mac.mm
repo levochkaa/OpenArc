@@ -218,6 +218,9 @@ void RenderWidgetHostViewMac::AcceleratedWidgetCALayerParamsUpdated(
 
   // Update the contents that the NSView is displaying.
   ns_view_->SetCALayerParams(std::move(ca_layer_params));
+  // OpenArc: the view's own first frame is up, so the frame kept from the
+  // view it replaced can go (browser_compositor_view_mac.mm).
+  browser_compositor_->ReleaseRetiredCompositorSoon();
 }
 
 ////////////////////////////////////////////////////////////////////////////////

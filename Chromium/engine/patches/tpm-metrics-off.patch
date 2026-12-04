@@ -1,0 +1,43 @@
+diff --git a/chrome/browser/metrics/chrome_browser_main_extra_parts_metrics.cc b/chrome/browser/metrics/chrome_browser_main_extra_parts_metrics.cc
+index f6cd106..5988256 100644
+--- a/chrome/browser/metrics/chrome_browser_main_extra_parts_metrics.cc
++++ b/chrome/browser/metrics/chrome_browser_main_extra_parts_metrics.cc
+@@ -1018,7 +1018,10 @@ bool IsBundleForMixedDeviceAccordingToVersionCode(
+ }
+ #endif  // BUILDFLAG(IS_ANDROID)
+ 
+-#if BUILDFLAG(IS_WIN) || BUILDFLAG(IS_MAC)
++// OpenArc: the TPM benchmark runs only on Windows. On the Mac it made and
++// deleted Secure Enclave keys in the login keychain 45 s after every launch
++// (about 0.6 s of browser CPU) for a histogram nobody receives.
++#if BUILDFLAG(IS_WIN)
+ // The startup TPM benchmark performs synchronous hardware crypto operations
+ // that are invariant for a given machine. Subsample heavily on Stable, while
+ // leaving pre-Stable channels unsampled for faster regression detection.
+@@ -1039,7 +1042,7 @@ double GetTpmMetricsSamplingProbability(version_info::Channel channel) {
+   }
+   NOTREACHED();
+ }
+-#endif  // BUILDFLAG(IS_WIN) || BUILDFLAG(IS_MAC)
++#endif  // BUILDFLAG(IS_WIN)
+ 
+ ChromeBrowserMainExtraPartsMetrics::ChromeBrowserMainExtraPartsMetrics()
+     : display_count_(0) {}
+@@ -1180,7 +1183,7 @@ void ChromeBrowserMainExtraPartsMetrics::PostBrowserStart() {
+   }
+ #endif  // BUILDFLAG(IS_WIN)
+ 
+-#if BUILDFLAG(IS_WIN) || BUILDFLAG(IS_MAC)
++#if BUILDFLAG(IS_WIN)
+   // Deliberately delayed and sampled to avoid contending with early crypto and
+   // DBSC operations right after startup. The measurement runs slow TPM
+   // operations, which must not block shutdown.
+@@ -1194,7 +1197,7 @@ void ChromeBrowserMainExtraPartsMetrics::PostBrowserStart() {
+                        unexportable_keys::GetDefaultConfig()),
+         base::Seconds(45));
+   }
+-#endif  // BUILDFLAG(IS_WIN) || BUILDFLAG(IS_MAC)
++#endif  // BUILDFLAG(IS_WIN)
+ 
+ #if defined(ARCH_CPU_X86_FAMILY) && \
+     (BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_CHROMEOS))

@@ -13,3 +13,5 @@ tab-group-sync-closed-window.patch
 page-dialogs.patch
 password-prompts.patch
 form-history.patch
+mac-key-events.patch
+tpm-metrics-off.patch

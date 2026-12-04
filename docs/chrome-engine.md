@@ -54,6 +54,23 @@ setting on and dimmed ([releasing.md](releasing.md#editions)).
   `content/browser/renderer_host/render_widget_host_view_mac.mm`) stays on only while a password field in the
   active app's key window holds it on both engines, because leaving it on in the background blocked other apps'
   global shortcuts.
+- **Fixes to Chromium on both engines**, adapted from Ardia's Chromium patches (Apache-2.0, credited in
+  `Credits.html`), are overrides of the same kind:
+  - Safe Storage (`chrome/browser/browser_process_impl.cc`): the app's user data directory is never Chromium's
+    default, and Chromium 158 reported the "v10" key unavailable there, so cookies and passwords saved before 158
+    stopped decrypting. "v10" stays readable; new data goes under "v11".
+  - A page keeps its last frame (`browser_compositor_view_mac.{h,mm}`, `render_widget_host_view_mac.mm`): across a
+    same-site navigation, which swaps the page's view, until the new view draws; and while its window is occluded
+    (another Space, a covering window), for up to 10 minutes and never under memory pressure. Each page view in
+    OpenArc's windows owns its compositor, so it lost its frame in both cases and showed a blank page.
+  - Crashes: a renderer's soft navigation older than its document (`soft_navigation_heuristics.cc`), a reused
+    renderer process the extension system lost track of (`renderer_startup_helper.cc`), an extension's tab move
+    into or out of a closing window (`tabs_util.cc`).
+  - A DevTools session closing no longer clears the page's selection after Find (`find_in_page_handler.cc`).
+  - Decrypted passwords and cookies are zeroed before their memory is freed (`password_string.cc`,
+    `encryptor.cc`).
+  - A Web Store install goes on with the default icon when the listing's icon fails to load
+    (`webstore_install_helper.cc`).
 - **The layer** (`Chromium/engine/openarc`, linked into Chrome's framework as `//openarc:core`):
   - one hidden Chrome `Browser` per profile holds that profile's pages as background tabs behind a blank one;
     its window is invisible, never key, and rides along with the OpenArc window in use as a child of the same
@@ -110,6 +127,10 @@ setting on and dimmed ([releasing.md](releasing.md#editions)).
   - `form-history.patch`: Chrome keeps no values typed into text fields and offers none under a field
     (`ChromeAutofillClient::IsAutocompleteEnabled`, `AutocompleteHistoryManager`); the layer deletes the ones it kept
     before when a profile's pages start. Address and card suggestions stay.
+  - `mac-key-events.patch`: an NSEvent of a type with no key gets no DOM key instead of a `NOTREACHED` that
+    stopped the browser, as CEF's own patch does.
+  - `tpm-metrics-off.patch`: no TPM benchmark on the Mac. It made and deleted Secure Enclave keys in the login
+    keychain 45 s after every launch for a histogram nobody receives; CEF already turns it off.
 - The hooks (`Chromium/engine/hooks`) are null until `OpenArcChromeEngineMain` sets them,
   so the patched code behaves as Chrome's own otherwise.
 - The layer is based on Cra's engine bridge (github.com/VictorKildahl/cra, MIT License), credited in
