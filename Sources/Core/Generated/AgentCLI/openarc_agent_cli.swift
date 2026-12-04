@@ -565,6 +565,79 @@ fileprivate struct FfiConverterString: FfiConverter {
 
 
 /**
+ * How `openarc scripts install` and `test` prepare a script before sending it.
+ */
+public struct CoreAgentScriptPlan: Equatable, Hashable {
+    /**
+     * The header's problem, when the file can't be a userscript.
+     */
+    public var error: String?
+    public var needsBundling: Bool
+    /**
+     * esbuild's arguments, the entry file first.
+     */
+    public var bundlerArguments: [String]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * The header's problem, when the file can't be a userscript.
+         */error: String?, needsBundling: Bool, 
+        /**
+         * esbuild's arguments, the entry file first.
+         */bundlerArguments: [String]) {
+        self.error = error
+        self.needsBundling = needsBundling
+        self.bundlerArguments = bundlerArguments
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreAgentScriptPlan: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreAgentScriptPlan: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreAgentScriptPlan {
+        return
+            try CoreAgentScriptPlan(
+                error: FfiConverterOptionString.read(from: &buf), 
+                needsBundling: FfiConverterBool.read(from: &buf), 
+                bundlerArguments: FfiConverterSequenceString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreAgentScriptPlan, into buf: inout [UInt8]) {
+        FfiConverterOptionString.write(value.error, into: &buf)
+        FfiConverterBool.write(value.needsBundling, into: &buf)
+        FfiConverterSequenceString.write(value.bundlerArguments, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreAgentScriptPlan_lift(_ buf: RustBuffer) throws -> CoreAgentScriptPlan {
+    return try FfiConverterTypeCoreAgentScriptPlan.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreAgentScriptPlan_lower(_ value: CoreAgentScriptPlan) -> RustBuffer {
+    return FfiConverterTypeCoreAgentScriptPlan.lower(value)
+}
+
+
+/**
  * What a command line asks for.
  */
 
@@ -589,6 +662,17 @@ public enum CoreAgentCliCommand: Equatable, Hashable {
      * absolute.
      */
     case request(method: String, params: String, json: Bool, showDiff: Bool, pathKeys: [String]
+    )
+    /**
+     * Write a new file at `path` (made absolute by the platform), refusing to replace one.
+     */
+    case writeFile(path: String, contents: String
+    )
+    /**
+     * Read the script at `path`, bundle it when `core_agent_cli_script_plan` says so, then send it to
+     * `scripts.install` (`install`) or `scripts.test` with `name` and `url`.
+     */
+    case script(install: Bool, path: String, name: String?, url: String?, json: Bool
     )
     /**
      * Print the message to standard error and fail.
@@ -627,7 +711,13 @@ public struct FfiConverterTypeCoreAgentCliCommand: FfiConverterRustBuffer {
         case 4: return .request(method: try FfiConverterString.read(from: &buf), params: try FfiConverterString.read(from: &buf), json: try FfiConverterBool.read(from: &buf), showDiff: try FfiConverterBool.read(from: &buf), pathKeys: try FfiConverterSequenceString.read(from: &buf)
         )
         
-        case 5: return .failure(message: try FfiConverterString.read(from: &buf)
+        case 5: return .writeFile(path: try FfiConverterString.read(from: &buf), contents: try FfiConverterString.read(from: &buf)
+        )
+        
+        case 6: return .script(install: try FfiConverterBool.read(from: &buf), path: try FfiConverterString.read(from: &buf), name: try FfiConverterOptionString.read(from: &buf), url: try FfiConverterOptionString.read(from: &buf), json: try FfiConverterBool.read(from: &buf)
+        )
+        
+        case 7: return .failure(message: try FfiConverterString.read(from: &buf)
         )
         
         default: throw UniffiInternalError.unexpectedEnumCase
@@ -661,8 +751,23 @@ public struct FfiConverterTypeCoreAgentCliCommand: FfiConverterRustBuffer {
             FfiConverterSequenceString.write(pathKeys, into: &buf)
             
         
-        case let .failure(message):
+        case let .writeFile(path,contents):
             writeInt(&buf, Int32(5))
+            FfiConverterString.write(path, into: &buf)
+            FfiConverterString.write(contents, into: &buf)
+            
+        
+        case let .script(install,path,name,url,json):
+            writeInt(&buf, Int32(6))
+            FfiConverterBool.write(install, into: &buf)
+            FfiConverterString.write(path, into: &buf)
+            FfiConverterOptionString.write(name, into: &buf)
+            FfiConverterOptionString.write(url, into: &buf)
+            FfiConverterBool.write(json, into: &buf)
+            
+        
+        case let .failure(message):
+            writeInt(&buf, Int32(7))
             FfiConverterString.write(message, into: &buf)
             
         }
@@ -901,6 +1006,27 @@ public func coreAgentMcpToolReply(id: String, result: String, showDiff: Bool) ->
     )
 })
 }
+public func coreAgentCliScriptPlan(path: String, source: String) -> CoreAgentScriptPlan  {
+    return try!  FfiConverterTypeCoreAgentScriptPlan_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_agent_cli_fn_func_core_agent_cli_script_plan(
+        FfiConverterString.lower(path),
+        FfiConverterString.lower(source),uniffiCallStatus
+    )
+})
+}
+/**
+ * The text to send: the header as written, then the bundle (or the code in a scope of its own).
+ */
+public func coreAgentCliScriptSource(source: String, bundled: String?) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_agent_cli_fn_func_core_agent_cli_script_source(
+        FfiConverterString.lower(source),
+        FfiConverterOptionString.lower(bundled),uniffiCallStatus
+    )
+})
+}
 
 private enum InitializationResult {
     case ok
@@ -933,6 +1059,12 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_agent_cli_checksum_func_core_agent_mcp_tool_reply() != 46661) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_agent_cli_checksum_func_core_agent_cli_script_plan() != 6691) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_agent_cli_checksum_func_core_agent_cli_script_source() != 8673) {
         return InitializationResult.apiChecksumMismatch
     }
 

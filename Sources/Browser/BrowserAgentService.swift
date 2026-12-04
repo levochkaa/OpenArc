@@ -131,6 +131,7 @@ struct BrowserAgentError: Error {
         case "commandbar": try commandBar(params)
         case "commands": try commands(params)
         case "command": try command(params)
+        case let method where method.hasPrefix("scripts."): try await scripts(method, params)
         default: throw BrowserAgentError("Unknown command \(method). Run `openarc help`.")
         }
     }

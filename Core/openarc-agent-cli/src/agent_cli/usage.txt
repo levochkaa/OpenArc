@@ -58,6 +58,10 @@ Browser
   commands                 Everything the command bar can run
   command <id>             Run one
 
+Customizing
+  scripts new|test|install|list|uninstall
+                           Userscripts; openarc scripts help explains them
+
 Agents
   mcp                      Run as an MCP server on stdin and stdout
   skill                    Print a guide for agents

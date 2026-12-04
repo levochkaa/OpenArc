@@ -1,0 +1,10 @@
+[package]
+name = "openarc-userscripts"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "Userscripts: their ==UserScript== header, where they run, and the extension and page scripts made from them. Shared by the core and the openarc tool."
+
+[dependencies]
+serde_json = { version = "1.0.154", features = ["float_roundtrip"] }

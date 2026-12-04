@@ -331,6 +331,7 @@ NSMenuDelegate, NSUserInterfaceValidations {
         observeShortcutStore()
         observeAppearancePreference()
         observeBoosts()
+        observeUserScripts()
         observeContentBlocking()
         if let session = BrowserRuntimeConfiguration.currentConfiguration()?.sessionStoragePath {
             BrowserEaselStore.shared = BrowserEaselStore(
@@ -4486,6 +4487,7 @@ NSMenuDelegate, NSUserInterfaceValidations {
         let mayWelcome = profileWindowSessions.isEmpty && webAppConfiguration == nil
             && (!userPreferencesStore.onboardingCompleted || Self.isOnboardingForced)
         profileWindowSessions.append(session)
+        BrowserUserScripts.shared.applyToEngine()
         window.contentView = contentView
         if mayWelcome || isHoldingWindowsForOnboarding {
             // Shown once the engine says whether this is someone new.
@@ -4625,6 +4627,36 @@ NSMenuDelegate, NSUserInterfaceValidations {
             .sink { boosts, enabled in
                 BrowserBoostCatalog.shared.update(enabled ? boosts : [])
             }
+    }
+
+    /// Userscripts load into the Chromium profile of every open window; a window of another profile adds its own.
+    private func observeUserScripts() {
+        BrowserUserScripts.shared.profiles = { [weak self] in
+            guard let self, let profileStore else { return [] }
+            var seen = Set<String>()
+            return profileWindowSessions.compactMap { session in
+                let profile = session.chromeModel.profile
+                let path = profileStore.profileDirectoryURL(for: profile).path
+                guard seen.insert(path).inserted else { return nil }
+                return (profile.displayName, path)
+            }
+        }
+        if BrowserUsesCEF() != 0 {
+            BrowserUserScripts.shared.engine = BrowserUserScripts.Engine(
+                load: { BrowserLoadUnpackedExtension($0, $1) != nil },
+                status: { BrowserCopyUnpackedExtensionStatusJSON($0, $1) },
+                remove: { _ = BrowserRemoveExtension($0, $1) },
+            )
+        }
+        // `Userscripts` beside `CEF`, `Userscripts-<suffix>` beside `CEF-<suffix>`.
+        guard let rootCachePath = BrowserRuntimeConfiguration.currentConfiguration()?.rootCachePath else { return }
+        let root = URL(fileURLWithPath: rootCachePath, isDirectory: true)
+        let folder = root.lastPathComponent.replacingOccurrences(of: "CEF", with: "Userscripts")
+        BrowserUserScripts.shared.start(
+            extensionURL: root.deletingLastPathComponent()
+                .appendingPathComponent(folder, isDirectory: true)
+                .appendingPathComponent("extension", isDirectory: true),
+        )
     }
 
     /// Both page engines block through the shared blocker, which follows the preferences.

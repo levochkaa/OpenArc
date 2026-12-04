@@ -3,6 +3,8 @@
 //! absolute (`path` and `files` arrive as typed, named in `path_keys`). Output reads as the Swift tool printed it:
 //! `JSONSerialization`'s pretty, sorted JSON, and Foundation's descriptions of numbers and nulls.
 
+mod customize;
+
 use openarc_foundation_json as foundation_json;
 use serde_json::{Map, Value};
 
@@ -25,6 +27,11 @@ pub enum CoreAgentCliCommand {
     /// Send a request to the browser. `params` is a JSON object; `path_keys` name its values the platform makes
     /// absolute.
     Request { method: String, params: String, json: bool, show_diff: bool, path_keys: Vec<String> },
+    /// Write a new file at `path` (made absolute by the platform), refusing to replace one.
+    WriteFile { path: String, contents: String },
+    /// Read the script at `path`, bundle it when `core_agent_cli_script_plan` says so, then send it to
+    /// `scripts.install` (`install`) or `scripts.test` with `name` and `url`.
+    Script { install: bool, path: String, name: Option<String>, url: Option<String>, json: bool },
     /// Print the message to standard error and fail.
     Failure { message: String },
 }
@@ -145,6 +152,14 @@ fn number(value: f64, argument: &str) -> Result<Value, String> {
 /// What the command line asks for. `arguments` leaves out the tool's own name.
 #[uniffi::export(name = "core_agent_cli_command")]
 pub fn command(arguments: Vec<String>) -> CoreAgentCliCommand {
+    // `openarc --json scripts list` as well as `openarc scripts list --json`.
+    if let Some(index) = arguments.iter().position(|argument| !argument.starts_with('-'))
+        && arguments[index] == "scripts"
+    {
+        let mut rest = arguments.clone();
+        rest.remove(index);
+        return customize::scripts(&rest);
+    }
     match arguments.first().map(String::as_str) {
         None | Some("--help" | "-h" | "help") => CoreAgentCliCommand::Print { text: USAGE.to_owned() },
         Some("skill") => {
@@ -588,6 +603,9 @@ pub fn output(method: String, result: String, json: bool, diff: bool) -> String 
     let rows = if value.as_array().is_some_and(|items| items.len() == rows.len()) { rows } else { Vec::new() };
     let lines =
         |format: &dyn Fn(&Map<String, Value>) -> String| rows.iter().map(|row| format(row) + "\n").collect::<String>();
+    if let Some(readable) = customize::output(&method, &value) {
+        return readable;
+    }
     match method.as_str() {
         "snapshot" => text(if diff { "diff" } else { "snapshot" }),
         "read" => text("text"),

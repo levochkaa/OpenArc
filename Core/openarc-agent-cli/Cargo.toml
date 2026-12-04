@@ -12,6 +12,7 @@ crate-type = ["lib", "staticlib"]
 [dependencies]
 icu_normalizer = { version = "2.4.0", default-features = false, features = ["compiled_data"] }
 openarc-foundation-json = { path = "../openarc-foundation-json" }
+openarc-userscripts = { path = "../openarc-userscripts" }
 serde_json = { version = "1.0.154", features = ["float_roundtrip"] }
 uniffi = { workspace = true, features = ["macro-scaffolding"] }
 

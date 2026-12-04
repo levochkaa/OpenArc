@@ -89,6 +89,9 @@ import WebKit
         return "Version/\(version) Safari/605.1.15"
     }()
 
+    /// The isolated world of `@inject-into content` scripts: their own globals, the page's DOM.
+    private static let userScriptsWorld = WKContentWorld.world(name: "OpenArcUserScripts")
+
     // MARK: Internal
 
     @objc weak var delegate: BrowserWebKitPageDelegate?
@@ -99,6 +102,7 @@ import WebKit
     private var mediaVolume = 1.0
     private var isClosed = false
     private var boostsObservation: AnyCancellable?
+    private var userScriptsObservation: AnyCancellable?
     private var contentRulesObservation: AnyCancellable?
     /// The profile's extensions, which run in this page.
     private weak var extensionHost: BrowserWebKitExtensionHost?
@@ -171,6 +175,7 @@ import WebKit
             in: controller,
             mediaToken: mediaToken,
             boosts: runsBoosts ? BrowserBoostCatalog.shared.boosts : [],
+            userScripts: runsBoosts ? BrowserUserScripts.shared.scripts : [],
         )
         configuration.applicationNameForUserAgent = Self.safariApplicationName
         self.webView = BrowserWebKitWebView(frame: .zero, configuration: configuration)
@@ -182,6 +187,17 @@ import WebKit
                 in: webView.configuration.userContentController,
                 mediaToken: mediaToken,
                 boosts: change.new,
+                userScripts: BrowserUserScripts.shared.scripts,
+            )
+        }
+        // The person's userscripts, from the next document on.
+        self.userScriptsObservation = BrowserUserScripts.shared.changes.sink { [weak self] scripts in
+            guard let self, runsBoosts else { return }
+            Self.installUserScripts(
+                in: webView.configuration.userContentController,
+                mediaToken: mediaToken,
+                boosts: BrowserBoostCatalog.shared.boosts,
+                userScripts: scripts,
             )
         }
         // The blocker's lists for the site in the tab; a new page picks them as it navigates.
@@ -269,11 +285,13 @@ import WebKit
         return (try? JSONSerialization.data(withJSONObject: answer)).flatMap { String(data: $0, encoding: .utf8) }
     }
 
-    /// The media observer, then the boosts' scripts, all at document start in every frame.
+    /// The media observer, then the boosts' scripts, all at document start in every frame; then the person's
+    /// userscripts, each when and where its header asks.
     private static func installUserScripts(
         in controller: WKUserContentController,
         mediaToken: String,
         boosts: [BrowserBoost],
+        userScripts: [CoreUserScript],
     ) {
         controller.removeAllUserScripts()
         let ownScripts = [mediaObserverScript(token: mediaToken), printScript]
@@ -282,6 +300,14 @@ import WebKit
                 source: source,
                 injectionTime: .atDocumentStart,
                 forMainFrameOnly: false,
+            ))
+        }
+        for script in userScripts {
+            controller.addUserScript(WKUserScript(
+                source: script.webkitSource,
+                injectionTime: script.webkitAtDocumentStart ? .atDocumentStart : .atDocumentEnd,
+                forMainFrameOnly: script.mainFrameOnly,
+                in: script.isolatedWorld ? userScriptsWorld : .page,
             ))
         }
     }
@@ -642,6 +668,7 @@ import WebKit
         extensionHost?.unregister(self)
         observations.removeAll()
         boostsObservation = nil
+        userScriptsObservation = nil
         webView.stopLoading()
         webView.pauseAllMediaPlayback(completionHandler: nil)
         webView.configuration.userContentController.removeAllScriptMessageHandlers()

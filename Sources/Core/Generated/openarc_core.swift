@@ -9435,6 +9435,79 @@ public func FfiConverterTypeCoreCommandSuggestion_lift(_ buf: RustBuffer) throws
 
 
 /**
+ * What the folder follows: the environment as the process sees it, and the copy's runtime suffix.
+ */
+public struct CoreConfigEnvironment: Equatable, Hashable {
+    public var platform: CoreConfigPlatform
+    public var home: String
+    public var xdgConfigHome: String?
+    public var appData: String?
+    public var overrideDirectory: String?
+    public var runtimeSuffix: String?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(platform: CoreConfigPlatform, home: String, xdgConfigHome: String?, appData: String?, overrideDirectory: String?, runtimeSuffix: String?) {
+        self.platform = platform
+        self.home = home
+        self.xdgConfigHome = xdgConfigHome
+        self.appData = appData
+        self.overrideDirectory = overrideDirectory
+        self.runtimeSuffix = runtimeSuffix
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreConfigEnvironment: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreConfigEnvironment: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreConfigEnvironment {
+        return
+            try CoreConfigEnvironment(
+                platform: FfiConverterTypeCoreConfigPlatform.read(from: &buf), 
+                home: FfiConverterString.read(from: &buf), 
+                xdgConfigHome: FfiConverterOptionString.read(from: &buf), 
+                appData: FfiConverterOptionString.read(from: &buf), 
+                overrideDirectory: FfiConverterOptionString.read(from: &buf), 
+                runtimeSuffix: FfiConverterOptionString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreConfigEnvironment, into buf: inout [UInt8]) {
+        FfiConverterTypeCoreConfigPlatform.write(value.platform, into: &buf)
+        FfiConverterString.write(value.home, into: &buf)
+        FfiConverterOptionString.write(value.xdgConfigHome, into: &buf)
+        FfiConverterOptionString.write(value.appData, into: &buf)
+        FfiConverterOptionString.write(value.overrideDirectory, into: &buf)
+        FfiConverterOptionString.write(value.runtimeSuffix, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreConfigEnvironment_lift(_ buf: RustBuffer) throws -> CoreConfigEnvironment {
+    return try FfiConverterTypeCoreConfigEnvironment.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreConfigEnvironment_lower(_ value: CoreConfigEnvironment) -> RustBuffer {
+    return FfiConverterTypeCoreConfigEnvironment.lower(value)
+}
+
+
+/**
  * What the built-in blocker blocks, and the sites where it stays out. Each site is a host without `www.`
  * and covers its subdomains.
  */
@@ -11427,6 +11500,63 @@ public func FfiConverterTypeCoreFolderSnapshot_lift(_ buf: RustBuffer) throws ->
 #endif
 @Sendable public func FfiConverterTypeCoreFolderSnapshot_lower(_ value: CoreFolderSnapshot) -> RustBuffer {
     return FfiConverterTypeCoreFolderSnapshot.lower(value)
+}
+
+
+/**
+ * A file of the generated extension, by its path inside the extension's folder.
+ */
+public struct CoreGeneratedFile: Equatable, Hashable {
+    public var path: String
+    public var contents: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(path: String, contents: String) {
+        self.path = path
+        self.contents = contents
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreGeneratedFile: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreGeneratedFile: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreGeneratedFile {
+        return
+            try CoreGeneratedFile(
+                path: FfiConverterString.read(from: &buf), 
+                contents: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreGeneratedFile, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.path, into: &buf)
+        FfiConverterString.write(value.contents, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreGeneratedFile_lift(_ buf: RustBuffer) throws -> CoreGeneratedFile {
+    return try FfiConverterTypeCoreGeneratedFile.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreGeneratedFile_lower(_ value: CoreGeneratedFile) -> RustBuffer {
+    return FfiConverterTypeCoreGeneratedFile.lower(value)
 }
 
 
@@ -21390,6 +21520,379 @@ public func FfiConverterTypeCoreUnreadMail_lift(_ buf: RustBuffer) throws -> Cor
 
 
 /**
+ * An installed script, read.
+ */
+public struct CoreUserScript: Equatable, Hashable {
+    /**
+     * The file's name without `.user.js`: the script's identity.
+     */
+    public var slug: String
+    public var fileName: String
+    public var name: String
+    public var version: String
+    public var description: String
+    /**
+     * `document_start`, `document_end` or `document_idle`.
+     */
+    public var runAt: String
+    /**
+     * Runs in an isolated world rather than the page's own.
+     */
+    public var isolatedWorld: Bool
+    public var mainFrameOnly: Bool
+    /**
+     * What the header asks for: `@match` and `@include` patterns as written.
+     */
+    public var patterns: [String]
+    /**
+     * The code for a WebKit page, guarded by the script's rules; `webkit_at_document_start` says when to add it.
+     */
+    public var webkitSource: String
+    public var webkitAtDocumentStart: Bool
+    public var warnings: [String]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * The file's name without `.user.js`: the script's identity.
+         */slug: String, fileName: String, name: String, version: String, description: String, 
+        /**
+         * `document_start`, `document_end` or `document_idle`.
+         */runAt: String, 
+        /**
+         * Runs in an isolated world rather than the page's own.
+         */isolatedWorld: Bool, mainFrameOnly: Bool, 
+        /**
+         * What the header asks for: `@match` and `@include` patterns as written.
+         */patterns: [String], 
+        /**
+         * The code for a WebKit page, guarded by the script's rules; `webkit_at_document_start` says when to add it.
+         */webkitSource: String, webkitAtDocumentStart: Bool, warnings: [String]) {
+        self.slug = slug
+        self.fileName = fileName
+        self.name = name
+        self.version = version
+        self.description = description
+        self.runAt = runAt
+        self.isolatedWorld = isolatedWorld
+        self.mainFrameOnly = mainFrameOnly
+        self.patterns = patterns
+        self.webkitSource = webkitSource
+        self.webkitAtDocumentStart = webkitAtDocumentStart
+        self.warnings = warnings
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreUserScript: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreUserScript: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreUserScript {
+        return
+            try CoreUserScript(
+                slug: FfiConverterString.read(from: &buf), 
+                fileName: FfiConverterString.read(from: &buf), 
+                name: FfiConverterString.read(from: &buf), 
+                version: FfiConverterString.read(from: &buf), 
+                description: FfiConverterString.read(from: &buf), 
+                runAt: FfiConverterString.read(from: &buf), 
+                isolatedWorld: FfiConverterBool.read(from: &buf), 
+                mainFrameOnly: FfiConverterBool.read(from: &buf), 
+                patterns: FfiConverterSequenceString.read(from: &buf), 
+                webkitSource: FfiConverterString.read(from: &buf), 
+                webkitAtDocumentStart: FfiConverterBool.read(from: &buf), 
+                warnings: FfiConverterSequenceString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreUserScript, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.slug, into: &buf)
+        FfiConverterString.write(value.fileName, into: &buf)
+        FfiConverterString.write(value.name, into: &buf)
+        FfiConverterString.write(value.version, into: &buf)
+        FfiConverterString.write(value.description, into: &buf)
+        FfiConverterString.write(value.runAt, into: &buf)
+        FfiConverterBool.write(value.isolatedWorld, into: &buf)
+        FfiConverterBool.write(value.mainFrameOnly, into: &buf)
+        FfiConverterSequenceString.write(value.patterns, into: &buf)
+        FfiConverterString.write(value.webkitSource, into: &buf)
+        FfiConverterBool.write(value.webkitAtDocumentStart, into: &buf)
+        FfiConverterSequenceString.write(value.warnings, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreUserScript_lift(_ buf: RustBuffer) throws -> CoreUserScript {
+    return try FfiConverterTypeCoreUserScript.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreUserScript_lower(_ value: CoreUserScript) -> RustBuffer {
+    return FfiConverterTypeCoreUserScript.lower(value)
+}
+
+
+/**
+ * A file of the scripts folder.
+ */
+public struct CoreUserScriptFile: Equatable, Hashable {
+    public var fileName: String
+    public var contents: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(fileName: String, contents: String) {
+        self.fileName = fileName
+        self.contents = contents
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreUserScriptFile: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreUserScriptFile: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreUserScriptFile {
+        return
+            try CoreUserScriptFile(
+                fileName: FfiConverterString.read(from: &buf), 
+                contents: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreUserScriptFile, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.fileName, into: &buf)
+        FfiConverterString.write(value.contents, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreUserScriptFile_lift(_ buf: RustBuffer) throws -> CoreUserScriptFile {
+    return try FfiConverterTypeCoreUserScriptFile.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreUserScriptFile_lower(_ value: CoreUserScriptFile) -> RustBuffer {
+    return FfiConverterTypeCoreUserScriptFile.lower(value)
+}
+
+
+/**
+ * The scripts folder, read.
+ */
+public struct CoreUserScriptFolder: Equatable, Hashable {
+    public var scripts: [CoreUserScript]
+    public var problems: [CoreUserScriptProblem]
+    /**
+     * The extension for Chromium pages; empty when no script runs anywhere.
+     */
+    public var extensionFiles: [CoreGeneratedFile]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(scripts: [CoreUserScript], problems: [CoreUserScriptProblem], 
+        /**
+         * The extension for Chromium pages; empty when no script runs anywhere.
+         */extensionFiles: [CoreGeneratedFile]) {
+        self.scripts = scripts
+        self.problems = problems
+        self.extensionFiles = extensionFiles
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreUserScriptFolder: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreUserScriptFolder: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreUserScriptFolder {
+        return
+            try CoreUserScriptFolder(
+                scripts: FfiConverterSequenceTypeCoreUserScript.read(from: &buf), 
+                problems: FfiConverterSequenceTypeCoreUserScriptProblem.read(from: &buf), 
+                extensionFiles: FfiConverterSequenceTypeCoreGeneratedFile.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreUserScriptFolder, into buf: inout [UInt8]) {
+        FfiConverterSequenceTypeCoreUserScript.write(value.scripts, into: &buf)
+        FfiConverterSequenceTypeCoreUserScriptProblem.write(value.problems, into: &buf)
+        FfiConverterSequenceTypeCoreGeneratedFile.write(value.extensionFiles, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreUserScriptFolder_lift(_ buf: RustBuffer) throws -> CoreUserScriptFolder {
+    return try FfiConverterTypeCoreUserScriptFolder.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreUserScriptFolder_lower(_ value: CoreUserScriptFolder) -> RustBuffer {
+    return FfiConverterTypeCoreUserScriptFolder.lower(value)
+}
+
+
+/**
+ * A script ready to install: its file in the scripts folder and what its header left out.
+ */
+public struct CoreUserScriptInstall: Equatable, Hashable {
+    public var slug: String
+    public var fileName: String
+    public var name: String
+    public var warnings: [String]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(slug: String, fileName: String, name: String, warnings: [String]) {
+        self.slug = slug
+        self.fileName = fileName
+        self.name = name
+        self.warnings = warnings
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreUserScriptInstall: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreUserScriptInstall: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreUserScriptInstall {
+        return
+            try CoreUserScriptInstall(
+                slug: FfiConverterString.read(from: &buf), 
+                fileName: FfiConverterString.read(from: &buf), 
+                name: FfiConverterString.read(from: &buf), 
+                warnings: FfiConverterSequenceString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreUserScriptInstall, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.slug, into: &buf)
+        FfiConverterString.write(value.fileName, into: &buf)
+        FfiConverterString.write(value.name, into: &buf)
+        FfiConverterSequenceString.write(value.warnings, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreUserScriptInstall_lift(_ buf: RustBuffer) throws -> CoreUserScriptInstall {
+    return try FfiConverterTypeCoreUserScriptInstall.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreUserScriptInstall_lower(_ value: CoreUserScriptInstall) -> RustBuffer {
+    return FfiConverterTypeCoreUserScriptInstall.lower(value)
+}
+
+
+/**
+ * A file that couldn't be read as a script.
+ */
+public struct CoreUserScriptProblem: Equatable, Hashable {
+    public var fileName: String
+    public var message: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(fileName: String, message: String) {
+        self.fileName = fileName
+        self.message = message
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreUserScriptProblem: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreUserScriptProblem: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreUserScriptProblem {
+        return
+            try CoreUserScriptProblem(
+                fileName: FfiConverterString.read(from: &buf), 
+                message: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreUserScriptProblem, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.fileName, into: &buf)
+        FfiConverterString.write(value.message, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreUserScriptProblem_lift(_ buf: RustBuffer) throws -> CoreUserScriptProblem {
+    return try FfiConverterTypeCoreUserScriptProblem.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreUserScriptProblem_lower(_ value: CoreUserScriptProblem) -> RustBuffer {
+    return FfiConverterTypeCoreUserScriptProblem.lower(value)
+}
+
+
+/**
  * What installing the page takes from it and its manifest. Addresses are `URL.absoluteString`s.
  */
 public struct CoreWebAppInstallMetadata: Equatable, Hashable {
@@ -22246,6 +22749,75 @@ public func FfiConverterTypeCoreCommandSuggestionSource_lift(_ buf: RustBuffer) 
 #endif
 @Sendable public func FfiConverterTypeCoreCommandSuggestionSource_lower(_ value: CoreCommandSuggestionSource) -> RustBuffer {
     return FfiConverterTypeCoreCommandSuggestionSource.lower(value)
+}
+
+
+
+/**
+ * The platform the folder is for.
+ */
+
+public enum CoreConfigPlatform: Equatable, Hashable {
+    
+    case unix
+    case windows
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension CoreConfigPlatform: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreConfigPlatform: FfiConverterRustBuffer {
+    typealias SwiftType = CoreConfigPlatform
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreConfigPlatform {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .unix
+        
+        case 2: return .windows
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: CoreConfigPlatform, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .unix:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .windows:
+            writeInt(&buf, Int32(2))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreConfigPlatform_lift(_ buf: RustBuffer) throws -> CoreConfigPlatform {
+    return try FfiConverterTypeCoreConfigPlatform.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreConfigPlatform_lower(_ value: CoreConfigPlatform) -> RustBuffer {
+    return FfiConverterTypeCoreConfigPlatform.lower(value)
 }
 
 
@@ -29545,6 +30117,81 @@ public func FfiConverterTypeCoreThemeWheel_lift(_ buf: RustBuffer) throws -> Cor
 
 
 
+public 
+enum CoreUserScriptError: Swift.Error, Equatable, Hashable, Foundation.LocalizedError {
+
+    
+    
+    case Invalid(message: String
+    )
+
+    
+
+    
+
+    
+    public var errorDescription: String? {
+        String(reflecting: self)
+    }
+    
+}
+
+#if compiler(>=6)
+extension CoreUserScriptError: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreUserScriptError: FfiConverterRustBuffer {
+    typealias SwiftType = CoreUserScriptError
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreUserScriptError {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+
+        
+
+        
+        case 1: return .Invalid(
+            message: try FfiConverterString.read(from: &buf)
+            )
+
+         default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: CoreUserScriptError, into buf: inout [UInt8]) {
+        switch value {
+
+        
+
+        
+        
+        case let .Invalid(message):
+            writeInt(&buf, Int32(1))
+            FfiConverterString.write(message, into: &buf)
+            
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreUserScriptError_lift(_ buf: RustBuffer) throws -> CoreUserScriptError {
+    return try FfiConverterTypeCoreUserScriptError.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreUserScriptError_lower(_ value: CoreUserScriptError) -> RustBuffer {
+    return FfiConverterTypeCoreUserScriptError.lower(value)
+}
+
+
 
 public enum CoreWebAppDisplayMode: Equatable, Hashable {
     
@@ -32977,6 +33624,31 @@ fileprivate struct FfiConverterSequenceTypeCoreFolderSnapshot: FfiConverterRustB
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeCoreGeneratedFile: FfiConverterRustBuffer {
+    typealias SwiftType = [CoreGeneratedFile]
+
+    public static func write(_ value: [CoreGeneratedFile], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeCoreGeneratedFile.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [CoreGeneratedFile] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [CoreGeneratedFile]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeCoreGeneratedFile.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeCoreHistorySuggestion: FfiConverterRustBuffer {
     typealias SwiftType = [CoreHistorySuggestion]
 
@@ -34777,6 +35449,81 @@ fileprivate struct FfiConverterSequenceTypeCoreUnreadMail: FfiConverterRustBuffe
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeCoreUserScript: FfiConverterRustBuffer {
+    typealias SwiftType = [CoreUserScript]
+
+    public static func write(_ value: [CoreUserScript], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeCoreUserScript.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [CoreUserScript] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [CoreUserScript]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeCoreUserScript.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeCoreUserScriptFile: FfiConverterRustBuffer {
+    typealias SwiftType = [CoreUserScriptFile]
+
+    public static func write(_ value: [CoreUserScriptFile], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeCoreUserScriptFile.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [CoreUserScriptFile] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [CoreUserScriptFile]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeCoreUserScriptFile.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeCoreUserScriptProblem: FfiConverterRustBuffer {
+    typealias SwiftType = [CoreUserScriptProblem]
+
+    public static func write(_ value: [CoreUserScriptProblem], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeCoreUserScriptProblem.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [CoreUserScriptProblem] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [CoreUserScriptProblem]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeCoreUserScriptProblem.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeCoreWebExtensionVersion: FfiConverterRustBuffer {
     typealias SwiftType = [CoreWebExtensionVersion]
 
@@ -36254,6 +37001,17 @@ public func coreCommandBarMobileTabs(query: String, tabs: [CoreMobileTabText], m
         FfiConverterString.lower(query),
         FfiConverterSequenceTypeCoreMobileTabText.lower(tabs),
         FfiConverterUInt32.lower(maximum),uniffiCallStatus
+    )
+})
+}
+/**
+ * The config folder's path. Nothing is created.
+ */
+public func coreConfigDirectory(environment: CoreConfigEnvironment) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_config_directory(
+        FfiConverterTypeCoreConfigEnvironment_lower(environment),uniffiCallStatus
     )
 })
 }
@@ -40259,6 +41017,76 @@ public func coreToolbarUnique(items: [String]) -> [String]  {
 })
 }
 /**
+ * The file of an installed script by its slug or its name, or `None`.
+ */
+public func coreUserscriptFileFor(scripts: [CoreUserScript], name: String) -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_userscript_file_for(
+        FfiConverterSequenceTypeCoreUserScript.lower(scripts),
+        FfiConverterString.lower(name),uniffiCallStatus
+    )
+})
+}
+/**
+ * Checks a script the `openarc` tool sends and names its file: `name` when given, else the header's `@name`.
+ */
+public func coreUserscriptPrepareInstall(source: String, name: String?)throws  -> CoreUserScriptInstall  {
+    return try  FfiConverterTypeCoreUserScriptInstall_lift(try rustCallWithError(FfiConverterTypeCoreUserScriptError_lift) {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_userscript_prepare_install(
+        FfiConverterString.lower(source),
+        FfiConverterOptionString.lower(name),uniffiCallStatus
+    )
+})
+}
+/**
+ * Whether a script runs on an address, as the pages decide it.
+ */
+public func coreUserscriptRunsOn(source: String, url: String) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_userscript_runs_on(
+        FfiConverterString.lower(source),
+        FfiConverterString.lower(url),uniffiCallStatus
+    )
+})
+}
+/**
+ * The page script that runs a script's code once and answers `{logs, errors}`.
+ */
+public func coreUserscriptTestHarness(source: String) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_userscript_test_harness(
+        FfiConverterString.lower(source),uniffiCallStatus
+    )
+})
+}
+/**
+ * Where `openarc scripts test` tries a script without `--url`, from its first `@match`.
+ */
+public func coreUserscriptTestUrl(source: String) -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_userscript_test_url(
+        FfiConverterString.lower(source),uniffiCallStatus
+    )
+})
+}
+/**
+ * Reads the scripts folder. `generation` counts the folder's changes and becomes the extension's version.
+ */
+public func coreUserscriptsReadFolder(files: [CoreUserScriptFile], generation: UInt64) -> CoreUserScriptFolder  {
+    return try!  FfiConverterTypeCoreUserScriptFolder_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_userscripts_read_folder(
+        FfiConverterSequenceTypeCoreUserScriptFile.lower(files),
+        FfiConverterUInt64.lower(generation),uniffiCallStatus
+    )
+})
+}
+/**
  * The host without a leading `www.`.
  */
 public func coreHostDisplayString(host: String) -> String  {
@@ -40925,6 +41753,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_command_bar_mobile_tabs() != 32834) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_config_directory() != 38864) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_content_blocking_allowed_site() != 18559) {
@@ -42062,6 +42893,24 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_toolbar_unique() != 2704) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_userscript_file_for() != 31075) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_userscript_prepare_install() != 23491) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_userscript_runs_on() != 5207) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_userscript_test_harness() != 52269) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_userscript_test_url() != 65010) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_userscripts_read_folder() != 64223) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_host_display_string() != 18670) {

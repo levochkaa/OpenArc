@@ -26,11 +26,13 @@ import Foundation
     // MARK: Internal
 
     func installedExtensions() -> [BrowserExtension] {
+        // The extension OpenArc makes for userscripts is the scripts folder's, not one the person added.
+        let userScriptsID = BrowserUserScripts.shared.extensionID
         if let extensions = installedExtensionsFromBridge(), !extensions.isEmpty {
-            return extensionsWithSnapshotMetadata(extensions)
+            return extensionsWithSnapshotMetadata(extensions).filter { $0.id != userScriptsID }
         }
 
-        return installedExtensionsFromProfileSnapshot()
+        return installedExtensionsFromProfileSnapshot().filter { $0.id != userScriptsID }
     }
 
     func runAction(id: String) -> BrowserExtensionActionResult {

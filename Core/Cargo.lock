@@ -788,6 +788,7 @@ dependencies = [
  "flate2",
  "icu_normalizer",
  "openarc-foundation-json",
+ "openarc-userscripts",
  "serde_json",
  "uniffi",
 ]
@@ -807,6 +808,7 @@ dependencies = [
  "md-5",
  "openarc-foundation-json",
  "openarc-sync-protocol",
+ "openarc-userscripts",
  "pbkdf2",
  "plist",
  "psl",
@@ -831,6 +833,13 @@ dependencies = [
 [[package]]
 name = "openarc-sync-protocol"
 version = "0.1.0"
+
+[[package]]
+name = "openarc-userscripts"
+version = "0.1.0"
+dependencies = [
+ "serde_json",
+]
 
 [[package]]
 name = "pbkdf2"

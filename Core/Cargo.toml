@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["openarc-agent-cli", "openarc-core", "openarc-foundation-json", "openarc-sync-protocol", "uniffi-bindgen"]
+members = ["openarc-agent-cli", "openarc-core", "openarc-foundation-json", "openarc-sync-protocol", "openarc-userscripts", "uniffi-bindgen"]
 
 [workspace.package]
 edition = "2024"

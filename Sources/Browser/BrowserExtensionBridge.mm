@@ -23,6 +23,10 @@ using RunExtensionActionFunction = char* (*)(const char* profile_path,
 using RemoveExtensionFunction = int (*)(const char* profile_path,
                                         const char* extension_id);
 using FreeStringFunction = void (*)(char* value);
+using LoadUnpackedExtensionFunction = char* (*)(const char* profile_path,
+                                                const char* extension_path);
+using CopyUnpackedExtensionStatusFunction = char* (*)(const char* profile_path,
+                                                      const char* extension_path);
 using ExtensionTabActionCallback = void (*)(int browser_id, int action);
 using SetExtensionTabActionFunction = void (*)(ExtensionTabActionCallback);
 using SetExtensionTabsFunction = void (*)(const char* window_key,
@@ -39,6 +43,8 @@ struct ExtensionBridgeSymbols {
   RunExtensionActionFunction run_extension_action = nullptr;
   RemoveExtensionFunction remove_extension = nullptr;
   FreeStringFunction free_string = nullptr;
+  LoadUnpackedExtensionFunction load_unpacked_extension = nullptr;
+  CopyUnpackedExtensionStatusFunction copy_unpacked_extension_status = nullptr;
   SetExtensionTabActionFunction set_extension_tab_action = nullptr;
   SetExtensionTabsFunction set_extension_tabs = nullptr;
   TranslatePageFunction translate_page = nullptr;
@@ -93,6 +99,12 @@ ExtensionBridgeSymbols LoadExtensionBridgeSymbols() {
       dlsym(handle, "OpenArcRemoveExtension"));
   symbols.free_string = reinterpret_cast<FreeStringFunction>(
       dlsym(handle, "OpenArcFreeString"));
+  symbols.load_unpacked_extension =
+      reinterpret_cast<LoadUnpackedExtensionFunction>(
+          dlsym(handle, "OpenArcLoadUnpackedExtension"));
+  symbols.copy_unpacked_extension_status =
+      reinterpret_cast<CopyUnpackedExtensionStatusFunction>(
+          dlsym(handle, "OpenArcCopyUnpackedExtensionStatusJSON"));
   symbols.set_extension_tab_action =
       reinterpret_cast<SetExtensionTabActionFunction>(
           dlsym(handle, "OpenArcSetExtensionTabAction"));
@@ -229,4 +241,41 @@ BOOL BrowserRemoveExtension(NSString* profile_path, NSString* extension_id) {
                                   extension_id.UTF8String)
              ? YES
              : NO;
+}
+
+namespace {
+
+NSString* TakeString(const ExtensionBridgeSymbols& symbols, char* value) {
+  if (!value) {
+    return nil;
+  }
+  NSString* result = [NSString stringWithUTF8String:value];
+  symbols.free_string(value);
+  return result;
+}
+
+}  // namespace
+
+NSString* BrowserLoadUnpackedExtension(NSString* profile_path,
+                                       NSString* extension_path) {
+  const ExtensionBridgeSymbols& symbols = GetExtensionBridgeSymbols();
+  if (!symbols.load_unpacked_extension || !symbols.free_string ||
+      !profile_path || extension_path.length == 0) {
+    return nil;
+  }
+  return TakeString(symbols, symbols.load_unpacked_extension(
+                                 profile_path.UTF8String,
+                                 extension_path.UTF8String));
+}
+
+NSString* BrowserCopyUnpackedExtensionStatusJSON(NSString* profile_path,
+                                                 NSString* extension_path) {
+  const ExtensionBridgeSymbols& symbols = GetExtensionBridgeSymbols();
+  if (!symbols.copy_unpacked_extension_status || !symbols.free_string ||
+      !profile_path || !extension_path) {
+    return nil;
+  }
+  return TakeString(symbols, symbols.copy_unpacked_extension_status(
+                                 profile_path.UTF8String,
+                                 extension_path.UTF8String));
 }

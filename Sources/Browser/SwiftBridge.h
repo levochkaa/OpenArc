@@ -65,6 +65,11 @@ BOOL BrowserSetExtensionEnabled(NSString* profile_path, NSString* extension_id,
 NSString* BrowserRunExtensionAction(NSString* profile_path,
                                     NSString* extension_id);
 BOOL BrowserRemoveExtension(NSString* profile_path, NSString* extension_id);
+/// Loads or reloads the unpacked extension in `extension_path` into the profile; answers {"id"}, or nil when
+/// the profile's extensions aren't ready.
+NSString* BrowserLoadUnpackedExtension(NSString* profile_path, NSString* extension_path);
+/// {"state": "loading" | "loaded" | "error" | "none", "error", "version"} for the last load of that path.
+NSString* BrowserCopyUnpackedExtensionStatusJSON(NSString* profile_path, NSString* extension_path);
 /// Tells extensions which pages are the tabs of a window, as JSON:
 /// [{browserId, index, active, pinned}].
 void BrowserSetExtensionTabs(NSString* window_key, BOOL focused,

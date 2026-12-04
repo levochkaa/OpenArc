@@ -42,7 +42,9 @@ LADYBIRD_ENGINE_FRAMEWORK = "OpenArc Ladybird.framework"
 # of one, that needs such a feature skips there with the reason, so a new check needs no entry here unless an engine
 # lacks what it tests (docs/cef-smoke-test.md).
 ENGINE_GAPS = {
-    "chrome": {},
+    "chrome": {
+        "userscripts": "userscripts (the engine has no unpacked-extension loader yet)",
+    },
     "webkit": {
         "chromium-extensions": "--load-extension loads a Chromium extension",
         "chromium-history": "WebKit pages write no Chromium History database",
@@ -60,6 +62,7 @@ ENGINE_GAPS = {
         "display-capture": "Ladybird has no getDisplayMedia",
         "translation": "translation is Chromium's",
         "built-in-blocker": "the built-in blocker filters Chromium's requests",
+        "userscripts": "userscripts (Ladybird has no user script API OpenArc can call)",
     },
 }
 ENGINE_GAP_PREFIX = {"chrome": "not on the Chrome engine yet", "webkit": "not on WebKit", "ladybird": "not on Ladybird"}
@@ -503,13 +506,20 @@ class Instance:
         wait_until(lambda: not run(["/usr/bin/pgrep", "-f", str(self.app)], check=False).stdout.strip(), 10, 0.3)
 
     def clean(self) -> None:
-        for name in (f"CEF-{self.suffix}", f"Session-{self.suffix}", f"Ladybird-{self.suffix}"):
+        for name in (f"CEF-{self.suffix}", f"Session-{self.suffix}", f"Ladybird-{self.suffix}",
+                     f"Userscripts-{self.suffix}"):
             shutil.rmtree(SUPPORT / name, ignore_errors=True)
+        shutil.rmtree(self.config_dir, ignore_errors=True)
         self._reset_defaults()
         run([LSREGISTER, "-u", str(self.app)], check=False)
         shutil.rmtree(self.app, ignore_errors=True)
         (self.work_dir / "entitlements.plist").unlink(missing_ok=True)
         Path(self.socket).unlink(missing_ok=True)
+
+    @property
+    def config_dir(self) -> Path:
+        """The copy's config folder: themes, plugins and userscripts, apart from the person's."""
+        return Path.home() / ".config" / f"openarc-{self.suffix}"
 
     def profile_dirs(self) -> list[Path]:
         root = SUPPORT / f"CEF-{self.suffix}"
@@ -841,6 +851,7 @@ class SmokeTest:
         self.check("history", self.check_history)
         self.check("built-in-blocker", self.check_content_blocking, needs=("built-in-blocker",))
         self.check("webkit-engine", self.check_webkit)
+        self.check("userscripts", self.check_userscripts, needs=("userscripts",))
         gui_checks = [
             ("find-in-page", self.check_find, ()),
             ("print-preview", self.check_print_preview, ()),
@@ -1338,6 +1349,99 @@ class SmokeTest:
             raise CheckFailed(f"chrome.tabs.query missed {sorted(fixtures - set(seen_urls))}", details)
         return {"evidence": f"chrome.tabs.query({{}}) returned {answer['count']} tab(s), as many as openarc tabs "
                             f"lists, including the {len(fixtures)} fixture tabs, one never shown", **details}
+
+    def check_userscripts(self) -> dict:
+        """A userscript installed with `openarc scripts install` runs where its header says, in the world it asks
+        for; a change to its file applies to the next page, and `uninstall` removes it."""
+        work = self.out_dir / "userscript"
+        work.mkdir(exist_ok=True)
+        script = work / "smoke.user.js"
+        script.write_text((FIXTURES / "userscript" / "smoke.user.js").read_text().replace("MARKER", "first"))
+        read = "document.documentElement.dataset.smokeUserscript || null"
+        details: dict = {"method": "openarc scripts install/test/list/uninstall with a fixture script for "
+                                   "http://127.0.0.1/two.html*, read back with openarc eval"}
+        installed = self.instance.cli("scripts", "install", str(script))
+        details["install"] = installed
+        installed_file = Path(installed["path"])
+
+        def marker(url: str):
+            tab = self.open_tab("userscript", url)
+            value = wait_until(lambda: self.instance.eval(read, tab), 5, 0.5)
+            self.instance.cli("close", tab)
+            return value
+
+        def status():
+            listed = self.instance.cli("scripts", "list")
+            return listed, set(listed.get("status", {}).values())
+
+        if self.options.engine != "webkit":
+            wait_until(lambda: "loaded" in status()[1] or any(v.startswith("error") for v in status()[1]), 20, 0.5)
+        listed, states = status()
+        details["list"] = listed
+        if self.options.engine != "webkit" and states != {"loaded"}:
+            raise CheckFailed(f"the engine didn't load the userscripts extension: {listed.get('status')}", details)
+        first = marker(self.server.url("two.html?run"))
+        skipped = marker(self.server.url("two.html?skip"))
+        elsewhere = marker(self.server.url("index.html"))
+        details.update(first=first, skipped=skipped, elsewhere=elsewhere)
+        if first != "first":
+            details["extension_state"] = self.userscripts_extension_state()
+            raise CheckFailed(f"the script didn't run on two.html (marker {first!r})", details)
+        if skipped or elsewhere:
+            raise CheckFailed(f"the script ran where its rules leave it out (skip: {skipped!r}, index: "
+                              f"{elsewhere!r})", details)
+        tested = self.instance.cli("scripts", "test", str(script), "--url", self.server.url("two.html?test"))
+        details["test"] = tested
+        if not any("smoke userscript ran first" in line for line in tested.get("logs", [])):
+            raise CheckFailed(f"scripts test didn't report the script's log: {tested}", details)
+        installed_file.write_text(installed_file.read_text().replace('"first"', '"second"'))
+        time.sleep(1.5)
+        if self.options.engine != "webkit":
+            wait_until(lambda: "loaded" in status()[1], 20, 0.5)
+        second = wait_until(lambda: (lambda v: v if v == "second" else None)(marker(self.server.url("two.html?again"))),
+                            15, 1)
+        details["after_edit"] = second
+        if second != "second":
+            raise CheckFailed("an edit to the installed file didn't reach the next page", details)
+        bundler = os.environ.get("OPENARC_ESBUILD") or shutil.which("esbuild")
+        if bundler:
+            typed = self.instance.cli("scripts", "install", str(FIXTURES / "userscript" / "typed.user.ts"))
+            tab = self.open_tab("userscript-typed", self.server.url("two.html?typed"))
+            details["typed"] = wait_until(
+                lambda: self.instance.eval("document.documentElement.dataset.smokeTyped || null", tab), 10, 0.5)
+            self.instance.cli("close", tab)
+            self.instance.cli("scripts", "uninstall", typed["slug"])
+            if details["typed"] != "typed":
+                raise CheckFailed("a TypeScript script with an import, bundled by esbuild, didn't run", details)
+        else:
+            details["typed"] = "skipped: no esbuild (set OPENARC_ESBUILD or put it on PATH)"
+        details["uninstall"] = self.instance.cli("scripts", "uninstall", "smoke-userscript")
+        time.sleep(1.5)
+        gone = marker(self.server.url("two.html?gone"))
+        details["after_uninstall"] = gone
+        if gone:
+            raise CheckFailed(f"the script still ran after uninstall (marker {gone!r})", details)
+        typed = "a bundled TypeScript script ran, " if details["typed"] == "typed" else ""
+        return {"evidence": "installed, ran on two.html only (not on its @exclude-match or index.html), "
+                            f"scripts test printed its log, {typed}an edit applied to the next page and uninstall "
+                            "removed it", **details}
+
+    def userscripts_extension_state(self) -> list:
+        """The generated extension's record in each profile's preferences: its state and why it is off."""
+        found = []
+        for profile in self.instance.profile_dirs():
+            for name in ("Secure Preferences", "Preferences"):
+                try:
+                    settings = json.loads((profile / name).read_text()).get("extensions", {}).get("settings", {})
+                except (OSError, ValueError):
+                    continue
+                for extension_id, record in settings.items():
+                    if "Userscripts" in str(record.get("path", "")):
+                        found.append({"profile": profile.name, "file": name, "id": extension_id,
+                                      **{k: record.get(k) for k in ("state", "disable_reasons", "location",
+                                                                    "path", "granted_permissions",
+                                                                    "withholding_permissions")}})
+        return found
 
     def check_passkeys(self) -> dict:
         tab = self.start_tab()

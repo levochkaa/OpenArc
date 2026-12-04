@@ -20,6 +20,7 @@ idna = "1.1.0"
 md-5 = "0.11.0"
 openarc-foundation-json = { path = "../openarc-foundation-json" }
 openarc-sync-protocol = { path = "../openarc-sync-protocol" }
+openarc-userscripts = { path = "../openarc-userscripts" }
 pbkdf2 = { version = "0.12.2", default-features = false, features = ["hmac"] }
 plist = { version = "1.8.0", default-features = false }
 psl = "2.1.265"

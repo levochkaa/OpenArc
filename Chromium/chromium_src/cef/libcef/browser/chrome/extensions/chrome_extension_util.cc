@@ -21,6 +21,7 @@
 #include "base/json/json_writer.h"
 #include "base/memory/raw_ptr.h"
 #include "base/memory/scoped_refptr.h"
+#include "base/strings/utf_string_conversions.h"
 #include "base/no_destructor.h"
 #include "base/values.h"
 #include "cef/libcef/browser/browser_info_manager.h"
@@ -34,6 +35,7 @@
 #include "chrome/browser/translate/chrome_translate_client.h"
 #include "chrome/common/extensions/api/tabs.h"
 #include "components/language_detection/core/constants.h"
+#include "components/crx_file/id_util.h"
 #include "components/sessions/content/session_tab_helper.h"
 #include "components/sessions/core/session_id.h"
 #include "components/translate/core/browser/language_state.h"
@@ -53,10 +55,12 @@
 #include "extensions/browser/extension_registrar.h"
 #include "extensions/browser/extension_registry.h"
 #include "extensions/browser/uninstall_reason.h"
+#include "extensions/browser/unpacked_installer.h"
 #include "extensions/common/event_args.h"
 #include "extensions/common/extension.h"
 #include "extensions/common/icons/extension_icon_set.h"
 #include "extensions/common/manifest.h"
+#include "extensions/common/mojom/manifest.mojom.h"
 #include "extensions/common/manifest_handlers/icons_handler.h"
 #include "ui/base/page_transition_types.h"
 #include "url/gurl.h"
@@ -637,6 +641,9 @@ OpenArcCopyInstalledExtensionsJSON(const char* profile_path) {
     extension_payload.Set("id", extension->id());
     extension_payload.Set("name", extension->name());
     extension_payload.Set("version", extension->version().GetString());
+    if (extension->location() == extensions::mojom::ManifestLocation::kUnpacked) {
+      extension_payload.Set("path", extension->path().AsUTF8Unsafe());
+    }
     extension_payload.Set("isEnabled",
                           registry->enabled_extensions().Contains(
                               extension->id()));
@@ -972,6 +979,100 @@ extern "C" __attribute__((visibility("default"))) int OpenArcTranslationState(
     return 2;
   }
   return state.translation_pending() ? 1 : 0;
+}
+
+// Loads (or reloads, when its files changed) the unpacked extension in
+// `extension_path` into the profile. Its id follows from the path, so it is
+// returned at once; the load itself finishes later, and
+// OpenArcCopyUnpackedExtensionStatusJSON reports how it went. OpenArc generates
+// such an extension for the person's userscripts.
+namespace {
+
+struct UnpackedLoadStatus {
+  std::string state;
+  std::string error;
+  std::string version;
+};
+
+std::map<std::string, UnpackedLoadStatus>& UnpackedLoadStatuses() {
+  static base::NoDestructor<std::map<std::string, UnpackedLoadStatus>> statuses;
+  return *statuses;
+}
+
+std::string UnpackedStatusKey(const char* profile_path,
+                              const char* extension_path) {
+  return std::string(profile_path) + "\n" + extension_path;
+}
+
+}  // namespace
+
+extern "C" __attribute__((visibility("default"))) char*
+OpenArcLoadUnpackedExtension(const char* profile_path,
+                             const char* extension_path) {
+  if (!profile_path || !extension_path || extension_path[0] == '\0') {
+    return nullptr;
+  }
+  Profile* profile = OpenArcProfileForPath(profile_path);
+  if (!profile || profile->IsOffTheRecord()) {
+    return nullptr;
+  }
+  extensions::ExtensionRegistrar* registrar =
+      extensions::ExtensionRegistrar::Get(profile);
+  if (!registrar || !registrar->IsInitialized()) {
+    return nullptr;
+  }
+
+  const auto path = base::FilePath::FromUTF8Unsafe(extension_path);
+  const std::string key = UnpackedStatusKey(profile_path, extension_path);
+  UnpackedLoadStatuses()[key] = {"loading", std::string(), std::string()};
+
+  scoped_refptr<extensions::UnpackedInstaller> installer =
+      extensions::UnpackedInstaller::Create(profile);
+  installer->set_be_noisy_on_failure(false);
+  // Loaded the way DevTools loads an extension: no Developer Mode needed, and
+  // the profile forgets it at the next start, when OpenArc loads the current
+  // scripts again.
+  installer->set_installed_via_cdp(true);
+  installer->set_completion_callback(base::BindOnce(
+      [](std::string key, const extensions::Extension* extension,
+         const base::FilePath&, const std::u16string& error) {
+        UnpackedLoadStatus& status = UnpackedLoadStatuses()[key];
+        if (extension) {
+          status = {"loaded", std::string(),
+                    extension->version().GetString()};
+        } else {
+          status = {"error", base::UTF16ToUTF8(error), std::string()};
+        }
+      },
+      key));
+  installer->Load(path);
+
+  base::DictValue payload;
+  payload.Set("id", crx_file::id_util::GenerateIdForPath(path));
+  std::string json;
+  return base::JSONWriter::Write(payload, &json) ? CopyCString(json) : nullptr;
+}
+
+// {"state": "loading" | "loaded" | "error" | "none", "error", "version"} for the
+// last OpenArcLoadUnpackedExtension of that profile and path.
+extern "C" __attribute__((visibility("default"))) char*
+OpenArcCopyUnpackedExtensionStatusJSON(const char* profile_path,
+                                       const char* extension_path) {
+  if (!profile_path || !extension_path) {
+    return nullptr;
+  }
+  base::DictValue payload;
+  const auto found =
+      UnpackedLoadStatuses().find(UnpackedStatusKey(profile_path, extension_path));
+  if (found == UnpackedLoadStatuses().end()) {
+    payload.Set("state", "none");
+  } else {
+    payload.Set("state", found->second.state);
+    payload.Set("error", found->second.error);
+    payload.Set("version", found->second.version);
+  }
+  std::string json;
+  return base::JSONWriter::Write(payload, &json) ? CopyCString(json) : nullptr;
 }
 
 extern "C" __attribute__((visibility("default"))) void OpenArcFreeString(

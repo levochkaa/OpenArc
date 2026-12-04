@@ -178,6 +178,62 @@ func runMCP() {
     }
 }
 
+// MARK: - Scripts
+
+/// esbuild: `OPENARC_ESBUILD`, then `PATH`, then Homebrew's and npm's usual places, then a project's
+/// `node_modules/.bin` above the script.
+func findBundler(near script: String) -> String? {
+    let environment = ProcessInfo.processInfo.environment
+    var candidates = [String]()
+    if let chosen = environment["OPENARC_ESBUILD"], !chosen.isEmpty { candidates.append(chosen) }
+    for directory in (environment["PATH"] ?? "").split(separator: ":") {
+        candidates.append("\(directory)/esbuild")
+    }
+    candidates += [
+        "/opt/homebrew/bin/esbuild",
+        "/usr/local/bin/esbuild",
+        NSHomeDirectory() + "/.npm-global/bin/esbuild",
+    ]
+    var folder = (script as NSString).deletingLastPathComponent
+    while folder.count > 1 {
+        candidates.append((folder as NSString).appendingPathComponent("node_modules/.bin/esbuild"))
+        folder = (folder as NSString).deletingLastPathComponent
+    }
+    return candidates.first { FileManager.default.isExecutableFile(atPath: $0) }
+}
+
+/// The script as the browser takes it: the header, then the bundle when the file needs one.
+func preparedScript(at path: String) throws -> String {
+    let path = absolutePath(path)
+    guard let source = try? String(contentsOfFile: path, encoding: .utf8) else {
+        throw AgentClientError.message("Can't read \(path).")
+    }
+    let plan = coreAgentCliScriptPlan(path: path, source: source)
+    if let error = plan.error { throw AgentClientError.message(error) }
+    guard plan.needsBundling else { return coreAgentCliScriptSource(source: source, bundled: nil) }
+    guard let bundler = findBundler(near: path) else {
+        throw AgentClientError.message(
+            "\(path) needs bundling (TypeScript or imports), and esbuild isn't installed: brew install esbuild, or npm install -g esbuild.",
+        )
+    }
+    let process = Process()
+    process.executableURL = URL(fileURLWithPath: bundler)
+    process.arguments = plan.bundlerArguments
+    process.currentDirectoryURL = URL(fileURLWithPath: (path as NSString).deletingLastPathComponent)
+    let output = Pipe()
+    let errors = Pipe()
+    process.standardOutput = output
+    process.standardError = errors
+    try process.run()
+    let bundled = output.fileHandleForReading.readDataToEndOfFile()
+    let messages = errors.fileHandleForReading.readDataToEndOfFile()
+    process.waitUntilExit()
+    guard process.terminationStatus == 0 else {
+        throw AgentClientError.message("esbuild couldn't build \(path):\n" + String(decoding: messages, as: UTF8.self))
+    }
+    return coreAgentCliScriptSource(source: source, bundled: String(decoding: bundled, as: UTF8.self))
+}
+
 // MARK: - Entry
 
 signal(SIGPIPE, SIG_IGN)
@@ -199,6 +255,34 @@ case .request(let method, let params, let json, let showDiff, let pathKeys):
         let result = try AgentClient(path: socketPath).call(method, absolutized(params, keys: pathKeys))
         try print(
             coreAgentCliOutput(method: method, result: answerJSON(result), json: json, diff: showDiff),
+            terminator: "",
+        )
+    } catch {
+        FileHandle.standardError.write(Data("\(error)\n".utf8))
+        exit(1)
+    }
+case .writeFile(let path, let contents):
+    let path = absolutePath(path)
+    guard !FileManager.default.fileExists(atPath: path) else {
+        FileHandle.standardError.write(Data("\(path) already exists.\n".utf8))
+        exit(1)
+    }
+    do {
+        try Data(contents.utf8).write(to: URL(fileURLWithPath: path), options: .withoutOverwriting)
+        print(path)
+    } catch {
+        FileHandle.standardError.write(Data("\(error.localizedDescription)\n".utf8))
+        exit(1)
+    }
+case .script(let install, let path, let name, let url, let json):
+    let method = install ? "scripts.install" : "scripts.test"
+    do {
+        var params: [String: Any] = try ["source": preparedScript(at: path)]
+        if let name { params["name"] = name }
+        if let url { params["url"] = url }
+        let result = try AgentClient(path: socketPath).call(method, params)
+        try print(
+            coreAgentCliOutput(method: method, result: answerJSON(result), json: json, diff: false),
             terminator: "",
         )
     } catch {
