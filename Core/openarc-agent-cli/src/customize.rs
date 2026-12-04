@@ -20,6 +20,33 @@ Supported header keys: @name @namespace @version @description @match @exclude-ma
 @run-at @inject-into @noframes. GM_* APIs, @require and @resource aren't available.
 ";
 
+pub(crate) const THEMES_USAGE: &str = "openarc themes: themes for OpenArc's own interface, JSON files in the config folder's themes/.
+
+  themes list [--json]     The theme files, the one in use and what it left out
+  themes use <name>        Draw the interface with themes/<name>.json (writes \"theme\" in config.json)
+  themes use default       Go back to OpenArc's own look
+
+A theme sets colour roles for dark and light, type (family, scale, rowSize), metrics (rowHeight, rowSpacing,
+rowRadius, sidebarWidth), layout (hide: navigationButtons, profile, spaces, library; addressField: sidebar or
+toolbar) and icons (SF Symbol to SF Symbol). Changes to the files apply at once.
+";
+
+/// `openarc themes …`.
+pub(crate) fn themes(arguments: &[String]) -> CoreAgentCliCommand {
+    let json = arguments.iter().any(|argument| argument == "--json");
+    let words = positional(arguments, &[]);
+    match words.first().map(String::as_str) {
+        None | Some("help" | "--help" | "-h") => CoreAgentCliCommand::Print { text: THEMES_USAGE.to_owned() },
+        Some("list") => request("themes.list", Map::new(), json),
+        Some("use") => {
+            let Some(name) = words.get(1) else { return failure("themes use needs a theme's name, or default.") };
+            let value = if name == "default" { Value::Null } else { name.as_str().into() };
+            request("themes.use", Map::from_iter([("name".to_owned(), value)]), json)
+        }
+        Some(other) => failure(format!("Unknown themes command {other}.\n\n{THEMES_USAGE}")),
+    }
+}
+
 fn flag_value<'a>(arguments: &'a [String], flag: &str) -> Option<&'a str> {
     arguments.iter().position(|argument| argument == flag).and_then(|index| arguments.get(index + 1)).map(String::as_str)
 }
@@ -173,6 +200,20 @@ pub(crate) fn output(method: &str, value: &Value) -> Option<String> {
             out += &status_lines(value);
             Some(out)
         }
+        "themes.list" | "themes.use" => {
+            let active = text(value, "active");
+            let mut out = format!("{}\n", text(value, "folder"));
+            for name in strings(value, "themes") {
+                out += &format!("{} {name}\n", if name == active { "*" } else { " " });
+            }
+            if active.is_empty() {
+                out += "Using OpenArc's own look\n";
+            }
+            for problem in strings(value, "problems") {
+                out += &format!("problem: {problem}\n");
+            }
+            Some(out)
+        }
         "scripts.install" => Some(format!("Installed {} as {}\n{}{}", text(value, "name"), text(value, "path"), warning_lines(value), status_lines(value))),
         "scripts.uninstall" => Some(format!("Removed {}\n{}", text(value, "path"), status_lines(value))),
         "scripts.test" => {
@@ -232,6 +273,15 @@ mod tests {
         assert!(script_plan("a.js".into(), "x()".into()).error.is_some());
         let sent = script_source(source.into(), Some("(()=>{x()})();".into()));
         assert!(sent.starts_with("// ==UserScript==") && sent.ends_with("(()=>{x()})();\n"));
+    }
+
+    #[test]
+    fn themes_commands() {
+        assert!(matches!(themes(&arguments("use nord")), CoreAgentCliCommand::Request { method, params, .. } if method == "themes.use" && params.contains("nord")));
+        assert!(matches!(themes(&arguments("use default")), CoreAgentCliCommand::Request { params, .. } if params.contains("null")));
+        assert!(matches!(crate::command(arguments("--json themes list")), CoreAgentCliCommand::Request { json: true, .. }));
+        let value: Value = serde_json::from_str(r#"{"folder":"/c/themes","themes":["a","nord"],"active":"nord","problems":["x"]}"#).unwrap();
+        assert_eq!(output("themes.list", &value).unwrap(), "/c/themes\n  a\n* nord\nproblem: x\n");
     }
 
     #[test]

@@ -7,7 +7,17 @@ import AppKit
 /// A Tidy Tabs group's heading in Today: its name in the secondary text
 /// color, with Ungroup and Archive in its menu.
 final class BrowserSidebarTodayGroupHeader: NSView {
-    // MARK: Lifecycle
+    // MARK: Internal
+
+    nonisolated static let height: CGFloat = 34
+
+    override var isFlipped: Bool { true }
+
+    var menuProvider: (() -> NSMenu)?
+
+    // MARK: Private
+
+    private let label = NSTextField(labelWithString: "")
 
     override init(frame: NSRect) {
         super.init(frame: frame)
@@ -22,13 +32,15 @@ final class BrowserSidebarTodayGroupHeader: NSView {
 
     @available(*, unavailable) required init?(coder _: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
-    // MARK: Internal
+    override func layout() {
+        super.layout()
+        let inset = BrowserChromeLayout.sidebarRowHorizontalPadding + 2
+        label.frame = NSRect(x: inset, y: bounds.height - 24, width: max(bounds.width - inset * 2, 0), height: 17)
+    }
 
-    nonisolated static let height: CGFloat = 34
-
-    var menuProvider: (() -> NSMenu)?
-
-    override var isFlipped: Bool { true }
+    override func menu(for _: NSEvent) -> NSMenu? {
+        menuProvider?()
+    }
 
     static func menu(onUngroup: @escaping () -> Void, onArchive: @escaping () -> Void) -> NSMenu {
         let menu = BrowserNativeMenus.menu()
@@ -43,18 +55,4 @@ final class BrowserSidebarTodayGroupHeader: NSView {
         setAccessibilityLabel(title)
         needsLayout = true
     }
-
-    override func layout() {
-        super.layout()
-        let inset = BrowserChromeLayout.sidebarRowHorizontalPadding + 2
-        label.frame = NSRect(x: inset, y: bounds.height - 24, width: max(bounds.width - inset * 2, 0), height: 17)
-    }
-
-    override func menu(for _: NSEvent) -> NSMenu? {
-        menuProvider?()
-    }
-
-    // MARK: Private
-
-    private let label = NSTextField(labelWithString: "")
 }

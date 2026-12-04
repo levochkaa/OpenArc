@@ -3682,6 +3682,21 @@ enum BrowserStrings {
         comment: "Appearance setting detail.",
     )
 
+    static let settingsTheme = NSLocalizedString(
+        "browser.settings.general.theme",
+        comment: "Theme setting title: which theme file from the config folder draws the interface.",
+    )
+
+    static let settingsThemeDetail = NSLocalizedString(
+        "browser.settings.general.theme.detail",
+        comment: "Theme setting detail, naming where theme files live.",
+    )
+
+    static let settingsThemeDefault = NSLocalizedString(
+        "browser.settings.general.theme.default",
+        comment: "Theme setting option for OpenArc's own look, without a theme file.",
+    )
+
     static let settingsAppearanceSystem = NSLocalizedString(
         "browser.settings.general.appearance.system",
         comment: "Appearance setting option that follows the system appearance.",

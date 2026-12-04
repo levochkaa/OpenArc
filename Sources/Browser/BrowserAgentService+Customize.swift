@@ -2,8 +2,35 @@
 
 import Foundation
 
-/// `openarc scripts`: userscripts installed from the command line.
+/// `openarc scripts` and `openarc themes`: userscripts and interface themes from the command line.
 extension BrowserAgentService {
+    func themes(_ method: String, _ params: [String: Any]) throws -> [String: Any] {
+        let themes = BrowserChromeThemes.shared
+        switch method {
+        case "themes.list":
+            themes.reload()
+        case "themes.use":
+            try themes.choose(params["name"] as? String)
+        default:
+            throw BrowserAgentError("Unknown command \(method). Run `openarc themes help`.")
+        }
+        // What the sidebar draws with now, so a check can see the theme took.
+        let applied: [String: Any] = [
+            "rowHeight": BrowserChromeLayout.sidebarRowHeight,
+            "rowRadius": BrowserChromeLayout.sidebarRowCornerRadius,
+            "rowFontSize": BrowserChromeLayout.sidebarRowFontSize,
+            "hidden": BrowserChromeTheme.current.hiddenParts.sorted(),
+        ]
+        return [
+            "folder": themes.themesFolder.path,
+            "themes": themes.available,
+            "active": themes.active?.name ?? NSNull(),
+            "chosen": themes.chosenName ?? NSNull(),
+            "problems": themes.problems,
+            "applied": applied,
+        ]
+    }
+
     func scripts(_ method: String, _ params: [String: Any]) async throws -> [String: Any] {
         let scripts = BrowserUserScripts.shared
         switch method {

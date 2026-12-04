@@ -42,6 +42,7 @@ final class BrowserSidebarChromeView: NSView, BrowserSpaceThemedChrome {
     private let resize = BrowserNativeResizeHandle()
     private var isResizing = false
     private var resizeStartWidth: CGFloat = 0
+    private nonisolated(unsafe) var themeObserver: NSObjectProtocol?
 
     init(model: BrowserChromeModel, updateController: BrowserUpdateController) {
         self.model = model
@@ -87,9 +88,21 @@ final class BrowserSidebarChromeView: NSView, BrowserSpaceThemedChrome {
             refresh()
         }
         refresh()
+        // A theme changes colours, sizes, fonts and parts of the sidebar while it shows.
+        self.themeObserver = NotificationCenter.default.addObserver(
+            forName: BrowserChromeTheme.didChange,
+            object: nil,
+            queue: .main,
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.followTheme() }
+        }
     }
 
     @available(*, unavailable) required init?(coder _: NSCoder) { fatalError() }
+
+    deinit {
+        if let themeObserver { NotificationCenter.default.removeObserver(themeObserver) }
+    }
 
     override func layout() {
         super.layout()
@@ -181,6 +194,20 @@ final class BrowserSidebarChromeView: NSView, BrowserSpaceThemedChrome {
         layer?.borderColor = borderColor
         resize.hapticsEnabled = model.userPreferencesStore.hapticFeedbackEnabled
         needsLayout = true
+    }
+
+    /// Lays the sidebar out again with the new theme and redraws everything it holds.
+    private func followTheme() {
+        refresh()
+        sidebar.refresh(animated: false)
+        func redraw(_ view: NSView) {
+            view.needsLayout = true
+            view.needsDisplay = true
+            // Views that set layer colours from the roles pick them up again with their appearance.
+            view.viewDidChangeEffectiveAppearance()
+            view.subviews.forEach(redraw)
+        }
+        redraw(self)
     }
 
     /// Text and fills follow the theme: dark on bright colors, light on dark ones.

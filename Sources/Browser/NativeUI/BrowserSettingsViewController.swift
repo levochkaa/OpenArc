@@ -734,6 +734,15 @@ final class BrowserSettingsViewController: NSViewController, @MainActor Settings
                     set: { preferences.appearancePreference = $0 },
                 ),
                 picker(
+                    "theme",
+                    BrowserStrings.settingsTheme,
+                    detail: BrowserStrings.settingsThemeDetail,
+                    options: [""] + BrowserChromeThemes.shared.available,
+                    title: { $0.isEmpty ? BrowserStrings.settingsThemeDefault : $0 },
+                    get: { BrowserChromeThemes.shared.chosenName ?? "" },
+                    set: { try? BrowserChromeThemes.shared.choose($0.isEmpty ? nil : $0) },
+                ),
+                picker(
                     "sidebar-position",
                     BrowserStrings.settingsSidebarPosition,
                     options: BrowserSidebarPosition.allCases,

@@ -8917,6 +8917,273 @@ public func FfiConverterTypeCoreChromeExtensionUpdate_lift(_ buf: RustBuffer) th
 
 
 /**
+ * A theme, read.
+ */
+public struct CoreChromeTheme: Equatable, Hashable {
+    public var name: String
+    public var colors: [CoreChromeThemeColor]
+    public var fontFamily: String?
+    /**
+     * Multiplies every interface text size; 1 when not set.
+     */
+    public var fontScale: Double
+    /**
+     * Sidebar row titles, in points.
+     */
+    public var rowFontSize: Double?
+    public var rowHeight: Double?
+    public var rowSpacing: Double?
+    public var rowRadius: Double?
+    public var sidebarWidth: Double?
+    public var hiddenParts: [String]
+    /**
+     * `sidebar` or `toolbar`.
+     */
+    public var addressField: String?
+    public var icons: [CoreChromeThemeIcon]
+    /**
+     * What was skipped and why.
+     */
+    public var problems: [String]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(name: String, colors: [CoreChromeThemeColor], fontFamily: String?, 
+        /**
+         * Multiplies every interface text size; 1 when not set.
+         */fontScale: Double, 
+        /**
+         * Sidebar row titles, in points.
+         */rowFontSize: Double?, rowHeight: Double?, rowSpacing: Double?, rowRadius: Double?, sidebarWidth: Double?, hiddenParts: [String], 
+        /**
+         * `sidebar` or `toolbar`.
+         */addressField: String?, icons: [CoreChromeThemeIcon], 
+        /**
+         * What was skipped and why.
+         */problems: [String]) {
+        self.name = name
+        self.colors = colors
+        self.fontFamily = fontFamily
+        self.fontScale = fontScale
+        self.rowFontSize = rowFontSize
+        self.rowHeight = rowHeight
+        self.rowSpacing = rowSpacing
+        self.rowRadius = rowRadius
+        self.sidebarWidth = sidebarWidth
+        self.hiddenParts = hiddenParts
+        self.addressField = addressField
+        self.icons = icons
+        self.problems = problems
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreChromeTheme: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreChromeTheme: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreChromeTheme {
+        return
+            try CoreChromeTheme(
+                name: FfiConverterString.read(from: &buf), 
+                colors: FfiConverterSequenceTypeCoreChromeThemeColor.read(from: &buf), 
+                fontFamily: FfiConverterOptionString.read(from: &buf), 
+                fontScale: FfiConverterDouble.read(from: &buf), 
+                rowFontSize: FfiConverterOptionDouble.read(from: &buf), 
+                rowHeight: FfiConverterOptionDouble.read(from: &buf), 
+                rowSpacing: FfiConverterOptionDouble.read(from: &buf), 
+                rowRadius: FfiConverterOptionDouble.read(from: &buf), 
+                sidebarWidth: FfiConverterOptionDouble.read(from: &buf), 
+                hiddenParts: FfiConverterSequenceString.read(from: &buf), 
+                addressField: FfiConverterOptionString.read(from: &buf), 
+                icons: FfiConverterSequenceTypeCoreChromeThemeIcon.read(from: &buf), 
+                problems: FfiConverterSequenceString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreChromeTheme, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.name, into: &buf)
+        FfiConverterSequenceTypeCoreChromeThemeColor.write(value.colors, into: &buf)
+        FfiConverterOptionString.write(value.fontFamily, into: &buf)
+        FfiConverterDouble.write(value.fontScale, into: &buf)
+        FfiConverterOptionDouble.write(value.rowFontSize, into: &buf)
+        FfiConverterOptionDouble.write(value.rowHeight, into: &buf)
+        FfiConverterOptionDouble.write(value.rowSpacing, into: &buf)
+        FfiConverterOptionDouble.write(value.rowRadius, into: &buf)
+        FfiConverterOptionDouble.write(value.sidebarWidth, into: &buf)
+        FfiConverterSequenceString.write(value.hiddenParts, into: &buf)
+        FfiConverterOptionString.write(value.addressField, into: &buf)
+        FfiConverterSequenceTypeCoreChromeThemeIcon.write(value.icons, into: &buf)
+        FfiConverterSequenceString.write(value.problems, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreChromeTheme_lift(_ buf: RustBuffer) throws -> CoreChromeTheme {
+    return try FfiConverterTypeCoreChromeTheme.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreChromeTheme_lower(_ value: CoreChromeTheme) -> RustBuffer {
+    return FfiConverterTypeCoreChromeTheme.lower(value)
+}
+
+
+public struct CoreChromeThemeColor: Equatable, Hashable {
+    public var role: String
+    /**
+     * For the dark appearance; else for the light one.
+     */
+    public var dark: Bool
+    public var red: Double
+    public var green: Double
+    public var blue: Double
+    public var alpha: Double
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(role: String, 
+        /**
+         * For the dark appearance; else for the light one.
+         */dark: Bool, red: Double, green: Double, blue: Double, alpha: Double) {
+        self.role = role
+        self.dark = dark
+        self.red = red
+        self.green = green
+        self.blue = blue
+        self.alpha = alpha
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreChromeThemeColor: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreChromeThemeColor: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreChromeThemeColor {
+        return
+            try CoreChromeThemeColor(
+                role: FfiConverterString.read(from: &buf), 
+                dark: FfiConverterBool.read(from: &buf), 
+                red: FfiConverterDouble.read(from: &buf), 
+                green: FfiConverterDouble.read(from: &buf), 
+                blue: FfiConverterDouble.read(from: &buf), 
+                alpha: FfiConverterDouble.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreChromeThemeColor, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.role, into: &buf)
+        FfiConverterBool.write(value.dark, into: &buf)
+        FfiConverterDouble.write(value.red, into: &buf)
+        FfiConverterDouble.write(value.green, into: &buf)
+        FfiConverterDouble.write(value.blue, into: &buf)
+        FfiConverterDouble.write(value.alpha, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreChromeThemeColor_lift(_ buf: RustBuffer) throws -> CoreChromeThemeColor {
+    return try FfiConverterTypeCoreChromeThemeColor.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreChromeThemeColor_lower(_ value: CoreChromeThemeColor) -> RustBuffer {
+    return FfiConverterTypeCoreChromeThemeColor.lower(value)
+}
+
+
+public struct CoreChromeThemeIcon: Equatable, Hashable {
+    /**
+     * The SF Symbol the interface draws.
+     */
+    public var name: String
+    /**
+     * The SF Symbol to draw instead.
+     */
+    public var replacement: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * The SF Symbol the interface draws.
+         */name: String, 
+        /**
+         * The SF Symbol to draw instead.
+         */replacement: String) {
+        self.name = name
+        self.replacement = replacement
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreChromeThemeIcon: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreChromeThemeIcon: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreChromeThemeIcon {
+        return
+            try CoreChromeThemeIcon(
+                name: FfiConverterString.read(from: &buf), 
+                replacement: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreChromeThemeIcon, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.name, into: &buf)
+        FfiConverterString.write(value.replacement, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreChromeThemeIcon_lift(_ buf: RustBuffer) throws -> CoreChromeThemeIcon {
+    return try FfiConverterTypeCoreChromeThemeIcon.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreChromeThemeIcon_lower(_ value: CoreChromeThemeIcon) -> RustBuffer {
+    return FfiConverterTypeCoreChromeThemeIcon.lower(value)
+}
+
+
+/**
  * An installed extension as the toolbar lists it.
  */
 public struct CoreChromiumExtension: Equatable, Hashable {
@@ -22549,6 +22816,81 @@ public func FfiConverterTypeCoreCaptureKind_lift(_ buf: RustBuffer) throws -> Co
 
 
 
+public 
+enum CoreChromeThemeError: Swift.Error, Equatable, Hashable, Foundation.LocalizedError {
+
+    
+    
+    case Invalid(message: String
+    )
+
+    
+
+    
+
+    
+    public var errorDescription: String? {
+        String(reflecting: self)
+    }
+    
+}
+
+#if compiler(>=6)
+extension CoreChromeThemeError: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreChromeThemeError: FfiConverterRustBuffer {
+    typealias SwiftType = CoreChromeThemeError
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreChromeThemeError {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+
+        
+
+        
+        case 1: return .Invalid(
+            message: try FfiConverterString.read(from: &buf)
+            )
+
+         default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: CoreChromeThemeError, into buf: inout [UInt8]) {
+        switch value {
+
+        
+
+        
+        
+        case let .Invalid(message):
+            writeInt(&buf, Int32(1))
+            FfiConverterString.write(message, into: &buf)
+            
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreChromeThemeError_lift(_ buf: RustBuffer) throws -> CoreChromeThemeError {
+    return try FfiConverterTypeCoreChromeThemeError.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreChromeThemeError_lower(_ value: CoreChromeThemeError) -> RustBuffer {
+    return FfiConverterTypeCoreChromeThemeError.lower(value)
+}
+
+
 
 public enum CoreCommandSuggestionKind: Equatable, Hashable {
     
@@ -33174,6 +33516,56 @@ fileprivate struct FfiConverterSequenceTypeCoreChromeExtensionUpdate: FfiConvert
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeCoreChromeThemeColor: FfiConverterRustBuffer {
+    typealias SwiftType = [CoreChromeThemeColor]
+
+    public static func write(_ value: [CoreChromeThemeColor], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeCoreChromeThemeColor.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [CoreChromeThemeColor] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [CoreChromeThemeColor]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeCoreChromeThemeColor.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeCoreChromeThemeIcon: FfiConverterRustBuffer {
+    typealias SwiftType = [CoreChromeThemeIcon]
+
+    public static func write(_ value: [CoreChromeThemeIcon], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeCoreChromeThemeIcon.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [CoreChromeThemeIcon] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [CoreChromeThemeIcon]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeCoreChromeThemeIcon.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeCoreChromiumExtension: FfiConverterRustBuffer {
     typealias SwiftType = [CoreChromiumExtension]
 
@@ -36938,6 +37330,54 @@ public func coreBoostsPutting(boosts: [CoreBoost], boost: CoreBoost, host: Strin
         FfiConverterSequenceTypeCoreBoost.lower(boosts),
         FfiConverterTypeCoreBoost_lower(boost),
         FfiConverterString.lower(host),uniffiCallStatus
+    )
+})
+}
+/**
+ * Reads a theme file. Only a file that isn't a JSON object fails; anything else wrong is skipped and listed in
+ * `problems`.
+ */
+public func coreChromeThemeParse(name: String, json: String)throws  -> CoreChromeTheme  {
+    return try  FfiConverterTypeCoreChromeTheme_lift(try rustCallWithError(FfiConverterTypeCoreChromeThemeError_lift) {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_chrome_theme_parse(
+        FfiConverterString.lower(name),
+        FfiConverterString.lower(json),uniffiCallStatus
+    )
+})
+}
+/**
+ * The colour roles a theme may set.
+ */
+public func coreChromeThemeRoles() -> [String]  {
+    return try!  FfiConverterSequenceString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_chrome_theme_roles(uniffiCallStatus
+    )
+})
+}
+/**
+ * The theme `config.json` picks, or `None` for OpenArc's own look (no key, `null`, `""`, or a file that
+ * isn't JSON).
+ */
+public func coreConfigThemeName(configJson: String) -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_config_theme_name(
+        FfiConverterString.lower(configJson),uniffiCallStatus
+    )
+})
+}
+/**
+ * `config.json` with `"theme"` set to `name` (removed for `None`) and every other key kept. A file that
+ * isn't a JSON object fails, so a person's broken file is never overwritten.
+ */
+public func coreConfigWithTheme(configJson: String, name: String?)throws  -> String  {
+    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeCoreChromeThemeError_lift) {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_config_with_theme(
+        FfiConverterString.lower(configJson),
+        FfiConverterOptionString.lower(name),uniffiCallStatus
     )
 })
 }
@@ -41732,6 +42172,18 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_boosts_putting() != 21749) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_chrome_theme_parse() != 20392) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_chrome_theme_roles() != 39774) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_config_theme_name() != 39050) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_config_with_theme() != 17816) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_command_bar_assemble() != 48862) {

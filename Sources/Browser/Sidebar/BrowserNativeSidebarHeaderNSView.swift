@@ -206,7 +206,7 @@ final class BrowserNativeSidebarHeaderNSView: NSView {
     ) {
         windowControls.showsInSidebar = showsWindowControls
         self.showsURL = showsURL
-        self.showsNavigation = showsNavigation ?? showsURL
+        self.showsNavigation = (showsNavigation ?? showsURL) && !BrowserChromeTheme.hides("navigationButtons")
         toggle.configureSymbol(isMirrored ? "sidebar.right" : "sidebar.left", title: toggleTitle)
         urlControls.isHidden = !showsURL
         urlControls.isSidebarResizing = isResizing
@@ -256,7 +256,7 @@ final class BrowserNativeSidebarHeaderNSView: NSView {
             button.isHidden = !showsNavigation
         }
         reloadMenu.isHidden = !showsNavigation || !model.isDeveloperModeOn
-        profile.isHidden = !model.showsProfileIndicator
+        profile.isHidden = !model.showsProfileIndicator || BrowserChromeTheme.hides("profile")
         profileName.stringValue = model.profileDisplayName
         needsLayout = true
     }

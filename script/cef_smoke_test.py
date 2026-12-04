@@ -854,6 +854,7 @@ class SmokeTest:
         self.check("userscripts", self.check_userscripts, needs=("userscripts",))
         gui_checks = [
             ("find-in-page", self.check_find, ()),
+            ("theme", self.check_theme, ()),
             ("print-preview", self.check_print_preview, ()),
             ("screen-share-picker", lambda: self.check_screen_share(screen_capture_before),
              ("display-capture", "screen-share-picker")),
@@ -1655,6 +1656,78 @@ class SmokeTest:
         return {"evidence": f"the typed query showed the first match (scrolled to {typed['scrollY']}, 1/2), "
                             f"Return the second (scrolled to {stepped['scrollY']}, 2/2); Escape closed the bar",
                 **details}
+
+    def check_theme(self) -> dict:
+        """A theme file in the copy's config folder, picked with `openarc themes use`, changes the sidebar at once:
+        taller rows, other fonts and colours, navigation buttons gone; an edit to the file applies live, and
+        `themes use default` brings OpenArc's own look back."""
+        window = self.require_window()
+        pid, window_id = self.instance.pid, window["window_id"]
+        tab = self.start_tab()
+        self.select(tab)
+        title = self.instance.eval("document.title", tab)
+        folder = self.instance.config_dir / "themes"
+        folder.mkdir(parents=True, exist_ok=True)
+        theme = {
+            "dark": {"sidebarRowText": "#ff3b30", "rowSelected": "rgba(255, 59, 48, 0.45)"},
+            "light": {"sidebarRowText": "#ff3b30", "rowSelected": "rgba(255, 59, 48, 0.45)"},
+            "type": {"family": "Courier New", "rowSize": 17},
+            "metrics": {"rowHeight": 48, "rowRadius": 2},
+            "layout": {"hide": ["navigationButtons"]},
+            "icons": {"plus": "plus.circle.fill"},
+        }
+        (folder / "smoke.json").write_text(json.dumps(theme))
+        details: dict = {"method": "themes/smoke.json written into the copy's config folder, picked with openarc "
+                                   "themes use; the sidebar read through accessibility and captured before and after"}
+
+        def back_button() -> str | None:
+            found = find_row(self.cua.state(pid, window_id), r"button", r"\bback\b")
+            return found[1] if found else None
+
+        def tab_row() -> str | None:
+            found = find_row(self.cua.state(pid, window_id), re.escape(title)) if title else None
+            return found[1] if found else None
+
+        details["back_before"] = back_button()
+        details["row_before"] = tab_row()
+        screenshots = [self.shot("theme-before", window_id)]
+        listed = self.instance.cli("themes", "list")
+        details["list"] = listed
+        if "smoke" not in listed.get("themes", []):
+            raise CheckFailed(f"themes list doesn't show smoke.json: {listed}", details)
+        used = self.instance.cli("themes", "use", "smoke")
+        details["used"] = used
+        applied = used.get("applied", {})
+        if used.get("active") != "smoke" or applied.get("rowHeight") != 48 or "navigationButtons" not in applied.get(
+                "hidden", []) or used.get("problems"):
+            raise CheckFailed(f"the theme didn't take: {used}", details)
+        time.sleep(1.5)
+        details["back_after"] = back_button()
+        details["row_after"] = tab_row()
+        screenshots.append(self.shot("theme-applied", window_id))
+        details["screenshots"] = screenshots
+        if details["back_before"] and details["back_after"]:
+            raise CheckFailed("the theme hides navigationButtons, and Back is still in the sidebar", details)
+        theme["metrics"]["rowHeight"] = 30
+        (folder / "smoke.json").write_text(json.dumps(theme))
+        edited = wait_until(lambda: (lambda value: value if value.get("applied", {}).get("rowHeight") == 30 else None)(
+            self.instance.cli("themes", "list")), 10, 0.5)
+        details["after_edit"] = edited and edited.get("applied")
+        if not edited:
+            raise CheckFailed("an edit to the active theme's file didn't apply", details)
+        restored = self.instance.cli("themes", "use", "default")
+        details["restored"] = restored.get("applied")
+        time.sleep(1.5)
+        screenshots.append(self.shot("theme-default", window_id))
+        details["back_restored"] = back_button()
+        if restored.get("active") is not None or restored.get("applied", {}).get("rowHeight") != 36:
+            raise CheckFailed(f"themes use default left a theme on: {restored}", details)
+        if details["back_before"] and not details["back_restored"]:
+            raise CheckFailed("Back didn't come back with OpenArc's own look", details)
+        hidden_note = "Back left the sidebar and came back" if details["back_before"] else \
+            "Back sits in the toolbar in this copy, so hiding it wasn't seen in the sidebar"
+        return {"evidence": f"smoke.json took (rows 48 pt, Courier New 17 pt, red row text); {hidden_note}; an edit "
+                            "to 30 pt applied live; default restored 36 pt rows", **details}
 
     def check_print_preview(self) -> dict:
         window = self.require_window()

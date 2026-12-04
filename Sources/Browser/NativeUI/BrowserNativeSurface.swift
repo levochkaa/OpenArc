@@ -409,6 +409,7 @@ final class BrowserNativeChromeButton: NSButton {
     private var symbolName: String
     /// The symbol image `configureSymbol` set last and the title it was made for.
     private var symbolImage: (image: NSImage, title: String)?
+    private var drawnSymbolName: String?
     private var symbolProgress = 1.0
     private let symbolAnimation = BrowserNativeAnimation()
     private let style: BrowserNativeChromeButtonStyle
@@ -684,8 +685,15 @@ final class BrowserNativeChromeButton: NSButton {
 
     func configureSymbol(_ name: String, title: String) {
         let changed = symbolName != name
+        // The active theme may draw another symbol in its place.
+        let drawn = BrowserChromeTheme.symbol(name)
         // Sidebar refreshes reconfigure every row; making a symbol image is slow.
-        if !changed, let symbolImage, symbolImage.title == title, image === symbolImage.image { return }
+        if !changed, drawn == drawnSymbolName, let symbolImage, symbolImage.title == title,
+           image === symbolImage.image
+        {
+            return
+        }
+        drawnSymbolName = drawn
         symbolName = name
         let dissolves = changed && !style.drawsCloseBars && symbolCrossfades
         if changed, window != nil, dissolves || ["link", "checkmark"].contains(name) {
@@ -703,7 +711,7 @@ final class BrowserNativeChromeButton: NSButton {
             updateCloseBars(animated: window != nil)
         }
         self.title = title
-        image = Self.image(symbol: name, title: title, style: style)
+        image = Self.image(symbol: drawn, title: title, style: style)
         symbolImage = image.map { ($0, title) }
         imagePosition = .imageOnly
         setAccessibilityLabel(title)

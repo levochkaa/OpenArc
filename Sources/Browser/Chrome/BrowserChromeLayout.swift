@@ -15,26 +15,15 @@ enum BrowserChromeLayout {
     static let leadingContentCornerRadius: CGFloat = BrowserWindowGeometry.browserContentCornerRadius
     static let sidebarOuterPadding: CGFloat = 8
     static let sidebarSectionSpacing: CGFloat = 10
-    static let sidebarListSpacing: CGFloat = 5
     /// From the header to the Space title.
     static let sidebarListTopSpacing: CGFloat = 8
     /// From the Space title to the first row.
     static let sidebarListEndInset: CGFloat = 5
-    static let sidebarRowHeight: CGFloat = 36
-    static let sidebarRowCornerRadius: CGFloat = 12
-    static let currentURLRowCornerRadius: CGFloat = 12
     static let sidebarRowHorizontalPadding: CGFloat = 10
     static let sidebarTabTrailingPadding: CGFloat = 8
     static let sidebarRowContentSpacing: CGFloat = 8
     static let sidebarFaviconSize: CGFloat = 16
-    /// Icons center in this leading column and titles start after it.
-    static let sidebarRowLeadingColumnWidth: CGFloat = sidebarRowHeight
-    /// Labels draw their text 2 pt inside their frame.
-    static let sidebarRowTitleX: CGFloat = sidebarRowLeadingColumnWidth - 2
-    static let sidebarRowFontSize: CGFloat = 14
-    static let sidebarSpaceFontSize: CGFloat = 13
     static let sidebarSpaceSymbolSize: CGFloat = 14
-    static let sidebarPinnedURLIconButtonSize: CGFloat = sidebarRowHeight
     static let sidebarPinnedURLTextHoverOverlap: CGFloat = 4
     static let sidebarPinnedFolderTabIndent: CGFloat = 16
     static let sidebarPinnedFolderIconSize: CGFloat = 21
@@ -100,7 +89,6 @@ enum BrowserChromeLayout {
     static let sidebarEmptySectionDropZoneHeight: CGFloat = 14
     static let sidebarTabDragCoordinateSpaceName = "BrowserSidebarTabDragCoordinateSpace"
     static let sidebarTabDragMinimumDistance: CGFloat = 4
-    static let sidebarTabDropVerticalSnapDistance: CGFloat = sidebarRowHeight * 0.62
     static let sidebarTabDropHorizontalTolerance: CGFloat = 48
     static let sidebarTabDropHysteresisDistance: CGFloat = 3
     static let sidebarDragPreviewShadowRadius: CGFloat = 14
@@ -122,7 +110,6 @@ enum BrowserChromeLayout {
     /// How far past its edge the pointer can go before the floating sidebar hides. Its
     /// resize handle reaches as far, so the edge can be grabbed from just outside.
     static let sidebarHoverOverlaySafeZone: CGFloat = 16
-
     static let detachedSidebarWindowBorderInset: CGFloat = 1
     static let sidebarOverlayBorderWidth: CGFloat = 1
     /// A pinned floating sidebar's border fades over the pin's delay and slide.
@@ -266,6 +253,22 @@ enum BrowserChromeLayout {
     static let tooltipAnchorYFraction: CGFloat = 0.8125
     static let tooltipViewportPadding: CGFloat = 8
     static let tooltipMaximumWidth: CGFloat = 360
+
+    static var sidebarListSpacing: CGFloat { BrowserChromeTheme.current.rowSpacing ?? 5 }
+    static var sidebarRowHeight: CGFloat { BrowserChromeTheme.current.rowHeight ?? 36 }
+    static var sidebarRowCornerRadius: CGFloat { BrowserChromeTheme.current.rowRadius ?? 12 }
+    static var currentURLRowCornerRadius: CGFloat { BrowserChromeTheme.current.rowRadius ?? 12 }
+    /// Icons center in this leading column and titles start after it.
+    static var sidebarRowLeadingColumnWidth: CGFloat { sidebarRowHeight }
+    /// Labels draw their text 2 pt inside their frame.
+    static var sidebarRowTitleX: CGFloat { sidebarRowLeadingColumnWidth - 2 }
+    static var sidebarRowFontSize: CGFloat {
+        (BrowserChromeTheme.current.rowFontSize ?? 14) * BrowserChromeTheme.current.fontScale
+    }
+
+    static var sidebarSpaceFontSize: CGFloat { 13 * BrowserChromeTheme.current.fontScale }
+    static var sidebarPinnedURLIconButtonSize: CGFloat { sidebarRowHeight }
+    static var sidebarTabDropVerticalSnapDistance: CGFloat { sidebarRowHeight * 0.62 }
 
     /// The pointer left a floating sidebar toward the page, past the safe zone. The strip
     /// between the sidebar and the window edge still counts as the sidebar.

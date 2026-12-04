@@ -332,6 +332,7 @@ NSMenuDelegate, NSUserInterfaceValidations {
         observeAppearancePreference()
         observeBoosts()
         observeUserScripts()
+        observeChromeThemes()
         observeContentBlocking()
         if let session = BrowserRuntimeConfiguration.currentConfiguration()?.sessionStoragePath {
             BrowserEaselStore.shared = BrowserEaselStore(
@@ -4627,6 +4628,23 @@ NSMenuDelegate, NSUserInterfaceValidations {
             .sink { boosts, enabled in
                 BrowserBoostCatalog.shared.update(enabled ? boosts : [])
             }
+    }
+
+    /// The theme `<config>/config.json` picks. Its sidebar width and address field place apply when it becomes
+    /// active; the rest every view reads as it draws.
+    private func observeChromeThemes() {
+        BrowserChromeThemes.shared.onActivate = { [weak self] theme in
+            guard let self, let theme else { return }
+            if let place = theme.addressField {
+                userPreferencesStore.siteURLToolbarEnabled = place == "toolbar"
+            }
+            if let width = theme.sidebarWidth {
+                for session in profileWindowSessions {
+                    session.chromeModel.setSidebarWidth(CGFloat(width))
+                }
+            }
+        }
+        BrowserChromeThemes.shared.start()
     }
 
     /// Userscripts load into the Chromium profile of every open window; a window of another profile adds its own.

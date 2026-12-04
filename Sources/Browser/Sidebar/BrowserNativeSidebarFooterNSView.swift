@@ -274,13 +274,13 @@ final class BrowserNativeSidebarFooterNSView: NSView, NSPopoverDelegate, Browser
         spacesContainer.onMove = { id, index in
             model.moveSpace(id: id, toIndex: index)
         }
-        downloadsButton.isHidden = !model.hasLibrary
-        createButton.isHidden = !model.hasLibrary
+        downloadsButton.isHidden = !model.hasLibrary || BrowserChromeTheme.hides("library")
+        createButton.isHidden = !model.hasLibrary || BrowserChromeTheme.hides("library")
         if !model.supportsSpaces {
             createButton.tooltipTitle = BrowserStrings.menuNewTab
             createButton.setAccessibilityLabel(BrowserStrings.menuNewTab)
         }
-        scroll.isHidden = !model.supportsSpaces
+        scroll.isHidden = !model.supportsSpaces || BrowserChromeTheme.hides("spaces")
         refreshDownloadsButton()
         needsLayout = true
     }

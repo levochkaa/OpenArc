@@ -374,32 +374,6 @@ final class BrowserNativeSidebarRowNSView: BrowserNativePressableView, NSTextFie
         )
     }
 
-    /// A light band crosses the title once, as Tidy Tab Titles gives it a new name.
-    private func sweepTitle() {
-        guard let host = layer else { return }
-        let frame = titleLabel.frame.insetBy(dx: -4, dy: -2)
-        let band = CAGradientLayer()
-        band.frame = frame
-        band.startPoint = CGPoint(x: 0, y: 0.5)
-        band.endPoint = CGPoint(x: 1, y: 0.5)
-        let clear = NSColor.white.withAlphaComponent(0).cgColor
-        let light = NSColor.white.withAlphaComponent(0.55).cgColor
-        band.colors = [clear, light, clear]
-        band.locations = [-0.3, -0.15, 0]
-        host.addSublayer(band)
-        let move = CABasicAnimation(keyPath: "locations")
-        move.fromValue = [-0.3, -0.15, 0]
-        move.toValue = [1, 1.15, 1.3]
-        move.duration = 0.5
-        move.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
-        move.isRemovedOnCompletion = false
-        move.fillMode = .forwards
-        CATransaction.begin()
-        CATransaction.setCompletionBlock { band.removeFromSuperlayer() }
-        band.add(move, forKey: "sweep")
-        CATransaction.commit()
-    }
-
     override func draw(_: NSRect) {
         if let side = splitDropSide {
             let gap: CGFloat = 4
@@ -457,7 +431,7 @@ final class BrowserNativeSidebarRowNSView: BrowserNativePressableView, NSTextFie
     }
 
     private static func symbol(_ name: String, size: CGFloat, weight: NSFont.Weight = .semibold) -> NSImage? {
-        BrowserIconImage.image(named: name, pointSize: size, weight: weight)
+        BrowserIconImage.image(named: BrowserChromeTheme.symbol(name), pointSize: size, weight: weight)
     }
 
     /// Split drop preview: the row splits into two halves and the half
@@ -782,6 +756,32 @@ final class BrowserNativeSidebarRowNSView: BrowserNativePressableView, NSTextFie
         refreshAppearance()
     }
 
+    /// A light band crosses the title once, as Tidy Tab Titles gives it a new name.
+    private func sweepTitle() {
+        guard let host = layer else { return }
+        let frame = titleLabel.frame.insetBy(dx: -4, dy: -2)
+        let band = CAGradientLayer()
+        band.frame = frame
+        band.startPoint = CGPoint(x: 0, y: 0.5)
+        band.endPoint = CGPoint(x: 1, y: 0.5)
+        let clear = NSColor.white.withAlphaComponent(0).cgColor
+        let light = NSColor.white.withAlphaComponent(0.55).cgColor
+        band.colors = [clear, light, clear]
+        band.locations = [-0.3, -0.15, 0]
+        host.addSublayer(band)
+        let move = CABasicAnimation(keyPath: "locations")
+        move.fromValue = [-0.3, -0.15, 0]
+        move.toValue = [1, 1.15, 1.3]
+        move.duration = 0.5
+        move.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+        move.isRemovedOnCompletion = false
+        move.fillMode = .forwards
+        CATransaction.begin()
+        CATransaction.setCompletionBlock { band.removeFromSuperlayer() }
+        band.add(move, forKey: "sweep")
+        CATransaction.commit()
+    }
+
     /// A closed row is gone within a few frames, before the rows below arrive in its
     /// place, and sits under them meanwhile. The fade runs in the render server, so the
     /// work the close starts on the main thread does not hold it.
@@ -992,7 +992,7 @@ final class BrowserNativeSidebarRowNSView: BrowserNativePressableView, NSTextFie
 
     private func updateCommon(renaming: Bool, renameTitle: String, isResizing: Bool, resetID: Int) {
         titleLabel.stringValue = title
-        titleLabel.font = .systemFont(
+        titleLabel.font = BrowserChromeTheme.font(
             ofSize: kind == .space ? BrowserChromeLayout.sidebarSpaceFontSize : BrowserChromeLayout.sidebarRowFontSize,
             weight: kind == .folder || kind == .space ? .semibold : .regular,
         )

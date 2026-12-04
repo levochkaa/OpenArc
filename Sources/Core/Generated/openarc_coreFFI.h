@@ -2069,6 +2069,27 @@ RustBuffer uniffi_openarc_core_fn_func_core_boost_zap_scripts(RustCallStatus *_N
 RustBuffer uniffi_openarc_core_fn_func_core_boosts_putting(RustBuffer boosts, RustBuffer boost, RustBuffer host, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_CHROME_THEME_PARSE
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_CHROME_THEME_PARSE
+RustBuffer uniffi_openarc_core_fn_func_core_chrome_theme_parse(RustBuffer name, RustBuffer json, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_CHROME_THEME_ROLES
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_CHROME_THEME_ROLES
+RustBuffer uniffi_openarc_core_fn_func_core_chrome_theme_roles(RustCallStatus *_Nonnull out_status
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_CONFIG_THEME_NAME
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_CONFIG_THEME_NAME
+RustBuffer uniffi_openarc_core_fn_func_core_config_theme_name(RustBuffer config_json, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_CONFIG_WITH_THEME
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_CONFIG_WITH_THEME
+RustBuffer uniffi_openarc_core_fn_func_core_config_with_theme(RustBuffer config_json, RustBuffer name, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_COMMAND_BAR_ASSEMBLE
 #define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_COMMAND_BAR_ASSEMBLE
 RustBuffer uniffi_openarc_core_fn_func_core_command_bar_assemble(RustBuffer input, RustCallStatus *_Nonnull out_status
@@ -4867,6 +4888,30 @@ uint16_t uniffi_openarc_core_checksum_func_core_boost_zap_scripts(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_BOOSTS_PUTTING
 #define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_BOOSTS_PUTTING
 uint16_t uniffi_openarc_core_checksum_func_core_boosts_putting(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_CHROME_THEME_PARSE
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_CHROME_THEME_PARSE
+uint16_t uniffi_openarc_core_checksum_func_core_chrome_theme_parse(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_CHROME_THEME_ROLES
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_CHROME_THEME_ROLES
+uint16_t uniffi_openarc_core_checksum_func_core_chrome_theme_roles(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_CONFIG_THEME_NAME
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_CONFIG_THEME_NAME
+uint16_t uniffi_openarc_core_checksum_func_core_config_theme_name(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_CONFIG_WITH_THEME
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_CONFIG_WITH_THEME
+uint16_t uniffi_openarc_core_checksum_func_core_config_with_theme(void
     
 );
 #endif

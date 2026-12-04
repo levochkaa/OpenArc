@@ -61,6 +61,7 @@ Browser
 Customizing
   scripts new|test|install|list|uninstall
                            Userscripts; openarc scripts help explains them
+  themes list|use <name>   Interface themes; openarc themes help explains them
 
 Agents
   mcp                      Run as an MCP server on stdin and stdout
