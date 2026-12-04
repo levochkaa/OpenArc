@@ -18,6 +18,13 @@ when the app starts with `--openarc-ui=gpui` (or `OPENARC_UI=gpui`), and is the 
     interface uses (`Sources/Browser/ChromeEngine/BrowserChromeEngine.h`): made blank, then loaded, as the AppKit
     tabs do, so their address and title are reported; pages Chrome opens itself arrive with their contents
     (`PageEvent::Opened`) and get a tab.
+- **Windows:** CEF's message loop (`CefRunMessageLoop`) runs the thread; GPUI attaches to it with a
+  `WH_GETMESSAGE` hook, so it sees each message first (its own key presses, input over pages) without anything
+  from the host (`patches/0003-windows-attached-native-views.patch`). A page is a CEF child window inside a page
+  holder (`openarc-native`), which GPUI hosts as a child window where the page's element is laid out. A child window
+  covers whatever GPUI draws under it, so anything over a page is a window of its own: the command bar is a pop-up
+  the browser window owns (`WindowKind::PopUp`, its owner and place set from the message loop, corners rounded by
+  DWM).
 - **A page is the engine's own view in a slot of GPUI's layout.** On macOS that is GPUI's `NativeView`: an `NSView`
   composited beneath GPUI's content, which GPUI cuts a hole in, so anything GPUI paints after the page (the command
   bar, popovers) shows above it. Each page sits in a container view (`OpenArcPageContainerView`, `openarc-native`)
@@ -45,7 +52,8 @@ when the app starts with `--openarc-ui=gpui` (or `OPENARC_UI=gpui`), and is the 
 | `Desktop/openarc-shell` | The shell: `session.rs` (the session over the core), `engine.rs`, `platform.rs`, `launch.rs` (process start), `ui/` (window, sidebar, command bar, text field, theme, icons). |
 | `Desktop/openarc-desktop` | Entry points: `libopenarc_desktop.dylib`, which the Mac app loads, and the `openarc` executable for Windows and Linux. |
 | `Sources/Browser/GPUIShell` | The Mac app's side: `main()` loads the library from `Contents/Frameworks` and hands it the process with the runtime paths (`BrowserRuntimeConfiguration`). |
-| `script/gpui_shell.sh` | Builds, stages, runs and tests the shell. |
+| `script/gpui_shell.sh` | Builds, stages, runs and tests the shell; `windows-build`, `windows-run`, `windows-shot`, `windows-stop` drive the Windows build. |
+| `script/gpui_shell/windows_check.ps1` | Runs on the Windows machine: starts the shell in the signed-in user's session, captures its windows (only its own) and sends it clicks and keys there, from an SSH session. |
 
 ## Building and checking on a Mac
 
@@ -67,23 +75,45 @@ windows and keeps drawing as if shown, so cua-driver captures and drives it with
 The library is built by Cargo, not by Xcode: `./build.sh build` does not build or stage it, and an app without it
 starts the AppKit interface when asked for GPUI (it logs why).
 
+## Building and checking on Windows
+
+The shell cross-builds on the Linux build host (`wsl`) with `cargo-xwin` (`x86_64-pc-windows-msvc`), Chromium's own
+`clang-cl` and `lld-link` from the CEF build root, and CEF's prebuilt Windows distribution of the same version
+(`~/openarc-desktop/cef/cef_binary_158.0.7+…_windows64_minimal` on the host; the build compiles
+`libcef_dll_wrapper` from its sources with the same compiler). It lands with CEF's files in `C:\Users\lev\OpenArcGPUI`
+on the Windows laptop, which is the same machine:
+
+```sh
+script/gpui_shell.sh windows-build      # also stops a running copy, which would keep the executable locked
+script/gpui_shell.sh windows-run        # in the background, --no-activate, logs to openarc-shell.log beside it
+script/gpui_shell.sh windows-shot /tmp/shot.png
+```
+
+Windows of the desktop session are out of reach from SSH (session 0), so `windows_check.ps1` runs itself as a
+scheduled task in the user's session (`schtasks /IT`). Its input is posted to the shell's windows: clicks and text
+work; a shortcut does not, since posted keys leave the keyboard state GPUI reads unchanged. The profile is
+`%LOCALAPPDATA%\OpenArc` (`OPENARC_DATA_DIR` replaces it); CEF's log is `CEF\cef.log` in it.
+
 ## What was taken from Ardia
 
 [Ardia](https://github.com/ardia-browser/ardia) (its own code Apache-2.0) runs a GPUI interface on Chromium the same
 way. OpenArc took the design, not code: the engine owning the loop with GPUI attached, pages as native views in
 GPUI's layout on macOS, and for the next platforms a child window per page on Windows with owned pop-up windows for
 anything over a page, and the page's X11 window reparented into GPUI's on Linux. Upstream GPUI now composites native
-views on macOS itself, so OpenArc's GPUI patch is only attached mode. Nothing of Helium's or under the GPL was taken.
+views on macOS itself, so the macOS patches are only attached mode. On Windows, `gpui_windows/src/native_views.rs`
+is Ardia's (Apache-2.0, credited in `Credits.html`), adapted to this GPUI; attached mode there is written anew around a
+message hook, since CEF's loop has no call for GPUI. Nothing of Helium's or under the GPL was taken.
 
 ## Status
 
 | | macOS | Windows | Linux |
 | --- | --- | --- | --- |
-| GPUI attached to CEF's loop | done | not started | not started |
-| Page in a GPUI slot, UI over it | done (`NativeView`) | not started (child HWND, owned pop-ups) | not started (X11 reparenting) |
-| Window: sidebar, Spaces, tabs, folders, address row, command bar | done | — | — |
-| Session from and to the profile database | done | — | — |
-| Keyboard between page and UI, scrolling, resizing | done | — | — |
+| GPUI attached to CEF's loop | done | done (message hook) | not started |
+| Page in a GPUI slot, UI over it | done (`NativeView`) | done (child HWND, owned pop-up) | not started (X11 reparenting) |
+| Window: sidebar, Spaces, tabs, folders, address row, command bar | done | done | — |
+| Session from and to the profile database | done | done | — |
+| Keyboard between page and UI, scrolling, resizing | done | typing and Enter checked; shortcuts over a page not checked | — |
+| CEF | OpenArc's own build | CEF's prebuilt 158.0.7 (own build not started) | — |
 | IME in GPUI fields | written (GPUI's input handler), not checked live | — | — |
 | Chrome engine (`ChromeMain`) under the shell | done | — | — |
 | Quit: pages close, the engine's loop ends, no helper left | done (both engines) | — | — |
@@ -96,9 +126,18 @@ sidebar lands where the core's drop plan puts it; the sidebar's edge drags acros
 engine (`-- --openarc-engine=chrome`): its renderers run from `OpenArc Framework.framework` and CEF is not loaded;
 the command bar shows over its page; ⌘Q closes the pages and every process exits.
 
+Checked live on Windows 11 (the laptop, 150% scale): the window opens with the system title bar; the page sits in its
+slot at device pixels; text typed into the command bar resolves through the core; Return opens the page in a new tab;
+titles reach the sidebar; clicking New Tab opens the command bar as an owned pop-up over the page and it grows with
+its suggestions.
+
 ## Not done yet
 
-- Windows and Linux: attached mode, page embedding and input routing for GPUI there, CEF builds for both.
+- Windows: OpenArc's own CEF build (cross-built from the Linux host or on the laptop), the CEF sandbox, rounded page
+  corners (a child window ignores GPUI's corner overlay), the Chrome engine, IME into pages, shortcuts typed while a
+  page has focus (routed through the hook, unchecked), and the `RefCell already borrowed` errors logged while the
+  pop-up closes (Windows sends activation messages during GPUI's update; nothing is lost but those events).
+- Linux: everything; see the status table.
 - On the Chrome engine: the shell's own permission prompts (Chrome shows its bubble), downloads, find in page.
 - Site icons (rows show the site's first letter), the Space's colors, Favorites editing, folder editing,
   Split View, downloads, extensions' buttons, permission prompts, find in page, context menus beyond the page's own,
