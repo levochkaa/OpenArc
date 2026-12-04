@@ -6,9 +6,23 @@ use crate::error::{ApiError, ApiResult};
 use axum::http::HeaderMap;
 use serde::Deserialize;
 use serde_json::{Value, json};
+use std::collections::HashMap;
 use std::sync::Arc;
+use std::time::{Duration, Instant};
+use tokio::sync::Mutex;
 
 pub const GITHUB_API_URL: &str = "https://api.github.com";
+
+/// How long the release list and appcasts read from GitHub stay fresh. Every
+/// update check and download reads the list, and the release token allows
+/// 5000 GitHub requests an hour.
+const CACHE_TTL: Duration = Duration::from_secs(60);
+
+/// Requests made while others wait for the cache give up after this long.
+const GITHUB_TIMEOUT: Duration = Duration::from_secs(20);
+
+/// How long a stale release list still answers while GitHub fails.
+const STALE_TTL: Duration = Duration::from_secs(60 * 60);
 
 #[derive(Clone, Debug, Deserialize)]
 pub struct ReleaseAsset {
@@ -120,21 +134,52 @@ fn asset_edition(asset_name: &str) -> Option<&'static str> {
     EDITION_TITLES.iter().find(|(_, known)| known.eq_ignore_ascii_case(title)).map(|(edition, _)| *edition)
 }
 
-pub struct Download {
-    pub asset: ReleaseAsset,
-    pub response: reqwest::Response,
+pub enum Download {
+    /// A signed storage URL the client downloads from directly, so the file
+    /// never passes through this server.
+    Redirect(String),
+    /// The asset body, when GitHub serves it without a redirect.
+    Stream { asset: Box<ReleaseAsset>, response: Box<reqwest::Response> },
+}
+
+struct Cached<T> {
+    fetched: Instant,
+    value: T,
+}
+
+impl<T> Cached<T> {
+    fn fresh(&self) -> bool {
+        self.fetched.elapsed() < CACHE_TTL
+    }
+}
+
+#[derive(Default)]
+struct Cache {
+    releases: Mutex<Option<Cached<Arc<Vec<Release>>>>>,
+    /// Appcast texts by asset id.
+    appcasts: Mutex<HashMap<i64, Cached<String>>>,
 }
 
 #[derive(Clone)]
 pub struct UpdatesService {
     http: reqwest::Client,
+    /// Stops at GitHub's redirect to the signed asset URL.
+    redirects: reqwest::Client,
     config: Arc<Config>,
     api_url: String,
+    cache: Arc<Cache>,
 }
 
 impl UpdatesService {
     pub fn new(config: Arc<Config>, http: reqwest::Client, api_url: &str) -> Self {
-        Self { http, config, api_url: api_url.trim_end_matches('/').to_string() }
+        let redirects = reqwest::Client::builder()
+            .no_proxy()
+            .redirect(reqwest::redirect::Policy::none())
+            .connect_timeout(Duration::from_secs(10))
+            .read_timeout(Duration::from_secs(300))
+            .build()
+            .unwrap_or_else(|_| http.clone());
+        Self { http, redirects, config, api_url: api_url.trim_end_matches('/').to_string(), cache: Arc::default() }
     }
 
     /// A channel without releases yet serves an empty appcast, which Sparkle
@@ -151,7 +196,7 @@ impl UpdatesService {
                 .filter(|release| channel == Channel::Beta || release_channel(release) == Channel::Stable)
                 .find_map(|release| release.assets.iter().find(|asset| asset.name == name));
             return match asset {
-                Some(asset) => Ok(self.fetch_asset(asset).await?.text().await?),
+                Some(asset) => self.appcast_text(asset).await,
                 None => Ok(EMPTY_APPCAST.to_string()),
             };
         }
@@ -159,11 +204,10 @@ impl UpdatesService {
             return Ok(EMPTY_APPCAST.to_string());
         };
         let name = &self.config.update_appcast_asset;
-        let asset = release.assets.iter().find(|asset| &asset.name == name).cloned().ok_or_else(|| {
+        let asset = release.assets.iter().find(|asset| &asset.name == name).ok_or_else(|| {
             ApiError::status(404, format!("Release asset '{name}' was not found in {}", release.tag_name))
         })?;
-        let response = self.fetch_asset(&asset).await?;
-        Ok(response.text().await?)
+        self.appcast_text(asset).await
     }
 
     pub async fn sparkle_download(&self, asset_name: &str) -> ApiResult<Download> {
@@ -176,27 +220,22 @@ impl UpdatesService {
         self.download(asset).await
     }
 
+    /// Only assets of published releases in the list download, so a request
+    /// for any other id costs no GitHub request.
     pub async fn release_asset_download(&self, asset_id: &str, asset_name: &str) -> ApiResult<Download> {
-        if asset_id.is_empty() || !asset_id.bytes().all(|byte| byte.is_ascii_digit()) {
+        let Some(asset_id) =
+            asset_id.parse::<i64>().ok().filter(|_| asset_id.bytes().all(|byte| byte.is_ascii_digit()))
+        else {
             return Err(ApiError::status(400, "Invalid release asset id"));
-        }
-        let repository = self.repository()?;
-        let response = self
-            .github(
-                &format!("{}/repos/{repository}/releases/assets/{asset_id}", self.api_url),
-                "application/vnd.github+json",
-            )
-            .send()
-            .await?;
-        if !response.status().is_success() {
-            let status = response.status().as_u16();
-            return Err(ApiError::status(status, format!("GitHub release asset lookup failed with {status}")));
-        }
-        let asset: ReleaseAsset = response.json().await?;
-        // A mismatched name never fetches the asset body.
-        if asset.name != asset_name {
-            return Err(ApiError::status(404, format!("Release asset '{asset_name}' was not found")));
-        }
+        };
+        let releases = public_releases(self.fetch_releases().await?);
+        let asset = releases
+            .iter()
+            .find_map(|release| release.assets.iter().find(|asset| asset.id == asset_id))
+            // A mismatched name never fetches the asset body.
+            .filter(|asset| asset.name == asset_name)
+            .cloned()
+            .ok_or_else(|| ApiError::status(404, format!("Release asset '{asset_name}' was not found")))?;
         self.download(asset).await
     }
 
@@ -229,13 +268,38 @@ impl UpdatesService {
         Ok(json!({"releases": serialized}))
     }
 
+    /// The release list, fetched at most once a minute: concurrent requests
+    /// wait for one GitHub request. While GitHub fails, a list up to an hour
+    /// old still answers.
     async fn fetch_releases(&self) -> ApiResult<Vec<Release>> {
+        let mut cached = self.cache.releases.lock().await;
+        if let Some(entry) = cached.as_ref().filter(|entry| entry.fresh()) {
+            return Ok(entry.value.as_ref().clone());
+        }
+        match self.fetch_releases_from_github().await {
+            Ok(releases) => {
+                let releases = Arc::new(releases);
+                *cached = Some(Cached { fetched: Instant::now(), value: releases.clone() });
+                Ok(releases.as_ref().clone())
+            }
+            Err(error) => match cached.as_ref().filter(|entry| entry.fetched.elapsed() < STALE_TTL) {
+                Some(entry) => {
+                    tracing::warn!(error = ?error, "GitHub releases lookup failed; serving the cached list");
+                    Ok(entry.value.as_ref().clone())
+                }
+                None => Err(error),
+            },
+        }
+    }
+
+    async fn fetch_releases_from_github(&self) -> ApiResult<Vec<Release>> {
         let repository = self.repository()?;
         let response = self
             .github(
                 &format!("{}/repos/{repository}/releases?per_page=100", self.api_url),
                 "application/vnd.github+json",
             )
+            .timeout(GITHUB_TIMEOUT)
             .send()
             .await?;
         if !response.status().is_success() {
@@ -245,13 +309,39 @@ impl UpdatesService {
         Ok(response.json().await?)
     }
 
+    async fn appcast_text(&self, asset: &ReleaseAsset) -> ApiResult<String> {
+        let mut cached = self.cache.appcasts.lock().await;
+        if let Some(entry) = cached.get(&asset.id).filter(|entry| entry.fresh()) {
+            return Ok(entry.value.clone());
+        }
+        let text = self.fetch_asset(asset).await?.text().await?;
+        cached.retain(|_, entry| entry.fresh());
+        cached.insert(asset.id, Cached { fetched: Instant::now(), value: text.clone() });
+        Ok(text)
+    }
+
+    /// GitHub answers an asset request with a redirect to a short-lived
+    /// signed URL, which the client follows itself.
     async fn download(&self, asset: ReleaseAsset) -> ApiResult<Download> {
-        let response = self.fetch_asset(&asset).await?;
-        Ok(Download { asset, response })
+        let response = self.github_with(&self.redirects, &asset.url, "application/octet-stream").send().await?;
+        if response.status().is_redirection() {
+            let location = response
+                .headers()
+                .get(reqwest::header::LOCATION)
+                .and_then(|value| value.to_str().ok())
+                .and_then(|location| url::Url::parse(&asset.url).ok()?.join(location).ok())
+                .ok_or_else(|| ApiError::status(502, "GitHub asset redirect has no location"))?;
+            return Ok(Download::Redirect(location.to_string()));
+        }
+        if !response.status().is_success() {
+            let status = response.status().as_u16();
+            return Err(ApiError::status(status, format!("GitHub asset download failed with {status}")));
+        }
+        Ok(Download::Stream { asset: Box::new(asset), response: Box::new(response) })
     }
 
     async fn fetch_asset(&self, asset: &ReleaseAsset) -> ApiResult<reqwest::Response> {
-        let response = self.github(&asset.url, "application/octet-stream").send().await?;
+        let response = self.github(&asset.url, "application/octet-stream").timeout(GITHUB_TIMEOUT).send().await?;
         if !response.status().is_success() {
             let status = response.status().as_u16();
             return Err(ApiError::status(status, format!("GitHub asset download failed with {status}")));
@@ -268,8 +358,11 @@ impl UpdatesService {
     }
 
     fn github(&self, url: &str, accept: &str) -> reqwest::RequestBuilder {
-        let mut request = self
-            .http
+        self.github_with(&self.http, url, accept)
+    }
+
+    fn github_with(&self, client: &reqwest::Client, url: &str, accept: &str) -> reqwest::RequestBuilder {
+        let mut request = client
             .get(url)
             .header("Accept", accept)
             .header("User-Agent", "OpenArc Update Server")

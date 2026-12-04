@@ -248,15 +248,15 @@ async fn fake_github() -> (String, Arc<Mutex<Vec<(String, String)>>>) {
             let accept =
                 request.headers().get("accept").and_then(|value| value.to_str().ok()).unwrap_or_default().to_string();
             recorded.lock().unwrap().push((request.uri().path().to_string(), accept));
-            if request.uri().path() == "/repos/openarc/app/releases/assets/12345" {
-                axum::Json(json!({"id": 12345, "name": "OpenArc-1.0.0.dmg", "url": download_url,
-                    "content_type": "application/x-apple-diskimage", "size": 42}))
-                .into_response()
-            } else if request.uri().path() == "/repos/openarc/app/releases" {
+            if request.uri().path() == "/repos/openarc/app/releases" {
                 // Only a pre-release so far.
                 axum::Json(json!([{"id": 1, "tag_name": "v0.1.0-1", "html_url": "https://github.com/openarc/app",
-                    "draft": false, "prerelease": true, "created_at": "2026-11-07T00:00:00Z", "assets": []}]))
+                    "draft": false, "prerelease": true, "created_at": "2026-11-07T00:00:00Z",
+                    "assets": [{"id": 12345, "name": "OpenArc-1.0.0.dmg", "url": download_url,
+                        "content_type": "application/x-apple-diskimage", "size": 42}]}]))
                 .into_response()
+            } else if request.uri().path() == "/download/12345" {
+                (StatusCode::FOUND, [("location", "https://objects.github.test/12345?signature=x")]).into_response()
             } else {
                 StatusCode::IM_A_TEAPOT.into_response()
             }
@@ -275,13 +275,68 @@ async fn rejects_mismatched_release_asset_filenames_before_fetching_the_asset_bo
     let (status, _, _) = send(app_with_github(&github), request).await;
     assert_eq!(status, StatusCode::NOT_FOUND);
     let calls = calls.lock().unwrap().clone();
-    assert!(calls.iter().any(|(path, _)| path == "/repos/openarc/app/releases/assets/12345"));
+    assert!(calls.iter().any(|(path, _)| path == "/repos/openarc/app/releases"));
     assert!(!calls.iter().any(|(path, _)| path == "/download/12345"));
     assert!(!calls.iter().any(|(_, accept)| accept == "application/octet-stream"));
     let (status, _, _) =
         send(app_with_github(&github), Request::get("/v1/releases/assets/12x/a.dmg").body(Body::empty()).unwrap())
             .await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
+}
+
+#[tokio::test]
+async fn release_assets_redirect_to_the_signed_github_url() {
+    let (github, calls) = fake_github().await;
+    for path in ["/v1/releases/assets/12345/OpenArc-1.0.0.dmg", "/downloads/OpenArc-1.0.0.dmg"] {
+        let (status, headers, _) =
+            send(app_with_github(&github), Request::get(path).body(Body::empty()).unwrap()).await;
+        assert_eq!(status, StatusCode::FOUND, "{path}");
+        assert_eq!(headers["location"], "https://objects.github.test/12345?signature=x");
+        assert_eq!(headers["cache-control"], "no-store");
+    }
+    // Ids outside the published releases cost no GitHub request of their own.
+    let before = calls.lock().unwrap().len();
+    let request = Request::get("/v1/releases/assets/999/OpenArc-1.0.0.dmg").body(Body::empty()).unwrap();
+    let (status, _, _) = send(app_with_github(&github), request).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    let calls = calls.lock().unwrap().clone();
+    assert_eq!(
+        calls[before..].iter().map(|(path, _)| path.as_str()).collect::<Vec<_>>(),
+        ["/repos/openarc/app/releases"]
+    );
+}
+
+#[tokio::test]
+async fn one_app_reads_the_release_list_once_a_minute() {
+    let (github, calls) = fake_github().await;
+    let app = app_with_github(&github);
+    for path in ["/appcast.xml", "/v1/releases?channel=beta", "/v1/releases", "/downloads/OpenArc-1.0.0.dmg"] {
+        let (status, _, _) = send(app.clone(), Request::get(path).body(Body::empty()).unwrap()).await;
+        assert!(status.is_success() || status.is_redirection(), "{path}: {status}");
+    }
+    let calls = calls.lock().unwrap().clone();
+    assert_eq!(calls.iter().filter(|(path, _)| path == "/repos/openarc/app/releases").count(), 1, "{calls:?}");
+}
+
+#[tokio::test]
+async fn sign_in_codes_are_limited_per_client() {
+    let request = |address: &str| {
+        Request::post("/v1/auth/email/start")
+            .header("x-forwarded-for", address)
+            .header("content-type", "application/json")
+            .body(Body::from("{}"))
+            .unwrap()
+    };
+    let app = app();
+    for _ in 0..5 {
+        let (status, _, _) = send(app.clone(), request("203.0.113.9")).await;
+        assert_ne!(status, StatusCode::TOO_MANY_REQUESTS);
+    }
+    let (status, headers, body) = send(app.clone(), request("203.0.113.9")).await;
+    assert_eq!(status, StatusCode::TOO_MANY_REQUESTS, "{body}");
+    assert!(headers["retry-after"].to_str().unwrap().parse::<u64>().unwrap() > 0);
+    let (status, _, _) = send(app, request("203.0.113.10")).await;
+    assert_ne!(status, StatusCode::TOO_MANY_REQUESTS);
 }
 
 #[tokio::test]

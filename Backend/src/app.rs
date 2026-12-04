@@ -49,6 +49,7 @@ pub struct AppState {
 
 pub fn router(state: AppState) -> Router {
     let cors_origin = state.config.cors_origin.clone();
+    let limiter = Arc::new(crate::limits::RateLimiter::default());
     let routes = Router::new()
         .route("/health", get(|| async { json_response(StatusCode::OK, &json!({"ok": true})) }))
         .route("/openapi.yaml", get(openapi_yaml))
@@ -89,6 +90,7 @@ pub fn router(state: AppState) -> Router {
         .fallback_service(routes)
         .layer(middleware::from_fn(etag))
         .layer(CompressionLayer::new().compress_when(SizeAbove::new(1024).and(Compressible)))
+        .layer(middleware::from_fn(move |request, next| crate::limits::limit(limiter.clone(), request, next)))
         .layer(middleware::from_fn(move |request, next| cors(cors_origin.clone(), request, next)))
         .layer(middleware::from_fn(normalize_path))
 }
@@ -414,7 +416,18 @@ async fn release_asset_download(
 }
 
 fn download_response(download: Download) -> Response {
-    let Download { asset, response: upstream } = download;
+    let (asset, upstream) = match download {
+        Download::Redirect(location) => {
+            let mut response = StatusCode::FOUND.into_response();
+            if let Ok(value) = HeaderValue::from_str(&location) {
+                response.headers_mut().insert(header::LOCATION, value);
+            }
+            // The signed URL expires within minutes.
+            response.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+            return response;
+        }
+        Download::Stream { asset, response } => (asset, response),
+    };
     let mut response = Response::new(Body::from_stream(upstream.bytes_stream()));
     let headers = response.headers_mut();
     if let Some(size) = asset.size.filter(|size| *size > 0) {

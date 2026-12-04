@@ -11,6 +11,7 @@ mod config;
 mod db;
 mod error;
 mod js_json;
+mod limits;
 mod requests;
 mod schema;
 mod shares;
