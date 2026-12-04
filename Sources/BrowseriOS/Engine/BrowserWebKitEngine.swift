@@ -22,6 +22,17 @@ import WebKit
         let completion: @MainActor (BrowserMobileJavaScriptDialogResponse) -> Void
     }
 
+    /// The address an app question opens, and the last one the page asked
+    /// for while it waited: a page tries its app, then its App Store page.
+    private final class OtherAppRequest {
+        let url: URL
+        var fallback: URL?
+
+        init(url: URL) {
+            self.url = url
+        }
+    }
+
     private struct PendingAuthentication {
         let request: BrowserMobileHTTPAuthentication
         let generation: Int
@@ -180,6 +191,7 @@ import WebKit
     private var selectedRuntimeID: String?
     private var isDialogPresentationActive = false
     private var pendingDialog: PendingDialog?
+    private var pendingOtherApp: (id: UUID, request: OtherAppRequest)?
     private var isFinishingDialog = false
     private var pendingAuthentication: PendingAuthentication?
     private var isFinishingAuthentication = false
@@ -309,6 +321,14 @@ import WebKit
         // open as a top-level page or external application.
         return action.targetFrame?.isMainFrame == false
             && url.absoluteString.lowercased().split(separator: "#").first == "about:srcdoc"
+    }
+
+    /// Opens the address, or the fallback when no app takes it.
+    private static func open(_ url: URL, fallback: URL?) {
+        UIApplication.shared.open(url) { opened in
+            guard !opened, let fallback else { return }
+            UIApplication.shared.open(fallback)
+        }
     }
 
     func setDownloads(_ downloads: BrowserMobileDownloads?) {
@@ -674,9 +694,11 @@ import WebKit
 
     func resolveJavaScriptDialog(id: UUID, response: BrowserMobileJavaScriptDialogResponse) {
         guard let pending = pendingDialog, pending.request.id == id else { return }
+        // The page's own navigation keeps an app question; see `openInOtherApp`.
         let isCurrent = !isShutDown && isDialogPresentationActive
             && selectedRuntimeID == pending.request.runtimeID
-            && records[pending.request.runtimeID]?.generation == pending.generation
+            && (pending.request.kind == .openApp
+                || records[pending.request.runtimeID]?.generation == pending.generation)
         finishJavaScriptDialog(pending, response: isCurrent ? response : .cancel)
     }
 
@@ -908,18 +930,32 @@ import WebKit
         pending.completion(.useCredential, URLCredential(user: username, password: password, persistence: .none))
     }
 
-    private func cancelJavaScriptDialog(runtimeID: String? = nil) {
+    /// `byPage` marks a navigation the page started, which leaves an app
+    /// question up: its next step is usually the fallback for that question.
+    private func cancelJavaScriptDialog(runtimeID: String? = nil, byPage: Bool = false) {
         guard let pending = pendingDialog,
-              runtimeID == nil || runtimeID == pending.request.runtimeID else { return }
+              runtimeID == nil || runtimeID == pending.request.runtimeID,
+              !(byPage && pending.request.kind == .openApp) else { return }
         finishJavaScriptDialog(pending, response: .cancel)
     }
 
     /// Hands an address the browser cannot show to the app that registered
     /// it: a tapped call, mail or message link at once, anything else once the
     /// person agrees. A hidden or busy tab drops the request, as a page alert.
+    ///
+    /// One tap asks once. A page tries its app and, when the app does not
+    /// open at once, its App Store page; the question stays up through the
+    /// page's own navigation, keeps the later address as a fallback, and Open
+    /// goes to the fallback when no app takes the first one.
     private func openInOtherApp(_ url: URL, from record: Record, origin: String, isUserAction: Bool) {
         if BrowserMobileOtherAppAddress.opensWithoutAsking(url, isUserAction: isUserAction) {
             UIApplication.shared.open(url)
+            return
+        }
+        if let pendingOtherApp, pendingDialog?.request.id == pendingOtherApp.id,
+           pendingDialog?.request.runtimeID == record.id
+        {
+            pendingOtherApp.request.fallback = url
             return
         }
         guard !isShutDown, !isFinishingDialog, !isFinishingAuthentication, isDialogPresentationActive,
@@ -929,10 +965,15 @@ import WebKit
             id: UUID(), runtimeID: record.id, origin: origin,
             message: BrowserMobileOtherAppAddress.question(for: url), kind: .openApp,
         )
+        let target = OtherAppRequest(url: url)
         dismissFindInPage()
-        pendingDialog = PendingDialog(request: request, generation: record.generation) { response in
+        pendingOtherApp = (request.id, target)
+        pendingDialog = PendingDialog(request: request, generation: record.generation) { [weak self] response in
+            if self?.pendingOtherApp?.id == request.id {
+                self?.pendingOtherApp = nil
+            }
             guard case .accept = response else { return }
-            UIApplication.shared.open(url)
+            Self.open(target.url, fallback: target.fallback)
         }
         onEvent?(.javaScriptDialogRequested(request))
     }
@@ -1357,7 +1398,7 @@ extension BrowserWebKitEngine: WKNavigationDelegate {
                     record.allowsPageMetadata = true
                 }
             }
-            cancelJavaScriptDialog(runtimeID: record.id)
+            cancelJavaScriptDialog(runtimeID: record.id, byPage: true)
             cancelHTTPAuthentication(runtimeID: record.id)
         }
         // On a plain allow, WebKit hands a main-frame navigation to another
@@ -1428,7 +1469,7 @@ extension BrowserWebKitEngine: WKNavigationDelegate {
             record.navigationGenerations.setObject(NSNumber(value: record.generation), forKey: navigation)
             record.currentNavigation = navigation
         }
-        cancelJavaScriptDialog(runtimeID: record.id)
+        cancelJavaScriptDialog(runtimeID: record.id, byPage: true)
         cancelHTTPAuthentication(runtimeID: record.id)
         record.isRestoringDownloadedDocument = false
         record.allowsPageMetadata = false

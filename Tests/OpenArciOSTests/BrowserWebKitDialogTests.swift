@@ -58,6 +58,25 @@ extension BrowserMobileUITests {
         #expect(fixture.states.keys.sorted() == ["tab"])
     }
 
+    @Test func actualAppQuestionOutlastsThePageFallbackAndAsksOnce() async throws {
+        let fixture = try DialogWebKitFixture()
+        defer { fixture.close() }
+        try await fixture.load()
+        _ = try await fixture.evaluate("location.href = 'openarc-test://item'; return true")
+        try #require(await fixture.wait { fixture.requests.count == 1 })
+        _ = try await fixture.evaluate("location.href = 'itms-appss://apps.apple.com/app/id1'; return true")
+        _ = try await fixture.evaluate("location.href = 'about:blank'; return true")
+        try #require(await fixture.wait { fixture.webView.url?.absoluteString == "about:blank" })
+        #expect(fixture.requests.count == 1)
+        #expect(fixture.finished.isEmpty)
+        let request = try #require(fixture.requests.first)
+        fixture.engine.resolveJavaScriptDialog(id: request.id, response: .cancel)
+        #expect(fixture.finished == [request.id])
+        fixture.response = { _ in .cancel }
+        _ = try await fixture.evaluate("location.href = 'openarc-test://next'; return true")
+        try #require(await fixture.wait { fixture.requests.count == 2 })
+    }
+
     @Test func actualBackgroundAndInactiveDialogsFinishWithoutPresentation() async throws {
         let fixture = try DialogWebKitFixture()
         defer { fixture.close() }
