@@ -33,7 +33,12 @@ when the app starts with `--openarc-ui=gpui` (or `OPENARC_UI=gpui`), and is the 
   page sits in a holder window with the default visual and its own colormap (`openarc-native`, `x11.rs`), placed
   where the page's element is laid out; CEF's page window goes inside it. As on Windows, the command bar is a pop-up
   window over the page; it takes X input focus itself, since no window manager focuses an override-redirect window
-  (`patches/0006-x11-pop-up-focus.patch`). Wayland sessions run it through XWayland. Where Mesa's software
+  (`patches/0006-x11-pop-up-focus.patch`). A page's X11 window takes the keyboard itself, so the window stays
+  active while it has it and a click in the window takes it back (`patches/0007-x11-child-window-focus.patch`);
+  the window's shortcuts are kept from pages by CEF (`oa_cef_reserve_key`, reported as `PageEvent::ReservedKey`
+  and dispatched as the window's actions). At quit, and when the window closes, the page holders leave the window
+  first: X destroys a window's children with it, and CEF could not finish closing its pages. Wayland sessions run
+  it through XWayland. Where Mesa's software
   renderer is the only device (Xvfb, WSLg), GPUI draws with its GL device: the software Vulkan device presents
   nothing to an X11 window (`patches/0005-software-gl-first.patch`).
 - **A page is the engine's own view in a slot of GPUI's layout.** On macOS that is GPUI's `NativeView`: an `NSView`
@@ -143,11 +148,11 @@ message hook, since CEF's loop has no call for GPUI. Nothing of Helium's or unde
 | Page in a GPUI slot, UI over it | done (`NativeView`) | done (child HWND, owned pop-up) | done (X11 holder, pop-up) |
 | Window: sidebar, Spaces, tabs, folders, address row, command bar | done | done | done |
 | Session from and to the profile database | done | done | done |
-| Keyboard between page and UI, scrolling, resizing | done | typing and Enter checked; shortcuts over a page not checked | typing, Enter and focus between pop-up and window checked; shortcuts over a page not checked |
+| Keyboard between page and UI, scrolling, resizing | done | typing and Enter checked; shortcuts over a page not checked | done (scrolling not checked) |
 | CEF | OpenArc's own build | CEF's prebuilt 158.0.7 (own build not started) | CEF's prebuilt 158.0.7 (own build not started) |
 | IME in GPUI fields | written (GPUI's input handler), not checked live | — | — |
 | Chrome engine (`ChromeMain`) under the shell | done | — | — |
-| Quit: pages close, the engine's loop ends, no helper left | done (both engines) | — | — |
+| Quit: pages close, the engine's loop ends, no helper left | done (both engines) | — | done |
 
 Checked live on the Mac (cua-driver, isolated copy): the window opens with the saved session; ⌘T opens the command
 bar over the page; typed text resolves through the core; Return opens the page in a new tab; titles and loading
@@ -165,7 +170,9 @@ its suggestions.
 Checked live on Linux (the build host's Ubuntu 22.04, on Xvfb and through WSLg with a real window): the window opens
 with the saved session and the page fills its slot; clicking New Tab opens the command bar as a pop-up over the page
 that takes the keyboard; typed text resolves through the core and Return opens the page in a new tab; titles and
-icons' letters reach the sidebar; focus returns to the window when the pop-up closes.
+icons' letters reach the sidebar; focus returns to the window when the pop-up closes. With a page focused, ⌃T opens
+the command bar, ⌃W closes the tab and the next page takes the keyboard, and ⌃Q quits with every process gone; a
+click in the sidebar takes the keyboard from the page; resizing keeps the page in its slot.
 
 ## Not done yet
 
@@ -174,8 +181,8 @@ icons' letters reach the sidebar; focus returns to the window when the pop-up cl
   page has focus (routed through the hook, unchecked), and the `RefCell already borrowed` errors logged while the
   pop-up closes (Windows sends activation messages during GPUI's update; nothing is lost but those events).
 - Linux: OpenArc's own CEF build, the CEF sandbox, rounded page corners, native Wayland, the Chrome engine, IME,
-  shortcuts typed while a page has focus, window resizing and quitting checked live, and fonts beyond the first
-  installed of a short list of desktop faces (`theme::choose_ui_font`).
+  scrolling checked live, and fonts beyond the first installed of a short list of desktop faces
+  (`theme::choose_ui_font`).
 - On the Chrome engine: the shell's own permission prompts (Chrome shows its bubble), downloads, find in page.
 - Site icons (rows show the site's first letter), the Space's colors, Favorites editing, folder editing,
   Split View, downloads, extensions' buttons, permission prompts, find in page, context menus beyond the page's own,
