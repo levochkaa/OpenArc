@@ -58,7 +58,7 @@ fn main() {
                 .define("_UNICODE", None);
         }
         _ => {
-            build.file(manifest_dir.join("shim/openarc_cef_linux.cc")).flag("-fno-exceptions").flag("-fno-rtti");
+            build.file(manifest_dir.join("shim/openarc_cef_linux.cc")).define("CEF_X11", None).flag("-fno-rtti");
         }
     }
     build.compile("openarc_cef_shim");

@@ -117,13 +117,34 @@ impl Theme {
     }
 }
 
+/// Desktop sans faces in the order a Linux interface prefers them; the first one installed wins.
+#[cfg(target_os = "linux")]
+const LINUX_UI_FONTS: &[&str] =
+    &["Cantarell", "Ubuntu", "Noto Sans", "Inter", "DejaVu Sans", "Liberation Sans", "Nimbus Sans"];
+
+#[cfg(target_os = "linux")]
+static LINUX_UI_FONT: std::sync::OnceLock<&'static str> = std::sync::OnceLock::new();
+
+/// Picks the interface font among the installed ones. Linux has no family name every desktop resolves.
+pub fn choose_ui_font(_cx: &gpui::App) {
+    #[cfg(target_os = "linux")]
+    {
+        let installed = _cx.text_system().all_font_names();
+        let font = LINUX_UI_FONTS
+            .iter()
+            .find(|font| installed.iter().any(|name| name == *font))
+            .copied()
+            .unwrap_or(".SystemUIFont");
+        let _ = LINUX_UI_FONT.set(font);
+    }
+}
+
 /// The interface font: the system's own on each platform.
 pub fn ui_font_family() -> &'static str {
-    if cfg!(target_os = "macos") {
-        ".SystemUIFont"
-    } else if cfg!(target_os = "windows") {
-        "Segoe UI"
-    } else {
-        "Cantarell"
-    }
+    #[cfg(target_os = "macos")]
+    return ".SystemUIFont";
+    #[cfg(target_os = "windows")]
+    return "Segoe UI";
+    #[cfg(target_os = "linux")]
+    return LINUX_UI_FONT.get().copied().unwrap_or(".SystemUIFont");
 }

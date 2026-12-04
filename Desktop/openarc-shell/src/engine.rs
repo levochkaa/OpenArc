@@ -220,3 +220,24 @@ impl PageEngine for ChromeEngine {
         openarc_chrome::quit();
     }
 }
+
+/// No engine: pages are never made. For checks of the window alone (`--openarc-shell-ui-only`).
+pub struct NoEngine;
+
+impl PageEngine for NoEngine {
+    fn name(&self) -> &'static str {
+        "none"
+    }
+
+    unsafe fn create_page(&self, _parent: *mut c_void, _size: (i32, i32), _url: &str, _hidden: bool) -> Option<PageId> {
+        None
+    }
+
+    fn load(&self, _page: PageId, _url: &str) {}
+    fn command(&self, _page: PageId, _command: PageCommand) {}
+    fn set_hidden(&self, _page: PageId, _hidden: bool) {}
+    fn set_focus(&self, _page: PageId, _focus: bool) {}
+    fn set_bounds(&self, _page: PageId, _bounds: (i32, i32, i32, i32)) {}
+    fn close(&self, _page: PageId) {}
+    fn quit(&self) {}
+}

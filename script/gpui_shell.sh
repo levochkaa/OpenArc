@@ -23,6 +23,10 @@ Actions:
   windows-build  Cross-build the Windows shell on the Linux build host (OPENARC_DESKTOP_HOST, default wsl) with
                cargo-xwin and lay it out with CEF's Windows files on the Windows disk (OPENARC_WINDOWS_DIR, default
                /mnt/c/Users/lev/OpenArcGPUI as the build host sees it).
+  linux-build  Build the Linux shell on the Linux build host and lay it out with CEF's Linux files in
+               ~/openarc-desktop/linux there.
+  linux-run    Start it there on a virtual X display (Xvfb :91, or DISPLAY=:0 with --wslg for WSLg's real
+               window), logging to openarc-shell.log beside it; linux-shot PNG and linux-stop follow.
   windows-run  Start that build in the Windows user's desktop session over `ssh win`, in the background
                (--no-activate), logging to openarc-shell.log beside it; windows-shot PNG and windows-stop follow.
   test         Run the shell's Rust tests.
@@ -60,7 +64,7 @@ while [[ $# -gt 0 ]]; do
       exit 0
       ;;
     *)
-      if [[ ("$action" == "stage" || "$action" == "run" || "$action" == "windows-shot") && -z "$app" ]]; then
+      if [[ ("$action" == "stage" || "$action" == "run" || "$action" == *-shot) && -z "$app" ]]; then
         app="$1"
       else
         usage >&2
@@ -216,11 +220,51 @@ windows_build() {
   scp -q "$ROOT_DIR/script/gpui_shell/windows_check.ps1" "win:C:/Users/lev/OpenArcGPUI/windows_check.ps1"
 }
 
+LINUX_DIR="\$HOME/$REMOTE_ROOT/linux"
+LINUX_DISPLAY="${OPENARC_LINUX_DISPLAY:-:91}"
+
+linux_build() {
+  sync_sources
+  ssh "$DESKTOP_HOST" "set -e; export PATH=\$HOME/.cargo/bin:\$PATH
+    export OPENARC_CEF_DIR=\$HOME/$REMOTE_ROOT/cef/${CEF_DISTRIBUTION}_linux64_minimal
+    cd \$HOME/$REMOTE_ROOT/src/Desktop
+    nice cargo build -p openarc-desktop --bin openarc ${cargo_profile[*]:-}
+    pkill -x openarc || true
+    mkdir -p $LINUX_DIR
+    cp -u \$OPENARC_CEF_DIR/Release/*.so \$OPENARC_CEF_DIR/Release/*.bin $LINUX_DIR/
+    cp -ru \$OPENARC_CEF_DIR/Resources/* $LINUX_DIR/
+    cp --remove-destination target/$profile/openarc $LINUX_DIR/"
+}
+
+linux_run() {
+  local display="$LINUX_DISPLAY"
+  [[ " ${app_arguments[*]:-} " != *" --wslg "* ]] || display=":0"
+  ssh "$DESKTOP_HOST" "pkill -x openarc || true
+    if [ '$display' != ':0' ] && ! pgrep -f 'Xvfb $display' >/dev/null; then
+      # WSL mounts /tmp/.X11-unix read-only; Xvfb still listens on the abstract socket.
+      setsid -f Xvfb $display -screen 0 1600x1000x24 >/dev/null 2>&1
+      sleep 1
+    fi
+    cd $LINUX_DIR && rm -f openarc-shell.log
+    # Mesa's software Vulkan presents nothing to an Xvfb window; on a virtual display GPUI draws with GL.
+    vulkan=''; [ '$display' = ':0' ] || vulkan='VK_ICD_FILENAMES=/nonexistent.json'
+    env \$vulkan DISPLAY=$display OPENARC_DATA_DIR=\$HOME/$REMOTE_ROOT/data setsid -f ./openarc --no-activate \
+      --openarc-shell-log=debug --openarc-shell-log-file=$LINUX_DIR/openarc-shell.log >/dev/null 2>&1
+    echo started"
+}
+
 windows_check() {
   ssh win "powershell -NoProfile -ExecutionPolicy Bypass -File $WINDOWS_DIR_NATIVE\\windows_check.ps1 $*"
 }
 
 case "$action" in
+  linux-build) linux_build ;;
+  linux-run) linux_run ;;
+  linux-shot)
+    ssh "$DESKTOP_HOST" "DISPLAY=$LINUX_DISPLAY import -window root /tmp/openarc-linux-shot.png"
+    scp -q "$DESKTOP_HOST:/tmp/openarc-linux-shot.png" "${app:-/tmp/openarc-linux-shot.png}"
+    ;;
+  linux-stop) ssh "$DESKTOP_HOST" "pkill -x openarc || true" ;;
   windows-build) windows_build ;;
   windows-run)
     windows_check stop >/dev/null 2>&1 || true

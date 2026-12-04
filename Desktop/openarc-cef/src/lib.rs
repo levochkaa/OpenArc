@@ -320,6 +320,23 @@ pub fn close(page: PageId) {
     unsafe { ffi::oa_cef_page_close(page) }
 }
 
+/// Linux: calls `ready` on CEF's UI thread whenever `fd` can be read, and at least every
+/// `interval_ms`, for the rest of the process.
+#[cfg(target_os = "linux")]
+pub fn watch_fd(fd: i32, interval_ms: u32, ready: impl FnMut() + 'static) {
+    unsafe extern "C" {
+        fn oa_cef_linux_watch_fd(fd: c_int, interval_ms: u32, ready: extern "C" fn(*mut c_void), context: *mut c_void);
+    }
+    extern "C" fn trampoline(context: *mut c_void) {
+        // SAFETY: the box below lives for the rest of the process; CEF calls back on its UI thread.
+        let ready = unsafe { &mut *(context as *mut Box<dyn FnMut()>) };
+        ready();
+    }
+    let ready: Box<Box<dyn FnMut()>> = Box::new(Box::new(ready));
+    // SAFETY: the context is leaked for the life of the process.
+    unsafe { oa_cef_linux_watch_fd(fd, interval_ms, trampoline, Box::into_raw(ready) as *mut c_void) }
+}
+
 /// The CEF distribution this crate was built against, for tools that stage its files.
 pub fn distribution_dir() -> &'static Path {
     Path::new(env!("OPENARC_CEF_DISTRIBUTION"))

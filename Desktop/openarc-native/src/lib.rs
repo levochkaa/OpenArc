@@ -1,5 +1,9 @@
 //! The platform views the GPUI shell puts pages in, for every engine (docs/gpui-shell.md).
 
+#[cfg(target_os = "linux")]
+mod x11;
+#[cfg(target_os = "linux")]
+pub use x11::PageHolder;
 #[cfg(windows)]
 mod windows;
 #[cfg(windows)]

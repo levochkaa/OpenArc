@@ -79,6 +79,21 @@ pub fn run(options: LaunchOptions) -> i32 {
         return code;
     }
     init_logging();
+    if options.args.iter().any(|arg| arg == "--openarc-shell-ui-only") {
+        // The window on GPUI's own loop, without an engine: a check of the interface alone.
+        let (_sender, receiver) = async_channel::unbounded();
+        let startup = Startup::new(&options);
+        let application = gpui_platform::application().with_assets(ui::assets::Assets);
+        application.run(move |cx| {
+            ui::install(cx);
+            let session = Session::new(startup.snapshot);
+            let engine: Rc<dyn PageEngine> = Rc::new(crate::engine::NoEngine);
+            if let Err(error) = ui::open_window(session, None, engine, receiver, startup.activate, cx) {
+                log::error!("cannot open a window: {error:#}");
+            }
+        });
+        return 0;
+    }
     log::info!("starting the GPUI shell on {:?}", options.engine);
     match options.engine.clone() {
         EngineChoice::Cef => run_on_cef(options),
@@ -101,8 +116,8 @@ fn run_on_cef(options: LaunchOptions) -> i32 {
             return 1;
         }
     };
-    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
-    let application = gpui_platform::application();
+    #[cfg(target_os = "linux")]
+    let application = gpui_platform::attached_linux_application(openarc_cef::quit);
     #[cfg(target_os = "macos")]
     if !openarc_cef::prepare_application() {
         log::error!("cannot make NSApp GPUI's application class");
@@ -119,6 +134,15 @@ fn run_on_cef(options: LaunchOptions) -> i32 {
         return 1;
     }
     let handle = Startup::new(&options).open(application, Rc::new(CefEngine), receiver);
+    // GPUI's event loop runs on CEF's: a task when its descriptor turns readable, and a short tick for work it
+    // queued without one.
+    #[cfg(target_os = "linux")]
+    match gpui_platform::attached_event_loop_fd() {
+        Some(fd) => openarc_cef::watch_fd(fd, 16, || {
+            gpui_platform::dispatch_attached();
+        }),
+        None => log::error!("GPUI's event loop is not running"),
+    }
     openarc_cef::run_message_loop();
     openarc_cef::shutdown();
     // GPUI's windows are gone with the process; tearing the app down after CEF adds nothing.
@@ -160,6 +184,8 @@ fn run_on_chrome(_options: LaunchOptions, _framework_binary: &str, _arguments: &
 /// checks start the shell without a terminal).
 struct ShellLogger {
     file: Option<std::sync::Mutex<std::fs::File>>,
+    /// `--openarc-shell-log=all` logs every library's records too, at debug.
+    everything: bool,
 }
 
 impl log::Log for ShellLogger {
@@ -170,7 +196,7 @@ impl log::Log for ShellLogger {
     fn log(&self, record: &log::Record) {
         // The shell's own records at the chosen level; GPUI's and the rest only when they warn.
         let ours = record.target().starts_with("openarc");
-        if !self.enabled(record.metadata()) || (!ours && record.level() > log::Level::Warn) {
+        if !self.enabled(record.metadata()) || (!ours && !self.everything && record.level() > log::Level::Warn) {
             return;
         }
         let line = format!("[openarc-shell {} {}] {}\n", record.level(), record.target(), record.args());
@@ -195,11 +221,13 @@ fn argument_value(name: &str) -> Option<String> {
 fn init_logging() {
     let file = argument_value("--openarc-shell-log-file")
         .and_then(|path| std::fs::OpenOptions::new().create(true).append(true).open(path).ok());
-    let logger: &'static ShellLogger = Box::leak(Box::new(ShellLogger { file: file.map(std::sync::Mutex::new) }));
+    let everything = argument_value("--openarc-shell-log").as_deref() == Some("all");
+    let logger: &'static ShellLogger =
+        Box::leak(Box::new(ShellLogger { file: file.map(std::sync::Mutex::new), everything }));
     if log::set_logger(logger).is_ok() {
         // OPENARC_SHELL_LOG=debug logs input and page events too.
         let debug = std::env::var("OPENARC_SHELL_LOG").is_ok_and(|level| level == "debug")
-            || std::env::args().any(|arg| arg == "--openarc-shell-log=debug");
+            || std::env::args().any(|arg| arg == "--openarc-shell-log=debug" || arg == "--openarc-shell-log=all");
         log::set_max_level(if debug { log::LevelFilter::Debug } else { log::LevelFilter::Info });
     }
     std::panic::set_hook(Box::new(|info| {

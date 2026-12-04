@@ -8,46 +8,39 @@
 
 use std::ffi::c_void;
 
-use anyhow::Result;
-use gpui::{App, FocusHandle, Focusable, NativeView, Window};
+use std::rc::Rc;
 
-/// A page's place in a GPUI window: a native view GPUI lays out like an element, which an engine fills
-/// with its page. GPUI draws its own content over it, so popovers show above the page.
+use anyhow::Result;
+#[cfg(target_os = "linux")]
+use gpui::Styled as _;
+use gpui::{AnyElement, App, FocusHandle, Focusable, IntoElement as _, NativeView, Window};
+
+use crate::engine::{PageEngine, PageId};
+
+/// A page's place in a GPUI window, and the handle its engine embeds into. On macOS and Windows it is a
+/// native view GPUI lays out like an element. On Linux the page is an X11 child window of the GPUI window,
+/// and the surface's element moves it where GPUI lays the element out.
+#[cfg(any(target_os = "macos", target_os = "windows"))]
 pub struct PageSurface {
     view: NativeView,
-    #[cfg(any(target_os = "macos", target_os = "windows"))]
     container: openarc_native::PageContainer,
 }
 
+#[cfg(any(target_os = "macos", target_os = "windows"))]
 impl PageSurface {
     /// A surface in `window`. `reserve` reserves the window's own shortcuts on the view, so a page
     /// never takes them.
     pub fn new(window: &mut Window, cx: &mut App, reserve: impl FnOnce(&NativeView)) -> Result<Self> {
-        #[cfg(any(target_os = "macos", target_os = "windows"))]
-        {
-            let container = openarc_native::PageContainer::new();
-            // SAFETY: the container is a new NSView in no hierarchy; GPUI retains it while the view lives.
-            let view = unsafe { NativeView::new(container.view(), window, cx)? };
-            reserve(&view);
-            Ok(Self { view, container })
-        }
-        #[cfg(not(any(target_os = "macos", target_os = "windows")))]
-        {
-            let _ = (window, cx, reserve);
-            anyhow::bail!("pages are not embedded on this platform yet")
-        }
+        let container = openarc_native::PageContainer::new();
+        // SAFETY: the container is a new view or window in no hierarchy; GPUI keeps it while the view lives.
+        let view = unsafe { NativeView::new(container.view(), window, cx)? };
+        reserve(&view);
+        Ok(Self { view, container })
     }
 
     /// The handle the engine embeds the page into.
     pub fn parent(&self) -> *mut c_void {
-        #[cfg(any(target_os = "macos", target_os = "windows"))]
-        {
-            self.container.view().as_ptr()
-        }
-        #[cfg(not(any(target_os = "macos", target_os = "windows")))]
-        {
-            std::ptr::null_mut()
-        }
+        self.container.view().as_ptr()
     }
 
     /// Puts an engine's page view in the surface, for engines that make their view first (the Chrome engine);
@@ -57,18 +50,22 @@ impl PageSurface {
     ///
     /// `page_view` must be a live view of the platform's kind.
     pub unsafe fn embed(&self, page_view: *mut c_void) {
-        #[cfg(any(target_os = "macos", target_os = "windows"))]
         // SAFETY: the caller vouches for the view.
-        unsafe {
-            self.container.embed(page_view)
-        };
-        #[cfg(not(any(target_os = "macos", target_os = "windows")))]
-        let _ = page_view;
+        unsafe { self.container.embed(page_view) }
     }
 
+    /// Tells the surface which page it holds.
+    pub fn set_page(&self, _page: PageId, _engine: Rc<dyn PageEngine>) {}
+
+    /// The surface leaves the screen; GPUI hides a native view it does not paint by itself.
+    pub fn hide(&self) {}
+
+    /// The engine made the page; a native view already fills its slot.
+    pub fn page_created(&self) {}
+
     /// The element that shows the page.
-    pub fn element(&self) -> NativeView {
-        self.view.clone()
+    pub fn element(&self) -> AnyElement {
+        self.view.clone().into_any_element()
     }
 
     pub fn set_background(&self, color: gpui::Hsla, cx: &mut App) {
@@ -76,9 +73,104 @@ impl PageSurface {
     }
 }
 
+#[cfg(any(target_os = "macos", target_os = "windows"))]
 impl Focusable for PageSurface {
     fn focus_handle(&self, cx: &App) -> FocusHandle {
         self.view.focus_handle(cx)
+    }
+}
+
+#[cfg(target_os = "linux")]
+pub struct PageSurface {
+    holder: openarc_native::PageHolder,
+    focus_handle: FocusHandle,
+    page: Rc<std::cell::RefCell<Option<(PageId, Rc<dyn PageEngine>)>>>,
+    placed: Rc<std::cell::Cell<Option<(i32, i32, i32, i32)>>>,
+}
+
+#[cfg(target_os = "linux")]
+impl PageSurface {
+    pub fn new(window: &mut Window, cx: &mut App, reserve: impl FnOnce(&NativeView)) -> Result<Self> {
+        let _ = reserve;
+        let parent = native_window(window);
+        anyhow::ensure!(!parent.is_null(), "pages need an X11 window (set DISPLAY; XWayland works)");
+        let holder = openarc_native::PageHolder::new(parent as usize as u64)
+            .ok_or_else(|| anyhow::anyhow!("no X11 display for the page holder"))?;
+        Ok(Self { holder, focus_handle: cx.focus_handle(), page: Rc::default(), placed: Rc::default() })
+    }
+
+    /// The holder's X11 id: the engine makes the page a child window of it.
+    pub fn parent(&self) -> *mut c_void {
+        self.holder.window() as usize as *mut c_void
+    }
+
+    /// # Safety
+    ///
+    /// Pages on Linux are made by their engine as children of [`Self::parent`]; nothing is embedded.
+    pub unsafe fn embed(&self, _page_view: *mut c_void) {}
+
+    pub fn set_page(&self, page: PageId, engine: Rc<dyn PageEngine>) {
+        *self.page.borrow_mut() = Some((page, engine));
+        self.placed.set(None);
+    }
+
+    /// Takes the page off the screen until its element is laid out again.
+    pub fn hide(&self) {
+        self.holder.place((0, 0, 0, 0));
+        self.placed.set(None);
+    }
+
+    /// The engine made the page's window, which now takes the holder's size.
+    pub fn page_created(&self) {
+        if let (Some(bounds), Some((page, engine))) = (self.placed.get(), self.page.borrow().as_ref()) {
+            engine.set_bounds(*page, (0, 0, bounds.2, bounds.3));
+        }
+    }
+
+    /// An element that moves the page's holder to where it is laid out, in device pixels, and fits the
+    /// page's own window to it.
+    pub fn element(&self) -> AnyElement {
+        let page = self.page.clone();
+        let placed = self.placed.clone();
+        let holder = self.holder.window();
+        gpui::canvas(
+            move |bounds, window, _| {
+                let scale = window.scale_factor();
+                let device = (
+                    (f32::from(bounds.origin.x) * scale).round() as i32,
+                    (f32::from(bounds.origin.y) * scale).round() as i32,
+                    (f32::from(bounds.size.width) * scale).round() as i32,
+                    (f32::from(bounds.size.height) * scale).round() as i32,
+                );
+                if placed.get() != Some(device) {
+                    crate::platform::place_holder(holder, device);
+                    if let Some((page, engine)) = page.borrow().as_ref() {
+                        engine.set_bounds(*page, (0, 0, device.2, device.3));
+                    }
+                    placed.set(Some(device));
+                }
+            },
+            |_, _, _, _| {},
+        )
+        .size_full()
+        .into_any_element()
+    }
+
+    pub fn set_background(&self, _color: gpui::Hsla, _cx: &mut App) {}
+}
+
+/// Moves a page holder by its X11 id.
+#[cfg(target_os = "linux")]
+fn place_holder(holder: u64, bounds: (i32, i32, i32, i32)) {
+    // A holder of the same id, borrowed for the call: placing it never destroys it.
+    let borrowed = std::mem::ManuallyDrop::new(openarc_native::PageHolder::from_window(holder));
+    borrowed.place(bounds);
+}
+
+#[cfg(target_os = "linux")]
+impl Focusable for PageSurface {
+    fn focus_handle(&self, _: &App) -> FocusHandle {
+        self.focus_handle.clone()
     }
 }
 
@@ -128,8 +220,19 @@ pub fn send_to_back(window: &Window) {
 /// shows over a page goes into a window of its own ([`own_popup`]).
 pub const PAGES_COVER_THE_WINDOW: bool = !cfg!(target_os = "macos");
 
-/// The platform's handle of a GPUI window: its HWND on Windows, null elsewhere.
+/// The platform's handle of a GPUI window: its HWND on Windows, its X11 window id on Linux, null on macOS.
 pub fn native_window(window: &Window) -> *mut c_void {
+    #[cfg(target_os = "linux")]
+    {
+        use raw_window_handle::RawWindowHandle;
+        if let Ok(handle) = raw_window_handle::HasWindowHandle::window_handle(window) {
+            match handle.as_raw() {
+                RawWindowHandle::Xcb(handle) => return handle.window.get() as usize as *mut c_void,
+                RawWindowHandle::Xlib(handle) => return handle.window as usize as *mut c_void,
+                _ => {}
+            }
+        }
+    }
     #[cfg(target_os = "windows")]
     {
         use raw_window_handle::RawWindowHandle;

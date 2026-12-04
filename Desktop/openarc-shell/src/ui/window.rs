@@ -115,6 +115,7 @@ pub struct BrowserWindow {
     resizing_sidebar: bool,
     focus_handle: FocusHandle,
     save_task: Option<Task<()>>,
+    renders: u64,
     _events: Task<()>,
 }
 
@@ -148,6 +149,7 @@ impl BrowserWindow {
             resizing_sidebar: false,
             focus_handle: cx.focus_handle(),
             save_task: None,
+            renders: 0,
             _events: events,
         };
         this.show_current_tab(window, cx);
@@ -205,6 +207,7 @@ impl BrowserWindow {
                         )
                     };
                     if let Some(page) = page {
+                        surface.set_page(page, self.engine.clone());
                         self.tabs_by_page.insert(page, tab_id.clone());
                         self.pages.insert(tab_id.clone(), LivePage { page, surface });
                     }
@@ -216,6 +219,9 @@ impl BrowserWindow {
         if self.shown_page != page {
             if let Some(previous) = self.shown_page {
                 self.engine.set_hidden(previous, true);
+                if let Some(live) = self.pages.values().find(|live| live.page == previous) {
+                    live.surface.hide();
+                }
             }
             if let Some(page) = page {
                 self.engine.set_hidden(page, false);
@@ -277,6 +283,7 @@ impl BrowserWindow {
                 match PageSurface::new(window, cx, reserve_shortcuts) {
                     // SAFETY: the surface's handle is live while the surface is.
                     Ok(surface) if unsafe { self.engine.attach_page(page, surface.parent()) } => {
+                        surface.set_page(page, self.engine.clone());
                         surface.set_background(Theme::for_window(window).content_background_hsla(), cx);
                         self.engine.set_hidden(page, !foreground);
                         self.tabs_by_page.insert(page, tab.clone());
@@ -293,7 +300,12 @@ impl BrowserWindow {
                     self.pages.remove(&tab);
                 }
             }
-            PageEvent::Created(_) | PageEvent::FaviconChanged(..) | PageEvent::Focused(_) | PageEvent::AllClosed => {}
+            PageEvent::Created(page) => {
+                if let Some(live) = self.pages.values().find(|live| live.page == page) {
+                    live.surface.page_created();
+                }
+            }
+            PageEvent::FaviconChanged(..) | PageEvent::Focused(_) | PageEvent::AllClosed => {}
         }
         cx.notify();
     }
@@ -973,6 +985,10 @@ impl Focusable for BrowserWindow {
 
 impl Render for BrowserWindow {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.renders += 1;
+        if self.renders % 100 == 1 {
+            log::debug!("rendering the window ({} times)", self.renders);
+        }
         let theme = Theme::for_window(window);
         let command_bar = self.render_command_bar(window, cx);
         div()

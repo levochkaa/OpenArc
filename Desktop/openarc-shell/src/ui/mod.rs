@@ -35,6 +35,7 @@ pub(crate) fn keys(text: String) -> &'static str {
 
 /// Binds the shell's keys and sets its menus.
 pub fn install(cx: &mut App) {
+    theme::choose_ui_font(cx);
     let primary = primary_modifier();
     cx.bind_keys(window::key_bindings(primary));
     cx.bind_keys(text_input::key_bindings(primary));
