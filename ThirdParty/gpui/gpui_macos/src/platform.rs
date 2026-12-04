@@ -197,6 +197,9 @@ pub(crate) struct MacPlatformState {
     /// Mirrors `[NSCursor setHiddenUntilMouseMoves:]` state, which AppKit doesn't expose.
     cursor_visible: Arc<AtomicBool>,
     system_notifications: crate::system_notifications::SystemNotificationState,
+    /// Set for an app attached to a host that owns `NSApp` and its run loop: the host is
+    /// asked to quit instead of GPUI terminating `NSApp` itself.
+    host_quit: Option<Rc<dyn Fn()>>,
 }
 
 /// The activation policy that stands for a windowing mode: an app is headless while it has no
@@ -266,8 +269,24 @@ impl MacPlatform {
             keyboard_mapper,
             cursor_visible: Arc::new(AtomicBool::new(true)),
             system_notifications: crate::system_notifications::SystemNotificationState::new(),
+            host_quit: None,
         });
         Self(state, marker)
+    }
+
+    /// A platform attached to a host that owns the process and runs `NSApp`'s run loop, such
+    /// as a browser engine whose message loop calls `-[NSApplication run]`.
+    ///
+    /// The host must make `NSApp` an instance of GPUI's application class (`GPUIApplication`,
+    /// through `+sharedApplication`) before the app is run, and may add methods of its own to
+    /// that class. `Platform::run` then sets GPUI's application delegate and returns at once;
+    /// AppKit calls the delegate's `applicationDidFinishLaunching:` when the host starts the
+    /// run loop, which runs the launch callback. `Platform::quit` calls `request_host_quit`
+    /// instead of terminating `NSApp`, so the host can shut its engine down first.
+    pub fn new_attached(request_host_quit: impl Fn() + 'static) -> Self {
+        let platform = Self::new(false);
+        platform.0.lock().host_quit = Some(Rc::new(request_host_quit));
+        platform
     }
 
     unsafe fn create_menu_bar(
@@ -529,6 +548,7 @@ impl Platform for MacPlatform {
 
     fn run(&self, on_finish_launching: Box<dyn FnOnce()>) {
         let mut state = self.0.lock();
+        let attached = state.host_quit.is_some();
         if state.headless {
             drop(state);
             on_finish_launching();
@@ -563,6 +583,12 @@ impl Platform for MacPlatform {
                 .load_ptr::<*mut c_void>(&*app_delegate)
                 .write(self_ptr);
 
+            // The host runs the loop and outlives this call; the platform stays attached to
+            // `NSApp` and its delegate until the process exits.
+            if attached {
+                return;
+            }
+
             autoreleasepool(|_| {
                 let _: () = msg_send![app, run];
             });
@@ -586,8 +612,22 @@ impl Platform for MacPlatform {
         // this, we make quitting the application asynchronous so that we aren't holding borrows to
         // the app state on the stack when we actually terminate the app.
 
+        if let Some(host_quit) = self.0.lock().host_quit.clone() {
+            let context = Box::into_raw(Box::new(host_quit)).cast::<c_void>();
+            unsafe {
+                DispatchQueue::main().exec_async_f(context, quit_host);
+            }
+            return;
+        }
+
         unsafe {
             DispatchQueue::main().exec_async_f(ptr::null_mut(), quit);
+        }
+
+        extern "C" fn quit_host(context: *mut c_void) {
+            // SAFETY: `quit` boxed this on the main thread, and the main queue runs it there once.
+            let host_quit = unsafe { Box::from_raw(context.cast::<Rc<dyn Fn()>>()) };
+            host_quit();
         }
 
         extern "C" fn quit(_: *mut c_void) {

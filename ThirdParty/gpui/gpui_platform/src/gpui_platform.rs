@@ -21,6 +21,15 @@ pub fn headless() -> gpui::Application {
     gpui::Application::with_platform(current_platform(true))
 }
 
+/// Returns a macOS app attached to a host that owns `NSApp` and runs its run loop; see
+/// `gpui_macos::MacPlatform::new_attached`. Run it with [`gpui::Application::run_embedded`].
+#[cfg(target_os = "macos")]
+pub fn attached_macos_application(request_host_quit: impl Fn() + 'static) -> gpui::Application {
+    gpui::Application::with_platform(Rc::new(gpui_macos::MacPlatform::new_attached(
+        request_host_quit,
+    )))
+}
+
 /// Returns a Linux app that may switch among `allowed_modes`.
 ///
 /// It starts windowed in the process's own environment, or headless if that names no allowed
