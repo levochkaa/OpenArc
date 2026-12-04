@@ -116,6 +116,17 @@ NS_ASSUME_NONNULL_BEGIN
     didSubmitPasswordWithURLString:(NSString *)urlString
                           username:(NSString *)username
                           password:(NSString *)password;
+/// The page asks to be shown: window.focus() from another page, a click on one of its notifications.
+- (void)chromePageRequestsActivation:(id)page;
+/// The page's getDisplayMedia(): the app shows its screen share picker. `completion` runs once on the main thread
+/// with the DesktopMediaID string of the picked screen or window, or nil when the person cancelled.
+- (void)chromePage:(id)page
+    requestScreenShareForOrigin:(NSString *)origin
+                     completion:(void (^)(NSString *_Nullable mediaID))completion;
+/// The page's beforeunload kept it as its tab was closing (`closeRunningUnloadHandlers`): the tab stays.
+- (void)chromePageDidCancelClose:(id)page;
+/// A page that sizes itself to its content (`setAutoResizeMinSize:maxSize:`) took a new size.
+- (void)chromePage:(id)page didAutoResizeToSize:(NSSize)size;
 @end
 
 /// A Chrome engine page, as the layer makes it.
@@ -144,6 +155,20 @@ NS_ASSUME_NONNULL_BEGIN
                   urlPrefix:(NSString *)urlPrefix
                    username:(NSString *)username
                    password:(NSString *)password;
+/// Translates the page in place with Chrome's translate agent: 0 when it can't be (an internal address), 1 when
+/// translation started, 2 when the page is already in `language`. As CEF's OpenArcTranslatePage answers.
+- (NSInteger)translateToLanguage:(NSString *)language;
+- (void)revertTranslation;
+/// 0: not translated, 1: translating, 2: translated.
+@property(nonatomic, readonly) NSInteger translationState;
+/// The page sizes itself to its content between these sizes (an extension's popup), as CEF's auto resize does.
+- (void)setAutoResizeMinSize:(NSSize)minSize maxSize:(NSSize)maxSize;
+/// The page has beforeunload, pagehide or unload handlers to run before it closes.
+@property(nonatomic, readonly) BOOL runsUnloadHandlersOnClose;
+/// Closes the page as a tab closes in Chrome: its beforeunload may ask, then its pagehide and unload run. NO when
+/// the page has no such handlers, and nothing happened: close it with `close`. YES when the page goes later; it
+/// then reports `webKitPageDidRequestClose:`, or `chromePageDidCancelClose:` when its beforeunload kept it.
+- (BOOL)closeRunningUnloadHandlers;
 @end
 
 /// The engine's entry points, as class methods of OpenArcChromeEngine in the framework.

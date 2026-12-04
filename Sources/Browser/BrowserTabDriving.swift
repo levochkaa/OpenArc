@@ -97,6 +97,8 @@ enum BrowserPageTranslationState: Int {
     var onDownloadUpdated: ((BrowserDownloadUpdate) -> Void)? { get set }
     /// A visible split pane received focus, for example from a click.
     var onTabFocused: ((String) -> Void)? { get set }
+    /// A tab's page asks to be shown: window.focus() from another page, a click on one of its notifications.
+    var onTabActivationRequested: ((String) -> Void)? { get set }
     /// A divider drag or reset ended in the visible split: every pane's tab ID
     /// in pane order with its new size fraction.
     var onSplitResized: (([String], [Double]) -> Void)? { get set }

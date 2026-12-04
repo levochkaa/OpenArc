@@ -1,0 +1,25 @@
+diff --git a/chrome/browser/translate/chrome_translate_client.cc b/chrome/browser/translate/chrome_translate_client.cc
+index 82d52651f23..bcca7e2e7d8 100644
+--- a/chrome/browser/translate/chrome_translate_client.cc
++++ b/chrome/browser/translate/chrome_translate_client.cc
+@@ -4,6 +4,8 @@
+ 
+ #include "chrome/browser/translate/chrome_translate_client.h"
+ 
++#include "chrome/browser/openarc_engine_hooks.h"
++
+ #include <memory>
+ #include <vector>
+ 
+@@ -386,6 +388,11 @@ bool ChromeTranslateClient::ShowTranslateUI(
+   if (!web_contents() || !translate_manager_) {
+     return false;
+   }
++  // OpenArc shows a page's translation itself; Chrome's bubble would come up
++  // in the page's hidden window and bring the app to the front.
++  if (openarc::g_is_page && openarc::g_is_page(web_contents())) {
++    return false;
++  }
+ 
+   if (error_type != translate::TranslateErrors::NONE) {
+     step = translate::TRANSLATE_STEP_TRANSLATE_ERROR;

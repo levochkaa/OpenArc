@@ -23,6 +23,8 @@
 namespace {
 
 bool gUsesChromeEngine = false;
+// Chrome's framework, loaded for the whole process.
+void* gChromeEngineHandle = nullptr;
 
 /// The Chrome engine's openarc:// pages (setSchemePageProvider:): a shared page's Add to OpenArc button goes to
 /// the app and stops the navigation, as CEF's tabs hand it over before loading; other addresses get the HTML CEF's
@@ -47,6 +49,10 @@ NSString* SchemePage(NSString* urlString, NSInteger* statusCode) {
 
 int BrowserUsesChromeEngine(void) {
   return gUsesChromeEngine ? 1 : 0;
+}
+
+void* BrowserChromeEngineHandle(void) {
+  return gUsesChromeEngine ? gChromeEngineHandle : nullptr;
 }
 
 Class<BrowserChromeEngine> BrowserChromeEngineClass(void) {
@@ -79,6 +85,7 @@ int BrowserRunChromeEngine(int argc, char* argv[], NSString* cache_root) {
     return 1;
   }
   gUsesChromeEngine = true;
+  gChromeEngineHandle = handle;
   BrowserMarkLaunchEngine(BrowserEngineChrome);
   // An engine built before setSchemePageProvider: shows no openarc:// pages of the app's own.
   Class<BrowserChromeEngine> engine = BrowserChromeEngineClass();

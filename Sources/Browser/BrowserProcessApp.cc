@@ -14,6 +14,11 @@ constexpr char kDisableBackgroundingOccludedWindowsSwitch[] =
 constexpr char kDisableChromeLoginPromptSwitch[] = "disable-chrome-login-prompt";
 constexpr char kEnablePrintPreviewSwitch[] = "enable-print-preview";
 constexpr char kDisableFeaturesSwitch[] = "disable-features";
+constexpr char kEnableFeaturesSwitch[] = "enable-features";
+// Reported, not a crash: Chrome ships this mode through field trials, which
+// this build has none of, and the parameter's own default stops the browser.
+constexpr char kUnretainedDanglingPtrReport[] =
+    "PartitionAllocUnretainedDanglingPtr:mode/dump_without_crashing";
 constexpr char kImmersiveReadAnythingFeature[] = "ImmersiveReadAnything";
 constexpr char kJourneysFeature[] = "Journeys";
 // Chromium chooses where a new passkey goes by these; on, it picks iCloud Keychain.
@@ -67,6 +72,12 @@ void DisableChromiumFeature(CefRefPtr<CefCommandLine> command_line,
                                   feature);
 }
 
+void EnableChromiumFeature(CefRefPtr<CefCommandLine> command_line,
+                           const std::string& feature) {
+  AppendCommaSeparatedSwitchValue(command_line, kEnableFeaturesSwitch,
+                                  feature);
+}
+
 class BrowserProcessApp : public CefApp, public CefBrowserProcessHandler {
  public:
   void OnBeforeCommandLineProcessing(
@@ -80,6 +91,9 @@ class BrowserProcessApp : public CefApp, public CefBrowserProcessHandler {
     // History lists visits by date only; its "By group" tab needs Chrome's
     // history clustering, which CEF pages do not feed.
     DisableChromiumFeature(command_line, kJourneysFeature);
+
+    // A dangling Unretained pointer is reported instead of stopping the browser.
+    EnableChromiumFeature(command_line, kUnretainedDanglingPtrReport);
 
     // Keep visible CEF WebContents composited when macOS reports the app window
     // as occluded. Chromium otherwise evicts the surface and Mission Control can

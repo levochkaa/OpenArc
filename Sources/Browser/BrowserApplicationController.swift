@@ -244,6 +244,15 @@ NSMenuDelegate, NSUserInterfaceValidations {
         ) { [weak self] _ in
             MainActor.assumeIsolated { self?.presentSettingsWindow(pane: .profiles) }
         }
+        // SIGTERM (logout, shutdown, an update, kill): the engine ends its session on the main thread and then ends
+        // the process at once, so the usual quit never runs. Save what quitting saves, synchronously, before that.
+        NotificationCenter.default.addObserver(
+            forName: Notification.Name("OpenArcEngineSessionEnding"),
+            object: nil,
+            queue: nil,
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.saveForEndingSession() }
+        }
     }
 
     isolated deinit {
@@ -1462,6 +1471,13 @@ NSMenuDelegate, NSUserInterfaceValidations {
     func searchSmallWindowAddress(_ sender: Any?) {
         guard let panel = (sender as? BrowserPeekPanel) ?? focusedSmallWindow else { return }
         _ = presentSmallWindowSearch(in: panel, initialQuery: panel.addressForEditing)
+    }
+
+    private func saveForEndingSession() {
+        guard !isTerminationRequested else { return }
+        isTerminationRequested = true
+        boostSyncBridge?.flush()
+        handleApplicationWillTerminate()
     }
 
     /// The selected Space's profile's WebKit add-ons, each removable.

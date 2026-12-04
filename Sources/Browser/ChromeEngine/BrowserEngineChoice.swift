@@ -62,8 +62,23 @@ import Foundation
     /// Chrome also unloads a profile once its last Chrome window closes; OpenArc's pages live outside Chrome's
     /// windows, so the profile would go with pages still in it (a crash in `ProfileDestroyer::Timeout`), and
     /// OpenArc's profiles stay loaded until it quits.
-    static let enabledChromeFeatures = ["DisableTabDiscarding"]
-    static let disabledChromeFeatures = ["UrgentPageDiscarding", "DestroyProfileOnBrowserClose"]
+    /// A dangling `Unretained` pointer is reported, not a crash: Chrome ships that mode through its field
+    /// trials, which this build has none of, and the parameter's own default stops the whole browser.
+    /// Passkeys are saved in OpenArc's keychain group, as on CEF (`BrowserProcessApp.cc`): iCloud Keychain
+    /// needs Apple's browser entitlement, and Chromium, refused, would fall back to a phone's QR code.
+    static let enabledChromeFeatures = [
+        "DisableTabDiscarding",
+        "PartitionAllocUnretainedDanglingPtr:mode/dump_without_crashing",
+    ]
+    static let disabledChromeFeatures = [
+        "UrgentPageDiscarding",
+        "DestroyProfileOnBrowserClose",
+        "WebAuthenticationICloudKeychainForGoogle",
+        "WebAuthenticationICloudKeychainForActiveWithDrive",
+        "WebAuthenticationICloudKeychainForActiveWithoutDrive",
+        "WebAuthenticationICloudKeychainForInactiveWithDrive",
+        "WebAuthenticationICloudKeychainForInactiveWithoutDrive",
+    ]
 
     /// The engine the app's pages open on now, and the switch of the pages to another one, which returns false
     /// when this process cannot run it. BrowserApplicationController connects both to the engine bridge.

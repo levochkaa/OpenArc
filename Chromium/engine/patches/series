@@ -16,3 +16,8 @@ form-history.patch
 mac-key-events.patch
 tpm-metrics-off.patch
 passkey-configured-cached.patch
+page-dialogs-foremost.patch
+private-profile-last-browser.patch
+no-page-discards.patch
+extension-tabs-placeholder.patch
+translate-bubble.patch

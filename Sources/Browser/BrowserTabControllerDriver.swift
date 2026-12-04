@@ -22,6 +22,7 @@ import Foundation
     var onFindResultChanged: ((String, Int, Int, Bool) -> Void)?
     var onDownloadUpdated: ((BrowserDownloadUpdate) -> Void)?
     var onTabFocused: ((String) -> Void)?
+    var onTabActivationRequested: ((String) -> Void)?
     var onSplitResized: (([String], [Double]) -> Void)?
     var onSplitPaneLayout: (([String], [CGRect]) -> Void)?
     var shouldPeekNavigation: ((String, String) -> Bool)?
@@ -542,6 +543,7 @@ import Foundation
         onFindResultChanged = nil
         onDownloadUpdated = nil
         onTabFocused = nil
+        onTabActivationRequested = nil
         onSplitResized = nil
         onSplitPaneLayout = nil
         controller.prepareForCefShutdown()
@@ -600,6 +602,12 @@ extension BrowserTabControllerDriver: BrowserTabControllerDelegate {
     nonisolated func browserTabController(_: BrowserTabController, didFocusTabWithID tabID: String) {
         DispatchQueue.main.async { [weak self] in
             self?.onTabFocused?(tabID)
+        }
+    }
+
+    nonisolated func browserTabController(_: BrowserTabController, didRequestActivationOfTabWithID tabID: String) {
+        DispatchQueue.main.async { [weak self] in
+            self?.onTabActivationRequested?(tabID)
         }
     }
 

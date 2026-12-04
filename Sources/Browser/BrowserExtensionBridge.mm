@@ -48,9 +48,10 @@ struct ExtensionBridgeSymbols {
 };
 
 void* ChromiumEmbeddedFrameworkHandle() {
-  // On the Chrome engine CEF must never load: it would start a second Chromium in this process.
+  // On the Chrome engine CEF must never load: it would start a second Chromium in this process. Chrome's framework
+  // exports the same extension calls.
   if (!BrowserUsesCEF()) {
-    return nullptr;
+    return BrowserChromeEngineHandle();
   }
   BrowserRuntimeConfiguration* configuration =
       [BrowserRuntimeConfiguration currentConfiguration];

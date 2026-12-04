@@ -68,6 +68,9 @@ setting on and dimmed ([releasing.md](releasing.md#editions)).
     `pref_hash_store_impl.cc`): an encrypted hash that doesn't verify falls back to the legacy HMAC, and what the
     first, HMAC-only pass resets on a new Mac is set aside until the Safe Storage key verifies it, so extensions,
     developer mode and startup pages are not lost.
+  - SIGTERM (logout, shutdown, an update, `kill`) runs the app's own quit work first (`browser_process_impl.cc`
+    posts `OpenArcEngineSessionEnding` from `EndSession()`, which Chrome runs just before it ends the process at
+    once): the app saves its session and windows and flushes sync, as quitting does.
   - A copy started with `--no-activate` never makes itself the default browser or a scheme or file type handler
     (`shell_integration_mac.mm`; the app's `BrowserDefaultBrowserService` refuses the same way).
   - A page keeps its last frame (`browser_compositor_view_mac.{h,mm}`, `render_widget_host_view_mac.mm`): across a
@@ -92,7 +95,37 @@ setting on and dimmed ([releasing.md](releasing.md#editions)).
   - each page's view lives in OpenArc's windows; `views::OpenArcHostedPageKey` keeps Chrome's window from
     taking it back (`patches/hosted-pages.patch`);
   - a page Chrome opens (a link in a new tab, `window.open`, an extension's tab) becomes an OpenArc tab through
-    the opener's delegate, with its contents and `window.opener` intact;
+    the opener's delegate, with its contents and `window.opener` intact; a popup or new window a page opens
+    (`window.open` with features, a shift-click, Open Link in New Window) is such a tab too, never a Chrome window;
+  - closing a tab runs the page's beforeunload (Chrome's dialog shows over the page), pagehide and unload, as
+    Chrome's own tab close does; a page that keeps itself keeps its tab. `window.focus()` from another page or a
+    click on its notification shows the page's tab;
+  - a private profile lives while one of its pages does: when the last goes, its hidden window closes and Chrome
+    destroys the profile with its cookies, storage and cache, as when Chrome's last incognito window closes;
+  - Chrome's session service neither records nor restores the hidden windows (`omit_from_session_restore`);
+    OpenArc keeps its own session;
+  - the app's shown tab is Chrome's active tab (`setPageVisible:`), in the main window or, while the app has
+    none, any window that can be main, so an extension's popup and `chrome.tabs.query` see the page in use. An
+    extension's own page (its action popup, its side panel) never is: should it become active (a popup starts
+    blank, so nothing tells it apart until its address loads), the shown page takes Chrome's active tab back.
+    The blank tab that holds a hidden window open is left out of `chrome.tabs.query`
+    (`patches/extension-tabs-placeholder.patch`), and the hidden windows keep the title `OpenArc Engine Host`,
+    whatever Chrome sets, so tools that list windows tell them from OpenArc's;
+  - the CEF framework's extension calls (`OpenArcCopyInstalledExtensionsJSON`, `OpenArcSetExtensionEnabled`,
+    `OpenArcRunExtensionAction`, `OpenArcRemoveExtension`) are this framework's exports too
+    (`openarc/extension_bridge.mm`), so the Extensions menu, toolbar buttons and action popups work as on CEF; a
+    popup's page sizes itself to its content (`setAutoResizeMinSize:maxSize:`, `ResizeDueToAutoResize` in
+    `browser-delegate.patch`), and a key nothing used goes up its responder chain, so Escape closes it;
+  - an extension's keyboard shortcut (`chrome.commands`) pressed in a page runs before the page, from the hidden
+    window's `ExtensionKeybindingRegistryViews`;
+  - Translate Page uses Chrome's translate agent on the page (`translateToLanguage:`), as CEF's
+    `OpenArcTranslatePage` does; Chrome's translate bubble never shows for OpenArc's pages
+    (`patches/translate-bubble.patch`): it came up in the hidden window and brought the app to the front;
+  - camera and microphone use reach the tab's capture indicator (`MediaStreamCaptureIndicator`);
+  - a page's `getDisplayMedia()` shows OpenArc's screen share picker over the page, as on CEF, and the page gets
+    the screen or window picked there (`requestScreenShareForOrigin:`);
+  - pages are never discarded (`patches/no-page-discards.patch`): a discard gives the tab new contents, and
+    `chrome.tabs.discard` or Memory Saver closed OpenArc's tab;
   - downloads of OpenArc's profiles are reported to the page that started them;
   - `OpenArcChromeApplication` is NSApp: Chrome's application class, which its message pump needs, with Cocoa's
     own quit, so OpenArc's app delegate decides.
@@ -101,13 +134,23 @@ setting on and dimmed ([releasing.md](releasing.md#editions)).
     opening its options as a tab) hit `TabStripModel`'s reentrancy CHECK. The hidden window's compositor stays
     invisible (`PageHost::StopDrawing`), so the GPU process's display link does not tick for an unseen window. The
     engine runs with `DestroyProfileOnBrowserClose` off so Chrome does not unload a profile when its last Chrome
-    window closes while OpenArc's pages are still open in it.
+    window closes while OpenArc's pages are still open in it. It also runs with
+    `PartitionAllocUnretainedDanglingPtr:mode/dump_without_crashing` (a dangling `Unretained` pointer is reported, not
+    a crash, as CEF's launch sets too: Chrome ships that mode through field trials, which this build has none of) and
+    with iCloud Keychain off for new passkeys, as on CEF (`BrowserEngineChoice.swift`).
 - **Chrome's own code** changes in `Chromium/engine/patches` (`series` lists the order):
   - `engine-hooks.patch`: OpenArc's start-up part, no AppController or main menu of Chrome's, the framework's
     exports, `//openarc:core` in `chrome_dll`;
   - `hosted-pages.patch`: pages stay in OpenArc's windows;
   - `browser-delegate.patch`: keys (OpenArc's shortcuts before the page, its menus after), element fullscreen in
-    OpenArc's window, and the link under the pointer for OpenArc's status line.
+    OpenArc's window, the link under the pointer for OpenArc's status line, a page's popups and new windows as
+    tabs, `window.focus()` to OpenArc, the address another page's write into a loading page's first document
+    changes (Chrome then shows about:blank, not the address that never loaded), and a kept beforeunload.
+  - `page-dialogs-foremost.patch`: a page's alert, confirm and prompt count as foremost while OpenArc shows the
+    page. Chrome asks whether the page is the foreground tab of the last active Browser, which OpenArc's background
+    tabs never are, and `confirm()` answered false with no dialog.
+  - `private-profile-last-browser.patch`: closing a private profile's last Browser reads the profile through a weak
+    pointer, since that Browser's end can destroy the profile and its browser manager with it.
   - `frame-sink-destruction.patch`: a page hidden in OpenArc's window drops its own compositor, and the GPU side of
     it is destroyed without the synchronous wait Chrome does for a window the GPU process draws into, which a Mac
     window never is. The wait stalled tab switches.
@@ -140,6 +183,7 @@ setting on and dimmed ([releasing.md](releasing.md#editions)).
     before when a profile's pages start. Address and card suggestions stay.
   - `mac-key-events.patch`: an NSEvent of a type with no key gets no DOM key instead of a `NOTREACHED` that
     stopped the browser, as CEF's own patch does.
+  - `no-page-discards.patch`, `extension-tabs-placeholder.patch`, `translate-bubble.patch`: see above.
   - `tpm-metrics-off.patch`: no TPM benchmark on the Mac. It made and deleted Secure Enclave keys in the login
     keychain 45 s after every launch for a histogram nobody receives; CEF already turns it off.
   - `passkey-configured-cached.patch`: while the layer loads a profile, whether iCloud Keychain holds passkeys is
@@ -194,9 +238,8 @@ The CEF code paths stay as they are; on the Chrome engine these answer nothing o
 - Peek cards and small windows open as tabs; web sign-in windows and cookie import need CEF.
 - The renderer-side scripts of `Sources/Helper` (address and card form detection, protected video bridges):
   addresses and cards go through Chrome's own autofill and its prompts.
-- Site settings, translate, battery saver throttling, tracing and the extension bridge's CEF exports.
-- OpenArc's screen share picker: `getDisplayMedia` shows no picker in OpenArc's window.
-- Extensions see one more tab in `chrome.tabs.query`: the blank tab of the profile's hidden window.
+- Site settings, battery saver throttling, tracing and the extension bridge's CEF tab list (Chrome lists its own
+  tabs to extensions).
 - The built-in ad, tracker and cookie banner blocking (it filters CEF's resource requests) and moving a page
   whose protected video fails to WebKit.
 - Chrome's background mode stays on: Chromium 156 no longer builds extensions without it.

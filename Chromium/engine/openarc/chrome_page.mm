@@ -40,7 +40,15 @@
 #include "chrome/browser/ui/browser_window/public/create_browser_window.h"
 #include "chrome/browser/ui/tabs/tab_enums.h"
 #include "chrome/browser/ui/tabs/tab_muted_utils.h"
+#include "chrome/browser/media/webrtc/desktop_capture_devices_util.h"
+#include "chrome/browser/media/webrtc/media_capture_devices_dispatcher.h"
+#include "chrome/browser/media/webrtc/media_stream_capture_indicator.h"
+#include "chrome/browser/translate/chrome_translate_client.h"
 #include "chrome/browser/ui/tabs/tab_strip_model.h"
+#include "components/language_detection/core/constants.h"
+#include "components/translate/core/browser/language_state.h"
+#include "components/translate/core/browser/translate_manager.h"
+#include "chrome/browser/ui/views/extensions/extension_keybinding_registry_views.h"
 #include "chrome/browser/ui/tabs/tab_strip_model_observer.h"
 #include "chrome/browser/webdata_services/web_data_service_factory.h"
 #include "chrome/browser/webauthn/chrome_authenticator_request_delegate_mac.h"
@@ -63,6 +71,10 @@
 #include "content/public/browser/browser_context.h"
 #include "content/public/browser/download_item_utils.h"
 #include "content/public/browser/download_manager.h"
+#include "content/public/browser/desktop_media_id.h"
+#include "content/public/browser/invalidate_type.h"
+#include "content/public/browser/media_stream_request.h"
+#include "content/public/browser/visibility.h"
 #include "content/public/browser/global_routing_id.h"
 #include "content/public/browser/media_player_id.h"
 #include "content/public/browser/media_session.h"
@@ -93,7 +105,9 @@
 #include "ui/views/controls/webview/openarc_hosted_page.h"
 #include "ui/views/view.h"
 #include "ui/views/widget/widget.h"
+#include "ui/content_accelerators/accelerator_util.h"
 #include "url/gurl.h"
+#include "url/url_constants.h"
 
 #include "openarc/page_session.h"
 #include "openarc/permission_prompt.h"
@@ -104,6 +118,7 @@
 - (content::WebContents*)contents;
 - (void)pageTitleChanged;
 - (void)pageAddressChanged;
+- (void)pageAddressChangedShowingBlank;
 - (void)pageLoadingChanged;
 - (void)pageFavicon:(NSString*)urlString;
 - (void)pageFindResult:(const find_in_page::FindNotificationDetails&)details;
@@ -112,6 +127,9 @@
 - (void)pageFocused;
 - (void)pageRenderProcessGone:(int)status;
 - (void)pageDestroyed;
+- (void)applyAutoResize;
+- (BOOL)isExtensionPage;
+- (void)pageCloseCanceled;
 - (void)reportDownload:(NSDictionary<NSString*, id>*)info;
 @end
 
@@ -171,6 +189,10 @@ void ReplaceWindowMethod(Class cls, SEL selector, id (^make)(IMP original, SEL s
   }
 }
 
+// The hidden windows' one title, whatever Chrome's active tab is: tools that list windows (an automated check, a
+// window switcher) can tell them from OpenArc's own.
+NSString* const kHostWindowTitle = @"OpenArc Engine Host";
+
 void MakeHostWindow(NSWindow* window) {
   if (!window) {
     return;
@@ -210,6 +232,13 @@ void MakeHostWindow(NSWindow* window) {
         };
       });
     }
+    ReplaceWindowMethod(cls, @selector(setTitle:), ^id(IMP imp, SEL selector) {
+      using SetTitleIMP = void (*)(id, SEL, NSString*);
+      SetTitleIMP original = reinterpret_cast<SetTitleIMP>(imp);
+      return ^(id me, NSString* title) {
+        original(me, selector, [g_host_windows containsObject:me] ? kHostWindowTitle : title);
+      };
+    });
     // Only the setter: the getter keeps reporting the window's real state.
     ReplaceWindowMethod(cls, @selector(setIgnoresMouseEvents:), ^id(IMP imp, SEL selector) {
       using SetIMP = void (*)(id, SEL, BOOL);
@@ -220,6 +249,14 @@ void MakeHostWindow(NSWindow* window) {
     });
   }
   [g_host_windows addObject:window];
+  window.title = kHostWindowTitle;
+}
+
+// Marks the blank tab of a hidden window, which extensions don't see.
+const int kPlaceholderKey = 0;
+
+bool HiddenFromExtensions(const content::WebContents* contents) {
+  return contents && contents->GetUserData(&kPlaceholderKey);
 }
 
 // The hidden Browser that holds a profile's pages, and what arrives in it that OpenArc didn't put there: a page's
@@ -231,6 +268,7 @@ class PageHost : public TabStripModelObserver {
     std::unique_ptr<content::WebContents> blank =
         content::WebContents::Create(content::WebContents::CreateParams(browser->GetProfile()));
     placeholder_ = blank.get();
+    blank->SetUserData(&kPlaceholderKey, std::make_unique<base::SupportsUserData::Data>());
     browser->GetTabStripModel()->AppendWebContents(std::move(blank), /*foreground=*/true);
     browser->GetTabStripModel()->AddObserver(this);
     MakeHostWindow(window());
@@ -280,6 +318,16 @@ class PageHost : public TabStripModelObserver {
     }
   }
 
+  // The page OpenArc shows in use, which Chrome's active tab follows (activateInChrome).
+  void SetShown(content::WebContents* contents) { shown_ = contents->GetWeakPtr(); }
+
+  // An extension's page became Chrome's active tab before its address told it apart (a popup starts blank).
+  void ReleaseActiveExtensionPage(content::WebContents* contents) {
+    if (browser_ && browser_->GetTabStripModel()->GetActiveWebContents() == contents) {
+      Later(base::BindOnce(&PageHost::Reactivate, base::Unretained(this), shown_, contents->GetWeakPtr()));
+    }
+  }
+
   void KeepPlaceholderActive() {
     TabStripModel* tabs = browser_->GetTabStripModel();
     int index = tabs->GetIndexOfWebContents(placeholder_);
@@ -301,6 +349,16 @@ class PageHost : public TabStripModelObserver {
   void OnTabStripModelChanged(TabStripModel* model,
                               const TabStripModelChange& change,
                               const TabStripSelectionChange& selection) override {
+    // An extension's own page (its action popup, its side panel) is never Chrome's active tab: extensions take the
+    // active tab for the page the user is on. Whatever made it active, the page before it takes it back.
+    if (selection.active_tab_changed() && selection.new_contents && IsExtensionPageContents(selection.new_contents)) {
+      base::WeakPtr<content::WebContents> previous = shown_;
+      if (!previous && selection.old_contents && !IsExtensionPageContents(selection.old_contents)) {
+        previous = selection.old_contents->GetWeakPtr();
+      }
+      Later(base::BindOnce(&PageHost::Reactivate, base::Unretained(this), previous,
+                           selection.new_contents->GetWeakPtr()));
+    }
     if (change.type() != TabStripModelChange::kInserted || g_adding_own_page) {
       return;
     }
@@ -327,6 +385,22 @@ class PageHost : public TabStripModelObserver {
   void OnTabStripModelDestroyed(TabStripModel* model) override;
 
  private:
+  static bool IsExtensionPageContents(content::WebContents* contents) {
+    OpenArcChromePage* page = PageFor(contents);
+    return page && page.isExtensionPage;
+  }
+
+  void Reactivate(base::WeakPtr<content::WebContents> previous, base::WeakPtr<content::WebContents> extension_page) {
+    if (!previous || !extension_page || !browser_) {
+      return;
+    }
+    TabStripModel* tabs = browser_->GetTabStripModel();
+    int index = tabs->GetIndexOfWebContents(previous.get());
+    if (index != TabStripModel::kNoTab && tabs->GetActiveWebContents() == extension_page.get()) {
+      tabs->ActivateTabAt(index);
+    }
+  }
+
   void Adopt(base::WeakPtr<content::WebContents> page, base::WeakPtr<content::WebContents> opener, bool background) {
     if (!page || !browser_) {
       return;
@@ -361,6 +435,7 @@ class PageHost : public TabStripModelObserver {
 
   raw_ptr<BrowserWindowInterface> browser_;
   raw_ptr<content::WebContents> placeholder_ = nullptr;
+  base::WeakPtr<content::WebContents> shown_;
 };
 
 std::map<Profile*, PageHost*>& Hosts() {
@@ -400,7 +475,12 @@ PageHost* HostFor(Profile* profile) {
   if (g_quitting || browser_shutdown::IsTryingToQuit() || browser_shutdown::HasShutdownStarted()) {
     return nullptr;
   }
-  BrowserWindowInterface* browser = CreateBrowserWindow(BrowserWindowCreateParams(*profile, false));
+  BrowserWindowCreateParams params(*profile, false);
+  // OpenArc keeps its own session: Chrome's session service neither records nor restores the hidden windows,
+  // which would bring old pages back into them at launch.
+  params.omit_from_session_restore = true;
+  params.should_trigger_session_restore = false;
+  BrowserWindowInterface* browser = CreateBrowserWindow(std::move(params));
   if (!browser) {
     return nullptr;
   }
@@ -413,6 +493,35 @@ PageHost* HostFor(Profile* profile) {
   auto* host = new PageHost(browser);
   Hosts()[profile] = host;
   return host;
+}
+
+// A private profile lives while a private page does, as Chrome's incognito profile lives while one of its windows
+// does: once the last one goes, its hidden window closes, and Chrome destroys the profile with its cookies, storage
+// and cache. Its blank tab alone would keep it until OpenArc quits.
+void ReleaseIdlePrivateHost(base::WeakPtr<Profile> profile) {
+  if (!profile || !profile->IsOffTheRecord() || g_quitting || browser_shutdown::IsTryingToQuit() ||
+      browser_shutdown::HasShutdownStarted()) {
+    return;
+  }
+  for (const auto& [contents, page] : PagesByContents()) {
+    if (contents->GetBrowserContext() == profile.get()) {
+      return;
+    }
+  }
+  auto it = Hosts().find(profile.get());
+  if (it == Hosts().end() || !it->second->browser() || it->second->browser()->IsDeleteScheduled()) {
+    return;
+  }
+  BrowserWindowInterface* browser = it->second->browser();
+  Hosts().erase(it);
+  browser->GetWindow()->Close();
+}
+
+void ReleaseIdlePrivateHostLater(content::WebContents* contents) {
+  Profile* profile = Profile::FromBrowserContext(contents->GetBrowserContext());
+  if (profile->IsOffTheRecord()) {
+    Later(base::BindOnce(&ReleaseIdlePrivateHost, profile->GetWeakPtr()));
+  }
 }
 
 base::FilePath ProfileDir(NSString* profilePath) {
@@ -480,6 +589,7 @@ class PageObserver : public content::WebContentsObserver,
   void DidFinishNavigation(content::NavigationHandle* handle) override {
     if (handle->IsInPrimaryMainFrame()) {
       [owner_ pageAddressChanged];
+      [owner_ applyAutoResize];
       // A page Back or Forward restores from the back-forward cache sets no title, so TitleWasSet never comes.
       if (handle->HasCommitted()) {
         [owner_ pageTitleChanged];
@@ -515,6 +625,7 @@ class PageObserver : public content::WebContentsObserver,
     [owner_ pagePictureInPictureChanged:is_picture_in_picture];
   }
   void OnWebContentsFocused(content::RenderWidgetHost* widget) override { [owner_ pageFocused]; }
+
   void PrimaryMainFrameRenderProcessGone(base::TerminationStatus status) override {
     [owner_ pageRenderProcessGone:static_cast<int>(status)];
   }
@@ -548,19 +659,49 @@ int KeyEvent(content::WebContents* contents, const input::NativeWebKeyboardEvent
     }
     return -1;
   }
-  NSEvent* key = event.os_event.Get();
   // Modifier-only presses arrive as flagsChanged, and each press comes as a raw key down and a char.
-  if (!key || key.type != NSEventTypeKeyDown || event.GetType() != blink::WebInputEvent::Type::kRawKeyDown) {
+  if (event.GetType() != blink::WebInputEvent::Type::kRawKeyDown) {
+    return 0;
+  }
+  // A key typed on the Mac; one a DevTools client sent has no NSEvent, and only extensions' shortcuts see it.
+  NSEvent* key = event.os_event.Get();
+  if (key && key.type != NSEventTypeKeyDown) {
     return 0;
   }
   id<BrowserChromePageDelegate> delegate = page.delegate;
   if (!unhandled) {
-    return [delegate chromePage:page handleKeyEvent:key unhandled:NO] ? 1 : 0;
+    if (key && [delegate chromePage:page handleKeyEvent:key unhandled:NO]) {
+      return 1;
+    }
+    // An extension's keyboard shortcut (chrome.commands) before the page, as in Chrome: its accelerators wait in
+    // the hidden window's registry, which only that window's focus manager would ask.
+    PageHost* host = HostOf(contents);
+    if (ExtensionKeybindingRegistryViews* registry =
+            host ? ExtensionKeybindingRegistryViews::From(host->browser()) : nullptr) {
+      ui::Accelerator accelerator = ui::GetAcceleratorFromNativeWebKeyboardEvent(event);
+      if (registry->IsAcceleratorRegistered(accelerator) && registry->AcceleratorPressed(accelerator)) {
+        return 1;
+      }
+    }
+    return 0;
+  }
+  if (!key) {
+    return 0;
   }
   if ([delegate chromePage:page handleKeyEvent:key unhandled:YES]) {
     return 1;
   }
-  return [NSApp.mainMenu performKeyEquivalent:key] ? 1 : 0;
+  if ([NSApp.mainMenu performKeyEquivalent:key]) {
+    return 1;
+  }
+  // A key nothing used goes up the page's responder chain, as from a CEF page: in a popover (an extension's
+  // popup) Escape closes it.
+  NSView* view = page.view;
+  if ([NSStringFromClass(view.window.class) containsString:@"Popover"]) {
+    [view.nextResponder keyDown:key];
+    return 1;
+  }
+  return 0;
 }
 
 bool PageFullscreen(content::WebContents* contents, bool enter) {
@@ -589,6 +730,101 @@ bool PageFullscreen(content::WebContents* contents, bool enter) {
 int PageIsFullscreen(const content::WebContents* contents) {
   OpenArcChromePage* page = PageFor(contents);
   return page ? (page.inPageFullscreen ? 1 : 0) : -1;
+}
+
+void PageAutoResize(content::WebContents* contents, int width, int height) {
+  OpenArcChromePage* page = PageFor(contents);
+  id<BrowserChromePageDelegate> delegate = page.delegate;
+  if ([delegate respondsToSelector:@selector(chromePage:didAutoResizeToSize:)]) {
+    [delegate chromePage:page didAutoResizeToSize:NSMakeSize(width, height)];
+  }
+}
+
+bool IsPage(const content::WebContents* contents) {
+  return PageFor(contents) != nil;
+}
+
+// window.focus() from another page, a notification click: the app shows the page's tab.
+bool PageActivate(content::WebContents* contents) {
+  OpenArcChromePage* page = PageFor(contents);
+  if (!page) {
+    return false;
+  }
+  id<BrowserChromePageDelegate> delegate = page.delegate;
+  if ([delegate respondsToSelector:@selector(chromePageRequestsActivation:)]) {
+    [delegate chromePageRequestsActivation:page];
+  }
+  return true;
+}
+
+// Another page wrote into the page's first document while its address was loading: Chrome shows about:blank
+// from then on, and so does the tab, not the address that never loaded.
+void PageNavigationState(content::WebContents* contents, unsigned flags) {
+  if (flags & content::INVALIDATE_TYPE_URL) {
+    [PageFor(contents) pageAddressChangedShowingBlank];
+  }
+}
+
+void PageBeforeUnload(content::WebContents* contents, bool proceed) {
+  if (!proceed) {
+    [PageFor(contents) pageCloseCanceled];
+  }
+}
+
+// A page's getDisplayMedia(): OpenArc's screen share picker over the page, as on CEF; the page gets the source
+// picked there, and Chrome's capture indicator follows the stream.
+bool DisplayMediaRequest(content::WebContents* contents,
+                         const content::MediaStreamRequest& request,
+                         content::MediaResponseCallback& callback) {
+  OpenArcChromePage* page = PageFor(contents);
+  id<BrowserChromePageDelegate> delegate = page.delegate;
+  if (!page || request.video_type != blink::mojom::MediaStreamType::DISPLAY_VIDEO_CAPTURE ||
+      ![delegate respondsToSelector:@selector(chromePage:requestScreenShareForOrigin:completion:)]) {
+    return false;
+  }
+  auto pending = std::make_shared<content::MediaResponseCallback>(std::move(callback));
+  const blink::mojom::MediaStreamType video_type = request.video_type;
+  const blink::mojom::MediaStreamType audio_type = request.audio_type;
+  const GURL origin = request.security_origin;
+  base::WeakPtr<content::WebContents> weak_contents = contents->GetWeakPtr();
+  [delegate chromePage:page
+      requestScreenShareForOrigin:NS(origin.spec())
+                       completion:^(NSString* mediaID) {
+                         if (!*pending) {
+                           return;
+                         }
+                         content::DesktopMediaID media_id =
+                             mediaID.length ? content::DesktopMediaID::Parse(UTF8(mediaID))
+                                            : content::DesktopMediaID();
+                         if (!weak_contents || media_id.type == content::DesktopMediaID::TYPE_NONE) {
+                           blink::mojom::StreamDevicesSet empty;
+                           std::move(*pending).Run(
+                               empty, blink::mojom::MediaStreamRequestResult::PERMISSION_DENIED_BY_USER, nullptr);
+                           return;
+                         }
+                         // Chrome's own devices for the picked source: its display_media_info, which content
+                         // requires, its audio and the capture indicator. OpenArc shows no sharing bar of Chrome's.
+                         GetDevicesForDesktopCapture(
+                             weak_contents.get(), media_id, video_type, audio_type, origin,
+                             /*capture_audio=*/audio_type == blink::mojom::MediaStreamType::DISPLAY_AUDIO_CAPTURE,
+                             /*disable_local_echo=*/false, /*suppress_local_audio_playback=*/false,
+                             /*restrict_own_audio=*/false, /*display_notification=*/false,
+                             /*application_title=*/std::u16string(), /*captured_surface_control_active=*/false,
+                             base::BindOnce(
+                                 [](std::shared_ptr<content::MediaResponseCallback> pending,
+                                    blink::mojom::StreamDevices devices, std::unique_ptr<content::MediaStreamUI> ui) {
+                                   if (!*pending) {
+                                     return;
+                                   }
+                                   blink::mojom::StreamDevicesSet devices_set;
+                                   devices_set.stream_devices.emplace_back(
+                                       blink::mojom::StreamDevices::New(devices.audio_device, devices.video_device));
+                                   std::move(*pending).Run(devices_set, blink::mojom::MediaStreamRequestResult::OK,
+                                                           std::move(ui));
+                                 },
+                                 pending));
+                       }];
+  return true;
 }
 
 bool TargetURL(content::WebContents* contents, const GURL& url) {
@@ -769,6 +1005,36 @@ class DownloadsWatch : public content::DownloadManager::Observer, public downloa
   std::set<raw_ptr<content::DownloadManager>> managers_;
 };
 
+// Camera and microphone use of OpenArc's pages, for the tab's capture indicator, as CEF reports it.
+class CaptureWatch : public MediaStreamCaptureIndicator::Observer {
+ public:
+  static void Start() {
+    static CaptureWatch* watch = nullptr;
+    if (watch) {
+      return;
+    }
+    watch = new CaptureWatch();
+    watch->indicator_ = MediaCaptureDevicesDispatcher::GetInstance()->GetMediaStreamCaptureIndicator();
+    watch->indicator_->AddObserver(watch);
+  }
+
+  void OnIsCapturingVideoChanged(content::WebContents* contents, bool capturing) override { Report(contents); }
+  void OnIsCapturingAudioChanged(content::WebContents* contents, bool capturing) override { Report(contents); }
+
+ private:
+  void Report(content::WebContents* contents) {
+    OpenArcChromePage* page = PageFor(contents);
+    if (!page) {
+      return;
+    }
+    [page.delegate webKitPage:page
+        didChangeCaptureVideo:indicator_->IsCapturingVideo(contents)
+                        audio:indicator_->IsCapturingAudio(contents)];
+  }
+
+  scoped_refptr<MediaStreamCaptureIndicator> indicator_;
+};
+
 DownloadsWatch& Downloads() {
   static auto* watch = new DownloadsWatch();
   return *watch;
@@ -825,6 +1091,13 @@ void StartPages() {
   g_page_fullscreen = &PageFullscreen;
   g_page_is_fullscreen = &PageIsFullscreen;
   g_target_url = &TargetURL;
+  g_is_page = &IsPage;
+  g_page_activate = &PageActivate;
+  g_page_navigation_state = &PageNavigationState;
+  g_page_before_unload = &PageBeforeUnload;
+  g_hidden_from_extensions = &HiddenFromExtensions;
+  g_display_media_request = &DisplayMediaRequest;
+  g_page_auto_resize = &PageAutoResize;
   g_navigation_throttles = &NavigationThrottles;
   g_permission_prompt = &PagePermissionPrompt;
   g_password_submitted = &PasswordSubmitted;
@@ -834,6 +1107,12 @@ void StartPages() {
 
 void StopPages() {
   g_quitting = true;
+}
+
+content::WebContents* LastPageContents(content::BrowserContext* context) {
+  auto last = LastPages().find(context);
+  OpenArcChromePage* page = last == LastPages().end() ? nil : last->second;
+  return page ? page.contents : nullptr;
 }
 
 void CancelDownload(NSString* downloadID) {
@@ -868,6 +1147,11 @@ void CancelDownload(NSString* downloadID) {
   BOOL _audioMuted;
   BOOL _closed;
   BOOL _pendingFocus;
+  // The page's tab is closing through closeRunningUnloadHandlers, waiting on its beforeunload.
+  BOOL _closeRequested;
+  // The page sizes itself to its content between these (an extension's popup); zero when it doesn't.
+  NSSize _autoResizeMin;
+  NSSize _autoResizeMax;
   BOOL _reportedAudible;
   BOOL _reportedPlaying;
   BOOL _reportedVideo;
@@ -975,6 +1259,7 @@ void CancelDownload(NSString* downloadID) {
   PagesByContents()[contents] = self;
   Profile* profile = Profile::FromBrowserContext(contents->GetBrowserContext());
   Downloads().Watch(profile->GetOriginalProfile());
+  CaptureWatch::Start();
   if (profile->IsOffTheRecord()) {
     Downloads().Watch(profile);
   }
@@ -991,6 +1276,7 @@ void CancelDownload(NSString* downloadID) {
   page.hidden = NO;
   [self pageAddressChanged];
   [self pageLoadingChanged];
+  [self applyAutoResize];
   if (_pendingFocus) {
     _pendingFocus = NO;
     [self focus];
@@ -1017,18 +1303,36 @@ void CancelDownload(NSString* downloadID) {
 }
 
 - (void)pageAddressChanged {
+  [self reportAddressShowingBlank:NO];
+}
+
+// The page's first, empty document has no address of its own; once another page wrote into it, the tab shows
+// about:blank, as Chrome's address bar does, and not the address still loading.
+- (void)pageAddressChangedShowingBlank {
+  [self reportAddressShowingBlank:YES];
+}
+
+- (void)reportAddressShowingBlank:(BOOL)showsBlank {
   if (!_contents) {
     return;
   }
   GURL visible = _contents->GetVisibleURL();
   if (visible.is_empty()) {
-    return;
+    if (!showsBlank || !_contents->GetController().GetPendingEntry()) {
+      return;
+    }
+    visible = GURL(url::kAboutBlankURL);
   }
   NSString* url = NS(visible.spec());
   if ([url isEqualToString:_currentURL]) {
     return;
   }
   _currentURL = url;
+  if (self.isExtensionPage) {
+    if (PageHost* host = HostOf(_contents)) {
+      host->ReleaseActiveExtensionPage(_contents);
+    }
+  }
   [_delegate webKitPageDidChangeURL:self];
 }
 
@@ -1114,12 +1418,40 @@ void CancelDownload(NSString* downloadID) {
       // window, where the page takes the keys.
       TabStripModel* tabs = host->browser()->GetTabStripModel();
       int index = tabs->GetIndexOfWebContents(_contents);
-      if (_container.window.isKeyWindow && index != TabStripModel::kNoTab && tabs->active_index() != index) {
+      if (_container.window.isKeyWindow && index != TabStripModel::kNoTab && tabs->active_index() != index &&
+          !self.isExtensionPage) {
         tabs->ActivateTabAt(index);
       }
     }
   }
   [_delegate webKitPageDidBecomeFocused:self];
+}
+
+// The app's shown tab (BrowserTabController): Chrome's active tab is the page the user is on, for what extensions
+// take as the active tab (an action's popup, chrome.tabs.query), in the main window, or in any window that can be
+// main while the app has none (a copy started with --no-activate).
+- (void)activateInChrome {
+  NSWindow* window = _container.window;
+  // An extension's own page (its action popup, its side panel) is never the page in use.
+  if (!_contents || self.isExtensionPage || !window || !window.canBecomeMainWindow ||
+      (NSApp.mainWindow && NSApp.mainWindow != window)) {
+    return;
+  }
+  OpenArcChromePage* __weak weakSelf = self;
+  Later(base::BindOnce(^{
+    OpenArcChromePage* page = weakSelf;
+    content::WebContents* contents = page ? page.contents : nullptr;
+    PageHost* host = contents ? HostOf(contents) : nullptr;
+    if (!host || contents->GetVisibility() != content::Visibility::VISIBLE || page.isExtensionPage) {
+      return;
+    }
+    host->SetShown(contents);
+    TabStripModel* tabs = host->browser()->GetTabStripModel();
+    int index = tabs->GetIndexOfWebContents(contents);
+    if (index != TabStripModel::kNoTab && tabs->active_index() != index) {
+      tabs->ActivateTabAt(index);
+    }
+  }));
 }
 
 - (void)pageRenderProcessGone:(int)status {
@@ -1129,6 +1461,7 @@ void CancelDownload(NSString* downloadID) {
 - (void)pageDestroyed {
   if (_contents) {
     PagesByContents().erase(_contents);
+    ReleaseIdlePrivateHostLater(_contents);
   }
   _observer.reset();
   _session.reset();
@@ -1140,6 +1473,17 @@ void CancelDownload(NSString* downloadID) {
     if (!g_quitting && !browser_shutdown::IsTryingToQuit() && !browser_shutdown::HasShutdownStarted()) {
       [_delegate webKitPageDidRequestClose:self];
     }
+  }
+}
+
+- (void)pageCloseCanceled {
+  if (!_closeRequested) {
+    return;
+  }
+  _closeRequested = NO;
+  id<BrowserChromePageDelegate> delegate = _delegate;
+  if ([delegate respondsToSelector:@selector(chromePageDidCancelClose:)]) {
+    [delegate chromePageDidCancelClose:self];
   }
 }
 
@@ -1480,6 +1824,91 @@ void CancelDownload(NSString* downloadID) {
   }
 }
 
+- (NSInteger)translateToLanguage:(NSString*)language {
+  if (!_contents || language.length == 0) {
+    return 0;
+  }
+  auto* client = ChromeTranslateClient::FromWebContents(_contents);
+  if (!client || !client->IsTranslatableURL(_contents->GetLastCommittedURL())) {
+    return 0;
+  }
+  const std::string target = UTF8(language);
+  std::string source = client->GetLanguageState().source_language();
+  if (source == target) {
+    return 2;
+  }
+  if (source.empty()) {
+    source = language_detection::kUnknownLanguageCode;
+  }
+  client->GetTranslateManager()->TranslatePage(source, target, /*triggered_from_menu=*/true,
+                                               translate::TranslationType::kManualUiInitialTranslation);
+  return 1;
+}
+
+- (void)revertTranslation {
+  auto* client = _contents ? ChromeTranslateClient::FromWebContents(_contents) : nullptr;
+  if (client && client->GetLanguageState().IsPageTranslated()) {
+    client->GetTranslateManager()->RevertTranslation();
+  }
+}
+
+- (NSInteger)translationState {
+  auto* client = _contents ? ChromeTranslateClient::FromWebContents(_contents) : nullptr;
+  if (!client) {
+    return 0;
+  }
+  const translate::LanguageState& state = client->GetLanguageState();
+  if (state.IsPageTranslated()) {
+    return 2;
+  }
+  return state.translation_pending() ? 1 : 0;
+}
+
+// An extension's own page, by the address the app opened it at too: it is shown before it loads.
+- (BOOL)isExtensionPage {
+  return [_startURL hasPrefix:@"chrome-extension:"] || [_currentURL hasPrefix:@"chrome-extension:"] ||
+         (_contents && (_contents->GetLastCommittedURL().SchemeIs("chrome-extension") ||
+                        _contents->GetVisibleURL().SchemeIs("chrome-extension")));
+}
+
+- (void)setAutoResizeMinSize:(NSSize)minSize maxSize:(NSSize)maxSize {
+  _autoResizeMin = minSize;
+  _autoResizeMax = maxSize;
+  [self applyAutoResize];
+}
+
+// Each new view of the page (a navigation to another process gives it one) sizes itself too.
+- (void)applyAutoResize {
+  content::RenderWidgetHostView* view = _contents ? _contents->GetRenderWidgetHostView() : nullptr;
+  if (!view || _autoResizeMax.width <= 0) {
+    return;
+  }
+  view->EnableAutoResize(gfx::Size(_autoResizeMin.width, _autoResizeMin.height),
+                         gfx::Size(_autoResizeMax.width, _autoResizeMax.height));
+}
+
+- (BOOL)runsUnloadHandlersOnClose {
+  return !_closed && _contents && _contents->NeedToFireBeforeUnloadOrUnloadEvents();
+}
+
+- (BOOL)closeRunningUnloadHandlers {
+  if (_closed || !_contents || !_contents->NeedToFireBeforeUnloadOrUnloadEvents()) {
+    return NO;
+  }
+  PageHost* host = HostOf(_contents);
+  TabStripModel* tabs = host ? host->browser()->GetTabStripModel() : nullptr;
+  int index = tabs ? tabs->GetIndexOfWebContents(_contents) : TabStripModel::kNoTab;
+  if (index == TabStripModel::kNoTab) {
+    return NO;
+  }
+  // Chrome's own tab close: the unload controller runs beforeunload (its dialog shows over the page) and then
+  // pagehide and unload, and the page goes once they are done (pageDestroyed). A kept page stays
+  // (pageCloseCanceled).
+  _closeRequested = YES;
+  tabs->CloseWebContentsAt(index, TabCloseTypes::CLOSE_USER_GESTURE);
+  return YES;
+}
+
 - (void)close {
   if (_closed) {
     return;
@@ -1494,6 +1923,7 @@ void CancelDownload(NSString* downloadID) {
   _observer.reset();
   _session.reset();
   _contents = nullptr;
+  ReleaseIdlePrivateHostLater(contents);
   if (PageHost* host = HostOf(contents)) {
     host->Destroy(contents);
   }
@@ -1524,7 +1954,10 @@ void CancelDownload(NSString* downloadID) {
 }
 
 - (void)setPageVisible:(BOOL)visible {
-  // Chrome follows the page view's own visibility in OpenArc's window.
+  // Chrome follows the page view's own visibility in OpenArc's window; a shown page becomes Chrome's active tab.
+  if (visible) {
+    [self activateInChrome];
+  }
 }
 
 - (BOOL)sendAction:(SEL)action {

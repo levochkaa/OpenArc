@@ -1,0 +1,26 @@
+diff --git a/chrome/browser/resource_coordinator/tab_lifecycle_unit.cc b/chrome/browser/resource_coordinator/tab_lifecycle_unit.cc
+index 6f872ee5a8d..07d705439eb 100644
+--- a/chrome/browser/resource_coordinator/tab_lifecycle_unit.cc
++++ b/chrome/browser/resource_coordinator/tab_lifecycle_unit.cc
+@@ -4,6 +4,8 @@
+ 
+ #include "chrome/browser/resource_coordinator/tab_lifecycle_unit.h"
+ 
++#include "chrome/browser/openarc_engine_hooks.h"
++
+ #include <memory>
+ #include <optional>
+ #include <utility>
+@@ -362,6 +364,12 @@ bool TabLifecycleUnitSource::TabLifecycleUnit::Discard(
+   if (IsDiscardBlockedByFeature(reason)) {
+     return false;
+   }
++  // OpenArc's pages are never discarded: a discard gives the tab new contents,
++  // and OpenArc's tab would lose its page (chrome.tabs.discard, Memory Saver).
++  if (openarc::g_is_page && web_contents() &&
++      openarc::g_is_page(web_contents())) {
++    return false;
++  }
+ 
+   const base::TimeTicks discard_start_time = NowTicks();
+ 

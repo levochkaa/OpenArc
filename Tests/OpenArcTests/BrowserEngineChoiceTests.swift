@@ -165,8 +165,17 @@ struct BrowserEngineChoiceTests {
         #expect(arguments.contains("--remote-debugging-port=9222"))
         #expect(!arguments.contains("https://example.com"))
         #expect(!arguments.contains("--openarc-engine=chrome"))
-        #expect(arguments.contains("--enable-features=DisableTabDiscarding"))
-        #expect(arguments.contains("--disable-features=UrgentPageDiscarding,DestroyProfileOnBrowserClose"))
+        #expect(arguments.contains(
+            "--enable-features=" + BrowserEngineChoice.enabledChromeFeatures.joined(separator: ","),
+        ))
+        #expect(arguments.contains(
+            "--disable-features=" + BrowserEngineChoice.disabledChromeFeatures.joined(separator: ","),
+        ))
+        #expect(BrowserEngineChoice.enabledChromeFeatures.contains("DisableTabDiscarding"))
+        #expect(BrowserEngineChoice.disabledChromeFeatures.prefix(2) == [
+            "UrgentPageDiscarding",
+            "DestroyProfileOnBrowserClose",
+        ])
     }
 
     @Test func theLaunchsFeatureListsJoinTheEnginesOwn() {
@@ -175,11 +184,13 @@ struct BrowserEngineChoiceTests {
             arguments: ["OpenArc", "--enable-features=Foo,DisableTabDiscarding", "--disable-features=Bar"],
             userDataPath: "/tmp/data",
         )
+        let ownEnabled = BrowserEngineChoice.enabledChromeFeatures.filter { $0 != "DisableTabDiscarding" }
         #expect(arguments
-            .filter { $0.hasPrefix("--enable-features=") } == ["--enable-features=Foo,DisableTabDiscarding"])
+            .filter { $0.hasPrefix("--enable-features=") } ==
+            ["--enable-features=" + (["Foo", "DisableTabDiscarding"] + ownEnabled).joined(separator: ",")])
         #expect(arguments
             .filter { $0.hasPrefix("--disable-features=") } ==
-            ["--disable-features=Bar,UrgentPageDiscarding,DestroyProfileOnBrowserClose"])
+            ["--disable-features=" + (["Bar"] + BrowserEngineChoice.disabledChromeFeatures).joined(separator: ",")])
     }
 
     @Test func theFrameworkIsFoundThroughItsVersionFolder() throws {

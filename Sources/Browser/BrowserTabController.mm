@@ -4208,6 +4208,18 @@ id<BrowserChromePage> ChromePageOfRecord(const TabRecord &record) {
   return record.peerPage != nil && !IsWebKitRecord(record) ? (id<BrowserChromePage>)record.peerPage : nil;
 }
 
+// A Chrome engine page whose beforeunload, pagehide or unload handlers run before it closes, as CEF's do.
+BOOL ChromePageRunsUnloadHandlers(const TabRecord &record) {
+  id<BrowserChromePage> page = ChromePageOfRecord(record);
+  return [page respondsToSelector:@selector(runsUnloadHandlersOnClose)] && page.runsUnloadHandlersOnClose;
+}
+
+// Starts such a page's close; NO when the page closes right away instead.
+BOOL CloseChromePageRunningUnloadHandlers(const TabRecord &record) {
+  id<BrowserChromePage> page = ChromePageOfRecord(record);
+  return [page respondsToSelector:@selector(closeRunningUnloadHandlers)] && [page closeRunningUnloadHandlers];
+}
+
 }  // namespace
 
 @interface BrowserTabPageTransfer () {
@@ -5002,6 +5014,10 @@ std::map<uint32_t, CefRefPtr<CefDownloadItemCallback>> &RunningDownloadCallbacks
     return;
   }
   page.delegate = self;
+  // A popup's page sizes itself to its content, as CEF's auto resize does (OnAfterCreated).
+  if (_autoResizesPages && [page respondsToSelector:@selector(setAutoResizeMinSize:maxSize:)]) {
+    [page setAutoResizeMinSize:NSMakeSize(25, 25) maxSize:NSMakeSize(800, 600)];
+  }
   [self startPeerPage:page forTabID:tabID];
 }
 
@@ -5576,9 +5592,78 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
   if (tabID == nil || it == _tabRecords.end()) {
     return;
   }
-  // A Chrome engine page is gone by now (Chrome closed it for its script or an extension), so its tab goes.
+  // A Chrome engine page is gone by now (Chrome closed it for its script or an extension, or once its
+  // unload handlers ran as its tab closed), so its tab goes.
+  if (!it->second.closeRequestID.empty()) {
+    [self closeRequestedTabWithID:tabID requestID:ToNSString(it->second.closeRequestID)];
+    return;
+  }
   if (it->second.openedByPage || ChromePageOfRecord(it->second) != nil) {
     [self closeTabWithID:tabID forceClose:YES];
+  }
+}
+
+- (void)chromePageDidCancelClose:(id)page {
+  NSString *tabID = [self tabIDForWebKitPage:page];
+  auto it = _tabRecords.find(ToStdString(tabID));
+  if (tabID == nil || it == _tabRecords.end()) {
+    return;
+  }
+  it->second.isClosing = false;
+  if (it->second.closeRequestID.empty()) {
+    return;
+  }
+  NSString *requestID = ToNSString(it->second.closeRequestID);
+  it->second.closeRequestID.clear();
+  [self notifyCloseRequestForTabID:tabID requestID:requestID outcome:BrowserTabCloseRequestOutcomeCancelled];
+}
+
+- (void)chromePage:(id)page
+    requestScreenShareForOrigin:(NSString *)origin
+                     completion:(void (^)(NSString *_Nullable mediaID))completion {
+  NSString *tabID = [self tabIDForWebKitPage:page];
+  void (^done)(NSString *) = [completion copy];
+  if (tabID == nil || _tabRecords.find(ToStdString(tabID)) == _tabRecords.end()) {
+    done(nil);
+    return;
+  }
+  if (_screenSharePickers == nil) {
+    _screenSharePickers = [NSMutableDictionary dictionary];
+  }
+  if (_screenSharePickers[tabID] != nil) {
+    done(nil);
+    return;
+  }
+  __weak BrowserTabController *weakSelf = self;
+  BrowserScreenSharePicker *picker = [[BrowserScreenSharePicker alloc]
+      initWithWindow:[self dialogWindowForTabID:tabID]
+              origin:origin
+          completion:^(NSString *mediaID) {
+            BrowserTabController *owner = weakSelf;
+            if (owner) {
+              [owner->_screenSharePickers removeObjectForKey:tabID];
+            }
+            done(mediaID);
+          }];
+  _screenSharePickers[tabID] = picker;
+  [picker present];
+}
+
+- (void)chromePage:(id)page didAutoResizeToSize:(NSSize)size {
+  if (self.onPageContentSizeChange != nil) {
+    self.onPageContentSizeChange(size);
+  }
+}
+
+- (void)chromePageRequestsActivation:(id)page {
+  NSString *tabID = [self tabIDForWebKitPage:page];
+  auto it = _tabRecords.find(ToStdString(tabID));
+  if (tabID == nil || it == _tabRecords.end() || it->second.isClosing) {
+    return;
+  }
+  id<BrowserTabControllerDelegate> delegate = self.delegate;
+  if ([delegate respondsToSelector:@selector(browserTabController:didRequestActivationOfTabWithID:)]) {
+    [delegate browserTabController:self didRequestActivationOfTabWithID:tabID];
   }
 }
 
@@ -8462,7 +8547,8 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
   it->second.closeRequestID = ToStdString(requestID);
   // The next tab shows first, under this page, as a switch does; the page closes once that tab has drawn. A CEF
   // page may still ask before closing, so it does this only once the close goes through (DoClose).
-  const BOOL showsSuccessor = !it->second.browser && [self showSuccessorBeforeClosingTabWithID:tabID];
+  const BOOL showsSuccessor = !it->second.browser && !ChromePageRunsUnloadHandlers(it->second) &&
+                              [self showSuccessorBeforeClosingTabWithID:tabID];
   it = _tabRecords.find(ToStdString(tabID));
   if (it == _tabRecords.end()) return YES;
   it->second.isClosing = true;
@@ -8492,6 +8578,11 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
   // accepted before this close, including the initial deferred engine load.
   if (it->second.browser) {
     CloseBrowserAfterPageModalWindows(it->second.browser, false);
+    return;
+  }
+  // The Chrome engine page goes once its handlers ran (webKitPageDidRequestClose:), or stays
+  // (chromePageDidCancelClose:).
+  if (CloseChromePageRunningUnloadHandlers(it->second)) {
     return;
   }
   [_successorsShownBeforeClose removeObjectForKey:tabID];
@@ -8792,7 +8883,14 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
 
 - (NSInteger)translateTabWithID:(NSString *)tabID toLanguage:(NSString *)language {
   auto it = _tabRecords.find(ToStdString(tabID));
-  if (it == _tabRecords.end() || !it->second.browser) {
+  if (it == _tabRecords.end()) {
+    return 0;
+  }
+  id<BrowserChromePage> chromePage = ChromePageOfRecord(it->second);
+  if ([chromePage respondsToSelector:@selector(translateToLanguage:)]) {
+    return [chromePage translateToLanguage:language];
+  }
+  if (!it->second.browser) {
     return 0;
   }
   return BrowserTranslatePage(it->second.browser->GetIdentifier(), language);
@@ -8800,6 +8898,11 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
 
 - (void)revertTranslationForTabWithID:(NSString *)tabID {
   auto it = _tabRecords.find(ToStdString(tabID));
+  id<BrowserChromePage> chromePage = it != _tabRecords.end() ? ChromePageOfRecord(it->second) : nil;
+  if ([chromePage respondsToSelector:@selector(revertTranslation)]) {
+    [chromePage revertTranslation];
+    return;
+  }
   if (it != _tabRecords.end() && it->second.browser) {
     BrowserRevertTranslation(it->second.browser->GetIdentifier());
   }
@@ -8807,7 +8910,14 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
 
 - (NSInteger)translationStateForTabWithID:(NSString *)tabID {
   auto it = _tabRecords.find(ToStdString(tabID));
-  if (it == _tabRecords.end() || !it->second.browser) {
+  if (it == _tabRecords.end()) {
+    return 0;
+  }
+  id<BrowserChromePage> chromePage = ChromePageOfRecord(it->second);
+  if ([chromePage respondsToSelector:@selector(translationState)]) {
+    return chromePage.translationState;
+  }
+  if (!it->second.browser) {
     return 0;
   }
   return BrowserTranslationState(it->second.browser->GetIdentifier());
@@ -8948,6 +9058,9 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
     return;
   }
 
+  if (!forceClose && CloseChromePageRunningUnloadHandlers(it->second)) {
+    return;
+  }
   const BOOL wasActive = [_activeTabID isEqualToString:tabID];
   if (it->second.peerPage != nil) {
     [self retirePageForTabID:tabID record:it->second];
@@ -9820,6 +9933,12 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
 - (void)updateBrowserVisibilityFocusingActiveTab:(BOOL)focusActive {
   dispatch_async(dispatch_get_main_queue(), ^{
     [self presentWaitingDialogs];
+    // The Chrome engine makes the shown tab Chrome's active one, for extensions (an action's popup,
+    // chrome.tabs.query) and Chrome's own idea of the page in use.
+    auto active = self->_tabRecords.find(ToStdString(self->_activeTabID));
+    if (active != self->_tabRecords.end()) {
+      [ChromePageOfRecord(active->second) setPageVisible:YES];
+    }
   });
   [self syncPeekCardsWithActiveTab];
   const std::string activeKey = ToStdString(_activeTabID);

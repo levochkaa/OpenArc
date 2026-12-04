@@ -42,13 +42,7 @@ LADYBIRD_ENGINE_FRAMEWORK = "OpenArc Ladybird.framework"
 # of one, that needs such a feature skips there with the reason, so a new check needs no entry here unless an engine
 # lacks what it tests (docs/cef-smoke-test.md).
 ENGINE_GAPS = {
-    "chrome": {
-        "extension-tab-list": "extensions also see the blank tab of the engine's hidden window",
-        "screen-share-picker": "OpenArc's screen share picker",
-        "extension-toolbar": "extension buttons in OpenArc's toolbar",
-        "site-permission-prompts": "site permission prompts in OpenArc's own card",
-        "translation": "translation",
-    },
+    "chrome": {},
     "webkit": {
         "chromium-extensions": "--load-extension loads a Chromium extension",
         "chromium-history": "WebKit pages write no Chromium History database",
@@ -474,8 +468,27 @@ class Instance:
         return status
 
     def main_window(self, cua: Cua) -> dict | None:
-        windows = [w for w in cua.windows(self.pid) if w.get("layer") == 0 and w["bounds"]["width"] > 400]
-        return max(windows, key=lambda w: w["bounds"]["width"] * w["bounds"]["height"], default=None)
+        # On the Chrome engine a profile's hidden Chrome window (alpha 0, "OpenArc Engine Host") rides along with
+        # OpenArc's window at the same frame.
+        windows = [w for w in cua.windows(self.pid) if w.get("layer") == 0 and w["bounds"]["width"] > 400
+                   and w.get("title") != "OpenArc Engine Host"]
+        if not windows:
+            return None
+        area = lambda w: w["bounds"]["width"] * w["bounds"]["height"]  # noqa: E731
+        largest = [w for w in windows if area(w) == max(area(w) for w in windows)]
+        # Of windows the same size, OpenArc's own has its window controls (browser.window.control).
+        if len(largest) == 1:
+            return largest[0]
+
+        def with_chrome():
+            for window in largest:
+                tree = cua.state(self.pid, window["window_id"], query="browser.window.control").get("tree_markdown", "")
+                if "browser.window.control" in tree:
+                    return window
+            return None
+
+        # Its accessibility tree may take a moment after launch; until then the caller asks again.
+        return with_chrome()
 
     # Teardown
 
@@ -804,7 +817,7 @@ class SmokeTest:
             self.facts["launch_seconds"] = round(time.time() - self.instance.started_at, 1)
             self.facts["initial_status"] = status
             if self.cua.available:
-                self.window = wait_until(lambda: self.instance.main_window(self.cua), 20, 0.5)
+                self.window = wait_until(lambda: self.instance.main_window(self.cua), 30, 0.5)
         except Exception as error:  # noqa: BLE001
             log(f"Setup failed: {error}")
             self.results.append({"name": "setup", "status": "fail", "evidence": str(error), "details": {}})

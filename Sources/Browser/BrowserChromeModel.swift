@@ -1241,6 +1241,10 @@ enum BrowserWindowMode: Equatable {
         tabDriver.onTabFocused = { [weak self] tabID in
             self?.handleSplitPaneFocused(tabID)
         }
+        tabDriver.onTabActivationRequested = { [weak self] tabID in
+            // A page's window.focus() or a click on its notification shows its tab, as in Chrome.
+            self?.selectTab(id: tabID)
+        }
         tabDriver.onSplitResized = { [weak self] tabIDs, fractions in
             self?.handleSplitResize(tabIDs: tabIDs, fractions: fractions)
         }

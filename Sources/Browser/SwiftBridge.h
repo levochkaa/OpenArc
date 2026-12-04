@@ -17,6 +17,8 @@ void BrowserPrepareApplicationForCefShutdown(void);
 /// 1 when this process runs on the Chrome engine (Chrome's own framework). Fixed at launch: CEF is never loaded
 /// then. Whether pages open there is BrowserActivePageEngine's.
 int BrowserUsesChromeEngine(void);
+// The Chrome engine's framework, which exports the extension calls CEF's framework does; NULL on other engines.
+void* BrowserChromeEngineHandle(void);
 /// 1 while new pages open in WebKit alone: the active engine is WebKit. It changes with the engine setting.
 int BrowserUsesWebKitEngine(void);
 /// 1 while new pages open on Ladybird: the active engine is Ladybird. It changes with the engine setting.

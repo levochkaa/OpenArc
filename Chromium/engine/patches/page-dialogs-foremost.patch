@@ -1,0 +1,33 @@
+diff --git a/chrome/browser/ui/javascript_dialogs/javascript_tab_modal_dialog_manager_delegate_desktop.cc b/chrome/browser/ui/javascript_dialogs/javascript_tab_modal_dialog_manager_delegate_desktop.cc
+index f4e47bcb18e..81d8797279d 100644
+--- a/chrome/browser/ui/javascript_dialogs/javascript_tab_modal_dialog_manager_delegate_desktop.cc
++++ b/chrome/browser/ui/javascript_dialogs/javascript_tab_modal_dialog_manager_delegate_desktop.cc
+@@ -7,6 +7,7 @@
+ #include <algorithm>
+ #include <utility>
+ 
++#include "chrome/browser/openarc_engine_hooks.h"
+ #include "chrome/browser/profiles/profile.h"
+ #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
+ #include "chrome/browser/ui/browser_window/public/browser_window_interface_iterator.h"
+@@ -14,6 +15,8 @@
+ #include "chrome/browser/ui/tabs/tab_strip_model.h"
+ #include "components/javascript_dialogs/app_modal_dialog_manager.h"
+ #include "components/javascript_dialogs/tab_modal_dialog_manager.h"
++#include "content/public/browser/visibility.h"
++#include "content/public/browser/web_contents.h"
+ #include "components/javascript_dialogs/tab_modal_dialog_view.h"
+ #include "components/navigation_metrics/navigation_metrics.h"
+ #include "components/safe_browsing/buildflags.h"
+@@ -81,6 +84,11 @@ void JavaScriptTabModalDialogManagerDelegateDesktop::SetTabNeedsAttention(
+ }
+ 
+ bool JavaScriptTabModalDialogManagerDelegateDesktop::IsWebContentsForemost() {
++  // OpenArc's pages are background tabs of a hidden Browser, never Chrome's foreground tab: one is foremost while
++  // OpenArc shows it.
++  if (openarc::g_is_page && openarc::g_is_page(web_contents_)) {
++    return web_contents_->GetVisibility() != content::Visibility::HIDDEN;
++  }
+   BrowserWindowInterface* browser =
+       GetLastActiveBrowserWindowInterfaceWithAnyProfile();
+   if (!browser) {

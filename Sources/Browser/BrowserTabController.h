@@ -136,6 +136,9 @@ typedef NS_ENUM(NSInteger, BrowserTabCloseRequestOutcome) {
 // A visible Split View pane other than the active tab received focus.
 - (void)browserTabController:(BrowserTabController *)controller
              didFocusTabWithID:(NSString *)tabID;
+// A tab's page asks to be shown: window.focus() from another page, a click on one of its notifications.
+- (void)browserTabController:(BrowserTabController *)controller
+    didRequestActivationOfTabWithID:(NSString *)tabID;
 // Pane frames of the visible Split View in host view coordinates, in pane
 // order, after every layout that changes them; empty when no split is shown.
 - (void)browserTabController:(BrowserTabController *)controller

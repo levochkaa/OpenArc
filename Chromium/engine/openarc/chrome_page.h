@@ -6,6 +6,7 @@
 #import "openarc/BrowserChromeEngine.h"
 
 namespace content {
+class BrowserContext;
 class WebContents;
 }
 
@@ -29,6 +30,9 @@ void StartPages();
 void StopPages();
 
 void CancelDownload(NSString* downloadID);
+
+// The page of `context` the user was last in, for what Chrome runs on the page in use (an extension's action).
+content::WebContents* LastPageContents(content::BrowserContext* context);
 
 }  // namespace openarc
 

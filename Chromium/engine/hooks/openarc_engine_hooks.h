@@ -7,6 +7,7 @@
 #include <memory>
 #include <string>
 
+#include "content/public/browser/media_stream_request.h"
 #include "mojo/public/cpp/bindings/pending_remote.h"
 #include "services/network/public/mojom/url_loader_factory.mojom-forward.h"
 
@@ -59,6 +60,42 @@ inline SchemeLoaderFactoryHook g_scheme_loader_factory = nullptr;
 // OpenArc's throttles for a navigation, after Chrome's own (chrome/browser/chrome_content_browser_client.cc).
 using NavigationThrottlesHook = void (*)(content::NavigationThrottleRegistry& registry);
 inline NavigationThrottlesHook g_navigation_throttles = nullptr;
+
+// True for a page in one of OpenArc's windows. A popup or new window it opens becomes an OpenArc tab instead of a
+// Chrome window (chrome/browser/ui/browser_web_contents_delegate), and its JavaScript dialogs count as foremost
+// while OpenArc shows the page (chrome/browser/ui/javascript_dialogs).
+using IsPageHook = bool (*)(const content::WebContents* contents);
+inline IsPageHook g_is_page = nullptr;
+
+// One of OpenArc's pages asks to be shown (window.focus() from another page, a notification click). True when the
+// page is OpenArc's.
+using PageActivateHook = bool (*)(content::WebContents* contents);
+inline PageActivateHook g_page_activate = nullptr;
+
+// Something the address bar shows changed outside a navigation, such as another page writing into a page's first,
+// empty document while its address is still loading (content::InvalidateTypes in `flags`).
+using PageNavigationStateHook = void (*)(content::WebContents* contents, unsigned flags);
+inline PageNavigationStateHook g_page_navigation_state = nullptr;
+
+// A page's beforeunload answered as its tab closes: `proceed` false keeps the page and its tab.
+using PageBeforeUnloadHook = void (*)(content::WebContents* contents, bool proceed);
+inline PageBeforeUnloadHook g_page_before_unload = nullptr;
+
+// A tab the extension APIs skip: the blank tab that holds a hidden window open, which is no page of OpenArc's
+// (chrome/browser/extensions/api/tabs).
+using HiddenFromExtensionsHook = bool (*)(const content::WebContents* contents);
+inline HiddenFromExtensionsHook g_hidden_from_extensions = nullptr;
+
+// A page's getDisplayMedia(): OpenArc's own screen share picker answers it, as on CEF. True when it took
+// `callback` (chrome/browser/ui/browser_web_contents_delegate).
+using DisplayMediaRequestHook = bool (*)(content::WebContents* contents,
+                                         const content::MediaStreamRequest& request,
+                                         content::MediaResponseCallback& callback);
+inline DisplayMediaRequestHook g_display_media_request = nullptr;
+
+// A page that sizes itself to its content (an extension's popup) took a new size.
+using PageAutoResizeHook = void (*)(content::WebContents* contents, int width, int height);
+inline PageAutoResizeHook g_page_auto_resize = nullptr;
 
 }  // namespace openarc
 

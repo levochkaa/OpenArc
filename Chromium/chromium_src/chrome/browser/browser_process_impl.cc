@@ -7,6 +7,12 @@
 #include <stddef.h>
 #include <stdio.h>
 
+#include "build/build_config.h"
+
+#if BUILDFLAG(IS_MAC)
+#include <CoreFoundation/CoreFoundation.h>
+#endif
+
 #include <algorithm>
 #include <array>
 #include <map>
@@ -986,6 +992,15 @@ void RequestProxyResolvingSocketFactory(
 }  // namespace
 
 void BrowserProcessImpl::EndSession() {
+#if BUILDFLAG(IS_MAC)
+  // OpenArc: on SIGTERM (logout, shutdown, an update, kill) Chrome ends the
+  // session here and then terminates the process at once, so the app's own
+  // quit never runs. Its observer of this notification saves its session and
+  // windows now, synchronously, on this (the main) thread.
+  CFNotificationCenterPostNotification(
+      CFNotificationCenterGetLocalCenter(),
+      CFSTR("OpenArcEngineSessionEnding"), nullptr, nullptr, true);
+#endif
   // Mark all the profiles as clean.
   ProfileManager* pm = profile_manager();
   scoped_refptr<RundownTaskCounter> rundown_counter =

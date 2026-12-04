@@ -56,7 +56,7 @@ is built (chromium-engine, sandbox, engine-version, webkit-engine) expect what e
 
 | Engine | Lacks |
 | --- | --- |
-| chrome | extensions see the blank tab of its hidden window, OpenArc's screen share picker, extension buttons in the toolbar, site permission prompts in OpenArc's own card, translation (not yet built) |
+| chrome | nothing |
 | webkit | Chromium extensions, Chromium's History database, OpenArc's screen share picker, site notifications (WKWebView answers `denied` without a private call), translation |
 | ladybird | Chromium extensions, Chromium's History database, WebAuthn, `getDisplayMedia`, translation |
 

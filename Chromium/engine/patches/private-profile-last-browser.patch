@@ -1,0 +1,46 @@
+diff --git a/chrome/browser/ui/browser_manager_service.cc b/chrome/browser/ui/browser_manager_service.cc
+index c9ca8806600..422aeea4dfa 100644
+--- a/chrome/browser/ui/browser_manager_service.cc
++++ b/chrome/browser/ui/browser_manager_service.cc
+@@ -6,6 +6,8 @@
+ 
+ #include <algorithm>
+ 
++#include "base/memory/weak_ptr.h"
++
+ #include "chrome/browser/browser_process.h"
+ #include "chrome/browser/lifetime/application_lifetime_desktop.h"
+ #include "chrome/browser/lifetime/browser_shutdown.h"
+@@ -142,10 +144,14 @@ void BrowserManagerService::DeleteBrowser(
+   //
+   // TODO(crbug.com/40159237): Use ScopedProfileKeepAlive for Incognito too,
+   // instead of separate logic for Incognito and regular profiles.
++  // OpenArc: destroying the last Browser can take the private profile, and
++  // this service with it, down; read what follows through a weak pointer.
++  const bool last_browser = browsers_and_subscriptions_.empty();
++  base::WeakPtr<Profile> profile = profile_->GetWeakPtr();
+   target_browser_and_subscriptions->browser.reset();
+-  if (browsers_and_subscriptions_.empty() &&
+-      profile_->IsPrimaryOTRProfileWithRegularParent() &&
+-      !profile_->IsSystemProfile()) {
++  if (last_browser && profile && !profile->ShutdownStarted() &&
++      profile->IsPrimaryOTRProfileWithRegularParent() &&
++      !profile->IsSystemProfile()) {
+ #if BUILDFLAG(ENABLE_PRINT_PREVIEW)
+     // The Printing Background Manager holds onto preview dialog WebContents
+     // whose corresponding print jobs have not yet fully spooled. Make sure
+@@ -153,12 +159,12 @@ void BrowserManagerService::DeleteBrowser(
+     // profile so that their RenderFrameHosts can exit in time - see
+     // crbug.com/41235373
+     g_browser_process->background_printing_manager()
+-        ->DeletePreviewContentsForBrowserContext(&profile_.get());
++        ->DeletePreviewContentsForBrowserContext(profile.get());
+ #endif
+     // The incognito or isolated mode profile is no longer needed, this
+     // indirectly frees its cache and cookies once it gets destroyed at the
+     // appropriate time.
+-    ProfileDestroyer::DestroyOTRProfileWhenAppropriate(&profile_.get());
++    ProfileDestroyer::DestroyOTRProfileWhenAppropriate(profile.get());
+   }
+ 
+   // If we're exiting, send out the APP_TERMINATING notification to allow other
