@@ -148,7 +148,7 @@ message hook, since CEF's loop has no call for GPUI. Nothing of Helium's or unde
 | Page in a GPUI slot, UI over it | done (`NativeView`) | done (child HWND, owned pop-up) | done (X11 holder, pop-up) |
 | Window: sidebar, Spaces, tabs, folders, address row, command bar | done | done | done |
 | Session from and to the profile database | done | done | done |
-| Keyboard between page and UI, scrolling, resizing | done | typing and Enter checked; shortcuts over a page not checked | done (scrolling not checked) |
+| Keyboard between page and UI, scrolling, resizing | done | typing and Enter checked; shortcuts over a page not checked | done |
 | CEF | OpenArc's own build | CEF's prebuilt 158.0.7 (own build not started) | CEF's prebuilt 158.0.7 (own build not started) |
 | IME in GPUI fields | written (GPUI's input handler), not checked live | — | — |
 | Chrome engine (`ChromeMain`) under the shell | done | — | — |
@@ -172,7 +172,8 @@ with the saved session and the page fills its slot; clicking New Tab opens the c
 that takes the keyboard; typed text resolves through the core and Return opens the page in a new tab; titles and
 icons' letters reach the sidebar; focus returns to the window when the pop-up closes. With a page focused, ⌃T opens
 the command bar, ⌃W closes the tab and the next page takes the keyboard, and ⌃Q quits with every process gone; a
-click in the sidebar takes the keyboard from the page; resizing keeps the page in its slot.
+click in the sidebar takes the keyboard from the page; the wheel scrolls the page; resizing keeps the page in its
+slot.
 
 ## Not done yet
 
@@ -181,8 +182,7 @@ click in the sidebar takes the keyboard from the page; resizing keeps the page i
   page has focus (routed through the hook, unchecked), and the `RefCell already borrowed` errors logged while the
   pop-up closes (Windows sends activation messages during GPUI's update; nothing is lost but those events).
 - Linux: OpenArc's own CEF build, the CEF sandbox, rounded page corners, native Wayland, the Chrome engine, IME,
-  scrolling checked live, and fonts beyond the first installed of a short list of desktop faces
-  (`theme::choose_ui_font`).
+  and fonts beyond the first installed of a short list of desktop faces (`theme::choose_ui_font`).
 - On the Chrome engine: the shell's own permission prompts (Chrome shows its bubble), downloads, find in page.
 - Site icons (rows show the site's first letter), the Space's colors, Favorites editing, folder editing,
   Split View, downloads, extensions' buttons, permission prompts, find in page, context menus beyond the page's own,
