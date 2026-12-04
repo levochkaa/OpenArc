@@ -136,7 +136,9 @@ script/gpui_shell.sh linux-stop
 `xdotool` drives it on either display. The profile is `$XDG_DATA_HOME/OpenArc` (`OPENARC_DATA_DIR` replaces it;
 the scripts use `~/openarc-desktop/data`); CEF's log is `CEF/cef.log` in it. WSL mounts `/tmp/.X11-unix` read-only,
 and Xvfb still listens on its abstract socket. Under WSLg, `xdotool type` follows the Windows keyboard layout, which
-can turn punctuation into other characters; words type as they are.
+can turn punctuation into other characters; words type as they are. For an input method, start ibus with its XIM
+bridge on the display (`ibus-daemon --daemonize --xim --panel=disable`, then `ibus engine libpinyin`) and the
+shell with `XMODIFIERS=@im=ibus`: typed pinyin shows marked in the command bar and Space commits it.
 
 ## What was taken from Ardia
 
@@ -158,7 +160,7 @@ message hook, since CEF's loop has no call for GPUI. Nothing of Helium's or unde
 | Session from and to the profile database | done | done | done |
 | Keyboard between page and UI, scrolling, resizing | done | done (scrolling not checked) | done |
 | CEF | OpenArc's own build | CEF's prebuilt 158.0.7 (own build not started) | CEF's prebuilt 158.0.7 (own build not started) |
-| IME in GPUI fields | written (GPUI's input handler), not checked live | — | — |
+| IME in GPUI fields | written (GPUI's input handler), not checked live | — | done (XIM; ibus pinyin checked) |
 | Chrome engine (`ChromeMain`) under the shell | done | — | — |
 | Quit: pages close, the engine's loop ends, no helper left | done (both engines) | done (closing the window) | done |
 
@@ -189,8 +191,7 @@ slot.
 - Windows: OpenArc's own CEF build (cross-built from the Linux host or on the laptop), the CEF sandbox, the Chrome
   engine, IME into pages, and the `RefCell already borrowed` errors logged while the
   pop-up closes (Windows sends activation messages during GPUI's update; nothing is lost but those events).
-- Linux: OpenArc's own CEF build, the CEF sandbox, native Wayland, the Chrome engine, IME,
-  and fonts beyond the first installed of a short list of desktop faces (`theme::choose_ui_font`).
+- Linux: OpenArc's own CEF build, the CEF sandbox, native Wayland, the Chrome engine, IME into pages, and fonts beyond the first installed of a short list of desktop faces (`theme::choose_ui_font`).
 - On the Chrome engine: the shell's own permission prompts (Chrome shows its bubble), downloads, find in page.
 - Site icons (rows show the site's first letter), the Space's colors, Favorites editing, folder editing,
   Split View, downloads, extensions' buttons, permission prompts, find in page, context menus beyond the page's own,
