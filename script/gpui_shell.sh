@@ -32,6 +32,8 @@ Actions:
                its close button) and windows-stop (ends the process) follow.
   test         Run the shell's Rust tests.
   check        Build with warnings as errors and run the tests.
+  credits      Rewrite the shell's Rust crates section of Sources/Browser/Resources/Credits.html (after a crate
+               update or a new GPUI).
 
 --release builds optimized; the default is Cargo's dev profile, which optimizes GPUI anyway.
 EOF
@@ -286,6 +288,7 @@ case "$action" in
   stage) stage ;;
   run) run_copy ;;
   stop) stop_copy ;;
+  credits) python3 "$ROOT_DIR/script/rust_core_credits.py" --gpui-shell ;;
   test) run_cargo test --workspace ${cargo_profile[@]+"${cargo_profile[@]}"} ;;
   check)
     RUSTFLAGS="${RUSTFLAGS:-} -D warnings" run_cargo build --workspace ${cargo_profile[@]+"${cargo_profile[@]}"}

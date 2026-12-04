@@ -88,6 +88,10 @@ smoke test does ([cef-smoke-test.md](cef-smoke-test.md)). The copy keeps its pro
 windows and keeps drawing as if shown, so cua-driver captures and drives it without taking the front.
 `script/gpui_shell.sh stage APP` puts the library into a built app in place instead.
 
+The crates the shell links beyond the core's, on all three systems, are listed with their licenses in
+`Credits.html` (its "Rust crates of the GPUI shell" section); `script/gpui_shell.sh credits` rewrites it after a
+crate update or a new GPUI.
+
 The library is built by Cargo, not by Xcode: `./build.sh build` does not build or stage it, and an app without it
 starts the AppKit interface when asked for GPUI (it logs why).
 
@@ -190,4 +194,3 @@ slot.
   settings, history and the rest of the AppKit interface.
 - Sync: the shell reads and writes the session the Mac app syncs, but runs no sync service itself.
 - An update channel (`platform::Updater` has no implementation), and staging the library in release builds.
-- The Rust crates the shell adds beyond the core's are not yet in `Credits.html`'s generated Rust crates section.
