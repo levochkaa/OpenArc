@@ -637,8 +637,12 @@ impl WgpuContext {
                 wgpu::DeviceType::VirtualGpu => 3,
                 wgpu::DeviceType::Cpu => 4,
             };
-            let backend_priority: u8 = match info.backend {
-                wgpu::Backend::Vulkan | wgpu::Backend::Metal | wgpu::Backend::Dx12 => 0,
+            // A software Vulkan device presents nothing to an X11 window (Xvfb, XWayland under WSLg),
+            // while the software GL device draws, so among CPU renderers GL comes first.
+            let backend_priority: u8 = match (info.device_type, info.backend) {
+                (wgpu::DeviceType::Cpu, wgpu::Backend::Gl) => 0,
+                (wgpu::DeviceType::Cpu, _) => 1,
+                (_, wgpu::Backend::Vulkan | wgpu::Backend::Metal | wgpu::Backend::Dx12) => 0,
                 _ => 1,
             };
 

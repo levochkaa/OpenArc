@@ -246,9 +246,7 @@ linux_run() {
       sleep 1
     fi
     cd $LINUX_DIR && rm -f openarc-shell.log
-    # Mesa's software Vulkan presents nothing to an Xvfb window; on a virtual display GPUI draws with GL.
-    vulkan=''; [ '$display' = ':0' ] || vulkan='VK_ICD_FILENAMES=/nonexistent.json'
-    env \$vulkan DISPLAY=$display OPENARC_DATA_DIR=\$HOME/$REMOTE_ROOT/data setsid -f ./openarc --no-activate \
+    env DISPLAY=$display OPENARC_DATA_DIR=\$HOME/$REMOTE_ROOT/data setsid -f ./openarc --no-activate \
       --openarc-shell-log=debug --openarc-shell-log-file=$LINUX_DIR/openarc-shell.log >/dev/null 2>&1
     echo started"
 }
@@ -261,7 +259,14 @@ case "$action" in
   linux-build) linux_build ;;
   linux-run) linux_run ;;
   linux-shot)
-    ssh "$DESKTOP_HOST" "DISPLAY=$LINUX_DISPLAY import -window root /tmp/openarc-linux-shot.png"
+    # Xvfb: the whole virtual screen. WSLg (--wslg): only the shell's own windows, never the Windows desktop.
+    if [[ " ${app_arguments[*]:-} " == *" --wslg "* ]]; then
+      ssh "$DESKTOP_HOST" "window=\$(DISPLAY=:0 xdotool search --onlyvisible --pid \$(pgrep -xo openarc) 2>/dev/null | head -1)
+        [ -n \"\$window\" ] || { echo 'no OpenArc window' >&2; exit 1; }
+        DISPLAY=:0 import -window \$window /tmp/openarc-linux-shot.png"
+    else
+      ssh "$DESKTOP_HOST" "DISPLAY=$LINUX_DISPLAY import -window root /tmp/openarc-linux-shot.png"
+    fi
     scp -q "$DESKTOP_HOST:/tmp/openarc-linux-shot.png" "${app:-/tmp/openarc-linux-shot.png}"
     ;;
   linux-stop) ssh "$DESKTOP_HOST" "pkill -x openarc || true" ;;
