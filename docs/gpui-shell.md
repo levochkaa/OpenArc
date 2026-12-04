@@ -103,6 +103,7 @@ on the Windows laptop, which is the same machine:
 script/gpui_shell.sh windows-build      # also stops a running copy, which would keep the executable locked
 script/gpui_shell.sh windows-run        # in the background, --no-activate, logs to openarc-shell.log beside it
 script/gpui_shell.sh windows-shot /tmp/shot.png
+script/gpui_shell.sh windows-close      # as the window's close button; windows-stop ends the process
 ```
 
 Windows of the desktop session are out of reach from SSH (session 0), so `windows_check.ps1` runs itself as a
@@ -152,7 +153,7 @@ message hook, since CEF's loop has no call for GPUI. Nothing of Helium's or unde
 | CEF | OpenArc's own build | CEF's prebuilt 158.0.7 (own build not started) | CEF's prebuilt 158.0.7 (own build not started) |
 | IME in GPUI fields | written (GPUI's input handler), not checked live | — | — |
 | Chrome engine (`ChromeMain`) under the shell | done | — | — |
-| Quit: pages close, the engine's loop ends, no helper left | done (both engines) | — | done |
+| Quit: pages close, the engine's loop ends, no helper left | done (both engines) | done (closing the window) | done |
 
 Checked live on the Mac (cua-driver, isolated copy): the window opens with the saved session; ⌘T opens the command
 bar over the page; typed text resolves through the core; Return opens the page in a new tab; titles and loading
@@ -165,7 +166,7 @@ the command bar shows over its page; ⌘Q closes the pages and every process exi
 Checked live on Windows 11 (the laptop, 150% scale): the window opens with the system title bar; the page sits in its
 slot at device pixels; text typed into the command bar resolves through the core; Return opens the page in a new tab;
 titles reach the sidebar; clicking New Tab opens the command bar as an owned pop-up over the page and it grows with
-its suggestions.
+its suggestions; closing the window (`windows-close`) closes the pages and ends every process.
 
 Checked live on Linux (the build host's Ubuntu 22.04, on Xvfb and through WSLg with a real window): the window opens
 with the saved session and the page fills its slot; clicking New Tab opens the command bar as a pop-up over the page
