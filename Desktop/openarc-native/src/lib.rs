@@ -1,5 +1,10 @@
 //! The platform views the GPUI shell puts pages in, for every engine (docs/gpui-shell.md).
 
+#[cfg(windows)]
+mod windows;
+#[cfg(windows)]
+pub use windows::{PageContainer, order_window_back};
+
 #[cfg(target_os = "macos")]
 mod ffi {
     use std::ffi::c_void;

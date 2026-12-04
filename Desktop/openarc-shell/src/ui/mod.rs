@@ -73,9 +73,10 @@ pub fn open_window(
     let bounds = Bounds::centered(None, size(px(1280.), px(820.)), cx);
     let options = WindowOptions {
         window_bounds: Some(WindowBounds::Windowed(bounds)),
+        // macOS draws its window controls over the sidebar; elsewhere the system's title bar stays.
         titlebar: Some(TitlebarOptions {
             title: Some("OpenArc".into()),
-            appears_transparent: true,
+            appears_transparent: cfg!(target_os = "macos"),
             traffic_light_position: Some(point(px(16.), px(16.))),
         }),
         window_min_size: Some(size(px(560.), px(400.))),

@@ -93,7 +93,15 @@ fn run_on_cef(options: LaunchOptions) -> i32 {
     }
     #[cfg(target_os = "macos")]
     let application = gpui_platform::attached_macos_application(openarc_cef::quit);
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(target_os = "windows")]
+    let application = match gpui_platform::attached_windows_application(openarc_cef::quit) {
+        Ok(application) => application,
+        Err(error) => {
+            log::error!("GPUI did not start: {error:#}");
+            return 1;
+        }
+    };
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
     let application = gpui_platform::application();
     #[cfg(target_os = "macos")]
     if !openarc_cef::prepare_application() {
@@ -148,28 +156,51 @@ fn run_on_chrome(_options: LaunchOptions, _framework_binary: &str, _arguments: &
     1
 }
 
-struct StderrLogger;
+/// Writes the shell's log to stderr, or to the file `--openarc-shell-log-file=PATH` names (Windows and Linux
+/// checks start the shell without a terminal).
+struct ShellLogger {
+    file: Option<std::sync::Mutex<std::fs::File>>,
+}
 
-impl log::Log for StderrLogger {
+impl log::Log for ShellLogger {
     fn enabled(&self, metadata: &log::Metadata) -> bool {
         metadata.level() <= log::max_level()
     }
 
     fn log(&self, record: &log::Record) {
-        if self.enabled(record.metadata()) && record.target().starts_with("openarc") {
-            eprintln!("[openarc-shell {}] {}", record.level(), record.args());
+        if !self.enabled(record.metadata()) || !record.target().starts_with("openarc") {
+            return;
+        }
+        let line = format!("[openarc-shell {}] {}\n", record.level(), record.args());
+        match &self.file {
+            Some(file) => {
+                if let Ok(mut file) = file.lock() {
+                    use std::io::Write as _;
+                    let _ = file.write_all(line.as_bytes());
+                }
+            }
+            None => eprint!("{line}"),
         }
     }
 
     fn flush(&self) {}
 }
 
+fn argument_value(name: &str) -> Option<String> {
+    std::env::args().find_map(|arg| arg.strip_prefix(name).and_then(|rest| rest.strip_prefix('=')).map(str::to_owned))
+}
+
 fn init_logging() {
-    static LOGGER: StderrLogger = StderrLogger;
-    if log::set_logger(&LOGGER).is_ok() {
+    let file = argument_value("--openarc-shell-log-file")
+        .and_then(|path| std::fs::OpenOptions::new().create(true).append(true).open(path).ok());
+    let logger: &'static ShellLogger = Box::leak(Box::new(ShellLogger { file: file.map(std::sync::Mutex::new) }));
+    if log::set_logger(logger).is_ok() {
         // OPENARC_SHELL_LOG=debug logs input and page events too.
         let debug = std::env::var("OPENARC_SHELL_LOG").is_ok_and(|level| level == "debug")
             || std::env::args().any(|arg| arg == "--openarc-shell-log=debug");
         log::set_max_level(if debug { log::LevelFilter::Debug } else { log::LevelFilter::Info });
     }
+    std::panic::set_hook(Box::new(|info| {
+        log::error!("panic: {info}\n{}", std::backtrace::Backtrace::force_capture());
+    }));
 }

@@ -21,3 +21,7 @@ raw-window-handle = "0.6"
 
 [target.'cfg(target_os = "macos")'.dependencies]
 openarc-chrome.workspace = true
+
+# Windows and Linux have no system SQLite to share; the core builds its own.
+[target.'cfg(not(target_vendor = "apple"))'.dependencies]
+openarc-core = { workspace = true, features = ["bundled-sqlite"] }

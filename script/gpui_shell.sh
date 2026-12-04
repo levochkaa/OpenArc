@@ -20,6 +20,11 @@ Actions:
                profile (--runtime-suffix=gpui-shell), --no-activate, the mock keychain. Prints the copy's
                main process id. Arguments after -- go to the app. --fresh starts from an empty profile.
   stop         Stop the copy `run` started.
+  windows-build  Cross-build the Windows shell on the Linux build host (OPENARC_DESKTOP_HOST, default wsl) with
+               cargo-xwin and lay it out with CEF's Windows files on the Windows disk (OPENARC_WINDOWS_DIR, default
+               /mnt/c/Users/lev/OpenArcGPUI as the build host sees it).
+  windows-run  Start that build in the Windows user's desktop session over `ssh win`, in the background
+               (--no-activate), logging to openarc-shell.log beside it; windows-shot PNG and windows-stop follow.
   test         Run the shell's Rust tests.
   check        Build with warnings as errors and run the tests.
 
@@ -55,7 +60,7 @@ while [[ $# -gt 0 ]]; do
       exit 0
       ;;
     *)
-      if [[ ("$action" == "stage" || "$action" == "run") && -z "$app" ]]; then
+      if [[ ("$action" == "stage" || "$action" == "run" || "$action" == "windows-shot") && -z "$app" ]]; then
         app="$1"
       else
         usage >&2
@@ -184,7 +189,46 @@ PLIST
   echo "$pid"
 }
 
+DESKTOP_HOST="${OPENARC_DESKTOP_HOST:-wsl}"
+REMOTE_ROOT="openarc-desktop"
+CEF_DISTRIBUTION="cef_binary_158.0.7+g8900448+chromium-158.0.8127.108"
+WINDOWS_DIR="${OPENARC_WINDOWS_DIR:-/mnt/c/Users/lev/OpenArcGPUI}"
+WINDOWS_DIR_NATIVE='C:\Users\lev\OpenArcGPUI'
+
+sync_sources() {
+  (cd "$ROOT_DIR" && rsync -az --delete --exclude target --exclude .git -R Desktop ThirdParty/gpui Core \
+    Sources/Shared Sources/Browser/ChromeEngine/BrowserChromeEngine.h "$DESKTOP_HOST:$REMOTE_ROOT/src/")
+}
+
+windows_build() {
+  sync_sources
+  # Chromium's own clang (clang-cl, lld-link) from the CEF build root compiles the C++ parts.
+  ssh "$DESKTOP_HOST" "set -e; export PATH=\$HOME/.cargo/bin:\$HOME/cef-mac/chromium/src/third_party/llvm-build/Release+Asserts/bin:\$PATH
+    export OPENARC_CEF_DIR=\$HOME/$REMOTE_ROOT/cef/${CEF_DISTRIBUTION}_windows64_minimal
+    cd \$HOME/$REMOTE_ROOT/src/Desktop
+    nice cargo xwin build -p openarc-desktop --bin openarc --target x86_64-pc-windows-msvc ${cargo_profile[*]:-}
+    mkdir -p '$WINDOWS_DIR'
+    cp -u \$OPENARC_CEF_DIR/Release/*.dll \$OPENARC_CEF_DIR/Release/*.bin '$WINDOWS_DIR/'
+    cp -ru \$OPENARC_CEF_DIR/Resources/* '$WINDOWS_DIR/'
+    cp target/x86_64-pc-windows-msvc/$profile/openarc.exe '$WINDOWS_DIR/'"
+  scp -q "$ROOT_DIR/script/gpui_shell/windows_check.ps1" "win:C:/Users/lev/OpenArcGPUI/windows_check.ps1"
+}
+
+windows_check() {
+  ssh win "powershell -NoProfile -ExecutionPolicy Bypass -File $WINDOWS_DIR_NATIVE\\windows_check.ps1 $*"
+}
+
 case "$action" in
+  windows-build) windows_build ;;
+  windows-run)
+    windows_check stop >/dev/null 2>&1 || true
+    windows_check start "$WINDOWS_DIR_NATIVE\\openarc.exe" ${app_arguments[@]+"${app_arguments[@]}"}
+    ;;
+  windows-shot)
+    windows_check shot "$WINDOWS_DIR_NATIVE\\shot.png"
+    scp -q "win:C:/Users/lev/OpenArcGPUI/shot.png" "${app:-/tmp/openarc-windows-shot.png}"
+    ;;
+  windows-stop) windows_check stop ;;
   build) build ;;
   stage) stage ;;
   run) run_copy ;;

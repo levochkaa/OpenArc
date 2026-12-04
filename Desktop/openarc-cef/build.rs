@@ -24,7 +24,9 @@ fn main() {
     println!("cargo:rerun-if-changed=shim");
     println!("cargo:rerun-if-changed={}", cef_dir.join("include/cef_version.h").display());
 
-    let wrapper = build_wrapper(&cef_dir, &target_os);
+    // Windows builds the wrapper from its sources with the same compiler as the layer (clang-cl under
+    // cargo-xwin, or MSVC), so both agree on the C runtime; elsewhere CEF's CMake files build it.
+    let wrapper = if target_os == "windows" { build_wrapper_with_cc(&cef_dir) } else { build_wrapper(&cef_dir, &target_os) };
 
     let shared_sources = repository.join("Sources");
     let mut build = cc::Build::new();
@@ -52,8 +54,7 @@ fn main() {
                 .define("NOMINMAX", None)
                 .define("WIN32_LEAN_AND_MEAN", None)
                 .define("UNICODE", None)
-                .define("_UNICODE", None)
-                .static_crt(true);
+                .define("_UNICODE", None);
         }
         _ => {
             build.file(manifest_dir.join("shim/openarc_cef_linux.cc")).flag("-fno-exceptions").flag("-fno-rtti");
@@ -61,8 +62,10 @@ fn main() {
     }
     build.compile("openarc_cef_shim");
 
-    println!("cargo:rustc-link-search=native={}", wrapper.parent().unwrap().display());
-    println!("cargo:rustc-link-lib=static=cef_dll_wrapper");
+    if let Some(wrapper) = wrapper {
+        println!("cargo:rustc-link-search=native={}", wrapper.parent().unwrap().display());
+        println!("cargo:rustc-link-lib=static=cef_dll_wrapper");
+    }
     match target_os.as_str() {
         // The framework is loaded at run time by CefScopedLibraryLoader.
         "macos" => {
@@ -86,8 +89,43 @@ fn main() {
     println!("cargo:rustc-env=OPENARC_CEF_DISTRIBUTION={}", cef_dir.display());
 }
 
+/// Builds `libcef_dll_wrapper` from its sources with `cc` (Windows). `cc` links it itself.
+fn build_wrapper_with_cc(cef_dir: &Path) -> Option<PathBuf> {
+    let mut sources = Vec::new();
+    collect_sources(&cef_dir.join("libcef_dll"), &mut sources);
+    cc::Build::new()
+        .cpp(true)
+        .std("c++20")
+        .include(cef_dir)
+        .define("WRAPPING_CEF_SHARED", None)
+        .define("NOMINMAX", None)
+        .define("WIN32_LEAN_AND_MEAN", None)
+        .define("UNICODE", None)
+        .define("_UNICODE", None)
+        .define("NDEBUG", None)
+        .warnings(false)
+        .files(sources)
+        .compile("cef_dll_wrapper");
+    None
+}
+
+fn collect_sources(directory: &Path, sources: &mut Vec<PathBuf>) {
+    let Ok(entries) = std::fs::read_dir(directory) else { return };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if path.is_dir() {
+            collect_sources(&path, sources);
+        } else if path.extension().is_some_and(|extension| extension == "cc")
+            // Code signing checks for CEF's sandbox bootstrap, which the shell does not use.
+            && !path.ends_with("cef_certificate_util_win.cc")
+        {
+            sources.push(path);
+        }
+    }
+}
+
 /// Builds `libcef_dll_wrapper` with CEF's own CMake files, once per CEF version.
-fn build_wrapper(cef_dir: &Path, target_os: &str) -> PathBuf {
+fn build_wrapper(cef_dir: &Path, target_os: &str) -> Option<PathBuf> {
     let out_dir = PathBuf::from(env::var("OUT_DIR").unwrap());
     let build_dir = out_dir.join("cef-wrapper");
     let library_name = if target_os == "windows" { "libcef_dll_wrapper.lib" } else { "libcef_dll_wrapper.a" };
@@ -97,7 +135,7 @@ fn build_wrapper(cef_dir: &Path, target_os: &str) -> PathBuf {
     if let Some(library) = &library
         && std::fs::read_to_string(&stamp).is_ok_and(|built| built == version)
     {
-        return link_name(library, target_os);
+        return Some(link_name(library, target_os));
     }
 
     // CEF's CMake files ask for Doxygen only to document; a stub keeps them from failing without it.
@@ -127,7 +165,7 @@ fn build_wrapper(cef_dir: &Path, target_os: &str) -> PathBuf {
         .arg("libcef_dll_wrapper"));
     std::fs::write(&stamp, version).unwrap();
     let library = find_file(&build_dir, library_name).expect("CMake built no libcef_dll_wrapper");
-    link_name(&library, target_os)
+    Some(link_name(&library, target_os))
 }
 
 /// Cargo links `cef_dll_wrapper` by its usual name, so the library is copied to one.

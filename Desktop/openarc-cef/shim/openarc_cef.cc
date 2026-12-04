@@ -237,6 +237,13 @@ bool oa_cef_initialize(int argc,
   set(&cef_settings.root_cache_path, settings->root_cache_path);
   set(&cef_settings.cache_path, settings->cache_path);
   set(&cef_settings.locale, settings->locale);
+#if !defined(__APPLE__)
+  // Started without a terminal, CEF's log goes beside the profile.
+  if (settings->root_cache_path && *settings->root_cache_path) {
+    const std::string log_file = std::string(settings->root_cache_path) + "/cef.log";
+    set(&cef_settings.log_file, log_file.c_str());
+  }
+#endif
 
   return CefInitialize(PlatformMainArgs(argc, argv), cef_settings, CreateBrowserProcessApp(),
                        PlatformSandboxInfo());
@@ -278,7 +285,10 @@ oa_page_id oa_cef_page_create(void* parent, int width, int height, const char* u
   window_info.SetAsChild(PlatformWindowHandle(parent),
                          CefRect(0, 0, width, height));
   window_info.runtime_style = CEF_RUNTIME_STYLE_ALLOY;
+#if defined(__APPLE__)
+  // Elsewhere a page starts shown in its holder, which GPUI hides while the page is off screen.
   window_info.hidden = hidden;
+#endif
 
   CefBrowserSettings browser_settings;
   if (!CefBrowserHost::CreateBrowser(window_info, client, url ? url : "", browser_settings,
