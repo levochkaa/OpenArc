@@ -160,7 +160,7 @@ message hook, since CEF's loop has no call for GPUI. Nothing of Helium's or unde
 | Session from and to the profile database | done | done | done |
 | Keyboard between page and UI, scrolling, resizing | done | done (scrolling not checked) | done |
 | CEF | OpenArc's own build | CEF's prebuilt 158.0.7 (own build not started) | CEF's prebuilt 158.0.7 (own build not started) |
-| IME in GPUI fields | written (GPUI's input handler), not checked live | — | done (XIM; ibus pinyin checked) |
+| IME in GPUI fields | marked text checked (a dead key); a full composition needs the app active | — | done (XIM; ibus pinyin checked) |
 | Chrome engine (`ChromeMain`) under the shell | done | — | — |
 | Quit: pages close, the engine's loop ends, no helper left | done (both engines) | done (closing the window) | done |
 
