@@ -22,3 +22,8 @@ content/browser/renderer_host/browser_compositor_view_mac.mm
 extensions/browser/renderer_startup_helper.cc
 extensions/browser/webstore_install_helper.cc
 third_party/blink/renderer/core/timing/soft_navigation_heuristics.cc
+chrome/browser/shell_integration_mac.mm
+services/preferences/tracked/pref_hash_filter.cc
+services/preferences/tracked/pref_hash_filter.h
+services/preferences/tracked/pref_hash_store_impl.cc
+components/os_crypt/common/keychain_password_mac.mm

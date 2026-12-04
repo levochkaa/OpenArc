@@ -43,6 +43,7 @@
 #include "chrome/browser/ui/tabs/tab_strip_model.h"
 #include "chrome/browser/ui/tabs/tab_strip_model_observer.h"
 #include "chrome/browser/webdata_services/web_data_service_factory.h"
+#include "chrome/browser/webauthn/chrome_authenticator_request_delegate_mac.h"
 #include "chrome/common/chrome_constants.h"
 #include "chrome/common/chrome_isolated_world_ids.h"
 #include "components/autofill/core/browser/openarc_autofill_hooks.h"
@@ -907,6 +908,9 @@ void CancelDownload(NSString* downloadID) {
     [self createPageInProfile:profile];
   } else {
     OpenArcChromePage* __weak weakSelf = self;
+    // Profile prefs ask whether iCloud Keychain holds passkeys; answer from the
+    // last result instead of a synchronous XPC per profile.
+    ScopedICloudKeychainAnswerForPrefDefaults cached_icloud_keychain_answer;
     profiles->CreateProfileAsync(dir, base::BindOnce(^(Profile* loaded) {
                                    if (loaded) {
                                      [weakSelf createPageInProfile:loaded];

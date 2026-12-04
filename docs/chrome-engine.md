@@ -59,6 +59,17 @@ setting on and dimmed ([releasing.md](releasing.md#editions)).
   - Safe Storage (`chrome/browser/browser_process_impl.cc`): the app's user data directory is never Chromium's
     default, and Chromium 158 reported the "v10" key unavailable there, so cookies and passwords saved before 158
     stopped decrypting. "v10" stays readable; new data goes under "v11".
+  - The Safe Storage key is never replaced under existing data (`keychain_password_mac.mm`,
+    `browser_process_impl.cc`). A missing item is added only, never updated, and read back when it appeared
+    meanwhile; a user data directory that already holds cookies, logins or web data gets a new key only after the
+    item has been missing for 3 launches in a row (counted in `OpenArc Safe Storage Missing`). Until then the key
+    is reported unavailable and Chromium keeps the data it can't decrypt.
+  - Protected preferences survive a new Mac and a changed key (`pref_hash_filter.{h,cc}`,
+    `pref_hash_store_impl.cc`): an encrypted hash that doesn't verify falls back to the legacy HMAC, and what the
+    first, HMAC-only pass resets on a new Mac is set aside until the Safe Storage key verifies it, so extensions,
+    developer mode and startup pages are not lost.
+  - A copy started with `--no-activate` never makes itself the default browser or a scheme or file type handler
+    (`shell_integration_mac.mm`; the app's `BrowserDefaultBrowserService` refuses the same way).
   - A page keeps its last frame (`browser_compositor_view_mac.{h,mm}`, `render_widget_host_view_mac.mm`): across a
     same-site navigation, which swaps the page's view, until the new view draws; and while its window is occluded
     (another Space, a covering window), for up to 10 minutes and never under memory pressure. Each page view in
@@ -131,6 +142,8 @@ setting on and dimmed ([releasing.md](releasing.md#editions)).
     stopped the browser, as CEF's own patch does.
   - `tpm-metrics-off.patch`: no TPM benchmark on the Mac. It made and deleted Secure Enclave keys in the login
     keychain 45 s after every launch for a histogram nobody receives; CEF already turns it off.
+  - `passkey-configured-cached.patch`: while the layer loads a profile, whether iCloud Keychain holds passkeys is
+    answered from the last result and refreshed in the background instead of a synchronous XPC per profile.
 - The hooks (`Chromium/engine/hooks`) are null until `OpenArcChromeEngineMain` sets them,
   so the patched code behaves as Chrome's own otherwise.
 - The layer is based on Cra's engine bridge (github.com/VictorKildahl/cra, MIT License), credited in

@@ -15,3 +15,4 @@ password-prompts.patch
 form-history.patch
 mac-key-events.patch
 tpm-metrics-off.patch
+passkey-configured-cached.patch

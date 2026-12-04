@@ -18,7 +18,9 @@
 #include "base/command_line.h"
 #include "base/compiler_specific.h"
 #include "base/debug/leak_annotations.h"
+#include "base/files/file_enumerator.h"
 #include "base/files/file_path.h"
+#include "base/files/file_util.h"
 #include "base/functional/bind.h"
 #include "base/functional/callback.h"
 #include "base/functional/callback_helpers.h"
@@ -27,7 +29,10 @@
 #include "base/metrics/histogram_functions.h"
 #include "base/notimplemented.h"
 #include "base/notreached.h"
+#include "base/no_destructor.h"
 #include "base/path_service.h"
+#include "base/strings/string_number_conversions.h"
+#include "base/synchronization/lock.h"
 #include "base/run_loop.h"
 #include "base/synchronization/waitable_event.h"
 #include "base/task/sequenced_task_runner.h"
@@ -341,8 +346,85 @@ class UnavailableKeyProvider : public os_crypt_async::KeyProvider {
   const std::string tag_;
 };
 
+// OpenArc: when the "Chromium Safe Storage" item can't be found, Chromium made
+// a new key, and a profile whose item was only briefly invisible (at login,
+// for one) lost every cookie it had. A new key is made only for a user data
+// directory that holds no encrypted data yet, or once the item has been
+// missing for kLaunchesBeforeNewKey launches in a row: then it is really gone,
+// and a new key is the only way to save anything again.
+constexpr int kLaunchesBeforeNewKey = 3;
+constexpr char kSafeStorageMissingFile[] = "OpenArc Safe Storage Missing";
+
+bool UserDataDirHoldsEncryptedData(const base::FilePath& user_data_dir) {
+  base::FileEnumerator profiles(user_data_dir, /*recursive=*/false,
+                                base::FileEnumerator::DIRECTORIES);
+  for (base::FilePath dir = profiles.Next(); !dir.empty();
+       dir = profiles.Next()) {
+    for (const char* name :
+         {"Cookies", "Network/Cookies", "Login Data", "Web Data"}) {
+      if (base::PathExists(dir.Append(name))) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+base::FilePath SafeStorageMissingFile() {
+  base::FilePath user_data_dir;
+  if (!base::PathService::Get(chrome::DIR_USER_DATA, &user_data_dir)) {
+    return base::FilePath();
+  }
+  return user_data_dir.Append(kSafeStorageMissingFile);
+}
+
+// Runs on a worker thread, once or more per launch; decides once per launch.
+bool SafeStorageKeyMayBeCreated() {
+  static base::NoDestructor<base::Lock> lock;
+  static std::optional<bool> decision;
+  base::AutoLock auto_lock(*lock);
+  if (decision) {
+    return *decision;
+  }
+  const base::FilePath missing_file = SafeStorageMissingFile();
+  if (missing_file.empty() ||
+      !UserDataDirHoldsEncryptedData(missing_file.DirName())) {
+    decision = true;
+    return true;
+  }
+  int launches = 0;
+  std::string count;
+  if (base::ReadFileToString(missing_file, &count)) {
+    base::StringToInt(count, &launches);
+  }
+  ++launches;
+  if (launches >= kLaunchesBeforeNewKey) {
+    LOG(ERROR) << "Safe Storage key missing for " << launches
+               << " launches; making a new one";
+    base::DeleteFile(missing_file);
+    decision = true;
+    return true;
+  }
+  base::WriteFile(missing_file, base::NumberToString(launches));
+  decision = false;
+  return false;
+}
+
+void SafeStorageKeyFound() {
+  const base::FilePath missing_file = SafeStorageMissingFile();
+  if (!missing_file.empty() && base::PathExists(missing_file)) {
+    base::DeleteFile(missing_file);
+  }
+}
+
 }  // namespace
 #endif  // BUILDFLAG(IS_MAC)
+
+#if BUILDFLAG(IS_MAC)
+// Defined in components/os_crypt/common/keychain_password_mac.mm.
+extern bool (*g_openarc_safe_storage_key_may_be_created)();
+extern void (*g_openarc_safe_storage_key_found)();
+#endif
 
 using content::BrowserThread;
 using content::ChildProcessSecurityPolicy;
@@ -1691,6 +1773,8 @@ void BrowserProcessImpl::PreMainMessageLoopRun() {
 #endif  // BUILDFLAG(IS_POSIX) && !BUILDFLAG(IS_MAC) && !BUILDFLAG(IS_LINUX)
 
 #if BUILDFLAG(IS_MAC)
+  g_openarc_safe_storage_key_may_be_created = &SafeStorageKeyMayBeCreated;
+  g_openarc_safe_storage_key_found = &SafeStorageKeyFound;
   if (base::FeatureList::IsEnabled(features::kUseKeychainKeyProvider)) {
     if (!base::FeatureList::IsEnabled(
             features::kKeychainKeyProviderUserDataDirProtection) ||

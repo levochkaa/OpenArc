@@ -53,7 +53,12 @@ struct BrowserDefaultBrowserService {
     }
 
     private static func setDefaultHandler(for scheme: String, bundleIdentifier: String) -> OSStatus {
-        LSSetDefaultHandlerForURLScheme(scheme as CFString, bundleIdentifier as CFString)
+        // A copy an automated check started with `--no-activate` never changes the owner's default browser;
+        // Chromium's shell integration refuses the same way for the engines' own Make Default.
+        guard BrowserWindowPresentation.current.activatesApplication else {
+            return OSStatus(permErr)
+        }
+        return LSSetDefaultHandlerForURLScheme(scheme as CFString, bundleIdentifier as CFString)
     }
 
     @discardableResult func setAsDefaultBrowser() -> Bool {
