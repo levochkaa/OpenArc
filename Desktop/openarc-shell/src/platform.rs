@@ -63,6 +63,12 @@ impl PageSurface {
     /// The engine made the page; a native view already fills its slot.
     pub fn page_created(&self) {}
 
+    /// The window is about to go while its page still closes: nothing to do where the page's view outlives it.
+    pub fn release(&self) {}
+
+    /// The page is about to close; a native view hands the keyboard back itself.
+    pub fn yield_focus(&self) {}
+
     /// The element that shows the page.
     pub fn element(&self) -> AnyElement {
         self.view.clone().into_any_element()
@@ -120,6 +126,17 @@ impl PageSurface {
         self.placed.set(None);
     }
 
+    /// The page is about to close: the keyboard it holds goes to the window first.
+    pub fn yield_focus(&self) {
+        self.holder.yield_focus();
+    }
+
+    /// The window is about to go while its page still closes: the holder leaves it, since X destroys a
+    /// window's children with it and the engine could not finish closing the page.
+    pub fn release(&self) {
+        self.holder.release();
+    }
+
     /// The engine made the page's window, which now takes the holder's size.
     pub fn page_created(&self) {
         if let (Some(bounds), Some((page, engine))) = (self.placed.get(), self.page.borrow().as_ref()) {
@@ -128,12 +145,14 @@ impl PageSurface {
     }
 
     /// An element that moves the page's holder to where it is laid out, in device pixels, and fits the
-    /// page's own window to it.
+    /// page's own window to it. It carries the surface's focus, so actions dispatched while the page is
+    /// focused reach the window.
     pub fn element(&self) -> AnyElement {
+        use gpui::{InteractiveElement as _, ParentElement as _};
         let page = self.page.clone();
         let placed = self.placed.clone();
         let holder = self.holder.window();
-        gpui::canvas(
+        let canvas = gpui::canvas(
             move |bounds, window, _| {
                 let scale = window.scale_factor();
                 let device = (
@@ -152,8 +171,8 @@ impl PageSurface {
             },
             |_, _, _, _| {},
         )
-        .size_full()
-        .into_any_element()
+        .size_full();
+        gpui::div().track_focus(&self.focus_handle).size_full().child(canvas).into_any_element()
     }
 
     pub fn set_background(&self, _color: gpui::Hsla, _cx: &mut App) {}

@@ -92,7 +92,10 @@ pub fn open_window(
     window.update(cx, |_, window, cx| {
         let view = cx.entity();
         window.on_window_should_close(cx, move |_, cx| {
-            view.update(cx, |view, _| view.save_now());
+            view.update(cx, |view, _| {
+                view.save_now();
+                view.release_pages();
+            });
             true
         });
         if !activate {
@@ -106,7 +109,12 @@ pub fn open_window(
     })
     .detach();
     cx.on_app_quit(move |cx| {
-        window.update(cx, |view, _, _| view.save_now()).ok();
+        window
+            .update(cx, |view, _, _| {
+                view.save_now();
+                view.release_pages();
+            })
+            .ok();
         async {}
     })
     .detach();

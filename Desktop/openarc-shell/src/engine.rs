@@ -35,6 +35,8 @@ pub enum PageEvent {
     Closed(PageId),
     /// Every page closed after [`PageEngine::quit`].
     AllClosed,
+    /// A key kept with [`PageEngine::reserve_key`] was pressed in this page, which never saw it.
+    ReservedKey(PageId, u32),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -72,6 +74,12 @@ pub trait PageEngine {
         let _ = (page, parent);
         false
     }
+    /// Keeps `keystroke` from every page: pressing it in a page reports [`PageEvent::ReservedKey`] with `id`.
+    /// Returns false when the engine cannot.
+    fn reserve_key(&self, keystroke: &gpui::Keystroke, id: u32) -> bool {
+        let _ = (keystroke, id);
+        false
+    }
     /// Closes every page; [`PageEvent::AllClosed`] follows and the engine's message loop returns.
     fn quit(&self);
 }
@@ -94,8 +102,43 @@ impl CefEngine {
             Cef::Focused(page) => PageEvent::Focused(page),
             Cef::Closed(page) => PageEvent::Closed(page),
             Cef::AllClosed => PageEvent::AllClosed,
+            Cef::ReservedKey(page, id) => PageEvent::ReservedKey(page, id),
         }
     }
+}
+
+/// The Windows virtual-key code CEF reports for a GPUI key name, on every platform.
+fn windows_key_code(key: &str) -> Option<i32> {
+    let code = match key {
+        "left" => 0x25,
+        "up" => 0x26,
+        "right" => 0x27,
+        "down" => 0x28,
+        "tab" => 0x09,
+        "enter" => 0x0d,
+        "escape" => 0x1b,
+        "space" => 0x20,
+        "backspace" => 0x08,
+        "delete" => 0x2e,
+        "[" => 0xdb,
+        "]" => 0xdd,
+        "," => 0xbc,
+        "." => 0xbe,
+        "/" => 0xbf,
+        "-" => 0xbd,
+        "=" => 0xbb,
+        _ => {
+            let mut chars = key.chars();
+            match (chars.next(), chars.next()) {
+                (Some(char), None) if char.is_ascii_alphanumeric() => char.to_ascii_uppercase() as i32,
+                _ => match key.strip_prefix('f').and_then(|number| number.parse::<i32>().ok()) {
+                    Some(number @ 1..=24) => 0x6f + number,
+                    _ => return None,
+                },
+            }
+        }
+    };
+    Some(code)
 }
 
 impl PageEngine for CefEngine {
@@ -138,6 +181,25 @@ impl PageEngine for CefEngine {
 
     fn close(&self, page: PageId) {
         openarc_cef::close(page);
+    }
+
+    fn reserve_key(&self, keystroke: &gpui::Keystroke, id: u32) -> bool {
+        use openarc_cef::key_modifiers as cef;
+        let Some(code) = windows_key_code(&keystroke.key) else {
+            return false;
+        };
+        let modifiers = &keystroke.modifiers;
+        let flags = [
+            (modifiers.shift, cef::SHIFT),
+            (modifiers.control, cef::CONTROL),
+            (modifiers.alt, cef::ALT),
+            (modifiers.platform, cef::COMMAND),
+        ]
+        .into_iter()
+        .filter(|(down, _)| *down)
+        .fold(0, |flags, (_, flag)| flags | flag);
+        openarc_cef::reserve_key(code, flags, id);
+        true
     }
 
     fn quit(&self) {
@@ -240,4 +302,20 @@ impl PageEngine for NoEngine {
     fn set_bounds(&self, _page: PageId, _bounds: (i32, i32, i32, i32)) {}
     fn close(&self, _page: PageId) {}
     fn quit(&self) {}
+}
+
+#[cfg(test)]
+mod tests {
+    use super::windows_key_code;
+
+    #[test]
+    fn key_names_map_to_windows_key_codes() {
+        assert_eq!(windows_key_code("t"), Some(0x54));
+        assert_eq!(windows_key_code("1"), Some(0x31));
+        assert_eq!(windows_key_code("["), Some(0xdb));
+        assert_eq!(windows_key_code("right"), Some(0x27));
+        assert_eq!(windows_key_code("f5"), Some(0x74));
+        assert_eq!(windows_key_code("f25"), None);
+        assert_eq!(windows_key_code("home"), None);
+    }
 }

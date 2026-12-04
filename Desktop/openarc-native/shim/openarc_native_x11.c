@@ -49,6 +49,67 @@ void oa_native_x11_holder_place(uint64_t holder, int x, int y, int width, int he
   XFlush(display);
 }
 
+/// Moves the holder out of its parent, to the root window and off the screen, so destroying the parent
+/// leaves the page's window inside it alive for its engine to close.
+void oa_native_x11_holder_release(uint64_t holder) {
+  Display* display = HolderDisplay();
+  if (display && holder) {
+    XUnmapWindow(display, (Window)holder);
+    XReparentWindow(display, (Window)holder, DefaultRootWindow(display), 0, 0);
+    // Done before GPUI's own connection destroys the parent.
+    XSync(display, False);
+  }
+}
+
+/// Whether `window` is `ancestor` or inside it.
+static int IsWithin(Display* display, Window window, Window ancestor) {
+  while (window && window != PointerRoot) {
+    if (window == ancestor) {
+      return 1;
+    }
+    Window root = 0;
+    Window parent = 0;
+    Window* children = NULL;
+    unsigned count = 0;
+    if (!XQueryTree(display, window, &root, &parent, &children, &count)) {
+      return 0;
+    }
+    if (children) {
+      XFree(children);
+    }
+    if (parent == root) {
+      return 0;
+    }
+    window = parent;
+  }
+  return 0;
+}
+
+/// Gives keyboard focus held inside the holder (by its page) to the holder's parent, the GPUI window. A
+/// closing page's window takes the focus with it and X leaves it with no window.
+void oa_native_x11_holder_yield_focus(uint64_t holder) {
+  Display* display = HolderDisplay();
+  if (!display || !holder) {
+    return;
+  }
+  Window focus = 0;
+  int revert = 0;
+  XGetInputFocus(display, &focus, &revert);
+  if (IsWithin(display, focus, (Window)holder)) {
+    Window root = 0;
+    Window parent = 0;
+    Window* children = NULL;
+    unsigned count = 0;
+    if (XQueryTree(display, (Window)holder, &root, &parent, &children, &count)) {
+      if (children) {
+        XFree(children);
+      }
+      XSetInputFocus(display, parent, RevertToParent, CurrentTime);
+      XFlush(display);
+    }
+  }
+}
+
 void oa_native_x11_holder_destroy(uint64_t holder) {
   Display* display = HolderDisplay();
   if (display && holder) {

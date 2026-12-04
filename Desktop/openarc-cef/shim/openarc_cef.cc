@@ -38,9 +38,38 @@ void QuitWhenNoPages() {
   CefQuitMessageLoop();
 }
 
+struct ReservedKey {
+  int windows_key_code;
+  uint32_t modifiers;
+  uint32_t id;
+};
+
+std::vector<ReservedKey>& ReservedKeys() {
+  static std::vector<ReservedKey> keys;
+  return keys;
+}
+
+uint32_t KeyModifiers(uint32_t event_flags) {
+  uint32_t modifiers = 0;
+  if (event_flags & EVENTFLAG_SHIFT_DOWN) {
+    modifiers |= OA_KEY_SHIFT;
+  }
+  if (event_flags & EVENTFLAG_CONTROL_DOWN) {
+    modifiers |= OA_KEY_CONTROL;
+  }
+  if (event_flags & EVENTFLAG_ALT_DOWN) {
+    modifiers |= OA_KEY_ALT;
+  }
+  if (event_flags & EVENTFLAG_COMMAND_DOWN) {
+    modifiers |= OA_KEY_COMMAND;
+  }
+  return modifiers;
+}
+
 class PageClient : public CefClient,
                    public CefDisplayHandler,
                    public CefFocusHandler,
+                   public CefKeyboardHandler,
                    public CefLifeSpanHandler,
                    public CefLoadHandler {
  public:
@@ -66,6 +95,7 @@ class PageClient : public CefClient,
 
   CefRefPtr<CefDisplayHandler> GetDisplayHandler() override { return this; }
   CefRefPtr<CefFocusHandler> GetFocusHandler() override { return this; }
+  CefRefPtr<CefKeyboardHandler> GetKeyboardHandler() override { return this; }
   CefRefPtr<CefLifeSpanHandler> GetLifeSpanHandler() override { return this; }
   CefRefPtr<CefLoadHandler> GetLoadHandler() override { return this; }
 
@@ -97,6 +127,27 @@ class PageClient : public CefClient,
     if (g_callbacks.page_focused) {
       g_callbacks.page_focused(g_callbacks.context, id_);
     }
+  }
+
+  // CefKeyboardHandler
+  bool OnPreKeyEvent(CefRefPtr<CefBrowser> browser,
+                     const CefKeyEvent& event,
+                     CefEventHandle os_event,
+                     bool* is_keyboard_shortcut) override {
+    if (event.type != KEYEVENT_RAWKEYDOWN && event.type != KEYEVENT_KEYUP) {
+      return false;
+    }
+    const uint32_t modifiers = KeyModifiers(event.modifiers);
+    for (const ReservedKey& key : ReservedKeys()) {
+      if (key.windows_key_code == event.windows_key_code && key.modifiers == modifiers) {
+        // The key's release goes nowhere either, so the page never sees half a key press.
+        if (event.type == KEYEVENT_RAWKEYDOWN && g_callbacks.reserved_key) {
+          g_callbacks.reserved_key(g_callbacks.context, id_, key.id);
+        }
+        return true;
+      }
+    }
+    return false;
   }
 
   // CefLifeSpanHandler
@@ -342,6 +393,10 @@ void oa_cef_page_set_bounds(oa_page_id page, int x, int y, int width, int height
   if (CefRefPtr<CefBrowser> browser = BrowserForPage(page)) {
     PlatformSetPageBounds(browser, x, y, width, height);
   }
+}
+
+void oa_cef_reserve_key(int windows_key_code, uint32_t modifiers, uint32_t id) {
+  ReservedKeys().push_back({windows_key_code, modifiers, id});
 }
 
 void oa_cef_page_close(oa_page_id page) {

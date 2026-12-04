@@ -117,7 +117,10 @@ fn run_on_cef(options: LaunchOptions) -> i32 {
         }
     };
     #[cfg(target_os = "linux")]
-    let application = gpui_platform::attached_linux_application(openarc_cef::quit);
+    let application = gpui_platform::attached_linux_application(|| {
+        log::debug!("closing CEF's pages to quit");
+        openarc_cef::quit();
+    });
     #[cfg(target_os = "macos")]
     if !openarc_cef::prepare_application() {
         log::error!("cannot make NSApp GPUI's application class");

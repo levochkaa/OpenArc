@@ -35,6 +35,16 @@ pub enum PageEvent {
     Closed(PageId),
     /// Every page closed after [`quit`]; the message loop returns next.
     AllClosed,
+    /// A key kept with [`reserve_key`] was pressed in this page, which never saw it.
+    ReservedKey(PageId, u32),
+}
+
+/// Modifiers of a key kept from pages ([`reserve_key`]).
+pub mod key_modifiers {
+    pub const SHIFT: u32 = 1 << 0;
+    pub const CONTROL: u32 = 1 << 1;
+    pub const ALT: u32 = 1 << 2;
+    pub const COMMAND: u32 = 1 << 3;
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -76,6 +86,7 @@ mod ffi {
         pub page_focused: extern "C" fn(*mut c_void, PageId),
         pub page_closed: extern "C" fn(*mut c_void, PageId),
         pub all_pages_closed: extern "C" fn(*mut c_void),
+        pub reserved_key: extern "C" fn(*mut c_void, PageId, u32),
     }
 
     #[repr(C)]
@@ -98,6 +109,7 @@ mod ffi {
             callbacks: *const Callbacks,
         ) -> bool;
         pub fn oa_cef_run_message_loop();
+        pub fn oa_cef_reserve_key(windows_key_code: c_int, modifiers: u32, id: u32);
         pub fn oa_cef_quit();
         pub fn oa_cef_shutdown();
         pub fn oa_cef_page_create(
@@ -163,6 +175,9 @@ extern "C" fn page_closed(context: *mut c_void, page: PageId) {
 }
 extern "C" fn all_pages_closed(context: *mut c_void) {
     sink(context)(PageEvent::AllClosed);
+}
+extern "C" fn reserved_key(context: *mut c_void, page: PageId, id: u32) {
+    sink(context)(PageEvent::ReservedKey(page, id));
 }
 
 /// Owns C copies of the process arguments for CEF, which keeps pointers to them.
@@ -230,6 +245,7 @@ pub fn initialize(args: &[String], settings: &Settings, sink: impl Fn(PageEvent)
         page_focused,
         page_closed,
         all_pages_closed,
+        reserved_key,
     };
     let optional = |value: &Option<String>| value.as_deref().map(c_string);
     let framework_dir = optional(&settings.framework_dir);
@@ -318,6 +334,13 @@ pub fn set_bounds(page: PageId, x: i32, y: i32, width: i32, height: i32) {
 pub fn close(page: PageId) {
     // SAFETY: an unknown page is ignored.
     unsafe { ffi::oa_cef_page_close(page) }
+}
+
+/// Keeps a key from every page: `windows_key_code` (a Windows virtual-key code, which CEF reports on every
+/// platform) with exactly `modifiers` ([`key_modifiers`]) reports [`PageEvent::ReservedKey`] with `id` instead.
+pub fn reserve_key(windows_key_code: i32, modifiers: u32, id: u32) {
+    // SAFETY: adds to a list the UI thread reads.
+    unsafe { ffi::oa_cef_reserve_key(windows_key_code, modifiers, id) }
 }
 
 /// Linux: calls `ready` on CEF's UI thread whenever `fd` can be read, and at least every

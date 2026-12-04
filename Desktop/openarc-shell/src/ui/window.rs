@@ -32,7 +32,7 @@ const COMMAND_BAR_TOP: Pixels = px(72.);
 
 /// The window's shortcuts; `primary` is "cmd" on macOS and "ctrl" elsewhere.
 pub fn key_bindings(primary: &str) -> Vec<KeyBinding> {
-    let alt = if cfg!(target_os = "macos") { "alt" } else { "alt" };
+    let alt = "alt";
     vec![
         KeyBinding::new(crate::ui::keys(format!("{primary}-t")), NewTab, None),
         KeyBinding::new(crate::ui::keys(format!("{primary}-l")), OpenLocation, None),
@@ -61,9 +61,50 @@ fn reserve_shortcuts(view: &NativeView) {
     view.reserve_action::<Quit>();
 }
 
+/// Keeps the window's shortcuts from pages through the engine, where the page's own window takes the keyboard
+/// and no native view of GPUI's sees the keys first (Linux). Returns each kept shortcut's action, by id.
+fn reserve_engine_shortcuts(engine: &dyn PageEngine) -> Vec<Box<dyn gpui::Action>> {
+    if !cfg!(target_os = "linux") {
+        return Vec::new();
+    }
+    static RESERVED: std::sync::Once = std::sync::Once::new();
+    let bindings = key_bindings(crate::ui::primary_modifier());
+    RESERVED.call_once(|| {
+        for (id, binding) in bindings.iter().enumerate() {
+            if let [keystroke] = binding.keystrokes()
+                && !engine.reserve_key(keystroke.inner(), id as u32)
+            {
+                log::warn!("{} cannot keep {:?} from pages", engine.name(), keystroke.inner().key);
+            }
+        }
+    });
+    bindings.iter().map(|binding| binding.action().boxed_clone()).collect()
+}
+
 struct LivePage {
     page: PageId,
     surface: PageSurface,
+    /// Linux: gives the page the keyboard when the window focuses its slot. A native view does that itself
+    /// on macOS and Windows.
+    _focus: Option<Subscription>,
+}
+
+impl LivePage {
+    fn new(page: PageId, surface: PageSurface, window: &mut Window, cx: &mut Context<BrowserWindow>) -> Self {
+        let focus = cfg!(target_os = "linux").then(|| {
+            cx.on_focus(&surface.focus_handle(cx), window, move |this, window, _| {
+                // After the frame that shows the page's window, which takes no focus before; and only while the
+                // window is active, since a page taking focus can activate its window.
+                let engine = this.engine.clone();
+                window.on_next_frame(move |window, _| {
+                    if window.is_window_active() {
+                        engine.set_focus(page, true);
+                    }
+                });
+            })
+        });
+        Self { page, surface, _focus: focus }
+    }
 }
 
 /// The command bar while it is open, and where it shows.
@@ -116,6 +157,8 @@ pub struct BrowserWindow {
     focus_handle: FocusHandle,
     save_task: Option<Task<()>>,
     renders: u64,
+    /// The actions of the shortcuts the engine keeps from pages, by the id it reports them with.
+    reserved_actions: Vec<Box<dyn gpui::Action>>,
     _events: Task<()>,
 }
 
@@ -150,13 +193,23 @@ impl BrowserWindow {
             focus_handle: cx.focus_handle(),
             save_task: None,
             renders: 0,
+            reserved_actions: Vec::new(),
             _events: events,
         };
+        this.reserved_actions = reserve_engine_shortcuts(this.engine.as_ref());
         this.show_current_tab(window, cx);
         if this.session.shown_tab().is_none() {
             this.open_command_bar(CommandBarMode::NewTab, window, cx);
         }
         this
+    }
+
+    /// Keeps the pages' own windows alive past this window's, for their engine to close (quit, window closed).
+    pub fn release_pages(&self) {
+        log::debug!("releasing {} pages from the window", self.pages.len());
+        for live in self.pages.values() {
+            live.surface.release();
+        }
     }
 
     /// The session as it stands, for a save at quit.
@@ -209,7 +262,7 @@ impl BrowserWindow {
                     if let Some(page) = page {
                         surface.set_page(page, self.engine.clone());
                         self.tabs_by_page.insert(page, tab_id.clone());
-                        self.pages.insert(tab_id.clone(), LivePage { page, surface });
+                        self.pages.insert(tab_id.clone(), LivePage::new(page, surface, window, cx));
                     }
                 }
                 Err(error) => log::error!("no page surface: {error:#}"),
@@ -287,7 +340,7 @@ impl BrowserWindow {
                         surface.set_background(Theme::for_window(window).content_background_hsla(), cx);
                         self.engine.set_hidden(page, !foreground);
                         self.tabs_by_page.insert(page, tab.clone());
-                        self.pages.insert(tab, LivePage { page, surface });
+                        self.pages.insert(tab, LivePage::new(page, surface, window, cx));
                     }
                     _ => self.engine.close(page),
                 }
@@ -305,6 +358,11 @@ impl BrowserWindow {
                     live.surface.page_created();
                 }
             }
+            PageEvent::ReservedKey(_, id) => {
+                if let Some(action) = self.reserved_actions.get(id as usize) {
+                    window.dispatch_action(action.boxed_clone(), cx);
+                }
+            }
             PageEvent::FaviconChanged(..) | PageEvent::Focused(_) | PageEvent::AllClosed => {}
         }
         cx.notify();
@@ -320,6 +378,7 @@ impl BrowserWindow {
 
     fn close_tab_id(&mut self, tab: &str, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(live) = self.pages.remove(tab) {
+            live.surface.yield_focus();
             self.engine.close(live.page);
             if self.shown_page == Some(live.page) {
                 self.shown_page = None;

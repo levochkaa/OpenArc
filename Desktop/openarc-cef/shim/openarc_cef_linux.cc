@@ -50,7 +50,8 @@ CefWindowHandle PlatformWindowHandle(void* parent) {
 void PlatformPageCreated(CefRefPtr<CefBrowser> browser) {}
 
 bool PlatformRemovePageView(CefRefPtr<CefBrowser> browser) {
-  // CEF destroys its own X11 window; the GPUI window stays.
+  // CEF closes the page's own X11 window (its widget, not the GPUI window), which finishes the close; a
+  // window destroyed under it would leave the close unfinished.
   return false;
 }
 

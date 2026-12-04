@@ -42,7 +42,17 @@ typedef struct oa_cef_callbacks {
   void (*page_closed)(void* context, oa_page_id page);
   /// Every page closed after oa_cef_quit; the message loop then returns.
   void (*all_pages_closed)(void* context);
+  /// A key reserved with oa_cef_reserve_key was pressed in a page, which never saw it.
+  void (*reserved_key)(void* context, oa_page_id page, uint32_t id);
 } oa_cef_callbacks;
+
+/// Modifiers of a reserved key.
+enum {
+  OA_KEY_SHIFT = 1 << 0,
+  OA_KEY_CONTROL = 1 << 1,
+  OA_KEY_ALT = 1 << 2,
+  OA_KEY_COMMAND = 1 << 3,
+};
 
 typedef struct oa_cef_settings {
   /// macOS: Chromium Embedded Framework.framework and the app bundle that holds the helpers.
@@ -91,6 +101,9 @@ void oa_cef_page_set_focus(oa_page_id page, bool focus);
 /// Windows and Linux: places the page's own window inside its parent, in device pixels.
 void oa_cef_page_set_bounds(oa_page_id page, int x, int y, int width, int height);
 void oa_cef_page_close(oa_page_id page);
+/// Keeps a key from every page: pressing `windows_key_code` (a Windows virtual-key code, as CEF reports
+/// keys on every platform) with exactly `modifiers` reports reserved_key with `id` instead.
+void oa_cef_reserve_key(int windows_key_code, uint32_t modifiers, uint32_t id);
 
 #if defined(__APPLE__)
 /// Makes NSApp an instance of GPUI's application class with the methods CEF needs on it
