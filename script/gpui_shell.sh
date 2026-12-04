@@ -28,7 +28,8 @@ Actions:
   linux-run    Start it there on a virtual X display (Xvfb :91, or DISPLAY=:0 with --wslg for WSLg's real
                window), logging to openarc-shell.log beside it; linux-shot PNG and linux-stop follow.
   windows-run  Start that build in the Windows user's desktop session over `ssh win`, in the background
-               (--no-activate), logging to openarc-shell.log beside it; windows-shot PNG and windows-stop follow.
+               (--no-activate), logging to openarc-shell.log beside it; windows-shot PNG, windows-close (as
+               its close button) and windows-stop (ends the process) follow.
   test         Run the shell's Rust tests.
   check        Build with warnings as errors and run the tests.
 
@@ -279,6 +280,7 @@ case "$action" in
     windows_check shot "$WINDOWS_DIR_NATIVE\\shot.png"
     scp -q "win:C:/Users/lev/OpenArcGPUI/shot.png" "${app:-/tmp/openarc-windows-shot.png}"
     ;;
+  windows-close) windows_check close ;;
   windows-stop) windows_check stop ;;
   build) build ;;
   stage) stage ;;

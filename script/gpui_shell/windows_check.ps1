@@ -6,6 +6,7 @@
 #   powershell -File windows_check.ps1 click <x> <y>       left click at window pixels
 #   powershell -File windows_check.ps1 text <text>         type text into the focused element (WM_CHAR)
 #   powershell -File windows_check.ps1 key <vk> [ctrl]     press a virtual key, with Ctrl when asked
+#   powershell -File windows_check.ps1 close               close the shell's window, as its close button does
 #   powershell -File windows_check.ps1 stop                end the shell
 param([string]$Action, [string]$A1, [string]$A2, [string]$A3)
 $ErrorActionPreference = "Stop"
@@ -139,6 +140,10 @@ public static class ShellWindow {
     PostMessage(target, 0x0101, (IntPtr)vk, unchecked((IntPtr)0xC0000001));
     if (ctrl) PostMessage(target, 0x0101, (IntPtr)0x11, unchecked((IntPtr)0xC0000001));
   }
+
+  public static void Close(IntPtr hwnd) {
+    PostMessage(hwnd, 0x0010, IntPtr.Zero, IntPtr.Zero);  // WM_CLOSE
+  }
 }
 "@
 
@@ -160,7 +165,7 @@ function Invoke-InDesktopSession {
   if (Test-Path $result) { Get-Content $result }
 }
 
-if ($Action -in @("shot", "windows", "click", "text", "key") -and (Get-Process -Id $PID).SessionId -eq 0) {
+if ($Action -in @("shot", "windows", "click", "text", "key", "close") -and (Get-Process -Id $PID).SessionId -eq 0) {
   Invoke-InDesktopSession
   exit
 }
@@ -191,6 +196,7 @@ switch ($Action) {
   "click" { [ShellWindow]::Click((Shell-Window), [int]$A1, [int]$A2); "clicked" }
   "text" { [ShellWindow]::Text((Shell-Window), $A1); "typed" }
   "key" { [ShellWindow]::Key((Shell-Window), [int]$A1, $A2 -eq "ctrl"); "pressed" }
+  "close" { [ShellWindow]::Close((Shell-Window)); "closing" }
   "stop" {
     Get-Process -Name $ProcessName -ErrorAction SilentlyContinue | Stop-Process -Force
     schtasks.exe /Delete /TN OpenArcGPUIShellCheck /F 2>$null | Out-Null
