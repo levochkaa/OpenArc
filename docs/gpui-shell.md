@@ -113,7 +113,7 @@ script/gpui_shell.sh windows-close      # as the window's close button; windows-
 
 Windows of the desktop session are out of reach from SSH (session 0), so `windows_check.ps1` runs itself as a
 scheduled task in the user's session (`schtasks /IT`). Its input is posted to the shell's windows: clicks and text
-work; a shortcut does not, since posted keys leave the keyboard state GPUI reads unchanged. The profile is
+work, and a shortcut holds Ctrl down in the shell's thread's keyboard state while its keys are handled. The profile is
 `%LOCALAPPDATA%\OpenArc` (`OPENARC_DATA_DIR` replaces it); CEF's log is `CEF\cef.log` in it.
 
 ## Building and checking on Linux
@@ -154,7 +154,7 @@ message hook, since CEF's loop has no call for GPUI. Nothing of Helium's or unde
 | Page in a GPUI slot, UI over it | done (`NativeView`) | done (child HWND, owned pop-up) | done (X11 holder, pop-up) |
 | Window: sidebar, Spaces, tabs, folders, address row, command bar | done | done | done |
 | Session from and to the profile database | done | done | done |
-| Keyboard between page and UI, scrolling, resizing | done | typing and Enter checked; shortcuts over a page not checked | done |
+| Keyboard between page and UI, scrolling, resizing | done | done (scrolling not checked) | done |
 | CEF | OpenArc's own build | CEF's prebuilt 158.0.7 (own build not started) | CEF's prebuilt 158.0.7 (own build not started) |
 | IME in GPUI fields | written (GPUI's input handler), not checked live | — | — |
 | Chrome engine (`ChromeMain`) under the shell | done | — | — |
@@ -171,7 +171,8 @@ the command bar shows over its page; ⌘Q closes the pages and every process exi
 Checked live on Windows 11 (the laptop, 150% scale): the window opens with the system title bar; the page sits in its
 slot at device pixels; text typed into the command bar resolves through the core; Return opens the page in a new tab;
 titles reach the sidebar; clicking New Tab opens the command bar as an owned pop-up over the page and it grows with
-its suggestions; closing the window (`windows-close`) closes the pages and ends every process.
+its suggestions; with a page focused, Ctrl+T opens the command bar and Ctrl+W closes the tab, the next page taking
+the keyboard; the page's corners are rounded; closing the window (`windows-close`) closes the pages and ends every process.
 
 Checked live on Linux (the build host's Ubuntu 22.04, on Xvfb and through WSLg with a real window): the window opens
 with the saved session and the page fills its slot; clicking New Tab opens the command bar as a pop-up over the page
@@ -184,8 +185,7 @@ slot.
 ## Not done yet
 
 - Windows: OpenArc's own CEF build (cross-built from the Linux host or on the laptop), the CEF sandbox, the Chrome
-  engine, IME into pages, shortcuts typed while a
-  page has focus (routed through the hook, unchecked), and the `RefCell already borrowed` errors logged while the
+  engine, IME into pages, and the `RefCell already borrowed` errors logged while the
   pop-up closes (Windows sends activation messages during GPUI's update; nothing is lost but those events).
 - Linux: OpenArc's own CEF build, the CEF sandbox, native Wayland, the Chrome engine, IME,
   and fonts beyond the first installed of a short list of desktop faces (`theme::choose_ui_font`).

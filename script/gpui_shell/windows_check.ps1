@@ -33,6 +33,8 @@ public static class ShellWindow {
   [DllImport("user32.dll")] static extern IntPtr GetFocus();
   [DllImport("user32.dll")] static extern bool AttachThreadInput(uint a, uint b, bool attach);
   [DllImport("kernel32.dll")] static extern uint GetCurrentThreadId();
+  [DllImport("user32.dll")] static extern bool GetKeyboardState(byte[] state);
+  [DllImport("user32.dll")] static extern bool SetKeyboardState(byte[] state);
   [DllImport("user32.dll")] public static extern bool SetProcessDpiAwarenessContext(IntPtr value);
   public struct RECT { public int Left, Top, Right, Bottom; }
   public struct POINT { public int X, Y; }
@@ -133,12 +135,29 @@ public static class ShellWindow {
     foreach (char c in text) PostMessage(target, 0x0102, (IntPtr)c, (IntPtr)1);  // WM_CHAR
   }
 
+  // Posted keys leave the keyboard state the shell reads (GetKeyState) alone, so Ctrl is held down in the
+  // shell's thread's state, shared through AttachThreadInput, until the keys were handled.
   public static void Key(IntPtr hwnd, int vk, bool ctrl) {
     IntPtr target = Focused(hwnd);
-    if (ctrl) PostMessage(target, 0x0100, (IntPtr)0x11, (IntPtr)1);
+    uint pid; uint thread = GetWindowThreadProcessId(hwnd, out pid);
+    uint mine = GetCurrentThreadId();
+    byte[] state = new byte[256];
+    if (ctrl) {
+      AttachThreadInput(mine, thread, true);
+      GetKeyboardState(state);
+      state[0x11] = 0x80; state[0xA2] = 0x80;
+      SetKeyboardState(state);
+      PostMessage(target, 0x0100, (IntPtr)0x11, (IntPtr)1);
+    }
     PostMessage(target, 0x0100, (IntPtr)vk, (IntPtr)1);
     PostMessage(target, 0x0101, (IntPtr)vk, unchecked((IntPtr)0xC0000001));
-    if (ctrl) PostMessage(target, 0x0101, (IntPtr)0x11, unchecked((IntPtr)0xC0000001));
+    if (ctrl) {
+      PostMessage(target, 0x0101, (IntPtr)0x11, unchecked((IntPtr)0xC0000001));
+      System.Threading.Thread.Sleep(500);
+      state[0x11] = 0; state[0xA2] = 0;
+      SetKeyboardState(state);
+      AttachThreadInput(mine, thread, false);
+    }
   }
 
   public static void Close(IntPtr hwnd) {
