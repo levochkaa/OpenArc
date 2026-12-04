@@ -1068,6 +1068,13 @@ impl X11Client {
             Event::FocusIn(event) => {
                 let window = self.get_window(event.event)?;
                 window.set_active(true);
+                // Focus landed in a child window (an embedded page), which gets the keys.
+                if matches!(
+                    event.detail,
+                    xproto::NotifyDetail::VIRTUAL | xproto::NotifyDetail::NONLINEAR_VIRTUAL
+                ) {
+                    return Some(());
+                }
                 let mut state = self.0.borrow_mut();
                 state.keyboard_focused_window = Some(event.event);
                 if let Some(handler) = state.xim_handler.as_mut() {
@@ -1078,7 +1085,10 @@ impl X11Client {
             }
             Event::FocusOut(event) => {
                 let window = self.get_window(event.event)?;
-                window.set_active(false);
+                // Focus moving into a child window (an embedded page) leaves the window active.
+                if event.detail != xproto::NotifyDetail::INFERIOR {
+                    window.set_active(false);
+                }
                 let mut state = self.0.borrow_mut();
                 // Set last scroll values to `None` so that a large delta isn't created if scrolling is done outside the window (the valuator is global)
                 reset_all_pointer_device_scroll_positions(&mut state.pointer_device_states);
@@ -1263,6 +1273,18 @@ impl X11Client {
                 }
                 match button_or_scroll_from_event_detail(event.detail) {
                     Some(ButtonOrScroll::Button(button)) => {
+                        // A click in the window takes the keyboard, as from its child window (an
+                        // embedded page) or after that child went with the focus.
+                        if state.keyboard_focused_window != Some(event.event) {
+                            state
+                                .xcb_connection
+                                .set_input_focus(
+                                    xproto::InputFocus::PARENT,
+                                    event.event,
+                                    event.time,
+                                )
+                                .log_err();
+                        }
                         let click_elapsed = state.last_click.elapsed();
                         if click_elapsed < DOUBLE_CLICK_INTERVAL
                             && state
