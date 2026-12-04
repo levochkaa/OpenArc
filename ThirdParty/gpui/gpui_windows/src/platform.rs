@@ -29,7 +29,9 @@ use windows::{
             Power::*,
             SystemInformation::*,
             SystemServices::{GUID_POWER_SAVING_STATUS, POWER_REQUEST_CONTEXT_VERSION},
-            Threading::{POWER_REQUEST_CONTEXT_SIMPLE_STRING, REASON_CONTEXT, REASON_CONTEXT_0},
+            Threading::{
+                GetCurrentThreadId, POWER_REQUEST_CONTEXT_SIMPLE_STRING, REASON_CONTEXT, REASON_CONTEXT_0,
+            },
         },
         UI::{Input::KeyboardAndMouse::*, Shell::*, WindowsAndMessaging::*},
     },
@@ -51,6 +53,32 @@ impl TrackedWindow {
     fn as_raw(&self) -> HWND {
         self.handle.as_raw()
     }
+}
+
+thread_local! {
+    /// The platform attached to this thread's host message loop, which the message hook serves.
+    static ATTACHED_PLATFORM: RefCell<Weak<WindowsPlatformInner>> = const { RefCell::new(Weak::new()) };
+}
+
+/// Gives an attached GPUI platform a message the host's loop took from the queue, before the host
+/// translates and dispatches it. Returns true when GPUI used it and the host must drop it.
+///
+/// The attached platform calls this itself from a `WH_GETMESSAGE` hook on the thread, so a host
+/// that runs an ordinary `GetMessage` / `DispatchMessage` loop needs nothing more.
+pub fn pre_translate_message(msg: &MSG) -> bool {
+    let inner = ATTACHED_PLATFORM.with(|attached| attached.borrow().upgrade());
+    inner.is_some_and(|inner| inner.pre_translate(msg))
+}
+
+unsafe extern "system" fn attached_message_hook(code: i32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+    if code == HC_ACTION as i32 && wparam.0 == PM_REMOVE.0 as usize && lparam.0 != 0 {
+        // SAFETY: for HC_ACTION, `lparam` points to the message the loop just removed.
+        let msg = unsafe { &mut *(lparam.0 as *mut MSG) };
+        if pre_translate_message(msg) {
+            msg.message = WM_NULL;
+        }
+    }
+    unsafe { CallNextHookEx(None, code, wparam, lparam) }
 }
 
 pub struct WindowsPlatform {
@@ -79,6 +107,8 @@ pub struct WindowsPlatform {
     has_package_identity: bool,
     app_identity: RefCell<Option<(String, String)>>,
     system_notifications: RefCell<SystemNotificationState>,
+    /// Set for a platform attached to a host that owns the thread's message loop.
+    host_quit: RefCell<Option<Rc<dyn Fn()>>>,
 }
 
 pub(crate) struct WindowsPlatformInner {
@@ -185,6 +215,18 @@ impl Drop for PowerRequest {
 }
 
 impl WindowsPlatform {
+    /// A platform attached to a host that owns the thread's message loop, such as a browser
+    /// engine's. `Platform::run` connects and runs the launch callback, then returns; the host's
+    /// loop dispatches GPUI's windows and tasks, and GPUI sees each message first through a
+    /// `WH_GETMESSAGE` hook. `Platform::quit` calls `request_host_quit` instead of posting
+    /// `WM_QUIT`, so the host can shut its engine down first.
+    pub fn new_attached(request_host_quit: impl Fn() + 'static) -> Result<Self> {
+        let platform = Self::new(false)?;
+        *platform.host_quit.borrow_mut() = Some(Rc::new(request_host_quit));
+        ATTACHED_PLATFORM.with(|attached| *attached.borrow_mut() = Rc::downgrade(&platform.inner));
+        Ok(platform)
+    }
+
     pub fn new(headless: bool) -> Result<Self> {
         unsafe {
             OleInitialize(None).context("unable to initialize Windows OLE")?;
@@ -292,6 +334,7 @@ impl WindowsPlatform {
             invalidate_devices: Arc::new(AtomicBool::new(false)),
             app_identity: RefCell::new(None),
             system_notifications: RefCell::new(system_notifications),
+            host_quit: RefCell::new(None),
         })
     }
 
@@ -596,6 +639,17 @@ impl Platform for WindowsPlatform {
         }
         on_finish_launching();
 
+        if self.host_quit.borrow().is_some() {
+            // SAFETY: a thread hook for this thread, with a procedure that lives for the process.
+            let hook = unsafe {
+                SetWindowsHookExW(WH_GETMESSAGE, Some(attached_message_hook), None, GetCurrentThreadId())
+            };
+            if let Err(error) = hook {
+                log::error!("GPUI cannot see the host's messages: {error}");
+            }
+            return;
+        }
+
         let mut msg = MSG::default();
         unsafe {
             while GetMessageW(&mut msg, None, 0, 0).as_bool() {
@@ -615,6 +669,20 @@ impl Platform for WindowsPlatform {
     }
 
     fn quit(&self) {
+        if let Some(host_quit) = self.host_quit.borrow().clone() {
+            let inner = Rc::downgrade(&self.inner);
+            self.foreground_executor()
+                .spawn(async move {
+                    if let Some(inner) = inner.upgrade() {
+                        inner.with_callback(|callbacks| &callbacks.quit, |callback| {
+                            callback();
+                        });
+                    }
+                    host_quit();
+                })
+                .detach();
+            return;
+        }
         self.foreground_executor()
             .spawn(async { unsafe { PostQuitMessage(0) } })
             .detach();
@@ -1194,6 +1262,22 @@ impl WindowsPlatformInner {
             .iter()
             .find(|window| window.as_raw() == hwnd)
             .and_then(|window| window_from_hwnd(window.as_raw()))
+    }
+
+    /// What an attached platform does with a message before the host's loop translates it: GPUI's
+    /// own key presses, then input for its windows' native views.
+    fn pre_translate(&self, msg: &MSG) -> bool {
+        if self.translate_accelerator(msg) {
+            return true;
+        }
+        if msg.hwnd.is_invalid() {
+            return false;
+        }
+        let root = unsafe { GetAncestor(msg.hwnd, GA_ROOT) };
+        if root == msg.hwnd {
+            return false;
+        }
+        window_from_hwnd(root).is_some_and(|window| window.route_native_view_message(msg))
     }
 
     fn translate_accelerator(&self, msg: &MSG) -> bool {

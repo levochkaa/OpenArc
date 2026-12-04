@@ -334,6 +334,7 @@ impl WindowsWindowInner {
     }
 
     fn handle_destroy_msg(&self) -> Option<isize> {
+        self.native_views.detach_all(self.hwnd());
         self.destroyed.set(true);
         // Windows also destroys owned windows when their owner is destroyed.
         self.unregister();
@@ -428,6 +429,21 @@ impl WindowsWindowInner {
 
     // It's a known bug that you can't trigger `ctrl-shift-0`. See:
     // https://superuser.com/questions/1455762/ctrl-shift-number-key-combination-has-stopped-working-for-a-few-numbers
+    /// The key press a `WM_KEYDOWN` stands for, as GPUI would dispatch it.
+    pub(crate) fn key_down_event(&self, wparam: WPARAM, lparam: LPARAM) -> Option<KeyDownEvent> {
+        let input = handle_key_event(wparam, lparam, &self.state, |keystroke, prefer_character_input| {
+            PlatformInput::KeyDown(KeyDownEvent {
+                keystroke,
+                is_held: lparam.0 & (0x1 << 30) > 0,
+                prefer_character_input,
+            })
+        })?;
+        match input {
+            PlatformInput::KeyDown(event) => Some(event),
+            _ => None,
+        }
+    }
+
     pub(crate) fn handle_keydown_msg(&self, wparam: WPARAM, lparam: LPARAM) -> Option<isize> {
         let Some(input) = handle_key_event(
             wparam,

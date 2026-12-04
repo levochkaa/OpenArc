@@ -30,6 +30,16 @@ pub fn attached_macos_application(request_host_quit: impl Fn() + 'static) -> gpu
     )))
 }
 
+/// Returns a Windows app attached to a host that owns the thread's message loop; see
+/// `gpui_windows::WindowsPlatform::new_attached`. Run it with [`gpui::Application::run_embedded`].
+#[cfg(target_os = "windows")]
+pub fn attached_windows_application(
+    request_host_quit: impl Fn() + 'static,
+) -> anyhow::Result<gpui::Application> {
+    let platform = gpui_windows::WindowsPlatform::new_attached(request_host_quit)?;
+    Ok(gpui::Application::with_platform(Rc::new(platform)))
+}
+
 /// Returns a Linux app that may switch among `allowed_modes`.
 ///
 /// It starts windowed in the process's own environment, or headless if that names no allowed
