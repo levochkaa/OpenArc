@@ -311,6 +311,14 @@ targets:
         script: |
           mkdir -p "$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/bin"
           ditto "$BUILT_PRODUCTS_DIR/openarc" "$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/bin/openarc"
+      - name: Stage Plugin Host
+        shell: /bin/bash
+        basedOnDependencyAnalysis: false
+        # Runs each plugin's main in its own sandboxed process (docs/plugins.md).
+        script: |
+          "$SRCROOT/script/rust_core.sh" plugin-host \
+            "$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/bin/openarc-plugin-host" \
+            "${EXPANDED_CODE_SIGN_IDENTITY:--}"
       - name: Stage Sparkle Framework
         shell: /bin/bash
         basedOnDependencyAnalysis: false

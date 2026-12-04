@@ -507,7 +507,7 @@ class Instance:
 
     def clean(self) -> None:
         for name in (f"CEF-{self.suffix}", f"Session-{self.suffix}", f"Ladybird-{self.suffix}",
-                     f"Userscripts-{self.suffix}"):
+                     f"Userscripts-{self.suffix}", f"Plugins-{self.suffix}"):
             shutil.rmtree(SUPPORT / name, ignore_errors=True)
         shutil.rmtree(self.config_dir, ignore_errors=True)
         self._reset_defaults()
@@ -855,6 +855,7 @@ class SmokeTest:
         gui_checks = [
             ("find-in-page", self.check_find, ()),
             ("theme", self.check_theme, ()),
+            ("plugins", self.check_plugins, ()),
             ("print-preview", self.check_print_preview, ()),
             ("screen-share-picker", lambda: self.check_screen_share(screen_capture_before),
              ("display-capture", "screen-share-picker")),
@@ -1728,6 +1729,121 @@ class SmokeTest:
             "Back sits in the toolbar in this copy, so hiding it wasn't seen in the sidebar"
         return {"evidence": f"smoke.json took (rows 48 pt, Courier New 17 pt, red row text); {hidden_note}; an edit "
                             "to 30 pt applied live; default restored 36 pt rows", **details}
+
+    def check_plugins(self) -> dict:
+        """The fixture plugin, copied into the copy's config folder, runs only after its consent sheet is approved;
+        then its command answers through the sandboxed host with storage and its setting, its view shows in a
+        panel, its toolbar button and command bar row appear, its tab.opening hook stops a tab, its theme applies,
+        and turning it off takes all of that away."""
+        window = self.require_window()
+        pid, window_id = self.instance.pid, window["window_id"]
+        self.select(self.start_tab())
+        folder = self.instance.config_dir / "plugins" / "example"
+        shutil.rmtree(folder, ignore_errors=True)
+        shutil.copytree(FIXTURES / "plugins" / "example", folder)
+        details: dict = {"method": "fixtures/plugins/example copied into the copy's config folder; openarc plugins "
+                                   "enable while the consent sheet is pressed through accessibility (cua-driver); "
+                                   "the rest through openarc and the window's accessibility tree"}
+
+        def listed() -> dict:
+            return next((p for p in self.instance.cli("plugins", "list").get("plugins", []) if p["name"] == "example"),
+                        {})
+
+        before = wait_until(lambda: listed() or None, 10, 0.5)
+        details["before"] = before
+        if not before or before.get("enabled") or before.get("problem"):
+            raise CheckFailed(f"the plugin didn't list as off and readable: {before}", details)
+        env = dict(os.environ, OPENARC_AGENT_SOCKET=self.instance.socket)
+        enabling = subprocess.Popen([str(self.instance.cli_path), "--json", "plugins", "enable", "example"],
+                                    env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        sheet = wait_until(lambda: find_row(self.cua.state(pid, window_id), r"button", r"Turn On\b(?! Smoke)"), 15, 0.5)
+        details["consent_sheet"] = sheet and sheet[1]
+        screenshots = [self.shot("plugin-consent", window_id)]
+        if not sheet:
+            enabling.kill()
+            details["screenshots"] = screenshots
+            raise CheckFailed("no consent sheet with Turn On appeared", details)
+        state = self.cua.state(pid, window_id)
+        details["consent_text"] = [text for _, text in tree_rows(state) if "Stops" in text or "tabs" in text][:6]
+        self.cua.press(pid, window_id, find_row(state, r"button", r"Turn On\b(?! Smoke)")[0])
+        out, err = enabling.communicate(timeout=30)
+        details["enable"] = (out or err).strip()[:300]
+        running = wait_until(lambda: (lambda p: p if p.get("running") else None)(listed()), 15, 0.5)
+        if not running:
+            raise CheckFailed(f"the plugin didn't start after approval: {listed()}", details)
+
+        first = self.instance.cli("plugins", "run", "example", "hello")
+        second = self.instance.cli("plugins", "run", "example", "hello")
+        details["hello"] = [first, second]
+        if first.get("result", {}).get("count") != 1 or second.get("result", {}).get("count") != 2 \
+                or first["result"].get("greeting") != "Hello from the smoke plugin":
+            raise CheckFailed(f"the hello command didn't answer with its setting and stored count: {details['hello']}",
+                              details)
+        details["toast"] = listed().get("lastToast")
+
+        before_windows = set(self.copy_windows())
+        view = self.instance.cli("plugins", "run", "example", "tabs")
+        details["view"] = view
+        panel = self.wait_new_window(before_windows, 10)
+        if panel:
+            screenshots.append(self.shot("plugin-view", panel["window_id"]))
+        if view.get("result", {}).get("kind") != "List" or not panel:
+            raise CheckFailed(f"the tabs view didn't show (answer {view}, panel {bool(panel)})", details)
+
+        # In the sidebar, plugin buttons show on hover like pinned extensions; the site toolbar shows them always.
+        self.instance.cli("command", "toggleSiteToolbar")
+        time.sleep(1)
+        tree = self.cua.state(pid, window_id)
+        details["toolbar_button"] = (find_row(tree, r"Smoke Hello") or (None, None))[1]
+        screenshots.append(self.shot("plugin-toolbar", window_id))
+        if not details["toolbar_button"]:
+            details["screenshots"] = screenshots
+            self.instance.cli("command", "toggleSiteToolbar")
+            raise CheckFailed("the plugin's toolbar button isn't in the site toolbar", details)
+        self.instance.cli("commandbar", "Smoke Example")
+        time.sleep(1)
+        details["command_bar_row"] = (find_row(self.cua.state(pid, window_id), r"Say Hello") or (None, None))[1]
+        screenshots.append(self.shot("plugin-command-bar", window_id))
+        self.instance.cli("commandbar", "--close")
+        if not details["command_bar_row"]:
+            raise CheckFailed("the command bar didn't list the plugin's command", details)
+
+        try:
+            blocked = self.instance.cli("open", "--background", self.server.url("two.html?plugin-blocked"))
+        except RuntimeError as error:
+            blocked = str(error)
+        details["blocked_open"] = blocked
+        if "stopped" not in str(blocked):
+            raise CheckFailed(f"the tab.opening hook didn't stop the tab: {blocked}", details)
+
+        themes = self.instance.cli("themes", "list")
+        details["plugin_theme"] = "plugin:example/ember" in themes.get("themes", [])
+        used = self.instance.cli("themes", "use", "plugin:example/ember")
+        details["plugin_theme_applied"] = used.get("applied")
+        self.instance.cli("themes", "use", "default")
+        if not details["plugin_theme"] or used.get("applied", {}).get("rowHeight") != 40:
+            raise CheckFailed(f"the plugin's theme didn't apply: {used}", details)
+
+        self.instance.cli("plugins", "disable", "example")
+        after = listed()
+        details["after_disable"] = {k: after.get(k) for k in ("enabled", "running")}
+        allowed = self.instance.cli("open", "--background", self.server.url("two.html?plugin-blocked-after"))
+        details["open_after_disable"] = allowed.get("url") if isinstance(allowed, dict) else allowed
+        time.sleep(1)
+        tree = self.cua.state(pid, window_id)
+        details["toolbar_after_disable"] = (find_row(tree, r"Smoke Hello") or (None, None))[1]
+        self.instance.cli("command", "toggleSiteToolbar")
+        details["screenshots"] = screenshots
+        if after.get("running") or after.get("enabled"):
+            raise CheckFailed("the plugin kept running after disable", details)
+        if not isinstance(allowed, dict):
+            raise CheckFailed("a tab still didn't open after the plugin was turned off", details)
+        if details["toolbar_after_disable"]:
+            raise CheckFailed("the plugin's toolbar button stayed after disable", details)
+        return {"evidence": "the consent sheet listed its reach and Turn On started it; hello answered with its "
+                            f"setting and a stored count (1, 2); the tabs view opened in a panel; its toolbar button showed; the "
+                            "command bar listed it; its tab.opening hook stopped a tab; its theme applied; disable "
+                            "removed it all", **details}
 
     def check_print_preview(self) -> dict:
         window = self.require_window()

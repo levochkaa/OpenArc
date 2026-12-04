@@ -35,6 +35,7 @@ pub mod notes;
 pub mod page_engine;
 mod pattern;
 pub mod pinned_url;
+pub mod plugins;
 pub mod preferences;
 pub mod profile_document;
 pub mod profiles;

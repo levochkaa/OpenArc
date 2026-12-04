@@ -122,8 +122,10 @@ enum BrowserChromeTheme {
     }
 
     func reload() {
+        // The folder's themes, then those of plugins that are on, as `plugin:<plugin>/<id>.json`.
         let files = BrowserConfigFolder.textFiles(in: themesFolder, limit: 1 << 20)
             .filter { $0.name.hasSuffix(".json") }
+            + BrowserPlugins.shared.themeFiles.map { (name: $0.name + ".json", contents: $0.contents) }
         let config = (try? String(contentsOf: configFile, encoding: .utf8)) ?? ""
         var read = Dictionary(uniqueKeysWithValues: files.map { ($0.name, $0.contents) })
         read["config.json"] = config
@@ -152,6 +154,12 @@ enum BrowserChromeTheme {
             onActivate(active)
         }
         changes.send()
+    }
+
+    /// Plugins came or went: their themes with them.
+    func pluginThemesChanged() {
+        lastRead = nil
+        reload()
     }
 
     /// Picks a theme by writing `config.json`; nil goes back to OpenArc's own look.

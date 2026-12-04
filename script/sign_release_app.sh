@@ -179,6 +179,9 @@ if [[ -d "$cef" ]]; then
 fi
 sign "$app/Contents/Resources/OpenArc Web App Launcher"
 sign "$app/Contents/Resources/bin/openarc"
+if [[ -e "$app/Contents/Resources/bin/openarc-plugin-host" ]]; then
+  sign "$app/Contents/Resources/bin/openarc-plugin-host"
+fi
 for plugin in "$app/Contents/PlugIns/"*; do
   [[ -e "$plugin" ]] || continue
   sign "$plugin"

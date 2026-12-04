@@ -154,11 +154,14 @@ fn number(value: f64, argument: &str) -> Result<Value, String> {
 pub fn command(arguments: Vec<String>) -> CoreAgentCliCommand {
     // `openarc --json scripts list` as well as `openarc scripts list --json`.
     if let Some(index) = arguments.iter().position(|argument| !argument.starts_with('-'))
-        && ["scripts", "themes"].contains(&arguments[index].as_str())
+        && ["scripts", "themes", "plugins"].contains(&arguments[index].as_str())
     {
         let mut rest = arguments.clone();
-        let group = rest.remove(index);
-        return if group == "scripts" { customize::scripts(&rest) } else { customize::themes(&rest) };
+        return match rest.remove(index).as_str() {
+            "scripts" => customize::scripts(&rest),
+            "themes" => customize::themes(&rest),
+            _ => customize::plugins(&rest),
+        };
     }
     match arguments.first().map(String::as_str) {
         None | Some("--help" | "-h" | "help") => CoreAgentCliCommand::Print { text: USAGE.to_owned() },

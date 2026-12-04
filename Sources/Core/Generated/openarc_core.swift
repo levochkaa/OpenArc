@@ -14419,6 +14419,795 @@ public func FfiConverterTypeCoreParsedHost_lift(_ buf: RustBuffer) throws -> Cor
 }
 
 
+public struct CorePluginCommand: Equatable, Hashable {
+    public var name: String
+    public var title: String
+    public var icon: String?
+    /**
+     * The view the command shows; without one it runs and reports.
+     */
+    public var view: String?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(name: String, title: String, icon: String?, 
+        /**
+         * The view the command shows; without one it runs and reports.
+         */view: String?) {
+        self.name = name
+        self.title = title
+        self.icon = icon
+        self.view = view
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CorePluginCommand: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCorePluginCommand: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CorePluginCommand {
+        return
+            try CorePluginCommand(
+                name: FfiConverterString.read(from: &buf), 
+                title: FfiConverterString.read(from: &buf), 
+                icon: FfiConverterOptionString.read(from: &buf), 
+                view: FfiConverterOptionString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CorePluginCommand, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.name, into: &buf)
+        FfiConverterString.write(value.title, into: &buf)
+        FfiConverterOptionString.write(value.icon, into: &buf)
+        FfiConverterOptionString.write(value.view, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCorePluginCommand_lift(_ buf: RustBuffer) throws -> CorePluginCommand {
+    return try FfiConverterTypeCorePluginCommand.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCorePluginCommand_lower(_ value: CorePluginCommand) -> RustBuffer {
+    return FfiConverterTypeCorePluginCommand.lower(value)
+}
+
+
+/**
+ * A plugin's answer to a decide hook.
+ */
+public struct CorePluginDecision: Equatable, Hashable {
+    /**
+     * `none` (go on), `cancel`, or `redirect` to `url`.
+     */
+    public var kind: String
+    public var url: String?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * `none` (go on), `cancel`, or `redirect` to `url`.
+         */kind: String, url: String?) {
+        self.kind = kind
+        self.url = url
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CorePluginDecision: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCorePluginDecision: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CorePluginDecision {
+        return
+            try CorePluginDecision(
+                kind: FfiConverterString.read(from: &buf), 
+                url: FfiConverterOptionString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CorePluginDecision, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.kind, into: &buf)
+        FfiConverterOptionString.write(value.url, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCorePluginDecision_lift(_ buf: RustBuffer) throws -> CorePluginDecision {
+    return try FfiConverterTypeCorePluginDecision.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCorePluginDecision_lower(_ value: CorePluginDecision) -> RustBuffer {
+    return FfiConverterTypeCorePluginDecision.lower(value)
+}
+
+
+/**
+ * What a sandbox needs to start one plugin's host.
+ */
+public struct CorePluginLaunchRequest: Equatable, Hashable {
+    /**
+     * The `openarc-plugin-host` executable.
+     */
+    public var host: String
+    /**
+     * The plugin's folder; the host reads only this and the system.
+     */
+    public var pluginFolder: String
+    /**
+     * The main file, inside the folder.
+     */
+    public var main: String
+    public var memoryMb: UInt32
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * The `openarc-plugin-host` executable.
+         */host: String, 
+        /**
+         * The plugin's folder; the host reads only this and the system.
+         */pluginFolder: String, 
+        /**
+         * The main file, inside the folder.
+         */main: String, memoryMb: UInt32) {
+        self.host = host
+        self.pluginFolder = pluginFolder
+        self.main = main
+        self.memoryMb = memoryMb
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CorePluginLaunchRequest: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCorePluginLaunchRequest: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CorePluginLaunchRequest {
+        return
+            try CorePluginLaunchRequest(
+                host: FfiConverterString.read(from: &buf), 
+                pluginFolder: FfiConverterString.read(from: &buf), 
+                main: FfiConverterString.read(from: &buf), 
+                memoryMb: FfiConverterUInt32.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CorePluginLaunchRequest, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.host, into: &buf)
+        FfiConverterString.write(value.pluginFolder, into: &buf)
+        FfiConverterString.write(value.main, into: &buf)
+        FfiConverterUInt32.write(value.memoryMb, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCorePluginLaunchRequest_lift(_ buf: RustBuffer) throws -> CorePluginLaunchRequest {
+    return try FfiConverterTypeCorePluginLaunchRequest.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCorePluginLaunchRequest_lower(_ value: CorePluginLaunchRequest) -> RustBuffer {
+    return FfiConverterTypeCorePluginLaunchRequest.lower(value)
+}
+
+
+/**
+ * A plugin's manifest, read and checked.
+ */
+public struct CorePluginManifest: Equatable, Hashable {
+    public var name: String
+    public var title: String
+    public var version: String
+    public var description: String
+    public var main: String?
+    public var permissions: CorePluginPermissions
+    public var commands: [CorePluginCommand]
+    public var toolbar: [CorePluginToolbarItem]
+    /**
+     * Commands the tab context menu lists.
+     */
+    public var tabMenu: [String]
+    public var settings: [CorePluginSetting]
+    public var themes: [CorePluginTheme]
+    public var hooks: [String]
+    /**
+     * Changes whenever what the person approved changes: permissions, contributions or the main file's name.
+     */
+    public var approvalKey: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(name: String, title: String, version: String, description: String, main: String?, permissions: CorePluginPermissions, commands: [CorePluginCommand], toolbar: [CorePluginToolbarItem], 
+        /**
+         * Commands the tab context menu lists.
+         */tabMenu: [String], settings: [CorePluginSetting], themes: [CorePluginTheme], hooks: [String], 
+        /**
+         * Changes whenever what the person approved changes: permissions, contributions or the main file's name.
+         */approvalKey: String) {
+        self.name = name
+        self.title = title
+        self.version = version
+        self.description = description
+        self.main = main
+        self.permissions = permissions
+        self.commands = commands
+        self.toolbar = toolbar
+        self.tabMenu = tabMenu
+        self.settings = settings
+        self.themes = themes
+        self.hooks = hooks
+        self.approvalKey = approvalKey
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CorePluginManifest: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCorePluginManifest: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CorePluginManifest {
+        return
+            try CorePluginManifest(
+                name: FfiConverterString.read(from: &buf), 
+                title: FfiConverterString.read(from: &buf), 
+                version: FfiConverterString.read(from: &buf), 
+                description: FfiConverterString.read(from: &buf), 
+                main: FfiConverterOptionString.read(from: &buf), 
+                permissions: FfiConverterTypeCorePluginPermissions.read(from: &buf), 
+                commands: FfiConverterSequenceTypeCorePluginCommand.read(from: &buf), 
+                toolbar: FfiConverterSequenceTypeCorePluginToolbarItem.read(from: &buf), 
+                tabMenu: FfiConverterSequenceString.read(from: &buf), 
+                settings: FfiConverterSequenceTypeCorePluginSetting.read(from: &buf), 
+                themes: FfiConverterSequenceTypeCorePluginTheme.read(from: &buf), 
+                hooks: FfiConverterSequenceString.read(from: &buf), 
+                approvalKey: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CorePluginManifest, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.name, into: &buf)
+        FfiConverterString.write(value.title, into: &buf)
+        FfiConverterString.write(value.version, into: &buf)
+        FfiConverterString.write(value.description, into: &buf)
+        FfiConverterOptionString.write(value.main, into: &buf)
+        FfiConverterTypeCorePluginPermissions.write(value.permissions, into: &buf)
+        FfiConverterSequenceTypeCorePluginCommand.write(value.commands, into: &buf)
+        FfiConverterSequenceTypeCorePluginToolbarItem.write(value.toolbar, into: &buf)
+        FfiConverterSequenceString.write(value.tabMenu, into: &buf)
+        FfiConverterSequenceTypeCorePluginSetting.write(value.settings, into: &buf)
+        FfiConverterSequenceTypeCorePluginTheme.write(value.themes, into: &buf)
+        FfiConverterSequenceString.write(value.hooks, into: &buf)
+        FfiConverterString.write(value.approvalKey, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCorePluginManifest_lift(_ buf: RustBuffer) throws -> CorePluginManifest {
+    return try FfiConverterTypeCorePluginManifest.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCorePluginManifest_lower(_ value: CorePluginManifest) -> RustBuffer {
+    return FfiConverterTypeCorePluginManifest.lower(value)
+}
+
+
+/**
+ * One node of a view a plugin sends. The shell draws it with its own controls.
+ */
+public struct CorePluginNode: Equatable, Hashable {
+    /**
+     * `List`, `Section`, `Item`, `Detail`, `Form`, `TextField`, `Toggle`, `ActionPanel`, `Action`, `Text`.
+     */
+    public var kind: String
+    public var id: String?
+    public var title: String
+    public var subtitle: String
+    /**
+     * A Detail's Markdown or a Text's text.
+     */
+    public var text: String
+    public var placeholder: String
+    /**
+     * A TextField's value; a Toggle's is `on`.
+     */
+    public var value: String
+    public var on: Bool
+    public var icon: String?
+    /**
+     * The plugin's handler for an Action, a form's submit or a field's change.
+     */
+    public var handler: String?
+    /**
+     * `https` address an Action opens in a new tab, or text it copies, instead of a handler.
+     */
+    public var openUrl: String?
+    public var copyText: String?
+    public var children: [CorePluginNode]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * `List`, `Section`, `Item`, `Detail`, `Form`, `TextField`, `Toggle`, `ActionPanel`, `Action`, `Text`.
+         */kind: String, id: String?, title: String, subtitle: String, 
+        /**
+         * A Detail's Markdown or a Text's text.
+         */text: String, placeholder: String, 
+        /**
+         * A TextField's value; a Toggle's is `on`.
+         */value: String, on: Bool, icon: String?, 
+        /**
+         * The plugin's handler for an Action, a form's submit or a field's change.
+         */handler: String?, 
+        /**
+         * `https` address an Action opens in a new tab, or text it copies, instead of a handler.
+         */openUrl: String?, copyText: String?, children: [CorePluginNode]) {
+        self.kind = kind
+        self.id = id
+        self.title = title
+        self.subtitle = subtitle
+        self.text = text
+        self.placeholder = placeholder
+        self.value = value
+        self.on = on
+        self.icon = icon
+        self.handler = handler
+        self.openUrl = openUrl
+        self.copyText = copyText
+        self.children = children
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CorePluginNode: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCorePluginNode: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CorePluginNode {
+        return
+            try CorePluginNode(
+                kind: FfiConverterString.read(from: &buf), 
+                id: FfiConverterOptionString.read(from: &buf), 
+                title: FfiConverterString.read(from: &buf), 
+                subtitle: FfiConverterString.read(from: &buf), 
+                text: FfiConverterString.read(from: &buf), 
+                placeholder: FfiConverterString.read(from: &buf), 
+                value: FfiConverterString.read(from: &buf), 
+                on: FfiConverterBool.read(from: &buf), 
+                icon: FfiConverterOptionString.read(from: &buf), 
+                handler: FfiConverterOptionString.read(from: &buf), 
+                openUrl: FfiConverterOptionString.read(from: &buf), 
+                copyText: FfiConverterOptionString.read(from: &buf), 
+                children: FfiConverterSequenceTypeCorePluginNode.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CorePluginNode, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.kind, into: &buf)
+        FfiConverterOptionString.write(value.id, into: &buf)
+        FfiConverterString.write(value.title, into: &buf)
+        FfiConverterString.write(value.subtitle, into: &buf)
+        FfiConverterString.write(value.text, into: &buf)
+        FfiConverterString.write(value.placeholder, into: &buf)
+        FfiConverterString.write(value.value, into: &buf)
+        FfiConverterBool.write(value.on, into: &buf)
+        FfiConverterOptionString.write(value.icon, into: &buf)
+        FfiConverterOptionString.write(value.handler, into: &buf)
+        FfiConverterOptionString.write(value.openUrl, into: &buf)
+        FfiConverterOptionString.write(value.copyText, into: &buf)
+        FfiConverterSequenceTypeCorePluginNode.write(value.children, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCorePluginNode_lift(_ buf: RustBuffer) throws -> CorePluginNode {
+    return try FfiConverterTypeCorePluginNode.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCorePluginNode_lower(_ value: CorePluginNode) -> RustBuffer {
+    return FfiConverterTypeCorePluginNode.lower(value)
+}
+
+
+public struct CorePluginPermissions: Equatable, Hashable {
+    /**
+     * `none`, `read` (list tabs, hear their events) or `write` (also open, group and move them).
+     */
+    public var tabs: String
+    public var storage: Bool
+    public var secrets: Bool
+    /**
+     * Hosts `net.fetch` may reach: names, or `*.` and a domain.
+     */
+    public var network: [String]
+    public var stateEvents: [String]
+    public var stateIntents: [String]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * `none`, `read` (list tabs, hear their events) or `write` (also open, group and move them).
+         */tabs: String, storage: Bool, secrets: Bool, 
+        /**
+         * Hosts `net.fetch` may reach: names, or `*.` and a domain.
+         */network: [String], stateEvents: [String], stateIntents: [String]) {
+        self.tabs = tabs
+        self.storage = storage
+        self.secrets = secrets
+        self.network = network
+        self.stateEvents = stateEvents
+        self.stateIntents = stateIntents
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CorePluginPermissions: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCorePluginPermissions: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CorePluginPermissions {
+        return
+            try CorePluginPermissions(
+                tabs: FfiConverterString.read(from: &buf), 
+                storage: FfiConverterBool.read(from: &buf), 
+                secrets: FfiConverterBool.read(from: &buf), 
+                network: FfiConverterSequenceString.read(from: &buf), 
+                stateEvents: FfiConverterSequenceString.read(from: &buf), 
+                stateIntents: FfiConverterSequenceString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CorePluginPermissions, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.tabs, into: &buf)
+        FfiConverterBool.write(value.storage, into: &buf)
+        FfiConverterBool.write(value.secrets, into: &buf)
+        FfiConverterSequenceString.write(value.network, into: &buf)
+        FfiConverterSequenceString.write(value.stateEvents, into: &buf)
+        FfiConverterSequenceString.write(value.stateIntents, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCorePluginPermissions_lift(_ buf: RustBuffer) throws -> CorePluginPermissions {
+    return try FfiConverterTypeCorePluginPermissions.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCorePluginPermissions_lower(_ value: CorePluginPermissions) -> RustBuffer {
+    return FfiConverterTypeCorePluginPermissions.lower(value)
+}
+
+
+public struct CorePluginSetting: Equatable, Hashable {
+    public var key: String
+    public var title: String
+    /**
+     * `text`, `toggle` or `secret` (kept in the Keychain).
+     */
+    public var kind: String
+    public var defaultText: String?
+    public var defaultOn: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(key: String, title: String, 
+        /**
+         * `text`, `toggle` or `secret` (kept in the Keychain).
+         */kind: String, defaultText: String?, defaultOn: Bool) {
+        self.key = key
+        self.title = title
+        self.kind = kind
+        self.defaultText = defaultText
+        self.defaultOn = defaultOn
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CorePluginSetting: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCorePluginSetting: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CorePluginSetting {
+        return
+            try CorePluginSetting(
+                key: FfiConverterString.read(from: &buf), 
+                title: FfiConverterString.read(from: &buf), 
+                kind: FfiConverterString.read(from: &buf), 
+                defaultText: FfiConverterOptionString.read(from: &buf), 
+                defaultOn: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CorePluginSetting, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.key, into: &buf)
+        FfiConverterString.write(value.title, into: &buf)
+        FfiConverterString.write(value.kind, into: &buf)
+        FfiConverterOptionString.write(value.defaultText, into: &buf)
+        FfiConverterBool.write(value.defaultOn, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCorePluginSetting_lift(_ buf: RustBuffer) throws -> CorePluginSetting {
+    return try FfiConverterTypeCorePluginSetting.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCorePluginSetting_lower(_ value: CorePluginSetting) -> RustBuffer {
+    return FfiConverterTypeCorePluginSetting.lower(value)
+}
+
+
+public struct CorePluginTheme: Equatable, Hashable {
+    public var id: String
+    public var title: String
+    public var file: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(id: String, title: String, file: String) {
+        self.id = id
+        self.title = title
+        self.file = file
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CorePluginTheme: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCorePluginTheme: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CorePluginTheme {
+        return
+            try CorePluginTheme(
+                id: FfiConverterString.read(from: &buf), 
+                title: FfiConverterString.read(from: &buf), 
+                file: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CorePluginTheme, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.id, into: &buf)
+        FfiConverterString.write(value.title, into: &buf)
+        FfiConverterString.write(value.file, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCorePluginTheme_lift(_ buf: RustBuffer) throws -> CorePluginTheme {
+    return try FfiConverterTypeCorePluginTheme.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCorePluginTheme_lower(_ value: CorePluginTheme) -> RustBuffer {
+    return FfiConverterTypeCorePluginTheme.lower(value)
+}
+
+
+public struct CorePluginToolbarItem: Equatable, Hashable {
+    public var id: String
+    public var title: String
+    public var icon: String
+    public var command: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(id: String, title: String, icon: String, command: String) {
+        self.id = id
+        self.title = title
+        self.icon = icon
+        self.command = command
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CorePluginToolbarItem: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCorePluginToolbarItem: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CorePluginToolbarItem {
+        return
+            try CorePluginToolbarItem(
+                id: FfiConverterString.read(from: &buf), 
+                title: FfiConverterString.read(from: &buf), 
+                icon: FfiConverterString.read(from: &buf), 
+                command: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CorePluginToolbarItem, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.id, into: &buf)
+        FfiConverterString.write(value.title, into: &buf)
+        FfiConverterString.write(value.icon, into: &buf)
+        FfiConverterString.write(value.command, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCorePluginToolbarItem_lift(_ buf: RustBuffer) throws -> CorePluginToolbarItem {
+    return try FfiConverterTypeCorePluginToolbarItem.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCorePluginToolbarItem_lower(_ value: CorePluginToolbarItem) -> RustBuffer {
+    return FfiConverterTypeCorePluginToolbarItem.lower(value)
+}
+
+
+/**
+ * Whether a plugin may make a request, and why not.
+ */
+public struct CorePluginVerdict: Equatable, Hashable {
+    public var allowed: Bool
+    public var reason: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(allowed: Bool, reason: String) {
+        self.allowed = allowed
+        self.reason = reason
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CorePluginVerdict: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCorePluginVerdict: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CorePluginVerdict {
+        return
+            try CorePluginVerdict(
+                allowed: FfiConverterBool.read(from: &buf), 
+                reason: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CorePluginVerdict, into buf: inout [UInt8]) {
+        FfiConverterBool.write(value.allowed, into: &buf)
+        FfiConverterString.write(value.reason, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCorePluginVerdict_lift(_ buf: RustBuffer) throws -> CorePluginVerdict {
+    return try FfiConverterTypeCorePluginVerdict.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCorePluginVerdict_lower(_ value: CorePluginVerdict) -> RustBuffer {
+    return FfiConverterTypeCorePluginVerdict.lower(value)
+}
+
+
 public struct CoreProfile: Equatable, Hashable {
     /**
      * The profile's folder, such as `Default` or `Profile 2`, which identifies it.
@@ -26396,6 +27185,157 @@ public func FfiConverterTypeCorePatch_lift(_ buf: RustBuffer) throws -> CorePatc
 
 
 public 
+enum CorePluginError: Swift.Error, Equatable, Hashable, Foundation.LocalizedError {
+
+    
+    
+    case Invalid(message: String
+    )
+
+    
+
+    
+
+    
+    public var errorDescription: String? {
+        String(reflecting: self)
+    }
+    
+}
+
+#if compiler(>=6)
+extension CorePluginError: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCorePluginError: FfiConverterRustBuffer {
+    typealias SwiftType = CorePluginError
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CorePluginError {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+
+        
+
+        
+        case 1: return .Invalid(
+            message: try FfiConverterString.read(from: &buf)
+            )
+
+         default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: CorePluginError, into buf: inout [UInt8]) {
+        switch value {
+
+        
+
+        
+        
+        case let .Invalid(message):
+            writeInt(&buf, Int32(1))
+            FfiConverterString.write(message, into: &buf)
+            
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCorePluginError_lift(_ buf: RustBuffer) throws -> CorePluginError {
+    return try FfiConverterTypeCorePluginError.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCorePluginError_lower(_ value: CorePluginError) -> RustBuffer {
+    return FfiConverterTypeCorePluginError.lower(value)
+}
+
+
+/**
+ * Where the host runs.
+ */
+
+public enum CorePluginPlatform: Equatable, Hashable {
+    
+    case mac
+    case linux
+    case windows
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension CorePluginPlatform: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCorePluginPlatform: FfiConverterRustBuffer {
+    typealias SwiftType = CorePluginPlatform
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CorePluginPlatform {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .mac
+        
+        case 2: return .linux
+        
+        case 3: return .windows
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: CorePluginPlatform, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .mac:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .linux:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .windows:
+            writeInt(&buf, Int32(3))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCorePluginPlatform_lift(_ buf: RustBuffer) throws -> CorePluginPlatform {
+    return try FfiConverterTypeCorePluginPlatform.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCorePluginPlatform_lower(_ value: CorePluginPlatform) -> RustBuffer {
+    return FfiConverterTypeCorePluginPlatform.lower(value)
+}
+
+
+
+public 
 enum CoreProfileBackupError: Swift.Error, Equatable, Hashable, Foundation.LocalizedError {
 
     
@@ -34516,6 +35456,131 @@ fileprivate struct FfiConverterSequenceTypeCoreNoteRun: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeCorePluginCommand: FfiConverterRustBuffer {
+    typealias SwiftType = [CorePluginCommand]
+
+    public static func write(_ value: [CorePluginCommand], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeCorePluginCommand.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [CorePluginCommand] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [CorePluginCommand]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeCorePluginCommand.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeCorePluginNode: FfiConverterRustBuffer {
+    typealias SwiftType = [CorePluginNode]
+
+    public static func write(_ value: [CorePluginNode], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeCorePluginNode.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [CorePluginNode] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [CorePluginNode]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeCorePluginNode.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeCorePluginSetting: FfiConverterRustBuffer {
+    typealias SwiftType = [CorePluginSetting]
+
+    public static func write(_ value: [CorePluginSetting], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeCorePluginSetting.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [CorePluginSetting] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [CorePluginSetting]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeCorePluginSetting.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeCorePluginTheme: FfiConverterRustBuffer {
+    typealias SwiftType = [CorePluginTheme]
+
+    public static func write(_ value: [CorePluginTheme], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeCorePluginTheme.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [CorePluginTheme] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [CorePluginTheme]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeCorePluginTheme.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeCorePluginToolbarItem: FfiConverterRustBuffer {
+    typealias SwiftType = [CorePluginToolbarItem]
+
+    public static func write(_ value: [CorePluginToolbarItem], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeCorePluginToolbarItem.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [CorePluginToolbarItem] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [CorePluginToolbarItem]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeCorePluginToolbarItem.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeCoreProfile: FfiConverterRustBuffer {
     typealias SwiftType = [CoreProfile]
 
@@ -39378,6 +40443,77 @@ public func corePinnedUrlAfterMove(placement: CoreTabPlacement, pinnedUrl: Strin
 })
 }
 /**
+ * Holds a request from the plugin's main to its manifest. The browser asks before doing anything; the plugin's
+ * own code never decides what it may do.
+ */
+public func corePluginCheckRequest(manifest: CorePluginManifest, method: String, params: String) -> CorePluginVerdict  {
+    return try!  FfiConverterTypeCorePluginVerdict_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_plugin_check_request(
+        FfiConverterTypeCorePluginManifest_lower(manifest),
+        FfiConverterString.lower(method),
+        FfiConverterString.lower(params),uniffiCallStatus
+    )
+})
+}
+/**
+ * What the consent sheet lists, most reach first.
+ */
+public func corePluginConsentLines(manifest: CorePluginManifest) -> [String]  {
+    return try!  FfiConverterSequenceString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_plugin_consent_lines(
+        FfiConverterTypeCorePluginManifest_lower(manifest),uniffiCallStatus
+    )
+})
+}
+/**
+ * Reads a decide answer: `{cancel: true}`, `{url}` (http or https) or anything else for no decision.
+ */
+public func corePluginDecision(answer: String) -> CorePluginDecision  {
+    return try!  FfiConverterTypeCorePluginDecision_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_plugin_decision(
+        FfiConverterString.lower(answer),uniffiCallStatus
+    )
+})
+}
+/**
+ * The argv that starts a plugin's host on this platform, or why it can't start.
+ */
+public func corePluginLaunchCommand(platform: CorePluginPlatform, request: CorePluginLaunchRequest)throws  -> [String]  {
+    return try  FfiConverterSequenceString.lift(try rustCallWithError(FfiConverterTypeCorePluginError_lift) {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_plugin_launch_command(
+        FfiConverterTypeCorePluginPlatform_lower(platform),
+        FfiConverterTypeCorePluginLaunchRequest_lower(request),uniffiCallStatus
+    )
+})
+}
+/**
+ * Reads `plugin.json` of the folder `folder_name`. A manifest that breaks a rule is refused whole, with the rule.
+ */
+public func corePluginReadManifest(folderName: String, json: String)throws  -> CorePluginManifest  {
+    return try  FfiConverterTypeCorePluginManifest_lift(try rustCallWithError(FfiConverterTypeCorePluginError_lift) {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_plugin_read_manifest(
+        FfiConverterString.lower(folderName),
+        FfiConverterString.lower(json),uniffiCallStatus
+    )
+})
+}
+/**
+ * Checks a view a plugin rendered (`{type, props, children}` all the way down) and gives it typed.
+ */
+public func corePluginReadView(json: String)throws  -> CorePluginNode  {
+    return try  FfiConverterTypeCorePluginNode_lift(try rustCallWithError(FfiConverterTypeCorePluginError_lift) {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_plugin_read_view(
+        FfiConverterString.lower(json),uniffiCallStatus
+    )
+})
+}
+/**
  * The stored Boosts. Fields a later version may shape differently read leniently; a Boost saved before sync gets
  * an identity, and the list needs saving again when an entry lacked the key.
  */
@@ -42769,6 +43905,24 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_pinned_url_after_move() != 25998) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_plugin_check_request() != 20295) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_plugin_consent_lines() != 13050) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_plugin_decision() != 39838) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_plugin_launch_command() != 36958) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_plugin_read_manifest() != 39215) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_plugin_read_view() != 26281) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_boosts_read() != 26906) {

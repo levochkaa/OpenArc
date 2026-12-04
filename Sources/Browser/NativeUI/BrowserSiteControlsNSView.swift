@@ -73,6 +73,10 @@ final class BrowserSiteControlsNSView: NSView {
     private var extensionButtons = [String: BrowserNativeExtensionButton]()
     private var extensionVisibilities = [String: BrowserNativeVisibilityAnimation]()
     private var pinned = [BrowserExtension]()
+    /// Plugins' toolbar buttons, after the pinned extensions, by `plugin/id`.
+    private var pluginButtons = [String: BrowserNativeChromeButton]()
+    private var pluginOrder = [String]()
+    private var pluginVisibilities = [String: BrowserNativeVisibilityAnimation]()
     /// Model changes refresh the view once per run loop pass.
     private lazy var coalescedRefresh = BrowserCoalescedRefresh { [weak self] in self?.refresh() }
     private var copyTask: Task<Void, Never>?
@@ -85,11 +89,13 @@ final class BrowserSiteControlsNSView: NSView {
     private var commandButtons = [BrowserCommandID: BrowserNativeChromeButton]()
     private var toolbarOverlay: BrowserToolbarEditOverlay?
     private var customizePanel: BrowserToolbarCustomizePanel?
-
     private var hovered = false
     private var tracking: NSTrackingArea?
     private var lastReportedFrame: CGRect?
     private var frameUpdateScheduled = false
+
+    /// Pinned extensions and plugin buttons: they share one place.
+    private var extraCount: Int { pinned.count + pluginOrder.count }
 
     private var showsSidebarActions: Bool {
         (hovered || isSidebarHovered || extensionPopovers.isPresented) && !isSidebarResizing && model
@@ -97,7 +103,7 @@ final class BrowserSiteControlsNSView: NSView {
     }
 
     private var sidebarActionWidth: CGFloat {
-        let count = CGFloat(pinned.count + 2)
+        let count = CGFloat(extraCount + 2)
         return count * BrowserChromeLayout.sidebarCurrentURLButtonSize + (count - 1) * BrowserChromeLayout
             .sidebarCurrentURLButtonSpacing
             + BrowserChromeLayout.sidebarCurrentURLButtonTrailingPadding
@@ -164,6 +170,7 @@ final class BrowserSiteControlsNSView: NSView {
             model.userPreferencesStore.objectWillChange.eraseToAnyPublisher(),
             model.shortcutStore.objectWillChange.eraseToAnyPublisher(),
             model.currentPageCommandBarModel.objectWillChange.eraseToAnyPublisher(),
+            BrowserPlugins.shared.changes.eraseToAnyPublisher(),
         ])
         refresh()
     }
@@ -239,7 +246,13 @@ final class BrowserSiteControlsNSView: NSView {
             copyButton.frame = siteButton.frame.offsetBy(dx: -(size + spacing), dy: 0)
             for (index, browserExtension) in pinned.enumerated() {
                 extensionButtons[browserExtension.id]?.frame = copyButton.frame.offsetBy(
-                    dx: -CGFloat(pinned.count - index) * (size + spacing),
+                    dx: -CGFloat(extraCount - index) * (size + spacing),
+                    dy: 0,
+                )
+            }
+            for (index, key) in pluginOrder.enumerated() {
+                pluginButtons[key]?.frame = copyButton.frame.offsetBy(
+                    dx: -CGFloat(pluginOrder.count - index) * (size + spacing),
                     dy: 0,
                 )
             }
@@ -312,6 +325,7 @@ final class BrowserSiteControlsNSView: NSView {
             button.onClick = { [weak self] _ in self?.openExtension(browserExtension.id) }
             button.menuProvider = { [weak self] in self?.extensionMenu(browserExtension) ?? NSMenu() }
         }
+        refreshPluginButtons()
         extensionPopovers.refresh()
         refreshToolbarItems()
         refreshHover()
@@ -544,9 +558,16 @@ final class BrowserSiteControlsNSView: NSView {
         let size = BrowserChromeLayout.chromeButtonSize
         let spacing = BrowserChromeLayout.chromeButtonSpacing
         let customizing = model.isCustomizingToolbar
-        let items = toolbarItems.filter { customizing || $0 != .pinnedExtensions || !pinned.isEmpty }
+        // Plugin buttons sit with the pinned extensions; a toolbar without that place gets it at its end for them.
+        let hasExtensionSlot = toolbarItems.contains(.pinnedExtensions)
+        var items = toolbarItems.filter { customizing || $0 != .pinnedExtensions || extraCount > 0 }
+        if !hasExtensionSlot, !pluginOrder.isEmpty, !customizing {
+            items.append(.pinnedExtensions)
+        }
+        let shownExtensions = hasExtensionSlot ? pinned.count : 0
+        let slotCount = shownExtensions + pluginOrder.count
         let extensionsWidth = max(
-            CGFloat(pinned.count) * size + CGFloat(max(pinned.count - 1, 0)) * spacing,
+            CGFloat(slotCount) * size + CGFloat(max(slotCount - 1, 0)) * spacing,
             customizing
                 ? size
                 : 0,
@@ -591,6 +612,14 @@ final class BrowserSiteControlsNSView: NSView {
                         height: size,
                     )
                 }
+                for (index, key) in pluginOrder.enumerated() {
+                    pluginButtons[key]?.frame = NSRect(
+                        x: span.start + CGFloat(shownExtensions + index) * (size + spacing),
+                        y: y,
+                        width: size,
+                        height: size,
+                    )
+                }
             }
         }
         toolbarOverlay?.frame = bounds
@@ -598,6 +627,37 @@ final class BrowserSiteControlsNSView: NSView {
         toolbarOverlay?.entries = zip(items, spans).map { item, span in
             (item, NSRect(x: span.start, y: y, width: span.width, height: size))
         }
+    }
+
+    /// One button per toolbar item of the plugins that are on; pressing it runs the item's command.
+    private func refreshPluginButtons() {
+        let items = BrowserPlugins.shared.toolbarItems
+        let keys = items.map { "\($0.plugin.name)/\($0.item.id)" }
+        for key in Set(pluginButtons.keys).subtracting(keys) {
+            pluginButtons.removeValue(forKey: key)?.removeFromSuperview()
+            pluginVisibilities.removeValue(forKey: key)
+        }
+        for (key, entry) in zip(keys, items) {
+            let plugin = entry.plugin.name
+            let command = entry.item.command
+            let button = pluginButtons[key] ?? BrowserNativeChromeButton(
+                symbol: entry.item.icon,
+                title: entry.item.title,
+                style: mode == .sidebar ? .currentURL : .chrome,
+                pressEffect: .compress,
+                action: {},
+            )
+            if pluginButtons[key] == nil {
+                pluginButtons[key] = button
+                addSubview(button)
+                button.setAccessibilityIdentifier("browser.plugin.toolbar.\(plugin).\(entry.item.id)")
+            }
+            button.configureSymbol(entry.item.icon, title: entry.item.title)
+            button.onAction = {
+                Task { @MainActor in _ = try? await BrowserPlugins.shared.run(plugin: plugin, command: command) }
+            }
+        }
+        pluginOrder = keys
     }
 
     private func refreshToolbarItems() {
@@ -694,12 +754,19 @@ final class BrowserSiteControlsNSView: NSView {
             visibility.setVisible(sidebar ? show : items.contains(.pinnedExtensions), view: button, curve: .appearance)
             button.isInteractionEnabled = !isSidebarResizing
         }
+        for (key, button) in pluginButtons {
+            let visibility = pluginVisibilities[key] ?? BrowserNativeVisibilityAnimation()
+            pluginVisibilities[key] = visibility
+            visibility.setVisible(sidebar ? show : !model.isCustomizingToolbar, view: button, curve: .appearance)
+            button.isEnabled = !isSidebarResizing
+        }
         urlButton.isSearchPresented = sidebar && model.currentPageCommandBarModel.isPresented
         urlButton.externalHover = sidebar && hovered
         var actionHovered = false
         if let window, show {
             let point = convert(window.convertPoint(fromScreen: NSEvent.mouseLocation), from: nil)
-            actionHovered = ([copyButton, splitButton, siteButton] as [NSView] + Array(extensionButtons.values))
+            actionHovered = ([copyButton, splitButton, siteButton] as [NSView] + Array(extensionButtons.values)
+                + Array(pluginButtons.values) as [NSView])
                 .contains { $0.frame.contains(point) }
         }
         urlButton.permitsTooltip = !actionHovered && !isSidebarResizing && !urlButton.isSearchPresented

@@ -2,8 +2,52 @@
 
 import Foundation
 
-/// `openarc scripts` and `openarc themes`: userscripts and interface themes from the command line.
+/// `openarc scripts`, `openarc themes` and `openarc plugins` from the command line.
 extension BrowserAgentService {
+    func plugins(_ method: String, _ params: [String: Any]) async throws -> Any {
+        let plugins = BrowserPlugins.shared
+        switch method {
+        case "plugins.list":
+            plugins.reload()
+            return [
+                "folder": plugins.folderURL.path,
+                "plugins": plugins.plugins.map { plugin -> [String: Any] in
+                    let manifest = plugin.manifest
+                    return [
+                        "name": plugin.name,
+                        "title": manifest?.title ?? plugin.name,
+                        "version": manifest?.version ?? "",
+                        "enabled": plugins.isEnabled(plugin.name),
+                        "running": plugins.isRunning(plugin.name),
+                        "problem": plugin.problem ?? NSNull(),
+                        "commands": manifest?.commands.map(\.name) ?? [],
+                        "toolbar": manifest?.toolbar.map(\.id) ?? [],
+                        "hooks": manifest?.hooks ?? [],
+                        "consent": manifest.map { corePluginConsentLines(manifest: $0) } ?? [],
+                        "lastToast": plugins.lastToast[plugin.name] ?? NSNull(),
+                        "log": Array((plugins.logs[plugin.name] ?? []).suffix(20)),
+                    ]
+                },
+            ]
+        case "plugins.enable":
+            let name = try requiredString(params, "name")
+            try await plugins.enable(name)
+            return ["enabled": name, "running": plugins.isRunning(name)]
+        case "plugins.disable":
+            let name = try requiredString(params, "name")
+            plugins.disable(name)
+            return ["disabled": name]
+        case "plugins.run":
+            let result = try await plugins.run(
+                plugin: requiredString(params, "name"),
+                command: requiredString(params, "command"),
+            )
+            return ["result": result]
+        default:
+            throw BrowserAgentError("Unknown command \(method). Run `openarc plugins help`.")
+        }
+    }
+
     func themes(_ method: String, _ params: [String: Any]) throws -> [String: Any] {
         let themes = BrowserChromeThemes.shared
         switch method {

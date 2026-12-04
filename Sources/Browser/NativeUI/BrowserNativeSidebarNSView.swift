@@ -1410,7 +1410,7 @@ final class BrowserNativeSidebarNSView: NSView {
                 )
                 page.divider.onTidy = { [weak model] in model?.maxFeatures.tidyTabs(inSpaceID: space.id) }
                 page.divider.isHidden = false
-            case .incognito, .groupHeader: break
+            case .groupHeader, .incognito: break
             case .todayFolder(let group):
                 configureTodayFolder(page.row(for: entry.id), group: group)
             }
@@ -1762,6 +1762,19 @@ final class BrowserNativeSidebarNSView: NSView {
             subject: tab.displayTitle,
             in: menu,
         )
+        // Commands the plugins that are on add to a tab's menu; each gets the tab.
+        let pluginItems = BrowserPlugins.shared.tabMenuItems
+        if !pluginItems.isEmpty {
+            menu.addItem(.separator())
+            for item in pluginItems {
+                let (plugin, command) = (item.plugin.name, item.command.name)
+                BrowserNativeMenus.add(item.command.title, to: menu) {
+                    Task { @MainActor in
+                        _ = try? await BrowserPlugins.shared.run(plugin: plugin, command: command, tabID: tab.id)
+                    }
+                }
+            }
+        }
         menu.addItem(.separator())
         BrowserNativeMenus.addIconMenu(
             BrowserStrings.tabChangeIconAction,
@@ -1803,7 +1816,9 @@ final class BrowserNativeSidebarNSView: NSView {
             }
             if let current {
                 BrowserNativeMenus.add(
-                    current.showsAsFolder ? BrowserStrings.tabRemoveFromFolderAction : BrowserStrings.tabRemoveFromGroupAction,
+                    current.showsAsFolder
+                        ? BrowserStrings.tabRemoveFromFolderAction
+                        : BrowserStrings.tabRemoveFromGroupAction,
                     to: menu,
                 ) { [weak state] in
                     state?.withSidebarAnimation { model.removeTabFromTodayGroup(tabID: tab.id) }
@@ -2790,6 +2805,8 @@ private final class BrowserNativeSidebarClearDivider: NSView {
     /// The arrow drops in from above when it appears and only fades when it goes.
     private var indicatorDrops = false
 
+    private let visibilityTidy = BrowserNativeVisibilityAnimation()
+
     override init(frame: NSRect) {
         super.init(frame: frame)
         line.fillColor = BrowserChromeColors.sidebarDivider
@@ -2873,7 +2890,12 @@ private final class BrowserNativeSidebarClearDivider: NSView {
             width: 12,
             height: 12,
         )
-        tidyTitle.frame = NSRect(x: tidyIcon.frame.maxX + 3, y: (bounds.height - 16) / 2, width: tidyTextWidth, height: 16)
+        tidyTitle.frame = NSRect(
+            x: tidyIcon.frame.maxX + 3,
+            y: (bounds.height - 16) / 2,
+            width: tidyTextWidth,
+            height: 16,
+        )
         title.frame = NSRect(
             x: BrowserChromeLayout.sidebarClearButtonHorizontalPadding + indicatorWidth,
             y: (bounds.height - 16) / 2,
@@ -2967,8 +2989,6 @@ private final class BrowserNativeSidebarClearDivider: NSView {
         applyTidyColors()
         needsLayout = true
     }
-
-    private let visibilityTidy = BrowserNativeVisibilityAnimation()
 
     private func applyTidyColors() {
         let color = tidyButton.isHovered && !isTidying

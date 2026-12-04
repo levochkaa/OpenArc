@@ -44,6 +44,8 @@ struct BrowserCommandSuggestion: Identifiable, Equatable {
     /// settings page: listed with the commands, after pages and searches,
     /// and, like a command, it leaves the typed text in the field.
     var isAction = false
+    /// A plugin command's symbol; its `resolvedURLString` names the plugin and command.
+    var pluginSymbol: String?
 
     var tabID: String? {
         tabIDs.first
@@ -69,7 +71,7 @@ struct BrowserCommandSuggestion: Identifiable, Equatable {
         case .aiSearch:
             "sparkles"
         case .command:
-            commandID?.commandBarSystemImageName ?? "command"
+            commandID?.commandBarSystemImageName ?? pluginSymbol ?? "command"
         case .note:
             BrowserNoteURL.symbolName
         }
@@ -566,6 +568,15 @@ struct BrowserCommandBarAnswer: Equatable {
         if suggestion.kind == .command, let commandID = suggestion.commandID {
             dismiss()
             commandHandler(commandID)
+        } else if suggestion.kind == .command,
+                  suggestion.resolvedURLString.hasPrefix(BrowserPlugins.commandURLPrefix)
+        {
+            dismiss()
+            let key = suggestion.resolvedURLString.dropFirst(BrowserPlugins.commandURLPrefix.count)
+            let parts = key.split(separator: "/", maxSplits: 1).map(String.init)
+            if parts.count == 2 {
+                Task { @MainActor in _ = try? await BrowserPlugins.shared.run(plugin: parts[0], command: parts[1]) }
+            }
         } else if suggestion.kind == .openTab, !suggestion.tabIDs.isEmpty {
             openTabHandler(suggestion.tabIDs)
             dismiss()

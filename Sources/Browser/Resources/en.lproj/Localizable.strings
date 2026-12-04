@@ -568,6 +568,11 @@
 "browser.settings.general.update_edition.detail" = "CEF is the default. Change only if you know what you're doing. Another edition installs on the next update check.";
 "browser.settings.general.appearance" = "Appearance";
 "browser.settings.general.appearance.detail" = "Follow macOS or always use one theme.";
+"browser.settings.plugins.section" = "Plugins";
+"browser.settings.plugins.empty" = "Put plugins in ~/.config/openarc/plugins.";
+"browser.plugins.consent.title" = "Turn on %@?";
+"browser.plugins.consent.allow" = "Turn On";
+"browser.plugins.consent.cancel" = "Leave Off";
 "browser.settings.general.theme" = "Theme";
 "browser.settings.general.theme.detail" = "Theme files live in ~/.config/openarc/themes.";
 "browser.settings.general.theme.default" = "OpenArc";

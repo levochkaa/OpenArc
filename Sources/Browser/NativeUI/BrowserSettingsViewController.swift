@@ -794,6 +794,7 @@ final class BrowserSettingsViewController: NSViewController, @MainActor Settings
                     set: { preferences.batterySaverEnabled = $0 },
                 ),
             ]),
+            section(BrowserStrings.settingsPluginsSection, rows: pluginRows()),
             section(BrowserStrings.settingsPrivacySection, rows: [
                 blockerToggle(
                     .ads,
@@ -2692,6 +2693,55 @@ final class BrowserSettingsViewController: NSViewController, @MainActor Settings
         return stack
     }
 
+    /// A switch per plugin in the config folder, then each plugin's own settings while it is on. Turning one on
+    /// asks the person to approve what it may do.
+    private func pluginRows() -> [NSView] {
+        let plugins = BrowserPlugins.shared
+        var rows = [NSView]()
+        for plugin in plugins.plugins {
+            let name = plugin.name
+            rows.append(toggle(
+                "plugin-\(name)",
+                plugin.manifest?.title ?? name,
+                detail: plugin.problem ?? plugin.manifest?.description,
+                get: { plugins.isEnabled(name) },
+                set: { [weak self] on in
+                    if on {
+                        Task { @MainActor in
+                            try? await plugins.enable(name)
+                            self?.syncControls()
+                        }
+                    } else {
+                        plugins.disable(name)
+                    }
+                },
+            ))
+            for setting in plugin.manifest?.settings ?? [] where setting.kind != "toggle" {
+                let field = setting.kind == "secret" ? NSSecureTextField() : NSTextField()
+                field.stringValue = plugins.value(name, setting) as? String ?? ""
+                field.setAccessibilityIdentifier("browser.settings.plugin-\(name).\(setting.key)")
+                field.widthAnchor.constraint(equalToConstant: BrowserSettingsLayout.pickerWidth).isActive = true
+                let target = BrowserPluginSettingTarget { plugins.setValue(name, setting, $0) }
+                field.target = target
+                field.action = #selector(BrowserPluginSettingTarget.changed(_:))
+                objc_setAssociatedObject(field, &BrowserPluginSettingTarget.key, target, .OBJC_ASSOCIATION_RETAIN)
+                rows.append(row("  " + setting.title, control: field))
+            }
+            for setting in plugin.manifest?.settings ?? [] where setting.kind == "toggle" {
+                rows.append(toggle(
+                    "plugin-\(name)-\(setting.key)",
+                    "  " + setting.title,
+                    get: { plugins.value(name, setting) as? Bool ?? false },
+                    set: { plugins.setValue(name, setting, $0) },
+                ))
+            }
+        }
+        if rows.isEmpty {
+            rows.append(row(BrowserStrings.settingsPluginsEmpty, control: NSView()))
+        }
+        return rows
+    }
+
     private func row(label: NSView, control: NSView) -> NSView {
         let row = NSView()
         for child in [label, control] {
@@ -2904,4 +2954,17 @@ final class BrowserSettingsViewController: NSViewController, @MainActor Settings
             shownAbove = shownAbove || !row.isHidden
         }
     }
+}
+
+// MARK: - BrowserPluginSettingTarget
+
+/// Saves a plugin's text setting when its field ends editing.
+@MainActor final class BrowserPluginSettingTarget: NSObject {
+    nonisolated(unsafe) static var key: UInt8 = 0
+
+    private let save: (String) -> Void
+
+    init(save: @escaping (String) -> Void) { self.save = save }
+
+    @objc func changed(_ sender: NSTextField) { save(sender.stringValue) }
 }

@@ -3682,6 +3682,31 @@ enum BrowserStrings {
         comment: "Appearance setting detail.",
     )
 
+    static let settingsPluginsSection = NSLocalizedString(
+        "browser.settings.plugins.section",
+        comment: "Settings section title for plugins from the config folder.",
+    )
+
+    static let settingsPluginsEmpty = NSLocalizedString(
+        "browser.settings.plugins.empty",
+        comment: "Shown in the Plugins section when the config folder holds none.",
+    )
+
+    static let pluginConsentTitle = NSLocalizedString(
+        "browser.plugins.consent.title",
+        comment: "Title of the sheet that asks to approve a plugin; the argument is the plugin's title.",
+    )
+
+    static let pluginConsentAllow = NSLocalizedString(
+        "browser.plugins.consent.allow",
+        comment: "Button that approves a plugin and turns it on.",
+    )
+
+    static let pluginConsentCancel = NSLocalizedString(
+        "browser.plugins.consent.cancel",
+        comment: "Button that leaves a plugin off.",
+    )
+
     static let settingsTheme = NSLocalizedString(
         "browser.settings.general.theme",
         comment: "Theme setting title: which theme file from the config folder draws the interface.",

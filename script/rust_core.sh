@@ -22,6 +22,9 @@ Actions:
   check       Fail when the checked-in bindings differ from the Rust sources.
   test        Run the Rust tests of the core and the sync protocol.
   credits     Rewrite the Rust crates section of Sources/Browser/Resources/Credits.html.
+  plugin-host DEST [IDENTITY]
+              Build openarc-plugin-host (docs/plugins.md) for macOS, copy it to DEST and sign it with IDENTITY
+              (ad hoc when none). The Mac app's "Stage Plugin Host" phase runs it.
 
 The library lands in .build/rust-core/PLATFORM/libopenarc_core.a, and on macOS the tool's beside it in
 libopenarc_agent_cli.a.
@@ -67,6 +70,10 @@ run_cargo() {
       environment+=("$name=${!name}")
     fi
   done
+  # Only a macOS build of C code asks for the SDK, by HOST_SDKROOT; Xcode's own SDKROOT may be an iOS one.
+  if [[ -n "${HOST_SDKROOT:-}" ]]; then
+    environment+=("SDKROOT=$HOST_SDKROOT")
+  fi
   (cd "$CORE_DIR" && env -i "${environment[@]}" cargo "$@")
 }
 
@@ -130,6 +137,20 @@ refresh_bindings() {
 
 action="${1:-}"
 shift || true
+if [[ "$action" == plugin-host ]]; then
+  destination="${1:?plugin-host needs a destination}"
+  identity="${2:--}"
+  target="$(rust_target macosx)"
+  # QuickJS is C: its build script compiles against the macOS SDK, which Xcode's environment doesn't reach.
+  HOST_SDKROOT="$(xcrun --sdk macosx --show-sdk-path)"
+  export HOST_SDKROOT
+  run_cargo build --quiet --locked --release -p openarc-plugin-host --target "$target" >&2
+  mkdir -p "$(dirname "$destination")"
+  install_if_changed "$OUTPUT_DIR/target/$target/release/openarc-plugin-host" "$destination"
+  chmod 755 "$destination"
+  /usr/bin/codesign --force --sign "$identity" --timestamp=none --options runtime "$destination"
+  exit 0
+fi
 platform="macosx"
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -148,6 +169,7 @@ while [[ $# -gt 0 ]]; do
       ;;
   esac
 done
+
 
 case "$action" in
   xcode)

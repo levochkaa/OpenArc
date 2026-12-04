@@ -1,0 +1,24 @@
+{
+  "manifest": 1,
+  "name": "example",
+  "title": "Smoke Example",
+  "version": "1.0.0",
+  "description": "The smoke test's plugin: a command, a view, a toolbar button, a tab menu item, a setting, storage and a decide hook.",
+  "main": "main.js",
+  "permissions": {
+    "tabs": "write",
+    "storage": true,
+    "state": { "events": ["tabs"], "intents": ["open"] }
+  },
+  "contributes": {
+    "commands": [
+      { "name": "hello", "title": "Smoke Example: Say Hello", "icon": "hand.wave" },
+      { "name": "tabs", "title": "Smoke Example: Show Tabs", "icon": "list.bullet", "view": "tabs" }
+    ],
+    "toolbar": [{ "id": "hello", "title": "Smoke Hello", "icon": "hand.wave", "command": "hello" }],
+    "menus": { "tab": [{ "command": "hello" }] },
+    "settings": [{ "key": "greeting", "title": "Greeting", "type": "text", "default": "Hello from the smoke plugin" }],
+    "themes": [{ "id": "ember", "title": "Ember", "file": "themes/ember.json" }],
+    "hooks": ["tab.opening"]
+  }
+}

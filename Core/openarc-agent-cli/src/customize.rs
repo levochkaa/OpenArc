@@ -31,6 +31,41 @@ rowRadius, sidebarWidth), layout (hide: navigationButtons, profile, spaces, libr
 toolbar) and icons (SF Symbol to SF Symbol). Changes to the files apply at once.
 ";
 
+pub(crate) const PLUGINS_USAGE: &str = "openarc plugins: plugins in the config folder's plugins/<name>/ (plugin.json and a JavaScript main).
+
+  plugins list [--json]          Each plugin, whether it is on and running, what it adds and asks for
+  plugins enable <name>          Turn one on; OpenArc asks you to approve what it may do first
+  plugins disable <name>         Turn one off; everything it added goes at once
+  plugins run <name> <command>   Run one of its commands, as the command bar does
+
+A plugin's main runs in its own sandboxed process with no network or files of its own; each thing it asks for
+is checked against its plugin.json.
+";
+
+/// `openarc plugins …`.
+pub(crate) fn plugins(arguments: &[String]) -> CoreAgentCliCommand {
+    let json = arguments.iter().any(|argument| argument == "--json");
+    let words = positional(arguments, &[]);
+    let name = |index: usize| words.get(index).map(|name| Value::from(name.as_str()));
+    match words.first().map(String::as_str) {
+        None | Some("help" | "--help" | "-h") => CoreAgentCliCommand::Print { text: PLUGINS_USAGE.to_owned() },
+        Some("list") => request("plugins.list", Map::new(), json),
+        Some(action @ ("enable" | "disable")) => match name(1) {
+            Some(name) => request(&format!("plugins.{action}"), Map::from_iter([("name".to_owned(), name)]), json),
+            None => failure(format!("plugins {action} needs a plugin's name.")),
+        },
+        Some("run") => match (name(1), name(2)) {
+            (Some(name), Some(command)) => request(
+                "plugins.run",
+                Map::from_iter([("name".to_owned(), name), ("command".to_owned(), command)]),
+                json,
+            ),
+            _ => failure("plugins run needs a plugin's name and one of its commands."),
+        },
+        Some(other) => failure(format!("Unknown plugins command {other}.\n\n{PLUGINS_USAGE}")),
+    }
+}
+
 /// `openarc themes …`.
 pub(crate) fn themes(arguments: &[String]) -> CoreAgentCliCommand {
     let json = arguments.iter().any(|argument| argument == "--json");
@@ -214,6 +249,24 @@ pub(crate) fn output(method: &str, value: &Value) -> Option<String> {
             }
             Some(out)
         }
+        "plugins.list" => {
+            let mut out = format!("{}\n", text(value, "folder"));
+            for plugin in value.get("plugins").and_then(Value::as_array).into_iter().flatten() {
+                let state = if plugin.get("running") == Some(&Value::Bool(true)) {
+                    "running"
+                } else if plugin.get("enabled") == Some(&Value::Bool(true)) {
+                    "on"
+                } else {
+                    "off"
+                };
+                out += &format!("{}\t{}\t{}\t{state}\n", text(plugin, "name"), text(plugin, "title"), text(plugin, "version"));
+                let problem = text(plugin, "problem");
+                if !problem.is_empty() {
+                    out += &format!("  problem: {problem}\n");
+                }
+            }
+            Some(out)
+        }
         "scripts.install" => Some(format!("Installed {} as {}\n{}{}", text(value, "name"), text(value, "path"), warning_lines(value), status_lines(value))),
         "scripts.uninstall" => Some(format!("Removed {}\n{}", text(value, "path"), status_lines(value))),
         "scripts.test" => {
@@ -282,6 +335,15 @@ mod tests {
         assert!(matches!(crate::command(arguments("--json themes list")), CoreAgentCliCommand::Request { json: true, .. }));
         let value: Value = serde_json::from_str(r#"{"folder":"/c/themes","themes":["a","nord"],"active":"nord","problems":["x"]}"#).unwrap();
         assert_eq!(output("themes.list", &value).unwrap(), "/c/themes\n  a\n* nord\nproblem: x\n");
+    }
+
+    #[test]
+    fn plugins_commands() {
+        assert!(matches!(plugins(&arguments("enable example")), CoreAgentCliCommand::Request { method, .. } if method == "plugins.enable"));
+        assert!(matches!(plugins(&arguments("run example hello")), CoreAgentCliCommand::Request { method, params, .. } if method == "plugins.run" && params.contains("hello")));
+        assert!(matches!(plugins(&arguments("run example")), CoreAgentCliCommand::Failure { .. }));
+        let value: Value = serde_json::from_str(r#"{"folder":"/c/plugins","plugins":[{"name":"a","title":"A","version":"1","running":true,"problem":null},{"name":"b","title":"B","version":"2","enabled":false,"problem":"bad"}]}"#).unwrap();
+        assert_eq!(output("plugins.list", &value).unwrap(), "/c/plugins\na\tA\t1\trunning\nb\tB\t2\toff\n  problem: bad\n");
     }
 
     #[test]

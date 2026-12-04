@@ -20,6 +20,11 @@ BEGIN = "<!-- rust-core-credits:begin -->"
 END = "<!-- rust-core-credits:end -->"
 # UniFFI's crates ship without a license file; the text is the repository's.
 LICENSE_FALLBACKS = {"MPL-2.0": "https://raw.githubusercontent.com/mozilla/uniffi-rs/main/LICENSE"}
+# Crates published without a license file: their repository's.
+RQUICKJS_LICENSE = "https://raw.githubusercontent.com/DelSkayn/rquickjs/master/LICENSE"
+PACKAGE_LICENSE_FALLBACKS = {"rquickjs": RQUICKJS_LICENSE, "rquickjs-core": RQUICKJS_LICENSE, "rquickjs-sys": RQUICKJS_LICENSE}
+# Files inside a crate whose code it builds in, credited after the crate's own license.
+BUNDLED_LICENSES = {"rquickjs-sys": ["quickjs/LICENSE"]}
 
 
 def cargo(*arguments):
@@ -27,16 +32,18 @@ def cargo(*arguments):
 
 
 def linked_packages():
-    """Name and version of every crate linked into the library, proc macros and build tools left out."""
-    tree = cargo(
-        "tree", "--locked", "-p", "openarc-core", "-e", "normal,no-proc-macro",
-        "--target", "aarch64-apple-darwin", "--prefix", "none", "--format", "{p}",
-    )
+    """Name and version of every crate linked into what the app ships (the core library, the openarc tool and the
+    plugin host), proc macros and build tools left out."""
     packages = set()
-    for line in tree.splitlines():
-        match = re.match(r"(\S+) v(\S+)", line)
-        if match and "(/" not in line:
-            packages.add((match.group(1), match.group(2)))
+    for crate in ("openarc-core", "openarc-agent-cli", "openarc-plugin-host"):
+        tree = cargo(
+            "tree", "--locked", "-p", crate, "-e", "normal,no-proc-macro",
+            "--target", "aarch64-apple-darwin", "--prefix", "none", "--format", "{p}",
+        )
+        for line in tree.splitlines():
+            match = re.match(r"(\S+) v(\S+)", line)
+            if match and "(/" not in line:
+                packages.add((match.group(1), match.group(2)))
     return packages
 
 
@@ -49,10 +56,17 @@ def license_text(package):
         if "MIT" in expression
         else ["LICENSE", "LICENSE.md", "LICENCE", "LICENSE-APACHE"]
     )
+    bundled = "".join(
+        f"\n\n{relative.split('/')[0]}:\n{(directory / relative).read_text().strip()}"
+        for relative in BUNDLED_LICENSES.get(package["name"], [])
+    )
     for name in candidates:
         path = directory / name
         if path.is_file():
-            return path.read_text().strip()
+            return path.read_text().strip() + bundled
+    if package["name"] in PACKAGE_LICENSE_FALLBACKS:
+        with urllib.request.urlopen(PACKAGE_LICENSE_FALLBACKS[package["name"]]) as response:
+            return response.read().decode().strip() + bundled
     if expression in LICENSE_FALLBACKS:
         with urllib.request.urlopen(LICENSE_FALLBACKS[expression]) as response:
             return response.read().decode().strip()

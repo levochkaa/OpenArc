@@ -333,6 +333,7 @@ NSMenuDelegate, NSUserInterfaceValidations {
         observeBoosts()
         observeUserScripts()
         observeChromeThemes()
+        observePlugins()
         observeContentBlocking()
         if let session = BrowserRuntimeConfiguration.currentConfiguration()?.sessionStoragePath {
             BrowserEaselStore.shared = BrowserEaselStore(
@@ -4630,6 +4631,50 @@ NSMenuDelegate, NSUserInterfaceValidations {
             }
     }
 
+    /// Plugins of the config folder: the person approves each before it runs; its views, toasts and consent
+    /// sheet show over the window they work in.
+    private func observePlugins() {
+        let plugins = BrowserPlugins.shared
+        plugins.models = { [weak self] in self?.profileWindowSessions.map(\.chromeModel) ?? [] }
+        plugins.askConsent = { [weak self] manifest, lines in
+            let alert = NSAlert()
+            alert.messageText = String(format: BrowserStrings.pluginConsentTitle, manifest.title)
+            alert.informativeText = lines.map { "• \($0)" }.joined(separator: "\n")
+            alert.addButton(withTitle: BrowserStrings.pluginConsentAllow)
+            alert.addButton(withTitle: BrowserStrings.pluginConsentCancel)
+            guard let window = self?.activeProfileWindowSession?.window ?? self?.profileWindowSessions.first?.window
+            else { return alert.runModal() == .alertFirstButtonReturn }
+            return await withCheckedContinuation { continuation in
+                alert.beginSheetModal(for: window) { continuation.resume(returning: $0 == .alertFirstButtonReturn) }
+            }
+        }
+        plugins.showToast = { [weak self] title, text in
+            BrowserPluginToast.show(title: title, text: text, near: self?.activeProfileWindowSession?.window)
+        }
+        plugins.presentView = { [weak self] plugin, view, title, node in
+            BrowserPluginViewPanel.show(
+                plugin: plugin,
+                view: view,
+                title: title,
+                node: node,
+                near: self?.activeProfileWindowSession?.window,
+            )
+        }
+        plugins.refreshView = { plugin, view in BrowserPluginViewPanel.refresh(plugin: plugin, view: view) }
+        // `Plugins` beside `CEF`, `Plugins-<suffix>` beside `CEF-<suffix>`.
+        let root = BrowserRuntimeConfiguration.currentConfiguration().map {
+            URL(fileURLWithPath: $0.rootCachePath, isDirectory: true)
+        }
+        let data = root.map {
+            $0.deletingLastPathComponent()
+                .appendingPathComponent($0.lastPathComponent.replacingOccurrences(of: "CEF", with: "Plugins"))
+        } ?? FileManager.default.temporaryDirectory.appendingPathComponent("OpenArc Plugins")
+        plugins.start(
+            dataURL: data,
+            host: Bundle.main.url(forResource: "openarc-plugin-host", withExtension: nil, subdirectory: "bin"),
+        )
+    }
+
     /// The theme `<config>/config.json` picks. Its sidebar width and address field place apply when it becomes
     /// active; the rest every view reads as it draws.
     private func observeChromeThemes() {
@@ -5120,6 +5165,14 @@ NSMenuDelegate, NSUserInterfaceValidations {
     }
 
     private func openAboutLink(_ url: URL) {
+        var url = url
+        // A plugin's link.opening hook may drop a link from another app or send it elsewhere.
+        if ["http", "https"].contains(url.scheme?.lowercased() ?? ""),
+           let decision = BrowserPlugins.shared.decide("link.opening", url: url.absoluteString)
+        {
+            if decision.kind == "cancel" { return }
+            if let redirect = decision.url.flatMap(URL.init(string:)) { url = redirect }
+        }
         if let route = BrowserLinkRouter.route(for: url, in: userPreferencesStore.linkRoutes),
            openRoutedLink(url, to: route.destination)
         {

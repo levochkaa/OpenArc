@@ -133,6 +133,7 @@ struct BrowserAgentError: Error {
         case "command": try command(params)
         case let method where method.hasPrefix("scripts."): try await scripts(method, params)
         case let method where method.hasPrefix("themes."): try themes(method, params)
+        case let method where method.hasPrefix("plugins."): try await plugins(method, params)
         default: throw BrowserAgentError("Unknown command \(method). Run `openarc help`.")
         }
     }
@@ -515,8 +516,11 @@ struct BrowserAgentError: Error {
         let before = Set(model.tabs.map(\.id))
         // A background tab leaves the page the person is looking at on screen.
         let opened = params["background"] as? Bool == true ? model.openURLInBackgroundTab(url) : nil
-        if opened == nil {
+        if opened == nil, !model.lastTabOpeningStopped {
             model.openURLInNewTab(url)
+        }
+        if model.lastTabOpeningStopped {
+            throw BrowserAgentError("A plugin's tab.opening hook stopped this tab.")
         }
         for _ in 0..<75 {
             if let tab = model.tabs.first(where: { tab in

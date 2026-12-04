@@ -206,6 +206,9 @@ enum BrowserWindowMode: Equatable {
     /// How long a tab switch waits before it is saved.
     nonisolated static let selectionPersistDelay: TimeInterval = 0.15
 
+    /// Asks the plugins with a tab.opening hook about a new tab's address; nil when none decided.
+    static var decideTabOpening: ((String) -> CorePluginDecision?)?
+
     private static let automaticArchivalLogger = Logger(
         subsystem: Bundle.main.bundleIdentifier ?? "com.levochkaa.OpenArc", category: "AutomaticArchival",
     )
@@ -646,6 +649,9 @@ enum BrowserWindowMode: Equatable {
     private(set) var isRestoringSession = false
     private(set) var isApplyingRemoteSync = false
     private(set) var isReconcilingRemoteProjection = false
+
+    /// Whether a plugin stopped the last tab this window tried to open.
+    private(set) var lastTabOpeningStopped = false
 
     /// The core's copy of `tabs`, and the tabs it was last brought up to date with.
     private let coreTabList = CoreTabList()
@@ -6588,7 +6594,18 @@ enum BrowserWindowMode: Equatable {
         if makeActive {
             captureSelectedTabPreviewIfNeeded()
         }
-        let resolvedURLString = resolvedBrowserURLString(urlString)
+        var resolvedURLString = resolvedBrowserURLString(urlString)
+        // A plugin's tab.opening hook may stop the tab or send it elsewhere.
+        lastTabOpeningStopped = false
+        if let decision = Self.decideTabOpening?(resolvedURLString) {
+            if decision.kind == "cancel" {
+                lastTabOpeningStopped = true
+                return nil
+            }
+            if decision.kind == "redirect", let url = decision.url {
+                resolvedURLString = url
+            }
+        }
         let tabID = createEngineTab(
             withURLString: resolvedURLString, makeActive: makeActive, spaceID: selectedSpaceID,
         )
@@ -6736,6 +6753,9 @@ enum BrowserWindowMode: Equatable {
 
         let maximumActions = 6
         var actions = commandActionSuggestions(for: trimmedQuery, maximumCount: maximumActions)
+        actions += BrowserPlugins.shared
+            .commandSuggestions(matching: trimmedQuery)
+            .prefix(max(maximumActions - actions.count, 0))
         let documentsAndPages = newDocumentSuggestions(for: trimmedQuery)
             + internalPageSuggestions(for: trimmedQuery, maximumCount: maximumActions)
         actions += documentsAndPages.prefix(max(maximumActions - actions.count, 0)).map { suggestion in

@@ -1,0 +1,15 @@
+[package]
+name = "openarc-plugin-host"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "Runs one plugin's main JavaScript in QuickJS, out of the browser's process. Its only way out is the channel on descriptor 3."
+
+[[bin]]
+name = "openarc-plugin-host"
+path = "src/main.rs"
+
+[dependencies]
+rquickjs = { version = "0.15.0", default-features = false }
+serde_json = "1.0.154"
