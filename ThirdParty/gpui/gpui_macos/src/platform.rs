@@ -277,11 +277,12 @@ impl MacPlatform {
     /// A platform attached to a host that owns the process and runs `NSApp`'s run loop, such
     /// as a browser engine whose message loop calls `-[NSApplication run]`.
     ///
-    /// The host must make `NSApp` an instance of GPUI's application class (`GPUIApplication`,
-    /// through `+sharedApplication`) before the app is run, and may add methods of its own to
-    /// that class. `Platform::run` then sets GPUI's application delegate and returns at once;
-    /// AppKit calls the delegate's `applicationDidFinishLaunching:` when the host starts the
-    /// run loop, which runs the launch callback. `Platform::quit` calls `request_host_quit`
+    /// `NSApp` is GPUI's application class (`GPUIApplication`) unless the host made it first;
+    /// a host may add methods of its own to GPUI's class, or bring its own class, as an engine
+    /// whose message pump needs its application class does. `Platform::run` sets GPUI's
+    /// application delegate and returns at once; AppKit calls the delegate's
+    /// `applicationDidFinishLaunching:` when the host starts the run loop, which runs the
+    /// launch callback, or GPUI runs it at once when the loop already runs. `Platform::quit` calls `request_host_quit`
     /// instead of terminating `NSApp`, so the host can shut its engine down first.
     pub fn new_attached(request_host_quit: impl Fn() + 'static) -> Self {
         let platform = Self::new(false);
@@ -576,16 +577,27 @@ impl Platform for MacPlatform {
             let _: () = msg_send![app, setDelegate: app_delegate];
 
             let self_ptr = self as *const Self as *mut c_void;
-            mac_platform_ivar(&*app)
-                .load_ptr::<*mut c_void>(&*app)
-                .write(self_ptr);
+            // An attached host may have made `NSApp` an instance of its own class, which has
+            // no `platform` ivar; GPUI reads the platform from its delegate there.
+            let app_has_ivar = (*app).class().instance_variable(MAC_PLATFORM_IVAR).is_some();
+            if app_has_ivar {
+                mac_platform_ivar(&*app)
+                    .load_ptr::<*mut c_void>(&*app)
+                    .write(self_ptr);
+            }
             mac_platform_ivar(&*app_delegate)
                 .load_ptr::<*mut c_void>(&*app_delegate)
                 .write(self_ptr);
 
             // The host runs the loop and outlives this call; the platform stays attached to
-            // `NSApp` and its delegate until the process exits.
+            // `NSApp` and its delegate until the process exits. A loop that already runs
+            // finished launching before GPUI's delegate was set, so GPUI finishes now.
             if attached {
+                let running: Bool = msg_send![app, isRunning];
+                if running.as_bool() {
+                    will_finish_launching(&*app_delegate, sel!(applicationWillFinishLaunching:), ptr::null_mut());
+                    did_finish_launching(&*app_delegate, sel!(applicationDidFinishLaunching:), ptr::null_mut());
+                }
                 return;
             }
 
