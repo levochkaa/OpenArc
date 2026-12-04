@@ -3,6 +3,7 @@
 #include "Shared/Main.h"
 
 #import "Browser/ChromeEngine/BrowserChromeEngineMain.h"
+#import "Browser/GPUIShell/BrowserGPUIShellMain.h"
 #import "Browser/LadybirdEngine/BrowserLadybirdEngineMain.h"
 #import "Browser/SwiftBridge.h"
 #import "Browser/WebKit/BrowserWebKitEngineMain.h"
@@ -113,6 +114,10 @@ static int BrowserRunOnLadybirdEngine(int argc, char* argv[]) {
 }
 
 int main(int argc, char* argv[]) {
+  // The GPUI shell is a second interface that brings its own engine setup (docs/gpui-shell.md).
+  if (BrowserShouldRunGPUIShell(argc, argv)) {
+    return BrowserRunGPUIShell(argc, argv);
+  }
   // Runs while the engine loads, before a restored page can ask for the same.
   BrowserStartLaunchWarmup();
   if (BrowserShouldRunLadybirdEngine()) {

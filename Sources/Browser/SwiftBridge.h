@@ -50,6 +50,8 @@ BOOL BrowserLoadRuntimeConfiguration(NSString** framework_path,
                                      NSString** main_bundle_path,
                                      NSString** root_cache_path,
                                      NSString** cache_path);
+/// The default profile's session folder, which holds OpenArc.sqlite.
+NSString* BrowserSessionStoragePath(void);
 NSString* BrowserChromiumVersionString(void);
 /// The Ladybird engine's version, nil unless this process runs on Ladybird.
 NSString* BrowserLadybirdVersionString(void);

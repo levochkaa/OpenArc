@@ -156,6 +156,10 @@ BOOL BrowserLoadRuntimeConfiguration(NSString** framework_path,
   return YES;
 }
 
+NSString* BrowserSessionStoragePath(void) {
+  return [BrowserRuntimeConfiguration currentConfiguration].sessionStoragePath;
+}
+
 NSString* BrowserChromiumVersionString(void) {
   return [NSString
       stringWithFormat:@"%d.%d.%d.%d", CHROME_VERSION_MAJOR, CHROME_VERSION_MINOR,
