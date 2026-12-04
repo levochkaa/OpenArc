@@ -6,15 +6,23 @@ when the app starts with `--openarc-ui=gpui` (or `OPENARC_UI=gpui`), and is the 
 
 ## Shape
 
-- **The engine owns the process.** CEF starts, runs the UI message loop and quits the process. GPUI is a Rust
-  library attached to that loop: on macOS, `NSApp` is GPUI's application class with CEF's `CefAppProtocol` methods
-  added, CEF's `CefRunMessageLoop` runs it, and AppKit tells GPUI's delegate when launching finished
-  (`ThirdParty/gpui/patches/0001-attached-macos.patch`). GPUI's quit asks the host: CEF closes every page, its
-  loop returns, and the process exits.
+- **The engine owns the process.** The engine starts, runs the UI message loop and quits the process. GPUI is a
+  Rust library attached to that loop (`ThirdParty/gpui/patches`): GPUI sets its application delegate and draws its
+  windows on the engine's loop, and its quit asks the engine to close every page and end the loop.
+  - CEF: `NSApp` is GPUI's application class with CEF's `CefAppProtocol` methods added; `CefRunMessageLoop` runs
+    it, and AppKit tells GPUI's delegate when launching finished. A closing page's view leaves the window in
+    `DoClose`; leaving that to CEF would close the whole window and stall quitting.
+  - Chrome engine (`--openarc-engine=chrome`): `ChromeMain` runs the process with its own `NSApp` class
+    (`OpenArcChromeApplication`). GPUI attaches in the engine's `ready` callback, keeps its platform on its delegate
+    only and finishes launching at once, since the loop already runs. Pages come from the same contract the AppKit
+    interface uses (`Sources/Browser/ChromeEngine/BrowserChromeEngine.h`): made blank, then loaded, as the AppKit
+    tabs do, so their address and title are reported; pages Chrome opens itself arrive with their contents
+    (`PageEvent::Opened`) and get a tab.
 - **A page is the engine's own view in a slot of GPUI's layout.** On macOS that is GPUI's `NativeView`: an `NSView`
   composited beneath GPUI's content, which GPUI cuts a hole in, so anything GPUI paints after the page (the command
-  bar, popovers) shows above it. Each page sits in a container view (`OpenArcPageContainerView`) that rounds its
-  corners and hands keyboard focus to the page when GPUI focuses the slot. A click on the page focuses it; the
+  bar, popovers) shows above it. Each page sits in a container view (`OpenArcPageContainerView`, `openarc-native`)
+  that hands keyboard focus to the page's own view when GPUI focuses the slot, for any engine. GPUI composites the
+  view as a plain rectangle, so the window paints the page area's rounded corners over it. A click on the page focuses it; the
   window's shortcuts are reserved on the slot (`NativeView::reserve_action`), so a page cannot swallow ⌘T, ⌘L, ⌘W.
 - **Logic stays in the Rust core.** The window's Spaces, folders and tabs are the profile's session read and
   written through `CoreSessionStore`; sidebar order and drops through `CoreSidebarTree` and
@@ -31,6 +39,8 @@ when the app starts with `--openarc-ui=gpui` (or `OPENARC_UI=gpui`), and is the 
 | Path | What it is |
 | --- | --- |
 | `ThirdParty/gpui` | GPUI vendored from a pinned Zed commit, with OpenArc's patches (`script/gpui_vendor.sh`). |
+| `Desktop/openarc-native` | The platform views pages sit in (macOS: the page container, background windows), for every engine. |
+| `Desktop/openarc-chrome` | OpenArc's Chrome engine for the shell (macOS): loads `OpenArc Framework.framework`, runs `ChromeMain`, makes and drives pages through the contract. |
 | `Desktop/openarc-cef` | CEF for the shell: a small C++ layer (`shim/`) with a C interface, and its Rust side. The build script compiles CEF's `libcef_dll_wrapper` with CMake from the CEF export. |
 | `Desktop/openarc-shell` | The shell: `session.rs` (the session over the core), `engine.rs`, `platform.rs`, `launch.rs` (process start), `ui/` (window, sidebar, command bar, text field, theme, icons). |
 | `Desktop/openarc-desktop` | Entry points: `libopenarc_desktop.dylib`, which the Mac app loads, and the `openarc` executable for Windows and Linux. |
@@ -75,17 +85,21 @@ views on macOS itself, so OpenArc's GPUI patch is only attached mode. Nothing of
 | Session from and to the profile database | done | — | — |
 | Keyboard between page and UI, scrolling, resizing | done | — | — |
 | IME in GPUI fields | written (GPUI's input handler), not checked live | — | — |
-| Chrome engine (`ChromeMain`) under the shell | not started | — | — |
+| Chrome engine (`ChromeMain`) under the shell | done | — | — |
+| Quit: pages close, the engine's loop ends, no helper left | done (both engines) | — | — |
 
 Checked live on the Mac (cua-driver, isolated copy): the window opens with the saved session; ⌘T opens the command
 bar over the page; typed text resolves through the core; Return opens the page in a new tab; titles and loading
 state reach the sidebar; clicking a row switches tabs and pages; typing into a page's field reaches the page; the
-wheel scrolls the page; resizing the window keeps the page in its slot with rounded corners.
+wheel scrolls the page; resizing the window keeps the page in its slot with rounded corners; a tab dragged in the
+sidebar lands where the core's drop plan puts it; the sidebar's edge drags across the page. The same on the Chrome
+engine (`-- --openarc-engine=chrome`): its renderers run from `OpenArc Framework.framework` and CEF is not loaded;
+the command bar shows over its page; ⌘Q closes the pages and every process exits.
 
 ## Not done yet
 
 - Windows and Linux: attached mode, page embedding and input routing for GPUI there, CEF builds for both.
-- The Chrome engine under the shell.
+- On the Chrome engine: the shell's own permission prompts (Chrome shows its bubble), downloads, find in page.
 - Site icons (rows show the site's first letter), the Space's colors, Favorites editing, folder editing,
   Split View, downloads, extensions' buttons, permission prompts, find in page, context menus beyond the page's own,
   settings, history and the rest of the AppKit interface.

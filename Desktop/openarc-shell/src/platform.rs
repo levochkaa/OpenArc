@@ -16,7 +16,7 @@ use gpui::{App, FocusHandle, Focusable, NativeView, Window};
 pub struct PageSurface {
     view: NativeView,
     #[cfg(target_os = "macos")]
-    container: openarc_cef::PageContainer,
+    container: openarc_native::PageContainer,
 }
 
 impl PageSurface {
@@ -25,7 +25,7 @@ impl PageSurface {
     pub fn new(window: &mut Window, cx: &mut App, reserve: impl FnOnce(&NativeView)) -> Result<Self> {
         #[cfg(target_os = "macos")]
         {
-            let container = openarc_cef::PageContainer::new();
+            let container = openarc_native::PageContainer::new();
             // SAFETY: the container is a new NSView in no hierarchy; GPUI retains it while the view lives.
             let view = unsafe { NativeView::new(container.view(), window, cx)? };
             reserve(&view);
@@ -50,12 +50,20 @@ impl PageSurface {
         }
     }
 
-    /// The page now in the surface, which takes keyboard focus when GPUI focuses the surface.
-    pub fn set_page(&self, page: crate::engine::PageId) {
+    /// Puts an engine's page view in the surface, for engines that make their view first (the Chrome engine);
+    /// CEF puts its view into [`Self::parent`] itself.
+    ///
+    /// # Safety
+    ///
+    /// `page_view` must be a live view of the platform's kind.
+    pub unsafe fn embed(&self, page_view: *mut c_void) {
         #[cfg(target_os = "macos")]
-        self.container.set_page(page);
+        // SAFETY: the caller vouches for the view.
+        unsafe {
+            self.container.embed(page_view)
+        };
         #[cfg(not(target_os = "macos"))]
-        let _ = page;
+        let _ = page_view;
     }
 
     /// The element that shows the page.
@@ -98,7 +106,7 @@ pub fn send_to_back(window: &Window) {
             && let RawWindowHandle::AppKit(handle) = handle.as_raw()
         {
             // SAFETY: the handle's view belongs to a live window, on the main thread.
-            unsafe { openarc_cef::order_window_back(handle.ns_view.as_ptr()) };
+            unsafe { openarc_native::order_window_back(handle.ns_view.as_ptr()) };
         }
     }
     #[cfg(not(target_os = "macos"))]

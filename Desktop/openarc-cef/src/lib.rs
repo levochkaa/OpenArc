@@ -115,14 +115,6 @@ mod ffi {
         pub fn oa_cef_page_close(page: PageId);
         #[cfg(target_os = "macos")]
         pub fn oa_cef_mac_prepare_application() -> bool;
-        #[cfg(target_os = "macos")]
-        pub fn oa_cef_mac_page_container_create() -> *mut c_void;
-        #[cfg(target_os = "macos")]
-        pub fn oa_cef_mac_page_container_set_page(container: *mut c_void, page: PageId);
-        #[cfg(target_os = "macos")]
-        pub fn oa_cef_mac_release_view(view: *mut c_void);
-        #[cfg(target_os = "macos")]
-        pub fn oa_cef_mac_order_window_back(view: *mut c_void);
     }
 }
 
@@ -326,56 +318,6 @@ pub fn set_bounds(page: PageId, x: i32, y: i32, width: i32, height: i32) {
 pub fn close(page: PageId) {
     // SAFETY: an unknown page is ignored.
     unsafe { ffi::oa_cef_page_close(page) }
-}
-
-/// macOS: puts the window that holds `view` behind every other window without activating the app.
-///
-/// # Safety
-///
-/// `view` must be a live NSView.
-#[cfg(target_os = "macos")]
-pub unsafe fn order_window_back(view: *mut c_void) {
-    // SAFETY: the caller vouches for the view.
-    unsafe { ffi::oa_cef_mac_order_window_back(view) }
-}
-
-/// macOS: a view that holds one page, for GPUI to place as a native view.
-#[cfg(target_os = "macos")]
-pub struct PageContainer(std::ptr::NonNull<c_void>);
-
-#[cfg(target_os = "macos")]
-impl PageContainer {
-    pub fn new() -> Self {
-        // SAFETY: returns a new retained NSView.
-        let view = unsafe { ffi::oa_cef_mac_page_container_create() };
-        Self(std::ptr::NonNull::new(view).expect("no page container"))
-    }
-
-    /// The NSView, retained by this container.
-    pub fn view(&self) -> std::ptr::NonNull<c_void> {
-        self.0
-    }
-
-    /// The page the view hands keyboard focus to.
-    pub fn set_page(&self, page: PageId) {
-        // SAFETY: the view is alive while `self` is.
-        unsafe { ffi::oa_cef_mac_page_container_set_page(self.0.as_ptr(), page) }
-    }
-}
-
-#[cfg(target_os = "macos")]
-impl Default for PageContainer {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
-#[cfg(target_os = "macos")]
-impl Drop for PageContainer {
-    fn drop(&mut self) {
-        // SAFETY: balances the retain from `new`.
-        unsafe { ffi::oa_cef_mac_release_view(self.0.as_ptr()) }
-    }
 }
 
 /// The CEF distribution this crate was built against, for tools that stage its files.

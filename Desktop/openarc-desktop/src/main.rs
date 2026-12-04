@@ -10,6 +10,7 @@ fn main() {
     let executable = std::env::current_exe().ok();
     let data = data_directory();
     let options = LaunchOptions {
+        engine: Default::default(),
         cef: CefSettings {
             framework_dir: None,
             main_bundle: None,

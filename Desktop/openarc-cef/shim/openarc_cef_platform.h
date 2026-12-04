@@ -19,6 +19,8 @@ void* PlatformSandboxInfo();
 CefWindowHandle PlatformWindowHandle(void* parent);
 /// Fits a new page's view to its parent.
 void PlatformPageCreated(CefRefPtr<CefBrowser> browser);
+/// Takes a closing page's view out of the shell's window; true when there was one.
+bool PlatformRemovePageView(CefRefPtr<CefBrowser> browser);
 void PlatformSetPageBounds(CefRefPtr<CefBrowser> browser, int x, int y, int width, int height);
 
 CefRefPtr<CefBrowser> BrowserForPage(oa_page_id page);

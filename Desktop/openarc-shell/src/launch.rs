@@ -1,43 +1,100 @@
-//! The process: CEF owns it and runs the UI message loop; GPUI is attached to that loop and draws the
-//! whole interface, the way an engine's own UI would.
+//! The process: the engine owns it and runs the UI message loop; GPUI is attached to that loop and draws
+//! the whole interface, the way an engine's own UI would.
 
 use std::{path::PathBuf, rc::Rc};
 
 use crate::{
-    engine::{CefEngine, PageEngine},
+    engine::{CefEngine, PageEngine, PageEvent},
     session::{ProfileStorage, Session, SessionStorage},
     ui,
 };
 
-/// Where the shell finds CEF and the profile.
+/// The engine a launch runs on.
+#[derive(Clone, Debug, Default)]
+pub enum EngineChoice {
+    #[default]
+    Cef,
+    /// OpenArc's Chrome engine (macOS): Chrome's framework binary and the arguments `ChromeMain` gets.
+    Chrome { framework_binary: String, arguments: Vec<String> },
+}
+
+/// Where the shell finds its engine and the profile.
 #[derive(Clone, Debug, Default)]
 pub struct LaunchOptions {
     /// The process's arguments, the program's path first.
     pub args: Vec<String>,
+    pub engine: EngineChoice,
     pub cef: openarc_cef::Settings,
     /// The folder of the profile's session database; `None` keeps the session in memory.
     pub session_directory: Option<PathBuf>,
 }
 
+/// What the window needs once the engine is up.
+struct Startup {
+    storage: Option<Rc<dyn SessionStorage>>,
+    snapshot: Option<openarc_core::sync::model::CoreSessionSnapshot>,
+    activate: bool,
+}
+
+impl Startup {
+    fn new(options: &LaunchOptions) -> Self {
+        let storage: Option<Rc<dyn SessionStorage>> = options.session_directory.as_deref().and_then(|directory| {
+            ProfileStorage::open(directory)
+                .map(|storage| Rc::new(storage) as Rc<dyn SessionStorage>)
+                .map_err(|error| log::error!("the session stays in memory: {error:#}"))
+                .ok()
+        });
+        let snapshot = storage.as_ref().and_then(|storage| {
+            storage.load().map_err(|error| log::error!("cannot read the session: {error:#}")).ok().flatten()
+        });
+        // Automated checks start the app in the background; it must never take the front.
+        let activate = !options.args.iter().any(|arg| arg == "--no-activate");
+        Self { storage, snapshot, activate }
+    }
+
+    /// Opens the window on `application`, which runs on the engine's loop from here on.
+    fn open(
+        self,
+        application: gpui::Application,
+        engine: Rc<dyn PageEngine>,
+        events: async_channel::Receiver<PageEvent>,
+    ) -> gpui::ApplicationHandle {
+        application.with_assets(ui::assets::Assets).run_embedded(move |cx| {
+            ui::install(cx);
+            let session = Session::new(self.snapshot);
+            if let Err(error) = ui::open_window(session, self.storage, engine, events, self.activate, cx) {
+                log::error!("cannot open a window: {error:#}");
+                cx.quit();
+            }
+        })
+    }
+}
+
 /// Runs the shell until it quits and returns the process's exit code.
 pub fn run(options: LaunchOptions) -> i32 {
     // Windows and Linux start CEF's other processes from this executable.
-    if let Some(code) = openarc_cef::execute_process(&options.args) {
+    if matches!(options.engine, EngineChoice::Cef)
+        && let Some(code) = openarc_cef::execute_process(&options.args)
+    {
         return code;
     }
     init_logging();
-    log::info!("starting the GPUI shell, CEF cache {:?}", options.cef.root_cache);
+    log::info!("starting the GPUI shell on {:?}", options.engine);
+    match options.engine.clone() {
+        EngineChoice::Cef => run_on_cef(options),
+        EngineChoice::Chrome { framework_binary, arguments } => run_on_chrome(options, &framework_binary, &arguments),
+    }
+}
+
+fn run_on_cef(options: LaunchOptions) -> i32 {
     if !openarc_cef::load_library() {
         log::error!("cannot load the Chromium Embedded Framework");
         return 1;
     }
-
     #[cfg(target_os = "macos")]
     let application = gpui_platform::attached_macos_application(openarc_cef::quit);
     #[cfg(not(target_os = "macos"))]
     let application = gpui_platform::application();
-    let application = application.with_assets(ui::assets::Assets);
-
     #[cfg(target_os = "macos")]
     if !openarc_cef::prepare_application() {
         log::error!("cannot make NSApp GPUI's application class");
@@ -53,32 +110,42 @@ pub fn run(options: LaunchOptions) -> i32 {
         log::error!("CEF did not start");
         return 1;
     }
-
-    let storage: Option<Rc<dyn SessionStorage>> = options.session_directory.as_deref().and_then(|directory| {
-        ProfileStorage::open(directory)
-            .map(|storage| Rc::new(storage) as Rc<dyn SessionStorage>)
-            .map_err(|error| log::error!("the session stays in memory: {error:#}"))
-            .ok()
-    });
-    let snapshot = storage.as_ref().and_then(|storage| {
-        storage.load().map_err(|error| log::error!("cannot read the session: {error:#}")).ok().flatten()
-    });
-    let engine: Rc<dyn PageEngine> = Rc::new(CefEngine);
-    // Automated checks start the app in the background; it must never take the front.
-    let activate = !options.args.iter().any(|arg| arg == "--no-activate");
-
-    let handle = application.run_embedded(move |cx| {
-        ui::install(cx);
-        if let Err(error) = ui::open_window(Session::new(snapshot), storage, engine, receiver, activate, cx) {
-            log::error!("cannot open a window: {error:#}");
-            cx.quit();
-        }
-    });
+    let handle = Startup::new(&options).open(application, Rc::new(CefEngine), receiver);
     openarc_cef::run_message_loop();
     openarc_cef::shutdown();
     // GPUI's windows are gone with the process; tearing the app down after CEF adds nothing.
     std::mem::forget(handle);
     0
+}
+
+#[cfg(target_os = "macos")]
+fn run_on_chrome(options: LaunchOptions, framework_binary: &str, arguments: &[String]) -> i32 {
+    use crate::engine::ChromeEngine;
+
+    if !openarc_chrome::load(framework_binary) {
+        log::error!("cannot load the Chrome engine from {framework_binary}");
+        return 1;
+    }
+    let startup = Startup::new(&options);
+    let (sender, receiver) = async_channel::unbounded();
+    openarc_chrome::run(
+        arguments,
+        move |event| {
+            sender.try_send(ChromeEngine::event(event)).ok();
+        },
+        move || {
+            // NSApp is Chrome's own application class, which its message pump needs; GPUI keeps to its delegate.
+            let application = gpui_platform::attached_macos_application(openarc_chrome::quit);
+            let handle = startup.open(application, Rc::new(ChromeEngine), receiver);
+            std::mem::forget(handle);
+        },
+    )
+}
+
+#[cfg(not(target_os = "macos"))]
+fn run_on_chrome(_options: LaunchOptions, _framework_binary: &str, _arguments: &[String]) -> i32 {
+    log::error!("the Chrome engine runs the GPUI shell only on macOS so far");
+    1
 }
 
 struct StderrLogger;

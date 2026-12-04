@@ -7,5 +7,5 @@ pub mod platform;
 pub mod session;
 pub mod ui;
 
-pub use launch::{LaunchOptions, run};
+pub use launch::{EngineChoice, LaunchOptions, run};
 pub use openarc_cef::Settings as CefSettings;

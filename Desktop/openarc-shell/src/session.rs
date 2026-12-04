@@ -37,6 +37,7 @@ pub const DEFAULT_SPACE_TITLE: &str = "Space 1";
 /// The profile database's file in a session folder.
 pub const DATABASE_FILE_NAME: &str = "OpenArc.sqlite";
 const NEW_TAB_TITLE: &str = "New Tab";
+const BLANK_PAGE: &str = "about:blank";
 
 pub type TabId = String;
 
@@ -284,6 +285,16 @@ impl Session {
         id
     }
 
+    /// Opens a tab after the selected Space's other tabs without showing it.
+    pub fn open_background_tab(&mut self, url: &str) -> TabId {
+        let shown = self.shown.get(&self.selected_space).cloned();
+        let id = self.open_tab(url);
+        if let Some(shown) = shown {
+            self.select_tab(&shown);
+        }
+        id
+    }
+
     /// Closes a tab and shows the one the core picks after it. Returns whether it was there.
     pub fn close_tab(&mut self, id: &str) -> bool {
         let Some(tab) = self.tab(id) else {
@@ -312,14 +323,20 @@ impl Session {
         resolve_navigation(text.to_owned(), self.search_engine)
     }
 
+    /// The page's address. The blank page an engine starts every page on is no address of the tab's own, so
+    /// it never replaces one.
     pub fn set_url(&mut self, id: &str, url: &str) {
-        if let Some(tab) = self.tab_mut(id) {
+        if let Some(tab) = self.tab_mut(id)
+            && !(url == BLANK_PAGE && !tab.record.url_string.is_empty())
+        {
             tab.record.url_string = url.to_owned();
         }
     }
 
     pub fn set_title(&mut self, id: &str, title: &str) {
-        if let Some(tab) = self.tab_mut(id) {
+        if let Some(tab) = self.tab_mut(id)
+            && title != BLANK_PAGE
+        {
             tab.record.page_title = (!title.is_empty()).then(|| title.to_owned());
         }
     }
@@ -678,6 +695,16 @@ mod tests {
             vec![SidebarRow::Tab { id: "b".into(), depth: 0 }, SidebarRow::Tab { id: "a".into(), depth: 0 }]
         );
         assert_eq!(rows.temporary, vec!["c".to_owned()]);
+    }
+
+    #[test]
+    fn the_blank_start_page_keeps_the_tabs_address_and_title() {
+        let mut session = sample();
+        session.set_title("b", "Bee");
+        session.set_url("b", "about:blank");
+        session.set_title("b", "about:blank");
+        assert_eq!(session.tab("b").unwrap().url(), "https://b.example/");
+        assert_eq!(session.tab("b").unwrap().display_title(), "Bee");
     }
 
     #[test]

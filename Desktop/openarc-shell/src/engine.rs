@@ -23,6 +23,14 @@ pub enum PageEvent {
         url: String,
         foreground: bool,
     },
+    /// The engine opened a page with its contents (`window.open`, a link with a target); the shell gives it a
+    /// tab and a place with [`PageEngine::attach_page`].
+    Opened {
+        opener: PageId,
+        page: PageId,
+        url: String,
+        foreground: bool,
+    },
     Focused(PageId),
     Closed(PageId),
     /// Every page closed after [`PageEngine::quit`].
@@ -55,6 +63,15 @@ pub trait PageEngine {
     /// Places a page's own window inside its parent, in device pixels, where the platform needs it.
     fn set_bounds(&self, page: PageId, bounds: (i32, i32, i32, i32));
     fn close(&self, page: PageId);
+    /// Puts a page the engine opened itself ([`PageEvent::Opened`]) into `parent`.
+    ///
+    /// # Safety
+    ///
+    /// As for [`Self::create_page`].
+    unsafe fn attach_page(&self, page: PageId, parent: *mut c_void) -> bool {
+        let _ = (page, parent);
+        false
+    }
     /// Closes every page; [`PageEvent::AllClosed`] follows and the engine's message loop returns.
     fn quit(&self);
 }
@@ -125,5 +142,81 @@ impl PageEngine for CefEngine {
 
     fn quit(&self) {
         openarc_cef::quit();
+    }
+}
+
+/// OpenArc's Chrome engine: Chrome's own framework with OpenArc's layer (docs/chrome-engine.md).
+#[cfg(target_os = "macos")]
+pub struct ChromeEngine;
+
+#[cfg(target_os = "macos")]
+impl ChromeEngine {
+    pub fn event(event: openarc_chrome::PageEvent) -> PageEvent {
+        use openarc_chrome::PageEvent as Chrome;
+        match event {
+            Chrome::Created(page) => PageEvent::Created(page),
+            Chrome::AddressChanged(page, url) => PageEvent::AddressChanged(page, url),
+            Chrome::TitleChanged(page, title) => PageEvent::TitleChanged(page, title),
+            Chrome::FaviconChanged(page, url) => PageEvent::FaviconChanged(page, url),
+            Chrome::LoadingChanged { page, loading, can_go_back, can_go_forward } => {
+                PageEvent::LoadingChanged { page, loading, can_go_back, can_go_forward }
+            }
+            Chrome::OpenRequested { opener, url, foreground } => PageEvent::OpenRequested { opener, url, foreground },
+            Chrome::Opened { opener, page, url, foreground } => PageEvent::Opened { opener, page, url, foreground },
+            Chrome::Focused(page) => PageEvent::Focused(page),
+            Chrome::Closed(page) => PageEvent::Closed(page),
+            Chrome::AllClosed => PageEvent::AllClosed,
+        }
+    }
+}
+
+#[cfg(target_os = "macos")]
+impl PageEngine for ChromeEngine {
+    fn name(&self) -> &'static str {
+        "chrome"
+    }
+
+    unsafe fn create_page(&self, parent: *mut c_void, _size: (i32, i32), url: &str, hidden: bool) -> Option<PageId> {
+        // SAFETY: the caller vouches for `parent`.
+        unsafe { openarc_chrome::create_page(parent, url, hidden) }
+    }
+
+    fn load(&self, page: PageId, url: &str) {
+        openarc_chrome::load_url(page, url);
+    }
+
+    fn command(&self, page: PageId, command: PageCommand) {
+        openarc_chrome::command(
+            page,
+            match command {
+                PageCommand::Back => 0,
+                PageCommand::Forward => 1,
+                PageCommand::Reload => 2,
+                PageCommand::Stop => 3,
+            },
+        );
+    }
+
+    fn set_hidden(&self, page: PageId, hidden: bool) {
+        openarc_chrome::set_hidden(page, hidden);
+    }
+
+    fn set_focus(&self, page: PageId, focus: bool) {
+        openarc_chrome::set_focus(page, focus);
+    }
+
+    fn set_bounds(&self, _page: PageId, _bounds: (i32, i32, i32, i32)) {}
+
+    fn close(&self, page: PageId) {
+        openarc_chrome::close(page);
+    }
+
+    unsafe fn attach_page(&self, page: PageId, parent: *mut c_void) -> bool {
+        // SAFETY: the caller vouches for `parent`.
+        unsafe { openarc_chrome::attach_page(page, parent) }
+    }
+
+    fn quit(&self) {
+        openarc_chrome::quit();
     }
 }

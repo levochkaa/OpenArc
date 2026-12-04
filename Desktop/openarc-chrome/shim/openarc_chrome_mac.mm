@@ -1,0 +1,309 @@
+// The GPUI shell's side of OpenArc's Chrome engine on macOS: loads Chrome's framework with OpenArc's layer,
+// runs ChromeMain, and makes and drives pages through the contract in BrowserChromeEngine.h.
+
+#import <Cocoa/Cocoa.h>
+
+#include <dlfcn.h>
+#include <stdint.h>
+
+#import "Browser/ChromeEngine/BrowserChromeEngine.h"
+
+typedef uint64_t oa_page_id;
+
+/// Mirrors openarc_cef.h's callbacks, plus pages Chrome opened with their contents.
+typedef struct oa_chrome_callbacks {
+  void* context;
+  void (*page_created)(void* context, oa_page_id page);
+  void (*address_changed)(void* context, oa_page_id page, const char* url);
+  void (*title_changed)(void* context, oa_page_id page, const char* title);
+  void (*favicon_changed)(void* context, oa_page_id page, const char* url);
+  void (*loading_changed)(void* context, oa_page_id page, bool loading, bool can_go_back, bool can_go_forward);
+  void (*open_requested)(void* context, oa_page_id opener, const char* url, bool foreground);
+  void (*page_focused)(void* context, oa_page_id page);
+  void (*page_closed)(void* context, oa_page_id page);
+  void (*all_pages_closed)(void* context);
+  void (*page_opened)(void* context, oa_page_id opener, oa_page_id page, const char* url, bool foreground);
+} oa_chrome_callbacks;
+
+static oa_chrome_callbacks g_callbacks;
+static BrowserChromeEngineMainFunction g_main;
+static NSMutableDictionary<NSNumber*, id<BrowserChromePage>>* g_pages;
+static NSMutableDictionary<NSNumber*, id>* g_delegates;
+static oa_page_id g_next_page = 1;
+
+static const char* Text(NSString* text) {
+  return text.UTF8String ?: "";
+}
+
+static Class<BrowserChromeEngine> Engine(void) {
+  return (Class<BrowserChromeEngine>)NSClassFromString(@"OpenArcChromeEngine");
+}
+
+static oa_page_id Register(id<BrowserChromePage> page);
+
+/// Reports one page's changes to the shell.
+@interface OpenArcShellChromePageDelegate : NSObject <BrowserChromePageDelegate>
+@property(nonatomic) oa_page_id pageID;
+@end
+
+@implementation OpenArcShellChromePageDelegate
+
+- (void)reportLoading:(id<BrowserPeerPage>)page {
+  if (g_callbacks.loading_changed) {
+    g_callbacks.loading_changed(g_callbacks.context, self.pageID, page.isLoading, page.canGoBack, page.canGoForward);
+  }
+}
+
+- (void)webKitPageDidChangeTitle:(id)page {
+  if (g_callbacks.title_changed) {
+    g_callbacks.title_changed(g_callbacks.context, self.pageID, Text([page title]));
+  }
+}
+
+- (void)webKitPageDidChangeURL:(id)page {
+  if (g_callbacks.address_changed) {
+    g_callbacks.address_changed(g_callbacks.context, self.pageID, Text([page urlString]));
+  }
+  [self reportLoading:page];
+}
+
+- (void)webKitPageDidChangeLoading:(id)page {
+  [self reportLoading:page];
+}
+
+- (void)webKitPageDidChangeNavigationState:(id)page {
+  [self reportLoading:page];
+}
+
+- (void)webKitPage:(id)page didChangeFaviconURLString:(NSString*)urlString {
+  if (g_callbacks.favicon_changed) {
+    g_callbacks.favicon_changed(g_callbacks.context, self.pageID, Text(urlString));
+  }
+}
+
+- (void)webKitPage:(id)page openURLStringInNewTab:(NSString*)urlString inBackground:(BOOL)inBackground {
+  if (g_callbacks.open_requested) {
+    g_callbacks.open_requested(g_callbacks.context, self.pageID, Text(urlString), !inBackground);
+  }
+}
+
+- (void)webKitPageDidRequestClose:(id)page {
+  oa_page_id page_id = self.pageID;
+  [page close];
+  [g_pages removeObjectForKey:@(page_id)];
+  [g_delegates removeObjectForKey:@(page_id)];
+  if (g_callbacks.page_closed) {
+    g_callbacks.page_closed(g_callbacks.context, page_id);
+  }
+}
+
+- (void)webKitPage:(id)page
+    didChangeMediaAudible:(BOOL)audible
+                  playing:(BOOL)playing
+                   paused:(BOOL)paused
+                    video:(BOOL)video
+                    title:(NSString*)title {
+}
+
+- (void)webKitPage:(id)page didChangeFullscreen:(BOOL)fullscreen {
+}
+
+- (void)webKitPage:(id)page didChangeCaptureVideo:(BOOL)video audio:(BOOL)audio {
+}
+
+- (void)webKitPage:(id)page didFindMatch:(BOOL)found {
+}
+
+- (void)webKitPageDidBecomeFocused:(id)page {
+  if (g_callbacks.page_focused) {
+    g_callbacks.page_focused(g_callbacks.context, self.pageID);
+  }
+}
+
+- (void)chromePage:(id)page didOpenPage:(id<BrowserPeerPage>)opened inBackground:(BOOL)inBackground {
+  if (![opened conformsToProtocol:@protocol(BrowserChromePage)]) {
+    return;
+  }
+  const oa_page_id page_id = Register((id<BrowserChromePage>)opened);
+  if (g_callbacks.page_opened) {
+    g_callbacks.page_opened(g_callbacks.context, self.pageID, page_id, Text(opened.urlString), !inBackground);
+  }
+}
+
+- (void)chromePage:(id)page
+    didFindMatches:(NSInteger)matchCount
+     activeOrdinal:(NSInteger)activeMatchOrdinal
+       finalUpdate:(BOOL)finalUpdate {
+}
+
+- (void)chromePage:(id)page didChangeStatus:(NSString*)status {
+}
+
+- (void)chromePage:(id)page renderProcessTerminatedWithErrorCode:(NSInteger)errorCode {
+}
+
+- (BOOL)chromePage:(id)page handleKeyEvent:(NSEvent*)event unhandled:(BOOL)unhandled {
+  // GPUI keeps the window's shortcuts from the page before it sees them; what the page leaves goes to the
+  // main menu, whose items are GPUI's.
+  return NO;
+}
+
+- (void)chromePage:(id)page didUpdateDownload:(NSDictionary<NSString*, id>*)info {
+}
+
+- (BOOL)chromePage:(id)page
+    requestSitePermissionPrompt:(uint64_t)promptID
+                         origin:(NSString*)origin
+                          kinds:(NSArray<NSString*>*)kinds
+                       decision:(void (^)(NSNumber* _Nullable allowed))decision {
+  // Chrome shows its own prompt until the shell has one.
+  return NO;
+}
+
+- (void)chromePage:(id)page didWithdrawSitePermissionPrompt:(uint64_t)promptID {
+}
+
+@end
+
+static OpenArcShellChromePageDelegate* NewDelegate(oa_page_id page_id) {
+  OpenArcShellChromePageDelegate* delegate = [OpenArcShellChromePageDelegate new];
+  delegate.pageID = page_id;
+  // The page holds its delegate weakly.
+  g_delegates[@(page_id)] = delegate;
+  return delegate;
+}
+
+static oa_page_id Register(id<BrowserChromePage> page) {
+  const oa_page_id page_id = g_next_page++;
+  page.delegate = NewDelegate(page_id);
+  g_pages[@(page_id)] = page;
+  return page_id;
+}
+
+static id<BrowserChromePage> Page(oa_page_id page) {
+  return g_pages[@(page)];
+}
+
+static void Embed(id<BrowserChromePage> page, void* parent) {
+  NSView* container = (__bridge NSView*)parent;
+  NSView* view = page.view;
+  [view removeFromSuperview];
+  view.frame = container.bounds;
+  view.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
+  [container addSubview:view];
+}
+
+extern "C" {
+
+bool oa_chrome_load(const char* framework_binary) {
+  // Loaded for the whole process: Chrome's framework never unloads.
+  void* handle = dlopen(framework_binary, RTLD_LAZY | RTLD_LOCAL | RTLD_FIRST);
+  if (!handle) {
+    NSLog(@"OpenArc: the Chrome engine did not load: %s", dlerror());
+    return false;
+  }
+  g_main = reinterpret_cast<BrowserChromeEngineMainFunction>(dlsym(handle, "OpenArcChromeEngineMain"));
+  g_pages = [NSMutableDictionary dictionary];
+  g_delegates = [NSMutableDictionary dictionary];
+  return g_main != nullptr;
+}
+
+int oa_chrome_main(int argc,
+                   const char** argv,
+                   const oa_chrome_callbacks* callbacks,
+                   void (*ready)(void* context),
+                   void* ready_context) {
+  g_callbacks = *callbacks;
+  return g_main(argc, argv, ^{
+    ready(ready_context);
+  });
+}
+
+oa_page_id oa_chrome_page_create(void* parent, const char* url, bool hidden) {
+  NSString* address = [NSString stringWithUTF8String:url ?: ""];
+  const oa_page_id page_id = g_next_page++;
+  OpenArcShellChromePageDelegate* delegate = NewDelegate(page_id);
+  // As the Mac app's tabs do: the page starts blank, and the address loads as the page's own, so its title and
+  // address are reported (the layer takes the address it starts on for the blank page every page has first).
+  id<BrowserChromePage> page = [Engine() pageWithURLString:@"" profilePath:nil ephemeral:NO delegate:delegate];
+  if (!page) {
+    [g_delegates removeObjectForKey:@(page_id)];
+    return 0;
+  }
+  g_pages[@(page_id)] = page;
+  Embed(page, parent);
+  [page setPageVisible:!hidden];
+  if (address.length > 0) {
+    [page loadWithUrlString:address];
+  }
+  if (g_callbacks.page_created) {
+    g_callbacks.page_created(g_callbacks.context, page_id);
+  }
+  return page_id;
+}
+
+bool oa_chrome_page_attach(oa_page_id page, void* parent) {
+  id<BrowserChromePage> chrome_page = Page(page);
+  if (!chrome_page) {
+    return false;
+  }
+  Embed(chrome_page, parent);
+  return true;
+}
+
+void oa_chrome_page_load(oa_page_id page, const char* url) {
+  [Page(page) loadWithUrlString:[NSString stringWithUTF8String:url ?: ""]];
+}
+
+void oa_chrome_page_command(oa_page_id page, int command) {
+  id<BrowserChromePage> chrome_page = Page(page);
+  switch (command) {
+    case 0:
+      [chrome_page goBack];
+      break;
+    case 1:
+      [chrome_page goForward];
+      break;
+    case 2:
+      [chrome_page reloadWithIgnoringCache:NO];
+      break;
+    case 3:
+      [chrome_page stopLoading];
+      break;
+  }
+}
+
+void oa_chrome_page_set_hidden(oa_page_id page, bool hidden) {
+  [Page(page) setPageVisible:!hidden];
+}
+
+void oa_chrome_page_set_focus(oa_page_id page, bool focus) {
+  if (focus) {
+    [Page(page) focus];
+  }
+}
+
+void oa_chrome_page_close(oa_page_id page) {
+  id<BrowserChromePage> chrome_page = Page(page);
+  if (!chrome_page) {
+    return;
+  }
+  [chrome_page close];
+  [g_pages removeObjectForKey:@(page)];
+  [g_delegates removeObjectForKey:@(page)];
+  if (g_callbacks.page_closed) {
+    g_callbacks.page_closed(g_callbacks.context, page);
+  }
+}
+
+void oa_chrome_quit(void) {
+  for (NSNumber* page in g_pages.allKeys) {
+    oa_chrome_page_close(page.unsignedLongLongValue);
+  }
+  if (g_callbacks.all_pages_closed) {
+    g_callbacks.all_pages_closed(g_callbacks.context);
+  }
+  [Engine() quit];
+}
+
+}  // extern "C"

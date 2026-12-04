@@ -96,14 +96,6 @@ void oa_cef_page_close(oa_page_id page);
 /// Makes NSApp an instance of GPUI's application class with the methods CEF needs on it
 /// (CefAppProtocol). Call after GPUI registered its classes and before oa_cef_initialize.
 bool oa_cef_mac_prepare_application(void);
-/// A new, retained view to hold one page, for GPUI to place as a native view. When AppKit makes it
-/// first responder, it hands keyboard focus to its page. Release it with oa_cef_mac_release_view.
-void* oa_cef_mac_page_container_create(void);
-void oa_cef_mac_page_container_set_page(void* container, oa_page_id page);
-void oa_cef_mac_release_view(void* view);
-/// Puts the window of `view` behind every other window without activating the app, for launches
-/// that must leave the front app alone (`--no-activate`). The window keeps drawing as if shown.
-void oa_cef_mac_order_window_back(void* view);
 #endif
 
 #ifdef __cplusplus

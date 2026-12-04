@@ -4,7 +4,7 @@
 
 use std::ffi::{CStr, c_char, c_int};
 
-use openarc_shell::{CefSettings, LaunchOptions};
+use openarc_shell::{CefSettings, EngineChoice, LaunchOptions};
 
 /// Where the Mac app keeps CEF and the profile, as `BrowserRuntimeConfiguration` decides.
 #[repr(C)]
@@ -14,6 +14,11 @@ pub struct OpenArcDesktopPaths {
     pub root_cache: *const c_char,
     pub cache: *const c_char,
     pub session_directory: *const c_char,
+    /// The Chrome engine's framework binary when the launch runs on it, null for CEF.
+    pub chrome_framework: *const c_char,
+    /// The arguments `ChromeMain` gets.
+    pub chrome_argc: c_int,
+    pub chrome_argv: *const *const c_char,
 }
 
 fn text(value: *const c_char) -> Option<String> {
@@ -39,8 +44,19 @@ pub unsafe extern "C" fn openarc_desktop_main(
         .collect();
     // SAFETY: the caller passes a live struct.
     let paths = unsafe { &*paths };
+    let engine = match text(paths.chrome_framework) {
+        Some(framework_binary) => EngineChoice::Chrome {
+            framework_binary,
+            arguments: (0..paths.chrome_argc.max(0) as usize)
+                // SAFETY: the caller passes `chrome_argc` strings.
+                .filter_map(|index| text(unsafe { *paths.chrome_argv.add(index) }))
+                .collect(),
+        },
+        None => EngineChoice::Cef,
+    };
     let options = LaunchOptions {
         args,
+        engine,
         cef: CefSettings {
             framework_dir: text(paths.framework_dir),
             main_bundle: text(paths.main_bundle),

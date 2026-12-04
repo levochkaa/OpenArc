@@ -2,7 +2,7 @@
 # (docs/gpui-shell.md). Logic shared with every app stays in the Rust core (../Core).
 [workspace]
 resolver = "3"
-members = ["openarc-cef", "openarc-desktop", "openarc-shell"]
+members = ["openarc-cef", "openarc-chrome", "openarc-desktop", "openarc-native", "openarc-shell"]
 
 [workspace.package]
 edition = "2024"
@@ -16,7 +16,9 @@ gpui = { path = "../ThirdParty/gpui/gpui" }
 gpui_platform = { path = "../ThirdParty/gpui/gpui_platform", features = ["font-kit", "x11"] }
 log = "0.4"
 openarc-cef = { path = "openarc-cef" }
+openarc-chrome = { path = "openarc-chrome" }
 openarc-core = { path = "../Core/openarc-core" }
+openarc-native = { path = "openarc-native" }
 openarc-shell = { path = "openarc-shell" }
 
 # GPUI is slow unoptimized; the shell's own crates stay quick to rebuild.

@@ -233,7 +233,6 @@ impl BrowserWindow {
                         )
                     };
                     if let Some(page) = page {
-                        surface.set_page(page);
                         self.tabs_by_page.insert(page, tab_id.clone());
                         self.pages.insert(tab_id.clone(), LivePage { page, surface });
                     }
@@ -272,6 +271,7 @@ impl BrowserWindow {
     }
 
     fn handle_page_event(&mut self, event: PageEvent, window: &mut Window, cx: &mut Context<Self>) {
+        log::debug!("page event {event:?}");
         let tab_of = |page: &PageId| self.tabs_by_page.get(page).cloned();
         match event {
             PageEvent::AddressChanged(page, url) => {
@@ -292,10 +292,25 @@ impl BrowserWindow {
                 }
             }
             PageEvent::OpenRequested { url, foreground, .. } => {
-                let previous = self.session.shown_tab().map(|tab| tab.id().to_owned());
-                self.session.open_tab(&url);
-                if !foreground && let Some(previous) = previous {
-                    self.session.select_tab(&previous);
+                if foreground {
+                    self.session.open_tab(&url);
+                } else {
+                    self.session.open_background_tab(&url);
+                }
+                self.show_current_tab(window, cx);
+                self.schedule_save(cx);
+            }
+            PageEvent::Opened { page, url, foreground, .. } => {
+                let tab = if foreground { self.session.open_tab(&url) } else { self.session.open_background_tab(&url) };
+                match PageSurface::new(window, cx, reserve_shortcuts) {
+                    // SAFETY: the surface's handle is live while the surface is.
+                    Ok(surface) if unsafe { self.engine.attach_page(page, surface.parent()) } => {
+                        surface.set_background(Theme::for_window(window).content_background_hsla(), cx);
+                        self.engine.set_hidden(page, !foreground);
+                        self.tabs_by_page.insert(page, tab.clone());
+                        self.pages.insert(tab, LivePage { page, surface });
+                    }
+                    _ => self.engine.close(page),
                 }
                 self.show_current_tab(window, cx);
                 self.schedule_save(cx);

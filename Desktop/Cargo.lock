@@ -3484,6 +3484,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "openarc-chrome"
+version = "0.1.0"
+dependencies = [
+ "cc",
+]
+
+[[package]]
 name = "openarc-core"
 version = "0.1.0"
 dependencies = [
@@ -3525,6 +3532,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "openarc-native"
+version = "0.1.0"
+dependencies = [
+ "cc",
+]
+
+[[package]]
 name = "openarc-shell"
 version = "0.1.0"
 dependencies = [
@@ -3535,7 +3549,9 @@ dependencies = [
  "gpui_platform",
  "log",
  "openarc-cef",
+ "openarc-chrome",
  "openarc-core",
+ "openarc-native",
  "raw-window-handle",
  "unicode-segmentation",
 ]

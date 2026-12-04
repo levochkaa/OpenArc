@@ -136,7 +136,11 @@ class PageClient : public CefClient,
     }
   }
 
-  bool DoClose(CefRefPtr<CefBrowser> browser) override { return false; }
+  bool DoClose(CefRefPtr<CefBrowser> browser) override {
+    // The page is a child of the shell's window: its own view goes now. Returning false would have CEF close
+    // the whole top-level window instead, which never finishes the page's close and stalls quitting.
+    return PlatformRemovePageView(browser);
+  }
 
   void OnBeforeClose(CefRefPtr<CefBrowser> browser) override {
     browser_ = nullptr;

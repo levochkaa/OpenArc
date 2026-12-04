@@ -1,10 +1,20 @@
 #import "Browser/GPUIShell/BrowserGPUIShellMain.h"
 
-#import "Browser/SwiftBridge.h"
-
+#import <AppKit/AppKit.h>
+#import <AuthenticationServices/AuthenticationServices.h>
+#import <AVFoundation/AVFoundation.h>
+#import <CoreMedia/CoreMedia.h>
 #import <Foundation/Foundation.h>
+#import <Sparkle/Sparkle.h>
+#import <WebKit/WebKit.h>
+
+#import "Browser/SwiftBridge.h"
+// The generated header needs the frameworks above for the types it names.
+#import "OpenArc-Swift.h"
 #include <dlfcn.h>
 #include <string.h>
+
+#include <vector>
 
 /// Mirrors OpenArcDesktopPaths in Desktop/openarc-desktop/src/lib.rs.
 typedef struct OpenArcDesktopPaths {
@@ -13,6 +23,9 @@ typedef struct OpenArcDesktopPaths {
   const char* root_cache;
   const char* cache;
   const char* session_directory;
+  const char* chrome_framework;
+  int chrome_argc;
+  const char* const* chrome_argv;
 } OpenArcDesktopPaths;
 
 typedef int (*OpenArcDesktopMain)(int argc, const char* const* argv, const OpenArcDesktopPaths* paths);
@@ -50,12 +63,27 @@ int BrowserRunGPUIShell(int argc, char* argv[]) {
       NSLog(@"%@ has no openarc_desktop_main", library);
       return 1;
     }
+    // The shell runs on CEF or the Chrome engine; a launch asking for another engine runs on CEF.
+    NSString* chrome_framework = nil;
+    NSMutableArray<NSString*>* chrome_arguments = [NSMutableArray array];
+    if ([BrowserEngineChoice currentLaunchEngine] == BrowserEngineChrome) {
+      chrome_framework = [BrowserEngineChoice frameworkBinaryPathWithBundlePath:NSBundle.mainBundle.bundlePath
+                                                                    fileManager:NSFileManager.defaultManager];
+      [chrome_arguments addObjectsFromArray:[BrowserEngineChoice chromeArgumentsForUserDataPath:root_cache]];
+    }
+    std::vector<const char*> chrome_argv;
+    for (NSString* argument in chrome_arguments) {
+      chrome_argv.push_back(argument.UTF8String);
+    }
     OpenArcDesktopPaths paths = {
         framework_path.fileSystemRepresentation,
         bundle_path.fileSystemRepresentation,
         root_cache.fileSystemRepresentation,
         cache.fileSystemRepresentation,
         BrowserSessionStoragePath().fileSystemRepresentation,
+        chrome_framework.length > 0 ? chrome_framework.fileSystemRepresentation : nullptr,
+        static_cast<int>(chrome_argv.size()),
+        chrome_argv.data(),
     };
     return run(argc, argv, &paths);
   }
