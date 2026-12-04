@@ -6,6 +6,7 @@
 #   powershell -File windows_check.ps1 click <x> <y>       left click at window pixels
 #   powershell -File windows_check.ps1 text <text>         type text into the focused element (WM_CHAR)
 #   powershell -File windows_check.ps1 key <vk> [ctrl]     press a virtual key, with Ctrl when asked
+#   powershell -File windows_check.ps1 wheel <x> <y> <n>   turn the wheel n notches at window pixels (negative: down)
 #   powershell -File windows_check.ps1 close               close the shell's window, as its close button does
 #   powershell -File windows_check.ps1 stop                end the shell
 param([string]$Action, [string]$A1, [string]$A2, [string]$A3)
@@ -109,6 +110,20 @@ public static class ShellWindow {
     }
   }
 
+  // Wheel notches at window pixels, posted to the window under the point as the system does (negative scrolls
+  // down).
+  public static void Wheel(IntPtr hwnd, int x, int y, int notches) {
+    POINT point = new POINT { X = x, Y = y };
+    POINT screen = point; ClientToScreen(hwnd, ref screen);
+    IntPtr target = Target(hwnd, ref point);
+    IntPtr l = (IntPtr)((screen.Y << 16) | (screen.X & 0xffff));
+    int step = notches < 0 ? -120 : 120;
+    for (int i = 0; i < Math.Abs(notches); i++) {
+      PostMessage(target, 0x020A, (IntPtr)(step << 16), l);  // WM_MOUSEWHEEL
+      System.Threading.Thread.Sleep(30);
+    }
+  }
+
   public static void Click(IntPtr hwnd, int x, int y) {
     POINT point = new POINT { X = x, Y = y };
     IntPtr target = Target(hwnd, ref point);
@@ -184,7 +199,7 @@ function Invoke-InDesktopSession {
   if (Test-Path $result) { Get-Content $result }
 }
 
-if ($Action -in @("shot", "windows", "click", "text", "key", "close") -and (Get-Process -Id $PID).SessionId -eq 0) {
+if ($Action -in @("shot", "windows", "click", "text", "key", "close", "wheel") -and (Get-Process -Id $PID).SessionId -eq 0) {
   Invoke-InDesktopSession
   exit
 }
@@ -215,6 +230,7 @@ switch ($Action) {
   "click" { [ShellWindow]::Click((Shell-Window), [int]$A1, [int]$A2); "clicked" }
   "text" { [ShellWindow]::Text((Shell-Window), $A1); "typed" }
   "key" { [ShellWindow]::Key((Shell-Window), [int]$A1, $A2 -eq "ctrl"); "pressed" }
+  "wheel" { [ShellWindow]::Wheel((Shell-Window), [int]$A1, [int]$A2, [int]$A3); "scrolled" }
   "close" { [ShellWindow]::Close((Shell-Window)); "closing" }
   "stop" {
     Get-Process -Name $ProcessName -ErrorAction SilentlyContinue | Stop-Process -Force

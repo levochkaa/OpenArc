@@ -113,7 +113,9 @@ script/gpui_shell.sh windows-close      # as the window's close button; windows-
 
 Windows of the desktop session are out of reach from SSH (session 0), so `windows_check.ps1` runs itself as a
 scheduled task in the user's session (`schtasks /IT`). Its input is posted to the shell's windows: clicks and text
-work, and a shortcut holds Ctrl down in the shell's thread's keyboard state while its keys are handled. The profile is
+work, and a shortcut holds Ctrl down in the shell's thread's keyboard state while its keys are handled. The wheel
+(`wheel`) does not scroll a page there: Chromium sends a wheel message on to the window under its screen point,
+and the shell's window is behind the user's windows. The profile is
 `%LOCALAPPDATA%\OpenArc` (`OPENARC_DATA_DIR` replaces it); CEF's log is `CEF\cef.log` in it.
 
 ## Building and checking on Linux
