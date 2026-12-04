@@ -8,9 +8,13 @@ COMMAND="${1:-help}"
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 REMOTE_HOST="${OPENARC_CEF_REMOTE_HOST:-wsl}"
+# mac (the app's framework, the default) or linux (the GPUI shell's x64 Linux CEF, in a tree of its own).
+CEF_TARGET="${OPENARC_CEF_TARGET:-mac}"
+DEFAULT_ROOT="cef-mac" DEFAULT_SESSION="openarc-cef"
+[[ "$CEF_TARGET" == mac ]] || DEFAULT_ROOT="cef-$CEF_TARGET" DEFAULT_SESSION="openarc-cef-$CEF_TARGET"
 # Relative paths are taken from the remote home directory.
-REMOTE_ROOT="${OPENARC_CEF_REMOTE_ROOT:-cef-mac}"
-TMUX_SESSION="${OPENARC_CEF_REMOTE_SESSION:-openarc-cef}"
+REMOTE_ROOT="${OPENARC_CEF_REMOTE_ROOT:-$DEFAULT_ROOT}"
+TMUX_SESSION="${OPENARC_CEF_REMOTE_SESSION:-$DEFAULT_SESSION}"
 # The Xcode whose macOS SDK the framework is built against; the same one
 # script/chromium_source.sh uses on a Mac.
 CEF_XCODE="${OPENARC_CEF_XCODE:-/Applications/Xcode-26.6.0.app}"
@@ -88,7 +92,7 @@ run_remote() {
   local command="$1"
   local root
   root="$(remote_root_expr)"
-  local env="CEF_CROSS_ROOT=\"$root\" CEF_BRANCH=${CEF_BRANCH:-} CEF_COMMIT=${CEF_COMMIT:-} CHROMIUM_TAG=${CHROMIUM_TAG:-}"
+  local env="CEF_CROSS_TARGET=$CEF_TARGET CEF_CROSS_ROOT=\"$root\" CEF_BRANCH=${CEF_BRANCH:-} CEF_COMMIT=${CEF_COMMIT:-} CHROMIUM_TAG=${CHROMIUM_TAG:-}"
   [[ -n "${EXTRA_GN_DEFINES:-}" ]] && env="$env EXTRA_GN_DEFINES='$EXTRA_GN_DEFINES'"
   local log="$root/logs/$command.log"
   if remote "tmux has-session -t =$TMUX_SESSION 2>/dev/null"; then
@@ -235,6 +239,7 @@ case "$COMMAND" in
     wait_remote
     ;;
   pull)
+    [[ "$CEF_TARGET" == mac ]] || { echo "error: a $CEF_TARGET build stays on the host: $REMOTE_ROOT/artifacts/dist" >&2; exit 1; }
     pull
     ;;
   use)
@@ -275,7 +280,10 @@ in tmux; set WAIT=1 to wait for them.
 
 Environment:
   OPENARC_CEF_REMOTE_HOST   ssh host (default wsl)
-  OPENARC_CEF_REMOTE_ROOT   build root on the host (default ~/cef-mac)
+  OPENARC_CEF_TARGET        mac (default) or linux: the GPUI shell's x64 Linux CEF, built natively in
+                            ~/cef-linux with tmux session openarc-cef-linux; its distribution stays in
+                            artifacts/dist there, where script/gpui_shell.sh linux-build takes it
+  OPENARC_CEF_REMOTE_ROOT   build root on the host (default ~/cef-mac, ~/cef-linux)
   OPENARC_CEF_XCODE         Xcode with the SDK (default Xcode 26.6)
   CEF_BRANCH, CEF_COMMIT, CHROMIUM_TAG
                             the base to build; by default the current

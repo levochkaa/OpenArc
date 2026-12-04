@@ -229,7 +229,12 @@ LINUX_DISPLAY="${OPENARC_LINUX_DISPLAY:-:91}"
 linux_build() {
   sync_sources
   ssh "$DESKTOP_HOST" "set -e; export PATH=\$HOME/.cargo/bin:\$PATH
-    export OPENARC_CEF_DIR=\$HOME/$REMOTE_ROOT/cef/${CEF_DISTRIBUTION}_linux64_minimal
+    # OpenArc's own Linux CEF (script/cef_remote_build.sh with OPENARC_CEF_TARGET=linux) once it is built,
+    # CEF's prebuilt distribution of the same version before.
+    export OPENARC_CEF_DIR=\$HOME/cef-linux/artifacts/dist
+    [ -f \$OPENARC_CEF_DIR/Release/libcef.so ] ||
+      OPENARC_CEF_DIR=\$HOME/$REMOTE_ROOT/cef/${CEF_DISTRIBUTION}_linux64_minimal
+    echo \"CEF: \$OPENARC_CEF_DIR\"
     cd \$HOME/$REMOTE_ROOT/src/Desktop
     nice cargo build -p openarc-desktop --bin openarc ${cargo_profile[*]:-}
     pkill -x openarc || true
