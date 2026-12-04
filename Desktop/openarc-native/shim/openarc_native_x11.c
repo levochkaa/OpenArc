@@ -5,7 +5,10 @@
 
 #include <X11/Xlib.h>
 #include <X11/Xutil.h>
+#include <X11/extensions/shape.h>
+#include <math.h>
 #include <stdint.h>
+#include <stdlib.h>
 
 static Display* g_display;
 
@@ -34,8 +37,35 @@ uint64_t oa_native_x11_holder_create(uint64_t parent) {
   return (uint64_t)holder;
 }
 
-/// Places the holder in its parent in device pixels; an empty size takes it off the screen.
-void oa_native_x11_holder_place(uint64_t holder, int x, int y, int width, int height) {
+/// Gives the holder, and so the page inside, rounded corners of `radius` device pixels: one rectangle per row of
+/// the corner arcs and one for the middle.
+static void RoundCorners(Display* display, Window holder, int width, int height, int radius) {
+  if (radius * 2 > width || radius * 2 > height) {
+    radius = 0;
+  }
+  XRectangle* rows = calloc((size_t)radius * 2 + 1, sizeof(XRectangle));
+  if (!rows) {
+    return;
+  }
+  int count = 0;
+  for (int row = 0; row < radius; row++) {
+    // The arc's inset at the middle of this row.
+    const double dy = radius - row - 0.5;
+    const int inset = (int)lround(radius - sqrt((double)radius * radius - dy * dy));
+    const XRectangle top = {(short)inset, (short)row, (unsigned short)(width - inset * 2), 1};
+    const XRectangle bottom = {(short)inset, (short)(height - 1 - row), (unsigned short)(width - inset * 2), 1};
+    rows[count++] = top;
+    rows[count++] = bottom;
+  }
+  const XRectangle middle = {0, (short)radius, (unsigned short)width, (unsigned short)(height - radius * 2)};
+  rows[count++] = middle;
+  XShapeCombineRectangles(display, holder, ShapeBounding, 0, 0, rows, count, ShapeSet, Unsorted);
+  free(rows);
+}
+
+/// Places the holder in its parent in device pixels, with corners rounded by `radius` device pixels; an empty
+/// size takes it off the screen.
+void oa_native_x11_holder_place(uint64_t holder, int x, int y, int width, int height, int radius) {
   Display* display = HolderDisplay();
   if (!display || !holder) {
     return;
@@ -44,6 +74,7 @@ void oa_native_x11_holder_place(uint64_t holder, int x, int y, int width, int he
     XUnmapWindow(display, (Window)holder);
   } else {
     XMoveResizeWindow(display, (Window)holder, x, y, (unsigned)width, (unsigned)height);
+    RoundCorners(display, (Window)holder, width, height, radius);
     XMapWindow(display, (Window)holder);
   }
   XFlush(display);

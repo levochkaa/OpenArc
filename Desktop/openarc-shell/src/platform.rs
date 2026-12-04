@@ -32,6 +32,9 @@ impl PageSurface {
     /// never takes them.
     pub fn new(window: &mut Window, cx: &mut App, reserve: impl FnOnce(&NativeView)) -> Result<Self> {
         let container = openarc_native::PageContainer::new();
+        // A page window covers GPUI's corner overlay on Windows, so the holder itself is rounded.
+        #[cfg(windows)]
+        container.set_corner_radius(f32::from(crate::ui::theme::CONTENT_RADIUS));
         // SAFETY: the container is a new view or window in no hierarchy; GPUI keeps it while the view lives.
         let view = unsafe { NativeView::new(container.view(), window, cx)? };
         reserve(&view);
@@ -122,7 +125,7 @@ impl PageSurface {
 
     /// Takes the page off the screen until its element is laid out again.
     pub fn hide(&self) {
-        self.holder.place((0, 0, 0, 0));
+        self.holder.place((0, 0, 0, 0), 0);
         self.placed.set(None);
     }
 
@@ -162,7 +165,9 @@ impl PageSurface {
                     (f32::from(bounds.size.height) * scale).round() as i32,
                 );
                 if placed.get() != Some(device) {
-                    crate::platform::place_holder(holder, device);
+                    // A page window covers GPUI's corner overlay, so the holder itself is rounded.
+                    let radius = (f32::from(crate::ui::theme::CONTENT_RADIUS) * scale).round() as i32;
+                    crate::platform::place_holder(holder, device, radius);
                     if let Some((page, engine)) = page.borrow().as_ref() {
                         engine.set_bounds(*page, (0, 0, device.2, device.3));
                     }
@@ -180,10 +185,10 @@ impl PageSurface {
 
 /// Moves a page holder by its X11 id.
 #[cfg(target_os = "linux")]
-fn place_holder(holder: u64, bounds: (i32, i32, i32, i32)) {
+fn place_holder(holder: u64, bounds: (i32, i32, i32, i32), radius: i32) {
     // A holder of the same id, borrowed for the call: placing it never destroys it.
     let borrowed = std::mem::ManuallyDrop::new(openarc_native::PageHolder::from_window(holder));
-    borrowed.place(bounds);
+    borrowed.place(bounds, radius);
 }
 
 #[cfg(target_os = "linux")]

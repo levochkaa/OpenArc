@@ -24,7 +24,8 @@ when the app starts with `--openarc-ui=gpui` (or `OPENARC_UI=gpui`), and is the 
   holder (`openarc-native`), which GPUI hosts as a child window where the page's element is laid out. A child window
   covers whatever GPUI draws under it, so anything over a page is a window of its own: the command bar is a pop-up
   the browser window owns (`WindowKind::PopUp`, its owner and place set from the message loop, corners rounded by
-  DWM).
+  DWM). GPUI's corner overlay is under the page's window there, so the page holder itself is rounded with a
+  window region; on Linux, with the X Shape extension (its corners unsmoothed).
 - **Linux (X11):** CEF's message loop runs the thread. Chromium's loop there is its own epoll pump, which never
   iterates GLib or reads GPUI's event loop, so GPUI exposes its calloop descriptor
   (`patches/0004-linux-attached.patch`) and the CEF layer watches it on a thread and posts a task to the UI thread
@@ -182,11 +183,11 @@ slot.
 
 ## Not done yet
 
-- Windows: OpenArc's own CEF build (cross-built from the Linux host or on the laptop), the CEF sandbox, rounded page
-  corners (a child window ignores GPUI's corner overlay), the Chrome engine, IME into pages, shortcuts typed while a
+- Windows: OpenArc's own CEF build (cross-built from the Linux host or on the laptop), the CEF sandbox, the Chrome
+  engine, IME into pages, shortcuts typed while a
   page has focus (routed through the hook, unchecked), and the `RefCell already borrowed` errors logged while the
   pop-up closes (Windows sends activation messages during GPUI's update; nothing is lost but those events).
-- Linux: OpenArc's own CEF build, the CEF sandbox, rounded page corners, native Wayland, the Chrome engine, IME,
+- Linux: OpenArc's own CEF build, the CEF sandbox, native Wayland, the Chrome engine, IME,
   and fonts beyond the first installed of a short list of desktop faces (`theme::choose_ui_font`).
 - On the Chrome engine: the shell's own permission prompts (Chrome shows its bubble), downloads, find in page.
 - Site icons (rows show the site's first letter), the Space's colors, Favorites editing, folder editing,

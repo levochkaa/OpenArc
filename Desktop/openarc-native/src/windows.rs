@@ -6,15 +6,16 @@ use std::{ffi::c_void, ptr::NonNull, sync::Once};
 use windows_sys::{
     Win32::{
         Foundation::{HWND, LPARAM, LRESULT, RECT, WPARAM},
-        Graphics::Gdi::{BeginPaint, EndPaint, PAINTSTRUCT},
+        Graphics::Gdi::{BeginPaint, CreateRoundRectRgn, EndPaint, PAINTSTRUCT, SetWindowRgn},
         System::LibraryLoader::GetModuleHandleW,
         UI::{
+            HiDpi::GetDpiForWindow,
             Input::KeyboardAndMouse::SetFocus,
             WindowsAndMessaging::{
-                CreateWindowExW, DefWindowProcW, DestroyWindow, GA_ROOT, GW_CHILD, GetAncestor, GetClientRect,
-                GetWindow, HWND_BOTTOM, IDC_ARROW, LoadCursorW, RegisterClassW, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
-                SWP_NOZORDER, SetParent, SetWindowPos, WM_ERASEBKGND, WM_PAINT, WM_SETFOCUS, WM_SIZE, WNDCLASSW,
-                WS_CHILD, WS_CLIPCHILDREN, WS_POPUP,
+                CreateWindowExW, DefWindowProcW, DestroyWindow, GA_ROOT, GW_CHILD, GWLP_USERDATA, GetAncestor,
+                GetClientRect, GetWindow, GetWindowLongPtrW, HWND_BOTTOM, IDC_ARROW, LoadCursorW, RegisterClassW,
+                SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SetParent, SetWindowLongPtrW, SetWindowPos,
+                WM_ERASEBKGND, WM_PAINT, WM_SETFOCUS, WM_SIZE, WNDCLASSW, WS_CHILD, WS_CLIPCHILDREN, WS_POPUP,
             },
         },
     },
@@ -61,11 +62,29 @@ unsafe fn fit_children(holder: HWND) {
     }
 }
 
+/// Rounds the holder's corners, which clips the page inside: GPUI's own corner overlay is under the page's window.
+/// The radius, in logical pixels times 100, is the window's user data.
+unsafe fn round_corners(holder: HWND) {
+    unsafe {
+        let radius_hundredths = GetWindowLongPtrW(holder, GWLP_USERDATA);
+        if radius_hundredths <= 0 {
+            return;
+        }
+        let mut bounds: RECT = std::mem::zeroed();
+        GetClientRect(holder, &mut bounds);
+        let diameter = (radius_hundredths as f32 / 100. * GetDpiForWindow(holder) as f32 / 96. * 2.).round() as i32;
+        // The region's right and bottom edges are exclusive; the window owns the region once set.
+        let region = CreateRoundRectRgn(0, 0, bounds.right + 1, bounds.bottom + 1, diameter, diameter);
+        SetWindowRgn(holder, region, 1);
+    }
+}
+
 unsafe extern "system" fn holder_procedure(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     unsafe {
         match message {
             WM_SIZE => {
                 fit_children(hwnd);
+                round_corners(hwnd);
                 0
             }
             // GPUI focuses the holder; the page inside takes the keyboard.
@@ -129,6 +148,15 @@ impl PageContainer {
             SetParent(page_view, self.0.as_ptr());
             let _ = WS_CHILD;
             fit_children(self.0.as_ptr());
+        }
+    }
+
+    /// Rounds the holder's corners, and so the page's, by `radius` logical pixels.
+    pub fn set_corner_radius(&self, radius: f32) {
+        // SAFETY: the window lives while `self` does.
+        unsafe {
+            SetWindowLongPtrW(self.0.as_ptr(), GWLP_USERDATA, (radius * 100.).round() as isize);
+            round_corners(self.0.as_ptr());
         }
     }
 
