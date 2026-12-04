@@ -1,0 +1,31 @@
+# The GPUI desktop shell: OpenArc's second desktop UI, the same on macOS, Windows and Linux
+# (docs/gpui-shell.md). Logic shared with every app stays in the Rust core (../Core).
+[workspace]
+resolver = "3"
+members = ["openarc-cef", "openarc-desktop", "openarc-shell"]
+
+[workspace.package]
+edition = "2024"
+license = "MIT"
+publish = false
+
+[workspace.dependencies]
+anyhow = "1.0.86"
+async-channel = "2.5.0"
+gpui = { path = "../ThirdParty/gpui/gpui" }
+gpui_platform = { path = "../ThirdParty/gpui/gpui_platform", features = ["font-kit", "x11"] }
+log = "0.4"
+openarc-cef = { path = "openarc-cef" }
+openarc-core = { path = "../Core/openarc-core" }
+openarc-shell = { path = "openarc-shell" }
+
+# GPUI is slow unoptimized; the shell's own crates stay quick to rebuild.
+[profile.dev]
+opt-level = 1
+
+[profile.dev.package."*"]
+opt-level = 2
+
+[profile.release]
+lto = "thin"
+codegen-units = 4

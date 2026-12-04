@@ -1,0 +1,698 @@
+//! The window's Spaces, folders and tabs: the profile's session as the Rust core stores it, with the
+//! sidebar order and tab choices the core computes. No GPUI here, so it is tested on its own.
+
+use std::{
+    collections::HashMap,
+    path::{Path, PathBuf},
+    sync::Arc,
+    time::{SystemTime, UNIX_EPOCH},
+};
+
+use anyhow::{Context as _, Result};
+use openarc_core::{
+    sidebar::{
+        CoreSidebarContainer, CoreSidebarDrop, CoreSidebarFolder, CoreSidebarItem, CoreSidebarLayout,
+        CoreSidebarPinnedRow, CoreSidebarSection, CoreSidebarSelection, CoreSidebarTab, CoreSidebarTree,
+        sidebar_move_plan,
+    },
+    split_view::CoreSplitTab,
+    store::{
+        CoreSessionStore,
+        records::{CoreSessionWrite, CoreSessionWriteOrigin},
+    },
+    sync::model::{
+        CoreFolderSnapshot, CoreSessionSnapshot, CoreSpaceSnapshot, CoreTabPlacement, CoreTabSnapshot,
+        DEFAULT_SPACE_ICON, DEFAULT_SPACE_ID,
+    },
+    tab_selection::{CoreListedTab, CoreTabList},
+    web::{
+        display::url_display_string,
+        navigation::{CoreNavigationResolution, resolve_navigation},
+        search_engine::CoreSearchEngine,
+    },
+};
+
+/// The title the core gives a Space without one, as the Mac app passes it.
+pub const DEFAULT_SPACE_TITLE: &str = "Space 1";
+/// The profile database's file in a session folder.
+pub const DATABASE_FILE_NAME: &str = "OpenArc.sqlite";
+const NEW_TAB_TITLE: &str = "New Tab";
+
+pub type TabId = String;
+
+/// A tab as the shell shows it: the stored record and what its page reports.
+#[derive(Clone, Debug)]
+pub struct Tab {
+    pub record: CoreTabSnapshot,
+    pub loading: bool,
+    pub can_go_back: bool,
+    pub can_go_forward: bool,
+}
+
+impl Tab {
+    pub fn id(&self) -> &str {
+        self.record.id.as_deref().unwrap_or_default()
+    }
+
+    pub fn space_id(&self) -> &str {
+        self.record.space_id.as_deref().unwrap_or(DEFAULT_SPACE_ID)
+    }
+
+    pub fn url(&self) -> &str {
+        &self.record.url_string
+    }
+
+    pub fn is_pinned(&self) -> bool {
+        self.record.placement == CoreTabPlacement::SpacePinned
+    }
+
+    pub fn is_favorite(&self) -> bool {
+        self.record.placement == CoreTabPlacement::App
+    }
+
+    /// The title a row shows: the one the user gave it, the page's, its short address, or "New Tab".
+    pub fn display_title(&self) -> String {
+        let named =
+            |value: &Option<String>| value.as_deref().map(str::trim).filter(|text| !text.is_empty()).map(str::to_owned);
+        named(&self.record.user_title_override)
+            .or_else(|| named(&self.record.page_title))
+            .or_else(|| url_display_string(self.record.url_string.clone()).filter(|text| !text.is_empty()))
+            .unwrap_or_else(|| NEW_TAB_TITLE.to_owned())
+    }
+
+    /// The address bar's short form of the page's address; empty for a new tab.
+    pub fn display_url(&self) -> String {
+        url_display_string(self.record.url_string.clone()).unwrap_or_default()
+    }
+}
+
+/// One row of a Space's sidebar.
+#[derive(Clone, Debug, PartialEq)]
+pub enum SidebarRow {
+    Folder { id: String, title: String, depth: usize, expanded: bool },
+    Tab { id: TabId, depth: usize },
+}
+
+/// A Space's sidebar: its pinned rows, then its other tabs.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct SpaceRows {
+    pub pinned: Vec<SidebarRow>,
+    pub temporary: Vec<TabId>,
+}
+
+/// Where the session is kept.
+pub trait SessionStorage {
+    fn load(&self) -> Result<Option<CoreSessionSnapshot>>;
+    fn save(&self, snapshot: CoreSessionSnapshot) -> Result<()>;
+}
+
+/// The profile's database, through the core.
+pub struct ProfileStorage {
+    store: Arc<CoreSessionStore>,
+}
+
+impl ProfileStorage {
+    pub fn open(session_directory: &Path) -> Result<Self> {
+        let path: PathBuf = session_directory.join(DATABASE_FILE_NAME);
+        let store = CoreSessionStore::new(path.to_string_lossy().into_owned(), DEFAULT_SPACE_TITLE.to_owned())
+            .with_context(|| format!("opening {}", path.display()))?;
+        Ok(Self { store })
+    }
+}
+
+impl SessionStorage for ProfileStorage {
+    fn load(&self) -> Result<Option<CoreSessionSnapshot>> {
+        Ok(self.store.load_snapshot()?)
+    }
+
+    fn save(&self, snapshot: CoreSessionSnapshot) -> Result<()> {
+        self.store.write_session_batch(vec![CoreSessionWrite {
+            snapshot,
+            origin: CoreSessionWriteOrigin::Local { sync_move: None },
+            archive_action: None,
+            archive_projection_snapshot: None,
+        }])?;
+        Ok(())
+    }
+}
+
+/// A window's session: Spaces, folders, tabs and which ones are shown.
+pub struct Session {
+    pub spaces: Vec<CoreSpaceSnapshot>,
+    pub folders: Vec<CoreFolderSnapshot>,
+    tabs: Vec<Tab>,
+    /// Kept as loaded: the shell does not edit Split View groups yet.
+    split_groups: Option<Vec<openarc_core::sync::model::CoreTabSplitGroup>>,
+    selected_space: String,
+    /// The tab each Space showed last.
+    shown: HashMap<String, TabId>,
+    selection_history: Vec<TabId>,
+    search_engine: CoreSearchEngine,
+}
+
+impl Session {
+    pub fn new(snapshot: Option<CoreSessionSnapshot>) -> Self {
+        let snapshot = snapshot.unwrap_or_default();
+        let mut spaces = snapshot.spaces.unwrap_or_default();
+        if spaces.is_empty() {
+            spaces.push(CoreSpaceSnapshot {
+                id: DEFAULT_SPACE_ID.to_owned(),
+                title: DEFAULT_SPACE_TITLE.to_owned(),
+                system_image_name: DEFAULT_SPACE_ICON.to_owned(),
+                is_pinned_section_collapsed: false,
+                selected_tab_index: None,
+                color_name: None,
+                profile_directory: None,
+            });
+        }
+        let tabs = snapshot
+            .tabs
+            .into_iter()
+            .map(|mut record| {
+                if record.id.as_deref().is_none_or(str::is_empty) {
+                    record.id = Some(new_id());
+                }
+                Tab { record, loading: false, can_go_back: false, can_go_forward: false }
+            })
+            .collect();
+        let selected_space = spaces[0].id.clone();
+        let mut session = Self {
+            spaces,
+            folders: snapshot.pinned_tab_folders.unwrap_or_default(),
+            tabs,
+            split_groups: snapshot.split_groups,
+            selected_space,
+            shown: HashMap::new(),
+            selection_history: Vec::new(),
+            search_engine: CoreSearchEngine::Google,
+        };
+        session.restore_shown_tabs();
+        session
+    }
+
+    /// Each Space shows the tab its saved row index names, as the Mac app records it.
+    fn restore_shown_tabs(&mut self) {
+        for space in self.spaces.clone() {
+            let rows = self.rows(&space.id);
+            let ordered: Vec<TabId> = rows
+                .pinned
+                .iter()
+                .filter_map(|row| match row {
+                    SidebarRow::Tab { id, .. } => Some(id.clone()),
+                    SidebarRow::Folder { .. } => None,
+                })
+                .chain(rows.temporary.iter().cloned())
+                .collect();
+            let chosen = space
+                .selected_tab_index
+                .and_then(|index| usize::try_from(index).ok())
+                .and_then(|index| ordered.get(index).cloned())
+                .or_else(|| self.tab_list().space_shown_tab(space.id.clone(), None, Vec::new()));
+            if let Some(tab) = chosen {
+                self.shown.insert(space.id.clone(), tab);
+            }
+        }
+    }
+
+    pub fn tabs(&self) -> &[Tab] {
+        &self.tabs
+    }
+
+    pub fn tab(&self, id: &str) -> Option<&Tab> {
+        self.tabs.iter().find(|tab| tab.id() == id)
+    }
+
+    fn tab_mut(&mut self, id: &str) -> Option<&mut Tab> {
+        self.tabs.iter_mut().find(|tab| tab.id() == id)
+    }
+
+    pub fn selected_space(&self) -> &CoreSpaceSnapshot {
+        self.spaces.iter().find(|space| space.id == self.selected_space).unwrap_or(&self.spaces[0])
+    }
+
+    pub fn select_space(&mut self, id: &str) {
+        if self.spaces.iter().any(|space| space.id == id) {
+            self.selected_space = id.to_owned();
+        }
+    }
+
+    /// Selects the Space `offset` places from the current one, wrapping around.
+    pub fn select_space_offset(&mut self, offset: i64) {
+        let count = self.spaces.len() as i64;
+        let current = self.spaces.iter().position(|space| space.id == self.selected_space).unwrap_or(0) as i64;
+        let next = (current + offset).rem_euclid(count) as usize;
+        self.selected_space = self.spaces[next].id.clone();
+    }
+
+    /// The tab the window shows: the selected Space's shown tab, or a Favorite shown last.
+    pub fn shown_tab(&self) -> Option<&Tab> {
+        self.shown.get(&self.selected_space).and_then(|id| self.tab(id))
+    }
+
+    pub fn select_tab(&mut self, id: &str) {
+        let Some(tab) = self.tab_mut(id) else {
+            return;
+        };
+        tab.record.last_activity_timestamp = Some(now());
+        let space = if tab.is_favorite() { None } else { Some(tab.space_id().to_owned()) };
+        if let Some(space) = space {
+            self.selected_space = space;
+        }
+        self.shown.insert(self.selected_space.clone(), id.to_owned());
+        self.selection_history.retain(|tab| tab != id);
+        self.selection_history.push(id.to_owned());
+    }
+
+    /// Opens a new tab at the end of the selected Space's other tabs and shows it.
+    pub fn open_tab(&mut self, url: &str) -> TabId {
+        let id = new_id();
+        let record = CoreTabSnapshot {
+            id: Some(id.clone()),
+            url_string: url.to_owned(),
+            pinned_url_string: None,
+            user_title_override: None,
+            placement: CoreTabPlacement::Temporary,
+            space_id: Some(self.selected_space.clone()),
+            pinned_folder_id: None,
+            pinned_sibling_rank: None,
+            last_activity_timestamp: Some(now()),
+            page_title: None,
+            system_image_name: None,
+        };
+        self.tabs.push(Tab { record, loading: false, can_go_back: false, can_go_forward: false });
+        self.select_tab(&id);
+        id
+    }
+
+    /// Closes a tab and shows the one the core picks after it. Returns whether it was there.
+    pub fn close_tab(&mut self, id: &str) -> bool {
+        let Some(tab) = self.tab(id) else {
+            return false;
+        };
+        let closing = split_tab(tab);
+        let next = self.tab_list().tab_after_closing(
+            self.split_groups.clone().unwrap_or_default(),
+            self.selection_history.clone(),
+            Some(closing),
+            Some(self.selected_space.clone()),
+            vec![id.to_owned()],
+        );
+        self.tabs.retain(|tab| tab.id() != id);
+        self.selection_history.retain(|tab| tab != id);
+        let shown_here = self.shown.get(&self.selected_space).is_some_and(|shown| shown == id);
+        self.shown.retain(|_, shown| shown != id);
+        if shown_here && let Some(next) = next {
+            self.select_tab(&next);
+        }
+        true
+    }
+
+    /// What typed text opens: its address, or a search for it.
+    pub fn resolve(&self, text: &str) -> Option<CoreNavigationResolution> {
+        resolve_navigation(text.to_owned(), self.search_engine)
+    }
+
+    pub fn set_url(&mut self, id: &str, url: &str) {
+        if let Some(tab) = self.tab_mut(id) {
+            tab.record.url_string = url.to_owned();
+        }
+    }
+
+    pub fn set_title(&mut self, id: &str, title: &str) {
+        if let Some(tab) = self.tab_mut(id) {
+            tab.record.page_title = (!title.is_empty()).then(|| title.to_owned());
+        }
+    }
+
+    pub fn set_loading(&mut self, id: &str, loading: bool, can_go_back: bool, can_go_forward: bool) {
+        if let Some(tab) = self.tab_mut(id) {
+            tab.loading = loading;
+            tab.can_go_back = can_go_back;
+            tab.can_go_forward = can_go_forward;
+        }
+    }
+
+    /// The selected Space's sidebar rows.
+    pub fn selected_rows(&self) -> SpaceRows {
+        self.rows(&self.selected_space.clone())
+    }
+
+    /// Favorites, in order.
+    pub fn favorites(&self) -> Vec<TabId> {
+        let container = CoreSidebarContainer { section: CoreSidebarSection::App, space_id: None, folder_id: None };
+        tab_items(self.tree().items(container))
+    }
+
+    /// A Space's rows, as the core's sidebar tree orders them.
+    pub fn rows(&self, space_id: &str) -> SpaceRows {
+        let tree = self.tree();
+        let pinned_ids: Vec<String> = self
+            .tabs
+            .iter()
+            .filter(|tab| tab.is_pinned() && tab.space_id() == space_id)
+            .map(|tab| tab.id().to_owned())
+            .collect();
+        let selected = self.shown.get(space_id).and_then(|id| self.tab(id)).map(|tab| CoreSidebarSelection {
+            tab_id: tab.id().to_owned(),
+            pinned_folder_id: tab.record.pinned_folder_id.clone(),
+        });
+        let titles: HashMap<&str, &CoreFolderSnapshot> =
+            self.folders.iter().map(|folder| (folder.id.as_str(), folder)).collect();
+        let pinned = tree
+            .pinned_rows(space_id.to_owned(), pinned_ids, Vec::new(), selected)
+            .into_iter()
+            .map(|row| match row {
+                CoreSidebarPinnedRow::Folder { folder_id, depth, .. } => {
+                    let folder = titles.get(folder_id.as_str());
+                    SidebarRow::Folder {
+                        title: folder.map(|folder| folder.title.clone()).unwrap_or_default(),
+                        expanded: folder.is_some_and(|folder| folder.is_expanded),
+                        id: folder_id,
+                        depth: depth as usize,
+                    }
+                }
+                CoreSidebarPinnedRow::Tab { tab_id, depth, .. } => {
+                    SidebarRow::Tab { id: tab_id, depth: depth as usize }
+                }
+            })
+            .collect();
+        let container = CoreSidebarContainer {
+            section: CoreSidebarSection::Temporary,
+            space_id: Some(space_id.to_owned()),
+            folder_id: None,
+        };
+        SpaceRows { pinned, temporary: tab_items(tree.items(container)) }
+    }
+
+    pub fn toggle_folder(&mut self, id: &str) {
+        if let Some(folder) = self.folders.iter_mut().find(|folder| folder.id == id) {
+            folder.is_expanded = !folder.is_expanded;
+        }
+    }
+
+    /// The session as the store keeps it, with each Space's shown row recorded.
+    pub fn snapshot(&self) -> CoreSessionSnapshot {
+        let spaces = self
+            .spaces
+            .iter()
+            .map(|space| {
+                let mut space = space.clone();
+                let rows = self.rows(&space.id);
+                let ordered = rows
+                    .pinned
+                    .iter()
+                    .filter_map(|row| match row {
+                        SidebarRow::Tab { id, .. } => Some(id),
+                        SidebarRow::Folder { .. } => None,
+                    })
+                    .chain(rows.temporary.iter());
+                space.selected_tab_index = self
+                    .shown
+                    .get(&space.id)
+                    .and_then(|shown| ordered.clone().position(|id| id == shown))
+                    .map(|index| index as i64);
+                space
+            })
+            .collect();
+        CoreSessionSnapshot {
+            spaces: Some(spaces),
+            pinned_tab_folders: Some(self.folders.clone()),
+            tabs: self.tabs.iter().map(|tab| tab.record.clone()).collect(),
+            split_groups: None,
+        }
+    }
+
+    fn tree(&self) -> Arc<CoreSidebarTree> {
+        CoreSidebarTree::new(self.layout())
+    }
+
+    /// Moves a tab before another in the sidebar, into that tab's section and folder, as the core plans
+    /// the drop. Returns whether anything moved.
+    pub fn move_tab_before(&mut self, dragged: &str, target: &str) -> bool {
+        if dragged == target {
+            return false;
+        }
+        let Some(target_tab) = self.tab(target) else {
+            return false;
+        };
+        let container = CoreSidebarContainer {
+            section: match target_tab.record.placement {
+                CoreTabPlacement::App => CoreSidebarSection::App,
+                CoreTabPlacement::SpacePinned => CoreSidebarSection::SpacePinned,
+                CoreTabPlacement::Temporary => CoreSidebarSection::Temporary,
+            },
+            space_id: (!target_tab.is_favorite()).then(|| target_tab.space_id().to_owned()),
+            folder_id: target_tab.record.pinned_folder_id.clone(),
+        };
+        // The dragged tab as it lands: the target's section, Space and folder.
+        let Some(dragged_tab) = self.tab(dragged) else {
+            return false;
+        };
+        let moved = CoreSidebarTab {
+            id: dragged.to_owned(),
+            space_id: target_tab.space_id().to_owned(),
+            placement: target_tab.record.placement,
+            pinned_folder_id: target_tab.record.pinned_folder_id.clone(),
+            pinned_sibling_rank: dragged_tab.record.pinned_sibling_rank,
+        };
+        let changes_more = dragged_tab.record.placement != target_tab.record.placement;
+        let drop = CoreSidebarDrop {
+            primary: CoreSidebarItem::Tab { id: dragged.to_owned() },
+            tab_ids: vec![dragged.to_owned()],
+            container,
+            before_item: Some(CoreSidebarItem::Tab { id: target.to_owned() }),
+        };
+        let Some(plan) = sidebar_move_plan(self.layout(), drop, Some(vec![moved]), changes_more) else {
+            return false;
+        };
+        let mut remaining: HashMap<String, Tab> = self.tabs.drain(..).map(|tab| (tab.id().to_owned(), tab)).collect();
+        for planned in plan.tabs {
+            if let Some(mut tab) = remaining.remove(&planned.id) {
+                tab.record.placement = planned.placement;
+                tab.record.space_id = Some(planned.space_id);
+                tab.record.pinned_folder_id = planned.pinned_folder_id;
+                tab.record.pinned_sibling_rank = planned.pinned_sibling_rank;
+                self.tabs.push(tab);
+            }
+        }
+        self.tabs.extend(remaining.into_values());
+        for planned in plan.folders {
+            if let Some(folder) = self.folders.iter_mut().find(|folder| folder.id == planned.id) {
+                folder.parent_folder_id = planned.parent_folder_id;
+                folder.pinned_sibling_rank = planned.pinned_sibling_rank;
+            }
+        }
+        true
+    }
+
+    fn layout(&self) -> CoreSidebarLayout {
+        CoreSidebarLayout {
+            space_ids: self.spaces.iter().map(|space| space.id.clone()).collect(),
+            app_tab_ids: self.tabs.iter().filter(|tab| tab.is_favorite()).map(|tab| tab.id().to_owned()).collect(),
+            tabs: self
+                .tabs
+                .iter()
+                .map(|tab| CoreSidebarTab {
+                    id: tab.id().to_owned(),
+                    space_id: tab.space_id().to_owned(),
+                    placement: tab.record.placement,
+                    pinned_folder_id: tab.record.pinned_folder_id.clone(),
+                    pinned_sibling_rank: tab.record.pinned_sibling_rank,
+                })
+                .collect(),
+            folders: self
+                .folders
+                .iter()
+                .map(|folder| CoreSidebarFolder {
+                    id: folder.id.clone(),
+                    space_id: folder.space_id.clone(),
+                    parent_folder_id: folder.parent_folder_id.clone(),
+                    is_expanded: folder.is_expanded,
+                    pinned_sibling_rank: folder.pinned_sibling_rank,
+                })
+                .collect(),
+        }
+    }
+
+    fn tab_list(&self) -> Arc<CoreTabList> {
+        let list = CoreTabList::new();
+        let listed = self
+            .tabs
+            .iter()
+            .map(|tab| CoreListedTab {
+                tab: split_tab(tab),
+                ready: true,
+                last_activity: tab.record.last_activity_timestamp.unwrap_or_default(),
+                url: tab.record.url_string.clone(),
+                pinned_url: tab.record.pinned_url_string.clone(),
+            })
+            .collect();
+        list.replace(0, 0, listed);
+        list
+    }
+}
+
+fn split_tab(tab: &Tab) -> CoreSplitTab {
+    CoreSplitTab {
+        id: tab.id().to_owned(),
+        sync_id: tab.id().to_owned(),
+        space_id: tab.space_id().to_owned(),
+        placement: tab.record.placement,
+        pinned_folder_id: tab.record.pinned_folder_id.clone(),
+    }
+}
+
+fn tab_items(items: Vec<CoreSidebarItem>) -> Vec<TabId> {
+    items
+        .into_iter()
+        .filter_map(|item| match item {
+            CoreSidebarItem::Tab { id } => Some(id),
+            CoreSidebarItem::Folder { .. } => None,
+        })
+        .collect()
+}
+
+fn now() -> f64 {
+    SystemTime::now().duration_since(UNIX_EPOCH).map_or(0.0, |duration| duration.as_secs_f64())
+}
+
+/// A new tab ID: a random UUID, as the Mac app makes them.
+fn new_id() -> String {
+    let mut bytes = [0u8; 16];
+    getrandom::fill(&mut bytes).expect("the system has randomness");
+    bytes[6] = (bytes[6] & 0x0f) | 0x40;
+    bytes[8] = (bytes[8] & 0x3f) | 0x80;
+    let hex: String = bytes.iter().map(|byte| format!("{byte:02X}")).collect();
+    format!("{}-{}-{}-{}-{}", &hex[0..8], &hex[8..12], &hex[12..16], &hex[16..20], &hex[20..32])
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn tab(id: &str, space: &str, placement: CoreTabPlacement, url: &str) -> CoreTabSnapshot {
+        CoreTabSnapshot {
+            id: Some(id.to_owned()),
+            url_string: url.to_owned(),
+            pinned_url_string: None,
+            user_title_override: None,
+            placement,
+            space_id: Some(space.to_owned()),
+            pinned_folder_id: None,
+            pinned_sibling_rank: None,
+            last_activity_timestamp: None,
+            page_title: None,
+            system_image_name: None,
+        }
+    }
+
+    fn space(id: &str, selected: Option<i64>) -> CoreSpaceSnapshot {
+        CoreSpaceSnapshot {
+            id: id.to_owned(),
+            title: id.to_owned(),
+            system_image_name: DEFAULT_SPACE_ICON.to_owned(),
+            is_pinned_section_collapsed: false,
+            selected_tab_index: selected,
+            color_name: None,
+            profile_directory: None,
+        }
+    }
+
+    fn sample() -> Session {
+        Session::new(Some(CoreSessionSnapshot {
+            spaces: Some(vec![space("work", Some(1)), space("home", None)]),
+            pinned_tab_folders: Some(Vec::new()),
+            tabs: vec![
+                tab("a", "work", CoreTabPlacement::SpacePinned, "https://a.example/"),
+                tab("b", "work", CoreTabPlacement::Temporary, "https://b.example/"),
+                tab("c", "work", CoreTabPlacement::Temporary, "https://c.example/"),
+                tab("d", "home", CoreTabPlacement::Temporary, "https://d.example/"),
+                tab("f", "work", CoreTabPlacement::App, "https://f.example/"),
+            ],
+            split_groups: None,
+        }))
+    }
+
+    #[test]
+    fn rows_put_pinned_tabs_first() {
+        let session = sample();
+        let rows = session.rows("work");
+        assert_eq!(rows.pinned, vec![SidebarRow::Tab { id: "a".into(), depth: 0 }]);
+        assert_eq!(rows.temporary, vec!["b".to_owned(), "c".to_owned()]);
+        assert_eq!(session.favorites(), vec!["f".to_owned()]);
+    }
+
+    #[test]
+    fn restores_the_saved_row() {
+        let session = sample();
+        assert_eq!(session.shown_tab().map(Tab::id), Some("b"));
+    }
+
+    #[test]
+    fn closing_the_shown_tab_shows_another_in_its_space() {
+        let mut session = sample();
+        session.select_tab("c");
+        session.select_tab("b");
+        assert!(session.close_tab("b"));
+        assert_eq!(session.shown_tab().map(Tab::id), Some("c"));
+        assert!(session.tab("b").is_none());
+    }
+
+    #[test]
+    fn opens_tabs_in_the_selected_space() {
+        let mut session = sample();
+        session.select_space("home");
+        let id = session.open_tab("https://new.example/");
+        assert_eq!(session.tab(&id).map(Tab::space_id), Some("home"));
+        assert_eq!(session.rows("home").temporary.last(), Some(&id));
+        assert_eq!(session.shown_tab().map(Tab::id), Some(id.as_str()));
+    }
+
+    #[test]
+    fn snapshot_records_each_spaces_shown_row() {
+        let mut session = sample();
+        session.select_tab("c");
+        let snapshot = session.snapshot();
+        let work = snapshot.spaces.unwrap().into_iter().find(|space| space.id == "work").unwrap();
+        assert_eq!(work.selected_tab_index, Some(2));
+        assert_eq!(snapshot.tabs.len(), 5);
+    }
+
+    #[test]
+    fn typed_text_resolves_through_the_core() {
+        let session = sample();
+        assert_eq!(session.resolve("example.com").unwrap().resolved_url, "https://example.com");
+        assert!(session.resolve("two words").unwrap().resolved_url.starts_with("https://www.google.com/search?"));
+        assert!(session.resolve("  ").is_none());
+    }
+
+    #[test]
+    fn dragging_a_tab_moves_it_before_the_target() {
+        let mut session = sample();
+        assert!(session.move_tab_before("c", "b"));
+        assert_eq!(session.rows("work").temporary, vec!["c".to_owned(), "b".to_owned()]);
+        assert!(session.move_tab_before("b", "a"));
+        let rows = session.rows("work");
+        assert_eq!(
+            rows.pinned,
+            vec![SidebarRow::Tab { id: "b".into(), depth: 0 }, SidebarRow::Tab { id: "a".into(), depth: 0 }]
+        );
+        assert_eq!(rows.temporary, vec!["c".to_owned()]);
+    }
+
+    #[test]
+    fn ids_look_like_uuids() {
+        let id = new_id();
+        assert_eq!(id.len(), 36);
+        assert_eq!(id.matches('-').count(), 4);
+    }
+
+    #[test]
+    fn space_offset_wraps() {
+        let mut session = sample();
+        session.select_space_offset(-1);
+        assert_eq!(session.selected_space().id, "home");
+        session.select_space_offset(1);
+        assert_eq!(session.selected_space().id, "work");
+    }
+}

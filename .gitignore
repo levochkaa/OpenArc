@@ -27,3 +27,4 @@ fastlane/metadata/*/keywords.txt
 fastlane/screenshots/
 fastlane/screenshot-sets/
 docs/aso/
+Desktop/target/

@@ -1,0 +1,13 @@
+[package]
+name = "openarc-cef"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "Chromium Embedded Framework pages for the GPUI desktop shell, through a small C++ layer."
+links = "openarc_cef"
+
+[dependencies]
+
+[build-dependencies]
+cc = "1.2"

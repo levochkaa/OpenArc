@@ -1,0 +1,108 @@
+//! The process: CEF owns it and runs the UI message loop; GPUI is attached to that loop and draws the
+//! whole interface, the way an engine's own UI would.
+
+use std::{path::PathBuf, rc::Rc};
+
+use crate::{
+    engine::{CefEngine, PageEngine},
+    session::{ProfileStorage, Session, SessionStorage},
+    ui,
+};
+
+/// Where the shell finds CEF and the profile.
+#[derive(Clone, Debug, Default)]
+pub struct LaunchOptions {
+    /// The process's arguments, the program's path first.
+    pub args: Vec<String>,
+    pub cef: openarc_cef::Settings,
+    /// The folder of the profile's session database; `None` keeps the session in memory.
+    pub session_directory: Option<PathBuf>,
+}
+
+/// Runs the shell until it quits and returns the process's exit code.
+pub fn run(options: LaunchOptions) -> i32 {
+    // Windows and Linux start CEF's other processes from this executable.
+    if let Some(code) = openarc_cef::execute_process(&options.args) {
+        return code;
+    }
+    init_logging();
+    log::info!("starting the GPUI shell, CEF cache {:?}", options.cef.root_cache);
+    if !openarc_cef::load_library() {
+        log::error!("cannot load the Chromium Embedded Framework");
+        return 1;
+    }
+
+    #[cfg(target_os = "macos")]
+    let application = gpui_platform::attached_macos_application(openarc_cef::quit);
+    #[cfg(not(target_os = "macos"))]
+    let application = gpui_platform::application();
+    let application = application.with_assets(ui::assets::Assets);
+
+    #[cfg(target_os = "macos")]
+    if !openarc_cef::prepare_application() {
+        log::error!("cannot make NSApp GPUI's application class");
+        return 1;
+    }
+
+    let (sender, receiver) = async_channel::unbounded();
+    let initialized = openarc_cef::initialize(&options.args, &options.cef, move |event| {
+        // The window reads the channel on the main thread, outside CEF's callback.
+        sender.try_send(CefEngine::event(event)).ok();
+    });
+    if !initialized {
+        log::error!("CEF did not start");
+        return 1;
+    }
+
+    let storage: Option<Rc<dyn SessionStorage>> = options.session_directory.as_deref().and_then(|directory| {
+        ProfileStorage::open(directory)
+            .map(|storage| Rc::new(storage) as Rc<dyn SessionStorage>)
+            .map_err(|error| log::error!("the session stays in memory: {error:#}"))
+            .ok()
+    });
+    let snapshot = storage.as_ref().and_then(|storage| {
+        storage.load().map_err(|error| log::error!("cannot read the session: {error:#}")).ok().flatten()
+    });
+    let engine: Rc<dyn PageEngine> = Rc::new(CefEngine);
+    // Automated checks start the app in the background; it must never take the front.
+    let activate = !options.args.iter().any(|arg| arg == "--no-activate");
+
+    let handle = application.run_embedded(move |cx| {
+        ui::install(cx);
+        if let Err(error) = ui::open_window(Session::new(snapshot), storage, engine, receiver, activate, cx) {
+            log::error!("cannot open a window: {error:#}");
+            cx.quit();
+        }
+    });
+    openarc_cef::run_message_loop();
+    openarc_cef::shutdown();
+    // GPUI's windows are gone with the process; tearing the app down after CEF adds nothing.
+    std::mem::forget(handle);
+    0
+}
+
+struct StderrLogger;
+
+impl log::Log for StderrLogger {
+    fn enabled(&self, metadata: &log::Metadata) -> bool {
+        metadata.level() <= log::max_level()
+    }
+
+    fn log(&self, record: &log::Record) {
+        if self.enabled(record.metadata()) && record.target().starts_with("openarc") {
+            eprintln!("[openarc-shell {}] {}", record.level(), record.args());
+        }
+    }
+
+    fn flush(&self) {}
+}
+
+fn init_logging() {
+    static LOGGER: StderrLogger = StderrLogger;
+    if log::set_logger(&LOGGER).is_ok() {
+        // OPENARC_SHELL_LOG=debug logs input and page events too.
+        let debug = std::env::var("OPENARC_SHELL_LOG").is_ok_and(|level| level == "debug")
+            || std::env::args().any(|arg| arg == "--openarc-shell-log=debug");
+        log::set_max_level(if debug { log::LevelFilter::Debug } else { log::LevelFilter::Info });
+    }
+}

@@ -1,0 +1,339 @@
+// CEF pages for the GPUI shell: the browser process's app and one client per page. The platform
+// parts (loading the library, page windows) are in openarc_cef_mac.mm, _win.cc and _linux.cc.
+
+#include "openarc_cef.h"
+
+#include <map>
+#include <string>
+#include <vector>
+
+#include "Shared/BrowserSchemes.h"
+#include "include/cef_app.h"
+#include "include/cef_browser.h"
+#include "include/cef_client.h"
+#include "include/wrapper/cef_helpers.h"
+#include "openarc_cef_platform.h"
+
+namespace openarc_cef {
+
+namespace {
+
+oa_cef_callbacks g_callbacks = {};
+bool g_quitting = false;
+oa_page_id g_next_page = 1;
+
+class PageClient;
+std::map<oa_page_id, CefRefPtr<PageClient>>& Pages() {
+  static auto* pages = new std::map<oa_page_id, CefRefPtr<PageClient>>();
+  return *pages;
+}
+
+void QuitWhenNoPages() {
+  if (!g_quitting || !Pages().empty()) {
+    return;
+  }
+  if (g_callbacks.all_pages_closed) {
+    g_callbacks.all_pages_closed(g_callbacks.context);
+  }
+  CefQuitMessageLoop();
+}
+
+class PageClient : public CefClient,
+                   public CefDisplayHandler,
+                   public CefFocusHandler,
+                   public CefLifeSpanHandler,
+                   public CefLoadHandler {
+ public:
+  explicit PageClient(oa_page_id id) : id_(id) {}
+
+  oa_page_id id() const { return id_; }
+  CefRefPtr<CefBrowser> browser() const { return browser_; }
+
+  /// Closes the page now, or as soon as CEF reports it, when it is still being made.
+  void Close() {
+    close_requested_ = true;
+    if (browser_) {
+      browser_->GetHost()->CloseBrowser(true);
+    }
+  }
+
+  void SetHidden(bool hidden) {
+    hidden_ = hidden;
+    if (browser_) {
+      browser_->GetHost()->WasHidden(hidden);
+    }
+  }
+
+  CefRefPtr<CefDisplayHandler> GetDisplayHandler() override { return this; }
+  CefRefPtr<CefFocusHandler> GetFocusHandler() override { return this; }
+  CefRefPtr<CefLifeSpanHandler> GetLifeSpanHandler() override { return this; }
+  CefRefPtr<CefLoadHandler> GetLoadHandler() override { return this; }
+
+  // CefDisplayHandler
+  void OnAddressChange(CefRefPtr<CefBrowser> browser,
+                       CefRefPtr<CefFrame> frame,
+                       const CefString& url) override {
+    if (frame->IsMain() && g_callbacks.address_changed) {
+      g_callbacks.address_changed(g_callbacks.context, id_, url.ToString().c_str());
+    }
+  }
+
+  void OnTitleChange(CefRefPtr<CefBrowser> browser, const CefString& title) override {
+    if (g_callbacks.title_changed) {
+      g_callbacks.title_changed(g_callbacks.context, id_, title.ToString().c_str());
+    }
+  }
+
+  void OnFaviconURLChange(CefRefPtr<CefBrowser> browser,
+                          const std::vector<CefString>& icon_urls) override {
+    if (g_callbacks.favicon_changed) {
+      const std::string url = icon_urls.empty() ? std::string() : icon_urls.front().ToString();
+      g_callbacks.favicon_changed(g_callbacks.context, id_, url.c_str());
+    }
+  }
+
+  // CefFocusHandler
+  void OnGotFocus(CefRefPtr<CefBrowser> browser) override {
+    if (g_callbacks.page_focused) {
+      g_callbacks.page_focused(g_callbacks.context, id_);
+    }
+  }
+
+  // CefLifeSpanHandler
+  bool OnBeforePopup(CefRefPtr<CefBrowser> browser,
+                     CefRefPtr<CefFrame> frame,
+                     int popup_id,
+                     const CefString& target_url,
+                     const CefString& target_frame_name,
+                     WindowOpenDisposition target_disposition,
+                     bool user_gesture,
+                     const CefPopupFeatures& popup_features,
+                     CefWindowInfo& window_info,
+                     CefRefPtr<CefClient>& client,
+                     CefBrowserSettings& settings,
+                     CefRefPtr<CefDictionaryValue>& extra_info,
+                     bool* no_javascript_access) override {
+    // Every new window becomes a tab of the shell; the shell makes its page.
+    if (g_callbacks.open_requested) {
+      const bool foreground = target_disposition != CEF_WOD_NEW_BACKGROUND_TAB;
+      g_callbacks.open_requested(g_callbacks.context, id_, target_url.ToString().c_str(),
+                                 foreground);
+    }
+    return true;
+  }
+
+  void OnAfterCreated(CefRefPtr<CefBrowser> browser) override {
+    browser_ = browser;
+    PlatformPageCreated(browser);
+    if (hidden_) {
+      browser->GetHost()->WasHidden(true);
+    }
+    if (g_callbacks.page_created) {
+      g_callbacks.page_created(g_callbacks.context, id_);
+    }
+    if (close_requested_) {
+      browser->GetHost()->CloseBrowser(true);
+    }
+  }
+
+  bool DoClose(CefRefPtr<CefBrowser> browser) override { return false; }
+
+  void OnBeforeClose(CefRefPtr<CefBrowser> browser) override {
+    browser_ = nullptr;
+    CefRefPtr<PageClient> keep_alive(this);
+    Pages().erase(id_);
+    if (g_callbacks.page_closed) {
+      g_callbacks.page_closed(g_callbacks.context, id_);
+    }
+    QuitWhenNoPages();
+  }
+
+  // CefLoadHandler
+  void OnLoadingStateChange(CefRefPtr<CefBrowser> browser,
+                            bool is_loading,
+                            bool can_go_back,
+                            bool can_go_forward) override {
+    if (g_callbacks.loading_changed) {
+      g_callbacks.loading_changed(g_callbacks.context, id_, is_loading, can_go_back,
+                                  can_go_forward);
+    }
+  }
+
+ private:
+  const oa_page_id id_;
+  CefRefPtr<CefBrowser> browser_;
+  bool close_requested_ = false;
+  bool hidden_ = false;
+
+  IMPLEMENT_REFCOUNTING(PageClient);
+};
+
+class BrowserProcessApp : public CefApp, public CefBrowserProcessHandler {
+ public:
+  CefRefPtr<CefBrowserProcessHandler> GetBrowserProcessHandler() override { return this; }
+
+  void OnRegisterCustomSchemes(CefRawPtr<CefSchemeRegistrar> registrar) override {
+    // Every process registers the same schemes; the helpers run OpenArc's own apps.
+    shared::RegisterOpenArcCustomSchemes(registrar);
+  }
+
+  void OnBeforeCommandLineProcessing(const CefString& process_type,
+                                     CefRefPtr<CefCommandLine> command_line) override {
+    if (!process_type.empty()) {
+      return;
+    }
+    // The shell hides a page's view itself when it leaves the screen, and tells Chromium.
+    command_line->AppendSwitch("disable-backgrounding-occluded-windows");
+  }
+
+ private:
+  IMPLEMENT_REFCOUNTING(BrowserProcessApp);
+};
+
+CefRefPtr<PageClient> FindPage(oa_page_id page) {
+  auto it = Pages().find(page);
+  return it == Pages().end() ? nullptr : it->second;
+}
+
+}  // namespace
+
+CefRefPtr<CefBrowser> BrowserForPage(oa_page_id page) {
+  CefRefPtr<PageClient> client = FindPage(page);
+  return client ? client->browser() : nullptr;
+}
+
+CefRefPtr<CefApp> CreateBrowserProcessApp() {
+  return new BrowserProcessApp();
+}
+
+}  // namespace openarc_cef
+
+using namespace openarc_cef;
+
+extern "C" {
+
+bool oa_cef_initialize(int argc,
+                       char** argv,
+                       const oa_cef_settings* settings,
+                       const oa_cef_callbacks* callbacks) {
+  g_callbacks = *callbacks;
+
+  CefSettings cef_settings;
+  cef_settings.no_sandbox = PlatformNoSandbox();
+  cef_settings.log_severity = LOGSEVERITY_WARNING;
+  auto set = [](cef_string_t* field, const char* value) {
+    if (value && *value) {
+      CefString wrapped(field);
+      wrapped.FromString(std::string(value));
+    }
+  };
+  set(&cef_settings.framework_dir_path, settings->framework_dir_path);
+  set(&cef_settings.main_bundle_path, settings->main_bundle_path);
+  set(&cef_settings.browser_subprocess_path, settings->browser_subprocess_path);
+  set(&cef_settings.root_cache_path, settings->root_cache_path);
+  set(&cef_settings.cache_path, settings->cache_path);
+  set(&cef_settings.locale, settings->locale);
+
+  return CefInitialize(PlatformMainArgs(argc, argv), cef_settings, CreateBrowserProcessApp(),
+                       PlatformSandboxInfo());
+}
+
+void oa_cef_run_message_loop(void) {
+  CefRunMessageLoop();
+}
+
+void oa_cef_quit(void) {
+  CEF_REQUIRE_UI_THREAD();
+  g_quitting = true;
+  // Closing a page erases it from the map.
+  std::vector<CefRefPtr<PageClient>> pages;
+  for (auto& [id, client] : Pages()) {
+    pages.push_back(client);
+  }
+  for (auto& client : pages) {
+    client->Close();
+  }
+  QuitWhenNoPages();
+}
+
+void oa_cef_shutdown(void) {
+  Pages().clear();
+  CefShutdown();
+}
+
+oa_page_id oa_cef_page_create(void* parent, int width, int height, const char* url, bool hidden) {
+  CEF_REQUIRE_UI_THREAD();
+  if (g_quitting) {
+    return 0;
+  }
+  const oa_page_id id = g_next_page++;
+  CefRefPtr<PageClient> client = new PageClient(id);
+  client->SetHidden(hidden);
+
+  CefWindowInfo window_info;
+  window_info.SetAsChild(PlatformWindowHandle(parent),
+                         CefRect(0, 0, width, height));
+  window_info.runtime_style = CEF_RUNTIME_STYLE_ALLOY;
+  window_info.hidden = hidden;
+
+  CefBrowserSettings browser_settings;
+  if (!CefBrowserHost::CreateBrowser(window_info, client, url ? url : "", browser_settings,
+                                     nullptr, nullptr)) {
+    return 0;
+  }
+  Pages()[id] = client;
+  return id;
+}
+
+void oa_cef_page_load(oa_page_id page, const char* url) {
+  if (CefRefPtr<CefBrowser> browser = BrowserForPage(page)) {
+    browser->GetMainFrame()->LoadURL(url ? url : "");
+  }
+}
+
+void oa_cef_page_command(oa_page_id page, oa_page_command command) {
+  CefRefPtr<CefBrowser> browser = BrowserForPage(page);
+  if (!browser) {
+    return;
+  }
+  switch (command) {
+    case OA_PAGE_BACK:
+      browser->GoBack();
+      break;
+    case OA_PAGE_FORWARD:
+      browser->GoForward();
+      break;
+    case OA_PAGE_RELOAD:
+      browser->Reload();
+      break;
+    case OA_PAGE_STOP:
+      browser->StopLoad();
+      break;
+  }
+}
+
+void oa_cef_page_set_hidden(oa_page_id page, bool hidden) {
+  if (CefRefPtr<PageClient> client = FindPage(page)) {
+    client->SetHidden(hidden);
+  }
+}
+
+void oa_cef_page_set_focus(oa_page_id page, bool focus) {
+  if (CefRefPtr<CefBrowser> browser = BrowserForPage(page)) {
+    browser->GetHost()->SetFocus(focus);
+  }
+}
+
+void oa_cef_page_set_bounds(oa_page_id page, int x, int y, int width, int height) {
+  if (CefRefPtr<CefBrowser> browser = BrowserForPage(page)) {
+    PlatformSetPageBounds(browser, x, y, width, height);
+  }
+}
+
+void oa_cef_page_close(oa_page_id page) {
+  if (CefRefPtr<PageClient> client = FindPage(page)) {
+    client->Close();
+  }
+}
+
+}  // extern "C"
