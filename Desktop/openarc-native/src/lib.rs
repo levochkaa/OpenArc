@@ -3,7 +3,7 @@
 #[cfg(windows)]
 mod windows;
 #[cfg(windows)]
-pub use windows::{PageContainer, order_window_back};
+pub use windows::{PageContainer, order_window_back, place_owned_popup};
 
 #[cfg(target_os = "macos")]
 mod ffi {

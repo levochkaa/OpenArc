@@ -2,6 +2,7 @@
 //! [`crate::session`] and the Rust core.
 
 pub mod assets;
+pub mod command_bar;
 pub mod text_input;
 pub mod theme;
 pub mod window;
@@ -37,6 +38,7 @@ pub fn install(cx: &mut App) {
     let primary = primary_modifier();
     cx.bind_keys(window::key_bindings(primary));
     cx.bind_keys(text_input::key_bindings(primary));
+    cx.bind_keys(command_bar::key_bindings());
     cx.on_action(|_: &Quit, cx| cx.quit());
     cx.set_menus(vec![
         Menu::new("OpenArc").items([MenuItem::action("Quit OpenArc", Quit)]),

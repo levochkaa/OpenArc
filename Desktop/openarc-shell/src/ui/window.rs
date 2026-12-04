@@ -3,9 +3,10 @@
 use std::{collections::HashMap, rc::Rc, time::Duration};
 
 use gpui::{
-    AnyElement, App, Context, DragMoveEvent, Entity, FocusHandle, Focusable, InteractiveElement as _, KeyBinding,
-    MouseButton, MouseMoveEvent, NativeView, Pixels, SharedString, Subscription, Task, Window, WindowControlArea,
-    actions, anchored, deferred, div, point, prelude::*, px, svg,
+    AnyElement, App, Bounds, Context, DragMoveEvent, Entity, FocusHandle, Focusable, InteractiveElement as _,
+    KeyBinding, MouseButton, MouseMoveEvent, NativeView, Pixels, SharedString, Subscription, Task, Window,
+    WindowBackgroundAppearance, WindowBounds, WindowControlArea, WindowHandle, WindowKind, WindowOptions, actions,
+    anchored, deferred, div, point, prelude::*, px, size, svg,
 };
 
 use crate::{
@@ -14,33 +15,20 @@ use crate::{
     session::{Session, SessionStorage, SidebarRow, TabId},
     ui::{
         assets::icon,
-        text_input::{TextInput, TextInputEvent},
+        command_bar::{CommandBar, CommandBarEvent, CommandBarMode, Suggestion},
         theme::{self, Theme},
     },
 };
 
 actions!(
     openarc,
-    [
-        NewTab,
-        OpenLocation,
-        CloseTab,
-        Reload,
-        GoBack,
-        GoForward,
-        NextSpace,
-        PreviousSpace,
-        ToggleSidebar,
-        DismissCommandBar,
-        SelectPreviousSuggestion,
-        SelectNextSuggestion,
-        Quit,
-    ]
+    [NewTab, OpenLocation, CloseTab, Reload, GoBack, GoForward, NextSpace, PreviousSpace, ToggleSidebar, Quit,]
 );
 
-const COMMAND_BAR_CONTEXT: &str = "CommandBar";
 const SAVE_DELAY: Duration = Duration::from_millis(800);
 const MAX_TAB_SUGGESTIONS: usize = 6;
+/// The command bar's top edge in the window.
+const COMMAND_BAR_TOP: Pixels = px(72.);
 
 /// The window's shortcuts; `primary` is "cmd" on macOS and "ctrl" elsewhere.
 pub fn key_bindings(primary: &str) -> Vec<KeyBinding> {
@@ -56,9 +44,6 @@ pub fn key_bindings(primary: &str) -> Vec<KeyBinding> {
         KeyBinding::new(crate::ui::keys(format!("{primary}-{alt}-left")), PreviousSpace, None),
         KeyBinding::new(crate::ui::keys(format!("{primary}-s")), ToggleSidebar, None),
         KeyBinding::new(crate::ui::keys(format!("{primary}-q")), Quit, None),
-        KeyBinding::new("escape", DismissCommandBar, Some(COMMAND_BAR_CONTEXT)),
-        KeyBinding::new("up", SelectPreviousSuggestion, Some(COMMAND_BAR_CONTEXT)),
-        KeyBinding::new("down", SelectNextSuggestion, Some(COMMAND_BAR_CONTEXT)),
     ]
 }
 
@@ -81,26 +66,13 @@ struct LivePage {
     surface: PageSurface,
 }
 
-#[derive(Clone, Debug, PartialEq)]
-enum CommandBarMode {
-    NewTab,
-    /// Replaces this tab's page.
-    Location(TabId),
-}
-
-#[derive(Clone, Debug, PartialEq)]
-enum Suggestion {
-    Open { url: String, title: String, search: bool },
-    SwitchToTab { tab: TabId, title: String, url: String },
-}
-
-struct CommandBar {
-    mode: CommandBarMode,
-    input: Entity<TextInput>,
-    suggestions: Vec<Suggestion>,
-    selected: usize,
+/// The command bar while it is open, and where it shows.
+struct OpenCommandBar {
+    bar: Entity<CommandBar>,
     focus_before: Option<FocusHandle>,
-    _subscription: Subscription,
+    /// The pop-up window that holds it where pages cover the browser window's own drawing.
+    popup: Option<WindowHandle<CommandBar>>,
+    _subscriptions: Vec<Subscription>,
 }
 
 /// The tab being dragged in the sidebar.
@@ -137,7 +109,7 @@ pub struct BrowserWindow {
     /// Surfaces of closed tabs, kept until their pages finish closing.
     closing: HashMap<PageId, PageSurface>,
     shown_page: Option<PageId>,
-    command_bar: Option<CommandBar>,
+    command_bar: Option<OpenCommandBar>,
     sidebar_visible: bool,
     sidebar_width: Pixels,
     resizing_sidebar: bool,
@@ -361,7 +333,7 @@ impl BrowserWindow {
 
     fn close_tab(&mut self, _: &CloseTab, window: &mut Window, cx: &mut Context<Self>) {
         if self.command_bar.is_some() {
-            self.dismiss_command_bar(&DismissCommandBar, window, cx);
+            self.dismiss_command_bar(window, cx);
             return;
         }
         if let Some(tab) = self.session.shown_tab().map(|tab| tab.id().to_owned()) {
@@ -413,42 +385,125 @@ impl BrowserWindow {
     // MARK: Command bar
 
     fn open_command_bar(&mut self, mode: CommandBarMode, window: &mut Window, cx: &mut Context<Self>) {
+        log::debug!("opening the command bar for {mode:?}");
+        if let Some(open) = &self.command_bar {
+            let focus = open.bar.focus_handle(cx);
+            match open.popup {
+                Some(popup) => {
+                    popup.update(cx, |_, popup, cx| popup.focus(&focus, cx)).ok();
+                }
+                None => window.focus(&focus, cx),
+            }
+            return;
+        }
         let theme = Theme::for_window(window);
         let text = match &mode {
             CommandBarMode::Location(tab) => self.session.tab(tab).map(|tab| tab.url().to_owned()).unwrap_or_default(),
             CommandBarMode::NewTab => String::new(),
         };
-        let input = cx.new(|cx| {
-            let mut input = TextInput::new("Search or Enter URL…", cx);
-            input.text_color = theme.primary_text.into();
-            input.placeholder_color = theme.secondary_text.into();
-            input.set_text(text, true, cx);
-            input
-        });
-        let subscription = cx.subscribe_in(&input, window, |this, _, event: &TextInputEvent, window, cx| match event {
-            TextInputEvent::Changed => this.update_suggestions(cx),
-            TextInputEvent::Confirmed => this.confirm_suggestion(window, cx),
+        let bar = cx.new(|cx| CommandBar::new(mode, text, theme, cx));
+        let (_, width) = self.command_bar_frame(window);
+        bar.update(cx, |bar, _| bar.width = width);
+        let events = cx.subscribe_in(&bar, window, |this, bar, event: &CommandBarEvent, window, cx| match event {
+            CommandBarEvent::QueryChanged(query) => {
+                let mode = bar.read(cx).mode.clone();
+                let suggestions = this.suggestions(&mode, query);
+                bar.update(cx, |bar, cx| bar.set_suggestions(suggestions, cx));
+                this.fit_command_bar_popup(cx);
+            }
+            CommandBarEvent::Confirmed(suggestion) => this.confirm_suggestion(suggestion.clone(), window, cx),
+            CommandBarEvent::Dismissed => this.dismiss_command_bar(window, cx),
         });
         let focus_before = window.focused(cx);
-        window.focus(&input.focus_handle(cx), cx);
-        self.command_bar = Some(CommandBar {
-            mode,
-            input,
-            suggestions: Vec::new(),
-            selected: 0,
-            focus_before,
-            _subscription: subscription,
-        });
-        self.update_suggestions(cx);
+        let popup = if crate::platform::PAGES_COVER_THE_WINDOW {
+            self.open_command_bar_popup(&bar, window, cx)
+        } else {
+            window.focus(&bar.focus_handle(cx), cx);
+            None
+        };
+        let query = bar.read(cx).query(cx);
+        let mode = bar.read(cx).mode.clone();
+        let suggestions = self.suggestions(&mode, &query);
+        bar.update(cx, |bar, cx| bar.set_suggestions(suggestions, cx));
+        self.command_bar = Some(OpenCommandBar { bar, focus_before, popup, _subscriptions: vec![events] });
+        self.fit_command_bar_popup(cx);
+        cx.notify();
     }
 
-    fn update_suggestions(&mut self, cx: &mut Context<Self>) {
-        let Some(bar) = &mut self.command_bar else {
+    /// Where the command bar goes in the window: its left edge and width over the page area.
+    fn command_bar_frame(&self, window: &Window) -> (Pixels, Pixels) {
+        let left_edge = if self.sidebar_visible { self.sidebar_width } else { px(0.) };
+        let content_width = window.viewport_size().width - left_edge;
+        let width = theme::COMMAND_BAR_WIDTH.min(content_width - px(24.));
+        (left_edge + ((content_width - width) / 2.).max(px(12.)), width)
+    }
+
+    /// Opens the command bar in a pop-up window the browser window owns, over the page.
+    fn open_command_bar_popup(
+        &self,
+        bar: &Entity<CommandBar>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Option<WindowHandle<CommandBar>> {
+        let (x, width) = self.command_bar_frame(window);
+        bar.update(cx, |bar, _| bar.in_popup = true);
+        let height = bar.read(cx).height();
+        let bounds = Bounds::new(window.bounds().origin + point(x, COMMAND_BAR_TOP), size(width, height));
+        let options = WindowOptions {
+            window_bounds: Some(WindowBounds::Windowed(bounds)),
+            titlebar: None,
+            kind: WindowKind::PopUp,
+            focus: true,
+            show: true,
+            is_movable: false,
+            is_resizable: false,
+            is_minimizable: false,
+            window_background: WindowBackgroundAppearance::Opaque,
+            ..WindowOptions::default()
+        };
+        let owner = crate::platform::native_window(window);
+        let root = bar.clone();
+        let popup = cx
+            .open_window(options, move |popup, cx| {
+                crate::platform::own_popup(popup, owner, x, COMMAND_BAR_TOP);
+                popup.focus(&root.focus_handle(cx), cx);
+                // Leaving the pop-up, as by clicking elsewhere, dismisses it. A pop-up that never became active
+                // (an app in the background cannot take the front) stays until it is used or dismissed.
+                root.update(cx, |_, cx| {
+                    let was_active = std::cell::Cell::new(false);
+                    cx.observe_window_activation(popup, move |_, popup, cx| {
+                        if popup.is_window_active() {
+                            was_active.set(true);
+                        } else if was_active.get() {
+                            cx.emit(CommandBarEvent::Dismissed);
+                        }
+                    })
+                    .detach();
+                });
+                root
+            })
+            .map_err(|error| log::error!("cannot open the command bar: {error:#}"))
+            .ok()?;
+        Some(popup)
+    }
+
+    /// Fits the pop-up window to the command bar's suggestions.
+    fn fit_command_bar_popup(&self, cx: &mut Context<Self>) {
+        let Some(open) = &self.command_bar else {
             return;
         };
-        let text = bar.input.read(cx).text().trim().to_owned();
+        let Some(popup) = open.popup else {
+            return;
+        };
+        let bar = open.bar.read(cx);
+        let size = size(bar.width, bar.height());
+        popup.update(cx, |_, popup, _| popup.resize(size)).ok();
+    }
+
+    /// What typed text would open: its address or a search, then open tabs that match it.
+    fn suggestions(&self, mode: &CommandBarMode, query: &str) -> Vec<Suggestion> {
         let mut suggestions = Vec::new();
-        if let Some(resolution) = self.session.resolve(&text) {
+        if let Some(resolution) = self.session.resolve(query) {
             let search = resolution.kind == openarc_core::web::navigation::CoreNavigationKind::Search;
             suggestions.push(Suggestion::Open {
                 title: if search {
@@ -460,17 +515,17 @@ impl BrowserWindow {
                 search,
             });
         }
-        let needle = text.to_lowercase();
+        let needle = query.to_lowercase();
         if !needle.is_empty() {
-            let current = match &bar.mode {
-                CommandBarMode::Location(tab) => Some(tab.clone()),
+            let current = match mode {
+                CommandBarMode::Location(tab) => Some(tab.as_str()),
                 CommandBarMode::NewTab => None,
             };
             suggestions.extend(
                 self.session
                     .tabs()
                     .iter()
-                    .filter(|tab| current.as_deref() != Some(tab.id()))
+                    .filter(|tab| current != Some(tab.id()))
                     .filter(|tab| {
                         tab.display_title().to_lowercase().contains(&needle)
                             || tab.url().to_lowercase().contains(&needle)
@@ -483,22 +538,26 @@ impl BrowserWindow {
                     }),
             );
         }
-        bar.selected = bar.selected.min(suggestions.len().saturating_sub(1));
-        bar.suggestions = suggestions;
-        cx.notify();
+        suggestions
     }
 
-    fn confirm_suggestion(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        log::debug!("confirming a command bar suggestion");
-        let Some(bar) = self.command_bar.take() else {
+    fn close_command_bar(&mut self, cx: &mut Context<Self>) -> Option<OpenCommandBar> {
+        let open = self.command_bar.take()?;
+        if let Some(popup) = open.popup {
+            popup.update(cx, |_, popup, _| popup.remove_window()).ok();
+        }
+        cx.notify();
+        Some(open)
+    }
+
+    fn confirm_suggestion(&mut self, suggestion: Suggestion, window: &mut Window, cx: &mut Context<Self>) {
+        log::debug!("confirming {suggestion:?}");
+        let Some(open) = self.close_command_bar(cx) else {
             return;
         };
-        let Some(suggestion) = bar.suggestions.get(bar.selected).cloned() else {
-            self.command_bar = Some(bar);
-            return;
-        };
+        let mode = open.bar.read(cx).mode.clone();
         match suggestion {
-            Suggestion::Open { url, .. } => match bar.mode {
+            Suggestion::Open { url, .. } => match mode {
                 CommandBarMode::Location(tab) => {
                     self.session.set_url(&tab, &url);
                     if let Some(live) = self.pages.get(&tab) {
@@ -515,26 +574,14 @@ impl BrowserWindow {
         }
         self.focus_page(window, cx);
         self.schedule_save(cx);
-        cx.notify();
     }
 
-    fn dismiss_command_bar(&mut self, _: &DismissCommandBar, window: &mut Window, cx: &mut Context<Self>) {
-        if let Some(bar) = self.command_bar.take() {
-            match bar.focus_before {
-                Some(focus) => window.focus(&focus, cx),
-                None => self.focus_page(window, cx),
+    fn dismiss_command_bar(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(open) = self.close_command_bar(cx) {
+            match open.focus_before {
+                Some(focus) if open.popup.is_none() => window.focus(&focus, cx),
+                _ => self.focus_page(window, cx),
             }
-            cx.notify();
-        }
-    }
-
-    fn select_suggestion(&mut self, offset: isize, cx: &mut Context<Self>) {
-        if let Some(bar) = &mut self.command_bar
-            && !bar.suggestions.is_empty()
-        {
-            let count = bar.suggestions.len() as isize;
-            bar.selected = ((bar.selected as isize + offset).rem_euclid(count)) as usize;
-            cx.notify();
         }
     }
 
@@ -893,125 +940,27 @@ impl BrowserWindow {
                     .map(|frame| match page {
                         Some(page) => frame.relative().child(page).child(rounded_corners(theme.window_background)),
                         None => frame.child(
-                            div()
-                                .size_full()
-                                .flex()
-                                .items_center()
-                                .justify_center()
-                                .text_color(theme.dim_text)
-                                .child("Press ⌘T to open a page"),
+                            div().size_full().flex().items_center().justify_center().text_color(theme.dim_text).child(
+                                if cfg!(target_os = "macos") {
+                                    "Press ⌘T to open a page"
+                                } else {
+                                    "Press Ctrl+T to open a page"
+                                },
+                            ),
                         ),
                     }),
             )
     }
 
-    fn render_command_bar(&self, theme: &Theme, window: &Window, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let bar = self.command_bar.as_ref()?;
-        let viewport = window.viewport_size();
-        let left_edge = if self.sidebar_visible { self.sidebar_width } else { px(0.) };
-        let content_width = viewport.width - left_edge;
-        let x = left_edge + ((content_width - theme::COMMAND_BAR_WIDTH) / 2.).max(px(12.));
-        let rows = bar.suggestions.iter().enumerate().map(|(index, suggestion)| {
-            let selected = index == bar.selected;
-            let (icon_name, title, detail) = match suggestion {
-                Suggestion::Open { url, title, search } => (
-                    if *search { "search" } else { "globe" },
-                    title.clone(),
-                    if *search { String::new() } else { url.clone() },
-                ),
-                Suggestion::SwitchToTab { title, url, .. } => {
-                    ("globe", title.clone(), format!("Switch to Tab · {url}"))
-                }
-            };
-            div()
-                .id(("suggestion", index))
-                .h(px(40.))
-                .px(px(12.))
-                .flex()
-                .items_center()
-                .gap(px(10.))
-                .rounded(px(8.))
-                .when(selected, |row| row.bg(theme.command_bar_selection))
-                .when(!selected, |row| row.hover(|style| style.bg(theme.row_hover)))
-                .on_click(cx.listener(move |this, _, window, cx| {
-                    if let Some(bar) = &mut this.command_bar {
-                        bar.selected = index;
-                    }
-                    this.confirm_suggestion(window, cx);
-                }))
-                .child(svg().path(icon(icon_name)).size(px(15.)).text_color(if selected {
-                    gpui::white().into()
-                } else {
-                    theme.chrome_foreground
-                }))
-                .child(
-                    div()
-                        .flex_1()
-                        .min_w_0()
-                        .overflow_hidden()
-                        .whitespace_nowrap()
-                        .text_ellipsis()
-                        .text_size(px(14.))
-                        .text_color(if selected { gpui::white().into() } else { theme.primary_text })
-                        .child(title),
-                )
-                .when(!detail.is_empty(), |row| {
-                    row.child(
-                        div()
-                            .max_w(px(260.))
-                            .overflow_hidden()
-                            .whitespace_nowrap()
-                            .text_ellipsis()
-                            .text_size(px(12.))
-                            .text_color(if selected { gpui::white().opacity(0.8).into() } else { theme.secondary_text })
-                            .child(detail),
-                    )
-                })
-        });
+    /// The command bar over the page, where the window draws it itself (macOS).
+    fn render_command_bar(&self, window: &Window, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let open = self.command_bar.as_ref().filter(|open| open.popup.is_none())?;
+        let (x, width) = self.command_bar_frame(window);
+        open.bar.update(cx, |bar, _| bar.width = width);
         Some(
-            deferred(
-                anchored().position(point(x, px(72.))).child(
-                    div()
-                        .id("command-bar")
-                        .key_context(COMMAND_BAR_CONTEXT)
-                        .occlude()
-                        .on_mouse_down_out(
-                            cx.listener(|this, _, window, cx| this.dismiss_command_bar(&DismissCommandBar, window, cx)),
-                        )
-                        .on_action(
-                            cx.listener(|this, _: &SelectPreviousSuggestion, _, cx| this.select_suggestion(-1, cx)),
-                        )
-                        .on_action(cx.listener(|this, _: &SelectNextSuggestion, _, cx| this.select_suggestion(1, cx)))
-                        .on_action(cx.listener(Self::dismiss_command_bar))
-                        .w(theme::COMMAND_BAR_WIDTH.min(content_width - px(24.)))
-                        .p(px(8.))
-                        .flex()
-                        .flex_col()
-                        .gap(px(4.))
-                        .rounded(px(14.))
-                        .border_1()
-                        .border_color(theme.command_bar_border)
-                        .bg(theme.command_bar_background)
-                        .shadow_2xl()
-                        .child(
-                            div()
-                                .h(px(44.))
-                                .px(px(10.))
-                                .flex()
-                                .items_center()
-                                .gap(px(10.))
-                                .text_size(px(17.))
-                                .text_color(theme.primary_text)
-                                .child(svg().path(icon("search")).size(px(16.)).text_color(theme.secondary_text))
-                                .child(bar.input.clone()),
-                        )
-                        .when(!bar.suggestions.is_empty(), |panel| {
-                            panel.child(div().h(px(0.5)).mx(px(4.)).bg(theme.divider)).children(rows)
-                        }),
-                ),
-            )
-            .with_priority(1)
-            .into_any_element(),
+            deferred(anchored().position(point(x, COMMAND_BAR_TOP)).child(open.bar.clone()))
+                .with_priority(1)
+                .into_any_element(),
         )
     }
 }
@@ -1025,7 +974,7 @@ impl Focusable for BrowserWindow {
 impl Render for BrowserWindow {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = Theme::for_window(window);
-        let command_bar = self.render_command_bar(&theme, window, cx);
+        let command_bar = self.render_command_bar(window, cx);
         div()
             .id("browser-window")
             .key_context("BrowserWindow")
@@ -1047,6 +996,7 @@ impl Render for BrowserWindow {
             .on_action(cx.listener(Self::quit))
             .on_drag_move(cx.listener(|_, _: &DragMoveEvent<DraggedTab>, _, cx| cx.notify()))
             .capture_any_mouse_down(|event, _, _| log::debug!("mouse down at {:?}", event.position))
+            .capture_any_mouse_up(|event, _, _| log::debug!("mouse up at {:?}", event.position))
             .capture_key_down(|event, _, _| log::debug!("key down {:?}", event.keystroke))
             .when(self.sidebar_visible, |root| {
                 root.child(self.render_sidebar(&theme, cx)).child(

@@ -24,6 +24,7 @@ public static class ShellWindow {
   [DllImport("user32.dll")] static extern IntPtr ChildWindowFromPointEx(IntPtr parent, POINT point, uint flags);
   [DllImport("user32.dll")] static extern bool ScreenToClient(IntPtr hwnd, ref POINT point);
   [DllImport("user32.dll")] static extern IntPtr PostMessage(IntPtr hwnd, uint msg, IntPtr w, IntPtr l);
+  [DllImport("user32.dll")] static extern IntPtr SendMessage(IntPtr hwnd, uint msg, IntPtr w, IntPtr l);
   [DllImport("user32.dll")] static extern IntPtr GetWindow(IntPtr hwnd, uint cmd);
   [DllImport("user32.dll")] static extern IntPtr WindowFromPoint(POINT point);
   [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint pid);
@@ -35,16 +36,62 @@ public static class ShellWindow {
   public struct RECT { public int Left, Top, Right, Bottom; }
   public struct POINT { public int X, Y; }
 
+  delegate bool EnumProc(IntPtr hwnd, IntPtr data);
+  [DllImport("user32.dll")] static extern bool EnumWindows(EnumProc proc, IntPtr data);
+
+  static Bitmap Print(IntPtr hwnd, out RECT r) {
+    GetWindowRect(hwnd, out r);
+    var bitmap = new Bitmap(Math.Max(1, r.Right - r.Left), Math.Max(1, r.Bottom - r.Top));
+    using (var g = Graphics.FromImage(bitmap)) {
+      IntPtr hdc = g.GetHdc();
+      PrintWindow(hwnd, hdc, 2);  // PW_RENDERFULLCONTENT: DirectComposition content too
+      g.ReleaseHdc(hdc);
+    }
+    return bitmap;
+  }
+
+  // The shell's window and, on top, its other visible windows (pop-ups) where they are. Only the shell's own
+  // windows are drawn, never what else is on the screen.
   public static void Capture(IntPtr hwnd, string path) {
-    RECT r; GetWindowRect(hwnd, out r);
-    using (var bitmap = new Bitmap(r.Right - r.Left, r.Bottom - r.Top)) {
+    uint pid; GetWindowThreadProcessId(hwnd, out pid);
+    var others = new System.Collections.Generic.List<IntPtr>();
+    EnumWindows((window, data) => {
+      uint owner; GetWindowThreadProcessId(window, out owner);
+      if (owner == pid && window != hwnd && IsWindowVisible(window)) others.Add(window);
+      return true;
+    }, IntPtr.Zero);
+    others.Reverse();  // bottom first
+    RECT main;
+    using (var bitmap = Print(hwnd, out main)) {
       using (var g = Graphics.FromImage(bitmap)) {
-        IntPtr hdc = g.GetHdc();
-        PrintWindow(hwnd, hdc, 2);  // PW_RENDERFULLCONTENT: DirectComposition content too
-        g.ReleaseHdc(hdc);
+        foreach (var window in others) {
+          RECT r;
+          using (var popup = Print(window, out r)) {
+            g.DrawImage(popup, r.Left - main.Left, r.Top - main.Top);
+          }
+        }
       }
       bitmap.Save(path, ImageFormat.Png);
     }
+  }
+
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr hwnd, System.Text.StringBuilder name, int size);
+
+  // The shell's visible top-level windows, top first: handle, class, rectangle, owner.
+  public static string List(IntPtr hwnd) {
+    uint pid; GetWindowThreadProcessId(hwnd, out pid);
+    var lines = new System.Text.StringBuilder();
+    EnumWindows((window, data) => {
+      uint owner; GetWindowThreadProcessId(window, out owner);
+      if (owner == pid && IsWindowVisible(window)) {
+        var name = new System.Text.StringBuilder(128); GetClassName(window, name, 128);
+        RECT r; GetWindowRect(window, out r);
+        lines.AppendFormat("{0} {1} {2},{3} {4}x{5} owner={6}\n", window, name, r.Left, r.Top, r.Right - r.Left,
+          r.Bottom - r.Top, GetWindow(window, 4));
+      }
+      return true;
+    }, IntPtr.Zero);
+    return lines.ToString();
   }
 
   // The deepest window of the shell at a point of the top-level window, so page windows get their input.
@@ -63,9 +110,11 @@ public static class ShellWindow {
     POINT point = new POINT { X = x, Y = y };
     IntPtr target = Target(hwnd, ref point);
     IntPtr l = (IntPtr)((point.Y << 16) | (point.X & 0xffff));
-    PostMessage(target, 0x0200, IntPtr.Zero, l);  // WM_MOUSEMOVE
-    PostMessage(target, 0x0201, (IntPtr)1, l);    // WM_LBUTTONDOWN
-    PostMessage(target, 0x0202, IntPtr.Zero, l);  // WM_LBUTTONUP
+    // Sent, not posted: each press is handled before the next is made, as with a real mouse.
+    SendMessage(target, 0x0200, IntPtr.Zero, l);  // WM_MOUSEMOVE
+    SendMessage(target, 0x0201, (IntPtr)1, l);    // WM_LBUTTONDOWN
+    System.Threading.Thread.Sleep(60);
+    SendMessage(target, 0x0202, IntPtr.Zero, l);  // WM_LBUTTONUP
   }
 
   // The window with keyboard focus in the shell's thread.
@@ -111,7 +160,7 @@ function Invoke-InDesktopSession {
   if (Test-Path $result) { Get-Content $result }
 }
 
-if ($Action -in @("shot", "click", "text", "key") -and (Get-Process -Id $PID).SessionId -eq 0) {
+if ($Action -in @("shot", "windows", "click", "text", "key") -and (Get-Process -Id $PID).SessionId -eq 0) {
   Invoke-InDesktopSession
   exit
 }
@@ -130,7 +179,7 @@ switch ($Action) {
   "start" {
     # Started in the background, logging beside the executable; one more argument may follow.
     $log = Join-Path (Split-Path $A1) "openarc-shell.log"
-    $arguments = "--no-activate --openarc-shell-log-file=$log $A2"
+    $arguments = "--no-activate --openarc-shell-log=debug --openarc-shell-log-file=$log $A2"
     # A task that runs only in the signed-in user's session shows its windows on that desktop.
     $command = '"' + $A1 + '" ' + $arguments
     schtasks.exe /Create /TN OpenArcGPUIShellCheck /TR $command /SC ONCE /ST 23:59 /IT /RL LIMITED /F /RU $env:USERNAME | Out-Null
@@ -138,6 +187,7 @@ switch ($Action) {
     "started"
   }
   "shot" { [ShellWindow]::Capture((Shell-Window), $A1); "saved $A1" }
+  "windows" { [ShellWindow]::List((Shell-Window)) }
   "click" { [ShellWindow]::Click((Shell-Window), [int]$A1, [int]$A2); "clicked" }
   "text" { [ShellWindow]::Text((Shell-Window), $A1); "typed" }
   "key" { [ShellWindow]::Key((Shell-Window), [int]$A1, $A2 -eq "ctrl"); "pressed" }

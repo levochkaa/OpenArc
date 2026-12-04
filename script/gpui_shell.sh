@@ -201,6 +201,8 @@ sync_sources() {
 }
 
 windows_build() {
+  # A running copy keeps its executable locked, and the new one would not replace it.
+  windows_check stop >/dev/null 2>&1 || true
   sync_sources
   # Chromium's own clang (clang-cl, lld-link) from the CEF build root compiles the C++ parts.
   ssh "$DESKTOP_HOST" "set -e; export PATH=\$HOME/.cargo/bin:\$HOME/cef-mac/chromium/src/third_party/llvm-build/Release+Asserts/bin:\$PATH

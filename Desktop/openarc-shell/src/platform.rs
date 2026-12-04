@@ -122,3 +122,37 @@ pub fn send_to_back(window: &Window) {
     #[cfg(not(any(target_os = "macos", target_os = "windows")))]
     let _ = window;
 }
+
+/// Whether a page's native view covers whatever GPUI draws under it in the window. On macOS GPUI composites
+/// pages beneath its own content and draws popovers over them; elsewhere a page is a child window, so what
+/// shows over a page goes into a window of its own ([`own_popup`]).
+pub const PAGES_COVER_THE_WINDOW: bool = !cfg!(target_os = "macos");
+
+/// The platform's handle of a GPUI window: its HWND on Windows, null elsewhere.
+pub fn native_window(window: &Window) -> *mut c_void {
+    #[cfg(target_os = "windows")]
+    {
+        use raw_window_handle::RawWindowHandle;
+        if let Ok(handle) = raw_window_handle::HasWindowHandle::window_handle(window)
+            && let RawWindowHandle::Win32(handle) = handle.as_raw()
+        {
+            return handle.hwnd.get() as *mut c_void;
+        }
+    }
+    let _ = window;
+    std::ptr::null_mut()
+}
+
+/// Makes `popup` a pop-up window `owner` owns, at a point of the owner's content: it stays over the owner and
+/// goes with it, instead of over every app.
+pub fn own_popup(popup: &Window, owner: *mut c_void, x: gpui::Pixels, y: gpui::Pixels) {
+    #[cfg(target_os = "windows")]
+    {
+        let popup = native_window(popup);
+        if !popup.is_null() && !owner.is_null() {
+            // SAFETY: both are live windows of this thread.
+            unsafe { openarc_native::place_owned_popup(popup, owner, f32::from(x), f32::from(y)) };
+        }
+    }
+    let _ = (popup, owner, x, y);
+}

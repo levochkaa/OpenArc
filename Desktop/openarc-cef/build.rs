@@ -26,7 +26,8 @@ fn main() {
 
     // Windows builds the wrapper from its sources with the same compiler as the layer (clang-cl under
     // cargo-xwin, or MSVC), so both agree on the C runtime; elsewhere CEF's CMake files build it.
-    let wrapper = if target_os == "windows" { build_wrapper_with_cc(&cef_dir) } else { build_wrapper(&cef_dir, &target_os) };
+    let wrapper =
+        if target_os == "windows" { build_wrapper_with_cc(&cef_dir) } else { build_wrapper(&cef_dir, &target_os) };
 
     let shared_sources = repository.join("Sources");
     let mut build = cc::Build::new();

@@ -168,10 +168,12 @@ impl log::Log for ShellLogger {
     }
 
     fn log(&self, record: &log::Record) {
-        if !self.enabled(record.metadata()) || !record.target().starts_with("openarc") {
+        // The shell's own records at the chosen level; GPUI's and the rest only when they warn.
+        let ours = record.target().starts_with("openarc");
+        if !self.enabled(record.metadata()) || (!ours && record.level() > log::Level::Warn) {
             return;
         }
-        let line = format!("[openarc-shell {}] {}\n", record.level(), record.args());
+        let line = format!("[openarc-shell {} {}] {}\n", record.level(), record.target(), record.args());
         match &self.file {
             Some(file) => {
                 if let Ok(mut file) = file.lock() {
