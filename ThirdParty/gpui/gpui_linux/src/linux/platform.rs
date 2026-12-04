@@ -294,8 +294,11 @@ async fn listen_for_system_power_events(
 /// as the app switches between the display modes it allows.
 pub(crate) struct LinuxPlatform {
     common: Rc<RefCell<LinuxCommon>>,
-    /// The event loop, until `run` takes it.
-    event_loop: RefCell<Option<EventLoop<'static, ()>>>,
+    /// The event loop, until `run` takes it. An attached platform keeps it here, and the host's loop
+    /// dispatches it through [`dispatch_attached`].
+    event_loop: Rc<RefCell<Option<EventLoop<'static, ()>>>>,
+    /// Set for a platform attached to a host that owns the thread's main loop.
+    host_quit: RefCell<Option<Rc<dyn Fn()>>>,
     loop_handle: LoopHandle<'static, ()>,
     connection: RefCell<DisplayConnection>,
     allowed_modes: WindowingModes,
@@ -323,7 +326,58 @@ struct StartupEnvironment {
     wayland_socket: Option<std::os::unix::net::UnixStream>,
 }
 
+thread_local! {
+    /// The event loop of the platform attached to this thread's host loop.
+    static ATTACHED_EVENT_LOOP: RefCell<std::rc::Weak<RefCell<Option<EventLoop<'static, ()>>>>> =
+        const { RefCell::new(std::rc::Weak::new()) };
+    /// That platform's shared state, for the work that follows each dispatch.
+    static ATTACHED_COMMON: RefCell<std::rc::Weak<RefCell<LinuxCommon>>> = const { RefCell::new(std::rc::Weak::new()) };
+}
+
+/// The file descriptor an attached platform's event loop is ready on: the host's loop watches it for
+/// reading and calls [`dispatch_attached`] when it is. `None` before the app runs.
+pub fn attached_event_loop_fd() -> Option<std::os::fd::RawFd> {
+    use std::os::fd::{AsFd as _, AsRawFd as _};
+    let event_loop = ATTACHED_EVENT_LOOP.with(|attached| attached.borrow().upgrade())?;
+    let event_loop = event_loop.borrow();
+    Some(event_loop.as_ref()?.as_fd().as_raw_fd())
+}
+
+/// Runs what is ready on an attached platform's event loop without waiting. Returns false when it was
+/// busy dispatching already (a nested call from inside one of its own callbacks), or not running.
+pub fn dispatch_attached() -> bool {
+    let Some(event_loop) = ATTACHED_EVENT_LOOP.with(|attached| attached.borrow().upgrade()) else {
+        return false;
+    };
+    let Ok(mut event_loop) = event_loop.try_borrow_mut() else {
+        return false;
+    };
+    let Some(event_loop) = event_loop.as_mut() else {
+        return false;
+    };
+    event_loop.dispatch(Some(std::time::Duration::ZERO), &mut ()).log_err();
+    // Requests made outside the loop's own sources (opening a window as the app launches, say) can read
+    // the display server's events into the connection's queue, where they wake nothing.
+    let after = ATTACHED_COMMON
+        .with(|common| common.borrow().upgrade())
+        .and_then(|common| common.try_borrow().ok().and_then(|common| common.after_runnable.clone()));
+    if let Some(after) = after {
+        after();
+    }
+    true
+}
+
 impl LinuxPlatform {
+    /// A platform attached to a host that owns the thread's main loop, such as a browser engine's.
+    /// `Platform::run` connects and runs the launch callback, then returns; the host watches
+    /// [`attached_event_loop_fd`] and calls [`dispatch_attached`]. `Platform::quit` calls
+    /// `request_host_quit` instead of stopping a loop of GPUI's own.
+    pub(crate) fn new_attached(allowed_modes: WindowingModes, request_host_quit: impl Fn() + 'static) -> Self {
+        let platform = Self::new(allowed_modes);
+        *platform.host_quit.borrow_mut() = Some(Rc::new(request_host_quit));
+        platform
+    }
+
     /// Creates the platform, headless until `run` connects it in its initial mode.
     pub(crate) fn new(allowed_modes: WindowingModes) -> Self {
         let startup = StartupEnvironment {
@@ -340,7 +394,8 @@ impl LinuxPlatform {
             .expect("failed to register Linux event sources");
         Self {
             common,
-            event_loop: RefCell::new(Some(event_loop)),
+            event_loop: Rc::new(RefCell::new(Some(event_loop))),
+            host_quit: RefCell::new(None),
             loop_handle,
             connection: RefCell::new(DisplayConnection::Headless(HeadlessConnection::new())),
             allowed_modes,
@@ -666,6 +721,14 @@ impl Platform for LinuxPlatform {
         self.connect_initially();
         on_finish_launching();
 
+        if self.host_quit.borrow().is_some() {
+            // The host's loop dispatches the event loop from here on.
+            ATTACHED_EVENT_LOOP.with(|attached| *attached.borrow_mut() = Rc::downgrade(&self.event_loop));
+            ATTACHED_COMMON.with(|attached| *attached.borrow_mut() = Rc::downgrade(&self.common));
+            dispatch_attached();
+            return;
+        }
+
         let mut event_loop = self
             .event_loop
             .borrow_mut()
@@ -684,6 +747,16 @@ impl Platform for LinuxPlatform {
     }
 
     fn quit(&self) {
+        if let Some(host_quit) = self.host_quit.borrow().clone() {
+            let quit = self.with_common(|common| common.callbacks.quit.take());
+            self.loop_handle.insert_idle(move |_| {
+                if let Some(mut quit) = quit {
+                    quit();
+                }
+                host_quit();
+            });
+            return;
+        }
         self.with_common(|common| common.signal.stop());
     }
 

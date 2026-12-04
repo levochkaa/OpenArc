@@ -40,6 +40,26 @@ pub fn attached_windows_application(
     Ok(gpui::Application::with_platform(Rc::new(platform)))
 }
 
+/// Returns a Linux app attached to a host that owns the thread's main loop. The host watches
+/// [`attached_event_loop_fd`] for reading and calls [`dispatch_attached`]; run the app with
+/// [`gpui::Application::run_embedded`].
+#[cfg(all(
+    any(target_os = "linux", target_os = "freebsd"),
+    not(target_env = "ohos")
+))]
+pub fn attached_linux_application(request_host_quit: impl Fn() + 'static) -> gpui::Application {
+    gpui::Application::with_platform(gpui_linux::attached_linux_platform(
+        gpui::WindowingModes::all(),
+        request_host_quit,
+    ))
+}
+
+#[cfg(all(
+    any(target_os = "linux", target_os = "freebsd"),
+    not(target_env = "ohos")
+))]
+pub use gpui_linux::{attached_event_loop_fd, dispatch_attached};
+
 /// Returns a Linux app that may switch among `allowed_modes`.
 ///
 /// It starts windowed in the process's own environment, or headless if that names no allowed
