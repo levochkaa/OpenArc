@@ -71,7 +71,7 @@ index c5afc4a..a229e47 100644
 +    Rc::new(LinuxPlatform::new_attached(allowed_modes, request_host_quit))
 +}
 diff --git a/gpui_linux/src/linux/platform.rs b/gpui_linux/src/linux/platform.rs
-index ed77695..a6a88a3 100644
+index ed77695..45dc09f 100644
 --- a/gpui_linux/src/linux/platform.rs
 +++ b/gpui_linux/src/linux/platform.rs
 @@ -294,8 +294,11 @@ async fn listen_for_system_power_events(
@@ -189,3 +189,17 @@ index ed77695..a6a88a3 100644
          self.with_common(|common| common.signal.stop());
      }
  
+@@ -1330,9 +1403,13 @@ pub(super) fn get_xkb_compose_state(cx: &xkb::Context) -> Option<xkb::compose::S
+ }
+ 
+ #[cfg(any(feature = "wayland", feature = "x11"))]
++// Only the Wayland clipboard reads pipes; an X11-only build keeps them for the tests.
++#[cfg_attr(not(feature = "wayland"), allow(dead_code))]
+ pub(super) const PIPE_READ_TIMEOUT: Duration = Duration::from_secs(4);
+ 
+ #[cfg(any(feature = "wayland", feature = "x11"))]
++// Only the Wayland clipboard reads pipes; an X11-only build keeps them for the tests.
++#[cfg_attr(not(feature = "wayland"), allow(dead_code))]
+ pub(super) fn read_fd_with_timeout(
+     mut fd: filedescriptor::FileDescriptor,
+     timeout: Duration,

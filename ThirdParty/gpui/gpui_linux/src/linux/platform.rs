@@ -1403,9 +1403,13 @@ pub(super) fn get_xkb_compose_state(cx: &xkb::Context) -> Option<xkb::compose::S
 }
 
 #[cfg(any(feature = "wayland", feature = "x11"))]
+// Only the Wayland clipboard reads pipes; an X11-only build keeps them for the tests.
+#[cfg_attr(not(feature = "wayland"), allow(dead_code))]
 pub(super) const PIPE_READ_TIMEOUT: Duration = Duration::from_secs(4);
 
 #[cfg(any(feature = "wayland", feature = "x11"))]
+// Only the Wayland clipboard reads pipes; an X11-only build keeps them for the tests.
+#[cfg_attr(not(feature = "wayland"), allow(dead_code))]
 pub(super) fn read_fd_with_timeout(
     mut fd: filedescriptor::FileDescriptor,
     timeout: Duration,
