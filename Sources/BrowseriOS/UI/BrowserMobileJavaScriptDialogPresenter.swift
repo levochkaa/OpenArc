@@ -81,7 +81,10 @@ import UIKit
                 [weak self] _ in self?.cancel(id: request.id)
             })
         }
-        let accept = UIAlertAction(title: String(localized: "OK", table: "Mobile"), style: .default) {
+        let acceptTitle = request.kind == .openApp
+            ? String(localized: "Open", table: "Mobile")
+            : String(localized: "OK", table: "Mobile")
+        let accept = UIAlertAction(title: acceptTitle, style: .default) {
             [weak self] _ in self?.accept(id: request.id)
         }
         alert.addAction(accept)

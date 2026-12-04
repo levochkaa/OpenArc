@@ -18,6 +18,12 @@ The registry validates the current scene attachment before changing activity. Re
 
 The presenter checks its own attached foreground window. It preserves an existing native modal such as a share sheet and cancels the page request. Cancellation dismisses only the owned alert. Normal user responses wait for native dismissal before resuming JavaScript, so consecutive page dialogs can present. An already-running dismissal uses its transition coordinator; all completion paths share a once-only guard. The model and engine reject late responses to canceled tokens.
 
+## Addresses for other apps
+
+A main-frame navigation to a scheme no page can show (`instagram://`, `itms-appss://`, `maps://`, also through a server redirect or `window.open`) keeps the current page and asks through the same token, with the `.openApp` kind: the title is the initiating origin, the message names the system app when the scheme is one of its own, and Open calls `UIApplication.open`. A tapped `tel:`, `facetime:`, `mailto:` or `sms:` link opens at once, since its app asks or only starts a draft. Admission matches a page dialog except that no committed document is needed, so a first load that redirects to an app still asks; a hidden or busy tab drops the request. The policy cancel of such a redirect shows no load error. Subframes cannot open other apps.
+
+A web link to another site leaves for the app that claims it (a universal link) on a link tap or on a navigation the page's script made while handling a tap, which WebKit reports through `_isUserInitiated`, so an Open in App button behaves as a link.
+
 ## Verification boundary
 
 Console tests run inside the dedicated BrowserMobileTestHost, not the OpenArc product. Tests combine real WK JavaScript with the production model and actual UIKit alert presentation; response tests call the same presenter methods used by UIAlertAction handlers. Public dismissal APIs exercise either dismissal ordering. These are not physical taps on UIAlertAction buttons.

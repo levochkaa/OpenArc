@@ -38,6 +38,26 @@ extension BrowserMobileUITests {
         #expect(fixture.finished == fixture.requests.map(\.id))
     }
 
+    @Test func actualPageRedirectToAnotherAppAsksToOpenItAndKeepsThePage() async throws {
+        let fixture = try DialogWebKitFixture()
+        defer { fixture.close() }
+        try await fixture.load()
+        fixture.response = { _ in .cancel }
+        _ = try await fixture.evaluate("location.href = 'openarc-test://item?id=1'; return true")
+        try #require(await fixture.wait { fixture.requests.count == 1 })
+        _ = try await fixture.evaluate("window.open('itms-appss://apps.apple.com/app/id1'); return true")
+        try #require(await fixture.wait { fixture.requests.count == 2 })
+        #expect(fixture.requests.map(\.kind) == [.openApp, .openApp])
+        #expect(fixture.requests.map(\.message) == [
+            "Open this page in another app?", "Open this page in “App Store”?",
+        ])
+        #expect(fixture.requests.allSatisfy { $0.origin == "https://dialog.example" })
+        #expect(fixture.finished == fixture.requests.map(\.id))
+        #expect(fixture.states["tab"]?.error == nil)
+        #expect(fixture.states["tab"]?.title == "Dialog fixture")
+        #expect(fixture.states.keys.sorted() == ["tab"])
+    }
+
     @Test func actualBackgroundAndInactiveDialogsFinishWithoutPresentation() async throws {
         let fixture = try DialogWebKitFixture()
         defer { fixture.close() }

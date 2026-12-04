@@ -10,6 +10,8 @@ struct BrowserMobileJavaScriptDialog: Equatable {
         case alert
         case confirm
         case prompt(defaultText: String?)
+        /// The page asks to hand an address to another app; OK reads Open.
+        case openApp
     }
 
     let id: UUID

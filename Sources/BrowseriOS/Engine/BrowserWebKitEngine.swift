@@ -134,6 +134,9 @@ import WebKit
     static let allowWithoutTryingAppLink = WKNavigationActionPolicy(
         rawValue: WKNavigationActionPolicy.allow.rawValue + 2,
     ) ?? .allow
+    /// `WebKitErrorFrameLoadInterruptedByPolicyChange`: a policy check
+    /// canceled the load.
+    static let frameLoadInterruptedByPolicyChange = 102
     static let pageToolsWorld = WKContentWorld.world(name: "OpenArcPageTools")
     static let pageToolsMessageName = "openArcPageTools"
 
@@ -230,6 +233,16 @@ import WebKit
                 )
             }
         }
+    }
+
+    /// A link tap, or a navigation the page's script made while handling a
+    /// tap. WebKit reports the second only through `_isUserInitiated`.
+    static func isUserAction(_ action: WKNavigationAction) -> Bool {
+        if action.navigationType == .linkActivated {
+            return true
+        }
+        guard action.responds(to: NSSelectorFromString("_isUserInitiated")) else { return false }
+        return action.value(forKey: "_isUserInitiated") as? Bool == true
     }
 
     private static func authenticationOrigin(_ space: URLProtectionSpace) -> String? {
@@ -901,6 +914,29 @@ import WebKit
         finishJavaScriptDialog(pending, response: .cancel)
     }
 
+    /// Hands an address the browser cannot show to the app that registered
+    /// it: a tapped call, mail or message link at once, anything else once the
+    /// person agrees. A hidden or busy tab drops the request, as a page alert.
+    private func openInOtherApp(_ url: URL, from record: Record, origin: String, isUserAction: Bool) {
+        if BrowserMobileOtherAppAddress.opensWithoutAsking(url, isUserAction: isUserAction) {
+            UIApplication.shared.open(url)
+            return
+        }
+        guard !isShutDown, !isFinishingDialog, !isFinishingAuthentication, isDialogPresentationActive,
+              pendingAuthentication == nil, pendingDialog == nil, selectedRuntimeID == record.id, onEvent != nil
+        else { return }
+        let request = BrowserMobileJavaScriptDialog(
+            id: UUID(), runtimeID: record.id, origin: origin,
+            message: BrowserMobileOtherAppAddress.question(for: url), kind: .openApp,
+        )
+        dismissFindInPage()
+        pendingDialog = PendingDialog(request: request, generation: record.generation) { response in
+            guard case .accept = response else { return }
+            UIApplication.shared.open(url)
+        }
+        onEvent?(.javaScriptDialogRequested(request))
+    }
+
     private func finishJavaScriptDialog(
         _ pending: PendingDialog, response: BrowserMobileJavaScriptDialogResponse,
     ) {
@@ -1196,7 +1232,12 @@ import WebKit
         // A failed provisional load leaves the previous committed document.
         record.isReplacingDialogDocument = false
         let nsError = error as NSError
-        if !(nsError.domain == NSURLErrorDomain && nsError.code == NSURLErrorCancelled) {
+        // A redirect to another app's address ends the load at the policy
+        // check; the app question replaces the error.
+        let wentToOtherApp = nsError.domain == "WebKitErrorDomain"
+            && nsError.code == Self.frameLoadInterruptedByPolicyChange
+            && BrowserMobileOtherAppAddress.matches(nsError.userInfo[NSURLErrorFailingURLErrorKey] as? URL)
+        if !(nsError.domain == NSURLErrorDomain && nsError.code == NSURLErrorCancelled), !wentToOtherApp {
             record.state.error = nsError.localizedDescription
             if let failedURL = nsError.userInfo[NSURLErrorFailingURLErrorKey] as? URL,
                Self.isAllowed(failedURL)
@@ -1275,7 +1316,17 @@ extension BrowserWebKitEngine: WKNavigationDelegate {
         }
         guard Self.isAllowed(navigationAction)
         else {
-            if navigationAction.targetFrame?.isMainFrame != false {
+            let isMainFrame = navigationAction.targetFrame?.isMainFrame != false
+            if isMainFrame, let url = navigationAction.request.url, BrowserMobileOtherAppAddress.matches(url) {
+                // The page keeps showing; the address goes to its app.
+                decisionHandler(.cancel)
+                openInOtherApp(
+                    url, from: record, origin: Self.dialogOrigin(navigationAction.sourceFrame),
+                    isUserAction: Self.isUserAction(navigationAction),
+                )
+                return
+            }
+            if isMainFrame {
                 record.state.error = NSLocalizedString(
                     "This link requires an unsupported app or browser page. Open another web address.",
                     comment: "Unsupported mobile navigation.",
@@ -1310,12 +1361,13 @@ extension BrowserWebKitEngine: WKNavigationDelegate {
             cancelHTTPAuthentication(runtimeID: record.id)
         }
         // On a plain allow, WebKit hands a main-frame navigation to another
-        // site to the app that claims it. Only a tapped link may leave that
-        // way, and never from Incognito or with the setting off.
+        // site to the app that claims it. Only a tap may leave that way, on a
+        // link or through the page's script, and never from Incognito or with
+        // the setting off.
         let mayOpenApp = !record.isPrivate && BrowserMobileAppLinksSetting.opensInApps()
             && BrowserMobileAppLinksSetting.mayOpenInApp(
                 navigationAction.request.url, from: webView.url,
-                isLinkTap: navigationAction.navigationType == .linkActivated,
+                isUserAction: Self.isUserAction(navigationAction),
                 isMainFrame: navigationAction.targetFrame?.isMainFrame != false,
             )
         decisionHandler(mayOpenApp ? .allow : Self.allowWithoutTryingAppLink)
@@ -1500,7 +1552,15 @@ extension BrowserWebKitEngine: WKUIDelegate {
         for navigationAction: WKNavigationAction,
         windowFeatures _: WKWindowFeatures,
     ) -> WKWebView? {
-        guard record(for: webView) != nil, navigationAction.targetFrame == nil else { return nil }
+        guard let record = record(for: webView), navigationAction.targetFrame == nil else { return nil }
+        if let url = navigationAction.request.url, BrowserMobileOtherAppAddress.matches(url) {
+            // No tab for an address only another app opens.
+            openInOtherApp(
+                url, from: record, origin: Self.dialogOrigin(navigationAction.sourceFrame),
+                isUserAction: Self.isUserAction(navigationAction),
+            )
+            return nil
+        }
         return adoptPopup(configuration: configuration, url: navigationAction.request.url)
     }
 

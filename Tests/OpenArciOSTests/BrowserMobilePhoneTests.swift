@@ -590,19 +590,34 @@ import UIKit
 @Test func mobileAppLinksOpenOnlyFromATapThatLeavesTheSite() throws {
     let page = URL(string: "https://news.example/story")
     let other = URL(string: "https://www.youtube.com/watch?v=1")
-    #expect(BrowserMobileAppLinksSetting.mayOpenInApp(other, from: page, isLinkTap: true, isMainFrame: true))
-    #expect(!BrowserMobileAppLinksSetting.mayOpenInApp(other, from: page, isLinkTap: false, isMainFrame: true))
-    #expect(!BrowserMobileAppLinksSetting.mayOpenInApp(other, from: page, isLinkTap: true, isMainFrame: false))
+    #expect(BrowserMobileAppLinksSetting.mayOpenInApp(other, from: page, isUserAction: true, isMainFrame: true))
+    #expect(!BrowserMobileAppLinksSetting.mayOpenInApp(other, from: page, isUserAction: false, isMainFrame: true))
+    #expect(!BrowserMobileAppLinksSetting.mayOpenInApp(other, from: page, isUserAction: true, isMainFrame: false))
     #expect(!BrowserMobileAppLinksSetting.mayOpenInApp(
-        URL(string: "https://news.example/next"), from: page, isLinkTap: true, isMainFrame: true,
+        URL(string: "https://news.example/next"), from: page, isUserAction: true, isMainFrame: true,
     ))
     #expect(!BrowserMobileAppLinksSetting.mayOpenInApp(
-        URL(string: "http://plain.example/"), from: page, isLinkTap: true, isMainFrame: true,
+        URL(string: "http://plain.example/"), from: page, isUserAction: true, isMainFrame: true,
     ))
     let defaults = try #require(UserDefaults(suiteName: "app-links-\(UUID())"))
     #expect(BrowserMobileAppLinksSetting.opensInApps(defaults))
     BrowserMobileAppLinksSetting.set(false, defaults: defaults)
     #expect(!BrowserMobileAppLinksSetting.opensInApps(defaults))
+}
+
+@Test func mobileOtherAppAddressesGoToTheirAppsAndOnlyTappedCallsSkipTheQuestion() throws {
+    func url(_ string: String) throws -> URL { try #require(URL(string: string)) }
+    for address in ["instagram://media?id=1", "itms-appss://apps.apple.com/app/id1", "tel:+100", "mailto:a@b.c"] {
+        #expect(try BrowserMobileOtherAppAddress.matches(url(address)))
+    }
+    for address in ["https://a.example/", "http://a.example/", "about:blank", "data:text/plain,a", "blob:https://a"] {
+        #expect(try !BrowserMobileOtherAppAddress.matches(url(address)))
+    }
+    #expect(try BrowserMobileOtherAppAddress.opensWithoutAsking(url("tel:+100"), isUserAction: true))
+    #expect(try !BrowserMobileOtherAppAddress.opensWithoutAsking(url("tel:+100"), isUserAction: false))
+    #expect(try !BrowserMobileOtherAppAddress.opensWithoutAsking(url("instagram://media"), isUserAction: true))
+    #expect(try BrowserMobileOtherAppAddress.question(for: url("itms-apps://x")) == "Open this page in “App Store”?")
+    #expect(try BrowserMobileOtherAppAddress.question(for: url("instagram://x")) == "Open this page in another app?")
 }
 
 @MainActor @Test func mobileTabPicturesGetTheStatusBarPlaceBackFilledWithThePageTop() throws {
