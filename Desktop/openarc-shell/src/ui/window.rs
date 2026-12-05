@@ -318,6 +318,8 @@ pub struct BrowserWindow {
     downloads_tray: Option<OpenDownloadsTray>,
     /// Sites whose sign-ins the shell never asks to keep (Never), for this run.
     never_save_passwords: std::collections::HashSet<String>,
+    /// Follows the window's activation: tabs count as viewed only while it is active.
+    _activation: Option<Subscription>,
     /// What the app menus were last set for.
     menu_state: Option<super::app_menu::MenuState>,
     window_title: String,
@@ -408,6 +410,7 @@ impl BrowserWindow {
             hover_sidebar: Animated::new(0.),
             hover_sidebar_task: None,
             menu_state: None,
+            _activation: None,
             permission_requests: Vec::new(),
             permission_prompt: None,
             password_prompt: None,
@@ -442,6 +445,10 @@ impl BrowserWindow {
             _events: events,
         };
         this.reserved_actions = reserve_engine_shortcuts(this.engine.as_ref());
+        this._activation = Some(cx.observe_window_activation(window, |this, window, cx| {
+            this.session.set_viewing(window.is_window_active());
+            this.schedule_save(cx);
+        }));
         let selected = this.session.selected_space().id.clone();
         let index = this.session.spaces.iter().position(|space| space.id == selected).unwrap_or(0);
         this.space_pager.jump(index as f32);

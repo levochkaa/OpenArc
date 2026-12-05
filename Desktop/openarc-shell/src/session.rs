@@ -150,6 +150,11 @@ pub struct Session {
     /// The tab each Space showed last.
     shown: HashMap<String, TabId>,
     selection_history: Vec<TabId>,
+    /// Whether tabs count as viewed: not while the window has stopped being active, as the Mac app records viewing
+    /// activity only until it resigns active.
+    viewing: bool,
+    /// The tab shown at launch until another is picked: leaving it does not count as viewing it, as in the Mac app.
+    launch_shown: Option<TabId>,
     search_engine: CoreSearchEngine,
 }
 
@@ -187,6 +192,8 @@ impl Session {
             selected_space,
             shown: HashMap::new(),
             selection_history: Vec::new(),
+            viewing: true,
+            launch_shown: None,
             search_engine: CoreSearchEngine::Google,
         };
         session.restore_shown_tabs();
@@ -218,7 +225,8 @@ impl Session {
         // The tab the window shows at launch counts as selected, as the Mac app records it: closing the next one
         // the person picks goes back to it.
         if let Some(shown) = self.shown.get(&self.selected_space).cloned() {
-            self.selection_history.push(shown);
+            self.selection_history.push(shown.clone());
+            self.launch_shown = Some(shown);
         }
     }
 
@@ -262,6 +270,18 @@ impl Session {
         self.shown.get(&self.selected_space).and_then(|id| self.tab(id))
     }
 
+    /// The window became active or stopped being: becoming active counts the tab shown as viewed, as the Mac app
+    /// records the current viewing activity when it becomes active.
+    pub fn set_viewing(&mut self, viewing: bool) {
+        if self.viewing == viewing {
+            return;
+        }
+        self.viewing = viewing;
+        if let Some(shown) = self.shown_tab().map(|tab| tab.id().to_owned()) {
+            self.touch(&shown);
+        }
+    }
+
     pub fn select_tab(&mut self, id: &str) {
         if self.tab(id).is_none() {
             return;
@@ -269,9 +289,11 @@ impl Session {
         // The tab left and the tab shown were both viewed, as the Mac app records it.
         if let Some(previous) = self.shown_tab().map(|tab| tab.id().to_owned())
             && previous != id
+            && self.launch_shown.as_deref() != Some(previous.as_str())
         {
             self.touch(&previous);
         }
+        self.launch_shown = None;
         self.touch(id);
         let Some(tab) = self.tab_mut(id) else {
             return;
@@ -1240,6 +1262,9 @@ impl Session {
     /// Records that a tab was viewed now, in whole seconds and never earlier than before, as the Mac app's
     /// `advancedActivityDate` does: tabs viewed within one second stay level, and their order then decides.
     fn touch(&mut self, id: &str) {
+        if !self.viewing {
+            return;
+        }
         let now = now().floor();
         if let Some(tab) = self.tab_mut(id) {
             let old = tab.record.last_activity_timestamp.unwrap_or(f64::NEG_INFINITY);
@@ -1327,6 +1352,23 @@ mod tests {
         assert_eq!(session.tab_at_offset(-1).as_deref(), Some("f"));
         session.select_tab("c");
         assert_eq!(session.tab_at_offset(1).as_deref(), Some("f"));
+    }
+
+    #[test]
+    fn tabs_count_as_viewed_while_the_window_is_looked_at() {
+        let mut session = sample();
+        let launch = session.shown_tab().map(|tab| tab.id().to_owned()).expect("a tab shows at launch");
+        let other = if launch == "b" { "c" } else { "b" };
+        // Leaving the launch tab does not count as viewing it; the tab picked does.
+        session.select_tab(other);
+        assert_eq!(session.tab(&launch).and_then(|tab| tab.record.last_activity_timestamp), None);
+        assert!(session.tab(other).and_then(|tab| tab.record.last_activity_timestamp).is_some());
+        // Once the window stops being active, nothing counts until it is active again.
+        session.set_viewing(false);
+        session.select_tab("d");
+        assert_eq!(session.tab("d").and_then(|tab| tab.record.last_activity_timestamp), None);
+        session.set_viewing(true);
+        assert!(session.tab("d").and_then(|tab| tab.record.last_activity_timestamp).is_some());
     }
 
     fn space(id: &str, selected: Option<i64>) -> CoreSpaceSnapshot {

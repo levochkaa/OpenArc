@@ -161,7 +161,7 @@ impl CommandBar {
             Suggestion::SwitchToTab { title, .. } => ("globe", title.clone(), String::new(), true),
         };
         let glyph = symbol(symbol_name, 14., Weight::Regular);
-        let arrow = symbol("arrow.right", 12., Weight::Semibold);
+        let arrow = symbol("arrow.right", 13., Weight::Medium);
         div()
             .id(("suggestion", index))
             .role(Role::Button)
