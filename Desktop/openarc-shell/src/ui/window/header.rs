@@ -172,11 +172,9 @@ impl BrowserWindow {
             // The address fades out 3 pt before the row's end, over 16 pt.
             let width = theme::CURRENT_URL_FADE_WIDTH + px(3.);
             let start = f32::from(theme::CURRENT_URL_FADE_WIDTH) / f32::from(width);
-            div().absolute().top(px(0.)).bottom(px(0.)).right(px(0.)).w(width).rounded_r(theme::ROW_RADIUS).bg(linear_gradient(
-                90.,
-                linear_color_stop(Rgba { a: 0., ..color }, 0.),
-                linear_color_stop(color, start),
-            ))
+            div().absolute().top(px(0.)).bottom(px(0.)).right(px(0.)).w(width).rounded_r(theme::ROW_RADIUS).bg(
+                linear_gradient(90., linear_color_stop(Rgba { a: 0., ..color }, 0.), linear_color_stop(color, start)),
+            )
         };
         div()
             .id("browser.sidebar.url")

@@ -1438,8 +1438,12 @@ fn write_instances(scene: &Scene, writer: &mut InstanceBufferWriter) -> Result<I
             content_mask: surface.content_mask,
         }))?,
         native_views: writer.write_iter(scene.native_views.iter().map(|native_view| {
+            // The hole follows the view where an offset shows it.
             SurfaceBounds {
-                bounds: native_view.bounds,
+                bounds: Bounds {
+                    origin: native_view.bounds.origin + native_view.offset,
+                    size: native_view.bounds.size,
+                },
                 content_mask: native_view.content_mask,
             }
         }))?,

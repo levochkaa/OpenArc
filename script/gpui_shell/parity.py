@@ -384,8 +384,9 @@ SCENARIO: list[dict] = [
     {"name": "command-bar", "keys": ["cmd", "t"], "settle": 0.8},
     {"name": "command-bar-typed", "type": "47731", "settle": 1.0},
     {"name": "command-bar-closed", "keys": ["escape"], "settle": 0.6},
-    {"name": "sidebar-hide", "keys": ["cmd", "s"], "record": 0.9},
-    {"name": "sidebar-show", "keys": ["cmd", "s"], "record": 0.9},
+    # `edge_y`: the page's leading edge on that line (points) carries the progress, rather than the whole window.
+    {"name": "sidebar-hide", "keys": ["cmd", "s"], "record": 0.9, "edge_y": 650},
+    {"name": "sidebar-show", "keys": ["cmd", "s"], "record": 0.9, "edge_y": 650},
     {"name": "next-space", "keys": ["cmd", "alt", "right"], "record": 1.0},
     {"name": "previous-space", "keys": ["cmd", "alt", "left"], "record": 1.0},
     {"name": "close-tab", "keys": ["cmd", "w"], "record": 0.8},
@@ -460,8 +461,9 @@ def play_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
             problem = act(step, copy, sent)
             if problem:
                 result[f"{copy.kind}_problem"] = problem
-        recorder.wait(timeout=step["record"] + 15)
-        result["motion"] = analyse_motion(name, frames_dir, copies, sent, out)
+        recorder.wait(timeout=step["record"] + 60)
+        result["motion"] = analyse_motion(name, frames_dir, copies, sent, out, step.get("edge_y"))
+        result["sent_ms"] = sent
         time.sleep(0.3)
     else:
         for copy in copies:
@@ -513,7 +515,14 @@ def compare(name: str, appkit_path: Path, gpui_path: Path, out: Path) -> dict:
     return {"differs": round(share, 4), "compare": path.name}
 
 
-def analyse_motion(name: str, frames_dir: Path, copies: tuple[Copy, Copy], sent: dict, out: Path) -> dict:
+def leading_edge(image: Image.Image, y: int) -> float | None:
+    """The first bright column on line `y`: where the white page starts."""
+    row = image.crop((0, y, image.width, y + 1)).convert("L").getdata()
+    return next((float(x) for x, value in enumerate(row) if value > 200), None)
+
+
+def analyse_motion(name: str, frames_dir: Path, copies: tuple[Copy, Copy], sent: dict, out: Path,
+                   edge_y: float | None = None) -> dict:
     """Progress of each window from its state before the input to its final one, per frame, aligned on the input.
 
     Progress is 1 − |frame − last| / |first − last| over the whole window, so a fade, a slide and a resize all read as
@@ -527,14 +536,24 @@ def analyse_motion(name: str, frames_dir: Path, copies: tuple[Copy, Copy], sent:
             summary[copy.kind] = {"frames": len(files)}
             continue
         times = [float(f.stem) - sent[copy.kind] for f in files]
-        small = [Image.open(f).convert("L").resize((320, 205)) for f in files]
         before = max((i for i, t in enumerate(times) if t <= 0), default=0)
-        first, last = small[before], small[-1]
-        span = ImageStat.Stat(ImageChops.difference(first, last)).mean[0] or 1e-6
         curve = []
-        for t, image in zip(times, small):
-            remaining = ImageStat.Stat(ImageChops.difference(image, last)).mean[0]
-            curve.append((t, max(0.0, min(1.2, 1 - remaining / span))))
+        if edge_y is not None:
+            # Frames are half the window's size in points.
+            edges = [leading_edge(Image.open(f), int(edge_y / 2)) for f in files]
+            start, end = edges[before], edges[-1]
+            span = (end - start) if start is not None and end is not None and end != start else None
+            for t, edge in zip(times, edges):
+                if span is not None and edge is not None:
+                    curve.append((t, max(-0.2, min(1.2, (edge - start) / span))))
+            span = abs(span or 0) * 2 / 255
+        else:
+            small = [Image.open(f).convert("L").resize((320, 205)) for f in files]
+            first, last = small[before], small[-1]
+            span = ImageStat.Stat(ImageChops.difference(first, last)).mean[0] or 1e-6
+            for t, image in zip(times, small):
+                remaining = ImageStat.Stat(ImageChops.difference(image, last)).mean[0]
+                curve.append((t, max(0.0, min(1.2, 1 - remaining / span))))
         curves[copy.kind] = curve
         started = next((t for t, p in curve if t >= 0 and p > 0.05), None)
         finished = next((t for t, p in curve if t >= 0 and p > 0.95), None)
@@ -545,7 +564,7 @@ def analyse_motion(name: str, frames_dir: Path, copies: tuple[Copy, Copy], sent:
         picks, next_time = [], 0.0
         for t, f in zip(times, files):
             if t >= next_time and len(picks) < 12:
-                picks.append(Image.open(f).convert("RGB").resize((256, 164)))
+                picks.append(Image.open(f).convert("RGB").resize((256, 164), Image.LANCZOS))
                 next_time = t + 33
         strips[copy.kind] = picks
     if curves:
@@ -567,7 +586,14 @@ def plot_curves(curves: dict, path: Path, title: str) -> None:
     width, height, margin = 760, 320, 40
     image = Image.new("RGB", (width, height), (255, 255, 255))
     draw = ImageDraw.Draw(image)
-    end = max(max(t for t, _ in curve) for curve in curves.values())
+    # Each curve from its own last still frame: how long the input took to arrive is reported apart from the motion.
+    aligned = {}
+    for kind, curve in curves.items():
+        begin = next((t for t, p in curve if t >= 0 and p > 0.05), None)
+        before = max((t for t, p in curve if begin is not None and t < begin), default=begin or 0.)
+        aligned[kind] = [(t - before, p) for t, p in curve]
+    curves = aligned
+    end = min(max(max(t for t, _ in curve) for curve in curves.values()), 400.)
     start = -50.0
 
     def point(t, p):
@@ -577,7 +603,7 @@ def plot_curves(curves: dict, path: Path, title: str) -> None:
     draw.line([point(start, 0), point(end, 0)], fill=(200, 200, 200))
     draw.line([point(start, 1), point(end, 1)], fill=(200, 200, 200))
     draw.line([point(0, 0), point(0, 1.1)], fill=(160, 160, 160))
-    for ms in range(0, int(end) + 1, 100):
+    for ms in range(0, int(end) + 1, 50):
         x, _ = point(ms, 0)
         draw.text((x - 8, height - margin + 6), f"{ms}", fill=(110, 110, 110))
     colors = {"appkit": (30, 110, 230), "gpui": (225, 80, 40)}
@@ -587,7 +613,7 @@ def plot_curves(curves: dict, path: Path, title: str) -> None:
             if t >= start:
                 x, y = point(t, p)
                 draw.ellipse([x - 2, y - 2, x + 2, y + 2], fill=colors[kind])
-    draw.text((margin, 10), f"{title}: progress per frame, ms after the input (blue AppKit, red GPUI)",
+    draw.text((margin, 10), f"{title}: progress per frame, ms from each one's last still frame (blue AppKit, red GPUI)",
               fill=(40, 40, 40))
     image.save(path)
 

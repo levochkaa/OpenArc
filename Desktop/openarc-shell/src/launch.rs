@@ -98,6 +98,12 @@ impl Startup {
         });
         // Automated checks start the app in the background; it must never take the front.
         let activate = !options.args.iter().any(|arg| arg == "--no-activate");
+        if !activate && cfg!(target_os = "macos") {
+            // Such a window stands for one a person looks at, though others cover it (`send_to_back`): its frames
+            // come from the display's link, which keeps ticking while it is covered (ThirdParty/gpui/patches).
+            // SAFETY: read only by GPUI on this thread when it opens a window; nothing else reads it.
+            unsafe { std::env::set_var("GPUI_MACOS_DISPLAY_LINK", "cv") };
+        }
         Self { storage, snapshot, activate }
     }
 

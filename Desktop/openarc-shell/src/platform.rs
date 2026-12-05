@@ -80,6 +80,12 @@ impl PageSurface {
     pub fn set_background(&self, color: gpui::Hsla, cx: &mut App) {
         self.view.set_background(color, cx);
     }
+
+    /// Shows the page `offset` from its element without moving its frame (macOS): a motion then costs the
+    /// engine nothing on this thread.
+    pub fn set_offset(&self, offset: gpui::Point<gpui::Pixels>, cx: &mut App) {
+        self.view.set_offset(offset, cx);
+    }
 }
 
 #[cfg(any(target_os = "macos", target_os = "windows"))]
@@ -181,6 +187,8 @@ impl PageSurface {
     }
 
     pub fn set_background(&self, _color: gpui::Hsla, _cx: &mut App) {}
+
+    pub fn set_offset(&self, _offset: gpui::Point<gpui::Pixels>, _cx: &mut App) {}
 }
 
 /// Moves a page holder by its X11 id.

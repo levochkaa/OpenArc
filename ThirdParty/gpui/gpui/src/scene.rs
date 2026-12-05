@@ -1197,6 +1197,8 @@ pub struct PaintNativeView {
     pub bounds: Bounds<ScaledPixels>,
     /// The clip applied to the view.
     pub content_mask: ContentMask<ScaledPixels>,
+    /// How far from its bounds the view shows, moved by the compositor alone.
+    pub offset: Point<ScaledPixels>,
     /// The color to show where the view has not caught up with these bounds,
     /// or a transparent color for none.
     pub background: Hsla,

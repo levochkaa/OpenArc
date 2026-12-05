@@ -86,7 +86,9 @@ pub fn open_window(
             appears_transparent: cfg!(target_os = "macos"),
             traffic_light_position: Some(point(px(16.), px(16.))),
         }),
-        window_min_size: Some(size(px(560.), px(400.))),
+        window_min_size: Some(size(px(470.), px(382.))),
+        // A window in the background keeps its motion at the display's rate, as the AppKit window does.
+        inactive_frame_interval: None,
         ..WindowOptions::default()
     };
     let window = cx.open_window(options, |window, cx| {

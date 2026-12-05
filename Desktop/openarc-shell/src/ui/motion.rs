@@ -5,7 +5,10 @@
 //! the value at a moment and keeps going from where it is shown when its target changes, as AppKit's owners do.
 //! A view whose values run asks for the next frame (`window.request_animation_frame()`).
 
-use std::time::{Duration, Instant};
+use std::{
+    cell::Cell,
+    time::{Duration, Instant},
+};
 
 /// A timing curve: how far a change has gone, 0 to 1 (a spring overshoots), at a time after its start.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -140,19 +143,28 @@ pub fn reduce_motion() -> bool {
     openarc_native::reduce_motion()
 }
 
-/// A number that moves to its target along a curve.
+/// A number that moves to its target along a curve. Its clock starts when the value is first read for a frame, so
+/// work done before that frame (the rest of the update that set it, laying out the window) eats none of the motion.
 #[derive(Clone, Debug)]
 pub struct Animated {
     from: f32,
     to: f32,
     curve: Curve,
-    start: Option<Instant>,
+    moving: bool,
+    start: Cell<Option<Instant>>,
     delay: Duration,
 }
 
 impl Animated {
     pub fn new(value: f32) -> Self {
-        Self { from: value, to: value, curve: Curve::HOVER, start: None, delay: Duration::ZERO }
+        Self {
+            from: value,
+            to: value,
+            curve: Curve::HOVER,
+            moving: false,
+            start: Cell::new(None),
+            delay: Duration::ZERO,
+        }
     }
 
     pub fn target(&self) -> f32 {
@@ -178,7 +190,8 @@ impl Animated {
         self.from = self.value_at(now);
         self.to = target;
         self.curve = curve;
-        self.start = Some(now);
+        self.moving = true;
+        self.start.set(None);
         self.delay = delay;
     }
 
@@ -186,7 +199,8 @@ impl Animated {
     pub fn jump(&mut self, value: f32) {
         self.from = value;
         self.to = value;
-        self.start = None;
+        self.moving = false;
+        self.start.set(None);
     }
 
     pub fn value(&self) -> f32 {
@@ -194,7 +208,13 @@ impl Animated {
     }
 
     pub fn value_at(&self, now: Instant) -> f32 {
-        let Some(start) = self.start else { return self.to };
+        if !self.moving {
+            return self.to;
+        }
+        let start = self.start.get().unwrap_or_else(|| {
+            self.start.set(Some(now));
+            now
+        });
         let elapsed = now.saturating_duration_since(start).as_secs_f64() - self.delay.as_secs_f64();
         let progress = self.curve.value(elapsed) as f32;
         self.from + (self.to - self.from) * progress
@@ -202,7 +222,11 @@ impl Animated {
 
     /// Whether the value still moves; a view asks for another frame while it does.
     pub fn is_running(&self) -> bool {
-        self.start.is_some_and(|start| start.elapsed().as_secs_f64() < self.delay.as_secs_f64() + self.curve.duration())
+        self.moving
+            && self
+                .start
+                .get()
+                .is_none_or(|start| start.elapsed().as_secs_f64() < self.delay.as_secs_f64() + self.curve.duration())
     }
 }
 

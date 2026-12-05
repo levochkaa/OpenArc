@@ -1,5 +1,6 @@
-// The parity check's frame recorder (docs/gpui-parity.md): records windows at 120 fps with ScreenCaptureKit, in the
-// background, so a transition can be compared frame by frame.
+// The parity check's frame recorder (docs/gpui-parity.md): records windows at up to 120 fps with ScreenCaptureKit,
+// in the background, so a transition can be compared frame by frame. Frames arrive at half the window's size in points
+// and stay in memory until the recording ends, so writing them never drops one.
 //
 //   frames SECONDS OUTDIR WINDOW_ID...
 //
@@ -23,7 +24,8 @@ func milliseconds(_ ticks: UInt64) -> Double { Double(ticks) * Double(timebase.n
 final class Sink: NSObject, SCStreamOutput, @unchecked Sendable {
     let directory: String
     let context = CIContext()
-    var count = 0
+    var frames: [(Double, CGImage)] = []
+    var count: Int { frames.count }
 
     init(directory: String) {
         self.directory = directory
@@ -39,10 +41,15 @@ final class Sink: NSObject, SCStreamOutput, @unchecked Sendable {
         let time = milliseconds((info[.displayTime] as? UInt64) ?? 0)
         let image = CIImage(cvPixelBuffer: pixels)
         guard let picture = context.createCGImage(image, from: image.extent) else { return }
-        let path = String(format: "%@/%012.2f.png", directory, time)
-        try? NSBitmapImageRep(cgImage: picture).representation(using: .png, properties: [:])?
-            .write(to: URL(fileURLWithPath: path))
-        count += 1
+        frames.append((time, picture))
+    }
+
+    func write() {
+        for (time, picture) in frames {
+            let path = String(format: "%@/%012.2f.png", directory, time)
+            try? NSBitmapImageRep(cgImage: picture).representation(using: .png, properties: [:])?
+                .write(to: URL(fileURLWithPath: path))
+        }
     }
 }
 
@@ -57,12 +64,11 @@ Task {
                 exit(1)
             }
             let configuration = SCStreamConfiguration()
-            let scale = NSScreen.main?.backingScaleFactor ?? 2
-            configuration.width = Int(window.frame.width * scale)
-            configuration.height = Int(window.frame.height * scale)
+            configuration.width = Int(window.frame.width / 2)
+            configuration.height = Int(window.frame.height / 2)
             configuration.minimumFrameInterval = CMTime(value: 1, timescale: 120)
             configuration.showsCursor = false
-            configuration.queueDepth = 8
+            configuration.queueDepth = 16
             let sink = Sink(directory: "\(outDirectory)/\(id)")
             let stream = SCStream(
                 filter: SCContentFilter(desktopIndependentWindow: window), configuration: configuration, delegate: nil)
@@ -73,8 +79,11 @@ Task {
         print("START")
         fflush(stdout)
         try await Task.sleep(for: .seconds(seconds))
-        for (stream, sink) in streams {
+        for (stream, _) in streams {
             try await stream.stopCapture()
+        }
+        for (_, sink) in streams {
+            sink.write()
             print("frames \(sink.count)")
         }
     } catch {

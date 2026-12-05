@@ -1,0 +1,29 @@
+macOS: GPUI_MACOS_DISPLAY_LINK=cv paces a window's frames with the CVDisplayLink of its display instead of the view's
+CADisplayLink. The system pauses a CADisplayLink while other windows cover its window; a window that stands for one a
+person looks at, though covered (an app started in the background for a check), keeps drawing every frame.
+
+diff --git a/gpui_macos/src/window.rs b/gpui_macos/src/window.rs
+index 94a3982c..9bfb2704 100644
+--- a/gpui_macos/src/window.rs
++++ b/gpui_macos/src/window.rs
+@@ -1145,11 +1145,15 @@ impl MacWindow {
+             let native_view_ptr = NonNull::new_unchecked(native_view);
+             let mut view_link = None;
+             let state = Rc::new_cyclic(|weak_state| {
+-                let frames = is_macos_version_at_least(NSOperatingSystemVersion {
+-                    majorVersion: 14,
+-                    minorVersion: 0,
+-                    patchVersion: 0,
+-                })
++                // GPUI_MACOS_DISPLAY_LINK=cv paces frames with the display's CVDisplayLink, which keeps
++                // ticking while other windows cover this one; a view's CADisplayLink pauses then.
++                let paced_by_view = std::env::var_os("GPUI_MACOS_DISPLAY_LINK").is_none_or(|value| value != "cv");
++                let frames = (paced_by_view
++                    && is_macos_version_at_least(NSOperatingSystemVersion {
++                        majorVersion: 14,
++                        minorVersion: 0,
++                        patchVersion: 0,
++                    }))
+                 .then(|| {
+                     let weak_state = weak_state.clone();
+                     let native_view = native_view_ptr.cast::<NSView>();

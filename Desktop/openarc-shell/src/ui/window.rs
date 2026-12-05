@@ -15,6 +15,7 @@ use crate::{
     session::{Session, SessionStorage, TabId},
     ui::{
         command_bar::{CommandBar, CommandBarEvent, CommandBarMode, Suggestion},
+        motion::{Animated, Curve},
         theme::{self, Theme},
     },
 };
@@ -26,6 +27,9 @@ actions!(
 
 const SAVE_DELAY: Duration = Duration::from_millis(800);
 const MAX_TAB_SUGGESTIONS: usize = 6;
+/// The pinned sidebar starts sliding in this long after it is asked to show.
+const SIDEBAR_SHOW_DELAY: std::time::Duration = std::time::Duration::from_millis(75);
+
 /// The command bar's top edge in the window.
 const COMMAND_BAR_TOP: Pixels = px(72.);
 
@@ -154,6 +158,10 @@ pub struct BrowserWindow {
     shown_page: Option<PageId>,
     command_bar: Option<OpenCommandBar>,
     sidebar_visible: bool,
+    /// 0 with the sidebar beside the page, 1 with it gone; moves between them.
+    sidebar_hidden: Animated,
+    /// The page has its width for the sidebar's motion before that motion starts.
+    page_widened: bool,
     sidebar_width: Pixels,
     /// When each loading tab started loading: Stop replaces Reload after a moment.
     loading_since: HashMap<TabId, std::time::Instant>,
@@ -194,6 +202,8 @@ impl BrowserWindow {
             shown_page: None,
             command_bar: None,
             sidebar_visible: true,
+            sidebar_hidden: Animated::new(0.),
+            page_widened: false,
             sidebar_width: theme::SIDEBAR_WIDTH,
             loading_since: HashMap::new(),
             hovered_row: None,
@@ -452,8 +462,23 @@ impl BrowserWindow {
         self.schedule_save(cx);
     }
 
-    fn toggle_sidebar(&mut self, _: &ToggleSidebar, _: &mut Window, cx: &mut Context<Self>) {
+    fn toggle_sidebar(&mut self, _: &ToggleSidebar, window: &mut Window, cx: &mut Context<Self>) {
         self.sidebar_visible = !self.sidebar_visible;
+        if self.sidebar_visible {
+            // The pinned sidebar starts sliding in a moment after it is asked to show.
+            self.sidebar_hidden.set_after(0., Curve::SIDEBAR, SIDEBAR_SHOW_DELAY);
+        } else {
+            // It leaves at once. The page first takes its larger width where it stands, in a frame of its own: the
+            // engine resizes it on this thread, which would otherwise eat the motion's first frames.
+            self.page_widened = true;
+            let view = cx.entity();
+            window.on_next_frame(move |_, cx| {
+                view.update(cx, |this, cx| {
+                    this.sidebar_hidden.set(1., Curve::SIDEBAR);
+                    cx.notify();
+                })
+            });
+        }
         cx.notify();
     }
 
@@ -674,22 +699,35 @@ impl BrowserWindow {
         }
     }
 
-    fn render_content(&self, theme: &Theme) -> impl IntoElement {
-        let page = self.session.shown_tab().and_then(|tab| self.pages.get(tab.id())).map(|live| live.surface.element());
+    /// The page at `left`, `width` wide, 10 pt from the window's top, bottom and trailing edges.
+    /// The page at `left`, `width` wide. A page whose frame stands at `frame_left` while it shows at `left` keeps
+    /// its view there and moves only on screen (`PageSurface::set_offset`), as it does while the sidebar slides.
+    fn render_content(
+        &self,
+        theme: &Theme,
+        left: Pixels,
+        width: Pixels,
+        frame_left: Pixels,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
+        let shift = left - frame_left;
+        let page = self.session.shown_tab().and_then(|tab| self.pages.get(tab.id())).map(|live| {
+            live.surface.set_offset(point(shift, px(0.)), cx);
+            live.surface.element()
+        });
         div()
             .id("content")
-            .flex_1()
-            .min_w_0()
-            .h_full()
-            // The page keeps 10 pt from the window's edges; the sidebar brings its own padding.
-            .py(theme::CONTENT_EDGE_INSET)
-            .pr(theme::CONTENT_EDGE_INSET)
-            .when(!self.sidebar_visible, |content| content.pl(theme::CONTENT_EDGE_INSET))
+            .absolute()
+            .left(left)
+            .w(width)
+            .top(theme::CONTENT_EDGE_INSET)
+            .bottom(theme::CONTENT_EDGE_INSET)
             .child(
                 div()
                     .size_full()
                     .rounded(theme::CONTENT_RADIUS)
-                    .overflow_hidden()
+                    // A page view is never clipped here: a clip that changes as the page moves would resize it.
+                    .when(page.is_none(), |frame| frame.overflow_hidden())
                     .bg(theme.content_background)
                     // The page's shadow: radius 3, 25 % black, 1 pt down.
                     .shadow(vec![gpui::BoxShadow {
@@ -700,7 +738,10 @@ impl BrowserWindow {
                         inset: false,
                     }])
                     .map(|frame| match page {
-                        Some(page) => frame.relative().child(page).child(rounded_corners(theme.solid_background)),
+                        Some(page) => frame
+                            .relative()
+                            .child(div().absolute().top(px(0.)).bottom(px(0.)).left(-shift).w(width).child(page))
+                            .child(rounded_corners(theme.solid_background)),
                         None => frame.child(
                             div()
                                 .size_full()
@@ -745,12 +786,35 @@ impl Render for BrowserWindow {
         }
         let theme = Theme::for_window(window);
         let command_bar = self.render_command_bar(window, cx);
+        // The sidebar and the page slide together. While they move the page keeps the larger of its two widths,
+        // so no gap opens beside it, and takes its final width when they stop.
+        let hidden = self.sidebar_hidden.value();
+        let moving = self.sidebar_hidden.is_running();
+        if moving {
+            window.request_animation_frame();
+        }
+        let sidebar_shown = hidden < 1.;
+        let sidebar_left = -self.sidebar_width * hidden;
+        let inset = theme::CONTENT_EDGE_INSET;
+        let content_left = self.sidebar_width + (inset - self.sidebar_width) * hidden;
+        let window_width = window.viewport_size().width;
+        if !moving && self.sidebar_hidden.target() == self.sidebar_hidden.value() && hidden == 1. {
+            self.page_widened = false;
+        }
+        // While the sidebar moves, the page's frame stays where it is with the sidebar gone, and the page moves on
+        // screen only.
+        let page_frame_left = if moving || self.page_widened { inset } else { content_left };
+        let content_width =
+            if moving || self.page_widened { window_width - inset * 2. } else { window_width - content_left - inset };
+        let sidebar = if sidebar_shown { Some(self.render_sidebar(&theme, window, cx)) } else { None };
+        let sidebar = sidebar.unwrap_or_else(|| div().into_any_element());
         div()
             .id("browser-window")
             .key_context("BrowserWindow")
             .track_focus(&self.focus_handle)
             .size_full()
-            .flex()
+            .relative()
+            .overflow_hidden()
             .bg(theme.solid_background)
             .font_family(theme::ui_font_family())
             .text_color(theme.primary_text)
@@ -768,28 +832,35 @@ impl Render for BrowserWindow {
             .capture_any_mouse_down(|event, _, _| log::debug!("mouse down at {:?}", event.position))
             .capture_any_mouse_up(|event, _, _| log::debug!("mouse up at {:?}", event.position))
             .capture_key_down(|event, _, _| log::debug!("key down {:?}", event.keystroke))
-            .when(self.sidebar_visible, |root| {
-                root.child(self.render_sidebar(&theme, window, cx)).child(
-                    // The edge that resizes the sidebar.
+            .when(sidebar_shown, |root| {
+                root.child(div().absolute().top(px(0.)).bottom(px(0.)).left(sidebar_left).child(sidebar)).child(
+                    // The edge that resizes the sidebar: its inner 8 pt.
                     div()
                         .id("sidebar-edge")
                         .role(Role::Splitter)
                         .accessibility_id("browser.sidebar.resize")
-                        .w(px(4.))
-                        .ml(px(-4.))
-                        .h_full()
-                        .flex_none()
+                        .absolute()
+                        .top(px(0.))
+                        .bottom(px(0.))
+                        .left(sidebar_left + self.sidebar_width - theme::SIDEBAR_OUTER_PADDING)
+                        .w(theme::SIDEBAR_OUTER_PADDING)
                         .cursor_col_resize()
                         .on_mouse_down(
                             MouseButton::Left,
-                            cx.listener(|this, _, _, cx| {
-                                this.resizing_sidebar = true;
+                            cx.listener(|this, event: &gpui::MouseDownEvent, window, cx| {
+                                if event.click_count == 2 {
+                                    // A double click restores the default width.
+                                    this.sidebar_width = theme::SIDEBAR_WIDTH;
+                                } else {
+                                    this.resizing_sidebar = true;
+                                }
+                                window.refresh();
                                 cx.notify();
                             }),
                         ),
                 )
             })
-            .child(self.render_content(&theme))
+            .child(self.render_content(&theme, content_left, content_width, page_frame_left, cx))
             .children(command_bar)
             // The page takes the mouse wherever it shows, so a resize follows the pointer with an
             // element in front of it.
@@ -801,8 +872,19 @@ impl Render for BrowserWindow {
                         .inset_0()
                         .occlude()
                         .cursor_col_resize()
-                        .on_mouse_move(cx.listener(|this, event: &MouseMoveEvent, _, cx| {
-                            this.sidebar_width = event.position.x.clamp(px(180.), px(480.));
+                        .on_mouse_move(cx.listener(|this, event: &MouseMoveEvent, window, cx| {
+                            let x = event.position.x;
+                            if x < theme::SIDEBAR_COLLAPSE_DRAG_WIDTH {
+                                // Dragged far enough in, the sidebar hides.
+                                this.resizing_sidebar = false;
+                                if this.sidebar_visible {
+                                    this.toggle_sidebar(&ToggleSidebar, window, cx);
+                                }
+                            } else if (x - theme::SIDEBAR_WIDTH).abs() < theme::SIDEBAR_SNAP_THRESHOLD {
+                                this.sidebar_width = theme::SIDEBAR_WIDTH;
+                            } else {
+                                this.sidebar_width = x.clamp(theme::SIDEBAR_WIDTH, theme::SIDEBAR_MAX_WIDTH);
+                            }
                             cx.notify();
                         }))
                         .on_mouse_up(

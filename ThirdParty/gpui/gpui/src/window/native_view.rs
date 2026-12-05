@@ -81,6 +81,8 @@ pub(crate) struct NativeViewState {
     window: AnyWindowHandle,
     focus_handle: FocusHandle,
     background: Cell<Hsla>,
+    /// Where the view shows relative to its element, without moving its frame.
+    offset: Cell<Point<Pixels>>,
     /// The hitbox of the occurrence that shows the view, which is the one
     /// painted first in a frame that paints the view more than once.
     shown_hitbox: Cell<Option<HitboxId>>,
@@ -118,6 +120,7 @@ impl NativeView {
             window: window.handle,
             focus_handle: cx.focus_handle(),
             background: Cell::new(Hsla::transparent_black()),
+            offset: Cell::new(Point::default()),
             shown_hitbox: Cell::new(None),
             reserved_actions: RefCell::default(),
             _attachment: attachment,
@@ -141,6 +144,24 @@ impl NativeView {
             return;
         }
         // The color is part of what the element paints.
+        let window = self.0.window;
+        cx.defer(move |cx| {
+            window.update(cx, |_, window, _| window.refresh()).ok();
+        });
+    }
+
+    /// Shows the view `offset` away from its element without changing its frame,
+    /// which the platform moves through its compositor alone.
+    ///
+    /// A view moved by its frame tells its contents it moved every frame, which
+    /// costs a web view work on the main thread each time. A move made through
+    /// the offset leaves the frame where the element is, and the element's
+    /// clip, and the hole GPUI leaves for the view, follow the offset. Mouse
+    /// input still goes where the element is, so keep the offset to motion.
+    pub fn set_offset(&self, offset: Point<Pixels>, cx: &mut App) {
+        if self.0.offset.replace(offset) == offset {
+            return;
+        }
         let window = self.0.window;
         cx.defer(move |cx| {
             window.update(cx, |_, window, _| window.refresh()).ok();
@@ -261,12 +282,14 @@ impl Element for NativeViewElement {
         let id = self.0.0.id;
         let bounds = window.snap_bounds(hitbox.bounds);
         let content_mask = window.snapped_content_mask();
+        let offset = self.0.0.offset.get().scale(window.scale_factor());
         window.next_frame.scene.insert_primitive(PaintNativeView {
             order: 0,
             id,
             hitbox_id: hitbox.id,
             bounds,
             content_mask,
+            offset,
             background: self.0.0.background.get(),
         });
     }

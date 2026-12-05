@@ -1,0 +1,306 @@
+macOS: a native view can show away from its element without moving its frame (NativeView::set_offset). The
+frame and its clip stay where the element is; the container's layer is moved instead, the hole GPUI leaves for
+the view follows the offset, and scenes are presented in the compositor's transaction while the offset moves, so
+the view and its opening move together. A web view moved by its frame tells its contents it moved on every frame,
+which costs work on the main thread each time.
+
+diff --git a/gpui/src/scene.rs b/gpui/src/scene.rs
+index b9f2d823..bea98d2a 100644
+--- a/gpui/src/scene.rs
++++ b/gpui/src/scene.rs
+@@ -1197,6 +1197,8 @@ pub struct PaintNativeView {
+     pub bounds: Bounds<ScaledPixels>,
+     /// The clip applied to the view.
+     pub content_mask: ContentMask<ScaledPixels>,
++    /// How far from its bounds the view shows, moved by the compositor alone.
++    pub offset: Point<ScaledPixels>,
+     /// The color to show where the view has not caught up with these bounds,
+     /// or a transparent color for none.
+     pub background: Hsla,
+diff --git a/gpui/src/window/native_view.rs b/gpui/src/window/native_view.rs
+index f6352bb8..9c896998 100644
+--- a/gpui/src/window/native_view.rs
++++ b/gpui/src/window/native_view.rs
+@@ -81,6 +81,8 @@ pub(crate) struct NativeViewState {
+     window: AnyWindowHandle,
+     focus_handle: FocusHandle,
+     background: Cell<Hsla>,
++    /// Where the view shows relative to its element, without moving its frame.
++    offset: Cell<Point<Pixels>>,
+     /// The hitbox of the occurrence that shows the view, which is the one
+     /// painted first in a frame that paints the view more than once.
+     shown_hitbox: Cell<Option<HitboxId>>,
+@@ -118,6 +120,7 @@ impl NativeView {
+             window: window.handle,
+             focus_handle: cx.focus_handle(),
+             background: Cell::new(Hsla::transparent_black()),
++            offset: Cell::new(Point::default()),
+             shown_hitbox: Cell::new(None),
+             reserved_actions: RefCell::default(),
+             _attachment: attachment,
+@@ -147,6 +150,24 @@ impl NativeView {
+         });
+     }
+ 
++    /// Shows the view `offset` away from its element without changing its frame,
++    /// which the platform moves through its compositor alone.
++    ///
++    /// A view moved by its frame tells its contents it moved every frame, which
++    /// costs a web view work on the main thread each time. A move made through
++    /// the offset leaves the frame where the element is, and the element's
++    /// clip, and the hole GPUI leaves for the view, follow the offset. Mouse
++    /// input still goes where the element is, so keep the offset to motion.
++    pub fn set_offset(&self, offset: Point<Pixels>, cx: &mut App) {
++        if self.0.offset.replace(offset) == offset {
++            return;
++        }
++        let window = self.0.window;
++        cx.defer(move |cx| {
++            window.update(cx, |_, window, _| window.refresh()).ok();
++        });
++    }
++
+     /// Makes key bindings for `A` apply before the view sees the key.
+     ///
+     /// The view otherwise sees every key first and can keep any of them, so
+@@ -261,12 +282,14 @@ impl Element for NativeViewElement {
+         let id = self.0.0.id;
+         let bounds = window.snap_bounds(hitbox.bounds);
+         let content_mask = window.snapped_content_mask();
++        let offset = self.0.0.offset.get().scale(window.scale_factor());
+         window.next_frame.scene.insert_primitive(PaintNativeView {
+             order: 0,
+             id,
+             hitbox_id: hitbox.id,
+             bounds,
+             content_mask,
++            offset,
+             background: self.0.0.background.get(),
+         });
+     }
+diff --git a/gpui_apple/src/metal_renderer.rs b/gpui_apple/src/metal_renderer.rs
+index 55612058..98b0a00b 100644
+--- a/gpui_apple/src/metal_renderer.rs
++++ b/gpui_apple/src/metal_renderer.rs
+@@ -1438,8 +1438,12 @@ fn write_instances(scene: &Scene, writer: &mut InstanceBufferWriter) -> Result<I
+             content_mask: surface.content_mask,
+         }))?,
+         native_views: writer.write_iter(scene.native_views.iter().map(|native_view| {
++            // The hole follows the view where an offset shows it.
+             SurfaceBounds {
+-                bounds: native_view.bounds,
++                bounds: Bounds {
++                    origin: native_view.bounds.origin + native_view.offset,
++                    size: native_view.bounds.size,
++                },
+                 content_mask: native_view.content_mask,
+             }
+         }))?,
+diff --git a/gpui_macos/src/window.rs b/gpui_macos/src/window.rs
+index 94a3982c..9bfb2704 100644
+--- a/gpui_macos/src/window.rs
++++ b/gpui_macos/src/window.rs
+@@ -2257,6 +2261,12 @@ impl PlatformWindow for MacWindow {
+         let native_view_layout = native_views::plan_layout(&this, scene);
+         native_views::update_background(&mut this, scene);
+         native_views::scene_drawn(&mut this, scene);
++        // While a view moves by its offset, scenes are presented in the compositor's transaction, the one that
++        // moves the view, until a scene moves none: a layer reads the setting when the transaction commits.
++        if native_view_layout.moves_by_offset != this.native_views.presents_in_step {
++            this.native_views.presents_in_step = native_view_layout.moves_by_offset;
++            this.renderer.set_presents_with_transaction(native_view_layout.moves_by_offset);
++        }
+         this.renderer.draw(scene);
+         drop(this);
+         native_views::apply_layout(&self.0, native_view_layout);
+diff --git a/gpui_macos/src/window/native_views.rs b/gpui_macos/src/window/native_views.rs
+index ac7407c7..5f112e75 100644
+--- a/gpui_macos/src/window/native_views.rs
++++ b/gpui_macos/src/window/native_views.rs
+@@ -40,6 +40,8 @@ type HitTestCallback = Box<dyn FnMut(Point<Pixels>) -> Option<NativeViewId>>;
+ #[derive(Default)]
+ pub(super) struct NativeViews {
+     views: Vec<AttachedView>,
++    /// Scenes are presented in the compositor's transaction while a view moves by its offset.
++    pub(super) presents_in_step: bool,
+     /// The view GPUI has focused, which is the one that should be first responder.
+     focused: Option<NativeViewId>,
+     /// The view a mouse-down event is being delivered to, which may take
+@@ -103,6 +105,25 @@ struct Placement {
+     container: [f64; 4],
+     /// The whole view, in its container.
+     view: [f64; 4],
++    /// How far the container's layer is moved from its frame, `[x, y]` in points.
++    offset: [f64; 2],
++}
++
++/// A `CGAffineTransform`, for `-[CALayer setAffineTransform:]`.
++#[repr(C)]
++#[derive(Clone, Copy)]
++struct AffineTransform {
++    a: f64,
++    b: f64,
++    c: f64,
++    d: f64,
++    tx: f64,
++    ty: f64,
++}
++
++// SAFETY: matches the layout and encoding of `CGAffineTransform`.
++unsafe impl objc2::Encode for AffineTransform {
++    const ENCODING: objc2::Encoding = objc2::Encoding::Struct("CGAffineTransform", &[f64::ENCODING; 6]);
+ }
+ 
+ impl Placement {
+@@ -114,6 +135,7 @@ impl Placement {
+         content_mask: Bounds<ScaledPixels>,
+         scale_factor: f64,
+         gpui_frame: [f64; 4],
++        offset: Point<ScaledPixels>,
+     ) -> Option<Self> {
+         let visible = bounds.intersect(&content_mask);
+         if visible.is_empty() {
+@@ -136,6 +158,11 @@ impl Placement {
+         Some(Self {
+             container,
+             view: [x - container[0], y - container[1], width, height],
++            // AppKit's y grows upward.
++            offset: [
++                f64::from(offset.x) / scale_factor,
++                -f64::from(offset.y) / scale_factor,
++            ],
+         })
+     }
+ }
+@@ -377,6 +404,9 @@ pub(super) struct Layout {
+     placements: Vec<(NativeViewId, Option<Placement>)>,
+     /// The views the scene shows, from back to front, if that order changed.
+     stacking: Option<Vec<NativeViewId>>,
++    /// A view moves through its offset, which the compositor shows with the next transaction: the scene is
++    /// presented in that transaction too, so the opening and the view move together.
++    pub(super) moves_by_offset: bool,
+ }
+ 
+ /// Works out which attached views the scene moves, shows, hides, or restacks.
+@@ -395,6 +425,7 @@ pub(super) fn plan_layout(state: &MacWindowState, scene: &Scene) -> Layout {
+     ];
+ 
+     let mut placements = Vec::new();
++    let mut moves_by_offset = false;
+     for attached in &state.native_views.views {
+         let placement = scene
+             .native_views
+@@ -406,9 +437,15 @@ pub(super) fn plan_layout(state: &MacWindowState, scene: &Scene) -> Layout {
+                     native_view.content_mask.bounds,
+                     scale_factor,
+                     gpui_frame,
++                    native_view.offset,
+                 )
+             });
+         if attached.placement != placement {
++            if let (Some(before), Some(after)) = (attached.placement, placement)
++                && before.offset != after.offset
++            {
++                moves_by_offset = true;
++            }
+             placements.push((attached.id, placement));
+         }
+     }
+@@ -425,6 +462,7 @@ pub(super) fn plan_layout(state: &MacWindowState, scene: &Scene) -> Layout {
+     Layout {
+         placements,
+         stacking,
++        moves_by_offset,
+     }
+ }
+ 
+@@ -444,8 +482,14 @@ pub(super) fn apply_layout(window_state: &Rc<Mutex<MacWindowState>>, layout: Lay
+                 .iter_mut()
+                 .find(|attached| attached.id == id)
+             {
++                let previous = attached.placement;
+                 attached.placement = placement;
+-                placements.push((attached.view.clone(), attached.container.clone(), placement));
++                placements.push((
++                    attached.view.clone(),
++                    attached.container.clone(),
++                    placement,
++                    previous,
++                ));
+             }
+         }
+         let stacking = layout.stacking.map(|stacking| {
+@@ -480,11 +524,27 @@ pub(super) fn apply_layout(window_state: &Rc<Mutex<MacWindowState>>, layout: Lay
+     let to_rect = |[x, y, width, height]: [f64; 4]| {
+         NSRect::new(NSPoint::new(x, y), NSSize::new(width, height))
+     };
+-    for (view, container, placement) in placements {
++    for (view, container, placement, previous) in placements {
+         match placement {
+             Some(placement) => {
+-                container.setFrame(to_rect(placement.container));
+-                view.setFrame(to_rect(placement.view));
++                // A frame set again, even to the same rect, tells the view it moved.
++                if previous.is_none_or(|previous| previous.container != placement.container) {
++                    container.setFrame(to_rect(placement.container));
++                }
++                if previous.is_none_or(|previous| previous.view != placement.view) {
++                    view.setFrame(to_rect(placement.view));
++                }
++                if previous.is_none_or(|previous| previous.offset != placement.offset) {
++                    let [tx, ty] = placement.offset;
++                    // SAFETY: the container is layer-backed, as every view in GPUI's window is, on the main thread.
++                    unsafe {
++                        let layer: *mut AnyObject = msg_send![&*container, layer];
++                        if !layer.is_null() {
++                            let transform = AffineTransform { a: 1., b: 0., c: 0., d: 1., tx, ty };
++                            let _: () = msg_send![layer, setAffineTransform: transform];
++                        }
++                    }
++                }
+                 container.setHidden(false);
+             }
+             None => {
+@@ -1482,27 +1542,39 @@ mod tests {
+         let gpui_frame = [0., 10., 400., 300.];
+         let bounds = scaled(100., 40., 200., 400.);
+ 
+-        let unclipped = Placement::new(bounds, scaled(0., 0., 800., 600.), 2., gpui_frame);
++        let unclipped = Placement::new(bounds, scaled(0., 0., 800., 600.), 2., gpui_frame, Point::default());
+         assert_eq!(
+             unclipped,
+             Some(Placement {
+                 container: [50., 90., 100., 200.],
+                 view: [0., 0., 100., 200.],
++                offset: [0., 0.],
+             })
+         );
+ 
+         // Clipping the top 60 and left 20 pixels shrinks the container, and the
+         // view keeps its size and stays where it was in the window.
+-        let clipped = Placement::new(bounds, scaled(120., 100., 800., 600.), 2., gpui_frame);
++        let clipped = Placement::new(bounds, scaled(120., 100., 800., 600.), 2., gpui_frame, Point::default());
+         assert_eq!(
+             clipped,
+             Some(Placement {
+                 container: [60., 90., 90., 170.],
+                 view: [-10., 0., 100., 200.],
++                offset: [0., 0.],
+             })
+         );
+ 
+-        let hidden = Placement::new(bounds, scaled(0., 500., 800., 100.), 2., gpui_frame);
++        // An offset moves only the layer: down and right in GPUI is down and right on screen.
++        let offset = Placement::new(
++            bounds,
++            scaled(0., 0., 800., 600.),
++            2.,
++            gpui_frame,
++            point(ScaledPixels::from(40.), ScaledPixels::from(20.)),
++        );
++        assert_eq!(offset.map(|placement| placement.offset), Some([20., -10.]));
++
++        let hidden = Placement::new(bounds, scaled(0., 500., 800., 100.), 2., gpui_frame, Point::default());
+         assert_eq!(hidden, None);
+     }
+ 

@@ -1145,11 +1145,15 @@ impl MacWindow {
             let native_view_ptr = NonNull::new_unchecked(native_view);
             let mut view_link = None;
             let state = Rc::new_cyclic(|weak_state| {
-                let frames = is_macos_version_at_least(NSOperatingSystemVersion {
-                    majorVersion: 14,
-                    minorVersion: 0,
-                    patchVersion: 0,
-                })
+                // GPUI_MACOS_DISPLAY_LINK=cv paces frames with the display's CVDisplayLink, which keeps
+                // ticking while other windows cover this one; a view's CADisplayLink pauses then.
+                let paced_by_view = std::env::var_os("GPUI_MACOS_DISPLAY_LINK").is_none_or(|value| value != "cv");
+                let frames = (paced_by_view
+                    && is_macos_version_at_least(NSOperatingSystemVersion {
+                        majorVersion: 14,
+                        minorVersion: 0,
+                        patchVersion: 0,
+                    }))
                 .then(|| {
                     let weak_state = weak_state.clone();
                     let native_view = native_view_ptr.cast::<NSView>();
@@ -2257,6 +2261,12 @@ impl PlatformWindow for MacWindow {
         let native_view_layout = native_views::plan_layout(&this, scene);
         native_views::update_background(&mut this, scene);
         native_views::scene_drawn(&mut this, scene);
+        // While a view moves by its offset, scenes are presented in the compositor's transaction, the one that
+        // moves the view, until a scene moves none: a layer reads the setting when the transaction commits.
+        if native_view_layout.moves_by_offset != this.native_views.presents_in_step {
+            this.native_views.presents_in_step = native_view_layout.moves_by_offset;
+            this.renderer.set_presents_with_transaction(native_view_layout.moves_by_offset);
+        }
         this.renderer.draw(scene);
         drop(this);
         native_views::apply_layout(&self.0, native_view_layout);
