@@ -214,6 +214,11 @@ pub struct BrowserWindow {
     sidebar_hovered: bool,
     /// How far the address row's actions have faded in.
     address_actions: Animated,
+    /// The divider's Clear: how far it has come, its arrow, its hover color; and the shown tab a first Clear left.
+    clear_shown: Animated,
+    clear_arrow: Animated,
+    clear_hover: Animated,
+    clear_kept: Option<TabId>,
     /// Tabs whose page makes sound now, and tabs silenced.
     audible: std::collections::HashSet<TabId>,
     muted: std::collections::HashSet<TabId>,
@@ -289,6 +294,10 @@ impl BrowserWindow {
             tooltips: Default::default(),
             sidebar_hovered: false,
             address_actions: Animated::new(0.),
+            clear_shown: Animated::new(0.),
+            clear_arrow: Animated::new(0.),
+            clear_hover: Animated::new(0.),
+            clear_kept: None,
             audible: Default::default(),
             muted: Default::default(),
             sidebar_visible: true,

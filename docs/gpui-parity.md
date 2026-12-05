@@ -225,6 +225,9 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   chevron turning with the section.
 - Folders: icon with swinging panels (0.25 s), collapse 0.2 s / expand 0.25 s row motion, folder preview on hover
   (0.5 s, `BrowserFolderPreview`), rename, New Folder, nesting. GPUI: folders toggle at once with a rotated chevron.
+- Clear: GPUI shows it at the divider's end while the pointer is over the sidebar, the line stopping short of it
+  (`clear-shown`, 0.6 %); the first press archives the other tabs and keeps the one shown, an arrow then drops in
+  before the word, and the second press archives that one too.
 - Today groups and their headers (`BrowserSidebarTodayGroupHeader`); Clear with its two steps, divider and fade
   (0.1 s; hover text 0.12 s); Tidy Tabs.
 

@@ -401,18 +401,10 @@ impl BrowserWindow {
             });
         }
         if !rows.pinned.is_empty() {
-            // The divider between the pinned rows and the others.
-            entries.push((
-                "divider".into(),
-                theme::DIVIDER_HEIGHT,
-                div()
-                    .size_full()
-                    .flex()
-                    .items_center()
-                    .px(theme::DIVIDER_INSET)
-                    .child(div().w_full().h(theme::DIVIDER_THICKNESS).bg(theme.sidebar_divider))
-                    .into_any_element(),
-            ));
+            // The divider between the pinned rows and the others, with Clear at its end while the pointer is over the
+            // sidebar of the Space shown.
+            let divider = self.render_divider(&space.id, &rows.temporary, width, theme, window, cx);
+            entries.push(("divider".into(), theme::DIVIDER_HEIGHT, divider));
         }
         entries.push((
             "new-tab".into(),
@@ -1298,5 +1290,127 @@ impl BrowserWindow {
             })
             .detach();
         }
+    }
+}
+
+impl BrowserWindow {
+    /// The divider, and Clear at its end as AppKit's `BrowserNativeSidebarClearDivider` shows it: the line stops short
+    /// of it as it fades in; the first Clear archives the other tabs and keeps the one shown, and an arrow then drops
+    /// in before the word for the second, which archives that one too.
+    fn render_divider(
+        &mut self,
+        space_id: &str,
+        temporary: &[String],
+        width: Pixels,
+        theme: &Theme,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let shows = self.sidebar_hovered
+            && window.is_window_active()
+            && !temporary.is_empty()
+            && self.session.selected_space().id == space_id;
+        let shown = self.session.shown_tab().map(|tab| tab.id().to_owned()).filter(|id| temporary.contains(id));
+        let includes_active = temporary.len() == 1 || (shown.is_some() && self.clear_kept == shown);
+        let is_selected_space = self.session.selected_space().id == space_id;
+        if is_selected_space {
+            self.clear_shown.set(if shows { 1. } else { 0. }, Curve::HOVER);
+            self.clear_arrow.set(if includes_active { 1. } else { 0. }, if includes_active { Curve::CLEAR_ARROW_DROP } else { Curve::SIDEBAR });
+        }
+        let progress = if is_selected_space { self.clear_shown.value() } else { 0. };
+        let arrow = if is_selected_space { self.clear_arrow.value() } else { 0. };
+        let hover = self.clear_hover.value();
+        if self.clear_shown.is_running() || self.clear_arrow.is_running() || self.clear_hover.is_running() {
+            window.request_animation_frame();
+        }
+        let font = gpui::Font { weight: gpui::FontWeight::BOLD, ..gpui::font(theme::ui_font_family()) };
+        let run = gpui::TextRun { len: 5, font, color: gpui::black(), background_color: None, underline: None, strikethrough: None };
+        let text_width = f32::from(window.text_system().shape_line("Clear".into(), px(10.), &[run], None).width).ceil() + 4.;
+        let arrow_width = 10. * arrow;
+        let padding = 8.;
+        let button_width = text_width + arrow_width + padding * 2.;
+        let button_x = f32::from(width) - button_width;
+        // The line stops 10 pt short of the word (or its arrow), not of the button's padding.
+        let full_end = f32::from(width - theme::DIVIDER_INSET);
+        let clear_end = button_x + padding - 10.;
+        let line_end = full_end - (full_end - clear_end) * progress;
+        let mix = |from: gpui::Rgba, to: gpui::Rgba, t: f32| gpui::Rgba {
+            r: from.r + (to.r - from.r) * t,
+            g: from.g + (to.g - from.g) * t,
+            b: from.b + (to.b - from.b) * t,
+            a: from.a + (to.a - from.a) * t,
+        };
+        let color = mix(theme.sidebar_clear_button_foreground, theme.secondary_text, hover);
+        let line = div()
+            .absolute()
+            .left(theme::DIVIDER_INSET)
+            .top((theme::DIVIDER_HEIGHT - theme::DIVIDER_THICKNESS) / 2.)
+            .w(px((line_end - f32::from(theme::DIVIDER_INSET)).max(0.)))
+            .h(theme::DIVIDER_THICKNESS)
+            .bg(theme.sidebar_divider);
+        let mut divider = div().relative().size_full().child(line);
+        if progress > 0. {
+            let space = space_id.to_owned();
+            let drop = 8. * (1. - arrow);
+            let arrow_symbol = symbol("arrow.down", 10., Weight::Heavy);
+            divider = divider.child(
+                div()
+                    .id("browser.sidebar.clear-temporary")
+                    .role(Role::Button)
+                    .accessibility_id("browser.sidebar.clear-temporary")
+                    .aria_label("Clear")
+                    .absolute()
+                    .left(px(button_x))
+                    .top(px(0.))
+                    .w(px(button_width))
+                    .h(theme::DIVIDER_HEIGHT)
+                    .opacity(progress)
+                    .on_hover(cx.listener(|this, hovered: &bool, _, cx| {
+                        this.clear_hover.set(if *hovered { 1. } else { 0. }, Curve::CLEAR_HOVER);
+                        cx.notify();
+                    }))
+                    .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                    .on_click(cx.listener(move |this, _, window, cx| this.clear_temporary_tabs(&space, window, cx)))
+                    .when(arrow > 0., |button| {
+                        button.child(
+                            svg()
+                                .path(arrow_symbol.path.clone())
+                                .absolute()
+                                .left(px(padding - 0.5 - 10. * (1. - arrow)))
+                                .top((theme::DIVIDER_HEIGHT - arrow_symbol.size.height) / 2. - px(2.) - px(drop))
+                                .w(arrow_symbol.size.width)
+                                .h(arrow_symbol.size.height)
+                                .opacity(arrow)
+                                .text_color(color),
+                        )
+                    })
+                    .child(
+                        div()
+                            .absolute()
+                            .left(px(padding + arrow_width + 2.))
+                            .top((theme::DIVIDER_HEIGHT - px(16.)) / 2.)
+                            .h(px(16.))
+                            .whitespace_nowrap()
+                            .text_size(px(10.))
+                            .line_height(px(16.))
+                            .font_weight(gpui::FontWeight::BOLD)
+                            .text_color(color)
+                            .child("Clear"),
+                    ),
+            );
+        }
+        divider.into_any_element()
+    }
+
+    /// Clear: archives the Space's other tabs, keeping the one shown until a second Clear, as AppKit's does.
+    fn clear_temporary_tabs(&mut self, space_id: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let temporary = self.session.rows(space_id).temporary;
+        let shown = self.session.shown_tab().map(|tab| tab.id().to_owned()).filter(|id| temporary.contains(id));
+        let includes_active = temporary.len() == 1 || (shown.is_some() && self.clear_kept == shown);
+        for id in temporary.iter().filter(|id| includes_active || Some(*id) != shown.as_ref()) {
+            self.close_tab_id(id, window, cx);
+        }
+        self.clear_kept = if includes_active { None } else { shown };
+        cx.notify();
     }
 }

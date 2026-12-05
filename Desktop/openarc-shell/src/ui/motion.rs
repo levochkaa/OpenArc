@@ -76,6 +76,10 @@ impl Curve {
     pub const LINK_STATUS: Curve = Curve::EaseOut(0.2);
     /// Reload and Stop dissolving into each other.
     pub const RELOAD_DISSOLVE: Curve = Curve::EaseInOut(0.1);
+    /// Clear's arrow dropping in.
+    pub const CLEAR_ARROW_DROP: Curve = bezier(0.25, 0.215, 0.61, 0.355, 1.);
+    /// Clear's color as the pointer comes and goes.
+    pub const CLEAR_HOVER: Curve = Curve::EaseInOut(0.12);
     /// The floating menu opening and closing.
     pub const MENU_IN: Curve = bezier(0.1, 0.215, 0.61, 0.355, 1.);
     pub const MENU_OUT: Curve = bezier(0.07, 0.215, 0.61, 0.355, 1.);
