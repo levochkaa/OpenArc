@@ -134,6 +134,16 @@ impl ButtonStyle {
 pub struct ButtonMotion {
     hover: Animated,
     press: Animated,
+    /// The symbol shown, and the one it replaced while they dissolve into each other.
+    symbol: String,
+    previous_symbol: Option<String>,
+    dissolve: Animated,
+}
+
+/// Reload and Stop dissolve into each other in place.
+fn dissolves(from: &str, to: &str) -> bool {
+    let pair = ["xmark", "arrow.clockwise"];
+    pair.contains(&from) && pair.contains(&to)
 }
 
 fn mix(from: Rgba, to: Rgba, fraction: f32) -> Rgba {
@@ -158,11 +168,33 @@ pub fn chrome_button(
     cx: &mut App,
 ) -> Stateful<Div> {
     let id = id.into();
-    let motion = window
-        .use_keyed_state(id.clone(), cx, |_, _| ButtonMotion { hover: Animated::new(0.), press: Animated::new(0.) });
-    let (hover, press, running) = {
+    let motion = window.use_keyed_state(id.clone(), cx, |_, _| ButtonMotion {
+        hover: Animated::new(0.),
+        press: Animated::new(0.),
+        symbol: symbol_name.to_owned(),
+        previous_symbol: None,
+        dissolve: Animated::new(1.),
+    });
+    motion.update(cx, |motion, _| {
+        if motion.symbol != symbol_name {
+            let previous = std::mem::replace(&mut motion.symbol, symbol_name.to_owned());
+            if dissolves(&previous, symbol_name) {
+                motion.previous_symbol = Some(previous);
+                motion.dissolve.jump(0.);
+                motion.dissolve.set(1., Curve::RELOAD_DISSOLVE);
+            }
+        }
+    });
+    let (hover, press, dissolve, previous_symbol, running) = {
         let motion = motion.read(cx);
-        (motion.hover.value(), motion.press.value(), motion.hover.is_running() || motion.press.is_running())
+        let dissolve = motion.dissolve.value();
+        (
+            motion.hover.value(),
+            motion.press.value(),
+            dissolve,
+            motion.previous_symbol.clone().filter(|_| dissolve < 1.),
+            motion.hover.is_running() || motion.press.is_running() || motion.dissolve.is_running(),
+        )
     };
     if running {
         window.request_animation_frame();
@@ -244,6 +276,20 @@ pub fn chrome_button(
         .size(style.size)
         .when_some(style.resting_background, |button, resting| button.bg(resting).rounded(style.corner_radius))
         .child(div().absolute().top(inset).left(inset).right(inset).bottom(inset).rounded(style.corner_radius).bg(fill))
+        .when_some(previous_symbol, |button, previous| {
+            let old = symbol(&previous, style.symbol_size, style.symbol_weight);
+            button.child(
+                svg()
+                    .path(old.path)
+                    .absolute()
+                    .left((style.size - old.size.width) / 2.)
+                    .top((style.size - old.size.height) / 2.)
+                    .w(old.size.width)
+                    .h(old.size.height)
+                    .text_color(tint)
+                    .with_transformation(transformation.clone().with_alpha(1. - dissolve)),
+            )
+        })
         .child(
             svg()
                 .path(glyph.path)
@@ -253,7 +299,7 @@ pub fn chrome_button(
                 .w(glyph.size.width)
                 .h(glyph.size.height)
                 .text_color(tint)
-                .with_transformation(transformation),
+                .with_transformation(transformation.with_alpha(dissolve)),
         )
         .on_hover(on_hover)
         .when(enabled, |button| {
