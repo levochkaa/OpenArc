@@ -102,6 +102,9 @@ final class BrowserNativeSidebarNSView: NSView {
     private var outsidePreviewPanel: NSPanel?
     /// The tab shown before a drag selected the dragged one.
     private var tabSelectedBeforeDrag: String?
+    /// The tab a press on a row showed at once, and the tab shown before it, until
+    /// the next press; a drag from that press goes back to the earlier page over the page.
+    private var pressSelection: (tabID: String, previous: String?)?
     /// The dragged tab's page as it looked when the drag began, shown outside the window.
     private var draggedPageThumbnail: NSImage?
     private var draggedPageThumbnailTabID: String?
@@ -304,6 +307,7 @@ final class BrowserNativeSidebarNSView: NSView {
             .otherMouseDown,
         ]) { [weak self] event in
             guard let self, event.window === window else { return event }
+            pressSelection = nil
             state.resignRenamingFirstResponderIfNeeded(for: event, in: self)
             return event
         }
@@ -847,6 +851,17 @@ final class BrowserNativeSidebarNSView: NSView {
     /// A tab from another Space is never activated, so a drag cannot switch Spaces.
     private func activateSingleDraggedTab(_ item: BrowserSidebarItemID) {
         tabSelectedBeforeDrag = nil
+        let pressed = pressSelection
+        pressSelection = nil
+        // The press already showed the tab: the page before it is the one to come back.
+        if case .tab(let id) = item, state.model.selectedTabID == id, let pressed, pressed.tabID == id,
+           let previous = pressed.previous, previous != id,
+           state.snapshot.splitMembers(ofTabID: id)?.contains(previous) != true,
+           state.model.tabs.contains(where: { $0.id == previous })
+        {
+            tabSelectedBeforeDrag = previous
+            return
+        }
         guard case .tab(let id) = item, !state.selectedSidebarTabIDs.contains(id),
               state.model.selectedTabID != id,
               state.snapshot.splitMembers(ofTabID: id)?.contains(state.model.selectedTabID ?? "") != true,
@@ -1537,7 +1552,11 @@ final class BrowserNativeSidebarNSView: NSView {
             }
             state.handleSidebarTabSelection(tab, in: section)
         }
-        row.onShowSelectionAtOnce = { [weak self] row in self?.showSelectionAtOnce(on: row) }
+        row.onShowSelectionAtOnce = { [weak self] row in
+            guard let self else { return }
+            pressSelection = (tab.id, state.model.selectedTabID)
+            showSelectionAtOnce(on: row)
+        }
         row.onModifiedSelect = { [weak state] modifiers in
             guard let state else { return }
             state.dismissRenamingIfNeeded()
