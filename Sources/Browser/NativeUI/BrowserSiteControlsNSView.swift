@@ -875,6 +875,8 @@ final class BrowserNativeURLButton: BrowserNativePressableView {
         placeholderIcon.isHidden = true
         textContainer.addSubview(placeholderIcon)
         textContainer.wantsLayer = true
+        // The magnifier slides out past the row's leading edge.
+        textContainer.layer?.masksToBounds = true
         label.setAccessibilityElement(false)
         cornerRadius = BrowserChromeLayout.currentURLRowCornerRadius
     }
@@ -934,17 +936,67 @@ final class BrowserNativeURLButton: BrowserNativePressableView {
     /// A placeholder shows the search prompt after a magnifier in a fainter color.
     func update(title: String, isPlaceholder: Bool = false) {
         if self.isPlaceholder != isPlaceholder {
+            let slides = !isToolbar && window != nil && !isHiddenOrHasHiddenAncestor && !label.stringValue.isEmpty
+                && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
             self.isPlaceholder = isPlaceholder
-            placeholderIcon.isHidden = !isPlaceholder
             label.textColor = isPlaceholder
                 ? BrowserChromeColors.commandBarPlaceholder
                 : BrowserChromeColors
                     .currentURLText
+            if slides {
+                slidePlaceholder(in: isPlaceholder)
+            } else {
+                placeholderIcon.isHidden = !isPlaceholder
+            }
             needsLayout = true
         }
         label.stringValue = title
         setAccessibilityLabel(title)
         label.alignment = isToolbar ? .center : .left
         label.lineBreakMode = isToolbar ? .byTruncatingMiddle : .byClipping
+    }
+
+    /// The search prompt and its magnifier slide in from where the address started, and
+    /// the address slides back from where the prompt was, the magnifier leaving past the edge.
+    private func slidePlaceholder(in entering: Bool) {
+        let shift = BrowserChromeLayout.sidebarAddressPlaceholderTextLeading
+            - BrowserChromeLayout.sidebarCurrentURLTextLeading
+        let timing = CAMediaTimingFunction(controlPoints: 0.2, 0.8, 0.2, 1)
+        let duration = 0.2
+        func slide(_ view: NSView, from: CGFloat, to: CGFloat, fadeFrom: Float? = nil, fadeTo: Float? = nil) {
+            guard let layer = view.layer else { return }
+            let move = CABasicAnimation(keyPath: "position.x")
+            move.isAdditive = true
+            move.fromValue = from
+            move.toValue = to
+            move.duration = duration
+            move.timingFunction = timing
+            move.fillMode = .both
+            move.isRemovedOnCompletion = true
+            layer.add(move, forKey: "placeholderSlide")
+            if let fadeFrom, let fadeTo {
+                let fade = CABasicAnimation(keyPath: "opacity")
+                fade.fromValue = fadeFrom
+                fade.toValue = fadeTo
+                fade.duration = duration
+                fade.timingFunction = timing
+                fade.fillMode = .both
+                layer.add(fade, forKey: "placeholderFade")
+            }
+        }
+        CATransaction.begin()
+        if entering {
+            placeholderIcon.isHidden = false
+            slide(label, from: -shift, to: 0)
+            slide(placeholderIcon, from: -shift, to: 0, fadeFrom: 0, fadeTo: 1)
+        } else {
+            CATransaction.setCompletionBlock { [weak self] in
+                guard let self, !isPlaceholder else { return }
+                placeholderIcon.isHidden = true
+            }
+            slide(label, from: shift, to: 0)
+            slide(placeholderIcon, from: 0, to: -shift, fadeFrom: 1, fadeTo: 0)
+        }
+        CATransaction.commit()
     }
 }
