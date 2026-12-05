@@ -293,7 +293,8 @@ pub struct BrowserWindow {
     loading_since: HashMap<TabId, std::time::Instant>,
     loading_indicator: loading_indicator::LoadingIndicator,
     /// Find in page, while it shows.
-    find_bar: Option<(Entity<find_bar::FindBar>, Subscription)>,
+    /// The find bar, its subscription, and the pop-up window it shows in where pages cover the window.
+    find_bar: Option<(Entity<find_bar::FindBar>, Subscription, Option<WindowHandle<find_bar::FindBar>>)>,
     /// The search engine's suggestions and the text they answer.
     remote_suggestions: Option<(String, Vec<String>)>,
     remote_task: Option<Task<()>>,
@@ -608,7 +609,7 @@ impl BrowserWindow {
             }
             PageEvent::FindResult { page, matches, active, .. } => {
                 if self.shown_page == Some(page)
-                    && let Some((bar, _)) = &self.find_bar
+                    && let Some((bar, ..)) = &self.find_bar
                 {
                     bar.update(cx, |bar, cx| bar.set_matches(matches, active, cx));
                 }
@@ -885,8 +886,14 @@ impl BrowserWindow {
         if self.shown_page.is_none() {
             return;
         }
-        if let Some((bar, _)) = &self.find_bar {
-            window.focus(&bar.focus_handle(cx), cx);
+        if let Some((bar, _, popup)) = &self.find_bar {
+            let focus = bar.focus_handle(cx);
+            match popup {
+                Some(popup) => {
+                    popup.update(cx, |_, popup, cx| popup.focus(&focus, cx)).ok();
+                }
+                None => window.focus(&focus, cx),
+            }
             return;
         }
         let theme = Theme::for_window(window);
@@ -903,15 +910,61 @@ impl BrowserWindow {
                 }
                 find_bar::FindEvent::Dismissed => {
                     this.engine.stop_finding(page);
-                    this.find_bar = None;
+                    if let Some((_, _, Some(popup))) = this.find_bar.take() {
+                        popup.update(cx, |_, popup, _| popup.remove_window()).ok();
+                    }
                     this.focus_page(window, cx);
                     cx.notify();
                 }
             }
         });
-        window.focus(&bar.focus_handle(cx), cx);
-        self.find_bar = Some((bar, subscription));
+        let popup = if crate::platform::PAGES_COVER_THE_WINDOW {
+            self.open_find_bar_popup(&bar, window, cx)
+        } else {
+            window.focus(&bar.focus_handle(cx), cx);
+            None
+        };
+        self.find_bar = Some((bar, subscription, popup));
         cx.notify();
+    }
+
+    /// Where pages cover the window (Windows, Linux), the find bar shows in a pop-up window the browser window
+    /// owns, 10 pt inside the page's top trailing corner, as the command bar does.
+    fn open_find_bar_popup(
+        &self,
+        bar: &Entity<find_bar::FindBar>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Option<WindowHandle<find_bar::FindBar>> {
+        let inset = theme::CONTENT_EDGE_INSET;
+        let content_left = if self.sidebar_visible { self.sidebar_width } else { inset };
+        let content_width = window.viewport_size().width - content_left - inset;
+        let x = content_left + content_width - find_bar::INSET - find_bar::WIDTH;
+        let y = inset + find_bar::INSET;
+        let options = WindowOptions {
+            window_bounds: Some(WindowBounds::Windowed(Bounds::new(
+                window.bounds().origin + point(x, y),
+                size(find_bar::WIDTH, find_bar::HEIGHT),
+            ))),
+            titlebar: None,
+            kind: WindowKind::PopUp,
+            focus: true,
+            show: true,
+            is_movable: false,
+            is_resizable: false,
+            is_minimizable: false,
+            window_background: WindowBackgroundAppearance::Opaque,
+            ..WindowOptions::default()
+        };
+        let owner = crate::platform::native_window(window);
+        let root = bar.clone();
+        cx.open_window(options, move |popup, cx| {
+            crate::platform::own_popup(popup, owner, x, y);
+            popup.focus(&root.focus_handle(cx), cx);
+            root
+        })
+        .map_err(|error| log::error!("cannot open the find bar: {error:#}"))
+        .ok()
     }
 
     fn quit(&mut self, _: &Quit, _: &mut Window, cx: &mut Context<Self>) {
@@ -1731,7 +1784,7 @@ impl Render for BrowserWindow {
             .child(self.render_content(&theme, content_left, content_width, page_frame_left, cx))
             .children(hover_sidebar)
             .children(indicator)
-            .children(self.find_bar.as_ref().map(|(bar, _)| {
+            .children(self.find_bar.as_ref().filter(|(_, _, popup)| popup.is_none()).map(|(bar, ..)| {
                 // 10 pt inside the page's top trailing corner.
                 let x = content_left + content_width - find_bar::INSET - find_bar::WIDTH;
                 let y = theme::CONTENT_EDGE_INSET + find_bar::INSET;
