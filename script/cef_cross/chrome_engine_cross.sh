@@ -209,9 +209,12 @@ build() {
   [[ -f "$SRC/$OUT/args.gn" ]] || die "no $OUT; run prepare"
   apply_layer
   win_env
-  local target=chrome_framework
-  [[ "$TARGET" == mac ]] || target=chrome
-  step "build $target"
+  local -a targets=(chrome_framework)
+  [[ "$TARGET" == mac ]] || targets=(chrome)
+  # Linux: Chrome's setuid sandbox helper, for systems that keep unprivileged user namespaces from Chrome's own
+  # sandbox (docs/gpui-shell.md).
+  [[ "$TARGET" == linux ]] && targets+=(chrome_sandbox)
+  step "build ${targets[*]}"
   # -k 0 builds everything it can past a failure, so a layer error shows up at
   # the end of a first build together with the rest, and the next run only
   # rebuilds what failed.
@@ -220,7 +223,7 @@ build() {
   local idle=(nice -n 19) jobs=()
   command -v ionice >/dev/null && idle=(ionice -c3 nice -n 19)
   [[ -n "${NINJA_JOBS:-}" ]] && jobs=(-j "$NINJA_JOBS")
-  (cd "$SRC" && "${idle[@]}" autoninja -C "$OUT" -k 0 "${jobs[@]}" "$target") || die "build"
+  (cd "$SRC" && "${idle[@]}" autoninja -C "$OUT" -k 0 "${jobs[@]}" "${targets[@]}") || die "build"
   echo "build exit 0"
 }
 
@@ -246,6 +249,8 @@ package_files() {
   for file in "${files[@]}"; do
     [[ -e "$out/$file" ]] && cp -L "$out/$file" "$ARTIFACTS/dist/"
   done
+  # Chrome looks for its sandbox helper as chrome-sandbox beside its executable.
+  [[ -f "$ARTIFACTS/dist/chrome_sandbox" ]] && mv "$ARTIFACTS/dist/chrome_sandbox" "$ARTIFACTS/dist/chrome-sandbox"
   cp -L "$out"/*.pak "$ARTIFACTS/dist/"
   # Windows: chrome.exe's side-by-side manifest names the version's assembly (<version>.manifest).
   [[ "$TARGET" == win ]] && cp -L "$out"/*.manifest "$ARTIFACTS/dist/"

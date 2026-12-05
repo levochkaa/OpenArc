@@ -22,6 +22,8 @@ pub enum Weight {
 }
 
 impl Weight {
+    /// The weight macOS draws symbols at.
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
     fn raw(self) -> f64 {
         match self {
             Weight::Regular => 0.,
@@ -51,6 +53,7 @@ pub struct Symbol {
 }
 
 /// Pixels a point the symbols are drawn at: enough for every Retina screen and the press scales.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 const SCALE: f64 = 3.;
 
 struct Entry {

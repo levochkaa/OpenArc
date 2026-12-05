@@ -267,6 +267,12 @@ linux_build() {
       cp -ru \$engine/* $LINUX_DIR/chrome-engine/
       cp --remove-destination target/chrome-shell/$profile/libopenarc_desktop.so \
         $LINUX_DIR/chrome-engine/libopenarc_chrome_shell.so
+      # Chrome's sandbox: its own user-namespace one where the kernel allows unprivileged user namespaces, else
+      # the setuid helper, which only root can make so.
+      helper=$LINUX_DIR/chrome-engine/chrome-sandbox
+      if [ -f \$helper ] && ! sudo -n sh -c \"chown root:root \$helper && chmod 4755 \$helper\" 2>/dev/null; then
+        echo 'chrome-sandbox is not setuid root (no passwordless sudo): Chrome needs unprivileged user namespaces'
+      fi
     fi"
 }
 
@@ -284,7 +290,9 @@ linux_run() {
       sleep 1
     fi
     cd $LINUX_DIR && rm -f openarc-shell.log
-    env DISPLAY=$display OPENARC_DATA_DIR=\$HOME/$REMOTE_ROOT/data setsid -f ./openarc --no-activate \
+    # Mesa's device-select Vulkan layer waits on WSLg's Wayland socket forever while GPUI picks its GPU for an X
+    # display; GPUI needs no device selection.
+    env DISPLAY=$display NODEVICE_SELECT=1 OPENARC_DATA_DIR=\$HOME/$REMOTE_ROOT/data setsid -f ./openarc --no-activate \
       --openarc-shell-log=debug --openarc-shell-log-file=$LINUX_DIR/openarc-shell.log $forwarded >/dev/null 2>&1
     echo started"
 }

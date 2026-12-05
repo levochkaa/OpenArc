@@ -270,7 +270,7 @@ pub fn hide_system_window_buttons(window: &Window) {
 
 /// Where a context menu shows: the window's view (macOS), taken before the menu opens.
 #[derive(Clone, Copy)]
-pub struct MenuAnchor(*mut c_void);
+pub struct MenuAnchor(#[cfg_attr(not(target_os = "macos"), allow(dead_code))] *mut c_void);
 
 impl MenuAnchor {
     pub fn of(window: &Window) -> Option<Self> {
