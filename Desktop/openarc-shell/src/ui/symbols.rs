@@ -82,10 +82,16 @@ fn drawn(name: &str) -> Option<Entry> {
         "space.dot" => {
             r#"<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8" viewBox="0 0 8 8"><circle cx="4" cy="4" r="4"/></svg>"#
         }
+        // Site controls, as the AppKit interface's `BrowserNativeBarGlyph.siteControls` draws it: two sliders in a
+        // rounded square, the bars stopping at hollow ring knobs.
+        "drawn.site-controls" => {
+            r#"<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16"><defs><mask id="gaps"><rect width="16" height="16" fill="white"/><circle cx="9.8" cy="5.5" r="2.35" fill="black"/><circle cx="6.2" cy="10.5" r="2.35" fill="black"/></mask></defs><rect x="0.75" y="0.75" width="14.5" height="14.5" rx="4.6" fill="none" stroke="black" stroke-width="1.5"/><g mask="url(#gaps)" stroke="black" stroke-width="1.5" stroke-linecap="round"><line x1="4.2" y1="5.5" x2="11.8" y2="5.5"/><line x1="4.2" y1="10.5" x2="11.8" y2="10.5"/></g><circle cx="9.8" cy="5.5" r="1.6" fill="none" stroke="black" stroke-width="1.5"/><circle cx="6.2" cy="10.5" r="1.6" fill="none" stroke="black" stroke-width="1.5"/></svg>"#
+        }
         _ => return None,
     };
     let (width, height) = match name {
         "space.dot" => (8., 8.),
+        "drawn.site-controls" => (16., 16.),
         "drawn.slash" => (4., 15.),
         _ => (14., 14.),
     };

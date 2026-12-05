@@ -250,6 +250,10 @@ impl BrowserWindow {
         let footer = self.render_footer(theme, window, cx);
         div()
             .id("browser.sidebar")
+            .on_hover(cx.listener(|this, hovered: &bool, _, cx| {
+                this.sidebar_hovered = *hovered;
+                cx.notify();
+            }))
             .w(self.sidebar_width)
             .h_full()
             .flex_none()

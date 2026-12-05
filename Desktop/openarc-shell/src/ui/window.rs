@@ -210,6 +210,10 @@ pub struct BrowserWindow {
     /// Change Icon's picker while it shows, and the tab it picks for.
     icon_picker: Option<(gpui::WindowHandle<crate::ui::icon_picker::IconPicker>, String)>,
     tooltips: crate::ui::tooltip::Tooltips,
+    /// The pointer over the sidebar in the key window: the address row shows its actions.
+    sidebar_hovered: bool,
+    /// How far the address row's actions have faded in.
+    address_actions: Animated,
     /// Tabs whose page makes sound now, and tabs silenced.
     audible: std::collections::HashSet<TabId>,
     muted: std::collections::HashSet<TabId>,
@@ -283,6 +287,8 @@ impl BrowserWindow {
             icon_picker: None,
             window_handle: None,
             tooltips: Default::default(),
+            sidebar_hovered: false,
+            address_actions: Animated::new(0.),
             audible: Default::default(),
             muted: Default::default(),
             sidebar_visible: true,

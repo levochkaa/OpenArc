@@ -12,6 +12,7 @@ use gpui::{
 use super::{BrowserWindow, GoBack, GoForward, OpenLocation, Reload, ToggleSidebar};
 use crate::ui::{
     chrome_button::{ButtonStyle, PressEffect, chrome_button_hovered},
+    motion::Curve,
     tooltip::{self, TooltipContent},
     symbols::{Weight, symbol},
     theme::{self, Theme},
@@ -188,12 +189,25 @@ impl BrowserWindow {
             .flex_none()
             .gap(theme::SIDEBAR_SECTION_SPACING)
             .child(buttons)
-            .child(self.render_address_row(theme, window))
+            .child(self.render_address_row(theme, window, cx))
             .into_any_element()
     }
 
-    /// The current page's address, or the search prompt with no page; a click opens the command bar on it.
-    fn render_address_row(&self, theme: &Theme, window: &Window) -> AnyElement {
+    /// The current page's address, or the search prompt with no page; a click opens the command bar on it. While the
+    /// pointer is over the sidebar of the key window, Copy Link and the site's controls fade in at its end (0.15 s),
+    /// as the AppKit row's `BrowserSiteControlsNSView` shows them, and the address fades out before them.
+    fn render_address_row(&mut self, theme: &Theme, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        let has_page = self.session.shown_tab().is_some();
+        let shows_actions = self.sidebar_hovered && window.is_window_active() && has_page;
+        self.address_actions.set(if shows_actions { 1. } else { 0. }, Curve::APPEARANCE);
+        let actions_opacity = self.address_actions.value();
+        if self.address_actions.is_running() {
+            window.request_animation_frame();
+        }
+        // The address makes room for the actions at once and takes it back once they have faded out.
+        let action_size = px(28.);
+        let actions_width = action_size * 2. + px(5.);
+        let masked = if shows_actions || actions_opacity > 0. { actions_width } else { px(3.) };
         let url = self.session.shown_tab().map(|tab| tab.display_url()).unwrap_or_default();
         let placeholder = url.is_empty();
         // The fade at the row's end covers the address with what lies behind it: the row's fill over the window's
@@ -212,13 +226,43 @@ impl BrowserWindow {
         let leading = if placeholder { px(32.) } else { theme::CURRENT_URL_TEXT_LEADING } + px(2.);
         let magnifier = symbol("magnifyingglass", 12.5, Weight::Regular);
         let fade = |color: Rgba| {
-            // The address fades out 3 pt before the row's end, over 16 pt.
-            let width = theme::CURRENT_URL_FADE_WIDTH + px(3.);
+            // The address fades out over 16 pt before the masked end of the row: 3 pt, or the actions' width.
+            let width = theme::CURRENT_URL_FADE_WIDTH + masked;
             let start = f32::from(theme::CURRENT_URL_FADE_WIDTH) / f32::from(width);
             div().absolute().top(px(0.)).bottom(px(0.)).right(px(0.)).w(width).rounded_r(theme::ROW_RADIUS).bg(
                 linear_gradient(90., linear_color_stop(Rgba { a: 0., ..color }, 0.), linear_color_stop(color, start)),
             )
         };
+        let action = |id: &'static str, symbol_name: &'static str, x: gpui::Pixels, this: &Self, window: &mut Window, cx: &mut Context<Self>, tip| {
+            chrome_button_hovered(id, symbol_name, ButtonStyle::current_url(theme), PressEffect::Compress, true, theme, window, cx, tip)
+                .child(tooltip::anchor(&this.tooltips.anchors, id.into()))
+                .role(Role::Button)
+                .accessibility_id(id)
+                .absolute()
+                .right(x)
+                .top((theme::ROW_HEIGHT - action_size) / 2.)
+                .opacity(actions_opacity)
+                // Over the row: its press is the button's, not the row's.
+                .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
+        };
+        let copy_tip = self.button_tooltip(
+            "browser.site.copy-url",
+            TooltipContent::new("Copy Link").keys(&["⇧", "⌘", "C"]),
+            cx,
+        );
+        let site_tip = self.button_tooltip("browser.site.controls", TooltipContent::new("Site Control Center"), cx);
+        let copy = action("browser.site.copy-url", "link", px(5.) + action_size, self, window, cx, copy_tip)
+            .aria_label("Copy Link")
+            .on_click(cx.listener(|this, _, _, cx| {
+                cx.stop_propagation();
+                if let Some(url) = this.session.shown_tab().map(|tab| tab.url().to_owned()).filter(|url| !url.is_empty()) {
+                    let link = openarc_core::web::tracking::remove_tracking_parameters(url);
+                    cx.write_to_clipboard(gpui::ClipboardItem::new_string(link));
+                }
+            }));
+        // The site's controls are not in the shell yet: the button shows, as AppKit's does, and does nothing.
+        let site = action("browser.site.controls", "drawn.site-controls", px(5.), self, window, cx, site_tip)
+            .aria_label("Site Control Center");
         div()
             .id("browser.sidebar.url")
             .role(Role::Button)
@@ -267,12 +311,12 @@ impl BrowserWindow {
                         linear_color_stop(Rgba { a: 0., ..hovered_background }, 0.),
                         linear_color_stop(
                             hovered_background,
-                            f32::from(theme::CURRENT_URL_FADE_WIDTH)
-                                / f32::from(theme::CURRENT_URL_FADE_WIDTH + px(3.)),
+                            f32::from(theme::CURRENT_URL_FADE_WIDTH) / f32::from(theme::CURRENT_URL_FADE_WIDTH + masked),
                         ),
                     ))
                 }))
             })
+            .when(has_page && (shows_actions || actions_opacity > 0.), |row| row.child(copy).child(site))
             .into_any_element()
     }
 
