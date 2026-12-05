@@ -249,6 +249,15 @@ enum BrowserPictureInPictureExit: Equatable {
     private var gestureStartFrame = NSRect.zero
     private var gestureStartMouse = NSPoint.zero
     private var dragSamples = [(time: TimeInterval, point: NSPoint)]()
+    /// Where in the window a pinch or a Command-scroll holds still, as shares of its size.
+    private var gestureAnchor = CGPoint(x: 0.5, y: 0.5)
+    private var pinchWasPastLimit = false
+    private var scrollOffset = CGVector.zero
+    private var lastScrollResize: TimeInterval = 0
+
+    private var aspectRatio: CGFloat {
+        state.aspectRatio ?? (window.map { $0.frame.width / max($0.frame.height, 1) } ?? 16 / 9)
+    }
 
     init(window: NSWindow) {
         self.window = window
@@ -259,6 +268,8 @@ enum BrowserPictureInPictureExit: Equatable {
         overlay.onCommand = { [weak self] command, value in self?.send(command, value: value) }
         overlay.onDrag = { [weak self] phase, point, time in self?.drag(phase, at: point, time: time) }
         overlay.onResize = { [weak self] phase, edges, point in self?.resize(phase, edges: edges, at: point) }
+        overlay.onPinch = { [weak self] phase, scale, point in self?.pinch(phase, scale: scale, at: point) }
+        overlay.onScroll = { [weak self] event, point in self?.scroll(event, at: point) }
         NotificationCenter.default.addObserver(
             self,
             selector: #selector(windowDidChangeFrame(_:)),
@@ -277,6 +288,19 @@ enum BrowserPictureInPictureExit: Equatable {
 
     private static func visibleFrame(for window: NSWindow) -> NSRect {
         (window.screen ?? NSScreen.main)?.visibleFrame ?? window.frame
+    }
+
+    private static func anchor(of point: NSPoint, in frame: NSRect) -> CGPoint {
+        CGPoint(
+            x: min(max((point.x - frame.minX) / max(frame.width, 1), 0), 1),
+            y: min(max((point.y - frame.minY) / max(frame.height, 1), 0), 1),
+        )
+    }
+
+    /// A window `width` wide with `anchor` of it at `point`.
+    private static func frame(width: CGFloat, ratio: CGFloat, anchor: CGPoint, at point: NSPoint) -> NSRect {
+        let height = width / max(ratio, 0.1)
+        return NSRect(x: point.x - anchor.x * width, y: point.y - anchor.y * height, width: width, height: height)
     }
 
     func update(_ state: BrowserPictureInPictureState) {
@@ -394,6 +418,93 @@ enum BrowserPictureInPictureExit: Equatable {
         }
     }
 
+    /// A pinch scales the window around the pointer; past its smallest or largest size
+    /// it gives way a little, with a tap, and settles back when the fingers lift.
+    private func pinch(_ phase: BrowserPictureInPictureOverlayView.GesturePhase, scale: CGFloat, at point: NSPoint) {
+        guard let window else { return }
+        let visible = Self.visibleFrame(for: window)
+        switch phase {
+        case .began:
+            motion.cancel()
+            gestureStartFrame = window.frame
+            gestureAnchor = Self.anchor(of: point, in: window.frame)
+            pinchWasPastLimit = false
+        case .moved:
+            let limits = BrowserPictureInPictureSnapping.widthLimits(aspectRatio: aspectRatio, in: visible)
+            let wanted = gestureStartFrame.width * scale
+            let isPastLimit = wanted < limits.lowerBound || wanted > limits.upperBound
+            if isPastLimit, !pinchWasPastLimit {
+                NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now)
+            }
+            pinchWasPastLimit = isPastLimit
+            let width = BrowserPictureInPictureSnapping.dampedWidth(wanted, limits: limits)
+            window.setFrame(
+                Self.frame(width: width, ratio: aspectRatio, anchor: gestureAnchor, at: point),
+                display: true,
+            )
+        case .ended:
+            let limits = BrowserPictureInPictureSnapping.widthLimits(aspectRatio: aspectRatio, in: visible)
+            let width = min(max(window.frame.width, limits.lowerBound), limits.upperBound).rounded()
+            var frame = Self.frame(width: width, ratio: aspectRatio, anchor: gestureAnchor, at: point)
+            frame.origin = BrowserPictureInPictureSnapping.origin(frame.origin, size: frame.size, in: visible)
+            if frame != window.frame {
+                window.setFrame(
+                    frame,
+                    display: true,
+                    animate: !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion,
+                )
+            }
+        }
+    }
+
+    /// Two fingers move the window and can throw it into a corner, as a drag does;
+    /// Command with a scroll resizes it a step at a time around the pointer.
+    private func scroll(_ event: NSEvent, at point: NSPoint) {
+        guard let window else { return }
+        if event.modifierFlags.contains(.command) {
+            let now = event.timestamp
+            let delta = event.scrollingDeltaY
+            guard delta != 0, event.momentumPhase.isEmpty, now - lastScrollResize >= 0.05 else { return }
+            lastScrollResize = now
+            motion.cancel()
+            let visible = Self.visibleFrame(for: window)
+            let limits = BrowserPictureInPictureSnapping.widthLimits(aspectRatio: aspectRatio, in: visible)
+            let width = min(max(window.frame.width * (delta > 0 ? 1.1 : 0.9), limits.lowerBound), limits.upperBound)
+            var frame = Self.frame(
+                width: width.rounded(),
+                ratio: aspectRatio,
+                anchor: Self.anchor(of: point, in: window.frame),
+                at: point,
+            )
+            frame.origin = BrowserPictureInPictureSnapping.origin(frame.origin, size: frame.size, in: visible)
+            window.setFrame(frame, display: true)
+            return
+        }
+        // Momentum after the fingers lift is the throw, already under way.
+        guard event.momentumPhase.isEmpty, event.hasPreciseScrollingDeltas else { return }
+        // The window follows the fingers, whichever way scrolling is set.
+        let sign: CGFloat = event.isDirectionInvertedFromDevice ? 1 : -1
+        let time = event.timestamp
+        switch event.phase {
+        case .began, .mayBegin:
+            guard event.phase == .began else { return }
+            scrollOffset = .zero
+            NSCursor.setHiddenUntilMouseMoves(true)
+            drag(.began, at: .zero, time: time)
+            scrollOffset.dx += sign * event.scrollingDeltaX
+            scrollOffset.dy -= sign * event.scrollingDeltaY
+            drag(.moved, at: NSPoint(x: scrollOffset.dx, y: scrollOffset.dy), time: time)
+        case .changed:
+            scrollOffset.dx += sign * event.scrollingDeltaX
+            scrollOffset.dy -= sign * event.scrollingDeltaY
+            drag(.moved, at: NSPoint(x: scrollOffset.dx, y: scrollOffset.dy), time: time)
+        case .cancelled, .ended:
+            drag(.ended, at: NSPoint(x: scrollOffset.dx, y: scrollOffset.dy), time: time)
+        default:
+            break
+        }
+    }
+
     private func resize(
         _ phase: BrowserPictureInPictureOverlayView.GesturePhase,
         edges: BrowserPictureInPictureEdges,
@@ -475,6 +586,9 @@ enum BrowserPictureInPictureSnapping {
     /// The widest window, as a share of the screen's width.
     static let maximumWidthShare: CGFloat = 0.617
 
+    /// Past a limit a pinch moves the window this share of the way.
+    static let pinchGive: CGFloat = 0.1
+
     static func velocity(of samples: [(time: TimeInterval, point: NSPoint)]) -> CGVector {
         guard let first = samples.first, let last = samples.last, last.time - first.time > 0.005 else {
             return .zero
@@ -537,6 +651,27 @@ enum BrowserPictureInPictureSnapping {
         return candidates.min { $0.1 < $1.1 }?.0 ?? resting
     }
 
+    /// The narrowest and widest the window can be for a video of `aspectRatio`.
+    static func widthLimits(aspectRatio: CGFloat, in visible: NSRect) -> ClosedRange<CGFloat> {
+        let ratio = max(aspectRatio, 0.1)
+        let minimumWidth = max(minimumSize.width, minimumSize.height * ratio)
+        let maximumWidth = max(
+            minimumWidth,
+            min(visible.width * maximumWidthShare, (visible.height - 2 * margin) * ratio),
+        )
+        return minimumWidth...maximumWidth
+    }
+
+    static func dampedWidth(_ width: CGFloat, limits: ClosedRange<CGFloat>) -> CGFloat {
+        if width < limits.lowerBound {
+            return limits.lowerBound - (limits.lowerBound - width) * pinchGive
+        }
+        if width > limits.upperBound {
+            return limits.upperBound + (width - limits.upperBound) * pinchGive
+        }
+        return width
+    }
+
     /// A window resized from `edges` by `delta`, keeping the video's shape,
     /// the opposite edges, and the size limits.
     static func resizedFrame(
@@ -568,12 +703,8 @@ enum BrowserPictureInPictureSnapping {
             } else {
                 frame.width + max(widthChange, heightChange * ratio)
             }
-        let minimumWidth = max(minimumSize.width, minimumSize.height * ratio)
-        let maximumWidth = max(
-            minimumWidth,
-            min(visible.width * maximumWidthShare, (visible.height - 2 * margin) * ratio),
-        )
-        let newWidth = min(max(width, minimumWidth), maximumWidth).rounded()
+        let limits = widthLimits(aspectRatio: ratio, in: visible)
+        let newWidth = min(max(width, limits.lowerBound), limits.upperBound).rounded()
         let newHeight = (newWidth / ratio).rounded()
         let x = edges.contains(.left) ? frame.maxX - newWidth : frame.minX
         let y = edges.contains(.bottom) ? frame.maxY - newHeight : frame.minY
@@ -680,6 +811,10 @@ final class BrowserPictureInPictureOverlayView: NSView {
     var onDrag: (GesturePhase, NSPoint, TimeInterval) -> Void = { _, _, _ in }
     /// A resize from the edges, with the pointer in screen coordinates.
     var onResize: (GesturePhase, BrowserPictureInPictureEdges, NSPoint) -> Void = { _, _, _ in }
+    /// A pinch: the window's scale since it began, around the pointer in screen coordinates.
+    var onPinch: (GesturePhase, CGFloat, NSPoint) -> Void = { _, _, _ in }
+    /// A scroll over the window: two fingers move it, Command and the wheel resize it.
+    var onScroll: (NSEvent, NSPoint) -> Void = { _, _ in }
 
     var state = BrowserPictureInPictureState() {
         didSet {
@@ -697,6 +832,7 @@ final class BrowserPictureInPictureOverlayView: NSView {
     private var isDragging = false
     private var dragStartPoint: NSPoint?
     private var resizeEdges: BrowserPictureInPictureEdges = []
+    private var pinchScale: CGFloat = 1
     private var idleHide: DispatchWorkItem?
     private var clock: Timer?
 
@@ -894,6 +1030,29 @@ final class BrowserPictureInPictureOverlayView: NSView {
         if event.clickCount == 2 {
             onCommand(.backToTab, nil)
         }
+    }
+
+    override func magnify(with event: NSEvent) {
+        let point = screenPoint(of: event)
+        switch event.phase {
+        case .began:
+            pinchScale = 1 + event.magnification
+            setControlsShown(false)
+            onPinch(.began, 1, point)
+            onPinch(.moved, pinchScale, point)
+        case .changed:
+            pinchScale *= 1 + event.magnification
+            onPinch(.moved, pinchScale, point)
+        case .cancelled, .ended:
+            onPinch(.ended, pinchScale, point)
+            pinchScale = 1
+        default:
+            break
+        }
+    }
+
+    override func scrollWheel(with event: NSEvent) {
+        onScroll(event, screenPoint(of: event))
     }
 
     override func layout() {

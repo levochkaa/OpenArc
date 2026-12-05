@@ -146,6 +146,19 @@ import Testing
         #expect(huge.width == (1600 * 0.617).rounded(), "Never wider than 0.617 of the screen")
     }
 
+    @Test func aPinchGivesWayALittlePastTheSizeLimits() {
+        let screen = NSRect(x: 0, y: 0, width: 1000, height: 800)
+        let limits = BrowserPictureInPictureSnapping.widthLimits(aspectRatio: 16 / 9, in: screen)
+        #expect(limits.lowerBound == 224)
+        #expect(abs(limits.upperBound - 617) < 0.001, "The widest is a share of the screen")
+        #expect(BrowserPictureInPictureSnapping.dampedWidth(400, limits: limits) == 400)
+        #expect(abs(BrowserPictureInPictureSnapping.dampedWidth(717, limits: limits) - 627) < 0.001)
+        #expect(abs(BrowserPictureInPictureSnapping.dampedWidth(124, limits: limits) - 214) < 0.001)
+        let tall = BrowserPictureInPictureSnapping.widthLimits(aspectRatio: 9 / 16, in: screen)
+        #expect(tall.lowerBound == 224, "A tall video is as narrow as a wide one at least")
+        #expect(abs(tall.upperBound - 780 * 9 / 16) < 0.001, "and no taller than the screen")
+    }
+
     @Test func topBarButtonsSpellOutTheirTitlesInWideWindows() {
         let overlay = BrowserPictureInPictureOverlayView(frame: NSRect(x: 0, y: 0, width: 260, height: 146))
         overlay.layoutSubtreeIfNeeded()
