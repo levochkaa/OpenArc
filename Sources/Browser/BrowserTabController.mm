@@ -8520,10 +8520,15 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
                             urlString:(NSString *)urlString {
   BrowserPeekChromePageDelegate *peekDelegate = [[BrowserPeekChromePageDelegate alloc] initWithController:self
                                                                                                 sessionID:sessionID];
-  id<BrowserChromePage> page = [BrowserChromeEngineClass() pageWithURLString:urlString
+  // The engine takes the address a page is made with for its blank start, which reports no title or address of
+  // its own; the card's page starts blank and then loads the link, as a tab's does.
+  id<BrowserChromePage> page = [BrowserChromeEngineClass() pageWithURLString:@"about:blank"
                                                                  profilePath:session.profileCachePath
                                                                    ephemeral:_usesEphemeralRequestContext
                                                                     delegate:peekDelegate];
+  if (page != nil && ![urlString isEqualToString:@"about:blank"]) {
+    [page loadWithUrlString:urlString];
+  }
   if (page == nil) {
     [session.panel dismiss];
     [_peekSessions removeObjectForKey:@(sessionID)];
