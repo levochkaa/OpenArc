@@ -260,6 +260,8 @@ build() {
     step "build libcef"
     local targets=(cefsimple)
     [[ "$TARGET" == linux ]] && targets+=(chrome_sandbox)
+    # Windows: CEF's launchers, which its distribution carries.
+    [[ "$TARGET" == win ]] && targets+=(bootstrap bootstrapc)
     (cd "$SRC" && "${idle[@]}" autoninja -C "$OUT" "${targets[@]}") || die "build"
     return
   fi

@@ -66,7 +66,8 @@ revert_tree() {
   while IFS= read -r repo; do
     if [[ -n "$(git -C "$repo" status --porcelain 2>/dev/null)" ]]; then
       git -C "$repo" checkout -q -- .
-      git -C "$repo" clean -fdq
+      # CIPD installs packages (gperf, toolchains) into some dependencies' folders, untracked there.
+      git -C "$repo" clean -fdq -e cipd/
       echo "reverted ${repo#"$ROOT/chromium/"}"
       reverted=$((reverted + 1))
     fi
