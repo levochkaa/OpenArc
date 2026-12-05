@@ -398,6 +398,10 @@ SCENARIO: list[dict] = [
     {"name": "folder-collapse", "press": "browser.sidebar.folder.", "record": 0.6},
     {"name": "folder-expand", "press": "browser.sidebar.folder.", "record": 0.6},
     {"name": "select-article", "press": "browser.sidebar.tab.", "label": "A Long Article", "settle": 1.5},
+    {"name": "find-open", "keys": ["cmd", "f"], "settle": 0.6},
+    {"name": "find-typed", "type": "lorem", "settle": 1.0},
+    {"name": "find-next", "keys": ["return"], "settle": 0.6},
+    {"name": "find-closed", "keys": ["escape"], "settle": 0.6},
     # `edge_y`: the page's leading edge on that line (points) carries the progress, rather than the whole window.
     {"name": "sidebar-hide", "keys": ["cmd", "s"], "record": 0.9, "edge_y": 650},
     {"name": "sidebar-show", "keys": ["cmd", "s"], "record": 0.9, "edge_y": 650},

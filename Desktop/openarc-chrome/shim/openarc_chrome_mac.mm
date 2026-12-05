@@ -23,6 +23,7 @@ typedef struct oa_chrome_callbacks {
   void (*page_closed)(void* context, oa_page_id page);
   void (*all_pages_closed)(void* context);
   void (*page_opened)(void* context, oa_page_id opener, oa_page_id page, const char* url, bool foreground);
+  void (*find_result)(void* context, oa_page_id page, int64_t matches, int64_t active, bool final_update);
 } oa_chrome_callbacks;
 
 static oa_chrome_callbacks g_callbacks;
@@ -134,6 +135,9 @@ static oa_page_id Register(id<BrowserChromePage> page);
     didFindMatches:(NSInteger)matchCount
      activeOrdinal:(NSInteger)activeMatchOrdinal
        finalUpdate:(BOOL)finalUpdate {
+  if (g_callbacks.find_result) {
+    g_callbacks.find_result(g_callbacks.context, self.pageID, matchCount, activeMatchOrdinal, finalUpdate);
+  }
 }
 
 - (void)chromePage:(id)page didChangeStatus:(NSString*)status {
@@ -253,6 +257,17 @@ bool oa_chrome_page_attach(oa_page_id page, void* parent) {
 
 void oa_chrome_page_load(oa_page_id page, const char* url) {
   [Page(page) loadWithUrlString:[NSString stringWithUTF8String:url ?: ""]];
+}
+
+void oa_chrome_page_find(oa_page_id page, const char* text, bool forward, bool match_case, bool find_next) {
+  [Page(page) findText:[NSString stringWithUTF8String:text ?: ""]
+               forward:forward
+             matchCase:match_case
+              findNext:find_next];
+}
+
+void oa_chrome_page_stop_finding(oa_page_id page, bool clear_selection) {
+  [Page(page) stopFindingClearingSelection:clear_selection];
 }
 
 void oa_chrome_page_command(oa_page_id page, int command) {

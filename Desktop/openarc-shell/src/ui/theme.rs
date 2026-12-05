@@ -65,6 +65,7 @@ pub const WINDOW_CONTROL_SIZE: Pixels = px(14.);
 pub const WINDOW_CONTROL_SPACING: Pixels = px(9.);
 pub const WINDOW_CONTROLS_TRAILING_SPACING: Pixels = px(6.);
 pub const COMMAND_BAR_WIDTH: Pixels = px(763.);
+pub const FIND_BAR_RADIUS: Pixels = px(5.);
 
 fn rgba8(red: u8, green: u8, blue: u8, alpha: f32) -> Rgba {
     Rgba { r: red as f32 / 255., g: green as f32 / 255., b: blue as f32 / 255., a: alpha }

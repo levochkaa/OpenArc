@@ -11,6 +11,13 @@ pub type PageId = u64;
 #[derive(Clone, Debug, PartialEq)]
 pub enum PageEvent {
     Created(PageId),
+    /// A find in the page counted `matches`; `active` is the selected one, from 1.
+    FindResult {
+        page: PageId,
+        matches: i64,
+        active: i64,
+        final_update: bool,
+    },
     AddressChanged(PageId, String),
     TitleChanged(PageId, String),
     FaviconChanged(PageId, String),

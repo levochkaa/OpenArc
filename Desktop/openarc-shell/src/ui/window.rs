@@ -15,7 +15,7 @@ use crate::{
     session::{Session, SessionStorage, TabId},
     ui::{
         command_bar::{self, CommandBar, CommandBarEvent, CommandBarMode, Suggestion},
-        favicons,
+        favicons, find_bar,
         motion::{Animated, Curve},
         space_theme,
         theme::{self, Theme},
@@ -24,7 +24,19 @@ use crate::{
 
 actions!(
     openarc,
-    [NewTab, OpenLocation, CloseTab, Reload, GoBack, GoForward, NextSpace, PreviousSpace, ToggleSidebar, Quit,]
+    [
+        NewTab,
+        OpenLocation,
+        CloseTab,
+        Reload,
+        GoBack,
+        GoForward,
+        NextSpace,
+        PreviousSpace,
+        ToggleSidebar,
+        Quit,
+        FindInPage,
+    ]
 );
 
 const SAVE_DELAY: Duration = Duration::from_millis(800);
@@ -46,6 +58,7 @@ pub fn key_bindings(primary: &str) -> Vec<KeyBinding> {
         KeyBinding::new(crate::ui::keys(format!("{primary}-{alt}-left")), PreviousSpace, None),
         KeyBinding::new(crate::ui::keys(format!("{primary}-s")), ToggleSidebar, None),
         KeyBinding::new(crate::ui::keys(format!("{primary}-q")), Quit, None),
+        KeyBinding::new(crate::ui::keys(format!("{primary}-f")), FindInPage, None),
     ]
 }
 
@@ -61,6 +74,7 @@ fn reserve_shortcuts(view: &NativeView) {
     view.reserve_action::<PreviousSpace>();
     view.reserve_action::<ToggleSidebar>();
     view.reserve_action::<Quit>();
+    view.reserve_action::<FindInPage>();
 }
 
 /// Keeps the window's shortcuts from pages through the engine, where the page's own window takes the keyboard
@@ -170,6 +184,8 @@ pub struct BrowserWindow {
     sidebar_width: Pixels,
     /// When each loading tab started loading: Stop replaces Reload after a moment.
     loading_since: HashMap<TabId, std::time::Instant>,
+    /// Find in page, while it shows.
+    find_bar: Option<(Entity<find_bar::FindBar>, Subscription)>,
     /// The search engine's suggestions and the text they answer.
     remote_suggestions: Option<(String, Vec<String>)>,
     remote_task: Option<Task<()>>,
@@ -228,6 +244,7 @@ impl BrowserWindow {
             folder_openness: HashMap::new(),
             laid_out_spaces: Default::default(),
             remote_suggestions: None,
+            find_bar: None,
             remote_task: None,
             resizing_sidebar: false,
             focus_handle: cx.focus_handle(),
@@ -448,6 +465,13 @@ impl BrowserWindow {
                     .detach();
                 }
             }
+            PageEvent::FindResult { page, matches, active, .. } => {
+                if self.shown_page == Some(page)
+                    && let Some((bar, _)) = &self.find_bar
+                {
+                    bar.update(cx, |bar, cx| bar.set_matches(matches, active, cx));
+                }
+            }
             PageEvent::Focused(_) | PageEvent::AllClosed => {}
         }
         cx.notify();
@@ -565,6 +589,40 @@ impl BrowserWindow {
                 })
             });
         }
+        cx.notify();
+    }
+
+    /// Shows the find bar over the page, or gives it the keyboard again.
+    fn find_in_page(&mut self, _: &FindInPage, window: &mut Window, cx: &mut Context<Self>) {
+        if self.shown_page.is_none() {
+            return;
+        }
+        if let Some((bar, _)) = &self.find_bar {
+            window.focus(&bar.focus_handle(cx), cx);
+            return;
+        }
+        let theme = Theme::for_window(window);
+        let bar = cx.new(|cx| find_bar::FindBar::new(theme, cx));
+        let subscription = cx.subscribe_in(&bar, window, |this, _, event: &find_bar::FindEvent, window, cx| {
+            let Some(page) = this.shown_page else { return };
+            match event {
+                find_bar::FindEvent::Find { text, forward, next } => {
+                    if text.is_empty() {
+                        this.engine.stop_finding(page);
+                    } else {
+                        this.engine.find(page, text, *forward, *next);
+                    }
+                }
+                find_bar::FindEvent::Dismissed => {
+                    this.engine.stop_finding(page);
+                    this.find_bar = None;
+                    this.focus_page(window, cx);
+                    cx.notify();
+                }
+            }
+        });
+        window.focus(&bar.focus_handle(cx), cx);
+        self.find_bar = Some((bar, subscription));
         cx.notify();
     }
 
@@ -1131,6 +1189,7 @@ impl Render for BrowserWindow {
             .on_action(cx.listener(Self::previous_space))
             .on_action(cx.listener(Self::toggle_sidebar))
             .on_action(cx.listener(Self::quit))
+            .on_action(cx.listener(Self::find_in_page))
             .on_drag_move(cx.listener(|_, _: &DragMoveEvent<DraggedTab>, _, cx| cx.notify()))
             .capture_any_mouse_down(|event, _, _| log::debug!("mouse down at {:?}", event.position))
             .capture_any_mouse_up(|event, _, _| log::debug!("mouse up at {:?}", event.position))
@@ -1164,6 +1223,12 @@ impl Render for BrowserWindow {
                 )
             })
             .child(self.render_content(&theme, content_left, content_width, page_frame_left, cx))
+            .children(self.find_bar.as_ref().map(|(bar, _)| {
+                // 10 pt inside the page's top trailing corner.
+                let x = content_left + content_width - find_bar::INSET - find_bar::WIDTH;
+                let y = theme::CONTENT_EDGE_INSET + find_bar::INSET;
+                deferred(anchored().position(point(x, y)).child(bar.clone())).with_priority(1)
+            }))
             .children(command_bar)
             // The page takes the mouse wherever it shows, so a resize follows the pointer with an
             // element in front of it.

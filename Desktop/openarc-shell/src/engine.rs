@@ -32,6 +32,13 @@ pub enum PageEvent {
         foreground: bool,
     },
     Focused(PageId),
+    /// A find in the page ([`PageEngine::find`]) counted `matches`; `active` is the selected one, from 1.
+    FindResult {
+        page: PageId,
+        matches: i64,
+        active: i64,
+        final_update: bool,
+    },
     Closed(PageId),
     /// Every page closed after [`PageEngine::quit`].
     AllClosed,
@@ -79,6 +86,15 @@ pub trait PageEngine {
     fn reserve_key(&self, keystroke: &gpui::Keystroke, id: u32) -> bool {
         let _ = (keystroke, id);
         false
+    }
+    /// Finds `text` in the page, forward or back; `find_next` moves on from the current match of the same text.
+    /// [`PageEvent::FindResult`] reports the matches.
+    fn find(&self, page: PageId, text: &str, forward: bool, find_next: bool) {
+        let _ = (page, text, forward, find_next);
+    }
+    /// Ends a find and its highlighting.
+    fn stop_finding(&self, page: PageId) {
+        let _ = page;
     }
     /// Closes every page; [`PageEvent::AllClosed`] follows and the engine's message loop returns.
     fn quit(&self);
@@ -231,6 +247,9 @@ impl ChromeEngine {
             Chrome::OpenRequested { opener, url, foreground } => PageEvent::OpenRequested { opener, url, foreground },
             Chrome::Opened { opener, page, url, foreground } => PageEvent::Opened { opener, page, url, foreground },
             Chrome::Focused(page) => PageEvent::Focused(page),
+            Chrome::FindResult { page, matches, active, final_update } => {
+                PageEvent::FindResult { page, matches, active, final_update }
+            }
             Chrome::Closed(page) => PageEvent::Closed(page),
             Chrome::AllClosed => PageEvent::AllClosed,
             Chrome::ReservedKey(page, id) => PageEvent::ReservedKey(page, id),
@@ -273,6 +292,14 @@ impl PageEngine for ChromeEngine {
         openarc_chrome::set_focus(page, focus);
     }
 
+    fn find(&self, page: PageId, text: &str, forward: bool, find_next: bool) {
+        openarc_chrome::find(page, text, forward, find_next);
+    }
+
+    fn stop_finding(&self, page: PageId) {
+        openarc_chrome::stop_finding(page);
+    }
+
     fn set_bounds(&self, _page: PageId, _bounds: (i32, i32, i32, i32)) {}
 
     fn close(&self, page: PageId) {
@@ -309,6 +336,9 @@ impl EmbeddedChromeEngine {
             Chrome::OpenRequested { opener, url, foreground } => PageEvent::OpenRequested { opener, url, foreground },
             Chrome::Opened { opener, page, url, foreground } => PageEvent::Opened { opener, page, url, foreground },
             Chrome::Focused(page) => PageEvent::Focused(page),
+            Chrome::FindResult { page, matches, active, final_update } => {
+                PageEvent::FindResult { page, matches, active, final_update }
+            }
             Chrome::Closed(page) => PageEvent::Closed(page),
             Chrome::AllClosed => PageEvent::AllClosed,
             Chrome::ReservedKey(page, id) => PageEvent::ReservedKey(page, id),

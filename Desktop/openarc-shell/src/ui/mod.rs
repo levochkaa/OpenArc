@@ -5,6 +5,7 @@ pub mod assets;
 pub mod chrome_button;
 pub mod command_bar;
 pub mod favicons;
+pub mod find_bar;
 pub mod folder_icon;
 pub mod motion;
 pub mod space_theme;
@@ -26,8 +27,8 @@ use crate::{
     session::{Session, SessionStorage},
 };
 use window::{
-    BrowserWindow, CloseTab, GoBack, GoForward, NewTab, NextSpace, OpenLocation, PreviousSpace, Quit, Reload,
-    ToggleSidebar,
+    BrowserWindow, CloseTab, FindInPage, GoBack, GoForward, NewTab, NextSpace, OpenLocation, PreviousSpace, Quit,
+    Reload, ToggleSidebar,
 };
 
 /// "cmd" on macOS, "ctrl" elsewhere.
@@ -47,6 +48,7 @@ pub fn install(cx: &mut App) {
     cx.bind_keys(window::key_bindings(primary));
     cx.bind_keys(text_input::key_bindings(primary));
     cx.bind_keys(command_bar::key_bindings());
+    cx.bind_keys(find_bar::key_bindings());
     cx.on_action(|_: &Quit, cx| cx.quit());
     cx.set_menus(vec![
         Menu::new("OpenArc").items([MenuItem::action("Quit OpenArc", Quit)]),
@@ -61,6 +63,8 @@ pub fn install(cx: &mut App) {
             MenuItem::os_action("Copy", text_input::Copy, OsAction::Copy),
             MenuItem::os_action("Paste", text_input::Paste, OsAction::Paste),
             MenuItem::os_action("Select All", text_input::SelectAll, OsAction::SelectAll),
+            MenuItem::separator(),
+            MenuItem::action("Find…", FindInPage),
         ]),
         Menu::new("View")
             .items([MenuItem::action("Reload Page", Reload), MenuItem::action("Toggle Sidebar", ToggleSidebar)]),

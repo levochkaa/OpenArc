@@ -20,6 +20,7 @@ struct Callbacks {
     page_closed: extern "C" fn(*mut c_void, PageId),
     all_pages_closed: extern "C" fn(*mut c_void),
     page_opened: extern "C" fn(*mut c_void, PageId, PageId, *const c_char, bool),
+    find_result: extern "C" fn(*mut c_void, PageId, i64, i64, bool),
 }
 
 unsafe extern "C" {
@@ -38,6 +39,8 @@ unsafe extern "C" {
     fn oa_chrome_page_set_hidden(page: PageId, hidden: bool);
     fn oa_chrome_page_set_focus(page: PageId, focus: bool);
     fn oa_chrome_page_close(page: PageId);
+    fn oa_chrome_page_find(page: PageId, text: *const c_char, forward: bool, match_case: bool, find_next: bool);
+    fn oa_chrome_page_stop_finding(page: PageId, clear_selection: bool);
     fn oa_chrome_quit();
 }
 
@@ -81,6 +84,9 @@ extern "C" fn page_closed(context: *mut c_void, page: PageId) {
 extern "C" fn all_pages_closed(context: *mut c_void) {
     sink(context)(PageEvent::AllClosed);
 }
+extern "C" fn find_result(context: *mut c_void, page: PageId, matches: i64, active: i64, final_update: bool) {
+    sink(context)(PageEvent::FindResult { page, matches, active, final_update });
+}
 extern "C" fn page_opened(context: *mut c_void, opener: PageId, page: PageId, url: *const c_char, foreground: bool) {
     sink(context)(PageEvent::Opened { opener, page, url: text(url), foreground });
 }
@@ -114,6 +120,7 @@ pub fn run(args: &[String], sink: impl Fn(PageEvent) + 'static, ready: impl FnOn
         page_closed,
         all_pages_closed,
         page_opened,
+        find_result,
     };
     // Chromium keeps argv for the whole process.
     let strings: &'static [CString] =
@@ -184,6 +191,18 @@ pub fn close(page: PageId) {
 }
 
 /// Closes every page and asks Chrome to quit; [`run`] returns once it has.
+/// Finds `text` in the page, forward or back; `find_next` moves to the next match of the same text.
+pub fn find(page: PageId, text: &str, forward: bool, find_next: bool) {
+    let text = CString::new(text).unwrap_or_default();
+    // SAFETY: an id the layer made, or one it ignores.
+    unsafe { oa_chrome_page_find(page, text.as_ptr(), forward, false, find_next) }
+}
+
+pub fn stop_finding(page: PageId) {
+    // SAFETY: as for `find`.
+    unsafe { oa_chrome_page_stop_finding(page, false) }
+}
+
 pub fn quit() {
     // SAFETY: on the main thread.
     unsafe { oa_chrome_quit() }
