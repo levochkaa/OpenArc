@@ -83,18 +83,40 @@ The whole scenario runs after each change to shared code, so a fix in one place 
 - Windows: the same scenario over UI Automation from `windows_check.ps1`, next to the Mac's AppKit captures as the
   reference.
 
-## Found on the first run (2026-12-05)
+## Where it stands
 
-The scenario's first ten steps against the Debug build of the branch:
+Share of pixels that differ per step, on the Debug build (glyph edges of two text systems make up most of what
+remains):
 
-| Step | AppKit | GPUI |
+| Step | Differs | Left |
 | --- | --- | --- |
-| Window at rest | Translucent sidebar material; each row shows its host under the title; the site toolbar (URL, page actions) over the page; footer with Library, Space dots and + | Opaque black sidebar; one line per row with a letter icon; no site toolbar; no footer buttons |
-| ⌘T | The command bar is centered over the page, which dims under a shadow; with nothing typed it lists open tabs with Switch to Tab | The command bar sits at the top, no dimming, no suggestions until something is typed |
-| Typing `47731` | Matching tabs with Switch to Tab | One "Search for" row |
-| ⌘S (hide the sidebar) | Slides over ~86 ms (0.08 s spec), starting ~230 ms after the input in the background copy | Jumps in one frame |
-| ⌥⌘→ (next Space) | The pager slides and the Space's color fades in; settles within ~150 ms | No slide, no Space color; the page area goes black and the next page fades in over ~300 ms |
-| ⌘W | The tab leaves, the next tab shows | Same result, no row animation |
+| Window at rest, rows selected | 0.3 % | Site icons (rows show the plain square of a page without one); Back stays dimmed after a restore, since the GPUI shell keeps no page history across launches |
+| ⌘T, typing | 1.1–1.7 % | Site icons; the suggestions of history, bookmarks, commands and the search engine (`core_command_bar_assemble`) |
+| ⌘S hide and show | 0.1–0.3 % | Show matches AppKit's curve within a frame. Hide can stall about 50 ms in its middle while Chromium resizes the page on the main thread, which AppKit's render-server animation does not wait for |
+| ⌥⌘→ ⌥⌘← (Space pager, theme) | 0.3–1.0 % | The address row's fade on a theme samples the gradient at one point |
+| ⌘W | 0.2 % | Rows closing up (0.12 s) |
+
+Done so far: the palette (generated from `BrowserChromeColors`), SF Symbols drawn by AppKit, the window controls, chrome
+buttons with their hover and press motion, the header, rows, divider, New Tab and footer dock, the page's insets and
+shadow, the pinned sidebar's slide, Space themes (gradient and texture drawn by the core for both interfaces) with their
+cross-fade, the sliding Space pager, restored tabs loading at launch as AppKit loads them, and the command bar's panel,
+rows and its list before anything is typed.
+
+Learned on the way, for the loop and for GPUI:
+
+- `localhost` and `127.0.0.1` pages are in Developer Mode (a host under each row, the developer toolbar), so the fixture
+  serves `openarc-parity.localhost`.
+- GPUI caps an inactive window at 30 frames a second (`inactive_frame_interval`); the browser window turns that off,
+  as AppKit's windows animate at the display's rate in the background too.
+- A covered window's `CADisplayLink` pauses. A copy started with `--no-activate` paces GPUI with the display's
+  `CVDisplayLink` instead (`GPUI_MACOS_DISPLAY_LINK=cv`, `ThirdParty/gpui/patches/0008`), so background recordings
+  show every frame.
+- Moving a page view by its frame costs Chromium main-thread work on every frame. `NativeView::set_offset`
+  (`patches/0009`) moves it through its layer while its frame stays put, presenting GPUI's scene in the same
+  transaction, so the page and its opening in GPUI's drawing move together.
+- Motion clocks start on the first frame that reads them (`Animated`), as `BrowserNativeAnimation`'s timer does, and
+  curves are compared from each one's own start: delivering a background key through a menu takes AppKit about 20 ms
+  and GPUI about 80 ms, which is the input path of the check, not of a person's keystroke.
 
 ## Inventory
 
