@@ -9,7 +9,10 @@ extension BrowserStrings {
 
     static func instantAnswerHighLow(_ high: String, low: String) -> String {
         String(
-            format: NSLocalizedString("browser.instant_answer.high_low", comment: "Today's highest and lowest temperature in the command bar's weather answer."),
+            format: NSLocalizedString(
+                "browser.instant_answer.high_low",
+                comment: "Today's highest and lowest temperature in the command bar's weather answer.",
+            ),
             high, low,
         )
     }
@@ -198,7 +201,10 @@ extension BrowserStrings {
 
     static func highlightAdded(_ title: String) -> String {
         String(
-            format: NSLocalizedString("browser.highlight.added", comment: "Note at the page's corner after a highlight; the argument is the page's title, which is the note's."),
+            format: NSLocalizedString(
+                "browser.highlight.added",
+                comment: "Note at the page's corner after a highlight; the argument is the page's title, which is the note's.",
+            ),
             title,
         )
     }
@@ -277,7 +283,10 @@ extension BrowserStrings {
 
     static func pageWatchChecksDaily(_ time: String) -> String {
         String(
-            format: NSLocalizedString("browser.page_watch.checks_daily", comment: "Notify Me schedule line; the argument is a time of day."),
+            format: NSLocalizedString(
+                "browser.page_watch.checks_daily",
+                comment: "Notify Me schedule line; the argument is a time of day.",
+            ),
             time,
         )
     }
@@ -321,7 +330,10 @@ extension BrowserStrings {
 
     static func boostDescriptionIntro(_ host: String) -> String {
         String(
-            format: NSLocalizedString("browser.boost_description.intro", comment: "Text under the title; the argument is the site's host."),
+            format: NSLocalizedString(
+                "browser.boost_description.intro",
+                comment: "Text under the title; the argument is the site's host.",
+            ),
             host,
         )
     }
@@ -449,5 +461,17 @@ extension BrowserStrings {
     static let boostExampleShowHeadings = NSLocalizedString(
         "browser.boost_example.show_headings",
         comment: "Example Boost request.",
+    )
+
+    // MARK: Max
+
+    static let maxAutoTidyTabs = NSLocalizedString(
+        "browser.max.auto_tidy_tabs",
+        comment: "Max feature: sorts Today tabs into topic groups by itself.",
+    )
+
+    static let maxAutoTidyTabsDetail = NSLocalizedString(
+        "browser.max.auto_tidy_tabs.detail",
+        comment: "Max feature description in Settings.",
     )
 }

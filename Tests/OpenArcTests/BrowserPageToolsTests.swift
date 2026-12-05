@@ -193,4 +193,25 @@ import Testing
         renamed.title = "Grand Piano"
         #expect(BrowserShareStore.fingerprint(collection) != BrowserShareStore.fingerprint(renamed))
     }
+
+    // MARK: Group Tabs by Topic
+
+    @Test func topicGroupsWaitForEnoughLooseTabs() {
+        let now = Date()
+        #expect(BrowserMaxCoordinator.wantsAutomaticTidy(todayCount: 6, ungroupedCount: 3, lastTidy: nil, now: now))
+        #expect(!BrowserMaxCoordinator.wantsAutomaticTidy(todayCount: 5, ungroupedCount: 5, lastTidy: nil, now: now))
+        #expect(!BrowserMaxCoordinator.wantsAutomaticTidy(todayCount: 9, ungroupedCount: 2, lastTidy: nil, now: now))
+        #expect(!BrowserMaxCoordinator.wantsAutomaticTidy(
+            todayCount: 9,
+            ungroupedCount: 4,
+            lastTidy: now.addingTimeInterval(-60),
+            now: now,
+        ))
+        #expect(BrowserMaxCoordinator.wantsAutomaticTidy(
+            todayCount: 9,
+            ungroupedCount: 4,
+            lastTidy: now.addingTimeInterval(-301),
+            now: now,
+        ))
+    }
 }

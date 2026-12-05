@@ -72,6 +72,7 @@ final class BrowserMaxFeaturePicture: NSView {
     private static func background(for feature: BrowserMaxFeature) -> NSColor {
         switch feature {
         case .tidyTabs: NSColor(srgbRed: 0.85, green: 0.82, blue: 0.96, alpha: 1)
+        case .autoTidyTabs: NSColor(srgbRed: 0.78, green: 0.9, blue: 0.84, alpha: 1)
         case .instantLinks: NSColor(srgbRed: 0.93, green: 0.95, blue: 0.97, alpha: 1)
         case .fiveSecondPreviews: NSColor(srgbRed: 0.8, green: 0.78, blue: 0.96, alpha: 1)
         case .askOnPage: NSColor(srgbRed: 0.98, green: 0.84, blue: 0.62, alpha: 1)
@@ -95,6 +96,7 @@ final class BrowserMaxFeaturePicture: NSView {
     private func draw(_ feature: BrowserMaxFeature, in tile: NSRect) {
         switch feature {
         case .tidyTabs: drawTidyTabs(in: tile)
+        case .autoTidyTabs: drawTopicGroups(in: tile)
         case .instantLinks: drawInstantLinks(in: tile)
         case .fiveSecondPreviews: drawPreview(in: tile)
         case .askOnPage: drawAskOnPage(in: tile)
@@ -110,6 +112,36 @@ final class BrowserMaxFeaturePicture: NSView {
     }
 
     // MARK: Scenes
+
+    /// Two topic headings, each with its tabs below it.
+    private func drawTopicGroups(in tile: NSRect) {
+        let ink = NSColor(srgbRed: 0.24, green: 0.46, blue: 0.36, alpha: 1)
+        var y = tile.maxY - 12
+        for widths in [[34.0, 26.0], [28.0]] {
+            symbol(
+                "chevron.down",
+                size: 7,
+                weight: .bold,
+                color: ink,
+                centeredIn: NSRect(x: tile.minX + 6, y: y - 4, width: 8, height: 8),
+            )
+            ink.setFill()
+            NSBezierPath(roundedRect: NSRect(x: tile.minX + 16, y: y - 2, width: 30, height: 4), xRadius: 2, yRadius: 2)
+                .fill()
+            y -= 9
+            for width in widths {
+                ink.withAlphaComponent(0.45).setFill()
+                NSBezierPath(
+                    roundedRect: NSRect(x: tile.minX + 16, y: y - 2, width: width, height: 4),
+                    xRadius: 2,
+                    yRadius: 2,
+                )
+                .fill()
+                y -= 7
+            }
+            y -= 3
+        }
+    }
 
     /// The Today divider: a wavy line, the brush and Close.
     private func drawTidyTabs(in tile: NSRect) {
