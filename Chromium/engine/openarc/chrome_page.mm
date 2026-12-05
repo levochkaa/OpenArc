@@ -120,6 +120,7 @@
 #include "url/gurl.h"
 #include "url/url_constants.h"
 
+#include "openarc/page_bridge.h"
 #include "openarc/page_session.h"
 #include "openarc/permission_prompt.h"
 #include "openarc/tab_pages.h"
@@ -131,7 +132,6 @@
 - (void)pageAddressChanged;
 - (void)pageAddressChangedShowingBlank;
 - (void)pageDocumentStarted:(content::RenderFrameHost*)frame;
-- (void)pageScriptMessage:(NSString*)message mainFrame:(BOOL)mainFrame;
 - (void)pageLoadingChanged;
 - (void)pageFavicon:(NSString*)urlString;
 - (void)pageFindResult:(const find_in_page::FindNotificationDetails&)details;
@@ -641,21 +641,6 @@ class PageObserver : public content::WebContentsObserver,
     [owner_ pagePictureInPictureChanged:is_picture_in_picture];
   }
   void OnWebContentsFocused(content::RenderWidgetHost* widget) override { [owner_ pageFocused]; }
-  // What the app's document scripts report, as console messages that start with OpenArc's mark
-  // (BrowserChromeEngine.h, chromePage:didReceiveScriptMessage:).
-  void OnDidAddMessageToConsole(content::RenderFrameHost* source_frame,
-                                blink::mojom::ConsoleMessageLevel log_level,
-                                const std::u16string& message,
-                                int32_t line_no,
-                                const std::u16string& source_id,
-                                const std::optional<std::u16string>& untrusted_stack_trace) override {
-    static constexpr std::u16string_view kMark = u"\u2063openarc\u2063";
-    if (!source_frame || !message.starts_with(kMark)) {
-      return;
-    }
-    [owner_ pageScriptMessage:NS(base::UTF16ToUTF8(message.substr(kMark.size())))
-                    mainFrame:source_frame->GetParentOrOuterDocument() == nullptr];
-  }
 
   void PrimaryMainFrameRenderProcessGone(base::TerminationStatus status) override {
     [owner_ pageRenderProcessGone:static_cast<int>(status)];
@@ -1265,6 +1250,7 @@ void StartPages() {
   g_password_submitted = &PasswordSubmitted;
   g_password_form_found = &PasswordFormFound;
   g_form_history_off = true;
+  g_addresses_and_cards_off = true;
 }
 
 void StopPages() {
@@ -1372,6 +1358,25 @@ void CopyCookies(NSString* profilePath, BOOL ephemeral, void (^completion)(NSArr
     }
     done(cookies);
   }));
+}
+
+void PageBridgeMessage(content::RenderFrameHost* frame, const std::string& channel, const std::string& json,
+                       NSData* data) {
+  content::WebContents* contents = frame ? content::WebContents::FromRenderFrameHost(frame) : nullptr;
+  OpenArcChromePage* page = contents ? PageFor(contents) : nil;
+  id<BrowserChromePageDelegate> delegate = page.delegate;
+  SEL selector = @selector(chromePage:didReceiveBridgeMessage:channel:data:frameID:frameURLString:mainFrame:);
+  if (!page || ![delegate respondsToSelector:selector]) {
+    return;
+  }
+  // The frame's own address, never the page's word, says whose message this is.
+  [delegate chromePage:page
+      didReceiveBridgeMessage:NS(json)
+                      channel:NS(channel)
+                         data:data
+                      frameID:FrameID(frame)
+               frameURLString:NS(frame->GetLastCommittedURL().spec())
+                    mainFrame:frame->GetParentOrOuterDocument() == nullptr];
 }
 
 void SetDownloadDirectory(NSString* path) {
@@ -1567,12 +1572,6 @@ void CancelDownload(NSString* downloadID) {
 
 - (void)pageAddressChanged {
   [self reportAddressShowingBlank:NO];
-}
-
-- (void)pageScriptMessage:(NSString*)message mainFrame:(BOOL)mainFrame {
-  if ([_delegate respondsToSelector:@selector(chromePage:didReceiveScriptMessage:mainFrame:)]) {
-    [_delegate chromePage:self didReceiveScriptMessage:message mainFrame:mainFrame];
-  }
 }
 
 // A frame's new document starts: the app's scripts for it run in the page's own world, as CEF's tabs run them when
@@ -2177,6 +2176,29 @@ void CancelDownload(NSString* downloadID) {
 
 - (BOOL)runsUnloadHandlersOnClose {
   return !_closed && _contents && _contents->NeedToFireBeforeUnloadOrUnloadEvents();
+}
+
+- (void)deliverBridgeMessage:(NSString*)json
+                     channel:(NSString*)channel
+                     frameID:(NSString*)frameID
+                   urlPrefix:(NSString*)urlPrefix {
+  if (!_contents) {
+    return;
+  }
+  content::RenderFrameHost* frame = frameID.length ? FrameWithID(frameID) : _contents->GetPrimaryMainFrame();
+  if (!frame || content::WebContents::FromRenderFrameHost(frame) != _contents) {
+    return;
+  }
+  // The frame may have gone somewhere else since the question: it gets nothing then.
+  if (urlPrefix.length) {
+    const std::string url = frame->GetLastCommittedURL().spec();
+    const std::string prefix = UTF8(urlPrefix);
+    if (url.rfind(prefix, 0) != 0 ||
+        (url.size() > prefix.size() && url[prefix.size()] != '/' && url[prefix.size()] != ':')) {
+      return;
+    }
+  }
+  openarc::DeliverToFrame(frame, UTF8(channel), UTF8(json));
 }
 
 - (BOOL)savePageToPath:(NSString*)path format:(NSInteger)format {

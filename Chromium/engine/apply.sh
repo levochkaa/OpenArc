@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # apply.sh <chromium src>: puts OpenArc's Chrome engine layer into a plain Chromium checkout. Safe to re-run.
 #   - copies Chromium/engine/openarc to <src>/openarc (linked into Chrome's framework as //openarc:core) with
-#     the app's contract header (Sources/Browser/ChromeEngine/BrowserChromeEngine.h)
+#     the app's contract header (Sources/Browser/ChromeEngine/BrowserChromeEngine.h) and the page scripts of
+#     Sources/Shared (openarc/shared)
 #   - copies the hooks headers to chrome/browser (openarc_engine_hooks.h, openarc_permission_hooks.h) and
 #     components (openarc_password_hooks.h, openarc_autofill_hooks.h)
 #   - OpenArc's branding (the framework is "OpenArc Framework", its helpers "OpenArc Helper (…)")
@@ -25,6 +26,11 @@ for file in "$HERE/openarc/"*; do
   copy_if_changed "$file" "$SRC/openarc/$(basename "$file")"
 done
 copy_if_changed "$ROOT/Sources/Browser/ChromeEngine/BrowserChromeEngine.h" "$SRC/openarc/BrowserChromeEngine.h"
+# The page scripts CEF's renderer installs, which the engine's renderer installs too (openarc/page_bridge_renderer.cc).
+for script in BrowserFairPlayBridgeScript.h BrowserFormObserverScript.h BrowserProtectedMediaObserverScript.h \
+  BrowserProtectedVideoBridgeScript.h; do
+  copy_if_changed "$ROOT/Sources/Shared/$script" "$SRC/openarc/shared/$script"
+done
 copy_if_changed "$HERE/hooks/openarc_engine_hooks.h" "$SRC/chrome/browser/openarc_engine_hooks.h"
 copy_if_changed "$HERE/hooks/openarc_permission_hooks.h" "$SRC/chrome/browser/openarc_permission_hooks.h"
 copy_if_changed "$HERE/hooks/openarc_password_hooks.h" \

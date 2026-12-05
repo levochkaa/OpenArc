@@ -1,0 +1,33 @@
+// OpenArc's scripts in a page's main world and the app, as CEF's renderer and browser talk through process
+// messages (Sources/Helper/RendererProcessApp.cc). Based on Ardia's page channel
+// (https://github.com/ardia-browser/ardia, Apache License 2.0).
+module openarc.mojom;
+
+import "mojo/public/mojom/base/big_buffer.mojom";
+
+// What a renderer installs, sent as its process starts and again when the app's settings change.
+struct PageBridgeSettings {
+  // Settings › Protected Video › Play protected media in Chromium with FairPlay.
+  bool protected_video_bridge;
+  // Origins the protected video bridge also serves, for testing (browser.debug.protectedVideoTestOrigins).
+  array<string> protected_video_test_origins;
+  // Safari's user agent, which the protected video bridge gives the page.
+  string safari_user_agent;
+};
+
+// The renderer process's settings, channel-associated.
+interface PageBridgeConfig {
+  Configure(PageBridgeSettings settings);
+};
+
+// A frame's scripts to the browser: `channel` names the script ("forms", "protectedMedia", "fairPlay",
+// "protectedVideo"), `json` its message, `data` a media fragment's bytes.
+interface PageBridgeHost {
+  Post(string channel, string json, mojo_base.mojom.BigBuffer? data);
+};
+
+// The browser to a frame's scripts: the address to fill ("forms"), the native players' events ("fairPlay",
+// "protectedVideo").
+interface PageBridge {
+  Deliver(string channel, string json);
+};

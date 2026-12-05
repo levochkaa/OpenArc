@@ -30,6 +30,7 @@
 
 #import "openarc/chrome_page.h"
 #import "openarc/content_blocking.h"
+#import "openarc/page_bridge.h"
 #import "openarc/scheme.h"
 
 extern "C" int ChromeMain(int argc, const char** argv);
@@ -44,6 +45,7 @@ class OpenArcParts : public ChromeBrowserMainExtraParts {
  public:
   void PreProfileInit() override {
     openarc::RegisterScheme();
+    openarc::StartPageBridge();
     // Background mode would keep Chrome running for extensions' background pages behind a menu bar icon of its
     // own; OpenArc decides when the app quits, and its extensions run while it does.
     if (PrefService* local_state = g_browser_process->local_state()) {
@@ -149,6 +151,10 @@ __attribute__((visibility("default")))
   openarc::CopyCookies(profilePath, ephemeral, completion);
 }
 
++ (void)setProtectedVideoBridge:(BOOL)on testOrigins:(NSArray<NSString*>*)origins safariUserAgent:(NSString*)agent {
+  openarc::SetPageBridgeSettings(on, origins, agent);
+}
+
 + (void)setDownloadDirectory:(NSString*)path {
   openarc::SetDownloadDirectory(path);
 }
@@ -163,6 +169,10 @@ __attribute__((visibility("default")))
 
 + (void)setRequestFilter:(BOOL (^)(NSString*, NSString*, NSString*, NSInteger))filter {
   openarc::SetRequestFilter(filter);
+}
+
++ (void)setUserAgentProvider:(NSString* _Nullable (^)(NSString*, NSString*))provider {
+  openarc::SetUserAgentProvider(provider);
 }
 
 + (void)quit {
@@ -182,6 +192,7 @@ extern "C" __attribute__((visibility("default"))) int OpenArcChromeEngineMain(in
   openarc::g_embedder_owns_app = true;
   openarc::g_scheme_loader_factory = &openarc::CreateSchemeLoaderFactory;
   openarc::g_url_loader_factory = &openarc::ProxyURLLoaderFactory;
+  openarc::g_frame_interfaces = &openarc::ExposePageBridge;
   // Before ChromeMain, which checks that NSApp is Chrome's application class. The class's +initialize reads
   // the command line (the forced text direction), so it exists for that moment; ChromeMain makes its own.
   if (!base::CommandLine::InitializedForCurrentProcess()) {

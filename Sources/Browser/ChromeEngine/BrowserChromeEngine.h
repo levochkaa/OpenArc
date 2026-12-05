@@ -143,10 +143,17 @@ NS_ASSUME_NONNULL_BEGIN
 /// The page is about to load or be redirected to an address (not Back or Forward, not a form post): YES when the
 /// app moves the tab to WebKit for it, a site that plays its protected video there, and Chrome cancels the load.
 - (BOOL)chromePage:(id)page movesToWebKitURLString:(NSString *)urlString;
-/// A message a document script of the app's sent from the page, as `console.debug` of OpenArc's mark (U+2063,
-/// "openarc", U+2063) and the message: the rest of the text. Pages can write such lines too, so the app trusts them
-/// no more than what a page could do itself.
-- (void)chromePage:(id)page didReceiveScriptMessage:(NSString *)message mainFrame:(BOOL)mainFrame;
+/// What one of the app's scripts in a frame's main world posted over the page bridge, as CEF's renderer sends it
+/// in a process message: `channel` names the script ("forms", "protectedMedia", "fairPlay", "protectedVideo"),
+/// `json` the message, `data` a media fragment's bytes. `frameID` names the frame for
+/// `deliverBridgeMessage:channel:frameID:urlPrefix:`; `frameURLString` is its own address.
+- (void)chromePage:(id)page
+    didReceiveBridgeMessage:(NSString *)json
+                    channel:(NSString *)channel
+                       data:(nullable NSData *)data
+                    frameID:(NSString *)frameID
+             frameURLString:(NSString *)frameURLString
+                  mainFrame:(BOOL)mainFrame;
 /// The scripts a frame's new document runs as it starts, in order, in the page's own world: the shared theme, the
 /// filter lists' hiding styles, the site's Boost. `documentURLString` is the page's address.
 - (NSArray<NSString *> *)chromePage:(id)page
@@ -201,6 +208,12 @@ NS_ASSUME_NONNULL_BEGIN
 /// autoPictureInPicture); values number as `cef_content_setting_values_t` (Chromium's ContentSetting) does, -1 for
 /// a kind the engine doesn't know.
 - (NSInteger)contentSettingForURLString:(NSString *)urlString kind:(NSString *)kind;
+/// Hands `json` to the app's script of `channel` in a frame (`frameID` nil: the page's own), as CEF's browser sends
+/// it in a process message. With `urlPrefix`, only while the frame's address starts there.
+- (void)deliverBridgeMessage:(NSString *)json
+                     channel:(NSString *)channel
+                     frameID:(nullable NSString *)frameID
+                   urlPrefix:(nullable NSString *)urlPrefix;
 /// Save Page As through Chrome's Save Page: `format` 0 saves the page with its files in a folder beside it, 1 a
 /// single MHTML file, 2 the HTML alone. NO when Chrome did not start saving.
 - (BOOL)savePageToPath:(NSString *)path format:(NSInteger)format;
@@ -226,6 +239,15 @@ NS_ASSUME_NONNULL_BEGIN
 /// Asks Chrome to close its windows and quit; `OpenArcChromeEngineMain` returns once it has.
 + (void)quit;
 @optional
+/// The user agent a page's request goes out with instead of Chrome's, without Chrome's client hints, or nil: Safari's
+/// for the sites whose protected video the bridge plays, as CEF's tabs send them. `frameURLString` is the requesting
+/// frame's address. Set before the engine starts; runs on the main thread for every request.
++ (void)setUserAgentProvider:(NSString *_Nullable (^)(NSString *urlString, NSString *frameURLString))provider;
+/// What the app's scripts in pages install by: the protected video bridge's setting, the origins it also serves
+/// for testing and Safari's user agent. Every renderer gets them, also after a change.
++ (void)setProtectedVideoBridge:(BOOL)on
+                    testOrigins:(NSArray<NSString *> *)testOrigins
+                safariUserAgent:(NSString *)safariUserAgent;
 /// Records a performance trace of every process (Help ▸ Record Trace), as CEF's tracing does; NO when one runs.
 + (BOOL)beginTracingWithCategories:(NSString *)categories;
 /// Ends the trace and writes it to `path`; `completion` runs on the main thread once the file is written.

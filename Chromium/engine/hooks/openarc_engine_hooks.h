@@ -15,6 +15,9 @@
 class ChromeBrowserMainExtraParts;
 class GURL;
 
+namespace blink {
+class AssociatedInterfaceRegistry;
+}
 namespace content {
 class NavigationThrottleRegistry;
 class RenderFrameHost;
@@ -118,6 +121,11 @@ using URLLoaderFactoryHook = void (*)(content::RenderFrameHost* frame,
                                       bool navigation,
                                       network::URLLoaderFactoryBuilder& builder);
 inline URLLoaderFactoryHook g_url_loader_factory = nullptr;
+
+// The interfaces a frame's renderer may bind, after Chrome's own: OpenArc's page bridge
+// (chrome/browser/chrome_content_browser_client_receiver_bindings.cc).
+using FrameInterfacesHook = void (*)(content::RenderFrameHost& frame, blink::AssociatedInterfaceRegistry& registry);
+inline FrameInterfacesHook g_frame_interfaces = nullptr;
 
 }  // namespace openarc
 

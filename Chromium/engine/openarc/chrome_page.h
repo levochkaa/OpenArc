@@ -5,8 +5,11 @@
 
 #import "openarc/BrowserChromeEngine.h"
 
+#include <string>
+
 namespace content {
 class BrowserContext;
+class RenderFrameHost;
 class WebContents;
 }
 
@@ -37,6 +40,10 @@ NSInteger ImportCookies(NSArray<NSDictionary<NSString*, id>*>* cookies, NSString
 void CopyCookies(NSString* profilePath, BOOL ephemeral, void (^completion)(NSArray<NSDictionary<NSString*, id>*>*));
 // The folder downloads go to in every profile; empty leaves Chrome's own.
 void SetDownloadDirectory(NSString* path);
+
+// What one of OpenArc's scripts in a frame posted over the page bridge (page_bridge.mm): to the page's delegate.
+void PageBridgeMessage(content::RenderFrameHost* frame, const std::string& channel, const std::string& json,
+                       NSData* data);
 
 // The page of `context` the user was last in, for what Chrome runs on the page in use (an extension's action).
 content::WebContents* LastPageContents(content::BrowserContext* context);

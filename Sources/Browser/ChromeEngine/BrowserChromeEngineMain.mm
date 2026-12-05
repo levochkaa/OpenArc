@@ -9,6 +9,7 @@
 
 #include <dlfcn.h>
 
+#include <atomic>
 #include <string>
 #include <vector>
 
@@ -19,10 +20,23 @@
 #import "Browser/SwiftBridge.h"
 #import "Browser/WebKit/BrowserWebKitEngineMain.h"
 #import "OpenArc-Swift.h"
+#include "Shared/BrowserMediaMessages.h"
+#include "Shared/BrowserProtectedMedia.h"
 
 namespace {
 
 bool gUsesChromeEngine = false;
+// Settings › Protected Video › Play protected media in Chromium with FairPlay, read on the main thread.
+std::atomic<bool> gProtectedVideoBridgeOn{false};
+
+/// What the engine's renderers install the page scripts by, as CEF's renderer reads it for each page.
+void SendPageBridgeSettings(Class<BrowserChromeEngine> engine) {
+  NSUserDefaults* defaults = NSUserDefaults.standardUserDefaults;
+  const BOOL on = [defaults boolForKey:@(shared::kProtectedMediaPreference)];
+  gProtectedVideoBridgeOn = on;
+  NSArray<NSString*>* origins = [defaults stringArrayForKey:@(shared::kProtectedVideoTestOriginsPreference)] ?: @[];
+  [engine setProtectedVideoBridge:on testOrigins:origins safariUserAgent:@(shared::SafariUserAgent().c_str())];
+}
 // Chrome's framework, loaded for the whole process.
 void* gChromeEngineHandle = nullptr;
 
@@ -86,14 +100,32 @@ int BrowserRunChromeEngine(int argc, char* argv[], NSString* cache_root) {
   }
   gUsesChromeEngine = true;
   gChromeEngineHandle = handle;
-  // The FairPlay bridges run in CEF's renderer only.
-  BrowserPageEnginePolicy.hasFairPlayBridge = NO;
   BrowserMarkLaunchEngine(BrowserEngineChrome);
   // An engine built before setSchemePageProvider: shows no openarc:// pages of the app's own.
   Class<BrowserChromeEngine> engine = BrowserChromeEngineClass();
   if ([(Class)engine respondsToSelector:@selector(setSchemePageProvider:)]) {
     [engine setSchemePageProvider:^NSString*(NSString* urlString, NSInteger* statusCode) {
       return SchemePage(urlString, statusCode);
+    }];
+  }
+  // The page scripts' settings, and Safari's user agent for the sites whose protected video the bridge plays, as
+  // CEF's tabs send their requests.
+  if ([(Class)engine respondsToSelector:@selector(setProtectedVideoBridge:testOrigins:safariUserAgent:)]) {
+    SendPageBridgeSettings(engine);
+    [NSNotificationCenter.defaultCenter addObserverForName:NSUserDefaultsDidChangeNotification
+                                                    object:nil
+                                                     queue:NSOperationQueue.mainQueue
+                                                usingBlock:^(NSNotification*) {
+                                                  SendPageBridgeSettings(engine);
+                                                }];
+  }
+  if ([(Class)engine respondsToSelector:@selector(setUserAgentProvider:)]) {
+    [engine setUserAgentProvider:^NSString*(NSString* urlString, NSString* frameURLString) {
+      if (!gProtectedVideoBridgeOn || (!shared::NeedsSafariUserAgent(urlString.UTF8String) &&
+                                       !shared::NeedsSafariUserAgent(frameURLString.UTF8String))) {
+        return nil;
+      }
+      return @(shared::SafariUserAgent().c_str());
     }];
   }
   // Downloads go to the folder chosen in Settings, as on CEF, also after it changes.

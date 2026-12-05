@@ -81,7 +81,12 @@ push_tools() {
     "$REMOTE_HOST:$REMOTE_ROOT/openarc/repo/Chromium/chromium_src/"
   rsync -a "$ROOT_DIR/Sources/Browser/ChromeEngine/BrowserChromeEngine.h" \
     "$REMOTE_HOST:$REMOTE_ROOT/openarc/repo/Sources/Browser/ChromeEngine/"
-  echo "Pushed script/cef_cross, Chromium/engine and Chromium/chromium_src to $REMOTE_HOST:$REMOTE_ROOT/openarc"
+  ssh "$REMOTE_HOST" "mkdir -p $REMOTE_ROOT/openarc/repo/Sources/Shared"
+  rsync -a "$ROOT_DIR/Sources/Shared/BrowserFairPlayBridgeScript.h" "$ROOT_DIR/Sources/Shared/BrowserFormObserverScript.h" \
+    "$ROOT_DIR/Sources/Shared/BrowserProtectedMediaObserverScript.h" \
+    "$ROOT_DIR/Sources/Shared/BrowserProtectedVideoBridgeScript.h" \
+    "$REMOTE_HOST:$REMOTE_ROOT/openarc/repo/Sources/Shared/"
+  echo "Pushed script/cef_cross, Chromium/engine, Chromium/chromium_src and the page scripts to $REMOTE_HOST:$REMOTE_ROOT/openarc"
 }
 
 # Runs a chrome_engine_cross.sh command in a detached tmux session on the

@@ -1789,17 +1789,13 @@ final class BrowserSettingsViewController: NSViewController, @MainActor Settings
                     get: { BrowserPageEnginePolicy.movesProtectedVideoToWebKit },
                     set: { BrowserPageEnginePolicy.movesProtectedVideoToWebKit = $0 },
                 ),
-            ] + (BrowserPageEnginePolicy.hasFairPlayBridge
-                ? [
-                    toggle(
-                        "fairplay-in-chromium",
-                        BrowserStrings.settingsFairPlayInChromium,
-                        detail: BrowserStrings.settingsFairPlayInChromiumDetail,
-                        get: { BrowserPageEnginePolicy.playsProtectedMediaInChromium },
-                        set: { BrowserPageEnginePolicy.playsProtectedMediaInChromium = $0 },
-                    ),
-                ]
-                : []) + [
+                toggle(
+                    "fairplay-in-chromium",
+                    BrowserStrings.settingsFairPlayInChromium,
+                    detail: BrowserStrings.settingsFairPlayInChromiumDetail,
+                    get: { BrowserPageEnginePolicy.playsProtectedMediaInChromium },
+                    set: { BrowserPageEnginePolicy.playsProtectedMediaInChromium = $0 },
+                ),
                 row(
                     BrowserStrings.settingsSiteEnginesResetDetail,
                     icon: "site-engines-reset",

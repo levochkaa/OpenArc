@@ -152,13 +152,22 @@ setting on and dimmed ([releasing.md](releasing.md#editions)).
     (`chromePage:peeksLinkToURLString:`);
   - Save Page As saves through Chrome's own Save Page (`savePageToPath:format:`): the page with its files, one
     MHTML file or the HTML alone, from OpenArc's save panel;
-  - protected video moves to WebKit as on CEF: a page that leaves for a site that plays its video there moves
-    (`chromePage:movesToWebKitURLString:`), each web frame runs the protected media observer of
-    `Shared/BrowserProtectedMediaObserverScript.h` (CEF's renderer runs the same script), whose report reaches the
-    app as a console line with OpenArc's mark (`chromePage:didReceiveScriptMessage:mainFrame:`; it runs once the
-    document commits, so key system requests a page's inline script makes before then go unseen, where CEF's
-    renderer sees them), and the site's
-    sign-in cookies come along from the Chrome profile (`copyCookiesOfProfilePath:ephemeral:completion:`);
+  - the page bridge: the scripts CEF's renderer installs in a page's main world (`Sources/Helper/RendererProcessApp.cc`)
+    run in the engine's renderer too, from the same sources in `Sources/Shared`, before the page's own scripts:
+    `openarc/page_bridge_renderer.cc`, called from Chrome's renderer client (`patches/page-bridge.patch`), installs
+    them as each document's main world is made, and they talk to the app over `openarc/page_bridge.mojom` instead
+    of CEF's process messages (`chromePage:didReceiveBridgeMessage:…`, `deliverBridgeMessage:…`). Each renderer
+    gets the app's settings as its process starts (`setProtectedVideoBridge:testOrigins:safariUserAgent:`). A
+    prerendered page posts once it is shown. Based on Ardia's page channel (Apache License 2.0). Through it:
+    - address and card forms are OpenArc's, as on CEF: it offers and fills its saved addresses and cards and asks to
+      save an address that was sent; Chrome's own address and card autofill stays out
+      (`patches/autofill-off.patch`). Password forms stay with Chrome's password manager (`password-prompts.patch`);
+    - protected video moves to WebKit as on CEF: the protected media observer reports a failure, a page that leaves
+      for a site that plays its video in WebKit moves (`chromePage:movesToWebKitURLString:`), and the site's sign-in
+      cookies come along from the Chrome profile (`copyCookiesOfProfilePath:ephemeral:completion:`);
+    - the FairPlay bridges play in Chrome's pages: Spotify's audio and Netflix's and Disney+'s video, whose requests
+      go out with Safari's user agent and without Chrome's client hints from the built-in blocker's loader factory
+      (`setUserAgentProvider:`);
   - cookies imported from another browser go into the profile's cookie store, as CEF's cookie manager sets them
     (`importCookies:profilePath:ephemeral:`);
   - background mode is off (`background_mode.enabled` in local state): with an extension's background page it kept
@@ -222,7 +231,7 @@ setting on and dimmed ([releasing.md](releasing.md#editions)).
   - `mac-key-events.patch`: an NSEvent of a type with no key gets no DOM key instead of a `NOTREACHED` that
     stopped the browser, as CEF's own patch does.
   - `no-page-discards.patch`, `extension-tabs-placeholder.patch`, `translate-bubble.patch`,
-    `content-blocking.patch`, `devtools-undocked.patch`: see above.
+    `content-blocking.patch`, `devtools-undocked.patch`, `page-bridge.patch`, `autofill-off.patch`: see above.
   - `tpm-metrics-off.patch`: no TPM benchmark on the Mac. It made and deleted Secure Enclave keys in the login
     keychain 45 s after every launch for a histogram nobody receives; CEF already turns it off.
   - `passkey-configured-cached.patch`: while the layer loads a profile, whether iCloud Keychain holds passkeys is
@@ -272,10 +281,5 @@ and its base and `(Aperitif)` helpers—which run utility processes including th
 
 ## Not yet on the Chrome engine
 
-The CEF code paths stay as they are; on the Chrome engine these answer nothing or fall back:
-
-- Address and card forms go through Chrome's own autofill and its prompts instead of OpenArc's form detection
-  (`Sources/Helper/RendererProcessApp.cc`).
-- The FairPlay bridges that keep Spotify, Netflix and Disney+ in Chromium need CEF's renderer messages; on the
-  Chrome engine those sites play in WebKit.
-- The extension bridge's CEF tab list does nothing: Chrome lists its own tabs to extensions.
+The CEF code paths stay as they are. On the Chrome engine the extension bridge's CEF tab list does nothing: Chrome
+lists its own tabs to extensions.

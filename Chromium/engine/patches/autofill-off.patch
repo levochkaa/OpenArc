@@ -1,0 +1,37 @@
+diff --git a/chrome/browser/ui/autofill/chrome_autofill_client.cc b/chrome/browser/ui/autofill/chrome_autofill_client.cc
+--- a/chrome/browser/ui/autofill/chrome_autofill_client.cc
++++ b/chrome/browser/ui/autofill/chrome_autofill_client.cc
+@@ -1101,6 +1101,10 @@
+ }
+ 
+ bool ChromeAutofillClient::IsAutofillProfileEnabled() const {
++  // OpenArc finds address forms and fills them from its own store.
++  if (openarc::g_addresses_and_cards_off) {
++    return false;
++  }
+   if (!prefs::IsAutofillProfileEnabled(GetPrefs())) {
+     return false;
+   }
+diff --git a/chrome/browser/ui/autofill/payments/chrome_payments_autofill_client.cc b/chrome/browser/ui/autofill/payments/chrome_payments_autofill_client.cc
+--- a/chrome/browser/ui/autofill/payments/chrome_payments_autofill_client.cc
++++ b/chrome/browser/ui/autofill/payments/chrome_payments_autofill_client.cc
+@@ -4,6 +4,8 @@
+ 
+ #include "chrome/browser/ui/autofill/payments/chrome_payments_autofill_client.h"
+ 
++#include "components/autofill/core/browser/openarc_autofill_hooks.h"
++
+ #include <memory>
+ #include <optional>
+ #include <vector>
+@@ -877,6 +879,10 @@
+ }
+ 
+ bool ChromePaymentsAutofillClient::IsAutofillPaymentMethodsEnabled() const {
++  // OpenArc finds card forms and fills them from its own store.
++  if (openarc::g_addresses_and_cards_off) {
++    return false;
++  }
+   if (!autofill_payment_methods_supported_ ||
+       !prefs::IsAutofillPaymentMethodsEnabled(
+           Profile::FromBrowserContext(web_contents()->GetBrowserContext())

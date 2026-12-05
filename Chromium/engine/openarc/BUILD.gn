@@ -1,6 +1,13 @@
 # OpenArc's layer in Chrome's framework (Chromium/engine in the OpenArc repository). Linked into
 # //chrome:chrome_dll by Chromium/engine/patches/engine-hooks.patch.
 
+import("//mojo/public/tools/bindings/mojom.gni")
+
+mojom("mojom") {
+  sources = [ "page_bridge.mojom" ]
+  public_deps = [ "//mojo/public/mojom/base" ]
+}
+
 source_set("core") {
   sources = [
     "BrowserChromeEngine.h",
@@ -10,17 +17,33 @@ source_set("core") {
     "content_blocking.mm",
     "engine_main.mm",
     "extension_bridge.mm",
+    "page_bridge.h",
+    "page_bridge.mm",
+    "page_bridge_renderer.cc",
+    "page_bridge_renderer.h",
     "page_session.h",
     "page_session.mm",
     "permission_prompt.h",
     "permission_prompt.mm",
     "scheme.h",
     "scheme.mm",
+    "shared/BrowserFairPlayBridgeScript.h",
+    "shared/BrowserFormObserverScript.h",
+    "shared/BrowserProtectedMediaObserverScript.h",
+    "shared/BrowserProtectedVideoBridgeScript.h",
     "tab_pages.h",
     "tab_pages.mm",
   ]
   frameworks = [ "Cocoa.framework" ]
   deps = [
+    ":mojom",
+    "//content/public/renderer",
+    "//gin",
+    "//ipc",
+    "//mojo/public/cpp/base",
+    "//third_party/blink/public:blink",
+    "//third_party/blink/public/common",
+    "//v8",
     "//chrome/browser:browser_process",
     "//base",
     "//chrome/browser",

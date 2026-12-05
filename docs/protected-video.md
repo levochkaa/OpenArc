@@ -56,6 +56,14 @@ The sites must see Safari: their requests go out with Safari's user agent and wi
 
 Not yet: Picture in Picture for bridged video, the page's dropped-frame counts.
 
+### On the Chrome engine
+
+The Chrome engine's renderer installs the same scripts from `Sources/Shared` (`BrowserFairPlayBridgeScript.h`,
+`BrowserProtectedVideoBridgeScript.h`, `BrowserProtectedMediaObserverScript.h`), and they reach the same
+`BrowserFairPlayAudioBridge` and `BrowserProtectedVideoBridge` through the page bridge instead of process messages
+([chrome-engine.md](chrome-engine.md)). The video sites' requests take Safari's user agent in the engine's loader
+factory, as `SafariUserAgentRequestHandler` sets it on CEF.
+
 ### Testing without an account
 
 `defaults write com.levochkaa.OpenArc browser.debug.protectedVideoTestOrigins -array "http://localhost:8765"` makes the video bridge serve a local origin, so a Media Source test page with clear fragmented MP4 runs through the native player. Netflix's title pages, signed out, play their trailers as plain MP4, but their DRM check sends a `cenc` request, which shows that the certificate and SPC steps work.

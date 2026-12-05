@@ -1,5 +1,5 @@
-#ifndef OPENARC_HELPER_FAIRPLAY_BRIDGE_SCRIPT_H_
-#define OPENARC_HELPER_FAIRPLAY_BRIDGE_SCRIPT_H_
+#ifndef OPENARC_SHARED_BROWSER_FAIRPLAY_BRIDGE_SCRIPT_H_
+#define OPENARC_SHARED_BROWSER_FAIRPLAY_BRIDGE_SCRIPT_H_
 
 namespace shared {
 
@@ -19,7 +19,7 @@ namespace shared {
 //
 // `send` takes one JSON string. The function it returns takes the browser's
 // events as JSON strings. Off, the page sees Chromium's own answers.
-constexpr char kFairPlayBridgeScript[] = R"JS(
+inline constexpr char kFairPlayBridgeScript[] = R"JS(
 (function (send) {
   'use strict';
   const apply = Reflect.apply;
@@ -553,4 +553,4 @@ constexpr char kFairPlayBridgeScript[] = R"JS(
 
 }  // namespace shared
 
-#endif  // OPENARC_HELPER_FAIRPLAY_BRIDGE_SCRIPT_H_
+#endif  // OPENARC_SHARED_BROWSER_FAIRPLAY_BRIDGE_SCRIPT_H_

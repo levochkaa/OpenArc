@@ -23,3 +23,5 @@ extension-tabs-placeholder.patch
 translate-bubble.patch
 content-blocking.patch
 devtools-undocked.patch
+autofill-off.patch
+page-bridge.patch

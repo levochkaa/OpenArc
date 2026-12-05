@@ -6,10 +6,13 @@
 
 #import "openarc/content_blocking.h"
 
+#include <optional>
 #include <string>
 #include <utility>
+#include <vector>
 
 #include "base/memory/self_deleting.h"
+#include "base/strings/string_util.h"
 #include "base/strings/sys_string_conversions.h"
 #include "content/public/browser/global_routing_id.h"
 #include "content/public/browser/render_frame_host.h"
@@ -17,6 +20,7 @@
 #include "mojo/public/cpp/bindings/pending_remote.h"
 #include "mojo/public/cpp/bindings/remote.h"
 #include "net/base/net_errors.h"
+#include "net/http/http_request_headers.h"
 #include "services/network/public/cpp/resource_request.h"
 #include "services/network/public/cpp/self_deleting_url_loader_factory.h"
 #include "services/network/public/cpp/url_loader_completion_status.h"
@@ -30,6 +34,7 @@ namespace openarc {
 namespace {
 
 RequestFilter g_filter = nil;
+UserAgentProvider g_user_agent = nil;
 
 // blink::mojom::ResourceType's kMainFrame and kNavigationPreloadMainFrame: the page itself, never blocked.
 constexpr int kMainFrameType = 0;
@@ -76,11 +81,45 @@ class BlockingURLLoaderFactory : public network::SelfDeletingURLLoaderFactory {
           ->OnComplete(network::URLLoaderCompletionStatus(net::ERR_BLOCKED_BY_CLIENT));
       return;
     }
+    if (std::optional<std::string> agent = UserAgent(request)) {
+      // As Safari's requests go out: its user agent, none of Chrome's client hints.
+      network::ResourceRequest changed = request;
+      std::vector<std::string> names;
+      for (const auto& header : changed.headers.GetHeaderVector()) {
+        const std::string name = base::ToLowerASCII(header.key);
+        if (name == "user-agent" || name.starts_with("sec-ch-ua")) {
+          names.push_back(header.key);
+        }
+      }
+      for (const std::string& name : names) {
+        changed.headers.RemoveHeader(name);
+      }
+      changed.headers.SetHeader(net::HttpRequestHeaders::kUserAgent, *agent);
+      target_->CreateLoaderAndStart(std::move(loader), request_id, options, changed, std::move(client),
+                                    traffic_annotation);
+      return;
+    }
     target_->CreateLoaderAndStart(std::move(loader), request_id, options, request, std::move(client),
                                   traffic_annotation);
   }
 
  private:
+  // The site's own requests, and those of its pages: the requesting frame decides too, as on CEF.
+  std::optional<std::string> UserAgent(const network::ResourceRequest& request) {
+    if (!g_user_agent || !request.url.SchemeIsHTTPOrHTTPS()) {
+      return std::nullopt;
+    }
+    content::RenderFrameHost* frame = content::RenderFrameHost::FromID(frame_);
+    const std::string frame_url = frame ? frame->GetLastCommittedURL().spec() : std::string();
+    @autoreleasepool {
+      NSString* agent = g_user_agent(base::SysUTF8ToNSString(request.url.spec()), base::SysUTF8ToNSString(frame_url));
+      if (agent.length == 0) {
+        return std::nullopt;
+      }
+      return base::SysNSStringToUTF8(agent);
+    }
+  }
+
   // The engine updates a frame's URL after its page commits, while the new page's first requests may already be
   // here, so the request's initiator, which the page itself names, wins over a frame URL of another origin.
   bool ShouldBlock(const network::ResourceRequest& request) {
@@ -131,16 +170,21 @@ void SetRequestFilter(RequestFilter filter) {
   g_filter = [filter copy];
 }
 
+void SetUserAgentProvider(UserAgentProvider provider) {
+  g_user_agent = [provider copy];
+}
+
 void ProxyURLLoaderFactory(content::RenderFrameHost* frame,
                            bool navigation,
                            network::URLLoaderFactoryBuilder& builder) {
-  if (!g_filter || !frame) {
+  if ((!g_filter && !g_user_agent) || !frame) {
     return;
   }
-  // A page's own navigation is never blocked; a child frame's is its parent's request.
-  content::RenderFrameHost* requester = navigation ? frame->GetParentOrOuterDocument() : frame;
-  if (!requester) {
-    return;
+  // A child frame's navigation is its parent's request; a page's own navigation is never blocked, but may take
+  // another user agent.
+  content::RenderFrameHost* requester = frame;
+  if (navigation && frame->GetParentOrOuterDocument()) {
+    requester = frame->GetParentOrOuterDocument();
   }
   auto [receiver, target] = builder.Append();
   base::MakeSelfDeleting<BlockingURLLoaderFactory>(std::move(receiver), std::move(target),

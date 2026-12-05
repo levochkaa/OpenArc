@@ -1,5 +1,5 @@
-#ifndef OPENARC_HELPER_PROTECTED_VIDEO_BRIDGE_SCRIPT_H_
-#define OPENARC_HELPER_PROTECTED_VIDEO_BRIDGE_SCRIPT_H_
+#ifndef OPENARC_SHARED_BROWSER_PROTECTED_VIDEO_BRIDGE_SCRIPT_H_
+#define OPENARC_SHARED_BROWSER_PROTECTED_VIDEO_BRIDGE_SCRIPT_H_
 
 namespace shared {
 
@@ -22,7 +22,7 @@ namespace shared {
 //
 // `send(json, buffer)` takes a JSON string and, for fragments, an ArrayBuffer.
 // The function it returns takes the browser's events as JSON strings.
-constexpr char kProtectedVideoBridgeScript[] = R"JS(
+inline constexpr char kProtectedVideoBridgeScript[] = R"JS(
 (function (send, userAgent) {
   'use strict';
   const apply = Reflect.apply;
@@ -826,4 +826,4 @@ constexpr char kProtectedVideoBridgeScript[] = R"JS(
 
 }  // namespace shared
 
-#endif  // OPENARC_HELPER_PROTECTED_VIDEO_BRIDGE_SCRIPT_H_
+#endif  // OPENARC_SHARED_BROWSER_PROTECTED_VIDEO_BRIDGE_SCRIPT_H_

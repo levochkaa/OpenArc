@@ -19,7 +19,6 @@
 #import "Browser/SwiftBridge.h"
 #include "Shared/BrowserMediaMessages.h"
 #include "Shared/BrowserProtectedMedia.h"
-#include "Shared/BrowserProtectedMediaObserverScript.h"
 #include "Shared/BrowserSchemes.h"
 #include "Shared/ClientManager.h"
 #include "Shared/ClientUtil.h"
@@ -4421,7 +4420,15 @@ BOOL CloseChromePageRunningUnloadHandlers(const TabRecord &record) {
 - (void)handlePeekClosed:(CefRefPtr<CefBrowser>)browser session:(int)sessionID;
 - (void)handlePeekAddressChange:(NSString *)urlString session:(int)sessionID;
 - (void)finishPeekSession:(int)sessionID;
+- (void)handleBridgeMessage:(NSString *)json
+                    channel:(NSString *)channel
+                       data:(nullable NSData *)data
+                    frameID:(NSString *)frameID
+             frameURLString:(NSString *)frameURLString
+                  mainFrame:(BOOL)mainFrame
+                   forTabID:(NSString *)tabID;
 - (nullable NSString *)peekProfileCachePathForSessionID:(int)sessionID;
+- (nullable id<BrowserChromePage>)chromePageForCredentialTabID:(NSString *)tabID;
 - (void)startChromePeekPageForSession:(BrowserPeekSession *)session
                             sessionID:(int)sessionID
                             urlString:(NSString *)urlString;
@@ -4968,6 +4975,53 @@ bool IsOptionCommandClick(cef_window_open_disposition_t disposition, bool user_g
 
 - (void)chromePage:(id)page didWithdrawSitePermissionPrompt:(uint64_t)promptID {
   [_controller dismissSitePermissionPromptWithID:promptID];
+}
+
+// Passwords ask as the tab "peek-<session>", as CEF's Peek pages report them.
+- (void)chromePage:(id)page didFindPasswordFormInFrame:(NSString *)frameID urlString:(NSString *)urlString {
+  BrowserTabController *controller = _controller;
+  id<BrowserTabControllerDelegate> delegate = controller.delegate;
+  if ([delegate respondsToSelector:@selector(browserTabController:didFindPasswordFormInTabWithID:frameID:urlString:)]) {
+    [delegate browserTabController:controller
+        didFindPasswordFormInTabWithID:[NSString stringWithFormat:@"peek-%d", _sessionID]
+                               frameID:frameID
+                             urlString:urlString];
+  }
+}
+
+- (void)chromePage:(id)page
+    didSubmitPasswordWithURLString:(NSString *)urlString
+                          username:(NSString *)username
+                          password:(NSString *)password {
+  BrowserTabController *controller = _controller;
+  id<BrowserTabControllerDelegate> delegate = controller.delegate;
+  if ([delegate respondsToSelector:@selector(browserTabController:didSubmitPasswordInTabWithID:urlString:username:password:)]) {
+    [delegate browserTabController:controller
+        didSubmitPasswordInTabWithID:[NSString stringWithFormat:@"peek-%d", _sessionID]
+                           urlString:urlString
+                            username:username
+                            password:password];
+  }
+}
+
+// Address and card forms ask as the tab "peek-<session>", as CEF's Peek pages report them; the bridges play in tabs.
+- (void)chromePage:(id)page
+    didReceiveBridgeMessage:(NSString *)json
+                    channel:(NSString *)channel
+                       data:(nullable NSData *)data
+                    frameID:(NSString *)frameID
+             frameURLString:(NSString *)frameURLString
+                  mainFrame:(BOOL)mainFrame {
+  if (![channel isEqualToString:@"forms"]) {
+    return;
+  }
+  [_controller handleBridgeMessage:json
+                           channel:channel
+                              data:data
+                           frameID:frameID
+                    frameURLString:frameURLString
+                         mainFrame:mainFrame
+                          forTabID:[NSString stringWithFormat:@"peek-%d", _sessionID]];
 }
 
 // A sign-in in a small window ends at the app's callback, which closes it.
@@ -5630,7 +5684,8 @@ bool IsOptionCommandClick(cef_window_open_disposition_t disposition, bool user_g
 /// first asks whether the bridge is on for the page; the setting decides.
 - (void)handleFairPlayMessage:(NSString *)json forTabID:(NSString *)tabID {
   auto it = _tabRecords.find(ToStdString(tabID));
-  if (it == _tabRecords.end() || it->second.isClosing || !it->second.browser) {
+  if (it == _tabRecords.end() || it->second.isClosing ||
+      (!it->second.browser && ChromePageOfRecord(it->second) == nil)) {
     return;
   }
   TabRecord &record = it->second;
@@ -5641,7 +5696,8 @@ bool IsOptionCommandClick(cef_window_open_disposition_t disposition, bool user_g
     return;
   }
   NSString *operation = message[@"op"];
-  NSString *urlString = ToNSString(record.browser->GetMainFrame()->GetURL().ToString());
+  NSString *urlString = record.browser ? ToNSString(record.browser->GetMainFrame()->GetURL().ToString())
+                                       : ChromePageOfRecord(record).urlString;
   const BOOL on = [BrowserPageEnginePolicy bridgesFairPlayForURLString:urlString];
   if ([operation isEqualToString:@"hello"]) {
     [self sendFairPlayEvent:on ? @"{\"event\":\"config\",\"on\":true}" : @"{\"event\":\"config\",\"on\":false}"
@@ -5669,7 +5725,15 @@ bool IsOptionCommandClick(cef_window_open_disposition_t disposition, bool user_g
 
 - (void)sendFairPlayEvent:(NSString *)json toTabKey:(const std::string &)tabKey {
   auto it = _tabRecords.find(tabKey);
-  if (it == _tabRecords.end() || !it->second.browser) {
+  if (it == _tabRecords.end()) {
+    return;
+  }
+  id<BrowserChromePage> chromePage = ChromePageOfRecord(it->second);
+  if ([chromePage respondsToSelector:@selector(deliverBridgeMessage:channel:frameID:urlPrefix:)]) {
+    [chromePage deliverBridgeMessage:json channel:@"fairPlay" frameID:nil urlPrefix:nil];
+    return;
+  }
+  if (!it->second.browser) {
     return;
   }
   CefRefPtr<CefFrame> frame = it->second.browser->GetMainFrame();
@@ -5692,7 +5756,8 @@ bool IsOptionCommandClick(cef_window_open_disposition_t disposition, bool user_g
 /// The renderer installs the script only while the bridge is on.
 - (void)handleProtectedVideoMessage:(NSString *)json data:(NSData *)data forTabID:(NSString *)tabID {
   auto it = _tabRecords.find(ToStdString(tabID));
-  if (it == _tabRecords.end() || it->second.isClosing || !it->second.browser) {
+  if (it == _tabRecords.end() || it->second.isClosing ||
+      (!it->second.browser && ChromePageOfRecord(it->second) == nil)) {
     return;
   }
   TabRecord &record = it->second;
@@ -5713,7 +5778,15 @@ bool IsOptionCommandClick(cef_window_open_disposition_t disposition, bool user_g
 
 - (void)sendProtectedVideoEvent:(NSString *)json toTabKey:(const std::string &)tabKey {
   auto it = _tabRecords.find(tabKey);
-  if (it == _tabRecords.end() || !it->second.browser) {
+  if (it == _tabRecords.end()) {
+    return;
+  }
+  id<BrowserChromePage> chromePage = ChromePageOfRecord(it->second);
+  if ([chromePage respondsToSelector:@selector(deliverBridgeMessage:channel:frameID:urlPrefix:)]) {
+    [chromePage deliverBridgeMessage:json channel:@"protectedVideo" frameID:nil urlPrefix:nil];
+    return;
+  }
+  if (!it->second.browser) {
     return;
   }
   CefRefPtr<CefFrame> frame = it->second.browser->GetMainFrame();
@@ -6049,38 +6122,93 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
   if ([self tabIDForWebKitPage:page] == nil) {
     return @[];
   }
-  NSArray<NSString *> *scripts =
-      DocumentStartScripts(self, self.pageLoadStartScript, frameURLString, documentURLString, mainFrame);
-  // A web frame reports protected video that fails, as CEF's renderer does (RendererProcessApp.cc): through a
-  // console line with OpenArc's mark, which chromePage:didReceiveScriptMessage:mainFrame: reads.
-  if ([frameURLString hasPrefix:@"https://"] || [frameURLString hasPrefix:@"http://"]) {
-    static NSString *observer = [NSString
-        stringWithFormat:@"(function(){const debug=console.debug.bind(console);(%s)(function(system,reason){"
-                         @"debug('\u2063openarc\u2063'+JSON.stringify({protectedMedia:[String(system),"
-                         @"String(reason)]}));});})();",
-                         shared::kProtectedMediaObserverScript];
-    scripts = [scripts arrayByAddingObject:observer];
-  }
-  return scripts;
+  return DocumentStartScripts(self, self.pageLoadStartScript, frameURLString, documentURLString, mainFrame);
 }
 
-- (void)chromePage:(id)page didReceiveScriptMessage:(NSString *)message mainFrame:(BOOL)mainFrame {
+// What the app's scripts in a Chrome page's frame post, as CEF's renderer sends them in process messages
+// (BrowserTabClient::OnProcessMessageReceived).
+- (void)chromePage:(id)page
+    didReceiveBridgeMessage:(NSString *)json
+                    channel:(NSString *)channel
+                       data:(nullable NSData *)data
+                    frameID:(NSString *)frameID
+             frameURLString:(NSString *)frameURLString
+                  mainFrame:(BOOL)mainFrame {
   NSString *tabID = [self tabIDForWebKitPage:page];
-  NSData *data = [message dataUsingEncoding:NSUTF8StringEncoding];
-  NSDictionary *payload = tabID != nil && data != nil ? [NSJSONSerialization JSONObjectWithData:data options:0 error:nil]
-                                                      : nil;
-  NSArray *failure = [payload isKindOfClass:NSDictionary.class] ? payload[@"protectedMedia"] : nil;
-  if (![failure isKindOfClass:NSArray.class] || failure.count != 2 || ![failure[0] isKindOfClass:NSString.class] ||
-      ![failure[1] isKindOfClass:NSString.class]) {
+  if (tabID == nil) {
     return;
   }
-  // Moving to WebKit closes the page, which Chrome is still telling its observers about.
-  __weak BrowserTabController *weakSelf = self;
-  NSString *keySystem = failure[0];
-  NSString *reason = failure[1];
-  dispatch_async(dispatch_get_main_queue(), ^{
-    [weakSelf handleProtectedMediaFailureForTabID:tabID keySystem:keySystem reason:reason];
-  });
+  [self handleBridgeMessage:json
+                    channel:channel
+                       data:data
+                    frameID:frameID
+             frameURLString:frameURLString
+                  mainFrame:mainFrame
+                   forTabID:tabID];
+}
+
+- (void)handleBridgeMessage:(NSString *)json
+                    channel:(NSString *)channel
+                       data:(nullable NSData *)data
+                    frameID:(NSString *)frameID
+             frameURLString:(NSString *)frameURLString
+                  mainFrame:(BOOL)mainFrame
+                   forTabID:(NSString *)tabID {
+  // The bridges and the native players they drive are the page's own; frames inside it have none.
+  if ([channel isEqualToString:@"fairPlay"]) {
+    if (mainFrame) {
+      [self handleFairPlayMessage:json forTabID:tabID];
+    }
+    return;
+  }
+  if ([channel isEqualToString:@"protectedVideo"]) {
+    if (mainFrame) {
+      [self handleProtectedVideoMessage:json data:data forTabID:tabID];
+    }
+    return;
+  }
+  NSDictionary *message = [NSJSONSerialization JSONObjectWithData:[json dataUsingEncoding:NSUTF8StringEncoding]
+                                                          options:0
+                                                            error:nil];
+  if (![message isKindOfClass:NSDictionary.class]) {
+    return;
+  }
+  if ([channel isEqualToString:@"protectedMedia"]) {
+    NSString *keySystem = message[@"keySystem"];
+    NSString *reason = message[@"reason"];
+    if (![keySystem isKindOfClass:NSString.class] || ![reason isKindOfClass:NSString.class]) {
+      return;
+    }
+    // Moving to WebKit closes the page, which Chrome is still dispatching this message for.
+    __weak BrowserTabController *weakSelf = self;
+    dispatch_async(dispatch_get_main_queue(), ^{
+      [weakSelf handleProtectedMediaFailureForTabID:tabID keySystem:keySystem reason:reason];
+    });
+    return;
+  }
+  if (![channel isEqualToString:@"forms"]) {
+    return;
+  }
+  // Chrome's own password manager finds password forms and sign-ins on this engine (password-prompts.patch);
+  // addresses and cards are OpenArc's, as on CEF.
+  NSString *type = message[@"type"];
+  id<BrowserTabControllerDelegate> delegate = self.delegate;
+  if ([type isEqualToString:@"addressForm"] &&
+      [delegate respondsToSelector:@selector(browserTabController:didFindAddressFormInTabWithID:frameID:urlString:)]) {
+    [delegate browserTabController:self
+        didFindAddressFormInTabWithID:tabID
+                              frameID:frameID
+                            urlString:frameURLString];
+  } else if ([type isEqualToString:@"cardForm"] &&
+             [delegate respondsToSelector:@selector(browserTabController:didFindCardFormInTabWithID:frameID:urlString:)]) {
+    [delegate browserTabController:self didFindCardFormInTabWithID:tabID frameID:frameID urlString:frameURLString];
+  } else if ([type isEqualToString:@"addressSubmit"] && [message[@"json"] isKindOfClass:NSString.class] &&
+             [delegate respondsToSelector:@selector(browserTabController:didSubmitAddressInTabWithID:urlString:json:)]) {
+    [delegate browserTabController:self
+        didSubmitAddressInTabWithID:tabID
+                          urlString:frameURLString
+                               json:message[@"json"]];
+  }
 }
 
 - (void)chromePage:(id)page didAutoResizeToSize:(NSSize)size {
@@ -7405,10 +7533,25 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
   return it == _tabRecords.end() ? nullptr : it->second.browser;
 }
 
+/// The Chrome engine's page of a tab or a Peek ("peek-<session>"), for the forms its frames report.
+- (nullable id<BrowserChromePage>)chromePageForCredentialTabID:(NSString *)tabID {
+  if ([tabID hasPrefix:@"peek-"]) {
+    BrowserPeekSession *session = _peekSessions[@([tabID substringFromIndex:5].intValue)];
+    return session.closing ? nil : session.chromePage;
+  }
+  auto it = _tabRecords.find(ToStdString(tabID));
+  return it == _tabRecords.end() ? nil : ChromePageOfRecord(it->second);
+}
+
 - (void)fillAddressJSON:(NSString *)json
                 frameID:(NSString *)frameID
               urlPrefix:(NSString *)urlPrefix
            forTabWithID:(NSString *)tabID {
+  id<BrowserChromePage> chromePage = [self chromePageForCredentialTabID:tabID];
+  if ([chromePage respondsToSelector:@selector(deliverBridgeMessage:channel:frameID:urlPrefix:)]) {
+    [chromePage deliverBridgeMessage:json channel:@"forms" frameID:frameID urlPrefix:urlPrefix];
+    return;
+  }
   CefRefPtr<CefBrowser> browser = [self browserForCredentialTabID:tabID];
   CefRefPtr<CefFrame> frame = browser ? browser->GetFrameByIdentifier(ToStdString(frameID)) : nullptr;
   const std::string url = frame ? frame->GetURL().ToString() : std::string();
@@ -7428,8 +7571,8 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
                        urlPrefix:(NSString *)urlPrefix
                     forTabWithID:(NSString *)tabID {
   auto record = _tabRecords.find(ToStdString(tabID));
-  if (record != _tabRecords.end() && record->second.peerPage != nil) {
-    id page = record->second.peerPage;
+  id page = record != _tabRecords.end() ? record->second.peerPage : [self chromePageForCredentialTabID:tabID];
+  if (page != nil) {
     if ([page respondsToSelector:@selector(fillPasswordInFrame:urlPrefix:username:password:)]) {
       [page fillPasswordInFrame:frameID ?: @"" urlPrefix:urlPrefix username:username password:password];
     }
