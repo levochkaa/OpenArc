@@ -76,6 +76,9 @@ impl Curve {
     pub const LINK_STATUS: Curve = Curve::EaseOut(0.2);
     /// Reload and Stop dissolving into each other.
     pub const RELOAD_DISSOLVE: Curve = Curve::EaseInOut(0.1);
+    /// Copy Link's link turning into a check, and back.
+    pub const COPY: Curve = bezier(0.4, 0., 0., 1., 1.);
+    pub const COPY_RESET: Curve = bezier(0.3, 0., 0., 1., 1.);
     /// Clear's arrow dropping in.
     pub const CLEAR_ARROW_DROP: Curve = bezier(0.25, 0.215, 0.61, 0.355, 1.);
     /// Clear's color as the pointer comes and goes.

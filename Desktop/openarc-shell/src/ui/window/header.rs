@@ -233,7 +233,7 @@ impl BrowserWindow {
                 linear_gradient(90., linear_color_stop(Rgba { a: 0., ..color }, 0.), linear_color_stop(color, start)),
             )
         };
-        let action = |id: &'static str, symbol_name: &'static str, x: gpui::Pixels, this: &Self, window: &mut Window, cx: &mut Context<Self>, tip| {
+        let action = |id: &'static str, symbol_name: &str, x: gpui::Pixels, this: &Self, window: &mut Window, cx: &mut Context<Self>, tip| {
             chrome_button_hovered(id, symbol_name, ButtonStyle::current_url(theme), PressEffect::Compress, true, theme, window, cx, tip)
                 .child(tooltip::anchor(&this.tooltips.anchors, id.into()))
                 .role(Role::Button)
@@ -251,13 +251,24 @@ impl BrowserWindow {
             cx,
         );
         let site_tip = self.button_tooltip("browser.site.controls", TooltipContent::new("Site Control Center"), cx);
-        let copy = action("browser.site.copy-url", "link", px(5.) + action_size, self, window, cx, copy_tip)
+        let copy_symbol = if self.link_copied.is_some() { "checkmark" } else { "link" };
+        let copy = action("browser.site.copy-url", copy_symbol, px(5.) + action_size, self, window, cx, copy_tip)
             .aria_label("Copy Link")
             .on_click(cx.listener(|this, _, _, cx| {
                 cx.stop_propagation();
                 if let Some(url) = this.session.shown_tab().map(|tab| tab.url().to_owned()).filter(|url| !url.is_empty()) {
                     let link = openarc_core::web::tracking::remove_tracking_parameters(url);
                     cx.write_to_clipboard(gpui::ClipboardItem::new_string(link));
+                    // The link turns into a check, held 1.2 s, then back.
+                    this.link_copied = Some(cx.spawn(async move |this, cx| {
+                        cx.background_executor().timer(std::time::Duration::from_millis(1200)).await;
+                        this.update(cx, |this, cx| {
+                            this.link_copied = None;
+                            cx.notify();
+                        })
+                        .ok();
+                    }));
+                    cx.notify();
                 }
             }));
         // The site's controls are not in the shell yet: the button shows, as AppKit's does, and does nothing.

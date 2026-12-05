@@ -210,6 +210,8 @@ pub struct BrowserWindow {
     /// Change Icon's picker while it shows, and the tab it picks for.
     icon_picker: Option<(gpui::WindowHandle<crate::ui::icon_picker::IconPicker>, String)>,
     tooltips: crate::ui::tooltip::Tooltips,
+    /// Copy Link just copied: its button shows a check for 1.2 s.
+    link_copied: Option<Task<()>>,
     /// The pointer over the sidebar in the key window: the address row shows its actions.
     sidebar_hovered: bool,
     /// How far the address row's actions have faded in.
@@ -301,6 +303,7 @@ impl BrowserWindow {
             window_handle: None,
             tooltips: Default::default(),
             sidebar_hovered: false,
+            link_copied: None,
             address_actions: Animated::new(0.),
             clear_shown: Animated::new(0.),
             clear_arrow: Animated::new(0.),

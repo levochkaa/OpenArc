@@ -140,10 +140,32 @@ pub struct ButtonMotion {
     dissolve: Animated,
 }
 
-/// Reload and Stop dissolve into each other in place.
+/// Reload and Stop dissolve into each other in place; Copy Link's link and check do too, on curves of their own.
 fn dissolves(from: &str, to: &str) -> bool {
-    let pair = ["xmark", "arrow.clockwise"];
-    pair.contains(&from) && pair.contains(&to)
+    let reload = ["xmark", "arrow.clockwise"];
+    let copy = ["link", "checkmark"];
+    (reload.contains(&from) && reload.contains(&to)) || (copy.contains(&from) && copy.contains(&to))
+}
+
+/// How far the old symbol has gone and the new one come at `progress` of the change to `to`, as AppKit's
+/// `BrowserNativeChromeButton` draws them: the check replaces the link quickly, slowing down, and arrives after a
+/// pause; the link's return is gentler and sooner. Reload and Stop cross-fade evenly.
+fn dissolve_amounts(to: &str, progress: f32) -> (f32, f32) {
+    match to {
+        "checkmark" | "link" => {
+            let out = if to == "checkmark" {
+                let linear = (progress / 0.25).min(1.);
+                1. - (1. - linear).powi(2)
+            } else {
+                let linear = (progress / 0.4).min(1.);
+                linear * linear * (3. - 2. * linear)
+            };
+            let start = if to == "checkmark" { 0.45 } else { 0.11 };
+            let linear = ((progress - start) / (1. - start)).clamp(0., 1.);
+            (out, 1. - (1. - linear).powi(3))
+        }
+        _ => (progress, progress),
+    }
 }
 
 fn mix(from: Rgba, to: Rgba, fraction: f32) -> Rgba {
@@ -199,7 +221,14 @@ pub fn chrome_button_hovered(
             if dissolves(&previous, symbol_name) {
                 motion.previous_symbol = Some(previous);
                 motion.dissolve.jump(0.);
-                motion.dissolve.set(1., Curve::RELOAD_DISSOLVE);
+                motion.dissolve.set(
+                    1.,
+                    match symbol_name {
+                        "checkmark" => Curve::COPY,
+                        "link" => Curve::COPY_RESET,
+                        _ => Curve::RELOAD_DISSOLVE,
+                    },
+                );
             }
         }
     });
@@ -297,6 +326,7 @@ pub fn chrome_button_hovered(
         .when_some(style.resting_background, |button, resting| button.bg(resting).rounded(style.corner_radius))
         .child(div().absolute().top(inset).left(inset).right(inset).bottom(inset).rounded(style.corner_radius).bg(fill))
         .when_some(previous_symbol, |button, previous| {
+            let (gone, _) = dissolve_amounts(symbol_name, dissolve);
             let old = symbol(&previous, style.symbol_size, style.symbol_weight);
             button.child(
                 svg()
@@ -307,7 +337,7 @@ pub fn chrome_button_hovered(
                     .w(old.size.width)
                     .h(old.size.height)
                     .text_color(tint)
-                    .with_transformation(transformation.clone().with_alpha(1. - dissolve)),
+                    .with_transformation(transformation.clone().with_alpha(1. - gone)),
             )
         })
         .child(
@@ -319,7 +349,7 @@ pub fn chrome_button_hovered(
                 .w(glyph.size.width)
                 .h(glyph.size.height)
                 .text_color(tint)
-                .with_transformation(transformation.with_alpha(dissolve)),
+                .with_transformation(transformation.with_alpha(dissolve_amounts(symbol_name, dissolve).1)),
         )
         .on_hover(on_hover)
         .when(enabled, |button| {

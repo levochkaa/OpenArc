@@ -179,7 +179,9 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
 - Current-URL action visibility (0.15 s in, 0.12 s out), the trailing URL mask. GPUI: while the pointer is over the
   sidebar of the key window, Copy Link (⇧⌘C) and the site's controls (AppKit's drawn glyph) fade in at the address
   row's end and the address fades out before them. Left: the site control center the second button opens.
-- Chrome button press spring (0.23 s / 0.72), hover ease-out 0.1 s. GPUI: hover color at once, press color only.
+- Chrome button press spring (0.23 s / 0.72), hover ease-out 0.1 s. GPUI: both, with AppKit's press effects
+  (compress, turn, nudge) and Reload and Stop dissolving into each other; Copy Link's link turns into a check (0.4 s,
+  the check arriving after a pause), held 1.2 s, and back (0.3 s), as AppKit's.
 
 ### Rows
 
