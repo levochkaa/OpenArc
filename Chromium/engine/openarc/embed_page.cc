@@ -39,6 +39,7 @@
 #include "chrome/browser/ui/tabs/tab_muted_utils.h"
 #include "chrome/browser/ui/tabs/tab_strip_model.h"
 #include "chrome/browser/ui/tabs/tab_strip_model_observer.h"
+#include "components/download/public/common/download_item.h"
 #include "components/find_in_page/find_result_observer.h"
 #include "components/find_in_page/find_tab_helper.h"
 #include "components/find_in_page/find_types.h"
@@ -47,6 +48,8 @@
 #include "components/permissions/permission_request.h"
 #include "components/permissions/request_type.h"
 #include "components/tabs/public/tab_interface.h"
+#include "content/public/browser/download_item_utils.h"
+#include "content/public/browser/download_manager.h"
 #include "content/public/browser/navigation_controller.h"
 #include "content/public/browser/navigation_handle.h"
 #include "content/public/browser/render_frame_host.h"
@@ -775,6 +778,87 @@ constexpr char kPasswordFillScript[] = R"JS(
 })
 )JS";
 
+// The profile's downloads, reported to the shell as they start and change (download_updated), with the page that
+// started each. As chrome_page.mm's watch does on macOS.
+class DownloadsWatch : public content::DownloadManager::Observer, public download::DownloadItem::Observer {
+ public:
+  void Watch(Profile* profile) {
+    content::DownloadManager* manager = profile->GetDownloadManager();
+    if (!manager || managers_.count(manager)) {
+      return;
+    }
+    managers_.insert(manager);
+    manager->AddObserver(this);
+  }
+
+  void Cancel(uint32_t identifier) {
+    for (content::DownloadManager* manager : managers_) {
+      if (download::DownloadItem* item = manager->GetDownload(identifier)) {
+        item->Cancel(/*user_cancel=*/true);
+        return;
+      }
+    }
+  }
+
+  // content::DownloadManager::Observer:
+  void OnDownloadCreated(content::DownloadManager* manager, download::DownloadItem* item) override {
+    // Chrome makes an item for every download in the profile's history as it starts; only new ones are news.
+    if (item->GetState() != download::DownloadItem::IN_PROGRESS) {
+      return;
+    }
+    item->AddObserver(this);
+    Report(item);
+  }
+  void ManagerGoingDown(content::DownloadManager* manager) override {
+    manager->RemoveObserver(this);
+    managers_.erase(manager);
+  }
+
+  // download::DownloadItem::Observer:
+  void OnDownloadUpdated(download::DownloadItem* item) override {
+    Report(item);
+    if (item->IsDone()) {
+      item->RemoveObserver(this);
+    }
+  }
+  void OnDownloadDestroyed(download::DownloadItem* item) override { item->RemoveObserver(this); }
+
+ private:
+  void Report(download::DownloadItem* item);
+
+  std::set<raw_ptr<content::DownloadManager>> managers_;
+};
+
+DownloadsWatch& Downloads() {
+  static base::NoDestructor<DownloadsWatch> watch;
+  return *watch;
+}
+
+void DownloadsWatch::Report(download::DownloadItem* item) {
+  if (!g_events.download_updated) {
+    return;
+  }
+  Page* page = PageFor(content::DownloadItemUtils::GetWebContents(item));
+  int state = OA_CHROME_DOWNLOAD_IN_PROGRESS;
+  switch (item->GetState()) {
+    case download::DownloadItem::COMPLETE:
+      state = OA_CHROME_DOWNLOAD_COMPLETE;
+      break;
+    case download::DownloadItem::CANCELLED:
+      state = OA_CHROME_DOWNLOAD_CANCELED;
+      break;
+    case download::DownloadItem::INTERRUPTED:
+      state = OA_CHROME_DOWNLOAD_INTERRUPTED;
+      break;
+    default:
+      break;
+  }
+  Notify(g_events.download_updated, page ? page->id() : oa_chrome_page_id{0}, item->GetId(),
+         item->GetFileNameToReportUser().AsUTF8Unsafe().c_str(), item->GetURL().spec().c_str(),
+         item->GetTargetFilePath().AsUTF8Unsafe().c_str(), item->GetReceivedBytes(), item->GetTotalBytes(),
+         item->CurrentSpeed(), state);
+}
+
 Page* Find(oa_chrome_page_id page) {
   auto it = Pages().find(page);
   return it == Pages().end() ? nullptr : it->second.get();
@@ -827,6 +911,11 @@ void SetProfile(Profile* profile) {
   g_permission_prompt = &PagePermissionPrompt;
   g_password_submitted = &PasswordSubmitted;
   g_password_form_found = &PasswordFormFound;
+  Downloads().Watch(profile);
+}
+
+void CancelDownload(uint32_t download) {
+  Downloads().Cancel(download);
 }
 
 void FillPassword(oa_chrome_page_id page,

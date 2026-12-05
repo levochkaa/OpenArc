@@ -5,6 +5,7 @@ pub mod app_menu;
 pub mod assets;
 pub mod chrome_button;
 pub mod command_bar;
+pub mod downloads;
 pub mod favicons;
 pub mod find_bar;
 pub mod folder_icon;

@@ -1,0 +1,349 @@
+//! The downloads tray, as the AppKit interface's `BrowserDownloadsViewController` shows it above the Library
+//! button: "Downloads" with Clear Finished, then a row for each download, newest first: its icon, name, state and
+//! progress, and Open and Show in Finder once it is done.
+
+use gpui::{Context, EventEmitter, FontWeight, Pixels, Role, SharedString, Window, div, prelude::*, px, svg};
+
+use crate::{
+    engine::{Download, DownloadState},
+    ui::{
+        symbols::{Weight, symbol},
+        theme::{self, Theme},
+    },
+};
+
+pub const WIDTH: Pixels = px(360.);
+const INSET: f32 = 14.;
+const ROW_WIDTH: f32 = 332.;
+const MAX_BODY: f32 = 320.;
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum DownloadsEvent {
+    Open(String),
+    Reveal(String),
+    ClearFinished,
+}
+
+/// A byte count as the system's file-size formatter writes it: "6 bytes", "12 KB", "1.2 MB", "3.45 GB".
+pub fn byte_string(bytes: i64) -> String {
+    let bytes = bytes.max(0) as f64;
+    match bytes {
+        b if b < 1_000. => format!("{} bytes", b as i64),
+        b if b < 1_000_000. => format!("{} KB", (b / 1_000.).round() as i64),
+        b if b < 1_000_000_000. => format!("{:.1} MB", b / 1_000_000.),
+        b => format!("{:.2} GB", b / 1_000_000_000.),
+    }
+}
+
+/// The row's state on the trailing edge.
+pub fn status(state: DownloadState) -> &'static str {
+    match state {
+        DownloadState::InProgress => "Downloading",
+        DownloadState::Complete => "Done",
+        DownloadState::Canceled => "Canceled",
+        DownloadState::Interrupted => "Interrupted",
+    }
+}
+
+/// The row's second line: how far it is, or how it ended.
+pub fn detail(download: &Download) -> String {
+    match download.state {
+        DownloadState::Complete => "Completed".to_owned(),
+        DownloadState::Canceled => "Canceled".to_owned(),
+        DownloadState::Interrupted => "Interrupted".to_owned(),
+        DownloadState::InProgress => {
+            let received = byte_string(download.received_bytes);
+            let speed = (download.bytes_per_second > 0).then(|| byte_string(download.bytes_per_second));
+            match (download.total_bytes > 0, speed) {
+                (true, Some(speed)) => format!("{received} of {} • {speed}/s", byte_string(download.total_bytes)),
+                (true, None) => format!("{received} of {}", byte_string(download.total_bytes)),
+                (false, Some(speed)) => format!("{received} • {speed}/s"),
+                (false, None) => format!("{received} downloaded"),
+            }
+        }
+    }
+}
+
+fn row_height(download: &Download) -> f32 {
+    match download.state {
+        DownloadState::Complete if !download.path.is_empty() => 73.,
+        DownloadState::InProgress => 62.,
+        _ => 53.,
+    }
+}
+
+pub struct DownloadsTray {
+    downloads: Vec<Download>,
+    theme: Theme,
+}
+
+impl EventEmitter<DownloadsEvent> for DownloadsTray {}
+
+impl DownloadsTray {
+    pub fn new(downloads: Vec<Download>, theme: Theme) -> Self {
+        Self { downloads, theme }
+    }
+
+    pub fn set_downloads(&mut self, downloads: Vec<Download>, cx: &mut Context<Self>) {
+        self.downloads = downloads;
+        cx.notify();
+    }
+
+    fn body_height(&self) -> f32 {
+        if self.downloads.is_empty() { 96. } else { self.downloads.iter().map(row_height).sum::<f32>().min(MAX_BODY) }
+    }
+
+    pub fn height(&self) -> Pixels {
+        px(INSET + 18. + 12. + self.body_height() + INSET)
+    }
+}
+
+impl Render for DownloadsTray {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let theme = self.theme;
+        let link = |id: SharedString, label: &'static str, event: DownloadsEvent, cx: &mut Context<Self>| {
+            div()
+                .id(id.clone())
+                .role(Role::Button)
+                .accessibility_id(id)
+                .aria_label(label)
+                .text_size(px(11.5))
+                .font_weight(FontWeight::MEDIUM)
+                .text_color(theme::accent_color())
+                .cursor_pointer()
+                .on_click(cx.listener(move |_, _, _, cx| cx.emit(event.clone())))
+                .child(label)
+        };
+        let reveal_label = if cfg!(target_os = "macos") { "Show in Finder" } else { "Show in Folder" };
+        let count = self.downloads.len();
+        let rows: Vec<_> = self
+            .downloads
+            .iter()
+            .enumerate()
+            .map(|(index, download)| {
+                let (symbol_name, tint) = match download.state {
+                    DownloadState::InProgress => ("arrow.down", theme.secondary_text),
+                    DownloadState::Complete => ("checkmark.circle.fill", gpui::rgb(0x34c759)),
+                    DownloadState::Canceled => ("xmark.circle", theme.secondary_text),
+                    DownloadState::Interrupted => ("exclamationmark.triangle", theme.secondary_text),
+                };
+                let icon = symbol(symbol_name, 15., Weight::Semibold);
+                let name: SharedString =
+                    if download.file_name.is_empty() { "Download".into() } else { download.file_name.clone().into() };
+                let id = format!("browser.downloads.item.{}", download.id);
+                let fraction = (download.total_bytes > 0)
+                    .then(|| (download.received_bytes as f32 / download.total_bytes as f32).clamp(0., 1.));
+                let actions = download.state == DownloadState::Complete && !download.path.is_empty();
+                let path = download.path.clone();
+                div()
+                    .id(SharedString::from(id.clone()))
+                    .accessibility_id(id)
+                    .relative()
+                    .w(px(ROW_WIDTH))
+                    .h(px(row_height(download)))
+                    .child(
+                        div()
+                            .absolute()
+                            .left(px(0.))
+                            .top(px(9.))
+                            .size(px(22.))
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .child(svg().path(icon.path).w(icon.size.width).h(icon.size.height).text_color(tint)),
+                    )
+                    .child(
+                        div()
+                            .absolute()
+                            .left(px(32.))
+                            .right(px(80.))
+                            .top(px(9.))
+                            .h(px(18.))
+                            .text_size(px(13.))
+                            .font_weight(FontWeight::MEDIUM)
+                            .text_color(theme.primary_text)
+                            .truncate()
+                            .child(name),
+                    )
+                    .child(
+                        div()
+                            .absolute()
+                            .right(px(0.))
+                            .top(px(12.))
+                            .text_size(px(11.))
+                            .font_weight(FontWeight::MEDIUM)
+                            .text_color(theme.secondary_text)
+                            .child(status(download.state)),
+                    )
+                    .child(
+                        div()
+                            .absolute()
+                            .left(px(32.))
+                            .right(px(0.))
+                            .top(px(32.))
+                            .text_size(px(11.5))
+                            .text_color(theme.secondary_text)
+                            .truncate()
+                            .child(detail(download)),
+                    )
+                    .when(download.state == DownloadState::InProgress, |row| {
+                        row.child(
+                            div()
+                                .absolute()
+                                .left(px(32.))
+                                .right(px(0.))
+                                .top(px(51.))
+                                .h(px(4.))
+                                .rounded(px(2.))
+                                .bg(theme.button_background)
+                                .child(
+                                    div()
+                                        .h_full()
+                                        .rounded(px(2.))
+                                        .bg(theme::accent_color())
+                                        .w(px((ROW_WIDTH - 32.) * fraction.unwrap_or(0.))),
+                                ),
+                        )
+                    })
+                    .when(actions, |row| {
+                        row.child(
+                            div()
+                                .absolute()
+                                .left(px(28.))
+                                .top(px(48.))
+                                .h(px(20.))
+                                .flex()
+                                .items_center()
+                                .gap(px(12.))
+                                .child(link(
+                                    format!("browser.downloads.open.{}", download.id).into(),
+                                    "Open",
+                                    DownloadsEvent::Open(path.clone()),
+                                    cx,
+                                ))
+                                .child(link(
+                                    format!("browser.downloads.reveal.{}", download.id).into(),
+                                    reveal_label,
+                                    DownloadsEvent::Reveal(path),
+                                    cx,
+                                )),
+                        )
+                    })
+                    .when(index + 1 < count, |row| {
+                        row.child(
+                            div()
+                                .absolute()
+                                .left(px(34.))
+                                .right(px(0.))
+                                .bottom(px(0.))
+                                .h(px(1.))
+                                .bg(theme.sidebar_divider),
+                        )
+                    })
+            })
+            .collect();
+        let finished = self.downloads.iter().any(|download| download.state != DownloadState::InProgress);
+        div()
+            .id("browser.downloads.popover")
+            .role(Role::Group)
+            .accessibility_id("browser.downloads.popover")
+            .aria_label("Downloads")
+            .occlude()
+            .relative()
+            .w(WIDTH)
+            .h(self.height())
+            .rounded(px(12.))
+            .bg(theme.find_bar_fill)
+            .shadow(vec![gpui::BoxShadow {
+                color: gpui::hsla(0., 0., 0., 0.25),
+                offset: gpui::point(px(0.), px(3.)),
+                blur_radius: px(8.),
+                spread_radius: px(0.),
+                inset: false,
+            }])
+            .font_family(theme::ui_font_family())
+            .child(
+                div()
+                    .absolute()
+                    .left(px(INSET))
+                    .top(px(INSET))
+                    .text_size(px(13.))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(theme.primary_text)
+                    .child("Downloads"),
+            )
+            .child(
+                div()
+                    .id("browser.downloads.clear-finished")
+                    .role(Role::Button)
+                    .accessibility_id("browser.downloads.clear-finished")
+                    .aria_label("Clear Finished")
+                    .absolute()
+                    .right(px(INSET))
+                    .top(px(14.))
+                    .text_size(px(12.))
+                    .font_weight(FontWeight::MEDIUM)
+                    .text_color(if finished { theme::accent_color().into() } else { theme.secondary_text })
+                    .when(finished, |button| {
+                        button
+                            .cursor_pointer()
+                            .on_click(cx.listener(|_, _, _, cx| cx.emit(DownloadsEvent::ClearFinished)))
+                    })
+                    .child("Clear Finished"),
+            )
+            .map(|tray| {
+                if self.downloads.is_empty() {
+                    tray.child(
+                        div()
+                            .absolute()
+                            .left(px(INSET))
+                            .top(px(44.))
+                            .w(px(ROW_WIDTH))
+                            .h(px(96.))
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .text_size(px(13.))
+                            .text_color(theme.secondary_text)
+                            .child("No downloads yet"),
+                    )
+                } else {
+                    tray.child(
+                        div()
+                            .id("browser.downloads.list")
+                            .absolute()
+                            .left(px(INSET))
+                            .top(px(44.))
+                            .w(px(ROW_WIDTH))
+                            .h(px(self.body_height()))
+                            .overflow_y_scroll()
+                            .children(rows),
+                    )
+                }
+            })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn writes_sizes_and_progress_as_the_mac_does() {
+        assert_eq!(byte_string(6), "6 bytes");
+        assert_eq!(byte_string(12_400), "12 KB");
+        assert_eq!(byte_string(1_234_567), "1.2 MB");
+        let download = Download {
+            page: 1,
+            id: 1,
+            file_name: "file.txt".into(),
+            url: String::new(),
+            path: String::new(),
+            received_bytes: 500_000,
+            total_bytes: 2_000_000,
+            bytes_per_second: 0,
+            state: DownloadState::InProgress,
+        };
+        assert_eq!(detail(&download), "500 KB of 2.0 MB");
+    }
+}

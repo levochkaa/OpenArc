@@ -7,6 +7,42 @@
 
 pub type PageId = u64;
 
+/// Where a download stands.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DownloadState {
+    InProgress,
+    Complete,
+    Canceled,
+    Interrupted,
+}
+
+impl DownloadState {
+    pub(crate) fn from_raw(state: i32) -> Self {
+        match state {
+            1 => Self::Complete,
+            2 => Self::Canceled,
+            3 => Self::Interrupted,
+            _ => Self::InProgress,
+        }
+    }
+}
+
+/// A download as the engine reports it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Download {
+    /// The page that started it, 0 for none of the shell's.
+    pub page: PageId,
+    pub id: u32,
+    pub file_name: String,
+    pub url: String,
+    pub path: String,
+    pub received_bytes: i64,
+    /// 0 when unknown.
+    pub total_bytes: i64,
+    pub bytes_per_second: i64,
+    pub state: DownloadState,
+}
+
 /// What a page reports.
 #[derive(Clone, Debug, PartialEq)]
 pub enum PageEvent {
@@ -72,6 +108,8 @@ pub enum PageEvent {
         frame: String,
         url: String,
     },
+    /// A download started or changed.
+    DownloadUpdated(Download),
     Closed(PageId),
     AllClosed,
     /// A key kept from pages (Windows and Linux, `embed::reserve_key`) was pressed in this page, which never saw it.

@@ -7,10 +7,10 @@ use std::{
     sync::OnceLock,
 };
 
-use crate::{PageEvent, PageId};
+use crate::{Download, DownloadState, PageEvent, PageId};
 
 /// `OA_CHROME_EMBED_VERSION` this side speaks.
-pub const VERSION: u32 = 4;
+pub const VERSION: u32 = 5;
 
 pub mod key_modifiers {
     pub const SHIFT: u32 = 1 << 0;
@@ -39,7 +39,11 @@ struct Events {
     permission_withdrawn: extern "C" fn(*mut c_void, PageId, u64),
     password_submitted: extern "C" fn(*mut c_void, PageId, *const c_char, *const c_char, *const c_char),
     password_form_found: extern "C" fn(*mut c_void, PageId, *const c_char, *const c_char),
+    download_updated: DownloadUpdated,
 }
+
+type DownloadUpdated =
+    extern "C" fn(*mut c_void, PageId, u32, *const c_char, *const c_char, *const c_char, i64, i64, i64, c_int);
 
 /// The engine's table (`oa_chrome_api`).
 #[repr(C)]
@@ -62,6 +66,7 @@ pub struct Api {
     page_set_muted: extern "C" fn(PageId, bool),
     permission_answer: extern "C" fn(u64, c_int),
     page_fill_password: extern "C" fn(PageId, *const c_char, *const c_char, *const c_char, *const c_char),
+    download_cancel: extern "C" fn(u32),
 }
 
 // SAFETY: the engine's table is immutable and lives for the process; it is only called on the UI thread.
@@ -182,6 +187,31 @@ extern "C" fn password_submitted(
 extern "C" fn password_form_found(context: *mut c_void, page: PageId, frame: *const c_char, url: *const c_char) {
     sink(context)(PageEvent::PasswordFormFound { page, frame: text(frame), url: text(url) });
 }
+#[allow(clippy::too_many_arguments)]
+extern "C" fn download_updated(
+    context: *mut c_void,
+    page: PageId,
+    id: u32,
+    file_name: *const c_char,
+    url: *const c_char,
+    path: *const c_char,
+    received_bytes: i64,
+    total_bytes: i64,
+    bytes_per_second: i64,
+    state: c_int,
+) {
+    sink(context)(PageEvent::DownloadUpdated(Download {
+        page,
+        id,
+        file_name: text(file_name),
+        url: text(url),
+        path: text(path),
+        received_bytes,
+        total_bytes,
+        bytes_per_second,
+        state: DownloadState::from_raw(state),
+    }));
+}
 
 /// `sink` receives every page's events for the rest of the process.
 pub fn set_events(sink: impl Fn(PageEvent) + 'static) {
@@ -205,6 +235,7 @@ pub fn set_events(sink: impl Fn(PageEvent) + 'static) {
         permission_withdrawn,
         password_submitted,
         password_form_found,
+        download_updated,
     };
     // The engine copies the table; the sink stays leaked for the process.
     (api().set_events)(&events);
@@ -272,6 +303,11 @@ pub fn set_muted(page: PageId, muted: bool) {
 /// Answers [`PageEvent::PermissionRequested`]: allow, block, or `None` to close the prompt unanswered.
 pub fn answer_permission(prompt: u64, allowed: Option<bool>) {
     (api().permission_answer)(prompt, allowed.map_or(-1, c_int::from));
+}
+
+/// Cancels a download [`PageEvent::DownloadUpdated`] reported.
+pub fn cancel_download(id: u32) {
+    (api().download_cancel)(id);
 }
 
 /// Fills a saved sign-in into the frame [`PageEvent::PasswordFormFound`] named, only while its address still starts

@@ -22,6 +22,7 @@ source_set("embed") {
     "//chrome/browser/ui/tabs:utils",
     "//components/find_in_page",
     "//chrome/common",
+    "//components/download/public/common:public",
     "//components/input",
     "//components/password_manager/content/browser",
     "//components/permissions",

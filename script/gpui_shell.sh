@@ -254,6 +254,8 @@ linux_build() {
     cd \$HOME/$REMOTE_ROOT/src/Desktop
     nice cargo build -p openarc-desktop --bin openarc ${cargo_profile[*]:-}
     pkill -x openarc || true
+    # The Chrome engine's running files can't be replaced. Anchored, so pkill matches no shell running this.
+    pkill -f \"^$LINUX_DIR/chrome-engine/\" || true
     mkdir -p $LINUX_DIR
     cp -u \$OPENARC_CEF_DIR/Release/*.so \$OPENARC_CEF_DIR/Release/*.bin $LINUX_DIR/
     cp -ru \$OPENARC_CEF_DIR/Resources/* $LINUX_DIR/

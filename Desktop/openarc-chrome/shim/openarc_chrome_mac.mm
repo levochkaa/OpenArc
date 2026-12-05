@@ -30,6 +30,9 @@ typedef struct oa_chrome_callbacks {
   void (*password_submitted)(void* context, oa_page_id page, const char* url, const char* username,
                              const char* password);
   void (*password_form_found)(void* context, oa_page_id page, const char* frame, const char* url);
+  void (*download_updated)(void* context, oa_page_id page, uint32_t download, const char* file_name, const char* url,
+                           const char* path, int64_t received_bytes, int64_t total_bytes, int64_t bytes_per_second,
+                           int state);
 } oa_chrome_callbacks;
 
 static oa_chrome_callbacks g_callbacks;
@@ -164,6 +167,23 @@ static oa_page_id Register(id<BrowserChromePage> page);
 }
 
 - (void)chromePage:(id)page didUpdateDownload:(NSDictionary<NSString*, id>*)info {
+  if (!g_callbacks.download_updated) {
+    return;
+  }
+  // The layer names Chrome's downloads "chrome-<id>".
+  NSString* identifier = [info[@"id"] description];
+  if (![identifier hasPrefix:@"chrome-"]) {
+    return;
+  }
+  NSString* state = info[@"state"];
+  int raw = [state isEqualToString:@"completed"]     ? 1
+            : [state isEqualToString:@"canceled"]    ? 2
+            : [state isEqualToString:@"interrupted"] ? 3
+                                                     : 0;
+  g_callbacks.download_updated(g_callbacks.context, self.pageID,
+                               (uint32_t)[identifier substringFromIndex:7].longLongValue, Text(info[@"fileName"]),
+                               Text(info[@"url"]), Text(info[@"fullPath"]), [info[@"receivedBytes"] longLongValue],
+                               [info[@"totalBytes"] longLongValue], [info[@"currentSpeed"] longLongValue], raw);
 }
 
 - (BOOL)chromePage:(id)page
@@ -380,6 +400,11 @@ void oa_chrome_page_fill_password(oa_page_id page,
                          urlPrefix:@(url_prefix ?: "")
                           username:@(username ?: "")
                           password:@(password ?: "")];
+}
+
+/// Cancels a download the layer reported.
+void oa_chrome_download_cancel(uint32_t download) {
+  [Engine() cancelDownloadWithID:[NSString stringWithFormat:@"chrome-%u", download]];
 }
 
 /// Answers a permission prompt the shell showed: 1 allows, 0 blocks, -1 closes it without an answer.

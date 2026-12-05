@@ -1188,14 +1188,21 @@ impl BrowserWindow {
     /// The dock under the list: Library, the Spaces' icons, then New Space.
     fn render_footer(&mut self, theme: &Theme, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let action = ButtonStyle::sidebar_dock_action(theme);
+        // While a download runs, the button shows it with a dot and opens the downloads, as AppKit's does.
+        let downloading = self.has_active_downloads();
         let library_tip = self.button_tooltip(
             "browser.sidebar.library",
-            TooltipContent::new("View Library").keys(&["⇧", "⌘", "L"]).placed(tooltip::Placement::TrailingCapsule),
+            if downloading {
+                TooltipContent::new("Downloads").keys(&["⇧", "⌘", "J"])
+            } else {
+                TooltipContent::new("View Library").keys(&["⇧", "⌘", "L"])
+            }
+            .placed(tooltip::Placement::TrailingCapsule),
             cx,
         );
         let library = chrome_button_hovered(
             "browser.sidebar.library",
-            "archivebox",
+            if downloading { "arrow.down.circle.fill" } else { "archivebox" },
             action,
             PressEffect::Compress,
             true,
@@ -1207,7 +1214,20 @@ impl BrowserWindow {
         .child(tooltip::anchor(&self.tooltips.anchors, "browser.sidebar.library".into()))
         .role(Role::Button)
         .accessibility_id("browser.sidebar.library")
-        .aria_label("Library");
+        .aria_label(if downloading { "Downloads" } else { "Library" })
+        // The shell has no Library window yet: the button opens the downloads.
+        .on_click(cx.listener(|this, _, window, cx| this.toggle_downloads(window, cx)))
+        .when(downloading, |button| {
+            button.child(
+                div()
+                    .absolute()
+                    .left(theme::SIDEBAR_CHROME_BUTTON_SIZE - px(11.))
+                    .top(px(6.))
+                    .size(px(5.))
+                    .rounded_full()
+                    .bg(theme.primary_text),
+            )
+        });
         let create_tip = self.button_tooltip(
             "browser.sidebar.create-space",
             TooltipContent::new("New Space").placed(tooltip::Placement::AboveCapsule),

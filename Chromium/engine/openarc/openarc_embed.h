@@ -14,7 +14,7 @@
 extern "C" {
 #endif
 
-#define OA_CHROME_EMBED_VERSION 4u
+#define OA_CHROME_EMBED_VERSION 5u
 
 /// A page the engine made, numbered from 1. 0 is no page.
 typedef uint64_t oa_chrome_page_id;
@@ -32,6 +32,14 @@ enum {
   OA_CHROME_KEY_CONTROL = 1 << 1,
   OA_CHROME_KEY_ALT = 1 << 2,
   OA_CHROME_KEY_COMMAND = 1 << 3,
+};
+
+/// A download's state (download_updated).
+enum {
+  OA_CHROME_DOWNLOAD_IN_PROGRESS = 0,
+  OA_CHROME_DOWNLOAD_COMPLETE = 1,
+  OA_CHROME_DOWNLOAD_CANCELED = 2,
+  OA_CHROME_DOWNLOAD_INTERRUPTED = 3,
 };
 
 /// What pages report. Strings are UTF-8 and live only for the call.
@@ -81,6 +89,19 @@ typedef struct oa_chrome_events {
                              const char* password);
   /// A frame of the page has a password form, once per document; `frame` names it for page_fill_password.
   void (*password_form_found)(void* context, oa_chrome_page_id page, const char* frame, const char* url);
+  /// Version 5. A download started or changed: `page` started it (0 when none of the shell's did), `download`
+  /// names it for download_cancel, `path` is where it is saved, `total_bytes` is 0 when unknown, `state` an
+  /// OA_CHROME_DOWNLOAD_ value.
+  void (*download_updated)(void* context,
+                           oa_chrome_page_id page,
+                           uint32_t download,
+                           const char* file_name,
+                           const char* url,
+                           const char* path,
+                           int64_t received_bytes,
+                           int64_t total_bytes,
+                           int64_t bytes_per_second,
+                           int state);
 } oa_chrome_events;
 
 typedef struct oa_chrome_api {
@@ -119,6 +140,8 @@ typedef struct oa_chrome_api {
                              const char* url_prefix,
                              const char* username,
                              const char* password);
+  /// Version 5. Cancels a download download_updated reported.
+  void (*download_cancel)(uint32_t download);
 } oa_chrome_api;
 
 /// The shell library's entry: starts the shell on Chrome's UI thread and returns 0, or not 0 when it cannot run.

@@ -26,7 +26,11 @@ struct Callbacks {
     permission_withdrawn: extern "C" fn(*mut c_void, PageId, u64),
     password_submitted: extern "C" fn(*mut c_void, PageId, *const c_char, *const c_char, *const c_char),
     password_form_found: extern "C" fn(*mut c_void, PageId, *const c_char, *const c_char),
+    download_updated: DownloadUpdated,
 }
+
+type DownloadUpdated =
+    extern "C" fn(*mut c_void, PageId, u32, *const c_char, *const c_char, *const c_char, i64, i64, i64, c_int);
 
 unsafe extern "C" {
     fn oa_chrome_load(framework_binary: *const c_char) -> bool;
@@ -49,6 +53,7 @@ unsafe extern "C" {
     fn oa_chrome_page_stop_finding(page: PageId, clear_selection: bool);
     fn oa_chrome_quit();
     fn oa_chrome_permission_answer(prompt: u64, answer: c_int);
+    fn oa_chrome_download_cancel(download: u32);
     fn oa_chrome_page_fill_password(
         page: PageId,
         frame: *const c_char,
@@ -134,6 +139,31 @@ extern "C" fn password_submitted(
 extern "C" fn password_form_found(context: *mut c_void, page: PageId, frame: *const c_char, url: *const c_char) {
     sink(context)(PageEvent::PasswordFormFound { page, frame: text(frame), url: text(url) });
 }
+#[allow(clippy::too_many_arguments)]
+extern "C" fn download_updated(
+    context: *mut c_void,
+    page: PageId,
+    id: u32,
+    file_name: *const c_char,
+    url: *const c_char,
+    path: *const c_char,
+    received_bytes: i64,
+    total_bytes: i64,
+    bytes_per_second: i64,
+    state: c_int,
+) {
+    sink(context)(PageEvent::DownloadUpdated(crate::Download {
+        page,
+        id,
+        file_name: text(file_name),
+        url: text(url),
+        path: text(path),
+        received_bytes,
+        total_bytes,
+        bytes_per_second,
+        state: crate::DownloadState::from_raw(state),
+    }));
+}
 extern "C" fn page_opened(context: *mut c_void, opener: PageId, page: PageId, url: *const c_char, foreground: bool) {
     sink(context)(PageEvent::Opened { opener, page, url: text(url), foreground });
 }
@@ -173,6 +203,7 @@ pub fn run(args: &[String], sink: impl Fn(PageEvent) + 'static, ready: impl FnOn
         permission_withdrawn,
         password_submitted,
         password_form_found,
+        download_updated,
     };
     // Chromium keeps argv for the whole process.
     let strings: &'static [CString] =
@@ -260,6 +291,12 @@ pub fn set_muted(page: PageId, muted: bool) {
 pub fn answer_permission(prompt: u64, allowed: Option<bool>) {
     // SAFETY: a prompt id the layer reported, or one it ignores.
     unsafe { oa_chrome_permission_answer(prompt, allowed.map_or(-1, c_int::from)) }
+}
+
+/// Cancels a download [`PageEvent::DownloadUpdated`] reported.
+pub fn cancel_download(id: u32) {
+    // SAFETY: an id the layer reported, or one it ignores.
+    unsafe { oa_chrome_download_cancel(id) }
 }
 
 /// Fills a saved sign-in into the frame [`PageEvent::PasswordFormFound`] named, only while its address still starts

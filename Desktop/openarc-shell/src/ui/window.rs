@@ -15,7 +15,7 @@ use crate::{
     session::{Session, SessionStorage, TabId},
     ui::{
         command_bar::{self, CommandBar, CommandBarEvent, CommandBarMode, Suggestion},
-        favicons, find_bar, loading_indicator,
+        downloads, favicons, find_bar, loading_indicator,
         motion::{Animated, Curve},
         password_prompt, permission_prompt, space_theme,
         theme::{self, Theme},
@@ -59,6 +59,7 @@ actions!(
         ResetTab,
         CollapseAllFolders,
         ExpandAllFolders,
+        ViewDownloads,
     ]
 );
 
@@ -75,6 +76,12 @@ struct OpenPermissionPrompt {
     view: Entity<permission_prompt::PermissionPrompt>,
     popup: Option<WindowHandle<permission_prompt::PermissionPrompt>>,
     _subscription: Subscription,
+}
+
+struct OpenDownloadsTray {
+    view: Entity<downloads::DownloadsTray>,
+    popup: Option<WindowHandle<downloads::DownloadsTray>>,
+    _subscriptions: Vec<Subscription>,
 }
 
 struct OpenPasswordPrompt {
@@ -306,6 +313,9 @@ pub struct BrowserWindow {
     permission_prompt: Option<OpenPermissionPrompt>,
     /// Asking to keep a sign-in or to fill a kept one, over the page it is for.
     password_prompt: Option<OpenPasswordPrompt>,
+    /// This run's downloads, newest first, and the tray that lists them.
+    downloads: Vec<crate::engine::Download>,
+    downloads_tray: Option<OpenDownloadsTray>,
     /// Sites whose sign-ins the shell never asks to keep (Never), for this run.
     never_save_passwords: std::collections::HashSet<String>,
     /// What the app menus were last set for.
@@ -401,6 +411,8 @@ impl BrowserWindow {
             permission_requests: Vec::new(),
             permission_prompt: None,
             password_prompt: None,
+            downloads: Vec::new(),
+            downloads_tray: None,
             never_save_passwords: Default::default(),
             window_title: String::new(),
             space_pager: Animated::new(0.),
@@ -501,6 +513,113 @@ impl BrowserWindow {
         self.sync_permission_prompt(window, cx);
         if self.password_prompt.as_ref().is_some_and(|open| Some(open.page) != self.shown_page) {
             self.close_password_prompt(cx);
+        }
+        cx.notify();
+    }
+
+    /// Whether a download is under way: the Library button shows it.
+    pub(super) fn has_active_downloads(&self) -> bool {
+        self.downloads.iter().any(|download| download.state == crate::engine::DownloadState::InProgress)
+    }
+
+    fn view_downloads(&mut self, _: &ViewDownloads, window: &mut Window, cx: &mut Context<Self>) {
+        self.toggle_downloads(window, cx);
+    }
+
+    /// Opens the downloads tray above the Library button, or closes it.
+    pub(super) fn toggle_downloads(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.downloads_tray.is_some() {
+            self.close_downloads(cx);
+            return;
+        }
+        let theme = Theme::for_window(window);
+        let view = cx.new(|_| downloads::DownloadsTray::new(self.downloads.clone(), theme));
+        let mut subscriptions =
+            vec![cx.subscribe(&view, |this, _, event: &downloads::DownloadsEvent, cx| match event {
+                downloads::DownloadsEvent::Open(path) => cx.open_with_system(std::path::Path::new(path)),
+                downloads::DownloadsEvent::Reveal(path) => cx.reveal_path(std::path::Path::new(path)),
+                downloads::DownloadsEvent::ClearFinished => {
+                    this.downloads.retain(|download| download.state == crate::engine::DownloadState::InProgress);
+                    let downloads = this.downloads.clone();
+                    if let Some(open) = &this.downloads_tray {
+                        open.view.update(cx, |tray, cx| tray.set_downloads(downloads, cx));
+                    }
+                    this.fit_downloads_popup(cx);
+                }
+            })];
+        let (x, y) = self.downloads_origin(view.read(cx).height(), window);
+        let popup = if crate::platform::PAGES_COVER_THE_WINDOW {
+            let height = view.read(cx).height();
+            let options = WindowOptions {
+                window_bounds: Some(WindowBounds::Windowed(Bounds::new(
+                    window.bounds().origin + point(x, y),
+                    size(downloads::WIDTH, height),
+                ))),
+                titlebar: None,
+                kind: WindowKind::PopUp,
+                focus: true,
+                show: true,
+                is_movable: false,
+                is_resizable: false,
+                is_minimizable: false,
+                window_background: WindowBackgroundAppearance::Opaque,
+                ..WindowOptions::default()
+            };
+            let owner = crate::platform::native_window(window);
+            let root = view.clone();
+            let browser = cx.entity().downgrade();
+            cx.open_window(options, move |popup, cx| {
+                crate::platform::own_popup(popup, owner, x, y);
+                // Leaving the tray, as by clicking elsewhere, closes it, as a popover closes.
+                let was_active = std::cell::Cell::new(false);
+                root.update(cx, |_, cx| {
+                    cx.observe_window_activation(popup, move |_, popup, cx| {
+                        if popup.is_window_active() {
+                            was_active.set(true);
+                        } else if was_active.get() {
+                            browser.update(cx, |this, cx| this.close_downloads(cx)).ok();
+                        }
+                    })
+                    .detach();
+                });
+                root
+            })
+            .map_err(|error| log::error!("cannot open the downloads: {error:#}"))
+            .ok()
+        } else {
+            None
+        };
+        if popup.is_none() {
+            subscriptions.push(cx.observe(&view, |_, _, cx| cx.notify()));
+        }
+        self.downloads_tray = Some(OpenDownloadsTray { view, popup, _subscriptions: subscriptions });
+        cx.notify();
+    }
+
+    /// The tray's top left corner in the window: above the Library button, inside the window.
+    fn downloads_origin(&self, height: Pixels, window: &Window) -> (Pixels, Pixels) {
+        let button = self.tooltips.anchors.borrow().get("browser.sidebar.library").copied();
+        let (left, top) = button
+            .map_or((theme::SIDEBAR_OUTER_PADDING, window.viewport_size().height - px(40.)), |bounds| {
+                (bounds.left(), bounds.top())
+            });
+        (left.max(px(5.)), (top - px(8.) - height).max(px(5.)))
+    }
+
+    fn fit_downloads_popup(&self, cx: &mut Context<Self>) {
+        if let Some(open) = &self.downloads_tray
+            && let Some(popup) = open.popup
+        {
+            let height = open.view.read(cx).height();
+            popup.update(cx, |_, popup, _| popup.resize(size(downloads::WIDTH, height))).ok();
+        }
+    }
+
+    fn close_downloads(&mut self, cx: &mut Context<Self>) {
+        if let Some(open) = self.downloads_tray.take()
+            && let Some(popup) = open.popup
+        {
+            popup.update(cx, |_, popup, _| popup.remove_window()).ok();
         }
         cx.notify();
     }
@@ -851,6 +970,17 @@ impl BrowserWindow {
             }
             PageEvent::PasswordFormFound { page, frame, url } => {
                 self.password_form_found(page, frame, url, window, cx);
+            }
+            PageEvent::DownloadUpdated(download) => {
+                match self.downloads.iter_mut().find(|known| known.id == download.id) {
+                    Some(known) => *known = download,
+                    None => self.downloads.insert(0, download),
+                }
+                if let Some(open) = &self.downloads_tray {
+                    let downloads = self.downloads.clone();
+                    open.view.update(cx, |tray, cx| tray.set_downloads(downloads, cx));
+                }
+                cx.notify();
             }
             PageEvent::Closed(page) => {
                 if self.password_prompt.as_ref().is_some_and(|open| open.page == page) {
@@ -1976,6 +2106,7 @@ impl Render for BrowserWindow {
             .on_action(cx.listener(Self::toggle_sidebar))
             .on_action(cx.listener(Self::quit))
             .on_action(cx.listener(Self::find_in_page))
+            .on_action(cx.listener(Self::view_downloads))
             .on_action(cx.listener(Self::close_window))
             .on_action(cx.listener(Self::copy_url))
             .on_action(cx.listener(Self::copy_url_as_markdown))
@@ -2071,6 +2202,20 @@ impl Render for BrowserWindow {
                 let x = content_left + permission_prompt::INSET;
                 let y = theme::CONTENT_EDGE_INSET + permission_prompt::INSET;
                 deferred(anchored().position(point(x, y)).child(open.view.clone())).with_priority(1)
+            }))
+            .children(self.downloads_tray.as_ref().filter(|open| open.popup.is_none()).map(|open| {
+                let (x, y) = self.downloads_origin(open.view.read(cx).height(), window);
+                let browser = cx.entity().downgrade();
+                deferred(
+                    anchored().position(point(x, y)).child(
+                        div()
+                            .on_mouse_down_out(move |_, _, cx| {
+                                browser.update(cx, |this, cx| this.close_downloads(cx)).ok();
+                            })
+                            .child(open.view.clone()),
+                    ),
+                )
+                .with_priority(1)
             }))
             .children(self.password_prompt.as_ref().filter(|open| open.popup.is_none()).map(|open| {
                 // Over the page's top trailing corner, 12 pt in, as AppKit's prompt sits.

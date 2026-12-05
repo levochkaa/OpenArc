@@ -6,6 +6,8 @@ use std::ffi::c_void;
 
 pub type PageId = u64;
 
+pub use openarc_chrome::{Download, DownloadState};
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum PageEvent {
     Created(PageId),
@@ -71,6 +73,8 @@ pub enum PageEvent {
         frame: String,
         url: String,
     },
+    /// A download started or changed.
+    DownloadUpdated(Download),
     Closed(PageId),
     /// Every page closed after [`PageEngine::quit`].
     AllClosed,
@@ -135,6 +139,10 @@ pub trait PageEngine {
     /// Answers [`PageEvent::PermissionRequested`]: allow, block, or `None` to close the prompt unanswered.
     fn answer_permission(&self, prompt: u64, allowed: Option<bool>) {
         let _ = (prompt, allowed);
+    }
+    /// Cancels a download [`PageEvent::DownloadUpdated`] reported.
+    fn cancel_download(&self, id: u32) {
+        let _ = id;
     }
     /// Fills a kept sign-in into the frame [`PageEvent::PasswordFormFound`] named, while its address still starts
     /// with `url_prefix`.
@@ -316,6 +324,7 @@ impl ChromeEngine {
                 PageEvent::PasswordSubmitted { page, url, username, password }
             }
             Chrome::PasswordFormFound { page, frame, url } => PageEvent::PasswordFormFound { page, frame, url },
+            Chrome::DownloadUpdated(download) => PageEvent::DownloadUpdated(download),
             Chrome::Closed(page) => PageEvent::Closed(page),
             Chrome::AllClosed => PageEvent::AllClosed,
             Chrome::ReservedKey(page, id) => PageEvent::ReservedKey(page, id),
@@ -374,6 +383,10 @@ impl PageEngine for ChromeEngine {
         openarc_chrome::answer_permission(prompt, allowed);
     }
 
+    fn cancel_download(&self, id: u32) {
+        openarc_chrome::cancel_download(id);
+    }
+
     fn fill_password(&self, page: PageId, frame: &str, url_prefix: &str, username: &str, password: &str) {
         openarc_chrome::fill_password(page, frame, url_prefix, username, password);
     }
@@ -427,6 +440,7 @@ impl EmbeddedChromeEngine {
                 PageEvent::PasswordSubmitted { page, url, username, password }
             }
             Chrome::PasswordFormFound { page, frame, url } => PageEvent::PasswordFormFound { page, frame, url },
+            Chrome::DownloadUpdated(download) => PageEvent::DownloadUpdated(download),
             Chrome::Closed(page) => PageEvent::Closed(page),
             Chrome::AllClosed => PageEvent::AllClosed,
             Chrome::ReservedKey(page, id) => PageEvent::ReservedKey(page, id),
@@ -491,6 +505,10 @@ impl PageEngine for EmbeddedChromeEngine {
 
     fn answer_permission(&self, prompt: u64, allowed: Option<bool>) {
         openarc_chrome::embed::answer_permission(prompt, allowed);
+    }
+
+    fn cancel_download(&self, id: u32) {
+        openarc_chrome::embed::cancel_download(id);
     }
 
     fn fill_password(&self, page: PageId, frame: &str, url_prefix: &str, username: &str, password: &str) {

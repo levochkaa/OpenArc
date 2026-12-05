@@ -344,7 +344,7 @@ On Windows and Linux `Chromium/engine/openarc/embed_page.cc` makes it with `Crea
 window (`page-dialogs.patch` keeps `BrowserView::Show`, `ShowInactive` and `Activate` from it, as a link opening a
 tab would show it); each page's contents sit in a views widget that is a child window of the shell's page holder
 (`hosted-pages.patch`), and Chrome's active tab follows the page shown or focused, as permission prompts need.
-Embedding table version 4 (`openarc_embed.h`).
+Embedding table version 5 (`openarc_embed.h`).
 
 Checked live on Linux (WSL, Xvfb, `script/gpui_shell.sh linux-run -- --openarc-engine=chrome`, 2026-12-06):
 
@@ -355,7 +355,10 @@ Checked live on Linux (WSL, Xvfb, `script/gpui_shell.sh linux-run -- --openarc-e
   without, as Chrome's implied `noopener` does. Both become shell tabs with their contents.
 - **Find in page:** Chrome's `FindTabHelper` finds and highlights; the shell's find bar shows in a pop-up window
   over the page (a page's X11 window covers anything the GPUI window draws there).
-- **Downloads:** Chrome saves them (to `~/Downloads`); the shell shows no downloads yet.
+- **Downloads:** Chrome saves them (to `~/Downloads`) and reports each to the shell (`download_updated`), which
+  lists them in AppKit's tray above the Library button (`downloads.rs`: name, state, progress, Open and Show in
+  Folder, Clear Finished; ⇧⌘J). While one runs, the button shows a download arrow and a dot. The shell has no
+  Library window yet, so the button opens the tray.
 - **Permissions:** Chrome's requests come to the shell's own prompt (`permission_prompt.rs`, a pop-up over the page
   on Windows and Linux): Allow and Block reach the page (location allowed, notifications denied), and Chrome keeps
   the site's answer. The Mac's GPUI shell takes the same prompt from the macOS layer.
@@ -372,7 +375,7 @@ Checked live on Linux (WSL, Xvfb, `script/gpui_shell.sh linux-run -- --openarc-e
   sign-in, and the site's form later offers it and fills it. GPUI patch 0012 names each keyring item by its address
   instead of Zed's "zed-github-account".
 
-Left: extension buttons, the downloads list, and all of it on Windows (its engine predates the hidden
+Left: extension buttons, the Library window, and all of it on Windows (its engine predates the hidden
 `Browser`; a new Windows tree needs about 100 GB on a disk with 101 GB free).
 
 Also seen on Linux under Xvfb: Mesa's device-select Vulkan layer waits forever on WSLg's Wayland socket while GPUI
