@@ -454,6 +454,13 @@ impl BrowserWindow {
         })
         .on_mouse_up_out(MouseButton::Left, move |_, _, cx| set_press(&motion, false, cx))
         .on_click(cx.listener(move |this, _, window, cx| this.select_tab(&select_id, window, cx)))
+        .on_mouse_down(MouseButton::Right, {
+            let menu_tab = tab_id.to_owned();
+            cx.listener(move |this, event: &gpui::MouseDownEvent, window, cx| {
+                cx.stop_propagation();
+                this.show_tab_menu(&menu_tab, event.position, window, cx);
+            })
+        })
         .on_drag(dragged, |dragged, _, _, cx| cx.new(|_| dragged.clone()))
         .drag_over::<DraggedTab>({
             let indicator = theme.sidebar_drop_indicator;
@@ -674,5 +681,171 @@ impl BrowserWindow {
                     .child(create),
             )
             .into_any_element()
+    }
+}
+
+/// What a tab's menu item does.
+#[derive(Clone, Debug)]
+enum TabMenuAction {
+    CopyLink,
+    NewFolder(Vec<String>),
+    ReplacePinnedUrl,
+    RemovePin,
+    Duplicate,
+    MoveTo(String),
+    Archive,
+    ArchiveOthers,
+    ArchiveBelow,
+    ArchiveAbove,
+    /// A separator, a submenu, a sharing service the menu handles itself, or what AppKit shows that the shell does
+    /// not do yet.
+    None,
+}
+
+impl BrowserWindow {
+    /// The tab's menu, as the AppKit interface's sidebar builds it (`tabMenu`), at the pointer.
+    fn show_tab_menu(&mut self, tab_id: &str, position: gpui::Point<Pixels>, window: &mut Window, cx: &mut Context<Self>) {
+        use openarc_native::{MenuItem, modifiers};
+        let Some(tab) = self.session.tab(tab_id).cloned() else { return };
+        let Some(anchor) = crate::platform::MenuAnchor::of(window) else { return };
+        let shown = self.session.shown_tab().map(|shown| shown.id().to_owned());
+        // The row of the tab the window shows offers its shortcuts, unless the command bar covers it.
+        let selected = shown.as_deref() == Some(tab_id) && self.command_bar.is_none();
+        let temporary = self.session.rows(tab.space_id()).temporary;
+        let index = temporary.iter().position(|id| id == tab_id);
+        let mut items: Vec<(MenuItem, TabMenuAction)> = Vec::new();
+        let mut copy = MenuItem::new("Copy Link", true);
+        if selected {
+            copy = copy.shortcut("c", modifiers::COMMAND | modifiers::SHIFT);
+        }
+        items.push((copy, TabMenuAction::CopyLink));
+        let mut share = MenuItem::new("Share", true);
+        share.share = Some((tab.url().to_owned(), tab.display_title()));
+        items.push((share, TabMenuAction::None));
+        items.push((MenuItem::separator(), TabMenuAction::None));
+        // The icon picker is not in the shell yet.
+        items.push((MenuItem::new("Change Icon…", false), TabMenuAction::None));
+        let folder_tabs = self.session.folder_creation_tabs(tab_id);
+        if !folder_tabs.is_empty() {
+            items.push((MenuItem::new("New Folder", true), TabMenuAction::NewFolder(folder_tabs)));
+        }
+        // Renaming in the sidebar is not in the shell yet; nothing plays sound to mute.
+        items.push((MenuItem::new("Rename…", false), TabMenuAction::None));
+        items.push((MenuItem::new("Mute", false), TabMenuAction::None));
+        if tab.is_pinned() {
+            items.push((MenuItem::new("Edit Pinned Page", true), TabMenuAction::None));
+            items.push((
+                MenuItem::new("Replace Pinned URL with Current", true).nested(1),
+                TabMenuAction::ReplacePinnedUrl,
+            ));
+            // Editing the address needs a prompt the shell does not have yet.
+            items.push((MenuItem::new("Edit Pinned URL…", false).nested(1), TabMenuAction::None));
+        }
+        // Split View is not in the shell yet: its items show as AppKit lists them, unavailable.
+        let split_item = match shown.as_deref() {
+            Some(shown) if shown == tab_id => Some("Add Split View"),
+            Some(_) => Some("Open in Split View"),
+            None => None,
+        };
+        if let Some(title) = split_item {
+            items.push((MenuItem::separator(), TabMenuAction::None));
+            items.push((MenuItem::new(title, false), TabMenuAction::None));
+        }
+        let spaces = self.session.spaces_for_moving(tab_id);
+        let can_duplicate = self.session.can_duplicate(tab_id);
+        if can_duplicate || !spaces.is_empty() {
+            if split_item.is_none() {
+                items.push((MenuItem::separator(), TabMenuAction::None));
+            }
+            if can_duplicate {
+                items.push((MenuItem::new("Duplicate", true), TabMenuAction::Duplicate));
+            }
+            if !spaces.is_empty() {
+                items.push((MenuItem::new("Move to", true), TabMenuAction::None));
+                for space in spaces {
+                    let title = if space.title.is_empty() { "Space".to_owned() } else { space.title.clone() };
+                    items.push((
+                        MenuItem::new(title, true).nested(1).symbol(&space.system_image_name),
+                        TabMenuAction::MoveTo(space.id.clone()),
+                    ));
+                }
+            }
+        }
+        items.push((MenuItem::separator(), TabMenuAction::None));
+        if tab.is_pinned() {
+            items.push((MenuItem::new("Remove Pin", true), TabMenuAction::RemovePin));
+        } else {
+            let mut archive = MenuItem::new("Archive Tab", true);
+            if selected {
+                archive = archive.shortcut("w", modifiers::COMMAND);
+            }
+            items.push((archive, TabMenuAction::Archive));
+            items.push((MenuItem::new("Archive Other Tabs", temporary.len() > 1), TabMenuAction::ArchiveOthers));
+            let below = index.is_some_and(|index| index + 1 < temporary.len());
+            items.push((MenuItem::new("Archive Tabs Below", below), TabMenuAction::ArchiveBelow));
+            let above = index.is_some_and(|index| index > 0);
+            items.push((MenuItem::new("Archive Tabs Above", above), TabMenuAction::ArchiveAbove));
+        }
+        let tab_id = tab_id.to_owned();
+        // The menu runs its own event loop, so it shows outside this update.
+        cx.spawn_in(window, async move |this, cx| {
+            let menu: Vec<MenuItem> = items.iter().map(|(item, _)| item.clone()).collect();
+            let Some(chosen) = anchor.show(position, &menu) else { return };
+            let action = items[chosen].1.clone();
+            this.update_in(cx, |this, window, cx| this.apply_tab_menu(&tab_id, action, window, cx)).ok();
+        })
+        .detach();
+    }
+
+    fn apply_tab_menu(&mut self, tab_id: &str, action: TabMenuAction, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(tab) = self.session.tab(tab_id).cloned() else { return };
+        let temporary = self.session.rows(tab.space_id()).temporary;
+        let index = temporary.iter().position(|id| id == tab_id);
+        let closing: Vec<String> = match action {
+            TabMenuAction::CopyLink => {
+                if !tab.url().is_empty() {
+                    let link = openarc_core::web::tracking::remove_tracking_parameters(tab.url().to_owned());
+                    cx.write_to_clipboard(gpui::ClipboardItem::new_string(link));
+                }
+                return;
+            }
+            TabMenuAction::NewFolder(ids) => {
+                self.session.create_folder(&ids);
+                self.show_current_tab(window, cx);
+                self.schedule_save(cx);
+                return;
+            }
+            TabMenuAction::ReplacePinnedUrl => {
+                self.session.replace_pinned_url_with_current(tab_id);
+                self.schedule_save(cx);
+                return;
+            }
+            TabMenuAction::RemovePin => {
+                self.session.unpin(tab_id);
+                self.show_current_tab(window, cx);
+                self.schedule_save(cx);
+                return;
+            }
+            TabMenuAction::Duplicate => {
+                self.session.duplicate_tab(tab_id);
+                self.show_current_tab(window, cx);
+                self.schedule_save(cx);
+                return;
+            }
+            TabMenuAction::MoveTo(space) => {
+                self.session.move_tab_to_space(tab_id, &space);
+                self.show_current_tab(window, cx);
+                self.schedule_save(cx);
+                return;
+            }
+            TabMenuAction::Archive => vec![tab_id.to_owned()],
+            TabMenuAction::ArchiveOthers => temporary.iter().filter(|id| *id != tab_id).cloned().collect(),
+            TabMenuAction::ArchiveBelow => index.map_or(Vec::new(), |index| temporary[index + 1..].to_vec()),
+            TabMenuAction::ArchiveAbove => index.map_or(Vec::new(), |index| temporary[..index].to_vec()),
+            TabMenuAction::None => return,
+        };
+        for id in closing {
+            self.close_tab_id(&id, window, cx);
+        }
     }
 }

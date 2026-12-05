@@ -268,6 +268,38 @@ pub fn hide_system_window_buttons(window: &Window) {
     let _ = window;
 }
 
+/// Where a context menu shows: the window's view (macOS), taken before the menu opens.
+#[derive(Clone, Copy)]
+pub struct MenuAnchor(*mut c_void);
+
+impl MenuAnchor {
+    pub fn of(window: &Window) -> Option<Self> {
+        #[cfg(target_os = "macos")]
+        return ns_view(window).map(Self);
+        #[cfg(not(target_os = "macos"))]
+        {
+            let _ = window;
+            None
+        }
+    }
+
+    /// Shows a context menu at `position` (points from the window's top left) and waits for the choice: the
+    /// chosen item's index. macOS shows the system's menu, as the AppKit interface does. Call it outside any
+    /// GPUI update: the menu runs its own event loop, which GPUI's events must be able to reach.
+    pub fn show(self, position: gpui::Point<gpui::Pixels>, items: &[openarc_native::MenuItem]) -> Option<usize> {
+        #[cfg(target_os = "macos")]
+        {
+            // SAFETY: the view was live when the anchor was taken, and the window outlives its menu's task.
+            unsafe { openarc_native::popup_menu(self.0, f32::from(position.x) as f64, f32::from(position.y) as f64, items) }
+        }
+        #[cfg(not(target_os = "macos"))]
+        {
+            let _ = (position, items);
+            None
+        }
+    }
+}
+
 /// Closes a window as its close button does: it may refuse, as a window asking first does.
 pub fn perform_close(window: &mut Window) {
     #[cfg(target_os = "macos")]

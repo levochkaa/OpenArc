@@ -52,9 +52,17 @@ script/gpui_shell/parity.py stop
   frames.
 - **The report** is `~/Library/Caches/OpenArcParity/report/index.html`.
 
-What needs the real pointer (hover, press-and-hold, drag, tooltips, the hover sidebar) is marked `pointer` in the
-scenario and runs only with `--pointer`, which moves the pointer: only while nobody uses the Mac. A background
-window gets no hover from macOS.
+What needs the real pointer (hover, press-and-hold, drag, tooltips, the hover sidebar), and context menus, which
+show over the screen and take the keyboard while they are open, are marked `pointer` in the scenario and run only
+with `--pointer`: only while nobody uses the Mac. Each of them also waits for a minute without input on the Mac, and
+is skipped otherwise. A background window gets no hover from macOS.
+
+A `menu` step opens a row's context menu in each copy, reads its items over accessibility and closes it with
+Escape; the report lists both menus and the items one has that the other lacks. With `choose` it picks that item
+instead and compares the windows after (`duplicate-tab`). AppKit's rows open their menu
+through `AXShowMenu`. GPUI's accessibility adapter lists no such action and answers it with success doing nothing,
+and a right click posted to the process (`CGEventPostToPid`) never reaches its window, so its rows get cua-driver's
+background right click.
 
 ### Working one gap
 
@@ -79,7 +87,7 @@ The whole scenario runs after each change to shared code, so a fix in one place 
   (sidebar, page, overlay) are next.
 - A background copy is occluded. Chromium shows a page that comes out of hiding 1 s late in an occluded window, in
   both copies. Steps that show a page wait for it; a frame-exact page timing needs a visible window.
-- Hover, press and drag need the `--pointer` tier, which has no steps yet.
+- Hover, press and drag need the `--pointer` tier, which has only the menu steps yet.
 - Windows: the same scenario over UI Automation from `windows_check.ps1`, next to the Mac's AppKit captures as the
   reference.
 
@@ -104,7 +112,8 @@ recorded ones through `CoreHistoryStore`, a page's new one fetched from its addr
 shadow, field, rows, the latest tabs before anything is typed, the page and the latest tabs for ⌘L, and the
 core-ordered list after. Also the Space icons in the dock and header, the folder icon swinging open (its perspective
 projected into an SVG, since GPUI has no 3D transforms), rows moving as tabs come and go, find in page on the Chrome
-engine with the find bar, and the page loading bar frame for frame (the fixture's `slow.html` answers after 4 s).
+engine with the find bar, the page loading bar frame for frame (the fixture's `slow.html` answers after 4 s), and
+the tab rows' context menu (the `tab-menu` and `pinned-tab-menu` steps).
 
 Learned on the way, for the loop and for GPUI:
 
@@ -163,7 +172,11 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
 - Rename in place (`BrowserSidebarRenameNSTextField`), commit and cancel.
 - Tabs opening and closing, 0.12 s position and opacity (spec). GPUI: rows appear and vanish at once.
 - Tooltips: 0.43 s on buttons, 1.48 s on rows, the 0.3 s grace and the fade-out (`BrowserNativeTooltipPresenter`).
-- Row context menus (Copy Link, Share, Rename, Duplicate, Move to Space, Archive above/below, Mute, Change Icon…).
+- Row context menus. GPUI: a tab row shows AppKit's menu, item for item, as the system menu on the Mac (Copy Link
+  with its shortcut, Share, New Folder, Replace Pinned URL with Current, Duplicate, Move to with the Spaces' icons,
+  Remove Pin, the Archive items with their shortcut). Left: Change Icon… (the icon picker), Rename…, Mute (nothing
+  reports sound yet), Edit Pinned URL…, the Split View items; the menus of folders, Spaces, Favorites and Easels;
+  the menu on Windows and Linux.
 
 ### Pinned section, Favorites, folders
 

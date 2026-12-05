@@ -32,6 +32,7 @@ mod ffi {
         pub fn oa_native_free(bytes: *mut c_void);
         pub fn oa_native_hide_window_buttons(view: *mut c_void);
         pub fn oa_native_fetch(url: *const std::ffi::c_char, length: *mut usize) -> *mut u8;
+        pub fn oa_native_popup_menu(view: *mut c_void, x: f64, y: f64, items: *const super::MenuEntry, count: i32) -> i32;
         pub fn oa_native_perform_close(view: *mut c_void);
     }
 }
@@ -188,4 +189,112 @@ pub fn fetch(url: &str) -> Option<Vec<u8>> {
         let _ = url;
         None
     }
+}
+
+/// An item of a context menu, as the shim takes it.
+#[repr(C)]
+pub struct MenuEntry {
+    title: *const std::ffi::c_char,
+    depth: i32,
+    enabled: bool,
+    checked: bool,
+    key: *const std::ffi::c_char,
+    modifiers: u32,
+    symbol: *const std::ffi::c_char,
+    share_url: *const std::ffi::c_char,
+    share_subject: *const std::ffi::c_char,
+}
+
+/// A menu item's shortcut keys, as the shim takes them.
+pub mod modifiers {
+    pub const COMMAND: u32 = 1;
+    pub const SHIFT: u32 = 2;
+    pub const OPTION: u32 = 4;
+    pub const CONTROL: u32 = 8;
+}
+
+/// A context menu's item, as [`popup_menu`] takes it: `depth` nests it under the last item one level up.
+#[derive(Clone, Debug, Default)]
+pub struct MenuItem {
+    /// None for a separator.
+    pub title: Option<String>,
+    pub depth: i32,
+    pub enabled: bool,
+    pub checked: bool,
+    /// The shortcut it shows: a key and [`modifiers`].
+    pub shortcut: Option<(String, u32)>,
+    /// An SF Symbol shown as its image.
+    pub symbol: Option<String>,
+    /// Makes it a submenu of the system's sharing services for this address, with this subject. A service chosen
+    /// shares there and then.
+    pub share: Option<(String, String)>,
+}
+
+impl MenuItem {
+    pub fn new(title: impl Into<String>, enabled: bool) -> Self {
+        Self { title: Some(title.into()), enabled, ..Self::default() }
+    }
+
+    pub fn separator() -> Self {
+        Self::default()
+    }
+
+    pub fn nested(mut self, depth: i32) -> Self {
+        self.depth = depth;
+        self
+    }
+
+    pub fn shortcut(mut self, key: &str, modifiers: u32) -> Self {
+        self.shortcut = Some((key.to_owned(), modifiers));
+        self
+    }
+
+    pub fn symbol(mut self, name: &str) -> Self {
+        self.symbol = Some(name.to_owned());
+        self
+    }
+}
+
+/// macOS: shows a native context menu at a point of `view` (points from its top left) and waits for the person's
+/// choice: the index of the chosen item.
+///
+/// # Safety
+///
+/// `view` must be a live NSView in a window, on the main thread.
+#[cfg(target_os = "macos")]
+pub unsafe fn popup_menu(view: *mut std::ffi::c_void, x: f64, y: f64, items: &[MenuItem]) -> Option<usize> {
+    use std::ffi::CString;
+    let text = |value: Option<&str>| value.and_then(|value| CString::new(value).ok());
+    let pointer = |value: &Option<CString>| value.as_ref().map_or(std::ptr::null(), |value| value.as_ptr());
+    // Kept alive until the call returns.
+    let strings: Vec<[Option<CString>; 5]> = items
+        .iter()
+        .map(|item| {
+            [
+                text(item.title.as_deref()),
+                text(item.shortcut.as_ref().map(|(key, _)| key.as_str())),
+                text(item.symbol.as_deref()),
+                text(item.share.as_ref().map(|(url, _)| url.as_str())),
+                text(item.share.as_ref().map(|(_, subject)| subject.as_str())),
+            ]
+        })
+        .collect();
+    let entries: Vec<MenuEntry> = items
+        .iter()
+        .zip(&strings)
+        .map(|(item, [title, key, symbol, share_url, share_subject])| MenuEntry {
+            title: pointer(title),
+            depth: item.depth,
+            enabled: item.enabled,
+            checked: item.checked,
+            key: pointer(key),
+            modifiers: item.shortcut.as_ref().map_or(0, |(_, modifiers)| *modifiers),
+            symbol: pointer(symbol),
+            share_url: pointer(share_url),
+            share_subject: pointer(share_subject),
+        })
+        .collect();
+    // SAFETY: the entries and their strings outlive the call; the caller vouches for the view.
+    let chosen = unsafe { ffi::oa_native_popup_menu(view, x, y, entries.as_ptr(), entries.len() as i32) };
+    usize::try_from(chosen).ok()
 }

@@ -201,3 +201,131 @@ uint8_t* oa_native_fetch(const char* url, size_t* length) {
     return bytes;
   }
 }
+
+/// A menu item for `oa_native_popup_menu`: `depth` nests it under the last item one level up; a NULL title is a
+/// separator. `key` and `modifiers` (1 command, 2 shift, 4 option, 8 control) show its shortcut, `symbol` names an SF
+/// Symbol for its image, and `share_url` makes it a submenu of the sharing services for that address.
+typedef struct oa_native_menu_item {
+  const char* title;
+  int32_t depth;
+  bool enabled;
+  bool checked;
+  const char* key;
+  uint32_t modifiers;
+  const char* symbol;
+  const char* share_url;
+  const char* share_subject;
+} oa_native_menu_item;
+
+@interface OpenArcShellMenuTarget : NSObject
+@property(nonatomic) NSInteger chosen;
+@property(nonatomic, copy) NSArray* shareItems;
+@property(nonatomic, copy) NSString* shareSubject;
+@end
+
+@implementation OpenArcShellMenuTarget
+- (void)choose:(NSMenuItem*)item {
+  self.chosen = item.tag;
+}
+
+- (void)share:(NSMenuItem*)item {
+  NSSharingService* service = item.representedObject;
+  service.subject = self.shareSubject;
+  [service performWithItems:self.shareItems];
+}
+@end
+
+/// The sharing services for `items`, as the AppKit interface lists them: the system's, without the reading list.
+static NSArray<NSSharingService*>* oa_sharing_services(NSArray* items) {
+  SEL selector = NSSelectorFromString(@"sharingServicesForItems:");
+  if (![NSSharingService respondsToSelector:selector]) {
+    return @[];
+  }
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Warc-performSelector-leaks"
+  NSArray<NSSharingService*>* services = [NSSharingService performSelector:selector withObject:items];
+#pragma clang diagnostic pop
+  NSString* readingList = [NSSharingService sharingServiceNamed:NSSharingServiceNameAddToSafariReadingList].menuItemTitle;
+  NSMutableArray* kept = [NSMutableArray array];
+  for (NSSharingService* service in services) {
+    if (!readingList || ![service.menuItemTitle isEqualToString:readingList]) {
+      [kept addObject:service];
+    }
+  }
+  return kept;
+}
+
+/// Shows a context menu at `x`, `y` (points from the top left of `view`) and waits for it: the index of the item
+/// chosen, or -1. A sharing service chosen shares there and then.
+int32_t oa_native_popup_menu(void* view, double x, double y, const oa_native_menu_item* items, int32_t count) {
+  @autoreleasepool {
+    NSView* host = (__bridge NSView*)view;
+    OpenArcShellMenuTarget* target = [[OpenArcShellMenuTarget alloc] init];
+    target.chosen = -1;
+    NSMenu* root = [[NSMenu alloc] init];
+    root.autoenablesItems = NO;
+    NSMutableArray<NSMenu*>* levels = [NSMutableArray arrayWithObject:root];
+    NSMenuItem* last = nil;
+    for (int32_t index = 0; index < count; index++) {
+      const oa_native_menu_item item = items[index];
+      while ((int32_t)levels.count > item.depth + 1) {
+        [levels removeLastObject];
+      }
+      if ((int32_t)levels.count < item.depth + 1 && last) {
+        NSMenu* submenu = [[NSMenu alloc] initWithTitle:last.title];
+        submenu.autoenablesItems = NO;
+        last.submenu = submenu;
+        last.action = nil;
+        [levels addObject:submenu];
+      }
+      NSMenu* menu = levels.lastObject;
+      if (!item.title) {
+        [menu addItem:NSMenuItem.separatorItem];
+        last = nil;
+        continue;
+      }
+      NSString* key = item.key ? [NSString stringWithUTF8String:item.key] : @"";
+      NSMenuItem* entry = [[NSMenuItem alloc] initWithTitle:[NSString stringWithUTF8String:item.title]
+                                                     action:@selector(choose:)
+                                              keyEquivalent:key];
+      NSEventModifierFlags flags = 0;
+      if (item.modifiers & 1) flags |= NSEventModifierFlagCommand;
+      if (item.modifiers & 2) flags |= NSEventModifierFlagShift;
+      if (item.modifiers & 4) flags |= NSEventModifierFlagOption;
+      if (item.modifiers & 8) flags |= NSEventModifierFlagControl;
+      entry.keyEquivalentModifierMask = flags;
+      entry.target = target;
+      entry.tag = index;
+      entry.enabled = item.enabled;
+      entry.state = item.checked ? NSControlStateValueOn : NSControlStateValueOff;
+      if (item.symbol) {
+        entry.image = [NSImage imageWithSystemSymbolName:[NSString stringWithUTF8String:item.symbol]
+                                accessibilityDescription:nil];
+      }
+      if (item.share_url) {
+        NSString* address = [NSString stringWithUTF8String:item.share_url];
+        NSURL* url = [NSURL URLWithString:address];
+        target.shareItems = url ? @[ url ] : @[ address ];
+        target.shareSubject = item.share_subject ? [NSString stringWithUTF8String:item.share_subject] : @"";
+        NSMenu* submenu = [[NSMenu alloc] initWithTitle:entry.title];
+        submenu.autoenablesItems = NO;
+        for (NSSharingService* service in oa_sharing_services(target.shareItems)) {
+          NSMenuItem* shared = [[NSMenuItem alloc] initWithTitle:service.menuItemTitle
+                                                          action:@selector(share:)
+                                                   keyEquivalent:@""];
+          shared.target = target;
+          shared.image = service.image;
+          shared.representedObject = service;
+          [submenu addItem:shared];
+        }
+        entry.submenu = submenu;
+        entry.action = nil;
+      }
+      [menu addItem:entry];
+      last = entry;
+    }
+    const NSPoint point = host.isFlipped ? NSMakePoint(x, y) : NSMakePoint(x, host.bounds.size.height - y);
+    [root popUpMenuPositioningItem:nil atLocation:point inView:host];
+    return (int32_t)target.chosen;
+  }
+}

@@ -37,6 +37,8 @@ pub const DEFAULT_SPACE_TITLE: &str = "Space 1";
 /// The profile database's file in a session folder.
 pub const DATABASE_FILE_NAME: &str = "OpenArc.sqlite";
 const NEW_TAB_TITLE: &str = "New Tab";
+/// A new folder's title.
+const DEFAULT_FOLDER_TITLE: &str = "Untitled";
 const BLANK_PAGE: &str = "about:blank";
 
 pub type TabId = String;
@@ -480,31 +482,45 @@ impl Session {
             return false;
         };
         let container = CoreSidebarContainer {
-            section: match target_tab.record.placement {
-                CoreTabPlacement::App => CoreSidebarSection::App,
-                CoreTabPlacement::SpacePinned => CoreSidebarSection::SpacePinned,
-                CoreTabPlacement::Temporary => CoreSidebarSection::Temporary,
-            },
+            section: section_of(target_tab.record.placement),
             space_id: (!target_tab.is_favorite()).then(|| target_tab.space_id().to_owned()),
             folder_id: target_tab.record.pinned_folder_id.clone(),
         };
-        // The dragged tab as it lands: the target's section, Space and folder.
+        let (space, placement, folder) = (
+            target_tab.space_id().to_owned(),
+            target_tab.record.placement,
+            target_tab.record.pinned_folder_id.clone(),
+        );
+        self.drop_tab(dragged, container, Some(CoreSidebarItem::Tab { id: target.to_owned() }), space, placement, folder)
+    }
+
+    /// Moves a tab into `container`, before `before` or last, with the Space, section and folder it lands in, as
+    /// the core plans the drop.
+    fn drop_tab(
+        &mut self,
+        dragged: &str,
+        container: CoreSidebarContainer,
+        before: Option<CoreSidebarItem>,
+        space_id: String,
+        placement: CoreTabPlacement,
+        folder: Option<String>,
+    ) -> bool {
         let Some(dragged_tab) = self.tab(dragged) else {
             return false;
         };
         let moved = CoreSidebarTab {
             id: dragged.to_owned(),
-            space_id: target_tab.space_id().to_owned(),
-            placement: target_tab.record.placement,
-            pinned_folder_id: target_tab.record.pinned_folder_id.clone(),
+            space_id,
+            placement,
+            pinned_folder_id: folder,
             pinned_sibling_rank: dragged_tab.record.pinned_sibling_rank,
         };
-        let changes_more = dragged_tab.record.placement != target_tab.record.placement;
+        let changes_more = dragged_tab.record.placement != placement;
         let drop = CoreSidebarDrop {
             primary: CoreSidebarItem::Tab { id: dragged.to_owned() },
             tab_ids: vec![dragged.to_owned()],
             container,
-            before_item: Some(CoreSidebarItem::Tab { id: target.to_owned() }),
+            before_item: before,
         };
         let Some(plan) = sidebar_move_plan(self.layout(), drop, Some(vec![moved]), changes_more) else {
             return false;
@@ -527,6 +543,198 @@ impl Session {
             }
         }
         true
+    }
+
+    /// The Spaces a tab can move to with Move to: the others, for any tab but a Favorite.
+    pub fn spaces_for_moving(&self, id: &str) -> Vec<CoreSpaceSnapshot> {
+        match self.tab(id) {
+            Some(tab) if !tab.is_favorite() => {
+                self.spaces.iter().filter(|space| space.id != tab.space_id()).cloned().collect()
+            }
+            _ => Vec::new(),
+        }
+    }
+
+    /// Move to: the tab goes to the top of the same section in another Space and is the tab that Space shows; the
+    /// window stays, showing another tab if it showed this one.
+    pub fn move_tab_to_space(&mut self, id: &str, space_id: &str) -> bool {
+        let Some(tab) = self.tab(id) else {
+            return false;
+        };
+        let placement = tab.record.placement;
+        let source = tab.space_id().to_owned();
+        if tab.is_favorite() || source == space_id || !self.spaces.iter().any(|space| space.id == space_id) {
+            return false;
+        }
+        let container = CoreSidebarContainer {
+            section: section_of(placement),
+            space_id: Some(space_id.to_owned()),
+            folder_id: None,
+        };
+        let first = self.tree().items(container.clone()).into_iter().next();
+        if !self.drop_tab(id, container, first, space_id.to_owned(), placement, None) {
+            return false;
+        }
+        self.touch(id);
+        if self.shown.get(&source).is_some_and(|shown| shown == id) {
+            self.shown.remove(&source);
+            if let Some(next) = self.tab_list().space_shown_tab(source.clone(), None, Vec::new()) {
+                self.shown.insert(source, next);
+            }
+        }
+        self.shown.insert(space_id.to_owned(), id.to_owned());
+        true
+    }
+
+    /// Remove Pin: a pinned tab of the selected Space goes last among its other tabs and keeps no pinned page.
+    pub fn unpin(&mut self, id: &str) -> bool {
+        let Some(tab) = self.tab(id) else {
+            return false;
+        };
+        if !tab.is_pinned() || tab.space_id() != self.selected_space {
+            return false;
+        }
+        let space = tab.space_id().to_owned();
+        let container = CoreSidebarContainer {
+            section: CoreSidebarSection::Temporary,
+            space_id: Some(space.clone()),
+            folder_id: None,
+        };
+        if !self.drop_tab(id, container, None, space, CoreTabPlacement::Temporary, None) {
+            return false;
+        }
+        if let Some(tab) = self.tab_mut(id) {
+            tab.record.pinned_url_string = None;
+            tab.record.pinned_sibling_rank = None;
+        }
+        true
+    }
+
+    /// Replace Pinned URL with Current: a pinned tab comes back to the page it shows now.
+    pub fn replace_pinned_url_with_current(&mut self, id: &str) -> bool {
+        match self.tab_mut(id) {
+            Some(tab) if tab.record.placement != CoreTabPlacement::Temporary && !tab.record.url_string.is_empty() => {
+                tab.record.pinned_url_string = Some(tab.record.url_string.clone());
+                true
+            }
+            _ => false,
+        }
+    }
+
+    /// Only tabs of the selected Space and Favorites can be duplicated, since new tabs open there.
+    pub fn can_duplicate(&self, id: &str) -> bool {
+        self.tab(id).is_some_and(|tab| tab.is_favorite() || tab.space_id() == self.selected_space)
+    }
+
+    /// Duplicate: a new tab with the same page, shown, right below a temporary original or at the top of the
+    /// other tabs.
+    pub fn duplicate_tab(&mut self, id: &str) -> Option<TabId> {
+        if !self.can_duplicate(id) {
+            return None;
+        }
+        let original = self.tab(id)?.clone();
+        let copy = self.open_tab(original.url());
+        let siblings: Vec<TabId> =
+            self.selected_rows().temporary.into_iter().filter(|sibling| *sibling != copy).collect();
+        let index = if original.record.placement == CoreTabPlacement::Temporary {
+            siblings.iter().position(|sibling| sibling == id).map_or(0, |index| index + 1)
+        } else {
+            0
+        };
+        let container = CoreSidebarContainer {
+            section: CoreSidebarSection::Temporary,
+            space_id: Some(self.selected_space.clone()),
+            folder_id: None,
+        };
+        let before = siblings.get(index).map(|id| CoreSidebarItem::Tab { id: id.clone() });
+        self.drop_tab(&copy, container, before, self.selected_space.clone(), CoreTabPlacement::Temporary, None);
+        Some(copy)
+    }
+
+    /// The tabs New Folder takes from a row's menu: that row's and the shown tab, when they are in the Space's
+    /// pinned rows or other tabs.
+    pub fn folder_creation_tabs(&self, clicked: &str) -> Vec<TabId> {
+        let Some(tab) = self.tab(clicked).filter(|tab| !tab.is_favorite()) else {
+            return Vec::new();
+        };
+        let space = tab.space_id().to_owned();
+        let listed = |id: &str| self.tab(id).is_some_and(|tab| !tab.is_favorite() && tab.space_id() == space);
+        let mut ids = vec![clicked.to_owned()];
+        if let Some(shown) = self.shown.get(&space)
+            && shown != clicked
+            && listed(shown)
+        {
+            ids.push(shown.clone());
+        }
+        ids
+    }
+
+    /// New Folder: the tabs move into a new open folder "Untitled" among the selected Space's pinned rows, where
+    /// the first of them was pinned, or after the pinned rows. Returns the folder's ID.
+    pub fn create_folder(&mut self, tab_ids: &[TabId]) -> Option<String> {
+        let space = self.selected_space.clone();
+        let pinned_root = |space: &str| CoreSidebarContainer {
+            section: CoreSidebarSection::SpacePinned,
+            space_id: Some(space.to_owned()),
+            folder_id: None,
+        };
+        let rows = self.rows(&space);
+        let in_space = |id: &TabId| self.tab(id).is_some_and(|tab| !tab.is_favorite() && tab.space_id() == space);
+        // Pinned tabs first, then the others, each in their order.
+        let pinned_tabs = self.tree().tab_ids(pinned_root(&space));
+        let ordered: Vec<TabId> = pinned_tabs
+            .iter()
+            .chain(rows.temporary.iter())
+            .filter(|id| tab_ids.contains(id) && in_space(id))
+            .cloned()
+            .collect();
+        if ordered.is_empty() {
+            return None;
+        }
+        let folder_id = new_id();
+        let roots = self.tree().roots_with_new_folder(space.clone(), ordered.clone(), folder_id.clone());
+        self.folders.push(CoreFolderSnapshot {
+            id: folder_id.clone(),
+            space_id: space.clone(),
+            parent_folder_id: None,
+            title: DEFAULT_FOLDER_TITLE.to_owned(),
+            system_image_name: None,
+            is_expanded: true,
+            pinned_sibling_rank: None,
+        });
+        for id in &ordered {
+            if let Some(tab) = self.tab_mut(id) {
+                tab.record.pinned_url_string = openarc_core::pinned_url::effective_pinned_url(
+                    CoreTabPlacement::SpacePinned,
+                    tab.record.pinned_url_string.clone(),
+                    tab.record.url_string.clone(),
+                );
+                tab.record.placement = CoreTabPlacement::SpacePinned;
+                tab.record.pinned_folder_id = Some(folder_id.clone());
+            }
+        }
+        let tree = self.tree();
+        tree.set_items(pinned_root(&space), roots);
+        tree.set_items(
+            CoreSidebarContainer {
+                section: CoreSidebarSection::SpacePinned,
+                space_id: Some(space.clone()),
+                folder_id: Some(folder_id.clone()),
+            },
+            ordered.iter().map(|id| CoreSidebarItem::Tab { id: id.clone() }).collect(),
+        );
+        let ranked = tree.assign_pinned_ranks(self.layout().tabs, false);
+        for planned in ranked {
+            if let Some(tab) = self.tab_mut(&planned.id) {
+                tab.record.pinned_sibling_rank = planned.pinned_sibling_rank;
+            }
+        }
+        for planned in tree.folders() {
+            if let Some(folder) = self.folders.iter_mut().find(|folder| folder.id == planned.id) {
+                folder.pinned_sibling_rank = planned.pinned_sibling_rank;
+            }
+        }
+        Some(folder_id)
     }
 
     fn layout(&self) -> CoreSidebarLayout {
@@ -573,6 +781,14 @@ impl Session {
             .collect();
         list.replace(0, 0, listed);
         list
+    }
+}
+
+fn section_of(placement: CoreTabPlacement) -> CoreSidebarSection {
+    match placement {
+        CoreTabPlacement::App => CoreSidebarSection::App,
+        CoreTabPlacement::SpacePinned => CoreSidebarSection::SpacePinned,
+        CoreTabPlacement::Temporary => CoreSidebarSection::Temporary,
     }
 }
 
@@ -704,6 +920,63 @@ mod tests {
         assert_eq!(session.tab(&id).map(Tab::space_id), Some("home"));
         assert_eq!(session.rows("home").temporary.last(), Some(&id));
         assert_eq!(session.shown_tab().map(Tab::id), Some(id.as_str()));
+    }
+
+    #[test]
+    fn duplicate_lands_below_a_temporary_original() {
+        let mut session = sample();
+        let copy = session.duplicate_tab("b").unwrap();
+        assert_eq!(session.rows("work").temporary, vec!["b".to_owned(), copy.clone(), "c".to_owned()]);
+        assert_eq!(session.tab(&copy).map(Tab::url), Some("https://b.example/"));
+        assert_eq!(session.shown_tab().map(Tab::id), Some(copy.as_str()));
+        // A pinned original's copy goes to the top of the other tabs; another Space's tab has none.
+        let pinned_copy = session.duplicate_tab("a").unwrap();
+        assert_eq!(session.rows("work").temporary.first(), Some(&pinned_copy));
+        assert!(session.duplicate_tab("d").is_none());
+    }
+
+    #[test]
+    fn move_to_puts_the_tab_atop_the_other_space() {
+        let mut session = sample();
+        assert_eq!(session.spaces_for_moving("c").iter().map(|space| space.id.as_str()).collect::<Vec<_>>(), ["home"]);
+        assert!(session.spaces_for_moving("f").is_empty());
+        assert!(session.move_tab_to_space("b", "home"));
+        assert_eq!(session.rows("home").temporary, vec!["b".to_owned(), "d".to_owned()]);
+        assert_eq!(session.rows("work").temporary, vec!["c".to_owned()]);
+        // The window stays in its Space and shows another tab there; the other Space shows the moved one.
+        assert_eq!(session.selected_space().id, "work");
+        assert_ne!(session.shown_tab().map(Tab::id), Some("b"));
+        session.select_space("home");
+        assert_eq!(session.shown_tab().map(Tab::id), Some("b"));
+    }
+
+    #[test]
+    fn new_folder_pins_its_tabs_inside() {
+        let mut session = sample();
+        assert_eq!(session.folder_creation_tabs("c"), vec!["c".to_owned(), "b".to_owned()]);
+        let folder = session.create_folder(&["c".to_owned(), "b".to_owned()]).unwrap();
+        let rows = session.rows("work");
+        assert_eq!(
+            rows.pinned,
+            vec![
+                SidebarRow::Tab { id: "a".into(), depth: 0 },
+                SidebarRow::Folder { id: folder.clone(), title: "Untitled".into(), depth: 0, expanded: true },
+                SidebarRow::Tab { id: "b".into(), depth: 1 },
+                SidebarRow::Tab { id: "c".into(), depth: 1 },
+            ]
+        );
+        assert!(rows.temporary.is_empty());
+        assert_eq!(session.tab("b").and_then(|tab| tab.record.pinned_url_string.as_deref()), Some("https://b.example/"));
+    }
+
+    #[test]
+    fn remove_pin_puts_the_tab_last_among_the_others() {
+        let mut session = sample();
+        assert!(session.unpin("a"));
+        let rows = session.rows("work");
+        assert!(rows.pinned.is_empty());
+        assert_eq!(rows.temporary, vec!["b".to_owned(), "c".to_owned(), "a".to_owned()]);
+        assert!(!session.unpin("b"));
     }
 
     #[test]

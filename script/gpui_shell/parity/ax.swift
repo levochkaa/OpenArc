@@ -4,6 +4,7 @@
 //   ax list PID [PREFIX]   JSON lines: {"id", "role", "label", "frame": [x, y, w, h]} of every element whose
 //                          identifier starts with PREFIX, in tree order; frames in screen points
 //   ax press PID ID        AXPress on the first element with that identifier
+//   ax showmenu PID ID     AXShowMenu on it: its context menu, as a right click opens it
 //   ax key PID COMBO...    posts each combo (`cmd+s`, `escape`, `cmd+alt+right`) to the process; prints the time
 //                          of the first, in ms of CLOCK_UPTIME_RAW
 //   ax type PID TEXT       posts TEXT key by key
@@ -170,6 +171,46 @@ case "key", "type":
         exit(1)
     }
     exit(0)
+case "menuitems":
+    // The open context menu's items, one a line: a separator as "—", an unavailable item marked.
+    func items(_ element: AXUIElement, depth: Int) {
+        let role = attribute(element, kAXRoleAttribute) as? String ?? ""
+        if role == "AXMenuBar" { return }
+        if role == "AXMenuItem" {
+            let title = attribute(element, kAXTitleAttribute) as? String ?? ""
+            let enabled = attribute(element, kAXEnabledAttribute) as? Bool ?? false
+            print(title.isEmpty ? "—" : enabled ? title : "\(title) (unavailable)")
+            return
+        }
+        guard depth < 12 else { return }
+        for child in attribute(element, kAXChildrenAttribute) as? [AXUIElement] ?? [] {
+            items(child, depth: depth + 1)
+        }
+    }
+    items(app, depth: 0)
+case "menupress":
+    // Presses the open context menu's item of that title.
+    guard arguments.count > 3 else { exit(2) }
+    var item: AXUIElement?
+    func find(_ element: AXUIElement, depth: Int) {
+        guard item == nil else { return }
+        let role = attribute(element, kAXRoleAttribute) as? String ?? ""
+        if role == "AXMenuBar" { return }
+        if role == "AXMenuItem", attribute(element, kAXTitleAttribute) as? String == arguments[3] {
+            item = element
+            return
+        }
+        guard depth < 12 else { return }
+        for child in attribute(element, kAXChildrenAttribute) as? [AXUIElement] ?? [] {
+            find(child, depth: depth + 1)
+        }
+    }
+    find(app, depth: 0)
+    guard let item else {
+        FileHandle.standardError.write("no menu item \(arguments[3])\n".data(using: .utf8)!)
+        exit(1)
+    }
+    exit(AXUIElementPerformAction(item, kAXPressAction as CFString) == .success ? 0 : 1)
 case "list":
     let prefix = arguments.count > 3 ? arguments[3] : "browser."
     for window in windows {
@@ -188,7 +229,7 @@ case "list":
             return true
         }
     }
-case "press":
+case "press", "showmenu":
     guard arguments.count > 3 else { exit(2) }
     var found: AXUIElement?
     for window in windows where found == nil {
@@ -204,7 +245,19 @@ case "press":
         FileHandle.standardError.write("no element \(arguments[3])\n".data(using: .utf8)!)
         exit(1)
     }
-    exit(AXUIElementPerformAction(found, kAXPressAction as CFString) == .success ? 0 : 1)
+    let action = arguments[1] == "showmenu" ? kAXShowMenuAction : kAXPressAction
+    var names: CFArray?
+    AXUIElementCopyActionNames(found, &names)
+    let listed = (names as? [String] ?? []).contains(action)
+    // GPUI's accessibility adapter lists no show-menu action, and answers one with success doing nothing.
+    if arguments[1] == "showmenu", !listed {
+        FileHandle.standardError.write("\(arguments[3]) has no show-menu action\n".data(using: .utf8)!)
+        exit(3)
+    }
+    // A menu runs its own loop until it is chosen from or dismissed, so the call returns as it opens.
+    AXUIElementSetMessagingTimeout(app, 1)
+    let result = AXUIElementPerformAction(found, action as CFString)
+    exit(result == .success || result == .cannotComplete ? 0 : 1)
 default:
     exit(2)
 }

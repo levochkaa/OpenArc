@@ -392,12 +392,17 @@ def agent_ready(agent) -> bool:
 # MARK: - The scenario
 
 # A step acts on both copies the same way, waits, then captures both windows. `record` captures the transition the
-# action starts frame by frame for that many seconds instead of one picture after it. `pointer` steps move the real
-# pointer and run only with --pointer.
+# action starts frame by frame for that many seconds instead of one picture after it. `menu` opens a row's context
+# menu and compares its items; with `choose` it then picks that item and compares the windows after. `pointer` steps move the real pointer, or show a menu over the screen that takes the
+# keyboard while it is open, and run only with --pointer.
 SCENARIO: list[dict] = [
     {"name": "window", "settle": 0},
     {"name": "select-pinned", "press": "browser.sidebar.tab.", "label": "Green", "settle": 1.5},
     {"name": "select-temporary", "press": "browser.sidebar.tab.", "label": "Orange", "settle": 1.5},
+    {"name": "tab-menu", "menu": "browser.sidebar.tab.", "label": "Orange", "pointer": True},
+    {"name": "pinned-tab-menu", "menu": "browser.sidebar.tab.", "label": "Blue", "pointer": True},
+    {"name": "duplicate-tab", "menu": "browser.sidebar.tab.", "label": "Orange", "choose": "Duplicate",
+     "settle": 1.5, "pointer": True},
     {"name": "command-bar", "keys": ["cmd", "t"], "settle": 0.8},
     {"name": "command-bar-typed", "type": "47731", "settle": 1.0},
     {"name": "command-bar-closed", "keys": ["escape"], "settle": 0.6},
@@ -422,6 +427,19 @@ SCENARIO: list[dict] = [
     {"name": "previous-space", "keys": ["cmd", "alt", "left"], "record": 1.0},
     {"name": "close-tab", "keys": ["cmd", "w"], "record": 0.8},
 ]
+
+
+# A `pointer` step waits for this long without input on the Mac, so it never takes a person's pointer or keys.
+POINTER_IDLE = 60
+
+
+def input_idle() -> float:
+    """Seconds since the last key or pointer input on the Mac."""
+    output = run(["/usr/sbin/ioreg", "-c", "IOHIDSystem", "-d", "4"], check=False).stdout
+    for line in output.splitlines():
+        if '"HIDIdleTime"' in line:
+            return int(line.rsplit("=", 1)[1]) / 1e9
+    return 0
 
 
 def play(steps: list[dict], out: Path, pointer: bool) -> list[dict]:
@@ -449,7 +467,10 @@ def play(steps: list[dict], out: Path, pointer: bool) -> list[dict]:
             copy.elements("browser.sidebar.")
         for step in steps:
             if step.get("pointer") and not pointer:
-                results.append({"name": step["name"], "skipped": "moves the real pointer (--pointer)"})
+                results.append({"name": step["name"], "skipped": "needs the Mac to itself (--pointer)"})
+                continue
+            if step.get("pointer") and input_idle() < POINTER_IDLE:
+                results.append({"name": step["name"], "skipped": "someone is using the Mac"})
                 continue
             log(f"Step {step['name']}")
             results.append(play_step(step, copies, out))
@@ -476,9 +497,61 @@ def act(step: dict, copy: Copy, sent: dict | None = None) -> str | None:
     return None
 
 
+def menu_items(step: dict, copy: Copy) -> list[str] | str:
+    """Opens the row's context menu, reads its items and closes it."""
+    elements = [e for e in copy.elements(step["menu"]) if e["label"].startswith(step.get("label", ""))]
+    if not elements:
+        return f"no element {step['menu']}* labelled {step.get('label')!r}"
+    # AppKit's rows show their menu through accessibility; GPUI's take a right click, which cua-driver delivers to
+    # the background window (an event posted to the process does not reach it).
+    if run([str(BIN / "ax"), "showmenu", str(copy.pid), elements[0]["id"]], check=False).returncode != 0:
+        x, y, width, height = elements[0]["frame"]
+        window_x, window_y, window_width, _ = copy.bounds()
+        # cua-driver takes the point in its screenshot's pixels.
+        shot = cua("get_window_state", {"pid": copy.pid, "window_id": copy.window, "include_accessibility_tree": False,
+                                        "screenshot_out_file": str(WORK / "menu-scale.png")})
+        scale = shot.get("screenshot_width", window_width) / window_width
+        cua("right_click", {"pid": copy.pid, "window_id": copy.window,
+                            "x": (x + width / 2 - window_x) * scale, "y": (y + height / 2 - window_y) * scale})
+    items: list[str] = []
+    for _ in range(10):
+        time.sleep(0.3)
+        items = run([str(BIN / "ax"), "menuitems", str(copy.pid)], check=False).stdout.splitlines()
+        if items:
+            break
+    if "choose" in step:
+        if run([str(BIN / "ax"), "menupress", str(copy.pid), step["choose"]], check=False).returncode != 0:
+            copy.keys(["escape"])
+            return f"no menu item {step['choose']!r}"
+    else:
+        copy.keys(["escape"])
+    time.sleep(0.4)
+    return items or "no menu opened"
+
+
 def play_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
     name = step["name"]
     result: dict = {"name": name}
+    if "menu" in step:
+        menus = {copy.kind: menu_items(step, copy) for copy in copies}
+        result["menu"] = menus
+        appkit, gpui = menus["appkit"], menus["gpui"]
+        if isinstance(appkit, list) and isinstance(gpui, list):
+            missing = [item for item in appkit if item not in gpui]
+            extra = [item for item in gpui if item not in appkit]
+            result["menu_missing"], result["menu_extra"] = missing, extra
+            result["differs"] = round((len(missing) + len(extra)) / max(len(appkit), 1), 4)
+        else:
+            result["differs"] = 1.0
+        if "choose" not in step:
+            return result
+        # What the item did, as both windows show it.
+        time.sleep(step.get("settle", 1.0))
+        shots = {copy.kind: copy.capture(out / f"{name}.{copy.kind}.png") for copy in copies}
+        menu_differs = result["differs"]
+        result.update(compare(name, shots["appkit"], shots["gpui"], out))
+        result["menu_differs"] = menu_differs
+        return result
     if "record" in step:
         frames_dir = out / "frames" / name
         shutil.rmtree(frames_dir, ignore_errors=True)
@@ -669,7 +742,17 @@ def report(results: list[dict], out: Path) -> Path:
                 block.append(f"<img src='{motion['curve']}'>")
             if "strip" in motion:
                 block.append(f"<p>Every ~33 ms from the input; top AppKit, bottom GPUI</p><img src='{motion['strip']}'>")
-        block.append(f"<img src='{result['compare']}'>")
+        menu = result.get("menu")
+        if menu:
+            columns = "".join(
+                f"<td><b>{kind}</b><pre>{html.escape(chr(10).join(items) if isinstance(items, list) else items)}</pre></td>"
+                for kind, items in menu.items())
+            block.append(f"<table><tr>{columns}</tr></table>")
+            for key in ("menu_missing", "menu_extra"):
+                if result.get(key):
+                    block.append(f"<p class=problem>{key}: {html.escape(', '.join(result[key]))}</p>")
+        if "compare" in result:
+            block.append(f"<img src='{result['compare']}'>")
         rows.append("\n".join(block))
     page = out / "index.html"
     page.write_text("<!doctype html><meta charset=utf-8><title>GPUI parity</title><style>body{font:14px system-ui;"
@@ -687,7 +770,7 @@ def main() -> None:
     parser.add_argument("action", choices=["prepare", "run", "stop", "seed"])
     parser.add_argument("names", nargs="*", help="prepare: the built OpenArc.app; run: steps to play")
     parser.add_argument("--out", type=Path, default=WORK / "report")
-    parser.add_argument("--pointer", action="store_true", help="also run steps that move the real pointer")
+    parser.add_argument("--pointer", action="store_true", help="also run steps that move the real pointer or show menus: only while nobody uses the Mac")
     parser.add_argument("--keep", action="store_true", help="leave both copies running after the run")
     options = parser.parse_args()
     if options.action == "prepare":
