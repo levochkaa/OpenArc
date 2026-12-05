@@ -310,9 +310,10 @@ final class BrowserPluginButton: NSButton {
         becomesKeyOnlyIfNeeded = true
         hidesOnDeactivate = false
         setAccessibilityIdentifier("browser.plugin.consent")
-        let heading = BrowserNativeControls.label(title, size: 13, weight: .semibold)
+        // The panel's title asks the question; the body lists what the plugin may do.
         let body = BrowserNativeControls.label(lines.map { "• \($0)" }.joined(separator: "\n"), size: 12, wraps: true)
-        body.preferredMaxLayoutWidth = 340
+        body.preferredMaxLayoutWidth = 320
+        body.widthAnchor.constraint(equalToConstant: 320).isActive = true
         let leave = BrowserPluginButton(title: BrowserStrings.pluginConsentCancel) { [weak self] in
             self?.finish(false)
         }
@@ -322,7 +323,7 @@ final class BrowserPluginButton: NSButton {
         allow.keyEquivalent = "\r"
         leave.keyEquivalent = "\u{1b}"
         let buttons = BrowserNativeControls.stack([leave, allow], orientation: .horizontal, spacing: 8)
-        let stack = BrowserNativeControls.stack([heading, body, buttons], orientation: .vertical, spacing: 12)
+        let stack = BrowserNativeControls.stack([body, buttons], orientation: .vertical, spacing: 14)
         stack.alignment = .leading
         stack.edgeInsets = NSEdgeInsets(top: 16, left: 20, bottom: 16, right: 20)
         contentView = stack
