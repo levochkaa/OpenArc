@@ -395,6 +395,10 @@ final class BrowserNativeChromeButton: NSButton {
     var onHoverChanged: ((Bool) -> Void)?
     var tooltipPlacement = BrowserTooltipPlacement.belowLeading
     var isSelected = false { didSet { if isSelected != oldValue { needsDisplay = true } } }
+    /// Off when a view over the button draws its picture; the button keeps its background
+    /// and press, and reports how far the press pulls the picture in.
+    var drawsSymbol = true { didSet { if drawsSymbol != oldValue { needsDisplay = true } } }
+    var onPressScaleChanged: ((CGFloat) -> Void)?
     /// A drag rests on the button, as on a Space's dock icon; it shows the
     /// hover background, since a drag sends no mouse-entered events.
     var isDropTarget = false {
@@ -623,6 +627,10 @@ final class BrowserNativeChromeButton: NSButton {
                 withFraction: min(max(progress, 0), 1),
                 of: style.pressedForeground ?? BrowserChromeColors.chromeButtonPressedForeground,
             ) ?? foreground
+        guard drawsSymbol else {
+            onPressScaleChanged?(1 - (1 - style.pressedScale) * progress)
+            return
+        }
         if let oldSymbol, symbolProgress < 1 {
             NSGraphicsContext.saveGraphicsState()
             let oldTransform = AffineTransform(translationByX: bounds.midX, byY: bounds.midY)

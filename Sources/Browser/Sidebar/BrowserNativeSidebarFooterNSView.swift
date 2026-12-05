@@ -36,6 +36,7 @@ final class BrowserNativeSidebarFooterNSView: NSView, NSPopoverDelegate, Browser
         pressEffect: .compress,
         action: {},
     )
+    private let libraryGlyph = BrowserLibraryButtonGlyph()
     private var createMenuOpenedAt: CFTimeInterval = 0
     private let createButton = BrowserNativeChromeButton(
         symbol: "plus",
@@ -77,9 +78,10 @@ final class BrowserNativeSidebarFooterNSView: NSView, NSPopoverDelegate, Browser
         self.updateController = updateController
         self.downloadsController = BrowserDownloadsViewController(model: state.model.downloadsModel)
         super.init(frame: .zero)
-        for view in [toast, scroll, downloadsButton, createButton, downloadDot] {
+        for view in [toast, scroll, downloadsButton, libraryGlyph, createButton, downloadDot] {
             addSubview(view)
         }
+        downloadsButton.onPressScaleChanged = { [weak self] scale in self?.libraryGlyph.pressScale = scale }
         toast.isHidden = true
         scroll.drawsBackground = false
         scroll.hasHorizontalScroller = false
@@ -141,6 +143,7 @@ final class BrowserNativeSidebarFooterNSView: NSView, NSPopoverDelegate, Browser
         let spacing = BrowserChromeLayout.sidebarChromeButtonSpacing
         let reserve = size + spacing
         downloadsButton.frame = NSRect(x: 0, y: y, width: size, height: size)
+        libraryGlyph.frame = downloadsButton.frame
         createButton.frame = NSRect(x: max(bounds.width - size, 0), y: y, width: size, height: size)
         downloadDot.frame = NSRect(x: size - 11, y: y + 6, width: 5, height: 5)
         scroll.frame = NSRect(x: reserve, y: y, width: max(bounds.width - reserve * 2, 0), height: size)
@@ -163,11 +166,17 @@ final class BrowserNativeSidebarFooterNSView: NSView, NSPopoverDelegate, Browser
     }
 
     override func mouseEntered(with event: NSEvent) {
-        if event.trackingArea === libraryTracking { onLibraryHoverChanged(true) }
+        if event.trackingArea === libraryTracking {
+            libraryGlyph.isHovered = true
+            onLibraryHoverChanged(true)
+        }
     }
 
     override func mouseExited(with event: NSEvent) {
-        if event.trackingArea === libraryTracking { onLibraryHoverChanged(false) }
+        if event.trackingArea === libraryTracking {
+            libraryGlyph.isHovered = false
+            onLibraryHoverChanged(false)
+        }
     }
 
     /// The Library button's menu: which folders Media shows pictures from.
@@ -438,6 +447,10 @@ final class BrowserNativeSidebarFooterNSView: NSView, NSPopoverDelegate, Browser
             .shortcutStore
             .shortcut(for: active ? .viewDownloads : .viewLibrary)
         downloadsButton.isSelected = popover.isShown || active
+        // While a download runs the button shows its arrow; otherwise the Library's box.
+        downloadsButton.drawsSymbol = active
+        libraryGlyph.isHidden = active
+        libraryGlyph.updateColors()
         downloadDot.isHidden = !active || !state.model.hasLibrary
     }
 }
