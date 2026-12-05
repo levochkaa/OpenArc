@@ -47,7 +47,8 @@ const SIDEBAR_SHOW_DELAY: std::time::Duration = std::time::Duration::from_millis
 /// The window's shortcuts; `primary` is "cmd" on macOS and "ctrl" elsewhere.
 pub fn key_bindings(primary: &str) -> Vec<KeyBinding> {
     let alt = "alt";
-    vec![
+    let mut bindings = sidebar::key_bindings();
+    bindings.extend([
         KeyBinding::new(crate::ui::keys(format!("{primary}-t")), NewTab, None),
         KeyBinding::new(crate::ui::keys(format!("{primary}-l")), OpenLocation, None),
         KeyBinding::new(crate::ui::keys(format!("{primary}-w")), CloseTab, None),
@@ -59,7 +60,8 @@ pub fn key_bindings(primary: &str) -> Vec<KeyBinding> {
         KeyBinding::new(crate::ui::keys(format!("{primary}-s")), ToggleSidebar, None),
         KeyBinding::new(crate::ui::keys(format!("{primary}-q")), Quit, None),
         KeyBinding::new(crate::ui::keys(format!("{primary}-f")), FindInPage, None),
-    ]
+    ]);
+    bindings
 }
 
 /// Keeps the window's shortcuts from the page: a page can't swallow them.
@@ -198,6 +200,8 @@ pub struct BrowserWindow {
     laid_out_spaces: std::collections::HashSet<String>,
     /// The sidebar row under the pointer, by its accessibility id.
     hovered_row: Option<String>,
+    /// The tab whose title is being renamed in its row.
+    renaming: Option<sidebar::Renaming>,
     resizing_sidebar: bool,
     focus_handle: FocusHandle,
     save_task: Option<Task<()>>,
@@ -241,6 +245,7 @@ impl BrowserWindow {
             sidebar_width: theme::SIDEBAR_WIDTH,
             loading_since: HashMap::new(),
             hovered_row: None,
+            renaming: None,
             row_places: HashMap::new(),
             folder_openness: HashMap::new(),
             laid_out_spaces: Default::default(),

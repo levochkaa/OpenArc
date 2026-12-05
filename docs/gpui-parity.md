@@ -90,6 +90,11 @@ The whole scenario runs after each change to shared code, so a fix in one place 
 - A background copy is occluded. Chromium shows a page that comes out of hiding 1 s late in an occluded window, in
   both copies. Steps that show a page wait for it; a frame-exact page timing needs a visible window.
 - Hover, press and drag need the `--pointer` tier, which has only the menu steps yet.
+- While nobody uses the Mac, the GPUI copy in the background shows each change 0.4–0.8 s late (the command bar's
+  suggestions, its closing), where it shows them within a frame while someone works on the Mac; the AppKit copy
+  shows them at once either way. The command bar steps then differ by 15–26 %. The code from before the tab menu
+  does the same, so it lies in how the idle system paces the background process (Chromium's message pump on the
+  main thread, GPUI's display link), not in a step. `--mac-free` runs the pointer steps then.
 - Windows: the same scenario over UI Automation from `windows_check.ps1`, next to the Mac's AppKit captures as the
   reference.
 
@@ -131,6 +136,12 @@ Learned on the way, for the loop and for GPUI:
   transaction, so the page and its opening in GPUI's drawing move together.
 - AppKit's layer shadows lie upward: a layer of an unflipped view takes a positive offset up, and its radius is the
   Gaussian's sigma, which GPUI's `blur_radius` is too. A border GPUI lays out takes room; AppKit strokes it over.
+- Translucent fills come out darker in GPUI on a display whose tone curve is not sRGB's: the AppKit window
+  composites each layer in the display's colors, GPUI composites in its own buffer (sRGB numbers, tagged Display P3)
+  and the result is converted after. On the external monitor of the check (a curve near gamma 1.96) the selected
+  row's white at 0.2 shows 51 in AppKit and 45 in GPUI, the dim Space title's 0.45 shows 115 and 104; opaque colors
+  agree. On a display with sRGB's curve, such as the Mac's own, both agree. Matching it everywhere means rendering
+  GPUI in the display's color space, a change to its renderer.
 - Motion clocks start on the first frame that reads them (`Animated`), as `BrowserNativeAnimation`'s timer does, and
   curves are compared from each one's own start: delivering a background key through a menu takes AppKit about 20 ms
   and GPUI about 80 ms, which is the input path of the check, not of a person's keystroke.
@@ -171,12 +182,15 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
 - Close button: cross on temporary rows, minus on pinned ones; the cross-to-minus turn (spring 0.3 s / 0.6);
   title truncation beside it.
 - Pinned rows away from their pinned URL: the slash and the URL caption (ease-in-out 0.1 s).
-- Rename in place (`BrowserSidebarRenameNSTextField`), commit and cancel.
+- Rename in place (`BrowserSidebarRenameNSTextField`), commit and cancel. GPUI: a tab row renames in place from a
+  click on the tab shown, a double click or Rename… in its menu; Return keeps a changed title, Escape the old one,
+  leaving the field a changed one, and an empty title gives back the page's. A window in the background shows the
+  field's selection grey and no caret, as AppKit does. Left: folders and Spaces, and Favorites' prompt.
 - Tabs opening and closing, 0.12 s position and opacity (spec). GPUI: rows appear and vanish at once.
 - Tooltips: 0.43 s on buttons, 1.48 s on rows, the 0.3 s grace and the fade-out (`BrowserNativeTooltipPresenter`).
 - Row context menus. GPUI: a tab row shows AppKit's menu, item for item, as the system menu on the Mac (Copy Link
-  with its shortcut, Share, New Folder, Replace Pinned URL with Current, Duplicate, Move to with the Spaces' icons,
-  Remove Pin, the Archive items with their shortcut). Left: Change Icon… (the icon picker), Rename…, Mute (nothing
+  with its shortcut, Share, New Folder, Rename…, Replace Pinned URL with Current, Duplicate, Move to with the Spaces'
+  icons, Remove Pin, the Archive items with their shortcut). Left: Change Icon… (the icon picker), Mute (nothing
   reports sound yet), Edit Pinned URL…, the Split View items; the menus of folders, Spaces, Favorites and Easels;
   the menu on Windows and Linux.
 

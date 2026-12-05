@@ -586,6 +586,18 @@ impl Session {
         true
     }
 
+    /// The title the person gave a tab, trimmed; an empty one gives the row the page's title back.
+    pub fn set_user_title(&mut self, id: &str, title: &str) -> bool {
+        let title = openarc_core::tab_selection::trimmed_title(Some(title.to_owned()));
+        match self.tab_mut(id) {
+            Some(tab) if tab.record.user_title_override != title => {
+                tab.record.user_title_override = title;
+                true
+            }
+            _ => false,
+        }
+    }
+
     /// Remove Pin: a pinned tab of the selected Space goes last among its other tabs and keeps no pinned page.
     pub fn unpin(&mut self, id: &str) -> bool {
         let Some(tab) = self.tab(id) else {
@@ -967,6 +979,16 @@ mod tests {
         );
         assert!(rows.temporary.is_empty());
         assert_eq!(session.tab("b").and_then(|tab| tab.record.pinned_url_string.as_deref()), Some("https://b.example/"));
+    }
+
+    #[test]
+    fn a_user_title_is_trimmed_and_an_empty_one_clears_it() {
+        let mut session = sample();
+        assert!(session.set_user_title("b", "  Reading  "));
+        assert_eq!(session.tab("b").map(Tab::display_title).as_deref(), Some("Reading"));
+        assert!(!session.set_user_title("b", "Reading"));
+        assert!(session.set_user_title("b", "   "));
+        assert_eq!(session.tab("b").and_then(|tab| tab.record.user_title_override.clone()), None);
     }
 
     #[test]

@@ -490,12 +490,20 @@ impl Element for TextElement {
             );
             (None, Some(cursor))
         } else {
+            // A field in a window in the background shows its selection grey, as AppKit's unemphasized one.
+            let color = if window.is_window_active() {
+                input.selection_color
+            } else if matches!(window.appearance(), gpui::WindowAppearance::Dark | gpui::WindowAppearance::VibrantDark) {
+                gpui::hsla(0., 0., 1., 0.05)
+            } else {
+                gpui::hsla(0., 0., 0., 0.1)
+            };
             let selection = fill(
                 Bounds::from_corners(
                     point(bounds.left() + line.x_for_index(selected_range.start), bounds.top()),
                     point(bounds.left() + line.x_for_index(selected_range.end), bounds.bottom()),
                 ),
-                input.selection_color,
+                color,
             );
             (Some(selection), None)
         };
@@ -521,7 +529,9 @@ impl Element for TextElement {
             return;
         };
         line.paint(bounds.origin, window.line_height(), gpui::TextAlign::Left, None, window, cx).ok();
+        // A window in the background shows no caret, as AppKit's fields do.
         if focus_handle.is_focused(window)
+            && window.is_window_active()
             && let Some(cursor) = prepaint.cursor.take()
         {
             window.paint_quad(cursor);

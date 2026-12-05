@@ -409,6 +409,11 @@ SCENARIO: list[dict] = [
     {"name": "pinned-tab-menu", "menu": "browser.sidebar.tab.", "label": "Blue", "pointer": True},
     {"name": "duplicate-tab", "menu": "browser.sidebar.tab.", "label": "Orange", "choose": "Duplicate",
      "settle": 1.5, "pointer": True},
+    # A press on the tab shown renames it in its row.
+    {"name": "rename-select", "press": "browser.sidebar.tab.", "label": "Violet", "settle": 1.0},
+    {"name": "rename-open", "press": "browser.sidebar.tab.", "label": "Violet", "settle": 0.6},
+    {"name": "rename-typed", "type": "Reading", "settle": 1.2},
+    {"name": "rename-done", "keys": ["return"], "settle": 1.0},
     {"name": "command-bar", "keys": ["cmd", "t"], "settle": 0.8},
     {"name": "command-bar-typed", "type": "47731", "settle": 1.0},
     {"name": "command-bar-closed", "keys": ["escape"], "settle": 0.6},
@@ -460,7 +465,7 @@ def someone_uses_the_mac() -> bool:
     return input_idle() + 2 < time.monotonic() - _OWN_INPUT[0]
 
 
-def play(steps: list[dict], out: Path, pointer: bool) -> list[dict]:
+def play(steps: list[dict], out: Path, pointer: bool, mac_free: bool = False) -> list[dict]:
     appkit, gpui = Copy("appkit"), Copy("gpui")
     copies = (appkit, gpui)
     for copy in copies:
@@ -490,7 +495,7 @@ def play(steps: list[dict], out: Path, pointer: bool) -> list[dict]:
             if step.get("pointer") and not pointer:
                 results.append({"name": step["name"], "skipped": "needs the Mac to itself (--pointer)"})
                 continue
-            if step.get("pointer") and (not idle_at_start or someone_uses_the_mac()):
+            if step.get("pointer") and not mac_free and (not idle_at_start or someone_uses_the_mac()):
                 results.append({"name": step["name"], "skipped": "someone is using the Mac"})
                 continue
             log(f"Step {step['name']}")
@@ -797,6 +802,8 @@ def main() -> None:
     parser.add_argument("names", nargs="*", help="prepare: the built OpenArc.app; run: steps to play")
     parser.add_argument("--out", type=Path, default=WORK / "report")
     parser.add_argument("--pointer", action="store_true", help="also run steps that move the real pointer or show menus: only while nobody uses the Mac")
+    parser.add_argument("--mac-free", action="store_true",
+                        help="with --pointer: the owner said nobody uses the Mac, so pointer steps skip the idle check")
     parser.add_argument("--keep", action="store_true", help="leave both copies running after the run")
     options = parser.parse_args()
     if options.action == "prepare":
@@ -816,7 +823,7 @@ def main() -> None:
         shutil.rmtree(options.out, ignore_errors=True)
         options.out.mkdir(parents=True)
         try:
-            results = play(steps, options.out, options.pointer)
+            results = play(steps, options.out, options.pointer, options.mac_free)
         finally:
             if not options.keep:
                 for copy in (Copy("appkit"), Copy("gpui")):

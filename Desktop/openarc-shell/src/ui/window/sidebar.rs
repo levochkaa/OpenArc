@@ -3,8 +3,8 @@
 //! `BrowserNativeSidebarNSView`, `BrowserNativeSidebarRowNSView` and `BrowserNativeSidebarFooterNSView`.
 
 use gpui::{
-    AnyElement, App, Context, Entity, InteractiveElement as _, MouseButton, Pixels, Role, SharedString, Window, div,
-    prelude::*, px, svg,
+    AnyElement, App, Context, Entity, Focusable as _, InteractiveElement as _, KeyBinding, MouseButton, Pixels, Role,
+    SharedString, Subscription, Window, actions, div, prelude::*, px, svg,
 };
 
 use super::{BrowserWindow, DraggedTab, NewTab};
@@ -15,9 +15,27 @@ use crate::{
         favicons, folder_icon,
         motion::{Animated, Curve},
         symbols::{Weight, symbol},
+        text_input::{TextInput, TextInputEvent},
         theme::{self, Theme},
     },
 };
+
+actions!(sidebar, [CancelRename]);
+
+const RENAME_CONTEXT: &str = "SidebarRename";
+
+pub fn key_bindings() -> Vec<KeyBinding> {
+    vec![KeyBinding::new("escape", CancelRename, Some(RENAME_CONTEXT))]
+}
+
+/// A tab's title being renamed in its row, as the AppKit row's `BrowserSidebarRenameNSTextField` edits it.
+pub struct Renaming {
+    tab: String,
+    input: Entity<TextInput>,
+    /// The title it started with: Return without a change renames nothing.
+    initial: String,
+    _subscriptions: [Subscription; 2],
+}
 
 /// Where a row sits in its Space's list, moving to a new place as rows come and go, and how far it has faded in.
 pub struct RowPlace {
@@ -81,6 +99,8 @@ struct RowLook {
     trailing: Pixels,
     /// A pinned tab away from its pinned page: a slash after its icon.
     slash: Option<gpui::Rgba>,
+    /// The field that renames the row, in its title's place.
+    title_field: Option<AnyElement>,
 }
 
 /// Lays out one row, scaled by `scale` about its middle as a press scales the AppKit row's layer.
@@ -148,12 +168,14 @@ fn row_frame(look: RowLook, scale: f32, width: Pixels) -> gpui::Stateful<gpui::D
                 .h(px(17.) * scale)
                 .overflow_hidden()
                 .whitespace_nowrap()
-                .text_ellipsis()
                 .text_size(look.title_size * scale)
                 .line_height(px(17.) * scale)
                 .when(look.semibold, |title| title.font_weight(gpui::FontWeight::SEMIBOLD))
                 .text_color(look.title_color)
-                .child(look.title),
+                .map(|title| match look.title_field {
+                    Some(field) => title.child(field),
+                    None => title.text_ellipsis().child(look.title),
+                }),
         )
 }
 
@@ -267,6 +289,7 @@ impl BrowserWindow {
                 indent: px(0.),
                 trailing: width - theme::ROW_TRAILING_PADDING,
                 slash: None,
+                title_field: None,
             },
             1.,
             width,
@@ -412,6 +435,22 @@ impl BrowserWindow {
                 this.close_tab_id(&close_id, window, cx);
             }))
         });
+        let title_field = self.renaming.as_ref().filter(|renaming| renaming.tab == tab_id).map(|renaming| {
+            div()
+                .id(SharedString::from(format!("browser.sidebar.rename-tab.{tab_id}")))
+                .accessibility_id(format!("browser.sidebar.rename-tab.{tab_id}"))
+                .key_context(RENAME_CONTEXT)
+                .size_full()
+                .on_action(cx.listener(|this, _: &CancelRename, window, cx| {
+                    this.finish_rename(false, window, cx);
+                    this.focus_page(window, cx);
+                }))
+                // A press in the field places the caret; it is no press on the row.
+                .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                .on_click(|_, _, cx| cx.stop_propagation())
+                .child(renaming.input.clone())
+                .into_any_element()
+        });
         let select_id = tab_id.to_owned();
         let drop_id = tab_id.to_owned();
         let hover_id = id.clone();
@@ -435,6 +474,7 @@ impl BrowserWindow {
                 indent,
                 trailing: if close.is_some() { close_x } else { width - theme::ROW_TRAILING_PADDING },
                 slash: away.then_some(theme.sidebar_pinned_slash),
+                title_field,
             },
             scale,
             width,
@@ -453,7 +493,20 @@ impl BrowserWindow {
             move |_, _, cx| set_press(&motion, false, cx)
         })
         .on_mouse_up_out(MouseButton::Left, move |_, _, cx| set_press(&motion, false, cx))
-        .on_click(cx.listener(move |this, _, window, cx| this.select_tab(&select_id, window, cx)))
+        // A click on the tab shown renames it, as a double click does; on any other it shows that tab.
+        .on_click(cx.listener(move |this, _, window, cx| {
+            if this.renaming.as_ref().is_some_and(|renaming| renaming.tab == select_id) {
+                return;
+            }
+            let shown = !this.opens_new_tab()
+                && this.session.shown_tab().is_some_and(|shown| shown.id() == select_id);
+            if shown {
+                this.begin_rename(&select_id, window, cx);
+            } else {
+                this.finish_rename(true, window, cx);
+                this.select_tab(&select_id, window, cx);
+            }
+        }))
         .on_mouse_down(MouseButton::Right, {
             let menu_tab = tab_id.to_owned();
             cx.listener(move |this, event: &gpui::MouseDownEvent, window, cx| {
@@ -529,6 +582,7 @@ impl BrowserWindow {
                 indent,
                 trailing: width - theme::ROW_TRAILING_PADDING,
                 slash: None,
+                title_field: None,
             },
             1.,
             width,
@@ -574,6 +628,7 @@ impl BrowserWindow {
                 indent: px(0.),
                 trailing: width - theme::ROW_TRAILING_PADDING,
                 slash: None,
+                title_field: None,
             },
             scale,
             width,
@@ -689,6 +744,7 @@ impl BrowserWindow {
 enum TabMenuAction {
     CopyLink,
     NewFolder(Vec<String>),
+    Rename,
     ReplacePinnedUrl,
     RemovePin,
     Duplicate,
@@ -729,8 +785,8 @@ impl BrowserWindow {
         if !folder_tabs.is_empty() {
             items.push((MenuItem::new("New Folder", true), TabMenuAction::NewFolder(folder_tabs)));
         }
-        // Renaming in the sidebar is not in the shell yet; nothing plays sound to mute.
-        items.push((MenuItem::new("Rename…", false), TabMenuAction::None));
+        items.push((MenuItem::new("Rename…", true), TabMenuAction::Rename));
+        // Nothing reports sound yet, so there is nothing to mute.
         items.push((MenuItem::new("Mute", false), TabMenuAction::None));
         if tab.is_pinned() {
             items.push((MenuItem::new("Edit Pinned Page", true), TabMenuAction::None));
@@ -820,6 +876,10 @@ impl BrowserWindow {
                 self.schedule_save(cx);
                 return;
             }
+            TabMenuAction::Rename => {
+                self.begin_rename(tab_id, window, cx);
+                return;
+            }
             TabMenuAction::RemovePin => {
                 self.session.unpin(tab_id);
                 self.show_current_tab(window, cx);
@@ -847,5 +907,51 @@ impl BrowserWindow {
         for id in closing {
             self.close_tab_id(&id, window, cx);
         }
+    }
+}
+
+impl BrowserWindow {
+    /// Turns the tab row's title into a field holding the title, selected, as the AppKit row does: Return keeps a
+    /// changed title, Escape keeps the old one, and leaving the field keeps a changed one.
+    pub(super) fn begin_rename(&mut self, tab_id: &str, window: &mut Window, cx: &mut Context<Self>) {
+        if self.renaming.as_ref().is_some_and(|renaming| renaming.tab == tab_id) {
+            return;
+        }
+        self.finish_rename(true, window, cx);
+        let Some(tab) = self.session.tab(tab_id) else { return };
+        let initial = tab.record.user_title_override.clone().unwrap_or_else(|| tab.display_title());
+        let theme = Theme::for_window(window);
+        let input = cx.new(|cx| {
+            let mut input = TextInput::new("", cx);
+            input.text_color = if theme.dark {
+                gpui::hsla(0., 0., 1., 0.92)
+            } else {
+                gpui::hsla(0., 0., 0., 0.85)
+            };
+            input.cursor_color = input.text_color;
+            input.set_text(initial.clone(), true, cx);
+            input
+        });
+        let confirmed = cx.subscribe_in(&input, window, |this, _, event: &TextInputEvent, window, cx| {
+            if *event == TextInputEvent::Confirmed {
+                this.finish_rename(true, window, cx);
+                this.focus_page(window, cx);
+            }
+        });
+        let focus = input.focus_handle(cx);
+        let left = cx.on_blur(&focus, window, |this, window, cx| this.finish_rename(true, window, cx));
+        window.focus(&focus, cx);
+        self.renaming = Some(Renaming { tab: tab_id.to_owned(), input, initial, _subscriptions: [confirmed, left] });
+        cx.notify();
+    }
+
+    /// Ends renaming, keeping a changed title when `keep` is set.
+    pub(super) fn finish_rename(&mut self, keep: bool, _window: &mut Window, cx: &mut Context<Self>) {
+        let Some(renaming) = self.renaming.take() else { return };
+        let text = renaming.input.read(cx).text().to_owned();
+        if keep && text.trim() != renaming.initial.trim() && self.session.set_user_title(&renaming.tab, &text) {
+            self.schedule_save(cx);
+        }
+        cx.notify();
     }
 }
