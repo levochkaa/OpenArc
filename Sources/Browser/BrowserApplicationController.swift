@@ -4555,8 +4555,9 @@ NSMenuDelegate, NSUserInterfaceValidations {
         if let record {
             window.setFrame(NSRectFromString(record.frame), display: false)
         } else if let sourceWindow, !sourceWindow.styleMask.contains(.fullScreen) {
-            let sourceFrame = sourceWindow.frame
-            window.setFrameOrigin(NSPoint(x: sourceFrame.minX + 28, y: sourceFrame.minY - 28))
+            // The window it comes from, a step down and to the right, at its size.
+            let frame = sourceWindow.frame.offsetBy(dx: 28, dy: -28)
+            window.setFrame(window.constrainFrameRect(frame, to: sourceWindow.screen), display: false)
         } else {
             window.center()
         }
@@ -5102,8 +5103,9 @@ NSMenuDelegate, NSUserInterfaceValidations {
                 display: false,
             )
         } else if let sourceWindow, !sourceWindow.styleMask.contains(.fullScreen) {
-            let sourceFrame = sourceWindow.frame
-            window.setFrameOrigin(NSPoint(x: sourceFrame.minX + 28, y: sourceFrame.minY - 28))
+            // The window it comes from, a step down and to the right, at its size.
+            let frame = sourceWindow.frame.offsetBy(dx: 28, dy: -28)
+            window.setFrame(window.constrainFrameRect(frame, to: sourceWindow.screen), display: false)
         } else {
             window.center()
         }
