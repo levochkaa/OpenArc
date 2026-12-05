@@ -258,7 +258,9 @@ build() {
   if [[ "$TARGET" != mac ]]; then
     # cefsimple brings libcef.so and every resource the distribution takes; chrome_sandbox the setuid helper.
     step "build libcef"
-    (cd "$SRC" && "${idle[@]}" autoninja -C "$OUT" cefsimple chrome_sandbox) || die "build"
+    local targets=(cefsimple)
+    [[ "$TARGET" == linux ]] && targets+=(chrome_sandbox)
+    (cd "$SRC" && "${idle[@]}" autoninja -C "$OUT" "${targets[@]}") || die "build"
     return
   fi
   step "build cef_framework"
