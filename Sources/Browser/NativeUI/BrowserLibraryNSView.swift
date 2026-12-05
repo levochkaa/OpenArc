@@ -1049,15 +1049,32 @@ private final class BrowserLibrarySectionButton: BrowserNativePressableView {
             guard isSelected != oldValue else { return }
             updateIcon()
             needsDisplay = true
-            // A section that becomes the shown one bounces its icon as it fills in.
+            // A section that becomes the shown one plays its icon's motion as it fills in.
             if isSelected, window != nil, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
-                bounceIcon()
+                playIcon()
             }
         }
     }
 
     private let section: BrowserLibrarySection
     private let iconLayer = CALayer()
+
+    private var iconScale: CGFloat {
+        window?.backingScaleFactor ?? NSScreen.main?.backingScaleFactor ?? 2
+    }
+
+    private var iconColors: BrowserLibrarySectionIcon.Colors {
+        var colors: BrowserLibrarySectionIcon.Colors?
+        effectiveAppearance.performAsCurrentDrawingAppearance {
+            colors = BrowserLibrarySectionIcon.Colors(
+                outline: (isSelected
+                    ? BrowserChromeColors.librarySectionSelectedIcon
+                    : BrowserChromeColors.librarySectionText).cgColor,
+                fill: BrowserChromeColors.librarySectionSelectedIconFill.cgColor,
+            )
+        }
+        return colors!
+    }
 
     init(section: BrowserLibrarySection) {
         self.section = section
@@ -1116,25 +1133,28 @@ private final class BrowserLibrarySectionButton: BrowserNativePressableView {
     }
 
     private func updateIcon() {
-        let scale = window?.backingScaleFactor ?? NSScreen.main?.backingScaleFactor ?? 2
-        var image: NSImage?
-        effectiveAppearance.performAsCurrentDrawingAppearance {
-            let tint = isSelected
-                ? BrowserChromeColors.librarySectionSelectedIcon
-                : BrowserChromeColors.librarySectionText
-            image = BrowserLibrarySectionIcon.image(for: section, selected: isSelected, tint: tint)
-        }
-        iconLayer.contentsScale = scale
-        iconLayer.contents = image?.layerContents(forContentsScale: scale)
+        iconLayer.contentsScale = iconScale
+        iconLayer.contents = BrowserLibrarySectionIcon.image(
+            for: section,
+            selected: isSelected,
+            colors: iconColors,
+            scale: iconScale,
+        )
     }
 
-    private func bounceIcon() {
-        let bounce = CAKeyframeAnimation(keyPath: "transform.scale")
-        bounce.values = [1, 0.86, 1.12, 0.97, 1]
-        bounce.keyTimes = [0, 0.22, 0.55, 0.8, 1]
-        bounce.timingFunctions = Array(repeating: CAMediaTimingFunction(name: .easeInEaseOut), count: 4)
-        bounce.duration = 0.38
-        iconLayer.add(bounce, forKey: "bounce")
+    private func playIcon() {
+        let pictures = BrowserLibrarySectionIcon.motion(
+            for: section,
+            selected: isSelected,
+            colors: iconColors,
+            scale: iconScale,
+        )
+        guard pictures.count > 1 else { return }
+        let motion = CAKeyframeAnimation(keyPath: "contents")
+        motion.values = pictures
+        motion.calculationMode = .discrete
+        motion.duration = BrowserLibrarySectionIcon.duration(for: section)
+        iconLayer.add(motion, forKey: "motion")
     }
 }
 
@@ -1186,167 +1206,6 @@ private final class BrowserLibraryColumnShade: NSView {
             ]
             edge.backgroundColor = BrowserChromeColors.libraryColumnEdge.cgColor
         }
-    }
-}
-
-// MARK: - BrowserLibrarySectionIcon
-
-/// The Library's section icons: system symbols, and drawn ones for Easels and Boosts.
-/// A selected section shows the filled form.
-enum BrowserLibrarySectionIcon {
-    static let canvas = NSSize(width: 30, height: 28)
-
-    private static let pointSize: CGFloat = 21
-
-    static func image(for section: BrowserLibrarySection, selected: Bool, tint: NSColor) -> NSImage? {
-        switch section {
-        case .easels:
-            return drawn(tint: tint) { easel(selected: selected) }
-        case .boosts:
-            return drawn(tint: tint) { boost(selected: selected) }
-        case .downloads where selected:
-            // The selected download circle takes the accent color under a white arrow.
-            let configuration = NSImage.SymbolConfiguration(pointSize: pointSize, weight: .regular)
-                .applying(.init(paletteColors: [.white, .controlAccentColor]))
-            return centered(NSImage(systemSymbolName: "arrow.down.circle.fill", accessibilityDescription: nil)?
-                .withSymbolConfiguration(configuration))
-        default:
-            let names = selected ? [selectedSymbol(for: section), section.iconSymbol] : [section.iconSymbol]
-            let symbol = names.lazy.compactMap { NSImage(systemSymbolName: $0, accessibilityDescription: nil) }.first
-            return centered(symbol?.withSymbolConfiguration(.init(pointSize: pointSize, weight: .regular)), tint: tint)
-        }
-    }
-
-    private static func selectedSymbol(for section: BrowserLibrarySection) -> String {
-        switch section {
-        case .media: "photo.fill.on.rectangle.fill"
-        case .spaces: "rectangle.portrait.on.rectangle.portrait.angled.fill"
-        case .archive: "archivebox.fill"
-        default: section.iconSymbol
-        }
-    }
-
-    /// A symbol in the middle of the canvas, tinted unless it brings its own colors.
-    private static func centered(_ symbol: NSImage?, tint: NSColor? = nil) -> NSImage? {
-        guard let symbol else { return nil }
-        return NSImage(size: canvas, flipped: false) { rect in
-            let size = symbol.size
-            let frame = NSRect(
-                x: (rect.width - size.width) / 2,
-                y: (rect.height - size.height) / 2,
-                width: size.width,
-                height: size.height,
-            )
-            symbol.draw(in: frame)
-            if let tint {
-                tint.set()
-                frame.fill(using: .sourceAtop)
-            }
-            return true
-        }
-    }
-
-    private static func drawn(tint: NSColor, _ body: @escaping () -> Void) -> NSImage {
-        NSImage(size: canvas, flipped: false) { rect in
-            NSGraphicsContext.current?.cgContext.beginTransparencyLayer(auxiliaryInfo: nil)
-            body()
-            tint.set()
-            rect.fill(using: .sourceAtop)
-            NSGraphicsContext.current?.cgContext.endTransparencyLayer()
-            return true
-        }
-    }
-
-    /// A board with a dark top band and a stroke drawn on it.
-    private static func easel(selected: Bool) {
-        let board = NSRect(x: 6.6, y: 4.6, width: 16.8, height: 18.4)
-        let outline = NSBezierPath(roundedRect: board, xRadius: 3.6, yRadius: 3.6)
-        NSColor.black.set()
-        if selected {
-            outline.fill()
-        } else {
-            outline.lineWidth = 1.6
-            outline.stroke()
-            NSGraphicsContext.saveGraphicsState()
-            outline.addClip()
-            NSRect(x: board.minX, y: board.maxY - 4.6, width: board.width, height: 4.6).fill()
-            NSGraphicsContext.restoreGraphicsState()
-        }
-        let stroke = NSBezierPath()
-        stroke.move(to: NSPoint(x: 11, y: 8.4))
-        stroke.curve(
-            to: NSPoint(x: 13.2, y: 14.6),
-            controlPoint1: NSPoint(x: 11.8, y: 11),
-            controlPoint2: NSPoint(x: 12.2, y: 14.8),
-        )
-        stroke.curve(
-            to: NSPoint(x: 15, y: 10.6),
-            controlPoint1: NSPoint(x: 14.2, y: 14.4),
-            controlPoint2: NSPoint(x: 14.2, y: 11),
-        )
-        stroke.curve(
-            to: NSPoint(x: 19, y: 14.4),
-            controlPoint1: NSPoint(x: 15.8, y: 10.2),
-            controlPoint2: NSPoint(x: 17.6, y: 14.8),
-        )
-        stroke.lineWidth = 1.5
-        stroke.lineCapStyle = .round
-        stroke.lineJoinStyle = .round
-        if selected {
-            NSGraphicsContext.current?.compositingOperation = .destinationOut
-        }
-        stroke.stroke()
-        NSGraphicsContext.current?.compositingOperation = .sourceOver
-    }
-
-    /// A tilted card with a brush and two sparkles.
-    private static func boost(selected: Bool) {
-        guard let context = NSGraphicsContext.current?.cgContext else { return }
-        context.saveGState()
-        context.translateBy(x: 15, y: 14)
-        context.rotate(by: -14 * .pi / 180)
-        let card = NSBezierPath(
-            roundedRect: NSRect(x: -10, y: -10.5, width: 20, height: 21),
-            xRadius: 5,
-            yRadius: 5,
-        )
-        NSColor.black.set()
-        if selected {
-            card.fill()
-            NSGraphicsContext.current?.compositingOperation = .destinationOut
-        } else {
-            card.lineWidth = 1.6
-            card.stroke()
-        }
-        if let brush = NSImage(systemSymbolName: "paintbrush", accessibilityDescription: nil)?
-            .withSymbolConfiguration(.init(pointSize: 12, weight: .semibold))
-        {
-            let size = brush.size
-            brush.draw(
-                in: NSRect(x: -size.width / 2 - 1.5, y: -size.height / 2 - 1.5, width: size.width, height: size.height),
-                from: .zero,
-                operation: selected ? .destinationOut : .sourceOver,
-                fraction: 1,
-            )
-        }
-        for (center, radius) in [(NSPoint(x: 5, y: 5.2), CGFloat(2.9)), (NSPoint(x: 6, y: -0.6), CGFloat(1.8))] {
-            sparkle(at: center, radius: radius).fill()
-        }
-        NSGraphicsContext.current?.compositingOperation = .sourceOver
-        context.restoreGState()
-    }
-
-    private static func sparkle(at center: NSPoint, radius: CGFloat) -> NSBezierPath {
-        let path = NSBezierPath()
-        let inner = radius * 0.28
-        for index in 0..<8 {
-            let angle = CGFloat(index) * .pi / 4
-            let length = index.isMultiple(of: 2) ? radius : inner
-            let point = NSPoint(x: center.x + sin(angle) * length, y: center.y + cos(angle) * length)
-            index == 0 ? path.move(to: point) : path.line(to: point)
-        }
-        path.close()
-        return path
     }
 }
 

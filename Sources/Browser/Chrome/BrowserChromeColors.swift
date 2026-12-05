@@ -294,6 +294,12 @@ enum BrowserChromeColors {
         light: rgb(0, 0, 0),
         dark: rgb(255, 255, 255),
     )
+    /// What fills a chosen section's icon under its outline.
+    static let librarySectionSelectedIconFill = themed(
+        "librarySectionSelectedIconFill",
+        light: rgb(255, 255, 255),
+        dark: rgb(0, 0, 0),
+    )
     static let libraryRowTitle = themed("libraryRowTitle", light: rgba(0, 0, 0, 0.85), dark: rgba(255, 255, 255, 0.74))
     static let libraryRowDetail = themed("libraryRowDetail", light: rgba(0, 0, 0, 0.5), dark: rgba(255, 255, 255, 0.55))
     static let libraryCardFill = themed("libraryCardFill", light: rgba(0, 0, 0, 0.05), dark: rgba(255, 255, 255, 0.055))
