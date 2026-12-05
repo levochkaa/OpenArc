@@ -213,17 +213,23 @@ class Copy:
     def keys(self, keys: list[str]) -> float:
         """Posts the combo to the process (the AppKit command bar is a window of its own that takes the keys);
         returns when, in ms of CLOCK_UPTIME_RAW, as the frame recorder counts."""
-        return float(run([str(BIN / "ax"), "key", str(self.pid), "+".join(keys)]).stdout.split()[0])
+        moment = float(run([str(BIN / "ax"), "key", str(self.pid), "+".join(keys)]).stdout.split()[0])
+        note_own_input()
+        return moment
 
     def type(self, text: str) -> float:
-        return float(run([str(BIN / "ax"), "type", str(self.pid), text]).stdout.split()[0])
+        moment = float(run([str(BIN / "ax"), "type", str(self.pid), text]).stdout.split()[0])
+        note_own_input()
+        return moment
 
     def elements(self, prefix: str) -> list[dict]:
         output = run([str(BIN / "ax"), "list", str(self.pid), prefix], check=False).stdout
         return [json.loads(line) for line in output.splitlines() if line.strip()]
 
     def press(self, identifier: str) -> bool:
-        return run([str(BIN / "ax"), "press", str(self.pid), identifier], check=False).returncode == 0
+        pressed = run([str(BIN / "ax"), "press", str(self.pid), identifier], check=False).returncode == 0
+        note_own_input()
+        return pressed
 
     def capture(self, path: Path) -> Path:
         run(["/usr/sbin/screencapture", "-x", "-o", f"-l{self.window}", str(path)])
@@ -429,17 +435,29 @@ SCENARIO: list[dict] = [
 ]
 
 
-# A `pointer` step waits for this long without input on the Mac, so it never takes a person's pointer or keys.
+# `pointer` steps run only in a run that starts after this long without input on the Mac, and only while nobody
+# has given input since, so they never take a person's pointer or keys.
 POINTER_IDLE = 60
+# When the run itself last gave input, in time.monotonic(): the input it posts counts as the Mac's input too.
+_OWN_INPUT = [0.0]
 
 
 def input_idle() -> float:
-    """Seconds since the last key or pointer input on the Mac."""
+    """Seconds since the last key or pointer input on the Mac, the run's own included."""
     output = run(["/usr/sbin/ioreg", "-c", "IOHIDSystem", "-d", "4"], check=False).stdout
     for line in output.splitlines():
         if '"HIDIdleTime"' in line:
             return int(line.rsplit("=", 1)[1]) / 1e9
     return 0
+
+
+def note_own_input() -> None:
+    _OWN_INPUT[0] = time.monotonic()
+
+
+def someone_uses_the_mac() -> bool:
+    """Input came after the run's own last input."""
+    return input_idle() + 2 < time.monotonic() - _OWN_INPUT[0]
 
 
 def play(steps: list[dict], out: Path, pointer: bool) -> list[dict]:
@@ -452,6 +470,9 @@ def play(steps: list[dict], out: Path, pointer: bool) -> list[dict]:
         copy.reset_defaults()
         copy.restore_profile()
     gpui.refresh_library()
+    idle = input_idle()
+    idle_at_start = idle >= POINTER_IDLE
+    _OWN_INPUT[0] = time.monotonic() - idle
     pages = Pages()
     results = []
     try:
@@ -469,7 +490,7 @@ def play(steps: list[dict], out: Path, pointer: bool) -> list[dict]:
             if step.get("pointer") and not pointer:
                 results.append({"name": step["name"], "skipped": "needs the Mac to itself (--pointer)"})
                 continue
-            if step.get("pointer") and input_idle() < POINTER_IDLE:
+            if step.get("pointer") and (not idle_at_start or someone_uses_the_mac()):
                 results.append({"name": step["name"], "skipped": "someone is using the Mac"})
                 continue
             log(f"Step {step['name']}")
@@ -504,7 +525,9 @@ def menu_items(step: dict, copy: Copy) -> list[str] | str:
         return f"no element {step['menu']}* labelled {step.get('label')!r}"
     # AppKit's rows show their menu through accessibility; GPUI's take a right click, which cua-driver delivers to
     # the background window (an event posted to the process does not reach it).
-    if run([str(BIN / "ax"), "showmenu", str(copy.pid), elements[0]["id"]], check=False).returncode != 0:
+    shown = run([str(BIN / "ax"), "showmenu", str(copy.pid), elements[0]["id"]], check=False).returncode == 0
+    note_own_input()
+    if not shown:
         x, y, width, height = elements[0]["frame"]
         window_x, window_y, window_width, _ = copy.bounds()
         # cua-driver takes the point in its screenshot's pixels.
@@ -513,6 +536,7 @@ def menu_items(step: dict, copy: Copy) -> list[str] | str:
         scale = shot.get("screenshot_width", window_width) / window_width
         cua("right_click", {"pid": copy.pid, "window_id": copy.window,
                             "x": (x + width / 2 - window_x) * scale, "y": (y + height / 2 - window_y) * scale})
+        note_own_input()
     items: list[str] = []
     for _ in range(10):
         time.sleep(0.3)
@@ -520,7 +544,9 @@ def menu_items(step: dict, copy: Copy) -> list[str] | str:
         if items:
             break
     if "choose" in step:
-        if run([str(BIN / "ax"), "menupress", str(copy.pid), step["choose"]], check=False).returncode != 0:
+        chosen = run([str(BIN / "ax"), "menupress", str(copy.pid), step["choose"]], check=False).returncode == 0
+        note_own_input()
+        if not chosen:
             copy.keys(["escape"])
             return f"no menu item {step['choose']!r}"
     else:

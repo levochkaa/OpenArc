@@ -54,12 +54,14 @@ script/gpui_shell/parity.py stop
 
 What needs the real pointer (hover, press-and-hold, drag, tooltips, the hover sidebar), and context menus, which
 show over the screen and take the keyboard while they are open, are marked `pointer` in the scenario and run only
-with `--pointer`: only while nobody uses the Mac. Each of them also waits for a minute without input on the Mac, and
-is skipped otherwise. A background window gets no hover from macOS.
+with `--pointer`: only while nobody uses the Mac. They are skipped unless the run started after a minute without
+input on the Mac and no input but the run's own has come since (the input the run posts resets the system's idle
+time too, so the run keeps the moment of its own last input). A background window gets no hover from macOS.
 
 A `menu` step opens a row's context menu in each copy, reads its items over accessibility and closes it with
 Escape; the report lists both menus and the items one has that the other lacks. With `choose` it picks that item
-instead and compares the windows after (`duplicate-tab`). AppKit's rows open their menu
+instead and compares the windows after (`duplicate-tab`, 0.9 %: the right click leaves GPUI's row hovered under
+where the click was, as a person's pointer would; AppKit's menu, opened without the pointer, leaves none). AppKit's rows open their menu
 through `AXShowMenu`. GPUI's accessibility adapter lists no such action and answers it with success doing nothing,
 and a right click posted to the process (`CGEventPostToPid`) never reaches its window, so its rows get cua-driver's
 background right click.
