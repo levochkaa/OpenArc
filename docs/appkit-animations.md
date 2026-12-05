@@ -23,8 +23,11 @@ The reference is the last SwiftUI implementation at `1249546`, before the AppKit
 | Dock + menu trigger | on the press; a press longer than 0.3 s closes it again on release | |
 | Reload and Stop | Stop after 0.5 s of loading; dissolve, ease-in-out, 0.1 s | Opacity, in place |
 | Space pager selection and settling after a swipe | spring response 0.2 s, critically damped; committed before the tab switch, 0.05 s after a click or a swipe's release, whose velocity carries on; the theme fades 0.02 s after the slide starts | Horizontal page offset; a swipe moves the page by half of the scroll delta, turns it when quick (under 0.5 s) or past the middle |
+| New Space pull | follows the swipe; the ring fills over 150 swipe points (300 of scroll delta), resisted with limit 110 pt; when full the circle fills and pops (1 → 1.14 → 1, 0.24 s) with a haptic tap | Past the last Space a circle with a plus sits in the middle of the gap; letting go with a full ring slides on to the new Space's page with the pager's spring, earlier springs back. A swipe back from that page past the middle or quick returns to the last Space and makes nothing |
+| Address placeholder | 0.2 s, timing (0.2, 0.8, 0.2, 1) | The sidebar address row's magnifier and "Search or Enter URL…" slide in from where the address started (21 pt); the address slides back from the prompt's place while the magnifier leaves past the row's edge and fades |
 | Theme cross-fade | 0.19 s, timing (0.215, 0.61, 0.355, 1) | Between Spaces |
-| Library | spring response 0.2 s, critically damped, both ways | Slides from the window edge and moves the page |
+| Library | spring response 0.2 s, critically damped, both ways | Slides from the window edge and moves the page; moving to or from Spaces widens or narrows it with the same spring |
+| Library section icon | 0.38 s keyframes, scale 1 → 0.86 → 1.12 → 0.97 → 1 | The section that becomes shown bounces its icon as it turns to the filled form |
 | Sidebar around the Library | 0.045 s linear out; 0.36 s, timing (0.15, 0.8, 0.2, 1), 0.05 s after the Library starts leaving, back | Opacity, and a scale to 0.95 about the middle of the Library's width and the window's height |
 | Drag preview | none | Keeps the look and size it started with until the drop; the pointer position stays with the mouse-down grab point |
 | Drop landing / cancellation | 0.12 s, timing (0.25, 0.1, 0.25, 1) | Preview travels to the final row/cell or merges into a collapsed container before the real rows are revealed |

@@ -273,6 +273,14 @@ enum BrowserChromeColors {
     )
     static let tooltipKeyBase = themed("tooltipKeyBase", light: rgb(190, 190, 190), dark: rgb(128, 128, 128))
     static let tooltipKeyText = themed("tooltipKeyText", light: rgba(0, 0, 0, 0.88), dark: rgba(0, 0, 0, 0.92))
+    /// The Library's column of sections: a faint lift toward the list it stands over.
+    static let librarySectionSelected = themed("librarySectionSelected", light: rgba(0, 0, 0, 0.07), dark: rgba(255, 255, 255, 0.08))
+    static let librarySectionText = themed("librarySectionText", light: rgba(0, 0, 0, 0.55), dark: rgba(255, 255, 255, 0.62))
+    static let librarySectionSelectedText = themed("librarySectionSelectedText", light: rgb(0, 0, 0), dark: rgb(222, 222, 222))
+    static let librarySectionSelectedIcon = themed("librarySectionSelectedIcon", light: rgb(0, 0, 0), dark: rgb(255, 255, 255))
+    static let librarySectionHover = themed("librarySectionHover", light: rgba(0, 0, 0, 0.04), dark: rgba(255, 255, 255, 0.045))
+    static let libraryColumnLight = themed("libraryColumnLight", light: rgba(255, 255, 255, 0.35), dark: rgba(255, 255, 255, 0.045))
+    static let libraryColumnEdge = themed("libraryColumnEdge", light: rgba(255, 255, 255, 0.7), dark: rgba(255, 255, 255, 0.035))
 
     // MARK: Private
 

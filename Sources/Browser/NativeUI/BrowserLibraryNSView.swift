@@ -40,13 +40,25 @@ enum BrowserLibrarySection: String, CaseIterable {
         case .mobile: "iphone"
         }
     }
+
+    /// The column's icon; Easels and Boosts draw their own.
+    var iconSymbol: String {
+        switch self {
+        case .media: "photo.on.rectangle.angled"
+        case .spaces: "rectangle.portrait.on.rectangle.portrait.angled"
+        default: symbol
+        }
+    }
 }
 
 // MARK: - BrowserLibraryLayout
 
 enum BrowserLibraryLayout {
     static let width: CGFloat = 417
-    static let columnWidth: CGFloat = 105
+    static let columnWidth: CGFloat = 112
+    static let sectionX: CGFloat = 8
+    /// The list beside the column sits a little darker than the window.
+    static let listShade = NSColor.black.withAlphaComponent(0.15)
     static let sectionSize = NSSize(width: 97, height: 80)
     static let sectionStride: CGFloat = 100
     static let searchX: CGFloat = 120
@@ -116,6 +128,9 @@ final class BrowserLibraryNSView: NSView, NSTextFieldDelegate {
 
     private let model: BrowserChromeModel
     private let listBackground = BrowserNativeSurface()
+    /// The column of sections lightens toward its edge and ends in a thin light line,
+    /// so it stands over the list beside it.
+    private let columnShade = BrowserLibraryColumnShade()
     private var sectionButtons = [BrowserLibrarySection: BrowserLibrarySectionButton]()
     private let windowControls = BrowserWindowControlsHostView()
     private let backButton = BrowserNativeChromeButton(
@@ -166,8 +181,9 @@ final class BrowserLibraryNSView: NSView, NSTextFieldDelegate {
         setAccessibilityRole(.group)
         setAccessibilityIdentifier("browser.library")
         addSubview(listBackground)
+        addSubview(columnShade)
         listBackground.strokeWidth = 0
-        listBackground.fillColor = NSColor.black.withAlphaComponent(0.15)
+        listBackground.fillColor = BrowserLibraryLayout.listShade
         for section in BrowserLibrarySection.allCases {
             let button = BrowserLibrarySectionButton(section: section)
             button.onClick = { [weak model] _ in model?.librarySection = section }
@@ -275,7 +291,7 @@ final class BrowserLibraryNSView: NSView, NSTextFieldDelegate {
         var y = (height - group) / 2
         for section in sections {
             sectionButtons[section]?.frame = NSRect(
-                x: 4,
+                x: BrowserLibraryLayout.sectionX,
                 y: y,
                 width: BrowserLibraryLayout.sectionSize.width,
                 height: BrowserLibraryLayout.sectionSize.height,
@@ -290,10 +306,11 @@ final class BrowserLibraryNSView: NSView, NSTextFieldDelegate {
         )
         let listX = BrowserLibraryLayout.columnWidth
         listBackground.frame = NSRect(x: listX, y: 0, width: max(bounds.width - listX, 0), height: height)
+        columnShade.frame = NSRect(x: 0, y: 0, width: listX + 1, height: height)
         let showsSpaces = shownSection == .spaces
         listBackground.fillColor = showsSpaces
             ? BrowserChromeColors.solidBackground
-            : NSColor.black.withAlphaComponent(0.15)
+            : BrowserLibraryLayout.listShade
         let showsFilter = shownSection == .archive || shownSection == .downloads
         let searchX = BrowserLibraryLayout.searchX
         let trailing = BrowserLibraryLayout.width - 8
@@ -495,7 +512,14 @@ final class BrowserLibraryNSView: NSView, NSTextFieldDelegate {
         if section != shownSection {
             shownSection = section
             searchField.stringValue = ""
-            searchField.placeholderString = BrowserStrings.librarySearch(section.title)
+            // The prompt reads as clearly as the magnifier before it.
+            searchField.placeholderAttributedString = NSAttributedString(
+                string: BrowserStrings.librarySearch(section.title),
+                attributes: [
+                    .font: NSFont.systemFont(ofSize: 14),
+                    .foregroundColor: BrowserChromeColors.currentURLText,
+                ],
+            )
             // VoiceOver names the field; the placeholder goes once text is typed.
             searchField.setAccessibilityLabel(BrowserStrings.librarySearch(section.title))
             filter = nil
@@ -974,18 +998,27 @@ private final class BrowserLibraryScrollView: NSScrollView {
 
 /// A column button: an icon over a title, lit when its section shows.
 private final class BrowserLibrarySectionButton: BrowserNativePressableView {
+    // MARK: Private
+
+    private static let iconCenterY: CGFloat = 30.5
+    private static let labelTop: CGFloat = 48
+
     // MARK: Internal
 
     var isSelected = false {
         didSet {
             guard isSelected != oldValue else { return }
+            updateIcon()
             needsDisplay = true
+            // A section that becomes the shown one bounces its icon as it fills in.
+            if isSelected, window != nil, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+                bounceIcon()
+            }
         }
     }
 
-    // MARK: Private
-
     private let section: BrowserLibrarySection
+    private let iconLayer = CALayer()
 
     init(section: BrowserLibrarySection) {
         self.section = section
@@ -994,49 +1027,287 @@ private final class BrowserLibrarySectionButton: BrowserNativePressableView {
         setAccessibilityIdentifier("browser.library.section.\(section.rawValue)")
         cornerRadius = 12
         strokeWidth = 0
+        iconLayer.contentsGravity = .center
+        iconLayer.actions = ["contents": NSNull(), "position": NSNull(), "bounds": NSNull()]
+        layer?.addSublayer(iconLayer)
+        updateIcon()
     }
 
     @available(*, unavailable) required init?(coder _: NSCoder) { fatalError() }
 
+    override func layout() {
+        super.layout()
+        let size = BrowserLibrarySectionIcon.canvas
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        iconLayer.bounds = CGRect(origin: .zero, size: size)
+        // A flipped view's layer counts from the top as the view does.
+        iconLayer.position = CGPoint(x: bounds.midX, y: isFlipped ? Self.iconCenterY : bounds.height - Self.iconCenterY)
+        CATransaction.commit()
+    }
+
+    override func viewDidChangeBackingProperties() {
+        super.viewDidChangeBackingProperties()
+        updateIcon()
+    }
+
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        updateIcon()
+    }
+
     override func draw(_ dirtyRect: NSRect) {
         super.draw(dirtyRect)
         if isSelected || isHovered {
-            (isSelected ? BrowserChromeColors.rowSelected : BrowserChromeColors.rowHover).setFill()
+            (isSelected ? BrowserChromeColors.librarySectionSelected : BrowserChromeColors.librarySectionHover)
+                .setFill()
             NSBezierPath(roundedRect: bounds, xRadius: 12, yRadius: 12).fill()
         }
-        let tint = isSelected ? BrowserChromeColors.sidebarRowText : BrowserChromeColors.sidebarDimText
-        if let image = NSImage(systemSymbolName: section.symbol, accessibilityDescription: nil)?
-            .withSymbolConfiguration(.init(pointSize: 18, weight: .regular))
-        {
-            let tinted = NSImage(size: image.size, flipped: false) { rect in
-                image.draw(in: rect)
-                tint.set()
-                rect.fill(using: .sourceAtop)
-                return true
-            }
-            tinted.draw(
-                in: NSRect(
-                    x: bounds.midX - image.size.width / 2,
-                    y: 20,
-                    width: image.size.width,
-                    height: image.size.height,
-                ),
-                from: .zero,
-                operation: .sourceOver,
-                fraction: 1,
-                respectFlipped: true,
-                hints: nil,
-            )
-        }
         let attributes: [NSAttributedString.Key: Any] = [
-            .font: NSFont.systemFont(ofSize: 11, weight: .semibold),
-            .foregroundColor: tint,
+            .font: NSFont.systemFont(ofSize: 11, weight: .bold),
+            .foregroundColor: isSelected
+                ? BrowserChromeColors.librarySectionSelectedText
+                : BrowserChromeColors.librarySectionText,
         ]
         let size = (section.title as NSString).size(withAttributes: attributes)
         (section.title as NSString).draw(
-            at: NSPoint(x: bounds.midX - size.width / 2, y: 48),
+            at: NSPoint(x: bounds.midX - size.width / 2, y: Self.labelTop),
             withAttributes: attributes,
         )
+    }
+
+    private func updateIcon() {
+        let scale = window?.backingScaleFactor ?? NSScreen.main?.backingScaleFactor ?? 2
+        var image: NSImage?
+        effectiveAppearance.performAsCurrentDrawingAppearance {
+            let tint = isSelected
+                ? BrowserChromeColors.librarySectionSelectedIcon
+                : BrowserChromeColors.librarySectionText
+            image = BrowserLibrarySectionIcon.image(for: section, selected: isSelected, tint: tint)
+        }
+        iconLayer.contentsScale = scale
+        iconLayer.contents = image?.layerContents(forContentsScale: scale)
+    }
+
+    private func bounceIcon() {
+        let bounce = CAKeyframeAnimation(keyPath: "transform.scale")
+        bounce.values = [1, 0.86, 1.12, 0.97, 1]
+        bounce.keyTimes = [0, 0.22, 0.55, 0.8, 1]
+        bounce.timingFunctions = Array(repeating: CAMediaTimingFunction(name: .easeInEaseOut), count: 4)
+        bounce.duration = 0.38
+        iconLayer.add(bounce, forKey: "bounce")
+    }
+}
+
+// MARK: - BrowserLibraryColumnShade
+
+private final class BrowserLibraryColumnShade: NSView {
+    private let gradient = CAGradientLayer()
+    private let edge = CALayer()
+
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        wantsLayer = true
+        layer?.addSublayer(gradient)
+        layer?.addSublayer(edge)
+        gradient.startPoint = CGPoint(x: 0, y: 0.5)
+        gradient.endPoint = CGPoint(x: 1, y: 0.5)
+        for sublayer in [gradient, edge] as [CALayer] {
+            sublayer.actions = [
+                "bounds": NSNull(),
+                "position": NSNull(),
+                "colors": NSNull(),
+                "backgroundColor": NSNull(),
+            ]
+        }
+        updateColors()
+    }
+
+    @available(*, unavailable) required init?(coder _: NSCoder) { fatalError() }
+
+    override func hitTest(_: NSPoint) -> NSView? { nil }
+
+    override func layout() {
+        super.layout()
+        gradient.frame = CGRect(x: 0, y: 0, width: max(bounds.width - 1, 0), height: bounds.height)
+        edge.frame = CGRect(x: max(bounds.width - 1, 0), y: 0, width: 1, height: bounds.height)
+    }
+
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        updateColors()
+    }
+
+    private func updateColors() {
+        effectiveAppearance.performAsCurrentDrawingAppearance {
+            // From the list's own shade at the window edge to a lift at the list.
+            gradient.colors = [
+                BrowserLibraryLayout.listShade.cgColor,
+                BrowserChromeColors.libraryColumnLight.cgColor,
+            ]
+            edge.backgroundColor = BrowserChromeColors.libraryColumnEdge.cgColor
+        }
+    }
+}
+
+// MARK: - BrowserLibrarySectionIcon
+
+/// The Library's section icons: system symbols, and drawn ones for Easels and Boosts.
+/// A selected section shows the filled form.
+enum BrowserLibrarySectionIcon {
+    static let canvas = NSSize(width: 30, height: 28)
+
+    private static let pointSize: CGFloat = 21
+
+    static func image(for section: BrowserLibrarySection, selected: Bool, tint: NSColor) -> NSImage? {
+        switch section {
+        case .easels:
+            return drawn(tint: tint) { easel(selected: selected) }
+        case .boosts:
+            return drawn(tint: tint) { boost(selected: selected) }
+        case .downloads where selected:
+            // The selected download circle takes the accent color under a white arrow.
+            let configuration = NSImage.SymbolConfiguration(pointSize: pointSize, weight: .regular)
+                .applying(.init(paletteColors: [.white, .controlAccentColor]))
+            return centered(NSImage(systemSymbolName: "arrow.down.circle.fill", accessibilityDescription: nil)?
+                .withSymbolConfiguration(configuration))
+        default:
+            let names = selected ? [selectedSymbol(for: section), section.iconSymbol] : [section.iconSymbol]
+            let symbol = names.lazy.compactMap { NSImage(systemSymbolName: $0, accessibilityDescription: nil) }.first
+            return centered(symbol?.withSymbolConfiguration(.init(pointSize: pointSize, weight: .regular)), tint: tint)
+        }
+    }
+
+    private static func selectedSymbol(for section: BrowserLibrarySection) -> String {
+        switch section {
+        case .media: "photo.fill.on.rectangle.fill"
+        case .spaces: "rectangle.portrait.on.rectangle.portrait.angled.fill"
+        case .archive: "archivebox.fill"
+        default: section.iconSymbol
+        }
+    }
+
+    /// A symbol in the middle of the canvas, tinted unless it brings its own colors.
+    private static func centered(_ symbol: NSImage?, tint: NSColor? = nil) -> NSImage? {
+        guard let symbol else { return nil }
+        return NSImage(size: canvas, flipped: false) { rect in
+            let size = symbol.size
+            let frame = NSRect(
+                x: (rect.width - size.width) / 2,
+                y: (rect.height - size.height) / 2,
+                width: size.width,
+                height: size.height,
+            )
+            symbol.draw(in: frame)
+            if let tint {
+                tint.set()
+                frame.fill(using: .sourceAtop)
+            }
+            return true
+        }
+    }
+
+    private static func drawn(tint: NSColor, _ body: @escaping () -> Void) -> NSImage {
+        NSImage(size: canvas, flipped: false) { rect in
+            NSGraphicsContext.current?.cgContext.beginTransparencyLayer(auxiliaryInfo: nil)
+            body()
+            tint.set()
+            rect.fill(using: .sourceAtop)
+            NSGraphicsContext.current?.cgContext.endTransparencyLayer()
+            return true
+        }
+    }
+
+    /// A board with a dark top band and a stroke drawn on it.
+    private static func easel(selected: Bool) {
+        let board = NSRect(x: 6.6, y: 4.6, width: 16.8, height: 18.4)
+        let outline = NSBezierPath(roundedRect: board, xRadius: 3.6, yRadius: 3.6)
+        NSColor.black.set()
+        if selected {
+            outline.fill()
+        } else {
+            outline.lineWidth = 1.6
+            outline.stroke()
+            NSGraphicsContext.saveGraphicsState()
+            outline.addClip()
+            NSRect(x: board.minX, y: board.maxY - 4.6, width: board.width, height: 4.6).fill()
+            NSGraphicsContext.restoreGraphicsState()
+        }
+        let stroke = NSBezierPath()
+        stroke.move(to: NSPoint(x: 11, y: 8.4))
+        stroke.curve(
+            to: NSPoint(x: 13.2, y: 14.6),
+            controlPoint1: NSPoint(x: 11.8, y: 11),
+            controlPoint2: NSPoint(x: 12.2, y: 14.8),
+        )
+        stroke.curve(
+            to: NSPoint(x: 15, y: 10.6),
+            controlPoint1: NSPoint(x: 14.2, y: 14.4),
+            controlPoint2: NSPoint(x: 14.2, y: 11),
+        )
+        stroke.curve(
+            to: NSPoint(x: 19, y: 14.4),
+            controlPoint1: NSPoint(x: 15.8, y: 10.2),
+            controlPoint2: NSPoint(x: 17.6, y: 14.8),
+        )
+        stroke.lineWidth = 1.5
+        stroke.lineCapStyle = .round
+        stroke.lineJoinStyle = .round
+        if selected {
+            NSGraphicsContext.current?.compositingOperation = .destinationOut
+        }
+        stroke.stroke()
+        NSGraphicsContext.current?.compositingOperation = .sourceOver
+    }
+
+    /// A tilted card with a brush and two sparkles.
+    private static func boost(selected: Bool) {
+        guard let context = NSGraphicsContext.current?.cgContext else { return }
+        context.saveGState()
+        context.translateBy(x: 15, y: 14)
+        context.rotate(by: -14 * .pi / 180)
+        let card = NSBezierPath(
+            roundedRect: NSRect(x: -10, y: -10.5, width: 20, height: 21),
+            xRadius: 5,
+            yRadius: 5,
+        )
+        NSColor.black.set()
+        if selected {
+            card.fill()
+            NSGraphicsContext.current?.compositingOperation = .destinationOut
+        } else {
+            card.lineWidth = 1.6
+            card.stroke()
+        }
+        if let brush = NSImage(systemSymbolName: "paintbrush", accessibilityDescription: nil)?
+            .withSymbolConfiguration(.init(pointSize: 12, weight: .semibold))
+        {
+            let size = brush.size
+            brush.draw(
+                in: NSRect(x: -size.width / 2 - 1.5, y: -size.height / 2 - 1.5, width: size.width, height: size.height),
+                from: .zero,
+                operation: selected ? .destinationOut : .sourceOver,
+                fraction: 1,
+            )
+        }
+        for (center, radius) in [(NSPoint(x: 5, y: 5.2), CGFloat(2.9)), (NSPoint(x: 6, y: -0.6), CGFloat(1.8))] {
+            sparkle(at: center, radius: radius).fill()
+        }
+        NSGraphicsContext.current?.compositingOperation = .sourceOver
+        context.restoreGState()
+    }
+
+    private static func sparkle(at center: NSPoint, radius: CGFloat) -> NSBezierPath {
+        let path = NSBezierPath()
+        let inner = radius * 0.28
+        for index in 0..<8 {
+            let angle = CGFloat(index) * .pi / 4
+            let length = index.isMultiple(of: 2) ? radius : inner
+            let point = NSPoint(x: center.x + sin(angle) * length, y: center.y + cos(angle) * length)
+            index == 0 ? path.move(to: point) : path.line(to: point)
+        }
+        path.close()
+        return path
     }
 }
 

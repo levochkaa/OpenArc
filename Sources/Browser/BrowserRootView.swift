@@ -66,6 +66,8 @@ final class BrowserRootView: NSView {
     private let popoverAnchor = NSView()
     private lazy var library = BrowserLibraryNSView(model: model)
     private var wasLibraryPresented = false
+    /// The open Library's width at the last refresh: Spaces are wider than other sections.
+    private var lastLibraryWidth: CGFloat?
     private var spaceThemePopover: BrowserNativePopover?
     private var boostEditor: BrowserBoostEditorPanelController?
     private let extensionResize = BrowserNativeResizeHandle()
@@ -1135,6 +1137,13 @@ final class BrowserRootView: NSView {
             animateNextLayout = true
             nextLayoutCurve = libraryPresented ? .libraryOpen : .library
         }
+        // Moving to or from Spaces widens or narrows the open Library, and the page with it.
+        let libraryWidth = libraryPresented ? presentedLibraryWidth : nil
+        if let libraryWidth, let lastLibraryWidth, libraryWidth != lastLibraryWidth, !animateNextLayout {
+            animateNextLayout = true
+            nextLayoutCurve = .libraryOpen
+        }
+        lastLibraryWidth = libraryWidth
         library.refresh()
         let page = windowGeometry.contentFrame
         let inset = BrowserLinkStatusView.inset
