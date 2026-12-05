@@ -4,7 +4,7 @@ use std::{collections::HashMap, rc::Rc, time::Duration};
 
 use gpui::{
     AnyElement, App, Bounds, Context, DragMoveEvent, Entity, FocusHandle, Focusable, InteractiveElement as _,
-    KeyBinding, MouseButton, MouseMoveEvent, NativeView, Pixels, SharedString, Subscription, Task, Window,
+    KeyBinding, MouseButton, MouseMoveEvent, NativeView, Pixels, Role, SharedString, Subscription, Task, Window,
     WindowBackgroundAppearance, WindowBounds, WindowControlArea, WindowHandle, WindowKind, WindowOptions, actions,
     anchored, deferred, div, point, prelude::*, px, size, svg,
 };
@@ -658,6 +658,7 @@ impl BrowserWindow {
 
     // MARK: Rendering
 
+    /// `id` is also the button's accessibility id, which matches the AppKit interface's (docs/gpui-parity.md).
     fn render_chrome_button(
         &self,
         id: &'static str,
@@ -669,6 +670,8 @@ impl BrowserWindow {
     ) -> impl IntoElement {
         div()
             .id(id)
+            .role(Role::Button)
+            .accessibility_id(id)
             .size(theme::CHROME_BUTTON_SIZE)
             .flex()
             .items_center()
@@ -702,7 +705,7 @@ impl BrowserWindow {
             .when(cfg!(target_os = "macos"), |toolbar| toolbar.pl(px(64.)))
             .window_control_area(WindowControlArea::Drag)
             .child(self.render_chrome_button(
-                "toggle-sidebar",
+                "browser.sidebar.toggle",
                 "sidebar",
                 true,
                 theme,
@@ -711,7 +714,7 @@ impl BrowserWindow {
             ))
             .child(div().flex_1())
             .child(self.render_chrome_button(
-                "back",
+                "browser.site.back",
                 "back",
                 can_go_back,
                 theme,
@@ -719,7 +722,7 @@ impl BrowserWindow {
                 cx,
             ))
             .child(self.render_chrome_button(
-                "forward",
+                "browser.site.forward",
                 "forward",
                 can_go_forward,
                 theme,
@@ -727,7 +730,7 @@ impl BrowserWindow {
                 cx,
             ))
             .child(self.render_chrome_button(
-                "reload",
+                "browser.site.reload",
                 if loading { "stop" } else { "reload" },
                 tab.is_some(),
                 theme,
@@ -741,6 +744,8 @@ impl BrowserWindow {
         let empty = url.is_empty();
         div()
             .id("address")
+            .role(Role::Button)
+            .accessibility_id("browser.sidebar.url")
             .h(theme::ROW_HEIGHT)
             .px(px(11.))
             .flex()
@@ -778,6 +783,9 @@ impl BrowserWindow {
         let dragged = DraggedTab { tab: tab_id.to_owned(), title: title.clone() };
         div()
             .id(SharedString::from(format!("tab-row-{tab_id}")))
+            .role(Role::Button)
+            .accessibility_id(format!("browser.sidebar.tab.{tab_id}"))
+            .aria_label(title.clone())
             .group(group.clone())
             .h(theme::ROW_HEIGHT)
             .pl(theme::ROW_PADDING + theme::FOLDER_INDENT * depth as f32)
@@ -812,6 +820,8 @@ impl BrowserWindow {
             .child(
                 div()
                     .id(SharedString::from(format!("close-{tab_id}")))
+                    .role(Role::Button)
+                    .accessibility_id(format!("browser.sidebar.close-tab.{tab_id}"))
                     .size(theme::CLOSE_BUTTON_SIZE)
                     .flex_none()
                     .flex()
@@ -849,6 +859,9 @@ impl BrowserWindow {
         let folder = id.to_owned();
         div()
             .id(SharedString::from(format!("folder-{id}")))
+            .role(Role::Button)
+            .accessibility_id(format!("browser.sidebar.folder.{id}"))
+            .aria_label(title.to_owned())
             .h(theme::ROW_HEIGHT)
             .pl(theme::ROW_PADDING + theme::FOLDER_INDENT * depth as f32)
             .flex()
@@ -895,6 +908,8 @@ impl BrowserWindow {
                 let url = self.session.tab(tab).map(|tab| tab.url().to_owned()).unwrap_or_default();
                 div()
                     .id(SharedString::from(format!("favorite-{tab}")))
+                    .role(Role::Button)
+                    .accessibility_id(format!("browser.sidebar.tab.{tab}"))
                     .h(px(44.))
                     .w(px(66.))
                     .flex()
@@ -932,6 +947,8 @@ impl BrowserWindow {
         list = list.child(
             div()
                 .id("new-tab")
+                .role(Role::Button)
+                .accessibility_id("browser.sidebar.new-tab")
                 .h(theme::ROW_HEIGHT)
                 .px(theme::ROW_PADDING)
                 .flex()
@@ -970,6 +987,8 @@ impl BrowserWindow {
                 let is_selected = id == selected;
                 div()
                     .id(SharedString::from(format!("space-{id}")))
+                    .role(Role::Button)
+                    .accessibility_id(format!("browser.sidebar.select-space.{id}"))
                     .size(px(26.))
                     .flex()
                     .items_center()
@@ -1078,6 +1097,8 @@ impl Render for BrowserWindow {
                     // The edge that resizes the sidebar.
                     div()
                         .id("sidebar-edge")
+                        .role(Role::Splitter)
+                        .accessibility_id("browser.sidebar.resize")
                         .w(px(4.))
                         .ml(px(-4.))
                         .h_full()

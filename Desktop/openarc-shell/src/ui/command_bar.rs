@@ -3,8 +3,8 @@
 //! page is a child window that covers anything drawn under it (Windows, Linux).
 
 use gpui::{
-    App, Context, Entity, EventEmitter, FocusHandle, Focusable, KeyBinding, Pixels, Subscription, Window, actions, div,
-    prelude::*, px, svg,
+    App, Context, Entity, EventEmitter, FocusHandle, Focusable, KeyBinding, Pixels, Role, Subscription, Window,
+    actions, div, prelude::*, px, svg,
 };
 
 use crate::{
@@ -142,6 +142,8 @@ impl CommandBar {
         };
         div()
             .id(("suggestion", index))
+            .role(Role::Button)
+            .accessibility_id(format!("browser.command.suggestion.{index}"))
             .h(ROW_HEIGHT)
             .flex_none()
             .px(px(12.))
