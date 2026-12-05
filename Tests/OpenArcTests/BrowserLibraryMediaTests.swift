@@ -105,6 +105,10 @@ import Testing
         #expect(entries.count == BrowserDownloadsTrayView.maximumEntries)
         #expect(!entries.contains { $0.url.pathExtension == "crdownload" || $0.url.lastPathComponent.hasPrefix(".") })
         #expect(entries.map(\.date) == entries.map(\.date).sorted(), "The newest by the button, at the bottom")
+        let newest = root.appendingPathComponent("e.txt").path
+        let hiding = BrowserDownloadsTrayView.recentEntries(in: root, hiding: [newest])
+        #expect(!hiding.contains { $0.url.path == newest }, "A file taken out of the tray stays out")
+        #expect(hiding.count == BrowserDownloadsTrayView.maximumEntries, "and an older one takes its place")
     }
 
     @Test func aCanceledDownloadTakesItsPlaceByDateAndSaysWhereItCameFrom() {

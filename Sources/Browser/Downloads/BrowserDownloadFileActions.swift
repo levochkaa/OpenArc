@@ -124,7 +124,11 @@ private final class BrowserDownloadPreviewSource: NSObject, QLPreviewPanelDataSo
                 items += shareTitles.map(Item.share) + [.separator]
             }
             items += [.openIn(BrowserDownloadFile.openInTitle(applicationName: applicationName)), .showInFinder]
-            items += [.separator, .moveToTrash]
+            items.append(.separator)
+            if canRemoveFromList {
+                items.append(.removeFromList)
+            }
+            items.append(.moveToTrash)
             return items
         }
         var items: [Item] = [.open, .copy, .showInFinder, .separator]

@@ -205,6 +205,7 @@ final class BrowserUserPreferencesStore: ObservableObject {
 
     /// Read by the engine through `BrowserDownloadLocation` on its own thread.
     static let downloadDirectoryKey = "browser.settings.downloadDirectoryPath"
+    static let hiddenTrayDownloadsKey = "browser.downloads.hiddenTrayPaths"
     /// Read by the engine through `BrowserPeekSettings`.
     static let peekEnabledKey = "browser.settings.peekEnabled"
     static let littleWindowOptionCommandClickKey = "browser.settings.littleWindowOptionCommandClick"
@@ -485,6 +486,11 @@ final class BrowserUserPreferencesStore: ObservableObject {
         didSet { userDefaults.set(downloadDirectoryPath, forKey: Self.downloadDirectoryKey) }
     }
 
+    /// Files taken out of the sidebar's downloads tray; the files themselves stay.
+    @Published private(set) var hiddenTrayDownloadPaths: [String] {
+        didSet { userDefaults.set(hiddenTrayDownloadPaths, forKey: Self.hiddenTrayDownloadsKey) }
+    }
+
     private let userDefaults: UserDefaults
 
     init(userDefaults: UserDefaults = .standard) {
@@ -587,6 +593,7 @@ final class BrowserUserPreferencesStore: ObservableObject {
             ? nil
             : $0
         }
+        self.hiddenTrayDownloadPaths = Self.loadStringArray(userDefaults, key: Self.hiddenTrayDownloadsKey)
         self.peekEnabled = Self.loadBool(userDefaults, key: Self.peekEnabledKey, defaultValue: true)
         self.littleArcEnabled = Self.loadBool(userDefaults, key: Key.littleArcEnabled, defaultValue: true)
         self.opensOptionCommandClicksInLittleWindow = userDefaults.bool(forKey: Self.littleWindowOptionCommandClickKey)
@@ -644,6 +651,12 @@ final class BrowserUserPreferencesStore: ObservableObject {
             seen.insert(value)
             return true
         }
+    }
+
+    /// Takes a file out of the tray, keeping the newest few hundred so the list stays short.
+    func hideTrayDownload(path: String) {
+        guard !hiddenTrayDownloadPaths.contains(path) else { return }
+        hiddenTrayDownloadPaths = Array((hiddenTrayDownloadPaths + [path]).suffix(300))
     }
 }
 

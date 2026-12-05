@@ -136,6 +136,12 @@ final class BrowserNativeSidebarNSView: NSView {
             self?.scheduleDownloadsTray()
         }
         downloadsTray.onHoverChanged = { [weak self] in self?.scheduleDownloadsTray() }
+        downloadsTray.onRemoveFromList = { [weak self] url in
+            guard let self else { return }
+            state.model.userPreferencesStore.hideTrayDownload(path: url.path)
+            downloadsTray.show(downloadsTrayEntries())
+            placeDownloadsTray()
+        }
         downloadsTray.entrance = 0
         listFadeMask.startPoint = CGPoint(x: 0.5, y: 0)
         listFadeMask.endPoint = CGPoint(x: 0.5, y: 1)
@@ -2371,9 +2377,11 @@ final class BrowserNativeSidebarNSView: NSView {
                 onCancel: { [weak downloads] in downloads?.cancel(item) },
             )
         }
-        let files = BrowserDownloadsTrayView.recentEntries(in: BrowserDownloadLocation.directory(
-            customPath: state.model.userPreferencesStore.downloadDirectoryPath,
-        ))
+        let hidden = Set(state.model.userPreferencesStore.hiddenTrayDownloadPaths)
+        let files = BrowserDownloadsTrayView.recentEntries(
+            in: BrowserDownloadLocation.directory(customPath: state.model.userPreferencesStore.downloadDirectoryPath),
+            hiding: hidden,
+        )
         // A canceled download left no file; it shows by when it began, with where it came from.
         let canceled = downloads.items.filter { $0.state == .canceled }.map { item in
             BrowserDownloadsTrayView.Entry(
@@ -3414,6 +3422,9 @@ final class BrowserDownloadsTrayView: NSView {
         }
     }
 
+    /// A file taken out of the tray.
+    var onRemoveFromList: ((URL) -> Void)?
+
     private var tracking: NSTrackingArea?
 
     var preferredHeight: CGFloat { CGFloat(rows.count) * Self.rowHeight }
@@ -3484,7 +3495,11 @@ final class BrowserDownloadsTrayView: NSView {
     }
 
     /// The newest visible items of `directory`, newest last; unfinished downloads are left out.
-    static func recentEntries(in directory: URL, limit: Int = maximumEntries) -> [Entry] {
+    static func recentEntries(
+        in directory: URL,
+        hiding hidden: Set<String> = [],
+        limit: Int = maximumEntries,
+    ) -> [Entry] {
         let keys: [URLResourceKey] = [.addedToDirectoryDateKey, .creationDateKey]
         let urls = (try? FileManager.default.contentsOfDirectory(
             at: directory,
@@ -3492,7 +3507,9 @@ final class BrowserDownloadsTrayView: NSView {
             options: [.skipsHiddenFiles],
         )) ?? []
         let entries = urls.compactMap { url -> Entry? in
-            guard !["crdownload", "download"].contains(url.pathExtension.lowercased()) else { return nil }
+            guard !["crdownload", "download"].contains(url.pathExtension.lowercased()),
+                  !hidden.contains(url.path)
+            else { return nil }
             let values = try? url.resourceValues(forKeys: Set(keys))
             guard let date = values?.addedToDirectoryDate ?? values?.creationDate else { return nil }
             return Entry(url: url, date: date)
@@ -3524,6 +3541,7 @@ final class BrowserDownloadsTrayView: NSView {
             }
             let row = BrowserDownloadsTrayRow(entry: entry)
             row.onPreview = { [weak self] url in self?.preview(url) }
+            row.onRemoveFromList = { [weak self] url in self?.onRemoveFromList?(url) }
             addSubview(row)
             return row
         }
@@ -3608,6 +3626,8 @@ final class BrowserDownloadsTrayRow: BrowserNativePressableView {
 
     /// Shows the file in a preview over the window, with the tray's other files beside it.
     var onPreview: ((URL) -> Void)?
+    /// Takes the file out of the tray, leaving it in its folder.
+    var onRemoveFromList: ((URL) -> Void)?
 
     private let highlight = BrowserNativeSurface()
     private let thumbnail = BrowserDownloadThumbnailView()
@@ -3722,7 +3742,11 @@ final class BrowserDownloadsTrayRow: BrowserNativePressableView {
 
     private func makeMenu() -> NSMenu {
         if isFile {
-            return BrowserDownloadFileMenu.menu(for: BrowserDownloadFile(url: entry.url), inTray: true)
+            return BrowserDownloadFileMenu.menu(
+                for: BrowserDownloadFile(url: entry.url),
+                inTray: true,
+                onRemoveFromList: onRemoveFromList.map { remove in { [url = entry.url] in remove(url) } },
+            )
         }
         let menu = BrowserNativeMenus.menu()
         if let onCancel = entry.onCancel {

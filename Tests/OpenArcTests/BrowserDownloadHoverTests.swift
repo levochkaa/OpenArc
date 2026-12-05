@@ -187,6 +187,16 @@ import Testing
             .separator, .moveToTrash,
         ])
         #expect(Menu.items(
+            for: archive,
+            inTray: true,
+            applicationName: nil,
+            shareTitles: [],
+            canRemoveFromList: true,
+        ) == [
+            .copy, .separator, .openIn(BrowserStrings.downloadsOpen), .showInFinder,
+            .separator, .removeFromList, .moveToTrash,
+        ], "The tray takes a file out of its list as the Library does")
+        #expect(Menu.items(
             for: picture,
             inTray: false,
             applicationName: "Preview",
