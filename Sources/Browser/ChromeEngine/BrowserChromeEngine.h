@@ -127,6 +127,32 @@ NS_ASSUME_NONNULL_BEGIN
 - (void)chromePageDidCancelClose:(id)page;
 /// A page that sizes itself to its content (`setAutoResizeMinSize:maxSize:`) took a new size.
 - (void)chromePage:(id)page didAutoResizeToSize:(NSSize)size;
+/// A link the page opens somewhere other than itself, before Chrome opens it as a tab: YES when the app opened it
+/// (Peek for a shift-click, a small window for an Option-Command-click). `disposition` numbers as
+/// `cef_window_open_disposition_t` (Chromium's WindowOpenDisposition) does.
+- (BOOL)chromePage:(id)page
+     openURLString:(NSString *)urlString
+       disposition:(NSInteger)disposition
+       userGesture:(BOOL)userGesture;
+/// An address a frame of the page is about to load or be redirected to: YES when the app takes it instead (a web
+/// sign-in's callback, an app's link, a shared page's Add to OpenArc button) and Chrome cancels the navigation.
+- (BOOL)chromePage:(id)page handsOverURLString:(NSString *)urlString mainFrame:(BOOL)mainFrame;
+/// A link clicked in the page (not typed, restored, scripted or a form post): YES when the app shows it in Peek
+/// instead, as its setting for links from pinned tabs says, and Chrome cancels the navigation.
+- (BOOL)chromePage:(id)page peeksLinkToURLString:(NSString *)urlString;
+/// The page is about to load or be redirected to an address (not Back or Forward, not a form post): YES when the
+/// app moves the tab to WebKit for it, a site that plays its protected video there, and Chrome cancels the load.
+- (BOOL)chromePage:(id)page movesToWebKitURLString:(NSString *)urlString;
+/// A message a document script of the app's sent from the page, as `console.debug` of OpenArc's mark (U+2063,
+/// "openarc", U+2063) and the message: the rest of the text. Pages can write such lines too, so the app trusts them
+/// no more than what a page could do itself.
+- (void)chromePage:(id)page didReceiveScriptMessage:(NSString *)message mainFrame:(BOOL)mainFrame;
+/// The scripts a frame's new document runs as it starts, in order, in the page's own world: the shared theme, the
+/// filter lists' hiding styles, the site's Boost. `documentURLString` is the page's address.
+- (NSArray<NSString *> *)chromePage:(id)page
+    scriptsForDocumentInFrameWithURLString:(NSString *)frameURLString
+                         documentURLString:(NSString *)documentURLString
+                                 mainFrame:(BOOL)mainFrame;
 @end
 
 /// A Chrome engine page, as the layer makes it.
@@ -169,6 +195,16 @@ NS_ASSUME_NONNULL_BEGIN
 /// the page has no such handlers, and nothing happened: close it with `close`. YES when the page goes later; it
 /// then reports `webKitPageDidRequestClose:`, or `chromePageDidCancelClose:` when its beforeunload kept it.
 - (BOOL)closeRunningUnloadHandlers;
+/// A content setting of the page's profile for a site (`urlString` empty: the profile's default), as CEF's
+/// request context reads and sets them. `kind` is the site settings' name for it (location, notifications,
+/// clipboard, popups, sound, automaticDownloads, midi, windowManagement, localFonts, idleDetection,
+/// autoPictureInPicture); values number as `cef_content_setting_values_t` (Chromium's ContentSetting) does, -1 for
+/// a kind the engine doesn't know.
+- (NSInteger)contentSettingForURLString:(NSString *)urlString kind:(NSString *)kind;
+/// Save Page As through Chrome's Save Page: `format` 0 saves the page with its files in a folder beside it, 1 a
+/// single MHTML file, 2 the HTML alone. NO when Chrome did not start saving.
+- (BOOL)savePageToPath:(NSString *)path format:(NSInteger)format;
+- (void)setContentSetting:(NSInteger)value forURLString:(NSString *)urlString kind:(NSString *)kind;
 @end
 
 /// The engine's entry points, as class methods of OpenArcChromeEngine in the framework.
@@ -189,6 +225,34 @@ NS_ASSUME_NONNULL_BEGIN
 + (void)cancelDownloadWithID:(NSString *)downloadID;
 /// Asks Chrome to close its windows and quit; `OpenArcChromeEngineMain` returns once it has.
 + (void)quit;
+@optional
+/// Records a performance trace of every process (Help ▸ Record Trace), as CEF's tracing does; NO when one runs.
++ (BOOL)beginTracingWithCategories:(NSString *)categories;
+/// Ends the trace and writes it to `path`; `completion` runs on the main thread once the file is written.
++ (BOOL)endTracingToPath:(NSString *)path completion:(void (^)(void))completion;
+/// Sets cookies imported from another browser in a profile (`profilePath` nil: the default one), as CEF's cookie
+/// manager does. Each holds url, domain (empty for a host-only cookie), name, value, path, expires (microseconds
+/// since 1601), secure, httpOnly and sameSite (0 none, 1 lax, 2 strict). Returns how many were accepted.
++ (NSInteger)importCookies:(NSArray<NSDictionary<NSString *, id> *> *)cookies
+               profilePath:(nullable NSString *)profilePath
+                 ephemeral:(BOOL)ephemeral;
+/// Every cookie of a profile, for a page that moves to WebKit, as CEF's cookie visitor reports them: name, value,
+/// domain, path, secure, httpOnly, hasExpires, expires (microseconds since 1601) and sameSite
+/// (`cef_cookie_same_site_t`). `completion` runs on the main thread, with none when the profile is not loaded.
++ (void)copyCookiesOfProfilePath:(nullable NSString *)profilePath
+                       ephemeral:(BOOL)ephemeral
+                      completion:(void (^)(NSArray<NSDictionary<NSString *, id> *> *cookies))completion;
+/// Battery saver: every page draws at most 30 frames a second while it is on, as CEF's pages do.
++ (void)setBatterySaverActive:(BOOL)active;
+/// The folder downloads and saved pages go to, in every profile, as CEF's tabs save them (Settings ▸ Downloads).
++ (void)setDownloadDirectory:(NSString *)path;
+/// The built-in blocker: YES when a page's request should not load. `sourceURLString` is the address of the frame
+/// that asked (nil when it is not on the web), `documentURLString` the page's, `resourceType` numbers resources as
+/// CEF's `cef_resource_type_t` does. Set before the engine starts; runs on the main thread for every request.
++ (void)setRequestFilter:(BOOL (^)(NSString *urlString,
+                                   NSString *_Nullable sourceURLString,
+                                   NSString *documentURLString,
+                                   NSInteger resourceType))filter;
 @end
 
 #ifdef __cplusplus

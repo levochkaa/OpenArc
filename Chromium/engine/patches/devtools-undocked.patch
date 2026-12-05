@@ -1,0 +1,23 @@
+diff --git a/chrome/browser/devtools/devtools_window.cc b/chrome/browser/devtools/devtools_window.cc
+--- a/chrome/browser/devtools/devtools_window.cc
++++ b/chrome/browser/devtools/devtools_window.cc
+@@ -38,6 +38,7 @@
+ #include "chrome/browser/infobars/confirm_infobar_creator.h"
+ #include "chrome/browser/infobars/infobar_features.h"
+ #include "chrome/browser/infobars/infobar_spec.h"
++#include "chrome/browser/openarc_engine_hooks.h"
+ #include "chrome/browser/policy/chrome_policy_blocklist_service_factory.h"
+ #include "chrome/browser/policy/developer_tools_policy_checker.h"
+ #include "chrome/browser/policy/developer_tools_policy_checker_factory.h"
+@@ -1421,6 +1422,11 @@
+     if (!devtools_ui_controller || !devtools_ui_controller->CanDockDevtools()) {
+       can_dock = false;
+     }
++    // OpenArc docks its pages' tools beside the page itself: Chrome's window
++    // for the page is never shown.
++    if (openarc::g_is_page && openarc::g_is_page(inspected_web_contents)) {
++      can_dock = false;
++    }
+   }
+ #endif  // !BUILDFLAG(IS_ANDROID)
+ 

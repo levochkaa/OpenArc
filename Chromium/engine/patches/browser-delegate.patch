@@ -1,5 +1,5 @@
 diff --git a/chrome/browser/ui/browser_web_contents_delegate/browser_web_contents_delegate.cc b/chrome/browser/ui/browser_web_contents_delegate/browser_web_contents_delegate.cc
-index 3c3aaff4f95..05655d72f20 100644
+index 3c3aaff4f95..830a0397d37 100644
 --- a/chrome/browser/ui/browser_web_contents_delegate/browser_web_contents_delegate.cc
 +++ b/chrome/browser/ui/browser_web_contents_delegate/browser_web_contents_delegate.cc
 @@ -4,6 +4,8 @@
@@ -47,10 +47,17 @@ index 3c3aaff4f95..05655d72f20 100644
  }
  
  void BrowserWebContentsDelegate::RequestPointerLock(
-@@ -603,6 +623,12 @@ content::WebContents* BrowserWebContentsDelegate::OpenURLFromTab(
+@@ -603,6 +623,19 @@ content::WebContents* BrowserWebContentsDelegate::OpenURLFromTab(
  
    NavigateParams nav_params(&*browser_, params.url, params.transition);
    nav_params.FillNavigateParamsFromOpenURLParams(params);
++  // OpenArc may open the link elsewhere itself: a shift-click in Peek, an
++  // Option-Command-click in a small window.
++  if (openarc::g_page_open_url && source &&
++      openarc::g_page_open_url(source, params.url, params.disposition,
++                               params.user_gesture)) {
++    return nullptr;
++  }
 +  // OpenArc opens a page's new window or popup (a shift-click, Open Link in New Window) as a tab of its own.
 +  if (openarc::g_is_page && source && openarc::g_is_page(source) &&
 +      (nav_params.disposition == WindowOpenDisposition::kNewWindow ||
@@ -60,7 +67,7 @@ index 3c3aaff4f95..05655d72f20 100644
    nav_params.source_contents = source;
    nav_params.tabstrip_add_types = AddTabTypes::ADD_NONE;
    if (params.user_gesture) {
-@@ -663,6 +689,10 @@ void BrowserWebContentsDelegate::NavigationStateChanged(
+@@ -663,6 +696,10 @@ void BrowserWebContentsDelegate::NavigationStateChanged(
      return;
    }
  
@@ -71,7 +78,7 @@ index 3c3aaff4f95..05655d72f20 100644
    // Only update the UI when something visible has changed.
    if (changed_flags) {
      browser_ui_controller_->ScheduleUIUpdate(source, changed_flags);
-@@ -721,6 +751,13 @@ content::WebContents* BrowserWebContentsDelegate::AddNewContents(
+@@ -721,6 +758,13 @@ content::WebContents* BrowserWebContentsDelegate::AddNewContents(
      }
    }
  
@@ -85,7 +92,7 @@ index 3c3aaff4f95..05655d72f20 100644
    FullscreenController* fullscreen_controller =
        exclusive_access_manager_->fullscreen_controller();
  #if BUILDFLAG(IS_MAC)
-@@ -792,6 +829,10 @@ content::WebContents* BrowserWebContentsDelegate::AddNewContents(
+@@ -792,6 +836,10 @@ content::WebContents* BrowserWebContentsDelegate::AddNewContents(
  
  void BrowserWebContentsDelegate::ActivateContents(
      content::WebContents* contents) {
@@ -96,7 +103,7 @@ index 3c3aaff4f95..05655d72f20 100644
    // A WebContents can ask to activate after it's been removed from the
    // TabStripModel. See https://crbug.com/40679349
    int index = browser_->GetTabStripModel()->GetIndexOfWebContents(contents);
-@@ -841,8 +882,22 @@ void BrowserWebContentsDelegate::SetContentsBounds(content::WebContents* source,
+@@ -841,8 +889,22 @@ void BrowserWebContentsDelegate::SetContentsBounds(content::WebContents* source,
    window_->SetBounds(bounds);
  }
  
@@ -119,7 +126,7 @@ index 3c3aaff4f95..05655d72f20 100644
    std::vector<StatusBubble*> status_bubbles =
        browser_ui_controller_->GetStatusBubbles();
    for (StatusBubble* status_bubble : status_bubbles) {
-@@ -919,6 +974,9 @@ void BrowserWebContentsDelegate::BeforeUnloadFired(
+@@ -919,6 +981,9 @@ void BrowserWebContentsDelegate::BeforeUnloadFired(
      bool* proceed_to_fire_unload) {
    unload_controller_->BeforeUnloadFired(web_contents, proceed,
                                          proceed_to_fire_unload);
@@ -129,7 +136,7 @@ index 3c3aaff4f95..05655d72f20 100644
  }
  
  bool BrowserWebContentsDelegate::ShouldFocusLocationBarByDefault(
-@@ -1232,6 +1290,12 @@ ui::mojom::WindowShowState BrowserWebContentsDelegate::GetWindowShowState()
+@@ -1232,6 +1297,12 @@ ui::mojom::WindowShowState BrowserWebContentsDelegate::GetWindowShowState()
  
  bool BrowserWebContentsDelegate::CanEnterFullscreenModeForTab(
      content::RenderFrameHost* requesting_frame) {
@@ -142,7 +149,7 @@ index 3c3aaff4f95..05655d72f20 100644
    // If the tab strip isn't editable then a drag session is in progress, and it
    // is not safe to enter fullscreen. https://crbug.com/40059349
    if (!browser_->GetTabStripModel()->delegate()->IsTabStripEditable()) {
-@@ -1245,12 +1309,21 @@ bool BrowserWebContentsDelegate::CanEnterFullscreenModeForTab(
+@@ -1245,12 +1316,21 @@ bool BrowserWebContentsDelegate::CanEnterFullscreenModeForTab(
  void BrowserWebContentsDelegate::EnterFullscreenModeForTab(
      content::RenderFrameHost* requesting_frame,
      const blink::mojom::FullscreenOptions& options) {
@@ -164,7 +171,7 @@ index 3c3aaff4f95..05655d72f20 100644
    exclusive_access_manager_->fullscreen_controller()->ExitFullscreenModeForTab(
        web_contents);
  }
-@@ -1264,6 +1337,16 @@ bool BrowserWebContentsDelegate::IsFullscreenForTabOrPending(
+@@ -1264,6 +1344,16 @@ bool BrowserWebContentsDelegate::IsFullscreenForTabOrPending(
  
  content::FullscreenState BrowserWebContentsDelegate::GetFullscreenState(
      const content::WebContents* web_contents) const {
@@ -181,7 +188,7 @@ index 3c3aaff4f95..05655d72f20 100644
    return exclusive_access_manager_->fullscreen_controller()->GetFullscreenState(
        web_contents);
  }
-@@ -1466,6 +1549,11 @@ void BrowserWebContentsDelegate::RequestMediaAccessPermission(
+@@ -1466,6 +1556,11 @@ void BrowserWebContentsDelegate::RequestMediaAccessPermission(
      content::WebContents* web_contents,
      const content::MediaStreamRequest& request,
      content::MediaResponseCallback callback) {

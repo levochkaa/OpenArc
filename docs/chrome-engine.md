@@ -126,7 +126,45 @@ setting on and dimmed ([releasing.md](releasing.md#editions)).
     the screen or window picked there (`requestScreenShareForOrigin:`);
   - pages are never discarded (`patches/no-page-discards.patch`): a discard gives the tab new contents, and
     `chrome.tabs.discard` or Memory Saver closed OpenArc's tab;
-  - downloads of OpenArc's profiles are reported to the page that started them;
+  - downloads of OpenArc's profiles are reported to the page that started them, and Chrome's download and Save Page
+    folders follow the app's download folder (Settings ▸ Downloads) in every profile (`setDownloadDirectory:`);
+  - the built-in blocker: every request of a frame and every child frame's navigation passes a loader factory of
+    the layer's (`openarc/content_blocking.mm`, `patches/content-blocking.patch`), which fails the ones the app's
+    filter stops with `ERR_BLOCKED_BY_CLIENT` (`setRequestFilter:`), deciding by the page's and the requesting
+    frame's sites as CEF's request handler does;
+  - each frame's new document runs the app's scripts as it commits, as CEF's tabs run them when a load starts: the
+    filter lists' hiding styles, the site's Boost, the shared theme, the Web Store's renaming and OpenArc's icon on
+    `chrome://` pages (`chromePage:scriptsForDocumentInFrameWithURLString:…`);
+  - site settings (Page ▸ Site Settings) read and set the content settings of the page's profile, as CEF's request
+    context does (`contentSettingForURLString:kind:`);
+  - battery saver limits every page to 30 frames a second (`setBatterySaverActive:`), and Help ▸ Record Trace
+    records through Chrome's tracing controller (`beginTracingWithCategories:`);
+  - Developer Tools open in a window of their own for OpenArc's pages (`patches/devtools-undocked.patch`; docked,
+    they would sit in the hidden window), which the app docks beside the page as it docks CEF's, and the menu item
+    toggles them;
+  - Peek cards and small windows show a Chrome page in the card (`BrowserPeekChromePageDelegate` in
+    `BrowserTabController.mm`), as CEF's `BrowserPeekClient` does: a shift-click opens Peek and an
+    Option-Command-click a small window before Chrome turns the link into a tab (`chromePage:openURLString:…`,
+    `g_page_open_url` in `patches/browser-delegate.patch`), and web sign-in windows end at the app's callback;
+  - a navigation throttle hands over what CEF's tabs take in `OnBeforeBrowse`, in any frame: a web sign-in's
+    `openarc-auth:` callback, an app's link and a shared page's Add to OpenArc button
+    (`chromePage:handsOverURLString:mainFrame:`), and a clicked link the setting for pinned tabs sends to Peek
+    (`chromePage:peeksLinkToURLString:`);
+  - Save Page As saves through Chrome's own Save Page (`savePageToPath:format:`): the page with its files, one
+    MHTML file or the HTML alone, from OpenArc's save panel;
+  - protected video moves to WebKit as on CEF: a page that leaves for a site that plays its video there moves
+    (`chromePage:movesToWebKitURLString:`), each web frame runs the protected media observer of
+    `Shared/BrowserProtectedMediaObserverScript.h` (CEF's renderer runs the same script), whose report reaches the
+    app as a console line with OpenArc's mark (`chromePage:didReceiveScriptMessage:mainFrame:`; it runs once the
+    document commits, so key system requests a page's inline script makes before then go unseen, where CEF's
+    renderer sees them), and the site's
+    sign-in cookies come along from the Chrome profile (`copyCookiesOfProfilePath:ephemeral:completion:`);
+  - cookies imported from another browser go into the profile's cookie store, as CEF's cookie manager sets them
+    (`importCookies:profilePath:ephemeral:`);
+  - background mode is off (`background_mode.enabled` in local state): with an extension's background page it kept
+    Chrome running behind a menu bar icon of its own;
+  - crash reports go to `Crashpad` in the engine's user data folder instead of a Chromium folder in Application
+    Support;
   - `OpenArcChromeApplication` is NSApp: Chrome's application class, which its message pump needs, with Cocoa's
     own quit, so OpenArc's app delegate decides.
   - a focused page becomes Chrome's active tab only after Chrome finishes any change in progress and only for the
@@ -183,7 +221,8 @@ setting on and dimmed ([releasing.md](releasing.md#editions)).
     before when a profile's pages start. Address and card suggestions stay.
   - `mac-key-events.patch`: an NSEvent of a type with no key gets no DOM key instead of a `NOTREACHED` that
     stopped the browser, as CEF's own patch does.
-  - `no-page-discards.patch`, `extension-tabs-placeholder.patch`, `translate-bubble.patch`: see above.
+  - `no-page-discards.patch`, `extension-tabs-placeholder.patch`, `translate-bubble.patch`,
+    `content-blocking.patch`, `devtools-undocked.patch`: see above.
   - `tpm-metrics-off.patch`: no TPM benchmark on the Mac. It made and deleted Secure Enclave keys in the login
     keychain 45 s after every launch for a histogram nobody receives; CEF already turns it off.
   - `passkey-configured-cached.patch`: while the layer loads a profile, whether iCloud Keychain holds passkeys is
@@ -235,13 +274,8 @@ and its base and `(Aperitif)` helpers—which run utility processes including th
 
 The CEF code paths stay as they are; on the Chrome engine these answer nothing or fall back:
 
-- Peek cards and small windows open as tabs; web sign-in windows and cookie import need CEF.
-- The renderer-side scripts of `Sources/Helper` (address and card form detection, protected video bridges):
-  addresses and cards go through Chrome's own autofill and its prompts.
-- Site settings, battery saver throttling, tracing and the extension bridge's CEF tab list (Chrome lists its own
-  tabs to extensions).
-- The built-in ad, tracker and cookie banner blocking (it filters CEF's resource requests) and moving a page
-  whose protected video fails to WebKit.
-- Chrome's background mode stays on: Chromium 156 no longer builds extensions without it.
-- Developer Tools open in Chrome's own window instead of docking beside the page.
-- Downloads go where Chrome's download settings say.
+- Address and card forms go through Chrome's own autofill and its prompts instead of OpenArc's form detection
+  (`Sources/Helper/RendererProcessApp.cc`).
+- The FairPlay bridges that keep Spotify, Netflix and Disney+ in Chromium need CEF's renderer messages; on the
+  Chrome engine those sites play in WebKit.
+- The extension bridge's CEF tab list does nothing: Chrome lists its own tabs to extensions.

@@ -104,6 +104,12 @@ extension BrowserPageEngine {
         }
     }
 
+    /// CEF's renderer runs the FairPlay bridges; the Chrome engine has none, so there the bridged sites play in
+    /// WebKit like any other protected video.
+    @objc nonisolated(unsafe) static var hasFairPlayBridge = true {
+        didSet { invalidatePolicy() }
+    }
+
     /// Engines the user chose for sites, by site origin.
     static var siteEngines: [String: BrowserPageEngine] {
         get {
@@ -123,7 +129,7 @@ extension BrowserPageEngine {
                 siteEngines: siteEngines.map { CoreSiteEngine(site: $0.key, engine: $0.value.core) },
                 protectedVideoSites: Array(protectedVideoSites),
                 movesProtectedVideoToWebkit: movesProtectedVideoToWebKit,
-                playsProtectedMediaInChromium: playsProtectedMediaInChromium,
+                playsProtectedMediaInChromium: playsProtectedMediaInChromium && hasFairPlayBridge,
             ))
             cached = policy
             return policy

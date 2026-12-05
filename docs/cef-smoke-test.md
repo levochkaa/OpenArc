@@ -57,8 +57,8 @@ is built (chromium-engine, sandbox, engine-version, webkit-engine) expect what e
 | Engine | Lacks |
 | --- | --- |
 | chrome | nothing |
-| webkit | Chromium extensions, Chromium's History database, OpenArc's screen share picker, site notifications (WKWebView answers `denied` without a private call), translation |
-| ladybird | Chromium extensions, Chromium's History database, WebAuthn, `getDisplayMedia`, translation |
+| webkit | Chromium extensions, Chromium's History database, OpenArc's screen share picker, site notifications (WKWebView answers `denied` without a private call), translation, the built-in blocker |
+| ladybird | Chromium extensions, Chromium's History database, WebAuthn, `getDisplayMedia`, translation, the built-in blocker |
 
 ## Checks
 
@@ -76,6 +76,7 @@ is built (chromium-engine, sandbox, engine-version, webkit-engine) expect what e
 | passkeys | `isUserVerifyingPlatformAuthenticatorAvailable()` and `getClientCapabilities()` resolve. False is a WARN: the copy has no webauthn keychain group. |
 | media-devices | `navigator.mediaDevices` exists, `getUserMedia` and `getDisplayMedia` are functions, `enumerateDevices` resolves. |
 | history | `openarc history` lists the visited fixture pages on every engine. On Chromium engines they are also in the profile's `History` database, which the history page reads. |
+| built-in-blocker | `fixtures/blocking.html`, opened at `blocker.localhost` (EasyList hides nothing generic on 127.0.0.1 and localhost), loads `pagead/conversion.js`, which EasyList's `/pagead/conversion.js\|$script` stops on any site, and its twin `pagead/control.js`: the first fails, the second loads, and `#ad_banner` (EasyList's `###ad_banner`) is hidden. WebKit and Ladybird have no built-in blocker. |
 | webkit-engine | The copy's `browser.settings.siteEngines` sends a second fixture port to WebKit. The fixture writes the engine it sees into its title, which `openarc tabs` lists: `Engine webkit 42` there, `Engine chromium 42` on the other port. |
 | find-in-page | `fixtures/find.html` holds two matches 4000 px apart. Edit > Find > Find… (pressed through accessibility, with Command-F as a fallback), the query typed and Return pressed in the background: the typed query brings the first match into view and the bar reads 1/2, Return brings the second and 2/2, Escape closes the bar. On CEF, Chromium selects a match but never runs its scroll to it, so `RevealFindMatch` in `BrowserTabController.mm` scrolls the page from the match's rectangle; WebKit counts through its private `_findString:options:maxCount:`. |
 | print-preview | `window.print()` opens Chromium's "Print" window, or macOS's print panel on WebKit and Ladybird, over the browser window; Escape, sent in the background, closes it and the page still runs scripts. |

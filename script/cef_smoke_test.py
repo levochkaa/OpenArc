@@ -50,6 +50,8 @@ ENGINE_GAPS = {
         "notifications": "WKWebView gives apps no call for a site's notification permission; "
                          "Notification.requestPermission() answers denied",
         "translation": "translation is Chromium's",
+        "built-in-blocker": "the built-in blocker filters Chromium's requests; WebKit uses the system's content "
+                            "blockers",
     },
     "ladybird": {
         "chromium-extensions": "--load-extension loads a Chromium extension",
@@ -57,6 +59,7 @@ ENGINE_GAPS = {
         "webauthn": "Ladybird has no WebAuthn",
         "display-capture": "Ladybird has no getDisplayMedia",
         "translation": "translation is Chromium's",
+        "built-in-blocker": "the built-in blocker filters Chromium's requests",
     },
 }
 ENGINE_GAP_PREFIX = {"chrome": "not on the Chrome engine yet", "webkit": "not on WebKit", "ladybird": "not on Ladybird"}
@@ -836,6 +839,7 @@ class SmokeTest:
         self.check("passkeys", self.check_passkeys, needs=("webauthn",))
         self.check("media-devices", self.check_media_devices)
         self.check("history", self.check_history)
+        self.check("built-in-blocker", self.check_content_blocking, needs=("built-in-blocker",))
         self.check("webkit-engine", self.check_webkit)
         gui_checks = [
             ("find-in-page", self.check_find, ()),
@@ -1172,6 +1176,25 @@ class SmokeTest:
             raise CheckFailed(f"unexpected values: {wrong}", {"steps": steps})
         return {"evidence": "script wrote 42; navigate → 'Smoke Two'; back → 'Smoke One'; forward → 'Smoke Two'; "
                             f"history.length {steps['history_length']}", "steps": steps}
+
+    def check_content_blocking(self) -> dict:
+        """The built-in blocker stops a request its lists name and hides an element they name, on the page's site."""
+        # EasyList hides nothing generic on 127.0.0.1 and localhost (@@://127.0.0.1$generichide); Chromium sends
+        # *.localhost to the loopback address itself.
+        tab = self.open_tab("blocking", self.server.url("blocking.html").replace("127.0.0.1", "blocker.localhost"))
+        script = ("({ad: window.loads.ad || null, control: window.loads.control || null,"
+                  " banner: getComputedStyle(document.getElementById('ad_banner')).display})")
+        state = wait_until(lambda: (lambda v: v if isinstance(v, dict) and v.get("ad") and v.get("control")
+                                    and v.get("banner") == "none" else None)(self.instance.eval(script, tab)), 15, 0.5)
+        state = state or self.instance.eval(script, tab)
+        details = {"state": state,
+                   "method": "blocking.html at blocker.localhost loads pagead/conversion.js (EasyList: /pagead/conversion.js|$script) and "
+                             "pagead/control.js from the fixture server, and has #ad_banner (EasyList: ###ad_banner)"}
+        expected = {"ad": "failed", "control": "loaded", "banner": "none"}
+        if not isinstance(state, dict) or any(state.get(k) != v for k, v in expected.items()):
+            raise CheckFailed(f"expected {expected}, got {state!r}", details)
+        return {"evidence": "the listed script failed to load while its twin loaded, and #ad_banner is hidden",
+                **details}
 
     def check_webassembly(self) -> dict:
         """A page compiles and runs a WebAssembly module."""

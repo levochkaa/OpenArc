@@ -28,6 +28,8 @@
 #include "base/task/single_thread_task_runner.h"
 #include "base/values.h"
 #include "chrome/browser/browser_process.h"
+#include "chrome/browser/content_settings/host_content_settings_map_factory.h"
+#include "chrome/browser/download/download_prefs.h"
 #include "chrome/browser/devtools/devtools_toggle_action.h"
 #include "chrome/browser/devtools/devtools_window.h"
 #include "chrome/browser/lifetime/browser_shutdown.h"
@@ -38,6 +40,7 @@
 #include "chrome/browser/profiles/profile_manager.h"
 #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
 #include "chrome/browser/ui/browser_window/public/create_browser_window.h"
+#include "chrome/browser/ui/browser_window/public/global_browser_collection.h"
 #include "chrome/browser/ui/tabs/tab_enums.h"
 #include "chrome/browser/ui/tabs/tab_muted_utils.h"
 #include "chrome/browser/media/webrtc/desktop_capture_devices_util.h"
@@ -56,6 +59,9 @@
 #include "chrome/common/chrome_isolated_world_ids.h"
 #include "components/autofill/core/browser/openarc_autofill_hooks.h"
 #include "components/autofill/core/browser/webdata/autofill_webdata_service.h"
+#include "components/content_settings/core/browser/host_content_settings_map.h"
+#include "components/content_settings/core/common/content_settings.h"
+#include "components/content_settings/core/common/content_settings_types.h"
 #include "components/download/public/common/download_item.h"
 #include "components/favicon/content/content_favicon_driver.h"
 #include "components/favicon/core/favicon_driver_observer.h"
@@ -74,6 +80,8 @@
 #include "content/public/browser/desktop_media_id.h"
 #include "content/public/browser/invalidate_type.h"
 #include "content/public/browser/media_stream_request.h"
+#include "content/public/browser/save_page_type.h"
+#include "content/public/browser/storage_partition.h"
 #include "content/public/browser/visibility.h"
 #include "content/public/browser/global_routing_id.h"
 #include "content/public/browser/media_player_id.h"
@@ -94,6 +102,9 @@
 #include "content/public/common/isolated_world_ids.h"
 #include "net/cert/x509_certificate.h"
 #include "net/cert/x509_util.h"
+#include "net/cookies/canonical_cookie.h"
+#include "net/cookies/cookie_options.h"
+#include "services/network/public/mojom/cookie_manager.mojom.h"
 #include "third_party/blink/public/common/input/web_input_event.h"
 #include "third_party/skia/include/core/SkBitmap.h"
 #include "ui/base/base_window.h"
@@ -119,6 +130,8 @@
 - (void)pageTitleChanged;
 - (void)pageAddressChanged;
 - (void)pageAddressChangedShowingBlank;
+- (void)pageDocumentStarted:(content::RenderFrameHost*)frame;
+- (void)pageScriptMessage:(NSString*)message mainFrame:(BOOL)mainFrame;
 - (void)pageLoadingChanged;
 - (void)pageFavicon:(NSString*)urlString;
 - (void)pageFindResult:(const find_in_page::FindNotificationDetails&)details;
@@ -587,6 +600,9 @@ class PageObserver : public content::WebContentsObserver,
     }
   }
   void DidFinishNavigation(content::NavigationHandle* handle) override {
+    if (handle->HasCommitted() && !handle->IsSameDocument() && !handle->IsErrorPage()) {
+      [owner_ pageDocumentStarted:handle->GetRenderFrameHost()];
+    }
     if (handle->IsInPrimaryMainFrame()) {
       [owner_ pageAddressChanged];
       [owner_ applyAutoResize];
@@ -625,6 +641,21 @@ class PageObserver : public content::WebContentsObserver,
     [owner_ pagePictureInPictureChanged:is_picture_in_picture];
   }
   void OnWebContentsFocused(content::RenderWidgetHost* widget) override { [owner_ pageFocused]; }
+  // What the app's document scripts report, as console messages that start with OpenArc's mark
+  // (BrowserChromeEngine.h, chromePage:didReceiveScriptMessage:).
+  void OnDidAddMessageToConsole(content::RenderFrameHost* source_frame,
+                                blink::mojom::ConsoleMessageLevel log_level,
+                                const std::u16string& message,
+                                int32_t line_no,
+                                const std::u16string& source_id,
+                                const std::optional<std::u16string>& untrusted_stack_trace) override {
+    static constexpr std::u16string_view kMark = u"\u2063openarc\u2063";
+    if (!source_frame || !message.starts_with(kMark)) {
+      return;
+    }
+    [owner_ pageScriptMessage:NS(base::UTF16ToUTF8(message.substr(kMark.size())))
+                    mainFrame:source_frame->GetParentOrOuterDocument() == nullptr];
+  }
 
   void PrimaryMainFrameRenderProcessGone(base::TerminationStatus status) override {
     [owner_ pageRenderProcessGone:static_cast<int>(status)];
@@ -763,6 +794,20 @@ void PageNavigationState(content::WebContents* contents, unsigned flags) {
   if (flags & content::INVALIDATE_TYPE_URL) {
     [PageFor(contents) pageAddressChangedShowingBlank];
   }
+}
+
+// A link the page opens elsewhere: the app may show it in Peek or a small window, as CEF's tabs do.
+bool PageOpenURL(content::WebContents* source, const GURL& url, WindowOpenDisposition disposition, bool user_gesture) {
+  OpenArcChromePage* page = PageFor(source);
+  id<BrowserChromePageDelegate> delegate = page.delegate;
+  if (!page || !url.is_valid() ||
+      ![delegate respondsToSelector:@selector(chromePage:openURLString:disposition:userGesture:)]) {
+    return false;
+  }
+  return [delegate chromePage:page
+                openURLString:NS(url.spec())
+                  disposition:static_cast<NSInteger>(disposition)
+                  userGesture:user_gesture];
 }
 
 void PageBeforeUnload(content::WebContents* contents, bool proceed) {
@@ -933,6 +978,16 @@ class DownloadsWatch : public content::DownloadManager::Observer, public downloa
     }
     managers_.insert(manager);
     manager->AddObserver(this);
+    ApplyDirectory(manager);
+  }
+
+  // The app's download folder (Settings ▸ Downloads), which CEF's tabs save into: Chrome's own download and
+  // Save Page folders follow it in every profile.
+  void SetDirectory(const base::FilePath& directory) {
+    directory_ = directory;
+    for (content::DownloadManager* manager : managers_) {
+      ApplyDirectory(manager);
+    }
   }
 
   void Cancel(uint32_t identifier) {
@@ -1002,7 +1057,21 @@ class DownloadsWatch : public content::DownloadManager::Observer, public downloa
     [page reportDownload:info];
   }
 
+  void ApplyDirectory(content::DownloadManager* manager) {
+    DownloadPrefs* prefs = directory_.empty() ? nullptr : DownloadPrefs::FromDownloadManager(manager);
+    if (!prefs) {
+      return;
+    }
+    if (prefs->DownloadPath() != directory_) {
+      prefs->SetDownloadPath(directory_);
+    }
+    if (prefs->SaveFilePath() != directory_) {
+      prefs->SetSaveFilePath(directory_);
+    }
+  }
+
   std::set<raw_ptr<content::DownloadManager>> managers_;
+  base::FilePath directory_;
 };
 
 // Camera and microphone use of OpenArc's pages, for the tab's capture indicator, as CEF reports it.
@@ -1034,6 +1103,28 @@ class CaptureWatch : public MediaStreamCaptureIndicator::Observer {
 
   scoped_refptr<MediaStreamCaptureIndicator> indicator_;
 };
+
+// The site settings' names for Chrome's content settings (BrowserTabController.mm, SiteSettingTypes).
+std::optional<ContentSettingsType> ContentSettingsTypeOfKind(NSString* kind) {
+  static NSDictionary<NSString*, NSNumber*>* kinds = @{
+    @"location" : @(static_cast<int>(ContentSettingsType::GEOLOCATION)),
+    @"notifications" : @(static_cast<int>(ContentSettingsType::NOTIFICATIONS)),
+    @"clipboard" : @(static_cast<int>(ContentSettingsType::CLIPBOARD_READ_WRITE)),
+    @"popups" : @(static_cast<int>(ContentSettingsType::POPUPS)),
+    @"sound" : @(static_cast<int>(ContentSettingsType::SOUND)),
+    @"automaticDownloads" : @(static_cast<int>(ContentSettingsType::AUTOMATIC_DOWNLOADS)),
+    @"midi" : @(static_cast<int>(ContentSettingsType::MIDI_SYSEX)),
+    @"windowManagement" : @(static_cast<int>(ContentSettingsType::WINDOW_MANAGEMENT)),
+    @"localFonts" : @(static_cast<int>(ContentSettingsType::LOCAL_FONTS)),
+    @"idleDetection" : @(static_cast<int>(ContentSettingsType::IDLE_DETECTION)),
+    @"autoPictureInPicture" : @(static_cast<int>(ContentSettingsType::AUTO_PICTURE_IN_PICTURE)),
+  };
+  NSNumber* type = kinds[kind];
+  if (!type) {
+    return std::nullopt;
+  }
+  return static_cast<ContentSettingsType>(type.intValue);
+}
 
 DownloadsWatch& Downloads() {
   static auto* watch = new DownloadsWatch();
@@ -1069,9 +1160,79 @@ NSString* TextOfValue(const base::Value& value) {
 namespace openarc {
 
 // OpenArc's throttles: its tabs open only the chrome:// pages that work in a tab.
+// Addresses the app takes from a page before Chrome loads them, in any frame, as CEF's tabs take them in
+// OnBeforeBrowse: a web sign-in's callback, an app's link, a shared page's Add to OpenArc button.
+class HandOverThrottle : public content::NavigationThrottle {
+ public:
+  using content::NavigationThrottle::NavigationThrottle;
+
+  ThrottleCheckResult WillStartRequest() override {
+    ThrottleCheckResult result = Check();
+    if (result.action() != PROCEED) {
+      return result;
+    }
+    return PeeksLink() || MovesToWebKit() ? CANCEL : PROCEED;
+  }
+  ThrottleCheckResult WillRedirectRequest() override {
+    ThrottleCheckResult result = Check();
+    return result.action() == PROCEED && MovesToWebKit() ? CANCEL : result;
+  }
+  const char* GetNameForLogging() override { return "OpenArcHandOverThrottle"; }
+
+ private:
+  // The page leaves for a site that plays its video in WebKit, which the app moves the tab to. Back and Forward
+  // stay, as CEF's tabs decide in OnBeforeBrowse.
+  bool MovesToWebKit() {
+    content::NavigationHandle* handle = navigation_handle();
+    if (!handle->IsInPrimaryMainFrame() || handle->IsPost() ||
+        (handle->GetPageTransition() & ui::PAGE_TRANSITION_FORWARD_BACK)) {
+      return false;
+    }
+    OpenArcChromePage* page = PageFor(handle->GetWebContents());
+    id<BrowserChromePageDelegate> delegate = page.delegate;
+    return page && [delegate respondsToSelector:@selector(chromePage:movesToWebKitURLString:)] &&
+           [delegate chromePage:page movesToWebKitURLString:NS(handle->GetURL().spec())];
+  }
+
+  // A link clicked in the page, not typed, restored, scripted or a form post, which the app shows in Peek instead
+  // (its setting for links from pinned tabs), as CEF's tabs decide in OnBeforeBrowse.
+  bool PeeksLink() {
+    content::NavigationHandle* handle = navigation_handle();
+    const ui::PageTransition transition = handle->GetPageTransition();
+    if (!handle->IsInPrimaryMainFrame() || !handle->HasUserGesture() || handle->IsPost() ||
+        !ui::PageTransitionCoreTypeIs(transition, ui::PAGE_TRANSITION_LINK) ||
+        (transition & (ui::PAGE_TRANSITION_FORWARD_BACK | ui::PAGE_TRANSITION_FROM_ADDRESS_BAR |
+                       ui::PAGE_TRANSITION_CLIENT_REDIRECT))) {
+      return false;
+    }
+    OpenArcChromePage* page = PageFor(handle->GetWebContents());
+    id<BrowserChromePageDelegate> delegate = page.delegate;
+    return page && [delegate respondsToSelector:@selector(chromePage:peeksLinkToURLString:)] &&
+           [delegate chromePage:page peeksLinkToURLString:NS(handle->GetURL().spec())];
+  }
+
+  ThrottleCheckResult Check() {
+    content::NavigationHandle* handle = navigation_handle();
+    OpenArcChromePage* page = PageFor(handle->GetWebContents());
+    id<BrowserChromePageDelegate> delegate = page.delegate;
+    if (!page || ![delegate respondsToSelector:@selector(chromePage:handsOverURLString:mainFrame:)]) {
+      return PROCEED;
+    }
+    return [delegate chromePage:page
+             handsOverURLString:NS(handle->GetURL().spec())
+                      mainFrame:handle->IsInPrimaryMainFrame()]
+               ? CANCEL
+               : PROCEED;
+  }
+};
+
 void NavigationThrottles(content::NavigationThrottleRegistry& registry) {
   content::NavigationHandle& handle = registry.GetNavigationHandle();
-  if (handle.IsInPrimaryMainFrame() && PageFor(handle.GetWebContents())) {
+  if (!PageFor(handle.GetWebContents())) {
+    return;
+  }
+  registry.AddThrottle(std::make_unique<HandOverThrottle>(registry));
+  if (handle.IsInPrimaryMainFrame()) {
     registry.AddThrottle(CreateTabPageThrottle(registry));
   }
 }
@@ -1095,6 +1256,7 @@ void StartPages() {
   g_page_activate = &PageActivate;
   g_page_navigation_state = &PageNavigationState;
   g_page_before_unload = &PageBeforeUnload;
+  g_page_open_url = &PageOpenURL;
   g_hidden_from_extensions = &HiddenFromExtensions;
   g_display_media_request = &DisplayMediaRequest;
   g_page_auto_resize = &PageAutoResize;
@@ -1113,6 +1275,107 @@ content::WebContents* LastPageContents(content::BrowserContext* context) {
   auto last = LastPages().find(context);
   OpenArcChromePage* page = last == LastPages().end() ? nil : last->second;
   return page ? page.contents : nullptr;
+}
+
+NSInteger ImportCookies(NSArray<NSDictionary<NSString*, id>*>* cookies, NSString* profilePath, BOOL ephemeral) {
+  if (g_quitting || !g_browser_process || !g_browser_process->profile_manager()) {
+    return 0;
+  }
+  ProfileManager* profiles = g_browser_process->profile_manager();
+  const base::FilePath dir = ProfileDir(profilePath);
+  Profile* profile = profiles->GetProfileByPath(dir);
+  if (!profile) {
+    profile = profiles->GetProfile(dir);
+  }
+  if (profile && ephemeral) {
+    profile = profile->GetPrimaryOTRProfile(/*create_if_needed=*/false);
+  }
+  network::mojom::CookieManager* manager =
+      profile ? profile->GetDefaultStoragePartition()->GetCookieManagerForBrowserProcess() : nullptr;
+  if (!manager) {
+    return 0;
+  }
+  NSInteger count = 0;
+  for (NSDictionary<NSString*, id>* item in cookies) {
+    const GURL url(UTF8(item[@"url"]));
+    if (!url.is_valid()) {
+      continue;
+    }
+    net::CookieSameSite same_site = net::CookieSameSite::UNSPECIFIED;
+    switch ([item[@"sameSite"] integerValue]) {
+      case 0:
+        same_site = net::CookieSameSite::NO_RESTRICTION;
+        break;
+      case 1:
+        same_site = net::CookieSameSite::LAX_MODE;
+        break;
+      case 2:
+        same_site = net::CookieSameSite::STRICT_MODE;
+        break;
+      default:
+        break;
+    }
+    const bool http_only = [item[@"httpOnly"] boolValue];
+    // `expires` counts microseconds since 1601, as CEF's cookie times do. An empty domain is a host-only cookie.
+    std::unique_ptr<net::CanonicalCookie> cookie = net::CanonicalCookie::CreateSanitizedCookie(
+        url, UTF8(item[@"name"]), UTF8(item[@"value"]), UTF8(item[@"domain"]), UTF8(item[@"path"]),
+        /*creation_time=*/base::Time(),
+        base::Time::FromDeltaSinceWindowsEpoch(base::Microseconds([item[@"expires"] longLongValue])),
+        /*last_access_time=*/base::Time(), [item[@"secure"] boolValue], http_only, same_site,
+        net::COOKIE_PRIORITY_DEFAULT, /*partition_key=*/std::nullopt, /*status=*/nullptr);
+    if (!cookie) {
+      continue;
+    }
+    net::CookieOptions options;
+    if (http_only) {
+      options.set_include_httponly();
+    }
+    options.set_same_site_cookie_context(net::CookieOptions::SameSiteCookieContext::MakeInclusive());
+    manager->SetCanonicalCookie(*cookie, url, options, base::DoNothing());
+    count += 1;
+  }
+  return count;
+}
+
+void CopyCookies(NSString* profilePath, BOOL ephemeral, void (^completion)(NSArray<NSDictionary<NSString*, id>*>*)) {
+  void (^done)(NSArray<NSDictionary<NSString*, id>*>*) = [completion copy];
+  Profile* profile = g_quitting || !g_browser_process || !g_browser_process->profile_manager()
+                         ? nullptr
+                         : g_browser_process->profile_manager()->GetProfileByPath(ProfileDir(profilePath));
+  if (profile && ephemeral) {
+    profile = profile->GetPrimaryOTRProfile(/*create_if_needed=*/false);
+  }
+  network::mojom::CookieManager* manager =
+      profile ? profile->GetDefaultStoragePartition()->GetCookieManagerForBrowserProcess() : nullptr;
+  if (!manager) {
+    dispatch_async(dispatch_get_main_queue(), ^{
+      done(@[]);
+    });
+    return;
+  }
+  manager->GetAllCookies(base::BindOnce(^(const net::CookieList& list) {
+    NSMutableArray<NSDictionary<NSString*, id>*>* cookies = [NSMutableArray arrayWithCapacity:list.size()];
+    for (const net::CanonicalCookie& cookie : list) {
+      // As CEF's cookie visitor reports them: times in microseconds since 1601, SameSite as cef_cookie_same_site_t
+      // (unspecified 0, none 1, lax 2, strict 3).
+      [cookies addObject:@{
+        @"name" : NS(cookie.Name()),
+        @"value" : NS(cookie.Value()),
+        @"domain" : NS(cookie.Domain()),
+        @"path" : NS(cookie.Path()),
+        @"secure" : @(cookie.SecureAttribute()),
+        @"httpOnly" : @(cookie.IsHttpOnly()),
+        @"hasExpires" : @(cookie.IsPersistent()),
+        @"expires" : @(cookie.ExpiryDate().ToDeltaSinceWindowsEpoch().InMicroseconds()),
+        @"sameSite" : @(static_cast<int>(cookie.SameSite()) + 1),
+      }];
+    }
+    done(cookies);
+  }));
+}
+
+void SetDownloadDirectory(NSString* path) {
+  Downloads().SetDirectory(path.length ? base::FilePath(base::SysNSStringToUTF8(path)) : base::FilePath());
 }
 
 void CancelDownload(NSString* downloadID) {
@@ -1304,6 +1567,31 @@ void CancelDownload(NSString* downloadID) {
 
 - (void)pageAddressChanged {
   [self reportAddressShowingBlank:NO];
+}
+
+- (void)pageScriptMessage:(NSString*)message mainFrame:(BOOL)mainFrame {
+  if ([_delegate respondsToSelector:@selector(chromePage:didReceiveScriptMessage:mainFrame:)]) {
+    [_delegate chromePage:self didReceiveScriptMessage:message mainFrame:mainFrame];
+  }
+}
+
+// A frame's new document starts: the app's scripts for it run in the page's own world, as CEF's tabs run them when
+// a load starts.
+- (void)pageDocumentStarted:(content::RenderFrameHost*)frame {
+  SEL selector = @selector(chromePage:scriptsForDocumentInFrameWithURLString:documentURLString:mainFrame:);
+  if (!frame || ![_delegate respondsToSelector:selector]) {
+    return;
+  }
+  NSString* frameURL = NS(frame->GetLastCommittedURL().spec());
+  NSString* documentURL = NS(frame->GetOutermostMainFrame()->GetLastCommittedURL().spec());
+  NSArray<NSString*>* scripts = [_delegate chromePage:self
+               scriptsForDocumentInFrameWithURLString:frameURL
+                                    documentURLString:documentURL
+                                            mainFrame:frame->GetParentOrOuterDocument() == nullptr];
+  for (NSString* script in scripts) {
+    frame->ExecuteJavaScriptForTests(base::SysNSStringToUTF16(script), base::NullCallback(),
+                                     content::ISOLATED_WORLD_ID_GLOBAL);
+  }
 }
 
 // The page's first, empty document has no address of its own; once another page wrote into it, the tab shows
@@ -1891,6 +2179,51 @@ void CancelDownload(NSString* downloadID) {
   return !_closed && _contents && _contents->NeedToFireBeforeUnloadOrUnloadEvents();
 }
 
+- (BOOL)savePageToPath:(NSString*)path format:(NSInteger)format {
+  if (!_contents || path.length == 0) {
+    return NO;
+  }
+  const base::FilePath file(UTF8(path));
+  const content::SavePageType type = format == 1   ? content::SAVE_PAGE_TYPE_AS_MHTML
+                                     : format == 2 ? content::SAVE_PAGE_TYPE_AS_ONLY_HTML
+                                                   : content::SAVE_PAGE_TYPE_AS_COMPLETE_HTML;
+  // A complete page keeps its files in "<name>_files" beside it, as Chrome names the folder.
+  const base::FilePath files = file.DirName().Append(file.BaseName().RemoveExtension().value() + "_files");
+  return _contents->SavePage(file, files, type);
+}
+
+- (NSInteger)contentSettingForURLString:(NSString*)urlString kind:(NSString*)kind {
+  std::optional<ContentSettingsType> type = ContentSettingsTypeOfKind(kind);
+  HostContentSettingsMap* map =
+      _contents ? HostContentSettingsMapFactory::GetForProfile(_contents->GetBrowserContext()) : nullptr;
+  if (!type || !map) {
+    return -1;
+  }
+  if (urlString.length == 0) {
+    return map->GetDefaultContentSetting(*type);
+  }
+  GURL url(UTF8(urlString));
+  return url.is_valid() ? map->GetContentSetting(url, url, *type) : CONTENT_SETTING_DEFAULT;
+}
+
+- (void)setContentSetting:(NSInteger)value forURLString:(NSString*)urlString kind:(NSString*)kind {
+  std::optional<ContentSettingsType> type = ContentSettingsTypeOfKind(kind);
+  HostContentSettingsMap* map =
+      _contents ? HostContentSettingsMapFactory::GetForProfile(_contents->GetBrowserContext()) : nullptr;
+  if (!type || !map || value < CONTENT_SETTING_DEFAULT || value >= CONTENT_SETTING_NUM_SETTINGS) {
+    return;
+  }
+  const auto setting = static_cast<ContentSetting>(value);
+  if (urlString.length == 0) {
+    map->SetDefaultContentSetting(*type, setting);
+    return;
+  }
+  GURL url(UTF8(urlString));
+  if (url.is_valid()) {
+    map->SetContentSettingDefaultScope(url, url, *type, setting);
+  }
+}
+
 - (BOOL)closeRunningUnloadHandlers {
   if (_closed || !_contents || !_contents->NeedToFireBeforeUnloadOrUnloadEvents()) {
     return NO;
@@ -1947,6 +2280,17 @@ void CancelDownload(NSString* downloadID) {
   } else if ([panel isEqualToString:@"inspect"]) {
     DevToolsWindow::OpenDevToolsWindow(_contents, DevToolsToggleAction::Inspect(),
                                        DevToolsOpenedByAction::kMainMenuOrMainShortcut);
+  } else if (DevToolsWindow* open = DevToolsWindow::GetInstanceForInspectedWebContents(_contents)) {
+    // Developer Tools toggle, as in Chrome: their window closes as Chrome closes it, beforeunload included.
+    // Only a DevTools window can be one; Chrome CHECKs that before asking.
+    GlobalBrowserCollection::GetInstance()->ForEach([open](BrowserWindowInterface* browser) {
+      if (browser->GetType() != BrowserWindowInterface::Type::TYPE_DEVTOOLS ||
+          DevToolsWindow::AsDevToolsWindow(browser) != open) {
+        return true;
+      }
+      browser->GetWindow()->Close();
+      return false;
+    });
   } else {
     DevToolsWindow::OpenDevToolsWindow(_contents, DevToolsToggleAction::Show(),
                                        DevToolsOpenedByAction::kMainMenuOrMainShortcut);

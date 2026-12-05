@@ -9,14 +9,27 @@
 #include <vector>
 
 #include "base/command_line.h"
+#include "base/files/file_path.h"
+#include "base/path_service.h"
+#include "base/strings/sys_string_conversions.h"
+#include "base/time/time.h"
+#include "base/trace_event/trace_config.h"
 #include "base/version_info/version_info.h"
+#include "chrome/browser/browser_process.h"
 #include "chrome/browser/chrome_browser_main_extra_parts.h"
 #include "chrome/browser/lifetime/application_lifetime_desktop.h"
 #include "chrome/browser/openarc_engine_hooks.h"
 #include "components/keep_alive_registry/keep_alive_types.h"
+#include "chrome/common/chrome_paths.h"
+#include "chrome/common/chrome_switches.h"
+#include "chrome/common/pref_names.h"
 #include "components/keep_alive_registry/scoped_keep_alive.h"
+#include "components/prefs/pref_service.h"
+#include "content/public/browser/frame_rate_throttling.h"
+#include "content/public/browser/tracing_controller.h"
 
 #import "openarc/chrome_page.h"
+#import "openarc/content_blocking.h"
 #import "openarc/scheme.h"
 
 extern "C" int ChromeMain(int argc, const char** argv);
@@ -29,7 +42,14 @@ ScopedKeepAlive* g_keep_alive = nullptr;
 
 class OpenArcParts : public ChromeBrowserMainExtraParts {
  public:
-  void PreProfileInit() override { openarc::RegisterScheme(); }
+  void PreProfileInit() override {
+    openarc::RegisterScheme();
+    // Background mode would keep Chrome running for extensions' background pages behind a menu bar icon of its
+    // own; OpenArc decides when the app quits, and its extensions run while it does.
+    if (PrefService* local_state = g_browser_process->local_state()) {
+      local_state->SetBoolean(prefs::kBackgroundModeEnabled, false);
+    }
+  }
   void PostBrowserStart() override {
     openarc::StartPages();
     g_keep_alive = new ScopedKeepAlive(KeepAliveOrigin::APP_CONTROLLER, KeepAliveRestartOption::DISABLED);
@@ -91,12 +111,58 @@ __attribute__((visibility("default")))
   return @(std::string(version_info::GetVersionNumber()).c_str());
 }
 
++ (void)setBatterySaverActive:(BOOL)active {
+  static bool throttled = false;
+  if (throttled == static_cast<bool>(active)) {
+    return;
+  }
+  throttled = active;
+  if (active) {
+    content::StartThrottlingAllFrameSinks(base::Hertz(30));
+  } else {
+    content::StopThrottlingAllFrameSinks();
+  }
+}
+
++ (BOOL)beginTracingWithCategories:(NSString*)categories {
+  return content::TracingController::GetInstance()->StartTracing(
+      base::trace_event::TraceConfig(base::SysNSStringToUTF8(categories), ""), base::DoNothing());
+}
+
++ (BOOL)endTracingToPath:(NSString*)path completion:(void (^)(void))completion {
+  void (^done)(void) = [completion copy];
+  return content::TracingController::GetInstance()->StopTracing(content::TracingController::CreateFileEndpoint(
+      base::FilePath(base::SysNSStringToUTF8(path)), base::BindOnce(^{
+        dispatch_async(dispatch_get_main_queue(), done);
+      })));
+}
+
++ (NSInteger)importCookies:(NSArray<NSDictionary<NSString*, id>*>*)cookies
+                profilePath:(NSString*)profilePath
+                  ephemeral:(BOOL)ephemeral {
+  return openarc::ImportCookies(cookies, profilePath, ephemeral);
+}
+
++ (void)copyCookiesOfProfilePath:(NSString*)profilePath
+                       ephemeral:(BOOL)ephemeral
+                      completion:(void (^)(NSArray<NSDictionary<NSString*, id>*>*))completion {
+  openarc::CopyCookies(profilePath, ephemeral, completion);
+}
+
++ (void)setDownloadDirectory:(NSString*)path {
+  openarc::SetDownloadDirectory(path);
+}
+
 + (void)cancelDownloadWithID:(NSString*)downloadID {
   openarc::CancelDownload(downloadID);
 }
 
 + (void)setSchemePageProvider:(NSString* _Nullable (^)(NSString*, NSInteger*))provider {
   openarc::SetSchemePageProvider(provider);
+}
+
++ (void)setRequestFilter:(BOOL (^)(NSString*, NSString*, NSString*, NSInteger))filter {
+  openarc::SetRequestFilter(filter);
 }
 
 + (void)quit {
@@ -115,10 +181,17 @@ extern "C" __attribute__((visibility("default"))) int OpenArcChromeEngineMain(in
   openarc::g_extra_parts_factory = &MakeOpenArcParts;
   openarc::g_embedder_owns_app = true;
   openarc::g_scheme_loader_factory = &openarc::CreateSchemeLoaderFactory;
+  openarc::g_url_loader_factory = &openarc::ProxyURLLoaderFactory;
   // Before ChromeMain, which checks that NSApp is Chrome's application class. The class's +initialize reads
   // the command line (the forced text direction), so it exists for that moment; ChromeMain makes its own.
   if (!base::CommandLine::InitializedForCurrentProcess()) {
     base::CommandLine::Init(argc, argv);
+  }
+  // Crash reports stay in OpenArc's engine folder, not in a Chromium folder of the user's Application Support.
+  const base::FilePath user_data =
+      base::CommandLine::ForCurrentProcess()->GetSwitchValuePath(switches::kUserDataDir);
+  if (user_data.IsAbsolute()) {
+    base::PathService::Override(chrome::DIR_CRASH_DUMPS, user_data.Append(FILE_PATH_LITERAL("Crashpad")));
   }
   [OpenArcChromeApplication sharedApplication];
   base::CommandLine::Reset();

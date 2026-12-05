@@ -86,12 +86,39 @@ int BrowserRunChromeEngine(int argc, char* argv[], NSString* cache_root) {
   }
   gUsesChromeEngine = true;
   gChromeEngineHandle = handle;
+  // The FairPlay bridges run in CEF's renderer only.
+  BrowserPageEnginePolicy.hasFairPlayBridge = NO;
   BrowserMarkLaunchEngine(BrowserEngineChrome);
   // An engine built before setSchemePageProvider: shows no openarc:// pages of the app's own.
   Class<BrowserChromeEngine> engine = BrowserChromeEngineClass();
   if ([(Class)engine respondsToSelector:@selector(setSchemePageProvider:)]) {
     [engine setSchemePageProvider:^NSString*(NSString* urlString, NSInteger* statusCode) {
       return SchemePage(urlString, statusCode);
+    }];
+  }
+  // Downloads go to the folder chosen in Settings, as on CEF, also after it changes.
+  if ([(Class)engine respondsToSelector:@selector(setDownloadDirectory:)]) {
+    __block NSString* directory = [BrowserDownloadLocation directoryPath];
+    [engine setDownloadDirectory:directory];
+    [NSNotificationCenter.defaultCenter addObserverForName:NSUserDefaultsDidChangeNotification
+                                                    object:nil
+                                                     queue:NSOperationQueue.mainQueue
+                                                usingBlock:^(NSNotification*) {
+                                                  NSString* current = [BrowserDownloadLocation directoryPath];
+                                                  if (![current isEqualToString:directory]) {
+                                                    directory = current;
+                                                    [engine setDownloadDirectory:current];
+                                                  }
+                                                }];
+  }
+  // The built-in blocker, as CEF's tabs ask it for every request; an engine built before it blocks nothing.
+  if ([(Class)engine respondsToSelector:@selector(setRequestFilter:)]) {
+    [engine setRequestFilter:^BOOL(NSString* urlString, NSString* sourceURLString, NSString* documentURLString,
+                                   NSInteger resourceType) {
+      return [BrowserContentBlockingBridge shouldBlockRequest:urlString
+                                              sourceURLString:sourceURLString
+                                            documentURLString:documentURLString
+                                                 resourceType:resourceType];
     }];
   }
 

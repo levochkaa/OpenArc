@@ -30,6 +30,13 @@ void StartPages();
 void StopPages();
 
 void CancelDownload(NSString* downloadID);
+// Sets cookies imported from another browser in a profile (nil: the default one), as CEF's cookie manager does;
+// the number accepted.
+NSInteger ImportCookies(NSArray<NSDictionary<NSString*, id>*>* cookies, NSString* profilePath, BOOL ephemeral);
+// All of a profile's cookies, as CEF's cookie visitor reports them; `completion` runs on the main thread.
+void CopyCookies(NSString* profilePath, BOOL ephemeral, void (^completion)(NSArray<NSDictionary<NSString*, id>*>*));
+// The folder downloads go to in every profile; empty leaves Chrome's own.
+void SetDownloadDirectory(NSString* path);
 
 // The page of `context` the user was last in, for what Chrome runs on the page in use (an extension's action).
 content::WebContents* LastPageContents(content::BrowserContext* context);

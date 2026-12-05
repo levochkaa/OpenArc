@@ -1,0 +1,1 @@
+window.ranControl = true;

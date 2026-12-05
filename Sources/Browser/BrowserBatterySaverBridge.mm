@@ -1,5 +1,8 @@
 #import "Browser/SwiftBridge.h"
 
+#import "Browser/ChromeEngine/BrowserChromeEngine.h"
+#import "Browser/ChromeEngine/BrowserChromeEngineMain.h"
+
 #include <dlfcn.h>
 
 #include <cstdint>
@@ -80,8 +83,15 @@ void ApplyBatterySaverModeOnUI(bool enabled) {
 }  // namespace
 
 void BrowserSetBatterySaverModeEnabled(BOOL enabled) {
-  // Chrome's framework throttles its own pages; CEF's task runner is not there.
+  // The Chrome engine throttles its pages the same way, on its main thread; WebKit and Ladybird have no such
+  // switch.
   if (!BrowserUsesCEF()) {
+    Class<BrowserChromeEngine> engine = BrowserChromeEngineClass();
+    if ([(Class)engine respondsToSelector:@selector(setBatterySaverActive:)]) {
+      dispatch_async(dispatch_get_main_queue(), ^{
+        [engine setBatterySaverActive:enabled];
+      });
+    }
     return;
   }
   const bool is_enabled = enabled == YES;

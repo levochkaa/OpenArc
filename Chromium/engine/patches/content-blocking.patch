@@ -1,0 +1,17 @@
+diff --git a/chrome/browser/chrome_content_browser_client.cc b/chrome/browser/chrome_content_browser_client.cc
+--- a/chrome/browser/chrome_content_browser_client.cc
++++ b/chrome/browser/chrome_content_browser_client.cc
+@@ -6931,6 +6932,13 @@
+     network::mojom::URLLoaderFactoryOverridePtr* factory_override,
+     scoped_refptr<base::SequencedTaskRunner> navigation_response_task_runner,
+     bool is_for_network_service) {
++  // OpenArc's built-in blocker sees a page's requests before anything else.
++  if (openarc::g_url_loader_factory &&
++      (type == URLLoaderFactoryType::kDocumentSubResource ||
++       type == URLLoaderFactoryType::kNavigation)) {
++    openarc::g_url_loader_factory(
++        frame, type == URLLoaderFactoryType::kNavigation, factory_builder);
++  }
+ #if BUILDFLAG(ENABLE_EXTENSIONS_CORE)
+   auto* web_request_api =
+       extensions::BrowserContextKeyedAPIFactory<extensions::WebRequestAPI>::Get(

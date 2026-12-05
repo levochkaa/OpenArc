@@ -8,6 +8,8 @@
 #import <CoreMedia/CoreMedia.h>
 #import <WebKit/WebKit.h>
 
+#import "Browser/ChromeEngine/BrowserChromeEngine.h"
+#import "Browser/ChromeEngine/BrowserChromeEngineMain.h"
 #import "OpenArc-Swift.h"
 
 #include "Shared/ClientManager.h"
@@ -80,19 +82,27 @@ class BrowserTraceEnd final : public CefEndTracingCallback {
 
 }  // namespace
 
+constexpr char kTraceCategories[] =
+    "toplevel,benchmark,blink,cc,gpu,renderer.scheduler,v8,viz,disabled-by-default-devtools.timeline";
+
 int BrowserBeginTrace(void) {
   if (!BrowserUsesCEF()) {
-    return 0;
+    Class<BrowserChromeEngine> engine = BrowserChromeEngineClass();
+    if (![(Class)engine respondsToSelector:@selector(beginTracingWithCategories:)]) {
+      return 0;
+    }
+    return [engine beginTracingWithCategories:@(kTraceCategories)] ? 1 : 0;
   }
-  return CefBeginTracing("toplevel,benchmark,blink,cc,gpu,renderer.scheduler,v8,viz,disabled-by-default-devtools.timeline",
-                         nullptr)
-             ? 1
-             : 0;
+  return CefBeginTracing(kTraceCategories, nullptr) ? 1 : 0;
 }
 
 int BrowserEndTrace(const char* path, void (^completion)(void)) {
   if (!BrowserUsesCEF()) {
-    return 0;
+    Class<BrowserChromeEngine> engine = BrowserChromeEngineClass();
+    if (![(Class)engine respondsToSelector:@selector(endTracingToPath:completion:)]) {
+      return 0;
+    }
+    return [engine endTracingToPath:@(path) completion:completion] ? 1 : 0;
   }
   return CefEndTracing(path, new BrowserTraceEnd([completion copy])) ? 1 : 0;
 }

@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Smoke Blocking</title></head>
+<body>
+<h1>Built-in blocker</h1>
+<div id="ad_banner">An element EasyList hides on every site (###ad_banner)</div>
+<script>
+  window.loads = {};
+  function load(name, src) {
+    const script = document.createElement('script');
+    script.src = src;
+    script.onload = () => { window.loads[name] = 'loaded'; };
+    script.onerror = () => { window.loads[name] = 'failed'; };
+    document.body.appendChild(script);
+  }
+  // EasyList's /pagead/conversion.js|$script stops this script on any site; the same file under another name loads.
+  load('ad', 'pagead/conversion.js');
+  load('control', 'pagead/control.js');
+</script>
+</body>
+</html>

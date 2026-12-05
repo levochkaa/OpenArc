@@ -10,13 +10,18 @@
 #include "content/public/browser/media_stream_request.h"
 #include "mojo/public/cpp/bindings/pending_remote.h"
 #include "services/network/public/mojom/url_loader_factory.mojom-forward.h"
+#include "ui/base/window_open_disposition.h"
 
 class ChromeBrowserMainExtraParts;
 class GURL;
 
 namespace content {
 class NavigationThrottleRegistry;
+class RenderFrameHost;
 class WebContents;
+}
+namespace network {
+class URLLoaderFactoryBuilder;
 }
 namespace input {
 struct NativeWebKeyboardEvent;
@@ -63,9 +68,19 @@ inline NavigationThrottlesHook g_navigation_throttles = nullptr;
 
 // True for a page in one of OpenArc's windows. A popup or new window it opens becomes an OpenArc tab instead of a
 // Chrome window (chrome/browser/ui/browser_web_contents_delegate), and its JavaScript dialogs count as foremost
-// while OpenArc shows the page (chrome/browser/ui/javascript_dialogs).
+// while OpenArc shows the page (chrome/browser/ui/javascript_dialogs). Its DevTools open in a window of their own,
+// which OpenArc docks beside the page (chrome/browser/devtools).
 using IsPageHook = bool (*)(const content::WebContents* contents);
 inline IsPageHook g_is_page = nullptr;
+
+// A link one of OpenArc's pages opens somewhere other than itself (a shift-click, an Option-Command-click): true
+// when OpenArc opened it (in Peek, in a small window) and Chrome drops it
+// (chrome/browser/ui/browser_web_contents_delegate).
+using PageOpenURLHook = bool (*)(content::WebContents* source,
+                                 const GURL& url,
+                                 WindowOpenDisposition disposition,
+                                 bool user_gesture);
+inline PageOpenURLHook g_page_open_url = nullptr;
 
 // One of OpenArc's pages asks to be shown (window.focus() from another page, a notification click). True when the
 // page is OpenArc's.
@@ -96,6 +111,13 @@ inline DisplayMediaRequestHook g_display_media_request = nullptr;
 // A page that sizes itself to its content (an extension's popup) took a new size.
 using PageAutoResizeHook = void (*)(content::WebContents* contents, int width, int height);
 inline PageAutoResizeHook g_page_auto_resize = nullptr;
+
+// The loaders of a frame's requests (`navigation` false) or of its child frames' navigations (true): OpenArc's
+// built-in blocker joins them, ahead of Chrome's own (chrome/browser/chrome_content_browser_client.cc).
+using URLLoaderFactoryHook = void (*)(content::RenderFrameHost* frame,
+                                      bool navigation,
+                                      network::URLLoaderFactoryBuilder& builder);
+inline URLLoaderFactoryHook g_url_loader_factory = nullptr;
 
 }  // namespace openarc
 

@@ -21,3 +21,5 @@ private-profile-last-browser.patch
 no-page-discards.patch
 extension-tabs-placeholder.patch
 translate-bubble.patch
+content-blocking.patch
+devtools-undocked.patch
