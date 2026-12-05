@@ -22605,6 +22605,15 @@ public struct CoreUserScript: Equatable, Hashable {
      */
     public var webkitSource: String
     public var webkitAtDocumentStart: Bool
+    /**
+     * The code for an engine that runs it as each document starts (the Chrome engine): it waits for its
+     * `@run-at` itself.
+     */
+    public var documentStartSource: String
+    /**
+     * The code for an engine that runs it once a document has loaded (Ladybird): at most once per document.
+     */
+    public var loadedSource: String
     public var warnings: [String]
 
     // Default memberwise initializers are never public by default, so we
@@ -22624,7 +22633,14 @@ public struct CoreUserScript: Equatable, Hashable {
          */patterns: [String], 
         /**
          * The code for a WebKit page, guarded by the script's rules; `webkit_at_document_start` says when to add it.
-         */webkitSource: String, webkitAtDocumentStart: Bool, warnings: [String]) {
+         */webkitSource: String, webkitAtDocumentStart: Bool, 
+        /**
+         * The code for an engine that runs it as each document starts (the Chrome engine): it waits for its
+         * `@run-at` itself.
+         */documentStartSource: String, 
+        /**
+         * The code for an engine that runs it once a document has loaded (Ladybird): at most once per document.
+         */loadedSource: String, warnings: [String]) {
         self.slug = slug
         self.fileName = fileName
         self.name = name
@@ -22636,6 +22652,8 @@ public struct CoreUserScript: Equatable, Hashable {
         self.patterns = patterns
         self.webkitSource = webkitSource
         self.webkitAtDocumentStart = webkitAtDocumentStart
+        self.documentStartSource = documentStartSource
+        self.loadedSource = loadedSource
         self.warnings = warnings
     }
 
@@ -22666,6 +22684,8 @@ public struct FfiConverterTypeCoreUserScript: FfiConverterRustBuffer {
                 patterns: FfiConverterSequenceString.read(from: &buf), 
                 webkitSource: FfiConverterString.read(from: &buf), 
                 webkitAtDocumentStart: FfiConverterBool.read(from: &buf), 
+                documentStartSource: FfiConverterString.read(from: &buf), 
+                loadedSource: FfiConverterString.read(from: &buf), 
                 warnings: FfiConverterSequenceString.read(from: &buf)
         )
     }
@@ -22682,6 +22702,8 @@ public struct FfiConverterTypeCoreUserScript: FfiConverterRustBuffer {
         FfiConverterSequenceString.write(value.patterns, into: &buf)
         FfiConverterString.write(value.webkitSource, into: &buf)
         FfiConverterBool.write(value.webkitAtDocumentStart, into: &buf)
+        FfiConverterString.write(value.documentStartSource, into: &buf)
+        FfiConverterString.write(value.loadedSource, into: &buf)
         FfiConverterSequenceString.write(value.warnings, into: &buf)
     }
 }

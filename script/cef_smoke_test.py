@@ -42,9 +42,7 @@ LADYBIRD_ENGINE_FRAMEWORK = "OpenArc Ladybird.framework"
 # of one, that needs such a feature skips there with the reason, so a new check needs no entry here unless an engine
 # lacks what it tests (docs/cef-smoke-test.md).
 ENGINE_GAPS = {
-    "chrome": {
-        "userscripts": "userscripts (the engine has no unpacked-extension loader yet)",
-    },
+    "chrome": {},
     "webkit": {
         "chromium-extensions": "--load-extension loads a Chromium extension",
         "chromium-history": "WebKit pages write no Chromium History database",
@@ -62,7 +60,6 @@ ENGINE_GAPS = {
         "display-capture": "Ladybird has no getDisplayMedia",
         "translation": "translation is Chromium's",
         "built-in-blocker": "the built-in blocker filters Chromium's requests",
-        "userscripts": "userscripts (Ladybird has no user script API OpenArc can call)",
     },
 }
 ENGINE_GAP_PREFIX = {"chrome": "not on the Chrome engine yet", "webkit": "not on WebKit", "ladybird": "not on Ladybird"}
@@ -1392,11 +1389,12 @@ class SmokeTest:
             listed = self.instance.cli("scripts", "list")
             return listed, set(listed.get("status", {}).values())
 
-        if self.options.engine != "webkit":
+        # Only CEF carries the scripts in an extension; the other engines' pages run them themselves.
+        if self.options.engine == "cef":
             wait_until(lambda: "loaded" in status()[1] or any(v.startswith("error") for v in status()[1]), 20, 0.5)
         listed, states = status()
         details["list"] = listed
-        if self.options.engine != "webkit" and states != {"loaded"}:
+        if self.options.engine == "cef" and states != {"loaded"}:
             raise CheckFailed(f"the engine didn't load the userscripts extension: {listed.get('status')}", details)
         first = marker(self.server.url("two.html?run"))
         skipped = marker(self.server.url("two.html?skip"))
@@ -1414,7 +1412,7 @@ class SmokeTest:
             raise CheckFailed(f"scripts test didn't report the script's log: {tested}", details)
         installed_file.write_text(installed_file.read_text().replace('"first"', '"second"'))
         time.sleep(1.5)
-        if self.options.engine != "webkit":
+        if self.options.engine == "cef":
             wait_until(lambda: "loaded" in status()[1], 20, 0.5)
         second = wait_until(lambda: (lambda v: v if v == "second" else None)(marker(self.server.url("two.html?again"))),
                             15, 1)

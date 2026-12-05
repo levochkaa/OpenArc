@@ -5,7 +5,7 @@ repository:
 
 | What | Where | Applies |
 | --- | --- | --- |
-| Userscripts | `<config>/scripts/<name>.user.js` | to the next page, on Chromium and WebKit pages |
+| Userscripts | `<config>/scripts/<name>.user.js` | to the next page, on every engine |
 | Themes | `<config>/themes/<name>.json`, picked by `"theme"` in `<config>/config.json` | at once |
 | Plugins | `<config>/plugins/<name>/plugin.json` and a JavaScript main | after the person approves each |
 
@@ -74,7 +74,14 @@ document.documentElement.dataset.promos = "hidden";
   world or `WKContentWorld.world(name: "OpenArcUserScripts")`; `document-idle` waits for `load`.
 - Each script's code is wrapped in a guard that checks the address with the script's rules, so a broader engine match
   (`<all_urls>` for `@include` globs) never runs it where it shouldn't.
-- The Chrome engine and Ladybird don't run userscripts yet (`ENGINE_GAPS` in the smoke test).
+- **Chrome engine pages:** the engine runs no extension of OpenArc's, so its pages ask
+  `BrowserPageScripts.userScriptsProvider` as each document starts, with the Boosts (`DocumentStartScripts`), and run
+  each script's `document_start_source`, which waits for its `@run-at` itself. They run in the page's world, whatever
+  `@inject-into` asks.
+- **Ladybird pages:** Ladybird has no way to run a script as a document starts, so the tab runs each script's
+  `loaded_source` once the page has loaded: at most once per document, in the main frame, in the page's world.
+  `document-start` scripts therefore run late there.
+- Private windows run no userscripts on any engine.
 
 ### `openarc scripts`
 
@@ -256,7 +263,7 @@ plugins add:
 - Rust: `script/rust_core.sh test` (the userscripts crate, `config_folder`, `userscripts`, `chrome_theme`, `plugins`,
   the CLI's `customize`).
 - Swift: `BrowserUserScriptsTests`, `BrowserChromeThemeTests`.
-- Live: `script/cef_smoke_test.sh <app> [--engine webkit] --only userscripts --only theme --only plugins`; the
+- Live: `script/cef_smoke_test.sh <app> [--engine webkit|chrome|ladybird] --only userscripts --only theme --only plugins`; the
   userscripts check also bundles a TypeScript fixture when esbuild is found. Fixtures:
   `script/cef_smoke_test/fixtures/userscript/` and `script/cef_smoke_test/fixtures/plugins/example/`.
 
@@ -290,5 +297,5 @@ these modules directly instead of through UniFFI. Nothing in the core depends on
 
 ## Not covered yet
 
-- Plugins and userscripts on the Chrome engine and Ladybird, and plugins on Linux and Windows.
+- Plugins on Linux and Windows; userscripts in Ladybird frames and before a Ladybird page has loaded.
 - Plugin pages (web views of the plugin's own files) and sidecar programs; JSX needs a bundler, as for userscripts.

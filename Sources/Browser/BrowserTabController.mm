@@ -5937,6 +5937,23 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
   NSString *tabID = [self tabIDForWebKitPage:page];
   if (tabID != nil) {
     [self handleLoadingStateChangeForTabID:tabID isLoading:page.isLoading];
+    if (!page.isLoading) {
+      [self runLoadedUserScriptsInPage:(id<BrowserPeerPage>)page];
+    }
+  }
+}
+
+/// Ladybird has no way to run a script as a document starts: its page runs the userscripts once it has loaded,
+/// each at most once per document. A site sent to WebKit runs them as WebKit's own user scripts.
+- (void)runLoadedUserScriptsInPage:(id<BrowserPeerPage>)page {
+  if (!BrowserUsesLadybirdEngine() || [(id)page isKindOfClass:BrowserWebKitPage.class] ||
+      _usesEphemeralRequestContext || BrowserPageScripts.userScriptsProvider == nil) {
+    return;
+  }
+  for (NSString *script in BrowserPageScripts.userScriptsProvider(YES, YES)) {
+    [page evaluate:script
+        completion:^(NSString *_Nullable) {
+        }];
   }
 }
 
@@ -11177,6 +11194,7 @@ bool BrowserTabClient::OnContextMenuCommand(CefRefPtr<CefBrowser> browser,
 
 static NSString *g_page_start_script = nil;
 static NSArray<NSString *> *_Nonnull (^g_boost_scripts_provider)(NSString *) = nil;
+static NSArray<NSString *> *_Nonnull (^g_user_scripts_provider)(BOOL, BOOL) = nil;
 
 
 /// The Web Store names Chrome on its buttons and asks every other browser to switch to it.
@@ -11249,6 +11267,10 @@ NSArray<NSString *> *DocumentStartScripts(BrowserTabController *controller,
   }
   if (g_boost_scripts_provider && !controller.usesEphemeralRequestContext) {
     [scripts addObjectsFromArray:g_boost_scripts_provider(frameURL)];
+  }
+  // Only the Chrome engine asks: CEF runs the userscripts from their extension.
+  if (g_user_scripts_provider && !controller.usesEphemeralRequestContext) {
+    [scripts addObjectsFromArray:g_user_scripts_provider(isMainFrame, NO)];
   }
   return scripts;
 }
@@ -12162,6 +12184,14 @@ void BrowserPeekClient::OnBeforePopupAborted(CefRefPtr<CefBrowser> browser, int 
 
 + (void)setBoostScriptsProvider:(NSArray<NSString *> *_Nonnull (^)(NSString *))boostScriptsProvider {
   g_boost_scripts_provider = [boostScriptsProvider copy];
+}
+
++ (NSArray<NSString *> *_Nonnull (^)(BOOL, BOOL))userScriptsProvider {
+  return g_user_scripts_provider;
+}
+
++ (void)setUserScriptsProvider:(NSArray<NSString *> *_Nonnull (^)(BOOL, BOOL))userScriptsProvider {
+  g_user_scripts_provider = [userScriptsProvider copy];
 }
 
 @end

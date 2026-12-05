@@ -30,6 +30,11 @@ pub struct CoreUserScript {
     /// The code for a WebKit page, guarded by the script's rules; `webkit_at_document_start` says when to add it.
     pub webkit_source: String,
     pub webkit_at_document_start: bool,
+    /// The code for an engine that runs it as each document starts (the Chrome engine): it waits for its
+    /// `@run-at` itself.
+    pub document_start_source: String,
+    /// The code for an engine that runs it once a document has loaded (Ladybird): at most once per document.
+    pub loaded_source: String,
     pub warnings: Vec<String>,
 }
 
@@ -70,6 +75,8 @@ fn record(file_name: &str, script: &Script, patterns: Vec<String>) -> CoreUserSc
         patterns,
         webkit_source: script.page_source(meta.run_at == RunAt::DocumentIdle),
         webkit_at_document_start: meta.run_at == RunAt::DocumentStart,
+        document_start_source: script.document_start_source(),
+        loaded_source: script.loaded_source(),
         warnings: meta.warnings.clone(),
     }
 }
@@ -219,6 +226,9 @@ mod tests {
         assert_eq!(script.run_at, "document_idle");
         assert!(!script.webkit_at_document_start);
         assert!(script.webkit_source.contains("addEventListener('load'"));
+        assert!(script.document_start_source.contains("addEventListener('load'"));
+        assert!(!script.loaded_source.contains("addEventListener"));
+        assert!(script.loaded_source.contains("ran.has(\"hide-promos\")"));
         assert_eq!(folder.problems.len(), 2);
         assert_eq!(folder.extension_files.len(), 2);
         assert_eq!(folder.extension_files[1].path, "scripts/hide-promos.js");

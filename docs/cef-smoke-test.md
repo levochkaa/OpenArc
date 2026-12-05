@@ -56,9 +56,9 @@ is built (chromium-engine, sandbox, engine-version, webkit-engine) expect what e
 
 | Engine | Lacks |
 | --- | --- |
-| chrome | userscripts |
+| chrome | nothing |
 | webkit | Chromium extensions, Chromium's History database, OpenArc's screen share picker, site notifications (WKWebView answers `denied` without a private call), translation, the built-in blocker |
-| ladybird | Chromium extensions, Chromium's History database, WebAuthn, `getDisplayMedia`, translation, the built-in blocker, userscripts |
+| ladybird | Chromium extensions, Chromium's History database, WebAuthn, `getDisplayMedia`, translation, the built-in blocker |
 
 `userscripts`, `theme` and `plugins` check the config folder's features ([plugins.md](plugins.md)) in the copy's own
 config folder, `~/.config/openarc-<suffix>`, which the run deletes. `userscripts` also installs a TypeScript fixture

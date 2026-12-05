@@ -6,8 +6,9 @@ import Foundation
 
 // MARK: - BrowserUserScripts
 
-/// The person's userscripts: `<config>/scripts/*.user.js`, read by the core. Chromium pages run them from one
-/// generated extension, loaded into every profile but incognito; WebKit pages add them as user scripts.
+/// The person's userscripts: `<config>/scripts/*.user.js`, read by the core. CEF pages run them from one
+/// generated extension, loaded into every profile but incognito; WebKit pages add them as user scripts; Chrome
+/// engine pages run them as each document starts, and Ladybird pages once each document has loaded.
 /// A change in the folder applies at once: the extension reloads and the next document runs the new code.
 @MainActor final class BrowserUserScripts {
     /// The Chromium calls that load the extension; nil where pages don't run on Chromium.
@@ -100,6 +101,13 @@ import Foundation
                 status[profile.name] = "none"
             }
         }
+    }
+
+    /// The code a page runs where no extension carries the scripts: as a document starts (the Chrome engine), or
+    /// once it has loaded (Ladybird). Each checks its rules against the page's address itself.
+    func pageScripts(mainFrame: Bool, documentLoaded: Bool) -> [String] {
+        scripts.filter { mainFrame || !$0.mainFrameOnly }
+            .map { documentLoaded ? $0.loadedSource : $0.documentStartSource }
     }
 
     // MARK: Installing

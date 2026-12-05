@@ -454,6 +454,11 @@ typedef NS_ENUM(NSInteger, BrowserTabCloseRequestOutcome) {
 /// The scripts a new document at an address runs for its site's Boost, in
 /// order. Asked on the main thread for every frame.
 @property(class, nonatomic, copy, nullable) NSArray<NSString *> *_Nonnull (^boostScriptsProvider)(NSString *urlString);
+/// The person's userscripts for an engine that runs no extension of OpenArc's: as a document starts on the Chrome
+/// engine, once it has loaded on Ladybird (`documentLoaded`). Each script checks its own rules. Set only where
+/// pages need it; asked on the main thread.
+@property(class, nonatomic, copy, nullable) NSArray<NSString *> *_Nonnull (^userScriptsProvider)(BOOL mainFrame,
+                                                                                                BOOL documentLoaded);
 @end
 
 NS_ASSUME_NONNULL_END

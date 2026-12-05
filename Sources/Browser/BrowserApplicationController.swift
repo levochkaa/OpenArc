@@ -4706,6 +4706,12 @@ NSMenuDelegate, NSUserInterfaceValidations {
                 status: { BrowserCopyUnpackedExtensionStatusJSON($0, $1) },
                 remove: { _ = BrowserRemoveExtension($0, $1) },
             )
+        } else {
+            BrowserPageScripts.userScriptsProvider = { mainFrame, documentLoaded in
+                MainActor.assumeIsolated {
+                    BrowserUserScripts.shared.pageScripts(mainFrame: mainFrame, documentLoaded: documentLoaded)
+                }
+            }
         }
         // `Userscripts` beside `CEF`, `Userscripts-<suffix>` beside `CEF-<suffix>`.
         guard let rootCachePath = BrowserRuntimeConfiguration.currentConfiguration()?.rootCachePath else { return }

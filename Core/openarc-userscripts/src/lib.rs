@@ -26,6 +26,14 @@ impl RunAt {
     }
 }
 
+/// What a script's wrapper waits for before its code runs.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Wait {
+    None,
+    ContentLoaded,
+    Load,
+}
+
 /// Which JavaScript world a script runs in: the page's own (`@inject-into page`, and `auto`, since a content
 /// script there isn't held to the page's Content Security Policy), or an isolated one (`content`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -358,17 +366,49 @@ impl Script {
     /// The code wrapped so it runs only where its rules say, whatever the engine matched it for. Chromium
     /// runs it from the extension; `idle` adds the wait WebKit lacks.
     pub fn page_source(&self, wait_for_idle: bool) -> String {
+        let wait = if wait_for_idle { Wait::Load } else { Wait::None };
+        self.wrapped(wait, false)
+    }
+
+    /// The code for an engine that runs it as each document starts, with no timing of its own: it waits for the
+    /// moment its `@run-at` names.
+    pub fn document_start_source(&self) -> String {
+        let wait = match self.metadata.run_at {
+            RunAt::DocumentStart => Wait::None,
+            RunAt::DocumentEnd => Wait::ContentLoaded,
+            RunAt::DocumentIdle => Wait::Load,
+        };
+        self.wrapped(wait, false)
+    }
+
+    /// The code for an engine that can run it only once a document has loaded, maybe more than once per document:
+    /// it runs at most once in each, whatever its `@run-at`.
+    pub fn loaded_source(&self) -> String {
+        self.wrapped(Wait::None, true)
+    }
+
+    fn wrapped(&self, wait: Wait, once: bool) -> String {
         let rules = self.metadata.rules.guard_value();
-        let body = if wait_for_idle {
+        let code = self.code.trim();
+        let body = match wait {
+            Wait::None => code.to_owned(),
+            Wait::ContentLoaded => format!(
+                "const run = () => {{\n{code}\n}};\nif (document.readyState === 'loading') addEventListener('DOMContentLoaded', run, {{ once: true }}); else run();"
+            ),
+            Wait::Load => format!(
+                "const run = () => {{\n{code}\n}};\nif (document.readyState === 'complete') setTimeout(run, 0); else addEventListener('load', () => setTimeout(run, 0), {{ once: true }});"
+            ),
+        };
+        let once = if once {
+            let slug = serde_json::to_string(&self.slug).unwrap_or_else(|_| "\"\"".to_owned());
             format!(
-                "const run = () => {{\n{}\n}};\nif (document.readyState === 'complete') setTimeout(run, 0); else addEventListener('load', () => setTimeout(run, 0), {{ once: true }});",
-                self.code.trim()
+                "const ran = (window.__openArcUserscripts = window.__openArcUserscripts || new Set());\nif (ran.has({slug})) return;\nran.add({slug});\n"
             )
         } else {
-            self.code.trim().to_owned()
+            String::new()
         };
         format!(
-            "// {name}: an OpenArc userscript.\n(() => {{\nif (!({GUARD_FUNCTION})({rules})) return;\n{body}\n}})();\n",
+            "// {name}: an OpenArc userscript.\n(() => {{\nif (!({GUARD_FUNCTION})({rules})) return;\n{once}{body}\n}})();\n",
             name = self.metadata.name.replace('\n', " "),
         )
     }
@@ -524,6 +564,21 @@ mod tests {
         let meta = parse_metadata("// ==UserScript==\n// @match http://localhost:8080/app/*\n// ==/UserScript==\n", "x").unwrap();
         assert_eq!(test_url(&meta).as_deref(), Some("http://localhost:8080/app/"));
         assert!(test_harness("x()", 10).contains("try {\nx()\n}"));
+    }
+
+    #[test]
+    fn sources_wait_for_their_run_at() {
+        let at = |run_at: &str| {
+            Script::read("s", &format!("// ==UserScript==\n// @match *://*/*\n// @run-at {run_at}\n// ==/UserScript==\nx()"))
+                .unwrap()
+        };
+        assert!(!at("document-start").document_start_source().contains("addEventListener"));
+        assert!(at("document-end").document_start_source().contains("'DOMContentLoaded', run"));
+        assert!(at("document-idle").document_start_source().contains("addEventListener('load'"));
+        let loaded = at("document-idle").loaded_source();
+        assert!(!loaded.contains("addEventListener"));
+        assert!(loaded.contains("if (ran.has(\"s\")) return;"));
+        assert!(!at("document-end").page_source(false).contains("ran.has"));
     }
 
     #[test]
