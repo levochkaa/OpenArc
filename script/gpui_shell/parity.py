@@ -41,6 +41,7 @@ FIXTURE = WORK / "fixture"
 SUPPORT = Path.home() / "Library" / "Application Support" / "OpenArc"
 LIBRARY = "libopenarc_desktop.dylib"
 PORT = 47731
+HOST = "openarc-parity.localhost"
 ENGINE = "chrome"
 SEED_SUFFIX = "parity-seed"
 SEED_SOCKET = "/tmp/oa-parity-seed.sock"
@@ -125,6 +126,8 @@ class Copy:
             ("SUAutomaticallyUpdate", "-bool", "NO"),
             ("ApplePersistenceIgnoreState", "-bool", "YES"),
             ("NSAppSleepDisabled", "-bool", "YES"),
+            # A blurred background shows whatever lies behind the window; the solid one compares alike.
+            ("browser.settings.blurredChromeBackgroundEnabled", "-bool", "NO"),
         ]:
             run(["/usr/bin/defaults", "write", self.bundle_id, key, kind, value])
 
@@ -157,9 +160,9 @@ class Copy:
     def find_window(self) -> int:
         def window():
             windows = cua("list_windows", {"pid": self.pid}).get("windows", [])
-            # The Chrome engine's hidden host window is off screen.
+            # Not the Chrome engine's hidden host window, which may count as on screen.
             windows = [w for w in windows if w.get("layer") == 0 and w.get("is_on_screen")
-                       and w["bounds"]["width"] > 400]
+                       and w["bounds"]["width"] > 400 and w.get("title") != "OpenArc Engine Host"]
             biggest = max(windows, key=lambda w: w["bounds"]["width"] * w["bounds"]["height"], default=None)
             return biggest["window_id"] if biggest else None
 
@@ -168,10 +171,24 @@ class Copy:
             raise RuntimeError(f"the {self.kind} copy showed no window")
         return self.window
 
+    def bounds(self) -> tuple:
+        for window in cua("list_windows", {"pid": self.pid}).get("windows", []):
+            if window["window_id"] == self.window:
+                b = window["bounds"]
+                return (round(b["x"]), round(b["y"]), round(b["width"]), round(b["height"]))
+        return ()
+
     def place(self) -> None:
+        """Puts the window at WINDOW_FRAME. AppKit restores its saved frame a moment after launch, so this checks
+        and tries again until the frame holds."""
         x, y, width, height = WINDOW_FRAME
-        cua("set_window_frame", {"pid": self.pid, "window_id": self.window, "x": x, "y": y, "width": width,
-                                 "height": height})
+        for _ in range(10):
+            if self.bounds() == WINDOW_FRAME:
+                return
+            cua("set_window_frame", {"pid": self.pid, "window_id": self.window, "x": x, "y": y, "width": width,
+                                     "height": height})
+            time.sleep(0.5)
+        raise RuntimeError(f"the {self.kind} window stays at {self.bounds()}, not {WINDOW_FRAME}")
 
     def stop(self) -> None:
         # SIGTERM would show the quit alert; helpers outlive the main process for a moment.
@@ -217,7 +234,8 @@ def signing_identity() -> str:
 
 
 def cua(tool: str, arguments: dict) -> dict:
-    payload = dict(arguments, session="openarc-parity")
+    # A label per run: cua-driver ends an idle session, and an ended label stays refused.
+    payload = dict(arguments, session=f"openarc-parity-{os.getpid()}")
     result = run(["cua-driver", "call", tool, json.dumps(payload)], check=False)
     text = result.stdout.strip()
     try:
@@ -242,7 +260,9 @@ class Pages:
 
     @staticmethod
     def url(name: str) -> str:
-        return f"http://127.0.0.1:{PORT}/{name}"
+        # Chromium resolves *.localhost to the loopback; localhost and 127.0.0.1 themselves would put the pages in
+        # Developer Mode (a host under each row's title, the developer toolbar).
+        return f"http://{HOST}:{PORT}/{name}"
 
     def close(self) -> None:
         self.server.shutdown()
@@ -367,6 +387,7 @@ def play(steps: list[dict], out: Path, pointer: bool) -> list[dict]:
         if not copy.app.exists():
             raise SystemExit("run `script/gpui_shell/parity.py prepare APP` first")
         copy.stop()
+        copy.reset_defaults()
         copy.restore_profile()
     pages = Pages()
     results = []
@@ -374,12 +395,12 @@ def play(steps: list[dict], out: Path, pointer: bool) -> list[dict]:
         for copy in copies:
             copy.launch()
             copy.find_window()
-            copy.place()
         log(f"AppKit pid {appkit.pid} window {appkit.window}; GPUI pid {gpui.pid} window {gpui.window}")
         # Pages load, icons arrive and the windows settle at their size; GPUI builds its accessibility tree on the
         # first read.
         time.sleep(6)
         for copy in copies:
+            copy.place()
             copy.elements("browser.sidebar.")
         for step in steps:
             if step.get("pointer") and not pointer:

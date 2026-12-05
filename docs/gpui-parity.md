@@ -25,10 +25,11 @@ script/gpui_shell/parity.py stop
 - **Two isolated copies of one built app**, each with its own bundle id, defaults and profile suffix
   (`OpenArcParityAppKit.app`, `parity-appkit`; `OpenArcParityGPUI.app`, `parity-gpui`, with the shell's library
   inside). Both run the Chrome engine and start in the background with `--no-activate` through LaunchServices,
-  as the smoke test's copy does ([cef-smoke-test.md](cef-smoke-test.md)). Lev's OpenArc is never touched.
+  as the smoke test's copy does ([cef-smoke-test.md](cef-smoke-test.md)), with the solid chrome background: the blurred
+  one shows whatever lies behind the window. Lev's OpenArc is never touched.
 - **One profile fixture.** `prepare` writes it with the AppKit copy's agent interface (`openarc open`, `pin`,
   `space new`): two Spaces, two pinned and four temporary tabs on local pages
-  (`script/gpui_shell/parity/pages`, served on `127.0.0.1:47731`). Each `run` copies the fixture's session into
+  (`script/gpui_shell/parity/pages`, served on `openarc-parity.localhost:47731`: `localhost` and `127.0.0.1` would put them in Developer Mode).. Each `run` copies the fixture's session into
   both profiles, so both windows start from the same state. The interfaces give a restored tab ids of their own,
   so steps find rows by their title.
 - **One scenario for both.** `SCENARIO` in `parity.py` lists the steps. A step presses a control by its
