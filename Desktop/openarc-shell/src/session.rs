@@ -324,7 +324,24 @@ impl Session {
             Some(self.selected_space.clone()),
             vec![id.to_owned()],
         );
-        self.tabs.retain(|tab| tab.id() != id);
+        // A pinned tab or a Favorite stays, back on its pinned page, as AppKit's `closePinnedTabProcessOrReset` and
+        // `closeAppTabProcess` leave it; any other tab goes.
+        let home = openarc_core::pinned_url::effective_pinned_url(
+            tab.record.placement,
+            tab.record.pinned_url_string.clone(),
+            tab.record.url_string.clone(),
+        );
+        match home {
+            Some(home) => {
+                if let Some(tab) = self.tab_mut(id)
+                    && tab.record.url_string != home
+                {
+                    tab.record.url_string = home;
+                    tab.record.page_title = None;
+                }
+            }
+            None => self.tabs.retain(|tab| tab.id() != id),
+        }
         self.selection_history.retain(|tab| tab != id);
         let shown_here = self.shown.get(&self.selected_space).is_some_and(|shown| shown == id);
         self.shown.retain(|_, shown| shown != id);
@@ -461,7 +478,11 @@ impl Session {
 
     /// The tabs Delete Space closes with it: its pinned rows and other tabs, not Favorites.
     pub fn space_tabs(&self, space_id: &str) -> Vec<TabId> {
-        self.tabs.iter().filter(|tab| !tab.is_favorite() && tab.space_id() == space_id).map(|tab| tab.id().to_owned()).collect()
+        self.tabs
+            .iter()
+            .filter(|tab| !tab.is_favorite() && tab.space_id() == space_id)
+            .map(|tab| tab.id().to_owned())
+            .collect()
     }
 
     /// Delete Space, once its tabs are closed: it goes with its folders, and the window shows the next Space, or the
@@ -576,7 +597,11 @@ impl Session {
         };
         let tree = self.tree();
         let items: Vec<CoreSidebarItem> = std::iter::once(CoreSidebarItem::Folder { id: folder_id.to_owned() })
-            .chain(tree.items(root.clone()).into_iter().filter(|item| !matches!(item, CoreSidebarItem::Folder { id } if id == folder_id)))
+            .chain(
+                tree.items(root.clone())
+                    .into_iter()
+                    .filter(|item| !matches!(item, CoreSidebarItem::Folder { id } if id == folder_id)),
+            )
             .collect();
         tree.set_items(root, items);
         self.apply_ranks(&tree);
@@ -598,7 +623,8 @@ impl Session {
         let copy = self.copy_folder(&tree, &source, source.parent_folder_id.clone(), &mut planned);
         let tree = self.tree();
         let mut siblings = tree.items(parent.clone());
-        let position = siblings.iter().position(|item| matches!(item, CoreSidebarItem::Folder { id } if id == folder_id))?;
+        let position =
+            siblings.iter().position(|item| matches!(item, CoreSidebarItem::Folder { id } if id == folder_id))?;
         siblings.retain(|item| !matches!(item, CoreSidebarItem::Folder { id } if *id == copy));
         siblings.insert(position + 1, CoreSidebarItem::Folder { id: copy.clone() });
         tree.set_items(parent, siblings);
@@ -790,12 +816,16 @@ impl Session {
             space_id: (!target_tab.is_favorite()).then(|| target_tab.space_id().to_owned()),
             folder_id: target_tab.record.pinned_folder_id.clone(),
         };
-        let (space, placement, folder) = (
-            target_tab.space_id().to_owned(),
-            target_tab.record.placement,
-            target_tab.record.pinned_folder_id.clone(),
-        );
-        self.drop_tab(dragged, container, Some(CoreSidebarItem::Tab { id: target.to_owned() }), space, placement, folder)
+        let (space, placement, folder) =
+            (target_tab.space_id().to_owned(), target_tab.record.placement, target_tab.record.pinned_folder_id.clone());
+        self.drop_tab(
+            dragged,
+            container,
+            Some(CoreSidebarItem::Tab { id: target.to_owned() }),
+            space,
+            placement,
+            folder,
+        )
     }
 
     /// Moves a tab into `container`, before `before` or last, with the Space, section and folder it lands in, as
@@ -1187,6 +1217,31 @@ mod tests {
         }
     }
 
+    #[test]
+    fn closing_a_pinned_tab_or_favorite_keeps_it_on_its_pinned_page() {
+        let mut pinned = tab("p", "s", CoreTabPlacement::SpacePinned, "https://away.example/");
+        pinned.pinned_url_string = Some("https://home.example/".to_owned());
+        pinned.page_title = Some("Away".to_owned());
+        let favorite = tab("f", "s", CoreTabPlacement::App, "https://favorite.example/");
+        let temporary = tab("t", "s", CoreTabPlacement::Temporary, "https://temporary.example/");
+        let mut session = Session::new(Some(CoreSessionSnapshot {
+            spaces: Some(vec![space("s", None)]),
+            pinned_tab_folders: Some(Vec::new()),
+            tabs: vec![pinned, favorite, temporary],
+            split_groups: None,
+        }));
+        for id in ["p", "f", "t"] {
+            session.select_tab(id);
+            assert!(session.close_tab(id));
+        }
+        let pinned = session.tab("p").expect("the pinned tab stays");
+        assert_eq!(pinned.url(), "https://home.example/");
+        assert_eq!(pinned.record.page_title, None);
+        assert_eq!(session.tab("f").map(Tab::url), Some("https://favorite.example/"));
+        assert!(session.tab("t").is_none());
+        assert_eq!(session.favorites(), vec!["f".to_owned()]);
+    }
+
     fn space(id: &str, selected: Option<i64>) -> CoreSpaceSnapshot {
         CoreSpaceSnapshot {
             id: id.to_owned(),
@@ -1301,7 +1356,10 @@ mod tests {
             ]
         );
         assert!(rows.temporary.is_empty());
-        assert_eq!(session.tab("b").and_then(|tab| tab.record.pinned_url_string.as_deref()), Some("https://b.example/"));
+        assert_eq!(
+            session.tab("b").and_then(|tab| tab.record.pinned_url_string.as_deref()),
+            Some("https://b.example/")
+        );
     }
 
     #[test]
@@ -1336,7 +1394,13 @@ mod tests {
         let inner = session.create_nested_folder(&outer).unwrap();
         assert_eq!(session.folder_tabs(&outer), vec!["a".to_owned()]);
         assert!(session.set_folder_title(&inner, "  Reading "));
-        assert!(session.rows("work").pinned.iter().any(|row| matches!(row, SidebarRow::Folder { title, depth: 1, .. } if title == "Reading")));
+        assert!(
+            session
+                .rows("work")
+                .pinned
+                .iter()
+                .any(|row| matches!(row, SidebarRow::Folder { title, depth: 1, .. } if title == "Reading"))
+        );
         assert!(session.delete_folder(&outer));
         assert!(session.folders.is_empty());
     }
@@ -1360,7 +1424,15 @@ mod tests {
         let titles: Vec<String> = rows
             .iter()
             .map(|row| match row {
-                SidebarRow::Folder { id, .. } => if *id == folder { "folder".into() } else if *id == copy { "copy".into() } else { id.clone() },
+                SidebarRow::Folder { id, .. } => {
+                    if *id == folder {
+                        "folder".into()
+                    } else if *id == copy {
+                        "copy".into()
+                    } else {
+                        id.clone()
+                    }
+                }
                 SidebarRow::Tab { id, .. } => session.tab(id).map(Tab::url).unwrap_or_default().to_owned(),
             })
             .collect();
