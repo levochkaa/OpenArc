@@ -10,7 +10,7 @@ use std::{
 use crate::{PageEvent, PageId};
 
 /// `OA_CHROME_EMBED_VERSION` this side speaks.
-pub const VERSION: u32 = 3;
+pub const VERSION: u32 = 4;
 
 pub mod key_modifiers {
     pub const SHIFT: u32 = 1 << 0;
@@ -37,6 +37,8 @@ struct Events {
     audible_changed: extern "C" fn(*mut c_void, PageId, bool),
     permission_requested: extern "C" fn(*mut c_void, PageId, u64, *const c_char, *const c_char),
     permission_withdrawn: extern "C" fn(*mut c_void, PageId, u64),
+    password_submitted: extern "C" fn(*mut c_void, PageId, *const c_char, *const c_char, *const c_char),
+    password_form_found: extern "C" fn(*mut c_void, PageId, *const c_char, *const c_char),
 }
 
 /// The engine's table (`oa_chrome_api`).
@@ -59,6 +61,7 @@ pub struct Api {
     page_stop_finding: extern "C" fn(PageId),
     page_set_muted: extern "C" fn(PageId, bool),
     permission_answer: extern "C" fn(u64, c_int),
+    page_fill_password: extern "C" fn(PageId, *const c_char, *const c_char, *const c_char, *const c_char),
 }
 
 // SAFETY: the engine's table is immutable and lives for the process; it is only called on the UI thread.
@@ -162,6 +165,23 @@ extern "C" fn permission_requested(
 extern "C" fn permission_withdrawn(context: *mut c_void, page: PageId, prompt: u64) {
     sink(context)(PageEvent::PermissionWithdrawn { page, prompt });
 }
+extern "C" fn password_submitted(
+    context: *mut c_void,
+    page: PageId,
+    url: *const c_char,
+    username: *const c_char,
+    password: *const c_char,
+) {
+    sink(context)(PageEvent::PasswordSubmitted {
+        page,
+        url: text(url),
+        username: text(username),
+        password: text(password),
+    });
+}
+extern "C" fn password_form_found(context: *mut c_void, page: PageId, frame: *const c_char, url: *const c_char) {
+    sink(context)(PageEvent::PasswordFormFound { page, frame: text(frame), url: text(url) });
+}
 
 /// `sink` receives every page's events for the rest of the process.
 pub fn set_events(sink: impl Fn(PageEvent) + 'static) {
@@ -183,6 +203,8 @@ pub fn set_events(sink: impl Fn(PageEvent) + 'static) {
         audible_changed,
         permission_requested,
         permission_withdrawn,
+        password_submitted,
+        password_form_found,
     };
     // The engine copies the table; the sink stays leaked for the process.
     (api().set_events)(&events);
@@ -250,6 +272,14 @@ pub fn set_muted(page: PageId, muted: bool) {
 /// Answers [`PageEvent::PermissionRequested`]: allow, block, or `None` to close the prompt unanswered.
 pub fn answer_permission(prompt: u64, allowed: Option<bool>) {
     (api().permission_answer)(prompt, allowed.map_or(-1, c_int::from));
+}
+
+/// Fills a saved sign-in into the frame [`PageEvent::PasswordFormFound`] named, only while its address still starts
+/// with `url_prefix`.
+pub fn fill_password(page: PageId, frame: &str, url_prefix: &str, username: &str, password: &str) {
+    let [frame, url_prefix, username, password] =
+        [frame, url_prefix, username, password].map(|value| CString::new(value).unwrap_or_default());
+    (api().page_fill_password)(page, frame.as_ptr(), url_prefix.as_ptr(), username.as_ptr(), password.as_ptr());
 }
 
 /// Closes every page ([`PageEvent::AllClosed`] follows) and ends the process.

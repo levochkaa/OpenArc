@@ -344,7 +344,7 @@ On Windows and Linux `Chromium/engine/openarc/embed_page.cc` makes it with `Crea
 window (`page-dialogs.patch` keeps `BrowserView::Show`, `ShowInactive` and `Activate` from it, as a link opening a
 tab would show it); each page's contents sit in a views widget that is a child window of the shell's page holder
 (`hosted-pages.patch`), and Chrome's active tab follows the page shown or focused, as permission prompts need.
-Embedding table version 3 (`openarc_embed.h`).
+Embedding table version 4 (`openarc_embed.h`).
 
 Checked live on Linux (WSL, Xvfb, `script/gpui_shell.sh linux-run -- --openarc-engine=chrome`, 2026-12-06):
 
@@ -361,9 +361,14 @@ Checked live on Linux (WSL, Xvfb, `script/gpui_shell.sh linux-run -- --openarc-e
   the site's answer. The Mac's GPUI shell takes the same prompt from the macOS layer.
 - **Extensions:** an unpacked extension's content script runs in the pages (`--load-extension`). Their toolbar
   buttons and the `chrome://extensions` page are not in the shell: `openarc://` pages show blank on Linux.
+- **Passwords:** a sent sign-in comes to the shell's own prompt ("Save password for <site>?", Never, Not Now,
+  Save; `password_prompt.rs`) and Chrome shows and keeps nothing. The shell keeps one sign-in per site in the
+  system's credential store and offers it when a page shows a password form ("Sign in to <site>"), filling it in
+  an isolated world as the macOS layer does. Keeping and filling are not checked live: WSL has no session D-Bus or
+  Secret Service (`gnome-keyring` is not installed and needs sudo).
 
-Left: the password manager into the shell's prompt and store (`password-prompts.patch` hooks are set only on macOS),
-extension buttons and WebUI pages, the downloads list, and all of it on Windows (its engine predates the hidden
+Left: extension buttons and WebUI pages, the downloads list, the password store checked live, and all of it on
+Windows (its engine predates the hidden
 `Browser`; a new Windows tree needs about 100 GB on a disk with 101 GB free).
 
 Also seen on Linux under Xvfb: Mesa's device-select Vulkan layer waits forever on WSLg's Wayland socket while GPUI

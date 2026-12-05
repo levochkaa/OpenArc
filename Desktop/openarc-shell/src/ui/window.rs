@@ -17,7 +17,7 @@ use crate::{
         command_bar::{self, CommandBar, CommandBarEvent, CommandBarMode, Suggestion},
         favicons, find_bar, loading_indicator,
         motion::{Animated, Curve},
-        permission_prompt, space_theme,
+        password_prompt, permission_prompt, space_theme,
         theme::{self, Theme},
     },
 };
@@ -74,6 +74,13 @@ struct PermissionRequest {
 struct OpenPermissionPrompt {
     view: Entity<permission_prompt::PermissionPrompt>,
     popup: Option<WindowHandle<permission_prompt::PermissionPrompt>>,
+    _subscription: Subscription,
+}
+
+struct OpenPasswordPrompt {
+    page: PageId,
+    view: Entity<password_prompt::PasswordPrompt>,
+    popup: Option<WindowHandle<password_prompt::PasswordPrompt>>,
     _subscription: Subscription,
 }
 
@@ -297,6 +304,10 @@ pub struct BrowserWindow {
     /// window where pages cover the window).
     permission_requests: Vec<PermissionRequest>,
     permission_prompt: Option<OpenPermissionPrompt>,
+    /// Asking to keep a sign-in or to fill a kept one, over the page it is for.
+    password_prompt: Option<OpenPasswordPrompt>,
+    /// Sites whose sign-ins the shell never asks to keep (Never), for this run.
+    never_save_passwords: std::collections::HashSet<String>,
     /// What the app menus were last set for.
     menu_state: Option<super::app_menu::MenuState>,
     window_title: String,
@@ -389,6 +400,8 @@ impl BrowserWindow {
             menu_state: None,
             permission_requests: Vec::new(),
             permission_prompt: None,
+            password_prompt: None,
+            never_save_passwords: Default::default(),
             window_title: String::new(),
             space_pager: Animated::new(0.),
             theme_from: None,
@@ -486,7 +499,172 @@ impl BrowserWindow {
             self.focus_page(window, cx);
         }
         self.sync_permission_prompt(window, cx);
+        if self.password_prompt.as_ref().is_some_and(|open| Some(open.page) != self.shown_page) {
+            self.close_password_prompt(cx);
+        }
         cx.notify();
+    }
+
+    fn close_password_prompt(&mut self, cx: &mut Context<Self>) {
+        if let Some(open) = self.password_prompt.take()
+            && let Some(popup) = open.popup
+        {
+            popup.update(cx, |_, popup, _| popup.remove_window()).ok();
+        }
+        cx.notify();
+    }
+
+    /// Asks about a sign-in over the top trailing corner of the page it is for, while that page shows.
+    fn show_password_prompt(
+        &mut self,
+        page: PageId,
+        ask: password_prompt::PasswordAsk,
+        on_choice: impl Fn(&mut Self, password_prompt::PasswordChoice, &mut Context<Self>) + 'static,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.shown_page != Some(page) {
+            return;
+        }
+        self.close_password_prompt(cx);
+        let theme = Theme::for_window(window);
+        let view = cx.new(|_| password_prompt::PasswordPrompt::new(ask, theme));
+        let subscription = cx.subscribe(&view, move |this, _, choice: &password_prompt::PasswordChoice, cx| {
+            on_choice(this, *choice, cx);
+            this.close_password_prompt(cx);
+        });
+        let popup = if crate::platform::PAGES_COVER_THE_WINDOW {
+            let inset = theme::CONTENT_EDGE_INSET;
+            let content_left = if self.sidebar_visible { self.sidebar_width } else { inset };
+            let content_width = window.viewport_size().width - content_left - inset;
+            let x = content_left + content_width - password_prompt::INSET - password_prompt::WIDTH;
+            let y = inset + password_prompt::INSET;
+            let height = view.read(cx).height();
+            let options = WindowOptions {
+                window_bounds: Some(WindowBounds::Windowed(Bounds::new(
+                    window.bounds().origin + point(x, y),
+                    size(password_prompt::WIDTH, height),
+                ))),
+                titlebar: None,
+                kind: WindowKind::PopUp,
+                focus: false,
+                show: true,
+                is_movable: false,
+                is_resizable: false,
+                is_minimizable: false,
+                window_background: WindowBackgroundAppearance::Opaque,
+                ..WindowOptions::default()
+            };
+            let owner = crate::platform::native_window(window);
+            let root = view.clone();
+            cx.open_window(options, move |popup, _| {
+                crate::platform::own_popup(popup, owner, x, y);
+                root
+            })
+            .map_err(|error| log::error!("cannot open the password prompt: {error:#}"))
+            .ok()
+        } else {
+            None
+        };
+        self.password_prompt = Some(OpenPasswordPrompt { page, view, popup, _subscription: subscription });
+        cx.notify();
+    }
+
+    /// A page sent a sign-in: unless the site's kept one is the same, the shell asks whether to keep it.
+    fn password_submitted(
+        &mut self,
+        page: PageId,
+        url: String,
+        username: String,
+        password: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(origin) = password_prompt::origin_of(&url) else { return };
+        if password.is_empty() || self.never_save_passwords.contains(&origin) {
+            return;
+        }
+        let key = password_prompt::credential_key(&origin);
+        let kept = cx.read_credentials(&key);
+        cx.spawn_in(window, async move |this, cx| {
+            let kept = kept.await.unwrap_or_else(|error| {
+                log::warn!("cannot read the kept sign-in: {error:#}");
+                None
+            });
+            if kept.as_ref().is_some_and(|(user, secret)| *user == username && secret.as_slice() == password.as_bytes())
+            {
+                return;
+            }
+            let update = kept.as_ref().is_some_and(|(user, _)| *user == username);
+            this.update_in(cx, |this, window, cx| {
+                let ask = password_prompt::PasswordAsk::Save {
+                    host: password_prompt::host_of(&origin),
+                    username: username.clone(),
+                    update,
+                };
+                let origin = origin.clone();
+                this.show_password_prompt(
+                    page,
+                    ask,
+                    move |this, choice, cx| match choice {
+                        password_prompt::PasswordChoice::Save => {
+                            let write = cx.write_credentials(&key, &username, password.as_bytes());
+                            cx.background_executor()
+                                .spawn(async move {
+                                    if let Err(error) = write.await {
+                                        log::error!("cannot keep the sign-in: {error:#}");
+                                    }
+                                })
+                                .detach();
+                        }
+                        password_prompt::PasswordChoice::Never => {
+                            this.never_save_passwords.insert(origin.clone());
+                        }
+                        _ => {}
+                    },
+                    window,
+                    cx,
+                );
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    /// A page has a password form: the site's kept sign-in is offered to fill it.
+    fn password_form_found(
+        &mut self,
+        page: PageId,
+        frame: String,
+        url: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(origin) = password_prompt::origin_of(&url) else { return };
+        let kept = cx.read_credentials(&password_prompt::credential_key(&origin));
+        cx.spawn_in(window, async move |this, cx| {
+            let Some((username, secret)) = kept.await.ok().flatten() else { return };
+            let password = String::from_utf8_lossy(&secret).into_owned();
+            this.update_in(cx, |this, window, cx| {
+                let ask = password_prompt::PasswordAsk::Fill {
+                    host: password_prompt::host_of(&origin),
+                    accounts: vec![username.clone()],
+                };
+                this.show_password_prompt(
+                    page,
+                    ask,
+                    move |this, choice, _| {
+                        if choice == password_prompt::PasswordChoice::Fill(0) {
+                            this.engine.fill_password(page, &frame, &origin, &username, &password);
+                        }
+                    },
+                    window,
+                    cx,
+                );
+            })
+            .ok();
+        })
+        .detach();
     }
 
     /// Shows the shown page's first permission request, and takes away a prompt whose page or request is gone.
@@ -668,7 +846,16 @@ impl BrowserWindow {
                 self.permission_requests.retain(|request| request.prompt != prompt);
                 self.sync_permission_prompt(window, cx);
             }
+            PageEvent::PasswordSubmitted { page, url, username, password } => {
+                self.password_submitted(page, url, username, password, window, cx);
+            }
+            PageEvent::PasswordFormFound { page, frame, url } => {
+                self.password_form_found(page, frame, url, window, cx);
+            }
             PageEvent::Closed(page) => {
+                if self.password_prompt.as_ref().is_some_and(|open| open.page == page) {
+                    self.close_password_prompt(cx);
+                }
                 self.permission_requests.retain(|request| request.page != page);
                 self.sync_permission_prompt(window, cx);
                 self.closing.remove(&page);
@@ -1883,6 +2070,12 @@ impl Render for BrowserWindow {
                 // Over the top of the asking page, 12 pt in, as AppKit's prompt sits.
                 let x = content_left + permission_prompt::INSET;
                 let y = theme::CONTENT_EDGE_INSET + permission_prompt::INSET;
+                deferred(anchored().position(point(x, y)).child(open.view.clone())).with_priority(1)
+            }))
+            .children(self.password_prompt.as_ref().filter(|open| open.popup.is_none()).map(|open| {
+                // Over the page's top trailing corner, 12 pt in, as AppKit's prompt sits.
+                let x = content_left + content_width - password_prompt::INSET - password_prompt::WIDTH;
+                let y = theme::CONTENT_EDGE_INSET + password_prompt::INSET;
                 deferred(anchored().position(point(x, y)).child(open.view.clone())).with_priority(1)
             }))
             .children(self.find_bar.as_ref().filter(|(_, _, popup)| popup.is_none()).map(|(bar, ..)| {

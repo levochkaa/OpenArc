@@ -14,7 +14,7 @@
 extern "C" {
 #endif
 
-#define OA_CHROME_EMBED_VERSION 3u
+#define OA_CHROME_EMBED_VERSION 4u
 
 /// A page the engine made, numbered from 1. 0 is no page.
 typedef uint64_t oa_chrome_page_id;
@@ -72,6 +72,15 @@ typedef struct oa_chrome_events {
                                const char* kinds);
   /// Chrome withdrew the prompt (the page navigated or closed): the shell takes it away unanswered.
   void (*permission_withdrawn)(void* context, oa_chrome_page_id page, uint64_t prompt);
+  /// Version 4. A sign-in Chrome's password manager saw sent and would ask to save: the shell asks and keeps it;
+  /// Chrome shows and saves nothing. `url` is the address of the frame whose form sent it.
+  void (*password_submitted)(void* context,
+                             oa_chrome_page_id page,
+                             const char* url,
+                             const char* username,
+                             const char* password);
+  /// A frame of the page has a password form, once per document; `frame` names it for page_fill_password.
+  void (*password_form_found)(void* context, oa_chrome_page_id page, const char* frame, const char* url);
 } oa_chrome_events;
 
 typedef struct oa_chrome_api {
@@ -103,6 +112,13 @@ typedef struct oa_chrome_api {
   void (*page_set_muted)(oa_chrome_page_id page, bool muted);
   /// Version 3. Answers permission_requested: 1 allows, 0 blocks, -1 closes the prompt without an answer.
   void (*permission_answer)(uint64_t prompt, int answer);
+  /// Version 4. Fills a saved sign-in into `frame` (from password_form_found; empty is the main frame), only while
+  /// the frame's address still starts with `url_prefix`, the sign-in's origin.
+  void (*page_fill_password)(oa_chrome_page_id page,
+                             const char* frame,
+                             const char* url_prefix,
+                             const char* username,
+                             const char* password);
 } oa_chrome_api;
 
 /// The shell library's entry: starts the shell on Chrome's UI thread and returns 0, or not 0 when it cannot run.

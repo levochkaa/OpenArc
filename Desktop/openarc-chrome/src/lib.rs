@@ -58,6 +58,20 @@ pub enum PageEvent {
         page: PageId,
         prompt: u64,
     },
+    /// A sign-in the page sent that Chrome would ask to save; the shell asks and keeps it. `url` is the address of
+    /// the frame whose form sent it.
+    PasswordSubmitted {
+        page: PageId,
+        url: String,
+        username: String,
+        password: String,
+    },
+    /// A frame of the page has a password form; `frame` names it for `fill_password`.
+    PasswordFormFound {
+        page: PageId,
+        frame: String,
+        url: String,
+    },
     Closed(PageId),
     AllClosed,
     /// A key kept from pages (Windows and Linux, `embed::reserve_key`) was pressed in this page, which never saw it.

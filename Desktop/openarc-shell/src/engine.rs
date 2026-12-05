@@ -57,6 +57,20 @@ pub enum PageEvent {
         page: PageId,
         prompt: u64,
     },
+    /// A sign-in the page sent; the shell asks whether to keep it. `url` is the sending frame's address.
+    PasswordSubmitted {
+        page: PageId,
+        url: String,
+        username: String,
+        password: String,
+    },
+    /// A frame of the page has a password form; the shell offers a kept sign-in with
+    /// [`PageEngine::fill_password`].
+    PasswordFormFound {
+        page: PageId,
+        frame: String,
+        url: String,
+    },
     Closed(PageId),
     /// Every page closed after [`PageEngine::quit`].
     AllClosed,
@@ -121,6 +135,11 @@ pub trait PageEngine {
     /// Answers [`PageEvent::PermissionRequested`]: allow, block, or `None` to close the prompt unanswered.
     fn answer_permission(&self, prompt: u64, allowed: Option<bool>) {
         let _ = (prompt, allowed);
+    }
+    /// Fills a kept sign-in into the frame [`PageEvent::PasswordFormFound`] named, while its address still starts
+    /// with `url_prefix`.
+    fn fill_password(&self, page: PageId, frame: &str, url_prefix: &str, username: &str, password: &str) {
+        let _ = (page, frame, url_prefix, username, password);
     }
     /// Closes every page; [`PageEvent::AllClosed`] follows and the engine's message loop returns.
     fn quit(&self);
@@ -281,6 +300,10 @@ impl ChromeEngine {
                 PageEvent::PermissionRequested { page, prompt, origin, kinds }
             }
             Chrome::PermissionWithdrawn { page, prompt } => PageEvent::PermissionWithdrawn { page, prompt },
+            Chrome::PasswordSubmitted { page, url, username, password } => {
+                PageEvent::PasswordSubmitted { page, url, username, password }
+            }
+            Chrome::PasswordFormFound { page, frame, url } => PageEvent::PasswordFormFound { page, frame, url },
             Chrome::Closed(page) => PageEvent::Closed(page),
             Chrome::AllClosed => PageEvent::AllClosed,
             Chrome::ReservedKey(page, id) => PageEvent::ReservedKey(page, id),
@@ -339,6 +362,10 @@ impl PageEngine for ChromeEngine {
         openarc_chrome::answer_permission(prompt, allowed);
     }
 
+    fn fill_password(&self, page: PageId, frame: &str, url_prefix: &str, username: &str, password: &str) {
+        openarc_chrome::fill_password(page, frame, url_prefix, username, password);
+    }
+
     fn set_bounds(&self, _page: PageId, _bounds: (i32, i32, i32, i32)) {}
 
     fn close(&self, page: PageId) {
@@ -383,6 +410,10 @@ impl EmbeddedChromeEngine {
                 PageEvent::PermissionRequested { page, prompt, origin, kinds }
             }
             Chrome::PermissionWithdrawn { page, prompt } => PageEvent::PermissionWithdrawn { page, prompt },
+            Chrome::PasswordSubmitted { page, url, username, password } => {
+                PageEvent::PasswordSubmitted { page, url, username, password }
+            }
+            Chrome::PasswordFormFound { page, frame, url } => PageEvent::PasswordFormFound { page, frame, url },
             Chrome::Closed(page) => PageEvent::Closed(page),
             Chrome::AllClosed => PageEvent::AllClosed,
             Chrome::ReservedKey(page, id) => PageEvent::ReservedKey(page, id),
@@ -447,6 +478,10 @@ impl PageEngine for EmbeddedChromeEngine {
 
     fn answer_permission(&self, prompt: u64, allowed: Option<bool>) {
         openarc_chrome::embed::answer_permission(prompt, allowed);
+    }
+
+    fn fill_password(&self, page: PageId, frame: &str, url_prefix: &str, username: &str, password: &str) {
+        openarc_chrome::embed::fill_password(page, frame, url_prefix, username, password);
     }
 
     fn set_muted(&self, page: PageId, muted: bool) {

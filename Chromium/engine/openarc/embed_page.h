@@ -28,6 +28,11 @@ void StopFindingInPage(oa_chrome_page_id page);
 void SetPageMuted(oa_chrome_page_id page, bool muted);
 // 1 allows, 0 blocks, -1 closes the prompt without an answer.
 void AnswerPermission(uint64_t prompt, int answer);
+void FillPassword(oa_chrome_page_id page,
+                  const char* frame,
+                  const char* url_prefix,
+                  const char* username,
+                  const char* password);
 void ClosePage(oa_chrome_page_id page);
 // Closes every page and reports all_pages_closed; `done` runs after it.
 void CloseAllPages(void (*done)());

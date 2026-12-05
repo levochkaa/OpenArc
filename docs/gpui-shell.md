@@ -233,8 +233,8 @@ slot.
 - Windows: the CEF sandbox, IME into pages, and the `RefCell already borrowed` errors logged while the
   pop-up closes (Windows sends activation messages during GPUI's update; nothing is lost but those events).
 - Linux: the CEF sandbox, native Wayland, IME into pages, and fonts beyond the first installed of a short list of desktop faces (`theme::choose_ui_font`).
-- On the Chrome engine: the password manager in the shell, the downloads list, extensions' buttons and WebUI pages
-  on Windows and Linux, and the Windows engine rebuilt with the hidden `Browser`.
+- On the Chrome engine: the downloads list, extensions' buttons and WebUI pages on Windows and Linux, several
+  sign-ins per site in the password store, and the Windows engine rebuilt with the hidden `Browser`.
 - Site icons (rows show the site's first letter), the Space's colors, Favorites editing, folder editing,
   Split View, downloads, extensions' buttons, permission prompts, find in page, context menus beyond the page's own,
   settings, history and the rest of the AppKit interface.

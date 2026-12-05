@@ -24,6 +24,8 @@ struct Callbacks {
     audible_changed: extern "C" fn(*mut c_void, PageId, bool),
     permission_requested: extern "C" fn(*mut c_void, PageId, u64, *const c_char, *const c_char),
     permission_withdrawn: extern "C" fn(*mut c_void, PageId, u64),
+    password_submitted: extern "C" fn(*mut c_void, PageId, *const c_char, *const c_char, *const c_char),
+    password_form_found: extern "C" fn(*mut c_void, PageId, *const c_char, *const c_char),
 }
 
 unsafe extern "C" {
@@ -47,6 +49,13 @@ unsafe extern "C" {
     fn oa_chrome_page_stop_finding(page: PageId, clear_selection: bool);
     fn oa_chrome_quit();
     fn oa_chrome_permission_answer(prompt: u64, answer: c_int);
+    fn oa_chrome_page_fill_password(
+        page: PageId,
+        frame: *const c_char,
+        url_prefix: *const c_char,
+        username: *const c_char,
+        password: *const c_char,
+    );
 }
 
 fn text(value: *const c_char) -> String {
@@ -108,6 +117,23 @@ extern "C" fn permission_requested(
 extern "C" fn permission_withdrawn(context: *mut c_void, page: PageId, prompt: u64) {
     sink(context)(PageEvent::PermissionWithdrawn { page, prompt });
 }
+extern "C" fn password_submitted(
+    context: *mut c_void,
+    page: PageId,
+    url: *const c_char,
+    username: *const c_char,
+    password: *const c_char,
+) {
+    sink(context)(PageEvent::PasswordSubmitted {
+        page,
+        url: text(url),
+        username: text(username),
+        password: text(password),
+    });
+}
+extern "C" fn password_form_found(context: *mut c_void, page: PageId, frame: *const c_char, url: *const c_char) {
+    sink(context)(PageEvent::PasswordFormFound { page, frame: text(frame), url: text(url) });
+}
 extern "C" fn page_opened(context: *mut c_void, opener: PageId, page: PageId, url: *const c_char, foreground: bool) {
     sink(context)(PageEvent::Opened { opener, page, url: text(url), foreground });
 }
@@ -145,6 +171,8 @@ pub fn run(args: &[String], sink: impl Fn(PageEvent) + 'static, ready: impl FnOn
         audible_changed,
         permission_requested,
         permission_withdrawn,
+        password_submitted,
+        password_form_found,
     };
     // Chromium keeps argv for the whole process.
     let strings: &'static [CString] =
@@ -232,6 +260,17 @@ pub fn set_muted(page: PageId, muted: bool) {
 pub fn answer_permission(prompt: u64, allowed: Option<bool>) {
     // SAFETY: a prompt id the layer reported, or one it ignores.
     unsafe { oa_chrome_permission_answer(prompt, allowed.map_or(-1, c_int::from)) }
+}
+
+/// Fills a saved sign-in into the frame [`PageEvent::PasswordFormFound`] named, only while its address still starts
+/// with `url_prefix`.
+pub fn fill_password(page: PageId, frame: &str, url_prefix: &str, username: &str, password: &str) {
+    let [frame, url_prefix, username, password] =
+        [frame, url_prefix, username, password].map(|value| CString::new(value).unwrap_or_default());
+    // SAFETY: NUL-terminated strings that live for the call; an id the layer made, or one it ignores.
+    unsafe {
+        oa_chrome_page_fill_password(page, frame.as_ptr(), url_prefix.as_ptr(), username.as_ptr(), password.as_ptr())
+    }
 }
 
 pub fn stop_finding(page: PageId) {

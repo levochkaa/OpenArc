@@ -27,6 +27,9 @@ typedef struct oa_chrome_callbacks {
   void (*audible_changed)(void* context, oa_page_id page, bool audible);
   void (*permission_requested)(void* context, oa_page_id page, uint64_t prompt, const char* origin, const char* kinds);
   void (*permission_withdrawn)(void* context, oa_page_id page, uint64_t prompt);
+  void (*password_submitted)(void* context, oa_page_id page, const char* url, const char* username,
+                             const char* password);
+  void (*password_form_found)(void* context, oa_page_id page, const char* frame, const char* url);
 } oa_chrome_callbacks;
 
 static oa_chrome_callbacks g_callbacks;
@@ -178,6 +181,21 @@ static oa_page_id Register(id<BrowserChromePage> page);
   g_callbacks.permission_requested(g_callbacks.context, self.pageID, promptID, Text(origin),
                                    Text([kinds componentsJoinedByString:@","]));
   return YES;
+}
+
+- (void)chromePage:(id)page didFindPasswordFormInFrame:(NSString*)frameID urlString:(NSString*)urlString {
+  if (g_callbacks.password_form_found) {
+    g_callbacks.password_form_found(g_callbacks.context, self.pageID, Text(frameID), Text(urlString));
+  }
+}
+
+- (void)chromePage:(id)page
+    didSubmitPasswordWithURLString:(NSString*)urlString
+                          username:(NSString*)username
+                          password:(NSString*)password {
+  if (g_callbacks.password_submitted) {
+    g_callbacks.password_submitted(g_callbacks.context, self.pageID, Text(urlString), Text(username), Text(password));
+  }
 }
 
 - (void)chromePage:(id)page didWithdrawSitePermissionPrompt:(uint64_t)promptID {
@@ -346,6 +364,22 @@ void oa_chrome_quit(void) {
     g_callbacks.all_pages_closed(g_callbacks.context);
   }
   [Engine() quit];
+}
+
+/// Fills a saved sign-in into the frame the page announced, while its address still starts with `url_prefix`.
+void oa_chrome_page_fill_password(oa_page_id page,
+                                  const char* frame,
+                                  const char* url_prefix,
+                                  const char* username,
+                                  const char* password) {
+  id<BrowserChromePage> chrome_page = g_pages[@(page)];
+  if (![chrome_page respondsToSelector:@selector(fillPasswordInFrame:urlPrefix:username:password:)]) {
+    return;
+  }
+  [chrome_page fillPasswordInFrame:@(frame ?: "")
+                         urlPrefix:@(url_prefix ?: "")
+                          username:@(username ?: "")
+                          password:@(password ?: "")];
 }
 
 /// Answers a permission prompt the shell showed: 1 allows, 0 blocks, -1 closes it without an answer.

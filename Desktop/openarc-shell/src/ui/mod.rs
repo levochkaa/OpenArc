@@ -11,6 +11,7 @@ pub mod folder_icon;
 pub mod icon_picker;
 pub mod loading_indicator;
 pub mod motion;
+pub mod password_prompt;
 pub mod permission_prompt;
 pub mod space_theme;
 pub mod symbols;

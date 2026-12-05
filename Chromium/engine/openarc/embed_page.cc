@@ -8,6 +8,7 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <set>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -16,16 +17,20 @@
 
 #include "base/compiler_specific.h"
 #include "base/functional/bind.h"
+#include "base/json/json_writer.h"
 #include "base/memory/raw_ptr.h"
 #include "base/memory/weak_ptr.h"
 #include "base/no_destructor.h"
 #include "base/scoped_observation.h"
+#include "base/strings/string_number_conversions.h"
 #include "base/strings/utf_string_conversions.h"
 #include "base/task/single_thread_task_runner.h"
+#include "base/values.h"
 #include "build/build_config.h"
 #include "chrome/browser/lifetime/browser_shutdown.h"
 #include "chrome/browser/openarc_engine_hooks.h"
 #include "chrome/browser/openarc_permission_hooks.h"
+#include "chrome/common/chrome_isolated_world_ids.h"
 #include "chrome/browser/profiles/profile.h"
 #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
 #include "chrome/browser/ui/browser_window/public/create_browser_window.h"
@@ -38,6 +43,7 @@
 #include "components/find_in_page/find_tab_helper.h"
 #include "components/find_in_page/find_types.h"
 #include "components/input/native_web_keyboard_event.h"
+#include "components/password_manager/content/browser/openarc_password_hooks.h"
 #include "components/permissions/permission_request.h"
 #include "components/permissions/request_type.h"
 #include "components/tabs/public/tab_interface.h"
@@ -684,6 +690,91 @@ std::unique_ptr<permissions::PermissionPrompt> PagePermissionPrompt(content::Web
   return prompt;
 }
 
+// A sign-in Chrome's password manager would ask to save: the shell asks and keeps it, so Chrome neither shows its
+// prompt nor saves (patches/password-prompts.patch). As chrome_page.mm does on macOS.
+bool PasswordSubmitted(content::WebContents* contents,
+                       const GURL& url,
+                       const std::u16string& username,
+                       const std::u16string& password) {
+  Page* page = PageFor(contents);
+  if (!page || !g_events.password_submitted) {
+    return false;
+  }
+  Notify(g_events.password_submitted, page->id(), url.spec().c_str(), base::UTF16ToUTF8(username).c_str(),
+         base::UTF16ToUTF8(password).c_str());
+  return true;
+}
+
+// The frame a password form was announced from, as the shell names it: the frame's process and routing ids.
+std::string FrameName(content::RenderFrameHost* frame) {
+  content::GlobalRenderFrameHostId id = frame->GetGlobalId();
+  return base::NumberToString(id.child_id.value()) + ":" + base::NumberToString(id.frame_routing_id);
+}
+
+content::RenderFrameHost* FrameNamed(std::string_view name) {
+  const size_t colon = name.find(':');
+  int child = 0;
+  int routing = 0;
+  if (colon == std::string_view::npos || !base::StringToInt(name.substr(0, colon), &child) ||
+      !base::StringToInt(name.substr(colon + 1), &routing)) {
+    return nullptr;
+  }
+  return content::RenderFrameHost::FromID(child, routing);
+}
+
+// A frame of one of OpenArc's pages has a password form: the shell offers its saved sign-ins once per document.
+void PasswordFormFound(content::RenderFrameHost* frame) {
+  content::WebContents* contents = content::WebContents::FromRenderFrameHost(frame);
+  Page* page = contents ? PageFor(contents) : nullptr;
+  if (!page || !g_events.password_form_found) {
+    return;
+  }
+  // Chrome parses a document's forms again as they change; the frame token and address name the document.
+  static base::NoDestructor<std::set<std::string>> announced;
+  const std::string key = frame->GetFrameToken().ToString() + " " + frame->GetLastCommittedURL().spec();
+  if (!announced->insert(key).second) {
+    return;
+  }
+  if (announced->size() > 1000) {
+    announced->clear();
+    announced->insert(key);
+  }
+  Notify(g_events.password_form_found, page->id(), FrameName(frame).c_str(),
+         frame->GetLastCommittedURL().spec().c_str());
+}
+
+// Fills the first password field of the frame's document and the username field before it, as CEF's renderer
+// does (Sources/Helper/RendererProcessApp.cc). Runs in an isolated world, so the page's scripts never see the
+// call; the page sees input and change events as from typing.
+constexpr char kPasswordFillScript[] = R"JS(
+(function (username, password) {
+  'use strict';
+  const Input = HTMLInputElement;
+  const setValue = Object.getOwnPropertyDescriptor(Input.prototype, 'value').set;
+  const textTypes = new Set(['text', 'email', 'tel', '']);
+  function usernameField(field) {
+    const root = field.form || document;
+    const inputs = Array.from(root.querySelectorAll('input'));
+    const named = inputs.find((i) => /username|email/.test(i.autocomplete || '') && textTypes.has(i.type));
+    if (named) return named;
+    for (let i = inputs.indexOf(field) - 1; i >= 0; i--) {
+      if (textTypes.has(inputs[i].type)) return inputs[i];
+    }
+    return null;
+  }
+  function put(field, value) {
+    setValue.call(field, value);
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+    field.dispatchEvent(new Event('change', { bubbles: true }));
+  }
+  const field = document.querySelector('input[type="password"]');
+  if (!field) return;
+  const user = usernameField(field);
+  if (user && username) put(user, username);
+  put(field, password);
+})
+)JS";
+
 Page* Find(oa_chrome_page_id page) {
   auto it = Pages().find(page);
   return it == Pages().end() ? nullptr : it->second.get();
@@ -734,6 +825,43 @@ void SetProfile(Profile* profile) {
   g_target_url = &TargetURL;
   g_navigation_throttles = &NavigationThrottles;
   g_permission_prompt = &PagePermissionPrompt;
+  g_password_submitted = &PasswordSubmitted;
+  g_password_form_found = &PasswordFormFound;
+}
+
+void FillPassword(oa_chrome_page_id page,
+                  const char* frame_name,
+                  const char* url_prefix,
+                  const char* username,
+                  const char* password) {
+  Page* found = Find(page);
+  content::WebContents* contents = found ? found->contents() : nullptr;
+  if (!contents || !url_prefix || !username || !password) {
+    return;
+  }
+  content::RenderFrameHost* frame =
+      frame_name && *frame_name ? FrameNamed(frame_name) : contents->GetPrimaryMainFrame();
+  if (!frame || content::WebContents::FromRenderFrameHost(frame) != contents) {
+    return;
+  }
+  // The frame may have gone somewhere else since the question: it gets nothing then.
+  const std::string url = frame->GetLastCommittedURL().spec();
+  const std::string prefix = url_prefix;
+  if (prefix.empty() || url.rfind(prefix, 0) != 0 ||
+      (url.size() > prefix.size() && url[prefix.size()] != '/' && url[prefix.size()] != ':')) {
+    return;
+  }
+  base::ListValue arguments;
+  arguments.Append(username);
+  arguments.Append(password);
+  std::optional<std::string> json = base::WriteJson(arguments);
+  if (!json) {
+    return;
+  }
+  // The JSON array's brackets become the call's parentheses.
+  const std::string call = std::string(kPasswordFillScript) + "(" + json->substr(1, json->size() - 2) + ")";
+  frame->ExecuteJavaScriptInIsolatedWorld(base::UTF8ToUTF16(call), base::NullCallback(),
+                                          ISOLATED_WORLD_ID_CHROME_INTERNAL);
 }
 
 void AnswerPermission(uint64_t prompt, int answer) {
