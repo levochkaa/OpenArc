@@ -338,7 +338,18 @@ def seed(appkit: Copy) -> None:
             agent("open", pages.url(name))
         home = agent("spaces").stdout
         log(f"Spaces: {home.strip()[:300]}")
-        agent("space", "new", "Work", "--color", "#3b6fd8")
+        # Green goes into a folder of its own, through the Tabs menu, and keeps its default name.
+        tabs = json.loads(agent("tabs").stdout or "[]")
+        tabs = tabs.get("tabs", tabs) if isinstance(tabs, dict) else tabs
+        green = next((tab["id"] for tab in tabs if tab.get("title") == "Green"), None)
+        if green:
+            agent("select", green)
+            time.sleep(0.5)
+            run([str(BIN / "ax"), "menu", str(appkit.pid), "Tabs", "New Folder"], check=False)
+            time.sleep(0.8)
+            run([str(BIN / "ax"), "key", str(appkit.pid), "return"], check=False)
+            time.sleep(0.5)
+        agent("space", "new", "Work", "--color", "#3b6fd8", "--icon", "star.fill")
         agent("space", "select", "Work")
         agent("open", pages.url("gray.html"))
         agent("space", "select", first_space(home))

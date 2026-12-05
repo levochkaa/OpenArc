@@ -7,6 +7,7 @@
 //   ax key PID COMBO...    posts each combo (`cmd+s`, `escape`, `cmd+alt+right`) to the process; prints the time
 //                          of the first, in ms of CLOCK_UPTIME_RAW
 //   ax type PID TEXT       posts TEXT key by key
+//   ax menu PID TITLE...   presses the menu item at that path of titles (a trailing … may be left out)
 //
 // Keys carry their Latin character, so the user's keyboard layout does not change what the app reads. A combo that
 // is a menu item's key equivalent presses that item, as the key would in an active app: a background app's menus get
@@ -117,7 +118,34 @@ func menuItem(for combo: String, in app: AXUIElement) -> AXUIElement? {
     return found
 }
 
+/// The menu bar item at a path of titles.
+func menuItem(path: [String], in app: AXUIElement) -> AXUIElement? {
+    guard let bar = attribute(app, kAXMenuBarAttribute) else { return nil }
+    var current = bar as! AXUIElement
+    for title in path {
+        var found: AXUIElement?
+        _ = walk(current) { element in
+            guard found == nil else { return false }
+            let name = (attribute(element, kAXTitleAttribute) as? String ?? "")
+            if element != current, name == title || name == title + "…" || name == title + "..." {
+                found = element
+                return false
+            }
+            return true
+        }
+        guard let found else { return nil }
+        current = found
+    }
+    return current
+}
+
 switch arguments[1] {
+case "menu":
+    guard let item = menuItem(path: Array(arguments[3...]), in: app) else {
+        FileHandle.standardError.write("no menu item \(arguments[3...].joined(separator: " > "))\n".data(using: .utf8)!)
+        exit(1)
+    }
+    exit(AXUIElementPerformAction(item, kAXPressAction as CFString) == .success ? 0 : 1)
 case "key", "type":
     let combos = arguments[1] == "key" ? Array(arguments[3...]) : arguments[3].map { $0 == "\n" ? "return" : $0 == " " ? "space" : String($0) }
     if combos.count == 1, let item = menuItem(for: combos[0], in: app) {

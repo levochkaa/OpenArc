@@ -42,6 +42,9 @@ pub struct Assets;
 
 impl AssetSource for Assets {
     fn load(&self, path: &str) -> Result<Option<Cow<'static, [u8]>>> {
+        if path.starts_with("folder-icon/") {
+            return Ok(super::folder_icon::load(path).map(Cow::Owned));
+        }
         if path.starts_with("symbols/") {
             return Ok(super::symbols::load(path).map(Cow::Owned));
         }

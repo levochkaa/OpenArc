@@ -12,7 +12,7 @@ use crate::{
     session::SidebarRow,
     ui::{
         chrome_button::{ButtonStyle, PressEffect, chrome_button},
-        favicons,
+        favicons, folder_icon,
         motion::{Animated, Curve},
         symbols::{Weight, symbol},
         theme::{self, Theme},
@@ -214,6 +214,9 @@ impl BrowserWindow {
         let rows = self.session.rows(&space.id);
         let space_id: SharedString = format!("browser.sidebar.space-header.{}", space.id).into();
         let hovered_space = self.hovered_row.as_deref() == Some(space_id.as_ref());
+        // A Space with an icon of its own shows it before its name.
+        let space_icon = (space.system_image_name != openarc_core::sync::model::default_space_icon())
+            .then(|| symbol(&space.system_image_name, theme::SPACE_SYMBOL_SIZE, Weight::Regular));
         let title_row = row_frame(
             RowLook {
                 id: space_id.clone(),
@@ -222,9 +225,27 @@ impl BrowserWindow {
                 semibold: true,
                 title_color: theme.sidebar_dim_text,
                 // A Space without its own icon shows only its name.
-                title_x: theme::SIDEBAR_SPACE_TITLE_X + px(2.),
-                icon: None,
-                icon_size: gpui::size(px(0.), px(0.)),
+                title_x: if space_icon.is_some() { theme::ROW_TITLE_X } else { theme::SIDEBAR_SPACE_TITLE_X } + px(2.),
+                icon: space_icon.as_ref().map(|glyph| {
+                    div()
+                        .size_full()
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .child(
+                            svg()
+                                .path(glyph.path.clone())
+                                .w(glyph.size.width)
+                                .h(glyph.size.height)
+                                .text_color(theme.primary_text),
+                        )
+                        .into_any_element()
+                }),
+                icon_size: if space_icon.is_some() {
+                    gpui::size(px(theme::SPACE_SYMBOL_SIZE + 4.), px(theme::SPACE_SYMBOL_SIZE + 4.))
+                } else {
+                    gpui::size(px(0.), px(0.))
+                },
                 fill: hovered_space.then_some(theme.row_hover),
                 indent: px(0.),
                 trailing: width - theme::ROW_TRAILING_PADDING,
@@ -248,7 +269,7 @@ impl BrowserWindow {
                 SidebarRow::Folder { id, title, depth, expanded } => (
                     format!("folder:{id}"),
                     theme::ROW_HEIGHT,
-                    self.render_folder_row(id, title, *depth, *expanded, width, theme, cx),
+                    self.render_folder_row(id, title, *depth, *expanded, width, theme, window, cx),
                 ),
             });
         }
@@ -420,13 +441,14 @@ impl BrowserWindow {
 
     #[allow(clippy::too_many_arguments)]
     fn render_folder_row(
-        &self,
+        &mut self,
         id: &str,
         title: &str,
         depth: usize,
         expanded: bool,
         width: Pixels,
         theme: &Theme,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let row_id: SharedString = format!("browser.sidebar.folder.{id}").into();
@@ -434,7 +456,16 @@ impl BrowserWindow {
         let indent = theme::FOLDER_INDENT * depth as f32;
         let folder = id.to_owned();
         let hover_id = row_id.clone();
-        let glyph = symbol(if expanded { "folder" } else { "folder.fill" }, 15., Weight::Regular);
+        // The icon opens with the folder over 0.25 s.
+        let openness =
+            self.folder_openness.entry(id.to_owned()).or_insert_with(|| Animated::new(if expanded { 1. } else { 0. }));
+        openness.set(if expanded { 1. } else { 0. }, Curve::STANDARD);
+        let (open, opening) = (openness.value(), openness.is_running());
+        if opening {
+            window.request_animation_frame();
+        }
+        let folder_icon =
+            folder_icon::icon(open, theme.sidebar_folder_stroke, theme.sidebar_folder_back, theme.sidebar_folder_fill);
         row_frame(
             RowLook {
                 id: row_id.clone(),
@@ -444,9 +475,23 @@ impl BrowserWindow {
                 title_color: theme.sidebar_row_text,
                 title_x: indent + theme::ROW_TITLE_X + px(2.),
                 icon: Some(
-                    svg().path(glyph.path).size_full().text_color(theme.sidebar_folder_stroke).into_any_element(),
+                    div()
+                        .size_full()
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .relative()
+                        // The open panels reach past the icon's square, as AppKit's layers do.
+                        .child(
+                            gpui::img(folder_icon)
+                                .absolute()
+                                .left(px((21. - folder_icon::SIDE) / 2. - folder_icon::MARGIN))
+                                .top(px((21. - folder_icon::SIDE) / 2. - folder_icon::MARGIN))
+                                .size(px(folder_icon::SIDE + 2. * folder_icon::MARGIN)),
+                        )
+                        .into_any_element(),
                 ),
-                icon_size: glyph.size,
+                icon_size: gpui::size(px(21.), px(21.)),
                 fill: hovered.then_some(theme.row_hover),
                 indent,
                 trailing: width - theme::ROW_TRAILING_PADDING,
@@ -545,10 +590,23 @@ impl BrowserWindow {
         .accessibility_id("browser.sidebar.create-space")
         .aria_label("New Space");
         let selected = self.session.selected_space().id.clone();
-        let spaces: Vec<(String, bool)> =
-            self.session.spaces.iter().map(|space| (space.id.clone(), space.id == selected)).collect();
+        let default_icon = openarc_core::sync::model::default_space_icon();
+        // A Space without its own icon shows as a dot.
+        let spaces: Vec<(String, bool, String)> = self
+            .session
+            .spaces
+            .iter()
+            .map(|space| {
+                let icon = if space.system_image_name == default_icon {
+                    "space.dot".to_owned()
+                } else {
+                    space.system_image_name.clone()
+                };
+                (space.id.clone(), space.id == selected, icon)
+            })
+            .collect();
         let mut dock = div().flex_1().min_w_0().h_full().flex().justify_center();
-        for (id, is_selected) in spaces {
+        for (id, is_selected, icon) in spaces {
             let mut style = ButtonStyle::sidebar_dock_space(theme);
             if is_selected {
                 style.foreground = theme.primary_text;
@@ -558,7 +616,7 @@ impl BrowserWindow {
                 div().w(theme::SIDEBAR_DOCK_ITEM_WIDTH).h_full().flex().justify_center().child(
                     chrome_button(
                         SharedString::from(format!("browser.sidebar.select-space.{id}")),
-                        "space.dot",
+                        &icon,
                         style,
                         PressEffect::Compress,
                         true,

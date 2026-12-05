@@ -29,6 +29,7 @@ pub const ROW_LEADING_COLUMN: Pixels = px(36.);
 /// Where a row's title starts: labels draw their text 2 pt inside their frame.
 pub const ROW_TITLE_X: Pixels = px(34.);
 pub const SPACE_FONT_SIZE: Pixels = px(13.);
+pub const SPACE_SYMBOL_SIZE: f32 = 14.;
 pub const FAVICON_SIZE: Pixels = px(16.);
 pub const FOLDER_INDENT: Pixels = px(16.);
 pub const ROW_PRESSED_SCALE: f32 = 0.985;
