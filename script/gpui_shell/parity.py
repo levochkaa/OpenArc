@@ -412,6 +412,9 @@ SCENARIO: list[dict] = [
     {"name": "tab-menu", "menu": "browser.sidebar.tab.", "label": "Orange", "pointer": True},
     {"name": "pinned-tab-menu", "menu": "browser.sidebar.tab.", "label": "Blue", "pointer": True},
     {"name": "space-menu", "menu": "browser.sidebar.space-header.", "right_click": True, "pointer": True},
+    {"name": "space-rename", "menu": "browser.sidebar.space-header.", "right_click": True, "choose": "Rename Space…",
+     "settle": 0.8, "pointer": True},
+    {"name": "space-renamed", "type": "Reading\n", "settle": 1.0, "pointer": True},
     {"name": "duplicate-tab", "menu": "browser.sidebar.tab.", "label": "Orange", "choose": "Duplicate",
      "settle": 1.5, "pointer": True, "right_click": True},
     # The pointer resting on a row shows its tooltip after 1.48 s (the copy comes to the front for it).

@@ -435,6 +435,19 @@ impl Session {
         SpaceRows { pinned, temporary: tab_items(tree.items(container)) }
     }
 
+    /// Rename Space: the title trimmed; an empty one gives the Space "Space N" by its place, as the Mac app does.
+    pub fn set_space_title(&mut self, space_id: &str, title: &str) -> bool {
+        let Some(index) = self.spaces.iter().position(|space| space.id == space_id) else { return false };
+        let title = openarc_core::tab_selection::trimmed_title(Some(title.to_owned()))
+            .unwrap_or_else(|| format!("Space {}", index + 1));
+        let space = &mut self.spaces[index];
+        if space.title == title {
+            return false;
+        }
+        space.title = title;
+        true
+    }
+
     /// Change Space Icon.
     pub fn set_space_icon(&mut self, space_id: &str, icon: &str) -> bool {
         match self.spaces.iter_mut().find(|space| space.id == space_id) {

@@ -33,7 +33,9 @@ pub fn key_bindings() -> Vec<KeyBinding> {
 
 /// A tab's title being renamed in its row, as the AppKit row's `BrowserSidebarRenameNSTextField` edits it.
 pub struct Renaming {
+    /// The tab's id, or the Space's when `space` is set.
     tab: String,
+    space: bool,
     input: Entity<TextInput>,
     /// The title it started with: Return without a change renames nothing.
     initial: String,
@@ -370,6 +372,21 @@ impl BrowserWindow {
             (space.system_image_name != openarc_core::sync::model::default_space_icon())
                 .then(|| symbol(&space.system_image_name, theme::SPACE_SYMBOL_SIZE, Weight::Regular))
         };
+        let space_field = self.renaming.as_ref().filter(|renaming| renaming.space && renaming.tab == space.id).map(|renaming| {
+            div()
+                .id(SharedString::from(format!("browser.sidebar.rename-space.{}", space.id)))
+                .accessibility_id(format!("browser.sidebar.rename-space.{}", space.id))
+                .key_context(RENAME_CONTEXT)
+                .size_full()
+                .on_action(cx.listener(|this, _: &CancelRename, window, cx| {
+                    this.finish_rename(false, window, cx);
+                    this.focus_page(window, cx);
+                }))
+                .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                .on_click(|_, _, cx| cx.stop_propagation())
+                .child(renaming.input.clone())
+                .into_any_element()
+        });
         let title_row = row_frame(
             RowLook {
                 id: space_id.clone(),
@@ -408,7 +425,7 @@ impl BrowserWindow {
                 indent: px(0.),
                 trailing: width - theme::ROW_TRAILING_PADDING,
                 slash: None,
-                title_field: None,
+                title_field: space_field,
                 icon_fill: None,
                 fill_left: None,
                 caption: None,
@@ -433,11 +450,14 @@ impl BrowserWindow {
         })
         .on_click({
             let toggled = space.id.clone();
-            cx.listener(move |this, _, _, cx| {
+            cx.listener(move |this, _, window, cx| {
+                // With pinned rows a press shows or hides them; without, it renames the Space, as AppKit's row.
                 if has_pinned {
                     this.session.toggle_pinned_section(&toggled);
                     this.schedule_save(cx);
                     cx.notify();
+                } else {
+                    this.begin_rename_space(&toggled, window, cx);
                 }
             })
         });
@@ -620,7 +640,7 @@ impl BrowserWindow {
         }
         let close_tip_id: SharedString = format!("browser.sidebar.close-tab.{tab_id}").into();
         // A row being renamed shows no close button, as AppKit's.
-        let renaming_this = self.renaming.as_ref().is_some_and(|renaming| renaming.tab == tab_id);
+        let renaming_this = self.renaming.as_ref().is_some_and(|renaming| !renaming.space && renaming.tab == tab_id);
         let close = (hovered && !renaming_this).then(|| {
             let close_id = tab_id.to_owned();
             let mut tip = TooltipContent::new("Archive this tab");
@@ -654,7 +674,7 @@ impl BrowserWindow {
                 this.close_tab_id(&close_id, window, cx);
             }))
         });
-        let title_field = self.renaming.as_ref().filter(|renaming| renaming.tab == tab_id).map(|renaming| {
+        let title_field = self.renaming.as_ref().filter(|renaming| !renaming.space && renaming.tab == tab_id).map(|renaming| {
             div()
                 .id(SharedString::from(format!("browser.sidebar.rename-tab.{tab_id}")))
                 .accessibility_id(format!("browser.sidebar.rename-tab.{tab_id}"))
@@ -679,7 +699,7 @@ impl BrowserWindow {
         // A tab with sound shows a speaker between its icon and its title that mutes it; a muted one a crossed-out
         // one that plays it again.
         let muted = self.muted.contains(tab_id);
-        let renaming_here = self.renaming.as_ref().is_some_and(|renaming| renaming.tab == tab_id);
+        let renaming_here = self.renaming.as_ref().is_some_and(|renaming| !renaming.space && renaming.tab == tab_id);
         let speaker = ((muted || self.audible.contains(tab_id)) && !renaming_here).then(|| {
             let speaker_id = tab_id.to_owned();
             let name = if muted { "unmute" } else { "mute" };
@@ -806,7 +826,7 @@ impl BrowserWindow {
         .on_mouse_up_out(MouseButton::Left, move |_, _, cx| set_press(&motion, false, cx))
         // A click on the tab shown renames it, as a double click does; on any other it shows that tab.
         .on_click(cx.listener(move |this, _, window, cx| {
-            if this.renaming.as_ref().is_some_and(|renaming| renaming.tab == select_id) {
+            if this.renaming.as_ref().is_some_and(|renaming| !renaming.space && renaming.tab == select_id) {
                 return;
             }
             let shown = !this.opens_new_tab()
@@ -1284,12 +1304,24 @@ impl BrowserWindow {
     /// Turns the tab row's title into a field holding the title, selected, as the AppKit row does: Return keeps a
     /// changed title, Escape keeps the old one, and leaving the field keeps a changed one.
     pub(super) fn begin_rename(&mut self, tab_id: &str, window: &mut Window, cx: &mut Context<Self>) {
-        if self.renaming.as_ref().is_some_and(|renaming| renaming.tab == tab_id) {
+        let Some(tab) = self.session.tab(tab_id) else { return };
+        let initial = tab.record.user_title_override.clone().unwrap_or_else(|| tab.display_title());
+        self.begin_renaming(tab_id, false, initial, window, cx);
+    }
+
+    /// Rename Space: the Space's title row turns into a field, as a tab's does.
+    pub(super) fn begin_rename_space(&mut self, space_id: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(space) = self.session.spaces.iter().find(|space| space.id == space_id) else { return };
+        let initial = space.title.clone();
+        self.begin_renaming(space_id, true, initial, window, cx);
+    }
+
+    fn begin_renaming(&mut self, id: &str, space: bool, initial: String, window: &mut Window, cx: &mut Context<Self>) {
+        if self.renaming.as_ref().is_some_and(|renaming| renaming.tab == id && renaming.space == space) {
             return;
         }
         self.finish_rename(true, window, cx);
-        let Some(tab) = self.session.tab(tab_id) else { return };
-        let initial = tab.record.user_title_override.clone().unwrap_or_else(|| tab.display_title());
+        let tab_id = id;
         let theme = Theme::for_window(window);
         let input = cx.new(|cx| {
             let mut input = TextInput::new("", cx);
@@ -1311,7 +1343,7 @@ impl BrowserWindow {
         let focus = input.focus_handle(cx);
         let left = cx.on_blur(&focus, window, |this, window, cx| this.finish_rename(true, window, cx));
         window.focus(&focus, cx);
-        self.renaming = Some(Renaming { tab: tab_id.to_owned(), input, initial, _subscriptions: [confirmed, left] });
+        self.renaming = Some(Renaming { tab: tab_id.to_owned(), space, input, initial, _subscriptions: [confirmed, left] });
         cx.notify();
     }
 
@@ -1319,7 +1351,14 @@ impl BrowserWindow {
     pub(super) fn finish_rename(&mut self, keep: bool, _window: &mut Window, cx: &mut Context<Self>) {
         let Some(renaming) = self.renaming.take() else { return };
         let text = renaming.input.read(cx).text().to_owned();
-        if keep && text.trim() != renaming.initial.trim() && self.session.set_user_title(&renaming.tab, &text) {
+        let changed = keep
+            && text.trim() != renaming.initial.trim()
+            && if renaming.space {
+                self.session.set_space_title(&renaming.tab, &text)
+            } else {
+                self.session.set_user_title(&renaming.tab, &text)
+            };
+        if changed {
             self.schedule_save(cx);
         }
         cx.notify();
@@ -1571,6 +1610,7 @@ enum IconTarget {
 #[derive(Clone, Debug)]
 enum SpaceMenuAction {
     ChangeIcon,
+    Rename,
     NewFolder,
     Delete,
     None,
@@ -1587,7 +1627,7 @@ impl BrowserWindow {
         let title = if space.title.is_empty() { "Space".to_owned() } else { space.title.clone() };
         let mut items: Vec<(MenuItem, SpaceMenuAction)> = vec![
             (MenuItem::new("Change Space Icon…", true), SpaceMenuAction::ChangeIcon),
-            (MenuItem::new("Rename Space…", false), SpaceMenuAction::None),
+            (MenuItem::new("Rename Space…", true), SpaceMenuAction::Rename),
             (MenuItem::new("Edit Theme Color…", false), SpaceMenuAction::None),
             (MenuItem::new("Set Profile", false), SpaceMenuAction::None),
             (MenuItem::separator(), SpaceMenuAction::None),
@@ -1616,6 +1656,7 @@ impl BrowserWindow {
                 SpaceMenuAction::ChangeIcon => {
                     this.open_icon_picker_for(IconTarget::Space(space_id.clone()), position, window, cx)
                 }
+                SpaceMenuAction::Rename => this.begin_rename_space(&space_id, window, cx),
                 SpaceMenuAction::NewFolder => {
                     this.session.create_empty_folder(&space_id);
                     this.schedule_save(cx);

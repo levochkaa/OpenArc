@@ -200,7 +200,9 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
 - Rename in place (`BrowserSidebarRenameNSTextField`), commit and cancel. GPUI: a tab row renames in place from a
   click on the tab shown, a double click or Rename… in its menu; Return keeps a changed title, Escape the old one,
   leaving the field a changed one, and an empty title gives back the page's. A window in the background shows the
-  field's selection grey and no caret, as AppKit does. Left: folders and Spaces, and Favorites' prompt.
+  field's selection grey and no caret, as AppKit does. Spaces rename in place too, from Rename Space… or a press on
+  the title row of a Space without pinned rows; an empty title gives "Space N" (`space-rename`, 0.3 %). Left:
+  folders, and Favorites' prompt.
 - Tabs opening and closing, 0.12 s position and opacity (spec). GPUI: rows move to their places, a new row fades
   in, and a closed tab's row fades out where it was while the rows below close up, as AppKit's do.
 - Tooltips: 0.43 s on buttons, 1.48 s on rows, the 0.3 s grace and the fade-out (`BrowserNativeTooltipPresenter`).
@@ -253,7 +255,7 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
 - The pager: horizontal slide on a critically damped 0.2 s spring, two-finger swipes that follow the fingers at
   half the delta and settle with velocity (`BrowserSpacePagerScrollNSView`).
 - Space header row and its menu (GPUI: the menu item for item, `space-menu`: Change Space Icon… with the picker, New
-  Folder and Delete Space work; Rename Space…, Edit Theme Color…, Set Profile, Live Folders, Share Space…, Export
+  Folder, Rename Space… and Delete Space work; Edit Theme Color…, Set Profile, Live Folders, Share Space…, Export
   into Folder and Manage Spaces… show unavailable); the Space dock in the footer with icons, press and hover (0.13 s / 0.25 s);
   Space creation (`BrowserSpaceCreationView`), theme editor (`BrowserSpaceThemeEditor`), icons
   (`BrowserSpaceIconCatalog`), profiles per Space. GPUI: dots that switch Spaces at once.

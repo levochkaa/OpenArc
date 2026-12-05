@@ -490,13 +490,14 @@ impl Element for TextElement {
             );
             (None, Some(cursor))
         } else {
-            // A field in a window in the background shows its selection grey, as AppKit's unemphasized one.
+            // A field in a window in the background shows its selection grey, as AppKit's unemphasized one: an
+            // opaque grey (70 of 255 in the dark).
             let color = if window.is_window_active() {
                 input.selection_color
             } else if matches!(window.appearance(), gpui::WindowAppearance::Dark | gpui::WindowAppearance::VibrantDark) {
-                gpui::hsla(0., 0., 1., 0.05)
+                gpui::rgb(0x464646).into()
             } else {
-                gpui::hsla(0., 0., 0., 0.1)
+                gpui::rgb(0xdcdcdc).into()
             };
             let selection = fill(
                 Bounds::from_corners(
