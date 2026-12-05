@@ -274,33 +274,97 @@ enum BrowserChromeColors {
     static let tooltipKeyBase = themed("tooltipKeyBase", light: rgb(190, 190, 190), dark: rgb(128, 128, 128))
     static let tooltipKeyText = themed("tooltipKeyText", light: rgba(0, 0, 0, 0.88), dark: rgba(0, 0, 0, 0.92))
     /// The Library's column of sections: a faint lift toward the list it stands over.
-    static let librarySectionSelected = themed("librarySectionSelected", light: rgba(0, 0, 0, 0.07), dark: rgba(255, 255, 255, 0.08))
-    static let librarySectionText = themed("librarySectionText", light: rgba(0, 0, 0, 0.55), dark: rgba(255, 255, 255, 0.62))
-    static let librarySectionSelectedText = themed("librarySectionSelectedText", light: rgb(0, 0, 0), dark: rgb(222, 222, 222))
-    static let librarySectionSelectedIcon = themed("librarySectionSelectedIcon", light: rgb(0, 0, 0), dark: rgb(255, 255, 255))
+    static let librarySectionSelected = themed(
+        "librarySectionSelected",
+        light: rgba(0, 0, 0, 0.07),
+        dark: rgba(255, 255, 255, 0.08),
+    )
+    static let librarySectionText = themed(
+        "librarySectionText",
+        light: rgba(0, 0, 0, 0.55),
+        dark: rgba(255, 255, 255, 0.62),
+    )
+    static let librarySectionSelectedText = themed(
+        "librarySectionSelectedText",
+        light: rgb(0, 0, 0),
+        dark: rgb(222, 222, 222),
+    )
+    static let librarySectionSelectedIcon = themed(
+        "librarySectionSelectedIcon",
+        light: rgb(0, 0, 0),
+        dark: rgb(255, 255, 255),
+    )
     static let libraryRowTitle = themed("libraryRowTitle", light: rgba(0, 0, 0, 0.85), dark: rgba(255, 255, 255, 0.74))
     static let libraryRowDetail = themed("libraryRowDetail", light: rgba(0, 0, 0, 0.5), dark: rgba(255, 255, 255, 0.55))
     static let libraryCardFill = themed("libraryCardFill", light: rgba(0, 0, 0, 0.05), dark: rgba(255, 255, 255, 0.055))
     /// A hovered row lifts faintly and brightens its name; its "…" stays dimmer.
     static let libraryRowHover = themed("libraryRowHover", light: rgba(0, 0, 0, 0.05), dark: rgba(255, 255, 255, 0.085))
-    static let libraryRowTitleHover = themed("libraryRowTitleHover", light: rgba(0, 0, 0, 0.95), dark: rgba(255, 255, 255, 0.85))
+    static let libraryRowTitleHover = themed(
+        "libraryRowTitleHover",
+        light: rgba(0, 0, 0, 0.95),
+        dark: rgba(255, 255, 255, 0.85),
+    )
     static let libraryRowMore = themed("libraryRowMore", light: rgba(0, 0, 0, 0.5), dark: rgba(255, 255, 255, 0.6))
     /// An Easel's card: a framed panel inside the card, a pink mark over a bold name.
-    static let libraryEaselPanel = themed("libraryEaselPanel", light: rgba(0, 0, 0, 0.035), dark: rgba(255, 255, 255, 0.055))
-    static let libraryEaselPanelEdge = themed("libraryEaselPanelEdge", light: rgba(0, 0, 0, 0.05), dark: rgba(255, 255, 255, 0.035))
-    static let libraryEaselTitle = themed("libraryEaselTitle", light: rgba(0, 0, 0, 0.85), dark: rgba(255, 255, 255, 0.85))
+    static let libraryEaselPanel = themed(
+        "libraryEaselPanel",
+        light: rgba(0, 0, 0, 0.035),
+        dark: rgba(255, 255, 255, 0.055),
+    )
+    static let libraryEaselPanelEdge = themed(
+        "libraryEaselPanelEdge",
+        light: rgba(0, 0, 0, 0.05),
+        dark: rgba(255, 255, 255, 0.035),
+    )
+    static let libraryEaselTitle = themed(
+        "libraryEaselTitle",
+        light: rgba(0, 0, 0, 0.85),
+        dark: rgba(255, 255, 255, 0.85),
+    )
     static let libraryEaselMark = themed("libraryEaselMark", light: rgb(220, 129, 132), dark: rgb(220, 129, 132))
     /// A Space card's profile chip, sunk into the card, and its dim theme brush.
     static let librarySpaceChip = themed("librarySpaceChip", light: rgba(0, 0, 0, 0.06), dark: rgba(0, 0, 0, 0.12))
-    static let librarySpaceAvatar = themed("librarySpaceAvatar", light: rgba(0, 0, 0, 0.08), dark: rgba(255, 255, 255, 0.09))
-    static let librarySpaceAvatarFace = themed("librarySpaceAvatarFace", light: rgba(0, 0, 0, 0.6), dark: rgba(255, 255, 255, 0.9))
-    static let librarySpaceCardControl = themed("librarySpaceCardControl", light: rgba(0, 0, 0, 0.35), dark: rgba(255, 255, 255, 0.3))
+    static let librarySpaceAvatar = themed(
+        "librarySpaceAvatar",
+        light: rgba(0, 0, 0, 0.08),
+        dark: rgba(255, 255, 255, 0.09),
+    )
+    static let librarySpaceAvatarFace = themed(
+        "librarySpaceAvatarFace",
+        light: rgba(0, 0, 0, 0.6),
+        dark: rgba(255, 255, 255, 0.9),
+    )
+    static let librarySpaceCardControl = themed(
+        "librarySpaceCardControl",
+        light: rgba(0, 0, 0, 0.35),
+        dark: rgba(255, 255, 255, 0.3),
+    )
     /// The Library's search: a faint magnifier before a brighter prompt.
-    static let librarySearchIcon = themed("librarySearchIcon", light: rgba(0, 0, 0, 0.35), dark: rgba(255, 255, 255, 0.3))
-    static let librarySearchPrompt = themed("librarySearchPrompt", light: rgba(0, 0, 0, 0.5), dark: rgba(255, 255, 255, 0.52))
-    static let librarySectionHover = themed("librarySectionHover", light: rgba(0, 0, 0, 0.04), dark: rgba(255, 255, 255, 0.045))
-    static let libraryColumnLight = themed("libraryColumnLight", light: rgba(255, 255, 255, 0.35), dark: rgba(255, 255, 255, 0.045))
-    static let libraryColumnEdge = themed("libraryColumnEdge", light: rgba(255, 255, 255, 0.7), dark: rgba(255, 255, 255, 0.035))
+    static let librarySearchIcon = themed(
+        "librarySearchIcon",
+        light: rgba(0, 0, 0, 0.35),
+        dark: rgba(255, 255, 255, 0.3),
+    )
+    static let librarySearchPrompt = themed(
+        "librarySearchPrompt",
+        light: rgba(0, 0, 0, 0.5),
+        dark: rgba(255, 255, 255, 0.52),
+    )
+    static let librarySectionHover = themed(
+        "librarySectionHover",
+        light: rgba(0, 0, 0, 0.04),
+        dark: rgba(255, 255, 255, 0.045),
+    )
+    static let libraryColumnLight = themed(
+        "libraryColumnLight",
+        light: rgba(255, 255, 255, 0.35),
+        dark: rgba(255, 255, 255, 0.045),
+    )
+    static let libraryColumnEdge = themed(
+        "libraryColumnEdge",
+        light: rgba(255, 255, 255, 0.7),
+        dark: rgba(255, 255, 255, 0.035),
+    )
 
     // MARK: Private
 

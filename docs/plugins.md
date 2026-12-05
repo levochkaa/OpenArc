@@ -108,7 +108,7 @@ document.documentElement.dataset.promos = "hidden";
 
 | Block | Keys | Ranges |
 | --- | --- | --- |
-| `dark`, `light` | any colour role of `BrowserChromeColors` (`core_chrome_theme_roles`, 82 of them) | `#RGB`, `#RRGGBB`, `#RRGGBBAA`, `rgb()`, `rgba()` |
+| `dark`, `light` | any colour role of `BrowserChromeColors` (`core_chrome_theme_roles`, 105 of them) | `#RGB`, `#RRGGBB`, `#RRGGBBAA`, `rgb()`, `rgba()` |
 | `type` | `family` (a font family; the system font when macOS lacks it), `scale`, `rowSize` | scale 0.85–1.3, rowSize 10–20 |
 | `metrics` | `rowHeight`, `rowSpacing`, `rowRadius`, `sidebarWidth` | 24–56, 0–12, 0–24, 160–400 |
 | `layout` | `hide`: `navigationButtons`, `profile`, `spaces`, `library`; `addressField`: `sidebar` or `toolbar` | |
