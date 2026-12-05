@@ -414,6 +414,11 @@ import Combine
         panel.hostView.wantsLayer = true
         panel.hostView.alphaValue = 0
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak panel] in panel?.hostView.alphaValue = 1 }
+        // A copy started with --no-activate keeps the small window behind other apps, as its other windows.
+        guard BrowserWindowPresentation.current.activatesApplication else {
+            panel.orderBack(nil)
+            return panel
+        }
         panel.makeKeyAndOrderFront(nil)
         // The window would focus the address field; the page takes the keys.
         panel.focusPage()
