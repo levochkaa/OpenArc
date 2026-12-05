@@ -94,6 +94,7 @@ const oa_chrome_api kApi = {
     &embed::LoadPage,        &embed::CommandPage,      &embed::SetPageHidden,     &embed::SetPageFocus,
     &embed::SetPageBounds,   &embed::ClosePage,        &Quit,                     &WatchFd,
     &embed::AttachPage,      &embed::FindInPage,       &embed::StopFindingInPage, &embed::SetPageMuted,
+    &embed::AnswerPermission,
 };
 
 class EmbedParts : public ChromeBrowserMainExtraParts {

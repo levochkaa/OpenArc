@@ -10,7 +10,7 @@ use std::{
 use crate::{PageEvent, PageId};
 
 /// `OA_CHROME_EMBED_VERSION` this side speaks.
-pub const VERSION: u32 = 2;
+pub const VERSION: u32 = 3;
 
 pub mod key_modifiers {
     pub const SHIFT: u32 = 1 << 0;
@@ -35,6 +35,8 @@ struct Events {
     page_opened: extern "C" fn(*mut c_void, PageId, PageId, *const c_char, bool),
     find_result: extern "C" fn(*mut c_void, PageId, i64, i64, bool),
     audible_changed: extern "C" fn(*mut c_void, PageId, bool),
+    permission_requested: extern "C" fn(*mut c_void, PageId, u64, *const c_char, *const c_char),
+    permission_withdrawn: extern "C" fn(*mut c_void, PageId, u64),
 }
 
 /// The engine's table (`oa_chrome_api`).
@@ -56,6 +58,7 @@ pub struct Api {
     page_find: extern "C" fn(PageId, *const c_char, bool, bool),
     page_stop_finding: extern "C" fn(PageId),
     page_set_muted: extern "C" fn(PageId, bool),
+    permission_answer: extern "C" fn(u64, c_int),
 }
 
 // SAFETY: the engine's table is immutable and lives for the process; it is only called on the UI thread.
@@ -146,6 +149,19 @@ extern "C" fn find_result(context: *mut c_void, page: PageId, matches: i64, acti
 extern "C" fn audible_changed(context: *mut c_void, page: PageId, audible: bool) {
     sink(context)(PageEvent::AudibleChanged { page, audible });
 }
+extern "C" fn permission_requested(
+    context: *mut c_void,
+    page: PageId,
+    prompt: u64,
+    origin: *const c_char,
+    kinds: *const c_char,
+) {
+    let kinds = text(kinds).split(',').filter(|kind| !kind.is_empty()).map(str::to_owned).collect();
+    sink(context)(PageEvent::PermissionRequested { page, prompt, origin: text(origin), kinds });
+}
+extern "C" fn permission_withdrawn(context: *mut c_void, page: PageId, prompt: u64) {
+    sink(context)(PageEvent::PermissionWithdrawn { page, prompt });
+}
 
 /// `sink` receives every page's events for the rest of the process.
 pub fn set_events(sink: impl Fn(PageEvent) + 'static) {
@@ -165,6 +181,8 @@ pub fn set_events(sink: impl Fn(PageEvent) + 'static) {
         page_opened,
         find_result,
         audible_changed,
+        permission_requested,
+        permission_withdrawn,
     };
     // The engine copies the table; the sink stays leaked for the process.
     (api().set_events)(&events);
@@ -227,6 +245,11 @@ pub fn stop_finding(page: PageId) {
 
 pub fn set_muted(page: PageId, muted: bool) {
     (api().page_set_muted)(page, muted);
+}
+
+/// Answers [`PageEvent::PermissionRequested`]: allow, block, or `None` to close the prompt unanswered.
+pub fn answer_permission(prompt: u64, allowed: Option<bool>) {
+    (api().permission_answer)(prompt, allowed.map_or(-1, c_int::from));
 }
 
 /// Closes every page ([`PageEvent::AllClosed`] follows) and ends the process.

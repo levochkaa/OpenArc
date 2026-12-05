@@ -17,7 +17,7 @@ use crate::{
         command_bar::{self, CommandBar, CommandBarEvent, CommandBarMode, Suggestion},
         favicons, find_bar, loading_indicator,
         motion::{Animated, Curve},
-        space_theme,
+        permission_prompt, space_theme,
         theme::{self, Theme},
     },
 };
@@ -61,6 +61,21 @@ actions!(
         ExpandAllFolders,
     ]
 );
+
+/// A page's permission request waiting for an answer.
+#[derive(Clone, Debug)]
+struct PermissionRequest {
+    page: PageId,
+    prompt: u64,
+    origin: String,
+    kinds: Vec<String>,
+}
+
+struct OpenPermissionPrompt {
+    view: Entity<permission_prompt::PermissionPrompt>,
+    popup: Option<WindowHandle<permission_prompt::PermissionPrompt>>,
+    _subscription: Subscription,
+}
 
 /// Spaces ▸ a Space: selects the Space at that place in the menu (⌃1 is the first).
 #[derive(Clone, Debug, PartialEq, gpui::Action)]
@@ -278,6 +293,10 @@ pub struct BrowserWindow {
     hover_sidebar: Animated,
     /// The pointer rests on the leading edge; the sidebar comes out after `HOVER_SIDEBAR_DELAY`.
     hover_sidebar_task: Option<Task<()>>,
+    /// Pages' permission requests, oldest first, and the prompt showing the shown page's first one (with its pop-up
+    /// window where pages cover the window).
+    permission_requests: Vec<PermissionRequest>,
+    permission_prompt: Option<OpenPermissionPrompt>,
     /// What the app menus were last set for.
     menu_state: Option<super::app_menu::MenuState>,
     window_title: String,
@@ -368,6 +387,8 @@ impl BrowserWindow {
             hover_sidebar: Animated::new(0.),
             hover_sidebar_task: None,
             menu_state: None,
+            permission_requests: Vec::new(),
+            permission_prompt: None,
             window_title: String::new(),
             space_pager: Animated::new(0.),
             theme_from: None,
@@ -464,6 +485,70 @@ impl BrowserWindow {
         if self.command_bar.is_none() {
             self.focus_page(window, cx);
         }
+        self.sync_permission_prompt(window, cx);
+        cx.notify();
+    }
+
+    /// Shows the shown page's first permission request, and takes away a prompt whose page or request is gone.
+    fn sync_permission_prompt(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let wanted = self.permission_requests.iter().find(|request| Some(request.page) == self.shown_page).cloned();
+        let showing = self.permission_prompt.as_ref().map(|open| open.view.read(cx).prompt);
+        if showing == wanted.as_ref().map(|request| request.prompt) {
+            return;
+        }
+        if let Some(open) = self.permission_prompt.take()
+            && let Some(popup) = open.popup
+        {
+            popup.update(cx, |_, popup, _| popup.remove_window()).ok();
+        }
+        let Some(request) = wanted else {
+            cx.notify();
+            return;
+        };
+        let theme = Theme::for_window(window);
+        let view = cx.new(|_| {
+            permission_prompt::PermissionPrompt::new(request.prompt, &request.origin, request.kinds.clone(), theme)
+        });
+        let prompt = request.prompt;
+        let subscription =
+            cx.subscribe_in(&view, window, move |this, _, answer: &permission_prompt::PermissionAnswer, window, cx| {
+                this.engine.answer_permission(prompt, answer.0);
+                this.permission_requests.retain(|request| request.prompt != prompt);
+                this.sync_permission_prompt(window, cx);
+            });
+        let popup = if crate::platform::PAGES_COVER_THE_WINDOW {
+            let inset = theme::CONTENT_EDGE_INSET;
+            let content_left = if self.sidebar_visible { self.sidebar_width } else { inset };
+            let x = content_left + permission_prompt::INSET;
+            let y = inset + permission_prompt::INSET;
+            let height = view.read(cx).height();
+            let options = WindowOptions {
+                window_bounds: Some(WindowBounds::Windowed(Bounds::new(
+                    window.bounds().origin + point(x, y),
+                    size(permission_prompt::WIDTH, height),
+                ))),
+                titlebar: None,
+                kind: WindowKind::PopUp,
+                focus: false,
+                show: true,
+                is_movable: false,
+                is_resizable: false,
+                is_minimizable: false,
+                window_background: WindowBackgroundAppearance::Opaque,
+                ..WindowOptions::default()
+            };
+            let owner = crate::platform::native_window(window);
+            let root = view.clone();
+            cx.open_window(options, move |popup, _| {
+                crate::platform::own_popup(popup, owner, x, y);
+                root
+            })
+            .map_err(|error| log::error!("cannot open the permission prompt: {error:#}"))
+            .ok()
+        } else {
+            None
+        };
+        self.permission_prompt = Some(OpenPermissionPrompt { view, popup, _subscription: subscription });
         cx.notify();
     }
 
@@ -575,7 +660,17 @@ impl BrowserWindow {
                 self.show_current_tab(window, cx);
                 self.schedule_save(cx);
             }
+            PageEvent::PermissionRequested { page, prompt, origin, kinds } => {
+                self.permission_requests.push(PermissionRequest { page, prompt, origin, kinds });
+                self.sync_permission_prompt(window, cx);
+            }
+            PageEvent::PermissionWithdrawn { prompt, .. } => {
+                self.permission_requests.retain(|request| request.prompt != prompt);
+                self.sync_permission_prompt(window, cx);
+            }
             PageEvent::Closed(page) => {
+                self.permission_requests.retain(|request| request.page != page);
+                self.sync_permission_prompt(window, cx);
                 self.closing.remove(&page);
                 if let Some(tab) = self.tabs_by_page.remove(&page) {
                     self.pages.remove(&tab);
@@ -1784,6 +1879,12 @@ impl Render for BrowserWindow {
             .child(self.render_content(&theme, content_left, content_width, page_frame_left, cx))
             .children(hover_sidebar)
             .children(indicator)
+            .children(self.permission_prompt.as_ref().filter(|open| open.popup.is_none()).map(|open| {
+                // Over the top of the asking page, 12 pt in, as AppKit's prompt sits.
+                let x = content_left + permission_prompt::INSET;
+                let y = theme::CONTENT_EDGE_INSET + permission_prompt::INSET;
+                deferred(anchored().position(point(x, y)).child(open.view.clone())).with_priority(1)
+            }))
             .children(self.find_bar.as_ref().filter(|(_, _, popup)| popup.is_none()).map(|(bar, ..)| {
                 // 10 pt inside the page's top trailing corner.
                 let x = content_left + content_width - find_bar::INSET - find_bar::WIDTH;

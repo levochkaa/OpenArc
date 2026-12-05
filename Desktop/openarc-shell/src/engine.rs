@@ -44,6 +44,19 @@ pub enum PageEvent {
         active: i64,
         final_update: bool,
     },
+    /// The page asks for permissions (`kinds`: camera, microphone, location, notifications, …); the shell shows
+    /// its prompt and answers with [`PageEngine::answer_permission`].
+    PermissionRequested {
+        page: PageId,
+        prompt: u64,
+        origin: String,
+        kinds: Vec<String>,
+    },
+    /// The engine withdrew the prompt unanswered (the page navigated or closed).
+    PermissionWithdrawn {
+        page: PageId,
+        prompt: u64,
+    },
     Closed(PageId),
     /// Every page closed after [`PageEngine::quit`].
     AllClosed,
@@ -104,6 +117,10 @@ pub trait PageEngine {
     /// Silences the page's sound, or lets it play.
     fn set_muted(&self, page: PageId, muted: bool) {
         let _ = (page, muted);
+    }
+    /// Answers [`PageEvent::PermissionRequested`]: allow, block, or `None` to close the prompt unanswered.
+    fn answer_permission(&self, prompt: u64, allowed: Option<bool>) {
+        let _ = (prompt, allowed);
     }
     /// Closes every page; [`PageEvent::AllClosed`] follows and the engine's message loop returns.
     fn quit(&self);
@@ -260,6 +277,10 @@ impl ChromeEngine {
             Chrome::FindResult { page, matches, active, final_update } => {
                 PageEvent::FindResult { page, matches, active, final_update }
             }
+            Chrome::PermissionRequested { page, prompt, origin, kinds } => {
+                PageEvent::PermissionRequested { page, prompt, origin, kinds }
+            }
+            Chrome::PermissionWithdrawn { page, prompt } => PageEvent::PermissionWithdrawn { page, prompt },
             Chrome::Closed(page) => PageEvent::Closed(page),
             Chrome::AllClosed => PageEvent::AllClosed,
             Chrome::ReservedKey(page, id) => PageEvent::ReservedKey(page, id),
@@ -314,6 +335,10 @@ impl PageEngine for ChromeEngine {
         openarc_chrome::set_muted(page, muted);
     }
 
+    fn answer_permission(&self, prompt: u64, allowed: Option<bool>) {
+        openarc_chrome::answer_permission(prompt, allowed);
+    }
+
     fn set_bounds(&self, _page: PageId, _bounds: (i32, i32, i32, i32)) {}
 
     fn close(&self, page: PageId) {
@@ -354,6 +379,10 @@ impl EmbeddedChromeEngine {
             Chrome::FindResult { page, matches, active, final_update } => {
                 PageEvent::FindResult { page, matches, active, final_update }
             }
+            Chrome::PermissionRequested { page, prompt, origin, kinds } => {
+                PageEvent::PermissionRequested { page, prompt, origin, kinds }
+            }
+            Chrome::PermissionWithdrawn { page, prompt } => PageEvent::PermissionWithdrawn { page, prompt },
             Chrome::Closed(page) => PageEvent::Closed(page),
             Chrome::AllClosed => PageEvent::AllClosed,
             Chrome::ReservedKey(page, id) => PageEvent::ReservedKey(page, id),
@@ -414,6 +443,10 @@ impl PageEngine for EmbeddedChromeEngine {
 
     fn stop_finding(&self, page: PageId) {
         openarc_chrome::embed::stop_finding(page);
+    }
+
+    fn answer_permission(&self, prompt: u64, allowed: Option<bool>) {
+        openarc_chrome::embed::answer_permission(prompt, allowed);
     }
 
     fn set_muted(&self, page: PageId, muted: bool) {

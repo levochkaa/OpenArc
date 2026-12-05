@@ -26,6 +26,8 @@ bool AttachPage(oa_chrome_page_id page, uint64_t parent, int width, int height, 
 void FindInPage(oa_chrome_page_id page, const char* text, bool forward, bool find_next);
 void StopFindingInPage(oa_chrome_page_id page);
 void SetPageMuted(oa_chrome_page_id page, bool muted);
+// 1 allows, 0 blocks, -1 closes the prompt without an answer.
+void AnswerPermission(uint64_t prompt, int answer);
 void ClosePage(oa_chrome_page_id page);
 // Closes every page and reports all_pages_closed; `done` runs after it.
 void CloseAllPages(void (*done)());

@@ -25,9 +25,13 @@ typedef struct oa_chrome_callbacks {
   void (*page_opened)(void* context, oa_page_id opener, oa_page_id page, const char* url, bool foreground);
   void (*find_result)(void* context, oa_page_id page, int64_t matches, int64_t active, bool final_update);
   void (*audible_changed)(void* context, oa_page_id page, bool audible);
+  void (*permission_requested)(void* context, oa_page_id page, uint64_t prompt, const char* origin, const char* kinds);
+  void (*permission_withdrawn)(void* context, oa_page_id page, uint64_t prompt);
 } oa_chrome_callbacks;
 
 static oa_chrome_callbacks g_callbacks;
+// The answers the shell's permission prompts give, by prompt.
+static NSMutableDictionary<NSNumber*, void (^)(NSNumber* _Nullable)>* g_permission_decisions;
 static BrowserChromeEngineMainFunction g_main;
 static NSMutableDictionary<NSNumber*, id<BrowserChromePage>>* g_pages;
 static NSMutableDictionary<NSNumber*, id>* g_delegates;
@@ -164,11 +168,26 @@ static oa_page_id Register(id<BrowserChromePage> page);
                          origin:(NSString*)origin
                           kinds:(NSArray<NSString*>*)kinds
                        decision:(void (^)(NSNumber* _Nullable allowed))decision {
-  // Chrome shows its own prompt until the shell has one.
-  return NO;
+  if (!g_callbacks.permission_requested) {
+    return NO;
+  }
+  if (!g_permission_decisions) {
+    g_permission_decisions = [NSMutableDictionary dictionary];
+  }
+  g_permission_decisions[@(promptID)] = [decision copy];
+  g_callbacks.permission_requested(g_callbacks.context, self.pageID, promptID, Text(origin),
+                                   Text([kinds componentsJoinedByString:@","]));
+  return YES;
 }
 
 - (void)chromePage:(id)page didWithdrawSitePermissionPrompt:(uint64_t)promptID {
+  if (!g_permission_decisions[@(promptID)]) {
+    return;
+  }
+  [g_permission_decisions removeObjectForKey:@(promptID)];
+  if (g_callbacks.permission_withdrawn) {
+    g_callbacks.permission_withdrawn(g_callbacks.context, self.pageID, promptID);
+  }
 }
 
 @end
@@ -327,6 +346,16 @@ void oa_chrome_quit(void) {
     g_callbacks.all_pages_closed(g_callbacks.context);
   }
   [Engine() quit];
+}
+
+/// Answers a permission prompt the shell showed: 1 allows, 0 blocks, -1 closes it without an answer.
+void oa_chrome_permission_answer(uint64_t prompt, int answer) {
+  void (^decision)(NSNumber* _Nullable) = g_permission_decisions[@(prompt)];
+  if (!decision) {
+    return;
+  }
+  [g_permission_decisions removeObjectForKey:@(prompt)];
+  decision(answer < 0 ? nil : @(answer == 1));
 }
 
 }  // extern "C"

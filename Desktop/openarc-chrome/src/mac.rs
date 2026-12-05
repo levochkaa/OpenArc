@@ -22,6 +22,8 @@ struct Callbacks {
     page_opened: extern "C" fn(*mut c_void, PageId, PageId, *const c_char, bool),
     find_result: extern "C" fn(*mut c_void, PageId, i64, i64, bool),
     audible_changed: extern "C" fn(*mut c_void, PageId, bool),
+    permission_requested: extern "C" fn(*mut c_void, PageId, u64, *const c_char, *const c_char),
+    permission_withdrawn: extern "C" fn(*mut c_void, PageId, u64),
 }
 
 unsafe extern "C" {
@@ -44,6 +46,7 @@ unsafe extern "C" {
     fn oa_chrome_page_find(page: PageId, text: *const c_char, forward: bool, match_case: bool, find_next: bool);
     fn oa_chrome_page_stop_finding(page: PageId, clear_selection: bool);
     fn oa_chrome_quit();
+    fn oa_chrome_permission_answer(prompt: u64, answer: c_int);
 }
 
 fn text(value: *const c_char) -> String {
@@ -92,6 +95,19 @@ extern "C" fn find_result(context: *mut c_void, page: PageId, matches: i64, acti
 extern "C" fn audible_changed(context: *mut c_void, page: PageId, audible: bool) {
     sink(context)(PageEvent::AudibleChanged { page, audible });
 }
+extern "C" fn permission_requested(
+    context: *mut c_void,
+    page: PageId,
+    prompt: u64,
+    origin: *const c_char,
+    kinds: *const c_char,
+) {
+    let kinds = text(kinds).split(',').filter(|kind| !kind.is_empty()).map(str::to_owned).collect();
+    sink(context)(PageEvent::PermissionRequested { page, prompt, origin: text(origin), kinds });
+}
+extern "C" fn permission_withdrawn(context: *mut c_void, page: PageId, prompt: u64) {
+    sink(context)(PageEvent::PermissionWithdrawn { page, prompt });
+}
 extern "C" fn page_opened(context: *mut c_void, opener: PageId, page: PageId, url: *const c_char, foreground: bool) {
     sink(context)(PageEvent::Opened { opener, page, url: text(url), foreground });
 }
@@ -127,6 +143,8 @@ pub fn run(args: &[String], sink: impl Fn(PageEvent) + 'static, ready: impl FnOn
         page_opened,
         find_result,
         audible_changed,
+        permission_requested,
+        permission_withdrawn,
     };
     // Chromium keeps argv for the whole process.
     let strings: &'static [CString] =
@@ -208,6 +226,12 @@ pub fn find(page: PageId, text: &str, forward: bool, find_next: bool) {
 pub fn set_muted(page: PageId, muted: bool) {
     // SAFETY: an id the layer made, or one it ignores.
     unsafe { oa_chrome_page_set_muted(page, muted) }
+}
+
+/// Answers [`PageEvent::PermissionRequested`]: allow, block, or `None` to close the prompt unanswered.
+pub fn answer_permission(prompt: u64, allowed: Option<bool>) {
+    // SAFETY: a prompt id the layer reported, or one it ignores.
+    unsafe { oa_chrome_permission_answer(prompt, allowed.map_or(-1, c_int::from)) }
 }
 
 pub fn stop_finding(page: PageId) {

@@ -14,7 +14,7 @@
 extern "C" {
 #endif
 
-#define OA_CHROME_EMBED_VERSION 2u
+#define OA_CHROME_EMBED_VERSION 3u
 
 /// A page the engine made, numbered from 1. 0 is no page.
 typedef uint64_t oa_chrome_page_id;
@@ -62,6 +62,16 @@ typedef struct oa_chrome_events {
   void (*find_result)(void* context, oa_chrome_page_id page, int64_t matches, int64_t active, bool final_update);
   /// The page started or stopped making sound.
   void (*audible_changed)(void* context, oa_chrome_page_id page, bool audible);
+  /// Version 3. The page asks for permissions: `kinds` lists them, comma-separated (camera, microphone, location,
+  /// notifications, clipboard, midi, windowManagement, localFonts, idleDetection, storageAccess,
+  /// multipleDownloads, other). The shell shows its prompt and answers with permission_answer.
+  void (*permission_requested)(void* context,
+                               oa_chrome_page_id page,
+                               uint64_t prompt,
+                               const char* origin,
+                               const char* kinds);
+  /// Chrome withdrew the prompt (the page navigated or closed): the shell takes it away unanswered.
+  void (*permission_withdrawn)(void* context, oa_chrome_page_id page, uint64_t prompt);
 } oa_chrome_events;
 
 typedef struct oa_chrome_api {
@@ -91,6 +101,8 @@ typedef struct oa_chrome_api {
   void (*page_find)(oa_chrome_page_id page, const char* text, bool forward, bool find_next);
   void (*page_stop_finding)(oa_chrome_page_id page);
   void (*page_set_muted)(oa_chrome_page_id page, bool muted);
+  /// Version 3. Answers permission_requested: 1 allows, 0 blocks, -1 closes the prompt without an answer.
+  void (*permission_answer)(uint64_t prompt, int answer);
 } oa_chrome_api;
 
 /// The shell library's entry: starts the shell on Chrome's UI thread and returns 0, or not 0 when it cannot run.

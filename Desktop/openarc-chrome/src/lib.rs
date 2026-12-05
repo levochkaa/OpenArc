@@ -45,6 +45,19 @@ pub enum PageEvent {
         page: PageId,
         audible: bool,
     },
+    /// The page asks for permissions (`kinds`: camera, microphone, location, notifications, …); the shell answers
+    /// with `answer_permission`.
+    PermissionRequested {
+        page: PageId,
+        prompt: u64,
+        origin: String,
+        kinds: Vec<String>,
+    },
+    /// Chrome withdrew the prompt unanswered (the page navigated or closed).
+    PermissionWithdrawn {
+        page: PageId,
+        prompt: u64,
+    },
     Closed(PageId),
     AllClosed,
     /// A key kept from pages (Windows and Linux, `embed::reserve_key`) was pressed in this page, which never saw it.

@@ -4,10 +4,14 @@
 
 #include "openarc/embed_page.h"
 
+#include <algorithm>
 #include <map>
 #include <memory>
+#include <optional>
 #include <string>
+#include <string_view>
 #include <utility>
+#include <variant>
 #include <vector>
 
 #include "base/compiler_specific.h"
@@ -21,6 +25,7 @@
 #include "build/build_config.h"
 #include "chrome/browser/lifetime/browser_shutdown.h"
 #include "chrome/browser/openarc_engine_hooks.h"
+#include "chrome/browser/openarc_permission_hooks.h"
 #include "chrome/browser/profiles/profile.h"
 #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
 #include "chrome/browser/ui/browser_window/public/create_browser_window.h"
@@ -33,6 +38,8 @@
 #include "components/find_in_page/find_tab_helper.h"
 #include "components/find_in_page/find_types.h"
 #include "components/input/native_web_keyboard_event.h"
+#include "components/permissions/permission_request.h"
+#include "components/permissions/request_type.h"
 #include "components/tabs/public/tab_interface.h"
 #include "content/public/browser/navigation_controller.h"
 #include "content/public/browser/navigation_handle.h"
@@ -360,6 +367,21 @@ class Page : public content::WebContentsObserver, public find_in_page::FindResul
     } else {
       widget_->Show();
       contents_->WasShown();
+      BecomeActiveTab();
+    }
+  }
+
+  // Chrome's active tab follows the page in use, as on macOS: its permission prompts show only for the active tab,
+  // and extensions see the tab the user is on.
+  void BecomeActiveTab() {
+    PageHost* host = contents_ ? HostOf(contents_) : nullptr;
+    if (!host) {
+      return;
+    }
+    TabStripModel* tabs = host->browser()->GetTabStripModel();
+    int index = tabs->GetIndexOfWebContents(contents_);
+    if (index != TabStripModel::kNoTab && tabs->active_index() != index) {
+      tabs->ActivateTabAt(index);
     }
   }
 
@@ -445,7 +467,10 @@ class Page : public content::WebContentsObserver, public find_in_page::FindResul
   }
   void DidStartLoading() override { ReportLoading(true); }
   void DidStopLoading() override { ReportLoading(false); }
-  void OnWebContentsFocused(content::RenderWidgetHost*) override { Notify(g_events.page_focused, id_); }
+  void OnWebContentsFocused(content::RenderWidgetHost*) override {
+    BecomeActiveTab();
+    Notify(g_events.page_focused, id_);
+  }
   void OnAudioStateChanged(bool audible) override { Notify(g_events.audible_changed, id_, audible); }
   void WebContentsDestroyed() override {
     // Chrome closed the page itself (window.close()): the shell's tab goes.
@@ -517,6 +542,148 @@ void PageHost::Adopt(base::WeakPtr<content::WebContents> page,
   Notify(g_events.page_opened, from->id(), id, page->GetVisibleURL().spec().c_str(), !background);
 }
 
+// Chrome's permission prompts for OpenArc's pages, which the shell shows (permission_requested): Allow, Block or no
+// answer, and Chrome remembers the site's answer. As permission_prompt.mm does on macOS.
+std::string_view PermissionKind(permissions::RequestType type) {
+  using permissions::RequestType;
+  switch (type) {
+    case RequestType::kCameraStream:
+    case RequestType::kCameraPanTiltZoom:
+      return "camera";
+    case RequestType::kMicStream:
+      return "microphone";
+    case RequestType::kGeolocation:
+      return "location";
+    case RequestType::kNotifications:
+      return "notifications";
+    case RequestType::kClipboard:
+      return "clipboard";
+    case RequestType::kMidiSysex:
+      return "midi";
+    case RequestType::kWindowManagement:
+      return "windowManagement";
+    case RequestType::kLocalFonts:
+      return "localFonts";
+    case RequestType::kIdleDetection:
+      return "idleDetection";
+    case RequestType::kStorageAccess:
+    case RequestType::kTopLevelStorageAccess:
+      return "storageAccess";
+    case RequestType::kMultipleDownloads:
+      return "multipleDownloads";
+    default:
+      return "other";
+  }
+}
+
+// The requests' kinds, comma-separated, in the order the prompt lists them.
+std::string PermissionKinds(const permissions::PermissionPrompt::Delegate& delegate) {
+  constexpr std::string_view kOrder[] = {
+      "camera",     "microphone",    "location",      "notifications",     "clipboard", "midi", "windowManagement",
+      "localFonts", "idleDetection", "storageAccess", "multipleDownloads", "other",
+  };
+  std::string kinds;
+  for (std::string_view kind : kOrder) {
+    if (std::ranges::any_of(delegate.Requests(),
+                            [kind](const auto& request) { return PermissionKind(request->request_type()) == kind; })) {
+      if (!kinds.empty()) {
+        kinds += ',';
+      }
+      kinds += kind;
+    }
+  }
+  return kinds;
+}
+
+class ShellPermissionPrompt;
+uint64_t g_next_prompt_id = 0;
+
+std::map<uint64_t, base::WeakPtr<ShellPermissionPrompt>>& Prompts() {
+  static base::NoDestructor<std::map<uint64_t, base::WeakPtr<ShellPermissionPrompt>>> prompts;
+  return *prompts;
+}
+
+class ShellPermissionPrompt : public permissions::PermissionPrompt {
+ public:
+  ShellPermissionPrompt(oa_chrome_page_id page, Delegate* delegate)
+      : page_(page), delegate_(delegate), id_(++g_next_prompt_id) {}
+  ShellPermissionPrompt(const ShellPermissionPrompt&) = delete;
+  ShellPermissionPrompt& operator=(const ShellPermissionPrompt&) = delete;
+
+  // Chrome is done with the requests: answered, or withdrawn by a navigation, the page closing or a request ahead
+  // of them, which closes the shell's prompt.
+  ~ShellPermissionPrompt() override {
+    Prompts().erase(id_);
+    if (shown_ && !answered_) {
+      Notify(g_events.permission_withdrawn, page_, id_);
+    }
+  }
+
+  // Asks the shell. False leaves the requests to Chrome.
+  bool Show() {
+    const std::string kinds = PermissionKinds(*delegate_);
+    if (!g_events.permission_requested || kinds.empty()) {
+      return false;
+    }
+    shown_ = true;
+    Prompts()[id_] = weak_factory_.GetWeakPtr();
+    Notify(g_events.permission_requested, page_, id_, delegate_->GetRequestingOrigin().spec().c_str(), kinds.c_str());
+    return true;
+  }
+
+  // 1 allows, 0 blocks, -1 closes without an answer. Chrome may destroy the prompt inside the call, so nothing
+  // here touches it after.
+  void Answer(int answer) {
+    if (answered_) {
+      return;
+    }
+    answered_ = true;
+    const PromptOptions options(std::monostate{});
+    if (answer == 1) {
+      delegate_->Accept(options);
+    } else if (answer == 0) {
+      delegate_->Deny(options);
+    } else {
+      delegate_->Dismiss(options);
+    }
+  }
+
+  // permissions::PermissionPrompt:
+  bool UpdateAnchor() override { return true; }
+  TabSwitchingBehavior GetTabSwitchingBehavior() override { return TabSwitchingBehavior::kKeepPromptAlive; }
+  permissions::PermissionPromptDisposition GetPromptDisposition() const override {
+    return permissions::PermissionPromptDisposition::CUSTOM_MODAL_DIALOG;
+  }
+  bool IsAskPrompt() const override { return true; }
+  std::optional<gfx::Rect> GetViewBoundsInScreen() const override { return std::nullopt; }
+  std::vector<permissions::ElementAnchoredBubbleVariant> GetPromptVariants() const override { return {}; }
+  std::optional<permissions::feature_params::PermissionElementPromptPosition> GetPromptPosition() const override {
+    return std::nullopt;
+  }
+
+ private:
+  const oa_chrome_page_id page_;
+  // The PermissionRequestManager, which owns this prompt.
+  const raw_ptr<Delegate> delegate_;
+  const uint64_t id_;
+  bool shown_ = false;
+  bool answered_ = false;
+  base::WeakPtrFactory<ShellPermissionPrompt> weak_factory_{this};
+};
+
+std::unique_ptr<permissions::PermissionPrompt> PagePermissionPrompt(content::WebContents* contents,
+                                                                    permissions::PermissionPrompt::Delegate* delegate) {
+  Page* page = PageFor(contents);
+  if (!page) {
+    return nullptr;
+  }
+  auto prompt = std::make_unique<ShellPermissionPrompt>(page->id(), delegate);
+  if (!prompt->Show()) {
+    return nullptr;
+  }
+  return prompt;
+}
+
 Page* Find(oa_chrome_page_id page) {
   auto it = Pages().find(page);
   return it == Pages().end() ? nullptr : it->second.get();
@@ -566,6 +733,18 @@ void SetProfile(Profile* profile) {
   g_page_is_fullscreen = &PageIsFullscreen;
   g_target_url = &TargetURL;
   g_navigation_throttles = &NavigationThrottles;
+  g_permission_prompt = &PagePermissionPrompt;
+}
+
+void AnswerPermission(uint64_t prompt, int answer) {
+  auto it = Prompts().find(prompt);
+  if (it == Prompts().end() || !it->second) {
+    return;
+  }
+  // In a task of its own: an answer from inside Chrome's call to make the prompt would find the request manager
+  // mid-change.
+  base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(
+      FROM_HERE, base::BindOnce(&ShellPermissionPrompt::Answer, it->second, answer));
 }
 
 void SetEvents(const oa_chrome_events* events) {
