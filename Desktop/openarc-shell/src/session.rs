@@ -349,6 +349,24 @@ impl Session {
         }
     }
 
+    /// The command bar's list before anything is typed: the latest tabs, this Space's first, not the one shown nor
+    /// Favorites.
+    pub fn recent_tabs(&self, maximum: usize) -> Vec<&Tab> {
+        let shown = self.shown_tab().map(|tab| tab.id().to_owned());
+        let mut candidates: Vec<&Tab> = self
+            .tabs
+            .iter()
+            .filter(|tab| Some(tab.id()) != shown.as_deref() && !tab.url().is_empty() && !tab.is_favorite())
+            .collect();
+        candidates.sort_by(|a, b| {
+            let activity = |tab: &Tab| tab.record.last_activity_timestamp.unwrap_or_default();
+            activity(b).total_cmp(&activity(a))
+        });
+        let (here, elsewhere): (Vec<&Tab>, Vec<&Tab>) =
+            candidates.into_iter().partition(|tab| tab.space_id() == self.selected_space);
+        here.into_iter().chain(elsewhere).take(maximum).collect()
+    }
+
     /// The selected Space's sidebar rows.
     pub fn selected_rows(&self) -> SpaceRows {
         self.rows(&self.selected_space.clone())

@@ -132,6 +132,14 @@ fn color(color: &CoreThemeColor, alpha: f32) -> Rgba {
     Rgba { r: color.red as f32, g: color.green as f32, b: color.blue as f32, a: alpha }
 }
 
+/// What carries the theme's color behind white content, as the command bar's selected row: its key color,
+/// 45 % of the way to black.
+pub fn accent_fill(theme: &CoreSpaceTheme) -> Rgba {
+    let key = &theme.colors[0];
+    let darken = |value: f64| (value * 0.55) as f32;
+    Rgba { r: darken(key.red), g: darken(key.green), b: darken(key.blue), a: 1. }
+}
+
 /// The sidebar's colors on a theme: light text on dark colors and dark text on light ones, rows titled in the
 /// theme's title color, the selection tinted with it.
 pub fn sidebar_theme(theme: &CoreSpaceTheme) -> Theme {

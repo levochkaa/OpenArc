@@ -266,7 +266,8 @@ impl BrowserWindow {
             return div().into_any_element();
         };
         let id: SharedString = format!("browser.sidebar.tab.{tab_id}").into();
-        let selected = self.session.shown_tab().is_some_and(|shown| shown.id() == tab_id);
+        // While the command bar opens a new tab, New Tab shows as selected instead of the tab on screen.
+        let selected = !self.opens_new_tab() && self.session.shown_tab().is_some_and(|shown| shown.id() == tab_id);
         let hovered = self.hovered_row.as_deref() == Some(id.as_ref());
         let title: SharedString = tab.display_title().into();
         let indent = theme::FOLDER_INDENT * depth as f32;
@@ -417,7 +418,7 @@ impl BrowserWindow {
                 title_x: theme::ROW_TITLE_X + px(2.),
                 icon: Some(svg().path(glyph.path).size_full().text_color(theme.sidebar_dim_text).into_any_element()),
                 icon_size: glyph.size,
-                fill: hovered.then_some(theme.row_hover),
+                fill: if self.opens_new_tab() { Some(theme.row_selected) } else { hovered.then_some(theme.row_hover) },
                 indent: px(0.),
                 trailing: width - theme::ROW_TRAILING_PADDING,
             },

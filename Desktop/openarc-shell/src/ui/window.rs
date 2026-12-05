@@ -14,7 +14,7 @@ use crate::{
     platform::PageSurface,
     session::{Session, SessionStorage, TabId},
     ui::{
-        command_bar::{CommandBar, CommandBarEvent, CommandBarMode, Suggestion},
+        command_bar::{self, CommandBar, CommandBarEvent, CommandBarMode, Suggestion},
         motion::{Animated, Curve},
         space_theme,
         theme::{self, Theme},
@@ -30,9 +30,6 @@ const SAVE_DELAY: Duration = Duration::from_millis(800);
 const MAX_TAB_SUGGESTIONS: usize = 6;
 /// The pinned sidebar starts sliding in this long after it is asked to show.
 const SIDEBAR_SHOW_DELAY: std::time::Duration = std::time::Duration::from_millis(75);
-
-/// The command bar's top edge in the window.
-const COMMAND_BAR_TOP: Pixels = px(72.);
 
 /// The window's shortcuts; `primary` is "cmd" on macOS and "ctrl" elsewhere.
 pub fn key_bindings(primary: &str) -> Vec<KeyBinding> {
@@ -114,6 +111,7 @@ impl LivePage {
 /// The command bar while it is open, and where it shows.
 struct OpenCommandBar {
     bar: Entity<CommandBar>,
+    mode: CommandBarMode,
     focus_before: Option<FocusHandle>,
     /// The pop-up window that holds it where pages cover the browser window's own drawing.
     popup: Option<WindowHandle<CommandBar>>,
@@ -565,7 +563,13 @@ impl BrowserWindow {
         };
         let bar = cx.new(|cx| CommandBar::new(mode, text, theme, cx));
         let (_, width) = self.command_bar_frame(window);
-        bar.update(cx, |bar, _| bar.width = width);
+        // The selected row takes the Space's color; without one it is blue.
+        let selection = space_theme::theme(self.session.selected_space())
+            .map_or(theme.command_bar_neutral_selection, |theme| space_theme::accent_fill(&theme));
+        bar.update(cx, |bar, _| {
+            bar.width = width;
+            bar.selection = selection;
+        });
         let events = cx.subscribe_in(&bar, window, |this, bar, event: &CommandBarEvent, window, cx| match event {
             CommandBarEvent::QueryChanged(query) => {
                 let mode = bar.read(cx).mode.clone();
@@ -587,17 +591,27 @@ impl BrowserWindow {
         let mode = bar.read(cx).mode.clone();
         let suggestions = self.suggestions(&mode, &query);
         bar.update(cx, |bar, cx| bar.set_suggestions(suggestions, cx));
-        self.command_bar = Some(OpenCommandBar { bar, focus_before, popup, _subscriptions: vec![events] });
+        self.command_bar = Some(OpenCommandBar { bar, mode, focus_before, popup, _subscriptions: vec![events] });
         self.fit_command_bar_popup(cx);
         cx.notify();
     }
 
     /// Where the command bar goes in the window: its left edge and width over the page area.
+    /// The command bar's left edge and width: centered on the window, 763 pt at most, 8 pt from its edges.
     fn command_bar_frame(&self, window: &Window) -> (Pixels, Pixels) {
-        let left_edge = if self.sidebar_visible { self.sidebar_width } else { px(0.) };
-        let content_width = window.viewport_size().width - left_edge;
-        let width = theme::COMMAND_BAR_WIDTH.min(content_width - px(24.));
-        (left_edge + ((content_width - width) / 2.).max(px(12.)), width)
+        let window_width = window.viewport_size().width;
+        let width = theme::COMMAND_BAR_WIDTH.min((window_width - theme::SIDEBAR_OUTER_PADDING * 2.).max(px(0.)));
+        ((window_width - width) / 2., width)
+    }
+
+    /// Whether the command bar is open for a new tab.
+    pub(super) fn opens_new_tab(&self) -> bool {
+        self.command_bar.as_ref().is_some_and(|open| open.mode == CommandBarMode::NewTab)
+    }
+
+    /// The command bar's top edge.
+    fn command_bar_top(&self, window: &Window) -> Pixels {
+        command_bar::top_inset(window.viewport_size().height)
     }
 
     /// Opens the command bar in a pop-up window the browser window owns, over the page.
@@ -610,7 +624,8 @@ impl BrowserWindow {
         let (x, width) = self.command_bar_frame(window);
         bar.update(cx, |bar, _| bar.in_popup = true);
         let height = bar.read(cx).height();
-        let bounds = Bounds::new(window.bounds().origin + point(x, COMMAND_BAR_TOP), size(width, height));
+        let top = self.command_bar_top(window);
+        let bounds = Bounds::new(window.bounds().origin + point(x, top), size(width, height));
         let options = WindowOptions {
             window_bounds: Some(WindowBounds::Windowed(bounds)),
             titlebar: None,
@@ -627,7 +642,7 @@ impl BrowserWindow {
         let root = bar.clone();
         let popup = cx
             .open_window(options, move |popup, cx| {
-                crate::platform::own_popup(popup, owner, x, COMMAND_BAR_TOP);
+                crate::platform::own_popup(popup, owner, x, top);
                 popup.focus(&root.focus_handle(cx), cx);
                 // Leaving the pop-up, as by clicking elsewhere, dismisses it. A pop-up that never became active
                 // (an app in the background cannot take the front) stays until it is used or dismissed.
@@ -665,6 +680,19 @@ impl BrowserWindow {
     /// What typed text would open: its address or a search, then open tabs that match it.
     fn suggestions(&self, mode: &CommandBarMode, query: &str) -> Vec<Suggestion> {
         let mut suggestions = Vec::new();
+        // Before anything is typed, the latest pages are one key away.
+        if query.is_empty() {
+            return self
+                .session
+                .recent_tabs(command_bar::MAXIMUM_VISIBLE_SUGGESTIONS)
+                .into_iter()
+                .map(|tab| Suggestion::SwitchToTab {
+                    tab: tab.id().to_owned(),
+                    title: tab.display_title(),
+                    url: tab.display_url(),
+                })
+                .collect();
+        }
         if let Some(resolution) = self.session.resolve(query) {
             let search = resolution.kind == openarc_core::web::navigation::CoreNavigationKind::Search;
             suggestions.push(Suggestion::Open {
@@ -892,7 +920,7 @@ impl BrowserWindow {
         let (x, width) = self.command_bar_frame(window);
         open.bar.update(cx, |bar, _| bar.width = width);
         Some(
-            deferred(anchored().position(point(x, COMMAND_BAR_TOP)).child(open.bar.clone()))
+            deferred(anchored().position(point(x, self.command_bar_top(window))).child(open.bar.clone()))
                 .with_priority(1)
                 .into_any_element(),
         )

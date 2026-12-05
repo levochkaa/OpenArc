@@ -10,7 +10,7 @@ use gpui::{
 use crate::{
     session::TabId,
     ui::{
-        assets::icon,
+        symbols::{Weight, symbol},
         text_input::{TextInput, TextInputEvent},
         theme::{self, Theme},
     },
@@ -19,10 +19,21 @@ use crate::{
 actions!(command_bar, [DismissCommandBar, SelectPreviousSuggestion, SelectNextSuggestion]);
 
 const KEY_CONTEXT: &str = "CommandBar";
-const FIELD_HEIGHT: Pixels = px(44.);
-const ROW_HEIGHT: Pixels = px(40.);
-const PADDING: Pixels = px(8.);
-const GAP: Pixels = px(4.);
+/// The AppKit interface's `BrowserCommandBarLayout`, standard style.
+const OUTER_PADDING: Pixels = px(4.);
+const FIELD_HEIGHT: Pixels = px(60.);
+const FIELD_LEADING: Pixels = px(22.);
+const FIELD_FONT_SIZE: Pixels = px(18.);
+const SYMBOL_WIDTH: Pixels = px(18.);
+const ROW_CONTENT_SPACING: Pixels = px(12.);
+const ROW_HEIGHT: Pixels = px(46.);
+const ROW_SPACING: Pixels = px(4.);
+const ROW_PADDING: Pixels = px(13.);
+/// Above and below the list of suggestions.
+const LIST_INSET: Pixels = px(8.);
+const CORNER_RADIUS: Pixels = px(14.);
+/// At most this many rows show; the list scrolls past them.
+pub const MAXIMUM_VISIBLE_SUGGESTIONS: usize = 5;
 
 pub fn key_bindings() -> Vec<KeyBinding> {
     vec![
@@ -62,6 +73,8 @@ pub struct CommandBar {
     /// Whether the panel fills a pop-up window of its own, which gives it its shape.
     pub in_popup: bool,
     theme: Theme,
+    /// The selected row's fill: the selected Space's color, or blue without one.
+    pub selection: gpui::Rgba,
     _subscription: Subscription,
 }
 
@@ -70,9 +83,9 @@ impl EventEmitter<CommandBarEvent> for CommandBar {}
 impl CommandBar {
     pub fn new(mode: CommandBarMode, text: String, theme: Theme, cx: &mut Context<Self>) -> Self {
         let input = cx.new(|cx| {
-            let mut input = TextInput::new("Search or Enter URL…", cx);
+            let mut input = TextInput::new("Search or Enter URL...", cx);
             input.text_color = theme.primary_text.into();
-            input.placeholder_color = theme.secondary_text.into();
+            input.placeholder_color = theme.command_bar_placeholder.into();
             input.set_text(text, true, cx);
             input
         });
@@ -90,6 +103,7 @@ impl CommandBar {
             selected: 0,
             width: theme::COMMAND_BAR_WIDTH,
             in_popup: false,
+            selection: theme.command_bar_neutral_selection,
             theme,
             _subscription: subscription,
         }
@@ -107,12 +121,7 @@ impl CommandBar {
 
     /// The panel's height for its suggestions, which a pop-up window takes.
     pub fn height(&self) -> Pixels {
-        let rows = self.suggestions.len() as f32;
-        let mut height = PADDING * 2. + FIELD_HEIGHT;
-        if rows > 0. {
-            height += GAP + px(0.5) + (ROW_HEIGHT + GAP) * rows;
-        }
-        height
+        panel_height(self.suggestions.len())
     }
 
     fn confirm(&mut self, cx: &mut Context<Self>) {
@@ -132,60 +141,148 @@ impl CommandBar {
     fn render_row(&self, index: usize, suggestion: &Suggestion, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = &self.theme;
         let selected = index == self.selected;
-        let (icon_name, title, detail) = match suggestion {
+        let white: gpui::Rgba = gpui::white().into();
+        let (symbol_name, title, detail, switches) = match suggestion {
             Suggestion::Open { url, title, search } => (
-                if *search { "search" } else { "globe" },
+                if *search { "magnifyingglass" } else { "globe" },
                 title.clone(),
-                if *search { String::new() } else { url.clone() },
+                if *search { String::new() } else { format!("— {url}") },
+                false,
             ),
-            Suggestion::SwitchToTab { title, url, .. } => ("globe", title.clone(), format!("Switch to Tab · {url}")),
+            // An open tab shows only its title, with Switch to Tab.
+            Suggestion::SwitchToTab { title, .. } => ("globe", title.clone(), String::new(), true),
         };
+        let glyph = symbol(symbol_name, 14., Weight::Regular);
+        let arrow = symbol("arrow.right", 12., Weight::Semibold);
         div()
             .id(("suggestion", index))
             .role(Role::Button)
             .accessibility_id(format!("browser.command.suggestion.{index}"))
+            .aria_label(title.clone())
+            .relative()
             .h(ROW_HEIGHT)
             .flex_none()
-            .px(px(12.))
-            .flex()
-            .items_center()
-            .gap(px(10.))
-            .rounded(px(8.))
-            .when(selected, |row| row.bg(theme.command_bar_neutral_selection))
-            .when(!selected, |row| row.hover(|style| style.bg(theme.row_hover)))
+            .rounded(px(6.))
+            .when(selected, |row| row.bg(self.selection))
+            .when(!selected, |row| row.hover(|style| style.bg(theme.command_bar_suggestion_selected)))
             .on_click(cx.listener(move |this, _, _, cx| {
                 this.selected = index;
                 this.confirm(cx);
             }))
-            .child(svg().path(icon(icon_name)).size(px(15.)).text_color(if selected {
-                gpui::white().into()
-            } else {
-                theme.sidebar_chrome_foreground
-            }))
             .child(
                 div()
-                    .flex_1()
-                    .min_w_0()
+                    .absolute()
+                    .left(ROW_PADDING)
+                    .top((ROW_HEIGHT - px(14.)) / 2.)
+                    .w(SYMBOL_WIDTH)
+                    .h(px(14.))
+                    .flex()
+                    .justify_center()
+                    .child(svg().path(glyph.path).w(glyph.size.width).h(glyph.size.height).text_color(if selected {
+                        white
+                    } else {
+                        theme.command_bar_row_icon
+                    })),
+            )
+            .child(
+                div()
+                    .absolute()
+                    .left(px(41.))
+                    .right(if switches { px(12. + 24. + 9. + 100.) } else { ROW_PADDING })
+                    .top(px(0.))
+                    .bottom(px(0.))
+                    .flex()
+                    .items_center()
                     .overflow_hidden()
                     .whitespace_nowrap()
-                    .text_ellipsis()
-                    .text_size(px(14.))
-                    .text_color(if selected { gpui::white().into() } else { theme.primary_text })
-                    .child(title),
+                    .child(
+                        div()
+                            .flex_shrink(1.)
+                            .min_w_0()
+                            .text_ellipsis()
+                            .overflow_hidden()
+                            .text_size(px(13.))
+                            .font_weight(gpui::FontWeight::MEDIUM)
+                            .text_color(if selected { white } else { theme.command_bar_row_text })
+                            .child(title),
+                    )
+                    .when(!detail.is_empty(), |line| {
+                        line.child(
+                            div()
+                                .pl(px(4.))
+                                .flex_shrink(1.)
+                                .min_w_0()
+                                .text_ellipsis()
+                                .overflow_hidden()
+                                .text_size(px(12.))
+                                .font_weight(gpui::FontWeight::MEDIUM)
+                                .text_color(if selected {
+                                    gpui::Rgba { a: 0.75, ..white }
+                                } else {
+                                    theme.command_bar_row_detail
+                                })
+                                .child(detail),
+                        )
+                    }),
             )
-            .when(!detail.is_empty(), |row| {
+            .when(switches, |row| {
                 row.child(
                     div()
-                        .max_w(px(260.))
-                        .overflow_hidden()
-                        .whitespace_nowrap()
-                        .text_ellipsis()
-                        .text_size(px(12.))
-                        .text_color(if selected { gpui::white().opacity(0.8).into() } else { theme.secondary_text })
-                        .child(detail),
+                        .absolute()
+                        .right(px(12. + 24. + 9.))
+                        .top((ROW_HEIGHT - px(18.)) / 2.)
+                        .h(px(18.))
+                        .text_size(px(13.))
+                        .font_weight(gpui::FontWeight::MEDIUM)
+                        .text_color(if selected { white } else { theme.secondary_text })
+                        .child("Switch to Tab"),
+                )
+                .child(
+                    div()
+                        .absolute()
+                        .right(px(12.))
+                        .top((ROW_HEIGHT - px(24.)) / 2.)
+                        .size(px(24.))
+                        .rounded(px(6.))
+                        .bg(if selected { white } else { theme.command_bar_panel_border })
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .child(
+                            svg().path(arrow.path).w(arrow.size.width).h(arrow.size.height).text_color(if selected {
+                                self.selection
+                            } else {
+                                theme.primary_text
+                            }),
+                        ),
                 )
             })
     }
+}
+
+/// The panel's height with `rows` suggestions.
+pub fn panel_height(rows: usize) -> Pixels {
+    let visible = rows.min(MAXIMUM_VISIBLE_SUGGESTIONS);
+    OUTER_PADDING
+        + FIELD_HEIGHT
+        + if visible > 0 {
+            px(1.) + list_height(visible) + if rows > visible { OUTER_PADDING } else { px(0.) }
+        } else {
+            OUTER_PADDING
+        }
+}
+
+fn list_height(rows: usize) -> Pixels {
+    ROW_HEIGHT * rows as f32 + ROW_SPACING * rows.saturating_sub(1) as f32 + LIST_INSET * 2.
+}
+
+/// Where the panel's top sits in an area `height` tall: centered for a full list, between 92 pt from the top
+/// and as much from the bottom.
+pub fn top_inset(height: Pixels) -> Pixels {
+    let estimated = OUTER_PADDING + FIELD_HEIGHT + px(1.) + list_height(MAXIMUM_VISIBLE_SUGGESTIONS) + OUTER_PADDING;
+    let centered = (height - estimated) / 2.;
+    let maximum = (height - estimated - px(92.)).max(px(8.));
+    centered.max(px(92.)).min(maximum)
 }
 
 impl Focusable for CommandBar {
@@ -197,6 +294,8 @@ impl Focusable for CommandBar {
 impl Render for CommandBar {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = self.theme;
+        let magnifier = symbol("magnifyingglass", 18., Weight::Regular);
+        let rows_empty = self.suggestions.is_empty();
         let rows: Vec<_> = self
             .suggestions
             .clone()
@@ -212,10 +311,8 @@ impl Render for CommandBar {
             .on_action(cx.listener(|this, _: &SelectPreviousSuggestion, _, cx| this.select(-1, cx)))
             .on_action(cx.listener(|this, _: &SelectNextSuggestion, _, cx| this.select(1, cx)))
             .on_action(cx.listener(|_, _: &DismissCommandBar, _, cx| cx.emit(CommandBarEvent::Dismissed)))
-            .p(PADDING)
             .flex()
             .flex_col()
-            .gap(GAP)
             .bg(theme.command_bar_panel_tint)
             .map(|panel| {
                 if self.in_popup {
@@ -223,28 +320,74 @@ impl Render for CommandBar {
                 } else {
                     panel
                         .w(self.width)
-                        .rounded(px(14.))
+                        .rounded(CORNER_RADIUS)
                         .border_1()
                         .border_color(theme.command_bar_panel_border)
-                        .shadow_2xl()
+                        // 38 % black, radius 40, 18 pt down.
+                        .shadow(vec![gpui::BoxShadow {
+                            color: gpui::hsla(0., 0., 0., 0.38),
+                            offset: gpui::point(px(0.), px(18.)),
+                            blur_radius: px(40.),
+                            spread_radius: px(0.),
+                            inset: false,
+                        }])
                 }
             })
             .font_family(theme::ui_font_family())
             .child(
                 div()
+                    .relative()
+                    .mt(OUTER_PADDING)
                     .h(FIELD_HEIGHT)
                     .flex_none()
-                    .px(px(10.))
-                    .flex()
-                    .items_center()
-                    .gap(px(10.))
-                    .text_size(px(17.))
-                    .text_color(theme.primary_text)
-                    .child(svg().path(icon("search")).size(px(16.)).text_color(theme.secondary_text))
-                    .child(self.input.clone()),
+                    .child(
+                        div()
+                            .absolute()
+                            .left(FIELD_LEADING)
+                            .top((FIELD_HEIGHT - px(18.)) / 2.)
+                            .w(SYMBOL_WIDTH)
+                            .h(px(18.))
+                            .flex()
+                            .justify_center()
+                            .child(
+                                svg()
+                                    .path(magnifier.path)
+                                    .w(magnifier.size.width)
+                                    .h(magnifier.size.height)
+                                    .text_color(theme.command_bar_row_icon),
+                            ),
+                    )
+                    .child(
+                        div()
+                            .absolute()
+                            .left(FIELD_LEADING + SYMBOL_WIDTH + ROW_CONTENT_SPACING - px(1.5))
+                            .right(FIELD_LEADING)
+                            .top((FIELD_HEIGHT - px(28.)) / 2.)
+                            .h(px(28.))
+                            .flex()
+                            .items_center()
+                            .text_size(FIELD_FONT_SIZE)
+                            .font_weight(gpui::FontWeight::MEDIUM)
+                            .text_color(theme.primary_text)
+                            .child(self.input.clone()),
+                    ),
             )
             .when(!rows.is_empty(), |panel| {
-                panel.child(div().h(px(0.5)).mx(px(4.)).bg(theme.sidebar_divider)).children(rows)
+                panel
+                    .child(div().mx(OUTER_PADDING * 2.).h(px(1.)).flex_none().bg(theme.command_bar_panel_border))
+                    .child(
+                        div()
+                            .id("browser.command.suggestion-scroll")
+                            .mx(OUTER_PADDING * 2.)
+                            .h(list_height(rows.len().min(MAXIMUM_VISIBLE_SUGGESTIONS)))
+                            .overflow_y_scroll()
+                            .py(LIST_INSET)
+                            .flex()
+                            .flex_col()
+                            .gap(ROW_SPACING)
+                            .children(rows),
+                    )
             })
+            .when(rows_empty, |panel| panel.pb(OUTER_PADDING))
     }
 }
