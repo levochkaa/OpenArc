@@ -187,7 +187,11 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
 - Press scale to 0.985 with a bounce (spring 0.2 s / 0.5); hover and selection backgrounds at once.
 - Close button: cross on temporary rows, minus on pinned ones; the cross-to-minus turn (spring 0.3 s / 0.6);
   title truncation beside it.
-- Pinned rows away from their pinned URL: the slash and the URL caption (ease-in-out 0.1 s).
+- Pinned rows away from their pinned URL: the slash and the URL caption (ease-in-out 0.1 s). GPUI: the slash, and the
+  split hover: over the icon its column lights, the title rises for "Back to Pinned URL" (0.1 s) and a press goes
+  back to the pinned page; over the title of a tab not shown, the row lights after the icon; the slash goes while
+  hovered except over the title of the tab shown (`pinned-icon-hover` 0.9 %, `pinned-title-hover` 0.3 %). Left: ⌘
+  over the icon (Separate).
 - Rename in place (`BrowserSidebarRenameNSTextField`), commit and cancel. GPUI: a tab row renames in place from a
   click on the tab shown, a double click or Rename… in its menu; Return keeps a changed title, Escape the old one,
   leaving the field a changed one, and an empty title gives back the page's. A window in the background shows the

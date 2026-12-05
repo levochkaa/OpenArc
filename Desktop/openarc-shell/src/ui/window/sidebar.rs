@@ -117,6 +117,13 @@ struct RowLook {
     slash: Option<gpui::Rgba>,
     /// The field that renames the row, in its title's place.
     title_field: Option<AnyElement>,
+    /// A pinned tab away from its page, over its icon: that column's hover fill, reaching under the title's start
+    /// on the tab shown; and where the row's own fill starts (after the icon over the title of a tab not shown).
+    icon_fill: Option<(gpui::Rgba, bool)>,
+    fill_left: Option<Pixels>,
+    /// Under the title, as far as it has come (0 to 1): the title rises 7.5 pt to make room.
+    caption: Option<(SharedString, f32)>,
+    caption_color: gpui::Rgba,
 }
 
 /// Lays out one row, scaled by `scale` about its middle as a press scales the AppKit row's layer.
@@ -124,7 +131,8 @@ fn row_frame(look: RowLook, scale: f32, width: Pixels) -> gpui::Stateful<gpui::D
     let height = theme::ROW_HEIGHT;
     let scaled = |x: Pixels| width / 2. + (x - width / 2.) * scale;
     let icon_x = look.indent + (theme::ROW_LEADING_COLUMN - look.icon_size.width) / 2.;
-    let surface_left = scaled(look.indent);
+    let surface_left = scaled(look.fill_left.unwrap_or(look.indent));
+    let caption_progress = look.caption.as_ref().map_or(0., |(_, progress)| *progress);
     let surface_right = width - scaled(width);
     let surface_top = height / 2. - height / 2. * scale;
     let title_left = scaled(look.title_x);
@@ -144,6 +152,22 @@ fn row_frame(look: RowLook, scale: f32, width: Pixels) -> gpui::Stateful<gpui::D
                     .top(surface_top)
                     .bottom(surface_top)
                     .rounded(theme::ROW_RADIUS * scale)
+                    .bg(fill),
+            )
+        })
+        .when_some(look.icon_fill, |row, (fill, reaches_title)| {
+            // The icon's column, 36 pt; on the tab shown it reaches on under the title.
+            // One shape: the second half of a column reaching on has square corners, as AppKit's path.
+            let column = theme::ROW_HEIGHT;
+            let radius = theme::ROW_RADIUS * scale;
+            row.child(
+                div()
+                    .absolute()
+                    .left(scaled(look.indent))
+                    .w(column * scale)
+                    .top(surface_top)
+                    .bottom(surface_top)
+                    .map(|shape| if reaches_title { shape.rounded_l(radius) } else { shape.rounded(radius) })
                     .bg(fill),
             )
         })
@@ -175,12 +199,31 @@ fn row_frame(look: RowLook, scale: f32, width: Pixels) -> gpui::Stateful<gpui::D
                     .text_color(color),
             )
         })
+        .when_some(look.caption, |row, (caption, progress)| {
+            row.child(
+                div()
+                    .absolute()
+                    .left(title_left)
+                    .right(title_right)
+                    .top((height - px(17.) * scale) / 2. - px(7.5) * progress + px(17.) + px(13.) * (1. - progress))
+                    .h(px(13.))
+                    .opacity(progress)
+                    .overflow_hidden()
+                    .whitespace_nowrap()
+                    .text_ellipsis()
+                    .text_size(px(10.5))
+                    .line_height(px(13.))
+                    .font_weight(gpui::FontWeight::MEDIUM)
+                    .text_color(look.caption_color)
+                    .child(caption),
+            )
+        })
         .child(
             div()
                 .absolute()
                 .left(title_left)
                 .right(title_right)
-                .top((height - px(17.) * scale) / 2.)
+                .top((height - px(17.) * scale) / 2. - px(7.5) * caption_progress)
                 .h(px(17.) * scale)
                 .overflow_hidden()
                 .whitespace_nowrap()
@@ -218,6 +261,10 @@ fn ghost_row(ghost: &RowGhost, key: &str, width: Pixels, theme: &Theme) -> AnyEl
             trailing: width - theme::ROW_TRAILING_PADDING,
             slash: None,
             title_field: None,
+            icon_fill: None,
+            fill_left: None,
+            caption: None,
+            caption_color: theme.secondary_text,
         },
         1.,
         width,
@@ -362,6 +409,10 @@ impl BrowserWindow {
                 trailing: width - theme::ROW_TRAILING_PADDING,
                 slash: None,
                 title_field: None,
+                icon_fill: None,
+                fill_left: None,
+                caption: None,
+                caption_color: theme.secondary_text,
             },
             1.,
             width,
@@ -528,7 +579,7 @@ impl BrowserWindow {
     }
 
     fn render_tab_row(
-        &self,
+        &mut self,
         tab_id: &str,
         depth: usize,
         width: Pixels,
@@ -549,6 +600,17 @@ impl BrowserWindow {
             && tab.record.pinned_url_string.as_deref().is_some_and(|pinned| !pinned.is_empty() && pinned != tab.url());
         let close_x = width - theme::CLOSE_BUTTON_TRAILING_PADDING - theme::CLOSE_BUTTON_SIZE;
         let (motion, scale) = row_press(&id, window, cx);
+        // A pinned tab away from its page splits its hover in two: over its icon, "Back to Pinned URL" and a press
+        // that goes back there; over its title, the row. The slash between them goes while hovered, except over the
+        // title of the tab shown.
+        let icon_hovered = away && hovered && self.pinned_icon_hovered.as_deref() == Some(tab_id);
+        let slash_visible = away && !(hovered && (!selected || icon_hovered));
+        let caption = self.row_captions.entry(tab_id.to_owned()).or_insert_with(|| Animated::new(0.));
+        caption.set(if icon_hovered { 1. } else { 0. }, Curve::CAPTION);
+        let caption_progress = caption.value();
+        if caption.is_running() {
+            window.request_animation_frame();
+        }
         let close_tip_id: SharedString = format!("browser.sidebar.close-tab.{tab_id}").into();
         let close = hovered.then(|| {
             let close_id = tab_id.to_owned();
@@ -655,11 +717,20 @@ impl BrowserWindow {
                     None => page_icon(tab.url(), theme),
                 }),
                 icon_size: gpui::size(theme::FAVICON_SIZE, theme::FAVICON_SIZE),
-                fill: if selected { Some(theme.row_selected) } else { hovered.then_some(theme.row_hover) },
+                fill: if selected {
+                    Some(theme.row_selected)
+                } else {
+                    (hovered && !icon_hovered).then_some(theme.row_hover)
+                },
                 indent,
                 trailing: if close.is_some() { close_x } else { width - theme::ROW_TRAILING_PADDING },
-                slash: away.then_some(theme.sidebar_pinned_slash),
+                slash: slash_visible.then_some(theme.sidebar_pinned_slash),
                 title_field,
+                icon_fill: icon_hovered.then_some((theme.row_hover, selected)),
+                fill_left: (away && hovered && !selected && !icon_hovered)
+                    .then(|| indent + theme::ROW_HEIGHT - px(4.)),
+                caption: (caption_progress > 0.).then(|| ("Back to Pinned URL".into(), caption_progress)),
+                caption_color: theme.secondary_text,
             },
             scale,
             width,
@@ -667,6 +738,32 @@ impl BrowserWindow {
         .role(Role::Button)
         .accessibility_id(id)
         .aria_label(title)
+        .when(away, |row| {
+            let zone_tab = tab_id.to_owned();
+            let back_tab = tab_id.to_owned();
+            row.child(
+                div()
+                    .id(SharedString::from(format!("browser.sidebar.pinned-icon.{tab_id}")))
+                    .absolute()
+                    .left(indent)
+                    .top(px(0.))
+                    .w(theme::ROW_HEIGHT)
+                    .h(theme::ROW_HEIGHT)
+                    .on_hover(cx.listener(move |this, hovered: &bool, _, cx| {
+                        if *hovered {
+                            this.pinned_icon_hovered = Some(zone_tab.clone());
+                        } else if this.pinned_icon_hovered.as_deref() == Some(zone_tab.as_str()) {
+                            this.pinned_icon_hovered = None;
+                        }
+                        cx.notify();
+                    }))
+                    .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        cx.stop_propagation();
+                        this.back_to_pinned_page(&back_tab, window, cx);
+                    })),
+            )
+        })
         .children(speaker)
         .children(close)
         .child(tooltip::anchor(&self.tooltips.anchors, hover_id.clone()))
@@ -787,6 +884,10 @@ impl BrowserWindow {
                 trailing: width - theme::ROW_TRAILING_PADDING,
                 slash: None,
                 title_field: None,
+                icon_fill: None,
+                fill_left: None,
+                caption: None,
+                caption_color: theme.secondary_text,
             },
             1.,
             width,
@@ -833,6 +934,10 @@ impl BrowserWindow {
                 trailing: width - theme::ROW_TRAILING_PADDING,
                 slash: None,
                 title_field: None,
+                icon_fill: None,
+                fill_left: None,
+                caption: None,
+                caption_color: theme.secondary_text,
             },
             scale,
             width,
@@ -1411,6 +1516,22 @@ impl BrowserWindow {
             self.close_tab_id(id, window, cx);
         }
         self.clear_kept = if includes_active { None } else { shown };
+        cx.notify();
+    }
+}
+
+impl BrowserWindow {
+    /// Back to Pinned URL: the pinned tab shows and goes back to its pinned page.
+    fn back_to_pinned_page(&mut self, tab_id: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(pinned) = self.session.tab(tab_id).and_then(|tab| tab.record.pinned_url_string.clone()) else {
+            return;
+        };
+        self.select_tab(tab_id, window, cx);
+        if let Some(live) = self.pages.get(tab_id) {
+            self.engine.load(live.page, &pinned);
+        }
+        self.session.set_url(tab_id, &pinned);
+        self.schedule_save(cx);
         cx.notify();
     }
 }

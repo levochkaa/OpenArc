@@ -219,6 +219,9 @@ pub struct BrowserWindow {
     clear_arrow: Animated,
     clear_hover: Animated,
     clear_kept: Option<TabId>,
+    /// The pinned tab away from its page whose icon the pointer is over, and each row's caption.
+    pinned_icon_hovered: Option<TabId>,
+    row_captions: HashMap<TabId, Animated>,
     /// Tabs whose page makes sound now, and tabs silenced.
     audible: std::collections::HashSet<TabId>,
     muted: std::collections::HashSet<TabId>,
@@ -298,6 +301,8 @@ impl BrowserWindow {
             clear_arrow: Animated::new(0.),
             clear_hover: Animated::new(0.),
             clear_kept: None,
+            pinned_icon_hovered: None,
+            row_captions: HashMap::new(),
             audible: Default::default(),
             muted: Default::default(),
             sidebar_visible: true,

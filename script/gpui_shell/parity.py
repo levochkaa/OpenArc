@@ -428,6 +428,11 @@ SCENARIO: list[dict] = [
     {"name": "pinned-away", "press": "browser.sidebar.tab.", "label": "Blue", "settle": 1.0},
     {"name": "pinned-away-open", "keys": ["cmd", "l"], "settle": 0.5},
     {"name": "pinned-away-loaded", "type": "openarc-parity.localhost:47731/violet.html\n", "settle": 2.0},
+    # Over a pinned tab away from its page: its icon offers the way back, its title the row.
+    {"name": "pinned-icon-hover", "hover": "browser.sidebar.tab.", "label": "Violet", "inside": 18, "wait": 0.6,
+     "pointer": True},
+    {"name": "pinned-title-hover", "hover": "browser.sidebar.tab.", "label": "Violet", "inside": 120, "wait": 0.6,
+     "pointer": True},
     {"name": "folder-collapse", "press": "browser.sidebar.folder.", "record": 0.6},
     {"name": "folder-expand", "press": "browser.sidebar.folder.", "record": 0.6},
     # A press on the Space's title row hides its pinned rows, and another shows them.
@@ -625,8 +630,8 @@ def hover_capture(step: dict, copy: Copy, frame: list, path: Path) -> str | None
          f"{copy.pid})?.activate(options: [])"], check=False)
     time.sleep(1.0)
     x, y, width, height = frame
-    # Into a row a little, or into a button's middle.
-    inside = min(40, width / 2)
+    # Into a row a little, or into a button's middle, or where the step says.
+    inside = step.get("inside", min(40, width / 2))
     move_pointer(x + inside - 2, y + height / 2)
     time.sleep(0.1)
     move_pointer(x + inside, y + height / 2)
