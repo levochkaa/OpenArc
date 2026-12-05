@@ -3094,6 +3094,14 @@ extension BrowserMobilePhoneViewController: UIGestureRecognizerDelegate {
         var followLink: CADisplayLink?
         var followLastTime: CFTimeInterval = 0
 
+        /// Whether letting go far enough lands somewhere: on the other tab,
+        /// or for the only tab's close, on the home with no tab.
+        var hasDestination: Bool {
+            if toID != nil { return true }
+            if case .close? = edgeAction { return true }
+            return false
+        }
+
         init(
             kind: Kind, fromID: String, toID: String?, direction: CGFloat,
             incoming: UIView, outgoing: UIView, backdrop: UIView,
@@ -3189,13 +3197,15 @@ extension BrowserMobilePhoneViewController: UIGestureRecognizerDelegate {
     }
 
     /// With no page to go back to, a swipe in from the left edge closes the
-    /// tab as it moves to the previous one; with none to go forward to, one
-    /// from the right brings back the tab it closed, the same way reversed.
+    /// tab as it moves to the previous one, or onto the home when it is the
+    /// only tab; with none to go forward to, one from the right brings back
+    /// the tab it closed, the same way reversed.
     private func edgeAction(for edges: UIRectEdge) -> BarSwipe.EdgeAction? {
         guard mode == .browsing, swipe == nil, surface == nil, let tab = workspace.selectedTab else { return nil }
         if edges == .left {
             let tabs = workspace.switcherTabs
-            guard !tab.state.canGoBack, let index = tabs.firstIndex(where: { $0.id == tab.id }), index > 0
+            guard !tab.state.canGoBack, let index = tabs.firstIndex(where: { $0.id == tab.id }),
+                  Self.leftEdgeCloses(index: index, count: tabs.count)
             else { return nil }
             return .close
         }
@@ -3441,7 +3451,7 @@ extension BrowserMobilePhoneViewController: UIGestureRecognizerDelegate {
             // also toward no tab; from the edge without one, or back past
             // where it started, it only gives a little.
             let along = translation.x * swipe.direction
-            let travel = (swipe.toID == nil && swipe.edgeAction != nil) || along < 0
+            let travel = (!swipe.hasDestination && swipe.edgeAction != nil) || along < 0
                 ? (along < 0 ? -rubberBand(-along, limit: width * 0.12) : rubberBand(along, limit: width * 0.12))
                 : along
             return travel * swipe.direction / width
@@ -3450,6 +3460,13 @@ extension BrowserMobilePhoneViewController: UIGestureRecognizerDelegate {
             let travel = Self.upSwipeTravel
             return lift <= travel ? lift / travel : 1 + rubberBand(lift - travel, limit: 60) / travel
         }
+    }
+
+    /// Whether a swipe in from the left edge closes the tab at `index` of
+    /// `count` in the switcher: one with a previous tab to move to, or the
+    /// only one.
+    nonisolated static func leftEdgeCloses(index: Int, count: Int) -> Bool {
+        index > 0 || count == 1
     }
 
     /// Whether a swipe from the screen's edge, let go `travel` points in at
@@ -3476,7 +3493,7 @@ extension BrowserMobilePhoneViewController: UIGestureRecognizerDelegate {
             // of the screen and not flicking back; a quick flick from the
             // edge that lets go nearer the edge springs back however fast.
             case .sideways where swipe.edgeAction != nil:
-                gesture.state == .ended && swipe.toID != nil
+                gesture.state == .ended && swipe.hasDestination
                     && Self.edgeSwipeLands(
                         isRow: swipe.isRow, travel: edgeTravel(gesture), width: width,
                         velocity: velocity.x * swipe.direction,
@@ -3503,7 +3520,7 @@ extension BrowserMobilePhoneViewController: UIGestureRecognizerDelegate {
         }
         UIView.animate(withDuration: 0.2) { self.setNeedsStatusBarAppearanceUpdate() }
         // A page with no tab behind it comes back a little faster and firmer.
-        let backFromNothing = swipe.kind == .sideways && swipe.toID == nil
+        let backFromNothing = swipe.kind == .sideways && !swipe.hasDestination
         UIView.animate(
             springDuration: swipe.kind == .sideways ? (completes ? 0.2 : backFromNothing ? 0.28 : 0.32) : 0.3,
             bounce: completes ? 0 : backFromNothing ? 0.1 : 0.15,
@@ -3523,7 +3540,7 @@ extension BrowserMobilePhoneViewController: UIGestureRecognizerDelegate {
             swipe.backdrop.removeFromSuperview()
             self.bar.tabStack.front.isHidden = false
             self.bar.tabStack.back.isHidden = false
-            self.pageContainer.isHidden = false
+            self.pageContainer.isHidden = self.showsHome
             // The picture keeps covering the page before the swipe lets go of it.
             if let landedID {
                 self.coverWhileLoading(landedID, with: swipe.incomingCard)
@@ -3537,18 +3554,22 @@ extension BrowserMobilePhoneViewController: UIGestureRecognizerDelegate {
 
     /// Selects the tab a finished swipe lands on and returns it: closing the
     /// page's tab or bringing back a closed one for a swipe from the edge.
+    /// Closing the only tab lands on the home and returns nil.
     private func land(_ swipe: BarSwipe) -> String? {
-        guard let toID = swipe.toID else { return nil }
         switch swipe.edgeAction {
         case .close:
-            workspace.selectTabInPlace(id: toID)
+            if let toID = swipe.toID {
+                workspace.selectTabInPlace(id: toID)
+            }
             if let archiveID = workspace.closeTab(id: swipe.fromID) {
                 if let image = thumbnails.image(for: swipe.fromID) {
                     thumbnails.store(image, for: archiveID, persist: false)
                 }
-                edgeClosedTabs.append(EdgeClosedTab(archiveID: archiveID, revealedID: toID))
+                if let toID = swipe.toID {
+                    edgeClosedTabs.append(EdgeClosedTab(archiveID: archiveID, revealedID: toID))
+                }
             }
-            return toID
+            return swipe.toID
         case .reopen(let closed):
             edgeClosedTabs.removeAll { $0.archiveID == closed.archiveID }
             guard let restoredID = workspace.restoreArchivedTab(id: closed.archiveID) else { return nil }
@@ -3557,6 +3578,7 @@ extension BrowserMobilePhoneViewController: UIGestureRecognizerDelegate {
             }
             return restoredID
         case nil:
+            guard let toID = swipe.toID else { return nil }
             // A swipe moves along the row without reordering it.
             if swipe.kind == .sideways {
                 workspace.selectTabInPlace(id: toID)
@@ -3717,7 +3739,7 @@ extension BrowserMobilePhoneViewController: UIGestureRecognizerDelegate {
         let along = travel * swipe.direction
         let fromEdge = swipe.edgeAction != nil
         let threshold = fromEdge ? Self.edgeRowThreshold : Self.rowThreshold
-        let isRow = swipe.toID != nil && along >= threshold
+        let isRow = swipe.hasDestination && along >= threshold
         let layout = {
             if isRow {
                 self.layoutRow(swipe, travel: travel)

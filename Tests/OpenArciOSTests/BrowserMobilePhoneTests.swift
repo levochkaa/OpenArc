@@ -711,6 +711,13 @@ import UIKit
     #expect(!Phone.edgeSwipeLands(isRow: false, travel: 300, width: 402, velocity: 0))
 }
 
+@Test func leftEdgeClosesATabWithAPreviousOneOrTheOnlyTab() {
+    typealias Phone = BrowserMobilePhoneViewController
+    #expect(Phone.leftEdgeCloses(index: 0, count: 1), "The only tab closes onto the home")
+    #expect(Phone.leftEdgeCloses(index: 2, count: 3), "A tab with a previous one closes into it")
+    #expect(!Phone.leftEdgeCloses(index: 0, count: 3), "The oldest of several stays")
+}
+
 @Test func barSwipePageTrailsTheFingerOnACriticallyDampedSpring() {
     // A finger moving at a steady 233 points a second: the page settles
     // 2v/ω behind it, about 33 points, and never passes it.
