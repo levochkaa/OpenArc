@@ -261,6 +261,9 @@ pub struct BrowserWindow {
     resizing_sidebar: bool,
     /// The resize sits at the default width it snapped to.
     sidebar_snapped: bool,
+    /// The pointer has rested on the sidebar's edge for 0.5 s: its handle's line shows.
+    sidebar_edge_highlighted: bool,
+    sidebar_edge_task: Option<Task<()>>,
     focus_handle: FocusHandle,
     save_task: Option<Task<()>>,
     renders: u64,
@@ -327,6 +330,8 @@ impl BrowserWindow {
             remote_task: None,
             resizing_sidebar: false,
             sidebar_snapped: false,
+            sidebar_edge_highlighted: false,
+            sidebar_edge_task: None,
             focus_handle: cx.focus_handle(),
             save_task: None,
             renders: 0,
@@ -1354,6 +1359,41 @@ impl Render for BrowserWindow {
                         .left(sidebar_left + self.sidebar_width - theme::SIDEBAR_OUTER_PADDING)
                         .w(theme::SIDEBAR_OUTER_PADDING)
                         .cursor_col_resize()
+                        // The handle's line, 2 pt in the edge's middle, once the pointer has rested there (0.5 s) or
+                        // while it drags, as AppKit's `BrowserNativeResizeHandle` draws it.
+                        .when(self.sidebar_edge_highlighted || self.resizing_sidebar, |edge| {
+                            edge.child(
+                                div()
+                                    .absolute()
+                                    .left((theme::SIDEBAR_OUTER_PADDING - px(2.)) / 2.)
+                                    .top(theme::SIDEBAR_OUTER_PADDING)
+                                    .bottom(theme::SIDEBAR_OUTER_PADDING)
+                                    .w(px(2.))
+                                    .bg(if self.sidebar_edge_highlighted && !self.resizing_sidebar {
+                                        theme.resize_handle_hover
+                                    } else {
+                                        theme.resize_handle
+                                    }),
+                            )
+                        })
+                        .on_hover(cx.listener(|this, hovered: &bool, window, cx| {
+                            if *hovered && window.is_window_active() {
+                                this.sidebar_edge_task = Some(cx.spawn(async move |this, cx| {
+                                    cx.background_executor().timer(std::time::Duration::from_millis(500)).await;
+                                    this.update(cx, |this, cx| {
+                                        if !this.resizing_sidebar {
+                                            this.sidebar_edge_highlighted = true;
+                                            cx.notify();
+                                        }
+                                    })
+                                    .ok();
+                                }));
+                            } else {
+                                this.sidebar_edge_task = None;
+                                this.sidebar_edge_highlighted = false;
+                                cx.notify();
+                            }
+                        }))
                         .on_mouse_down(
                             MouseButton::Left,
                             cx.listener(|this, event: &gpui::MouseDownEvent, window, cx| {

@@ -166,7 +166,7 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   pointer dismissal; sidebar on the right (View → Move Sidebar).
 - Sidebar resizing: snap to the default within 14 pt, double click restores it, below 82 pt hides it, at most
   500 pt, haptics (`BrowserNativeResizeHandle`). GPUI: all of it, the trackpad's alignment tap as the width snaps
-  included. Left: the handle's line while the pointer is over the edge.
+  included, and the handle's line once the pointer has rested on the edge (0.5 s) or while it drags.
 - Fullscreen keeping the hover sidebar; web-app windows (`BrowserWebAppRootView`); incognito windows; several
   windows; small window and Peek (`BrowserPeekPanel`).
 

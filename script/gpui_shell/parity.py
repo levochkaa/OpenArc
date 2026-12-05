@@ -417,6 +417,8 @@ SCENARIO: list[dict] = [
     {"name": "space-tooltip", "hover": "browser.sidebar.select-space.", "wait": 1.2, "pointer": True},
     # The pointer over the sidebar brings Clear to the divider's end.
     {"name": "clear-shown", "hover": "browser.sidebar.new-tab", "wait": 0.6, "pointer": True},
+    # Resting on the sidebar's edge shows its handle's line after 0.5 s.
+    {"name": "edge-hover", "hover": "browser.sidebar.resize", "wait": 1.0, "pointer": True},
     # A press on the tab shown renames it in its row.
     {"name": "rename-select", "press": "browser.sidebar.tab.", "label": "Violet", "settle": 1.0},
     {"name": "rename-open", "press": "browser.sidebar.tab.", "label": "Violet", "settle": 0.6},
