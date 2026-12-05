@@ -102,6 +102,9 @@ final class BrowserNativeSidebarHeaderNSView: NSView {
         forward.onSecondaryClick = { [weak model, weak forward] in
             if let forward { model?.showNavigationList(goingBack: false, below: forward) }
         }
+        // Holding back or forward lists the pages that way too.
+        back.onLongPress = back.onSecondaryClick
+        forward.onLongPress = forward.onSecondaryClick
         reload
             .onAction = { [weak self, weak model] in
                 if self?.reloadSymbol.showsStop == true {

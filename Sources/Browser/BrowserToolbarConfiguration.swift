@@ -24,7 +24,9 @@ enum BrowserToolbarItem: Hashable {
         .shareTab, .translatePage, .togglePictureInPicture, .captureArea, .captureFullPage, .capturePortrait,
         .zoomIn, .zoomOut, .resetZoom, .printPage, .savePage, .archiveTab, .togglePinTab, .duplicateTab,
         .newLittleWindow, .newIncognitoWindow, .newWindow, .forceReload, .javaScriptConsole, .networkInspector,
-        .inspectElements, .toggleDeveloperMode, .openExtensions, .muteAllTabs, .openSettings,
+        .inspectElements, .toggleDeveloperMode, .openExtensions, .muteAllTabs, .openSettings, .toggleReader,
+        .summarizePage, .toggleSiteDarkMode, .hideDistractingItems, .highlightSelection, .toggleVideoViewer,
+        .watchPage, .describeBoost, .showMobileTabs,
     ]
 
     /// Everything the palette offers, built-in controls first.

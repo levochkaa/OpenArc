@@ -37,6 +37,7 @@ enum BrowserPageContextCommand: String {
     case cast
     case translatePage
     case copyLinkToHighlight
+    case highlightSelection
     case searchForSelection
     case savePage
     case viewSource

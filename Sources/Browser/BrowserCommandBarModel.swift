@@ -49,6 +49,15 @@ struct BrowserCommandSuggestion: Identifiable, Equatable {
         tabIDs.first
     }
 
+    /// The group of rows this one belongs to: pages, searches or commands.
+    var listGroup: Int {
+        switch kind {
+        case .bookmark, .history, .note, .openTab, .url: isAction ? 2 : 0
+        case .aiSearch, .googleSuggestion, .search: 1
+        case .command: 2
+        }
+    }
+
     var id: String {
         "\(kind.rawValue)|\(commandID?.rawValue ?? "")|\(displayText)|\(resolvedURLString)|\(tabIDs.joined(separator: ","))"
     }
@@ -257,6 +266,8 @@ struct BrowserCommandBarAnswer: Equatable {
     @Published private(set) var selectedSuggestionIndex: Int?
     /// The site the bar searches after Tab, shown as a chip before the query.
     @Published private(set) var activeSiteSearch: BrowserSiteSearch?
+    /// The answer to the typed text, shown above the list.
+    @Published private(set) var instantAnswer: BrowserInstantAnswer?
     @Published var query = "" {
         didSet {
             handleQueryChange()
@@ -270,6 +281,11 @@ struct BrowserCommandBarAnswer: Equatable {
     /// Instant Links for Shift-Return on a search: opens its top results and
     /// answers true, or false to leave it a plain Return.
     var instantLinksHandler: ((String) -> Bool)?
+
+    /// The search engine the menu on the field's magnifier shows and changes.
+    var searchEngineChoice: (current: () -> BrowserSearchEngine, select: (BrowserSearchEngine) -> Void)?
+    /// The person's latest searches with the search engine, newest first.
+    var recentSearchesProvider: (Int) -> [String] = { _ in [] }
 
     /// The person moved to the selected suggestion; until then the field only
     /// completes what was typed and never replaces it.
@@ -292,8 +308,11 @@ struct BrowserCommandBarAnswer: Equatable {
     private let aiSearchProviderProvider: () -> BrowserAISearchProvider
     private let siteSearchesProvider: () -> [BrowserSiteSearch]
     private let siteRecentPagesProvider: (BrowserSiteSearch, Int) -> [BrowserCommandSuggestion]
+    private let instantAnswerProvider: BrowserInstantAnswerProviding?
+    private let instantAnswerDebounceNanoseconds: UInt64
 
     private var suggestionLoadTask: Task<Void, Never>?
+    private var instantAnswerTask: Task<Void, Never>?
     private var siteSearchTriggerQuery: String?
     /// The text whose completion Delete removed: until more is typed, the
     /// field keeps it as is and the search comes first.
@@ -354,6 +373,8 @@ struct BrowserCommandBarAnswer: Equatable {
         recentPagesProvider: @escaping (Int) -> [BrowserCommandSuggestion] = { _ in [] },
         siteSearchesProvider: @escaping () -> [BrowserSiteSearch] = { [] },
         siteRecentPagesProvider: @escaping (BrowserSiteSearch, Int) -> [BrowserCommandSuggestion] = { _, _ in [] },
+        instantAnswerProvider: BrowserInstantAnswerProviding? = nil,
+        instantAnswerDebounceNanoseconds: UInt64 = 250_000_000,
         submitHandler: @escaping (String) -> Void,
         openTabHandler: @escaping ([String]) -> Void = { _ in },
         commandHandler: @escaping (BrowserCommandID) -> Void = { _ in },
@@ -371,6 +392,61 @@ struct BrowserCommandBarAnswer: Equatable {
         self.siteRecentPagesProvider = siteRecentPagesProvider
         self.recentPagesProvider = recentPagesProvider
         self.siteSearchesProvider = siteSearchesProvider
+        self.instantAnswerProvider = instantAnswerProvider
+        self.instantAnswerDebounceNanoseconds = instantAnswerDebounceNanoseconds
+    }
+
+    /// Picks the engine from the magnifier's menu: the typed text is searched there from now on.
+    func selectSearchEngine(_ engine: BrowserSearchEngine) {
+        searchEngineChoice?.select(engine)
+        handleQueryChange()
+    }
+
+    /// Searches an earlier search again, from the magnifier's menu.
+    func searchAgain(_ text: String) {
+        guard let search = primarySuggestion(for: text) else { return }
+        submitHandler(search.resolvedURLString)
+        dismiss()
+    }
+
+    /// Command-Down and Command-Up: the first row of the next or previous
+    /// group, as pages, searches and commands come in turn.
+    func moveSelectionToGroup(forward: Bool) {
+        guard !suggestions.isEmpty else { return }
+        let groups = suggestions.map(\.listGroup)
+        let current = min(selectedSuggestionIndex ?? 0, suggestions.count - 1)
+        let start = (0...current).last { $0 == 0 || groups[$0 - 1] != groups[$0] } ?? 0
+        var target: Int?
+        if forward {
+            target = suggestions.indices.first { $0 > current && groups[$0 - 1] != groups[$0] }
+                ?? suggestions.count - 1
+        } else if current != start {
+            target = start
+        } else if start > 0 {
+            let previous = start - 1
+            target = (0...previous).last { $0 == 0 || groups[$0 - 1] != groups[$0] } ?? 0
+        } else {
+            target = 0
+        }
+        selectionWasChosen = true
+        selectedSuggestionIndex = target
+    }
+
+    /// A click on the answer: its page, or a search for the text when it has
+    /// none. Answers a click copies are copied by the view.
+    func openInstantAnswer() {
+        guard let instantAnswer, instantAnswer.copyText == nil else { return }
+        if let url = instantAnswer.openURL {
+            submitHandler(url.absoluteString)
+            dismiss()
+        } else if let search = primarySuggestion(for: query.trimmingCharacters(in: .whitespacesAndNewlines)) {
+            submitHandler(search.resolvedURLString)
+            dismiss()
+        }
+    }
+
+    func waitForPendingInstantAnswer() async {
+        await instantAnswerTask?.value
     }
 
     /// Tab scopes the bar to the offered site; the typed keyword comes back
@@ -465,6 +541,9 @@ struct BrowserCommandBarAnswer: Equatable {
     func dismiss() {
         suggestionLoadTask?.cancel()
         suggestionLoadTask = nil
+        instantAnswerTask?.cancel()
+        instantAnswerTask = nil
+        instantAnswer = nil
         presentedPage = nil
         isPresented = false
         activeSiteSearch = nil
@@ -586,6 +665,7 @@ struct BrowserCommandBarAnswer: Equatable {
         suggestionLoadTask?.cancel()
         suggestionLoadTask = nil
         selectionWasChosen = false
+        updateInstantAnswer()
 
         guard isPresented else {
             suggestions = []
@@ -753,6 +833,43 @@ struct BrowserCommandBarAnswer: Equatable {
     }
 
     static var localSuggestionLimit: Int { maximumPages + 6 }
+
+    /// Sums and conversions answer at once; fetched answers once typing
+    /// pauses, keeping the last one until the next arrives.
+    func updateInstantAnswer() {
+        instantAnswerTask?.cancel()
+        instantAnswerTask = nil
+        let text = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard isPresented, activeSiteSearch == nil, !text.isEmpty, let provider = instantAnswerProvider,
+              presentedPage.map({ query != $0.resolvedURLString }) ?? true
+        else {
+            instantAnswer = nil
+            return
+        }
+        if let local = provider.localAnswer(for: text) {
+            instantAnswer = local
+            return
+        }
+        guard let kind = provider.networkAnswerKind(for: text), remoteSuggestionsEnabledProvider() else {
+            instantAnswer = nil
+            return
+        }
+        // An answer of another kind would answer other text.
+        if instantAnswer?.kind != kind {
+            instantAnswer = nil
+        }
+        let debounce = instantAnswerDebounceNanoseconds
+        instantAnswerTask = Task { [weak self] in
+            if debounce > 0 {
+                do { try await Task.sleep(nanoseconds: debounce) } catch { return }
+            }
+            let answer = await provider.answer(for: text)
+            guard !Task.isCancelled, let self, isPresented,
+                  query.trimmingCharacters(in: .whitespacesAndNewlines) == text
+            else { return }
+            instantAnswer = answer
+        }
+    }
 
     func aiSearchSuggestion(for query: String) -> BrowserCommandSuggestion {
         let provider = aiSearchProviderProvider()

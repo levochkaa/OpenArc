@@ -41,6 +41,9 @@ class BrowserNativePressableView: BrowserNativeSurface {
     var onDragChanged: ((BrowserNativeDragValue) -> Void)?
     var onDragEnded: ((BrowserNativeDragValue) -> Void)?
     var menuProvider: (() -> NSMenu)?
+    /// A press held past half a second, in place of the click, as for a menu of
+    /// recently closed tabs.
+    var onLongPress: (() -> Void)?
     weak var dragCoordinateView: NSView?
     var tooltipTitle: String?
     var tooltipCaption: String?
@@ -50,7 +53,6 @@ class BrowserNativePressableView: BrowserNativeSurface {
     var permitsTooltip = true
     var pressedScale = BrowserChromeLayout.sidebarButtonPressedScale
     var pressCurve = BrowserNativeAnimation.Curve.press
-
     var isInteractionEnabled = true {
         didSet {
             if !isInteractionEnabled {
@@ -58,6 +60,8 @@ class BrowserNativePressableView: BrowserNativeSurface {
             }
         }
     }
+
+    private var longPressTask: Task<Void, Never>?
 
     // MARK: Private
 
@@ -168,6 +172,17 @@ class BrowserNativePressableView: BrowserNativeSurface {
         isDragging = false
         setPressed(true)
         pressActedOnDown = onPress?(event) ?? false
+        longPressTask?.cancel()
+        if onLongPress != nil, !pressActedOnDown {
+            longPressTask = Task { @MainActor [weak self] in
+                try? await Task.sleep(for: .milliseconds(500))
+                guard let self, !Task.isCancelled, downEvent === event, !isDragging else { return }
+                // The release after the menu sends no click.
+                downEvent = nil
+                setPressed(false)
+                onLongPress?()
+            }
+        }
     }
 
     override func mouseDragged(with event: NSEvent) {
@@ -180,6 +195,7 @@ class BrowserNativePressableView: BrowserNativeSurface {
            distance >= BrowserChromeLayout.sidebarTabDragMinimumDistance
         {
             isDragging = true
+            longPressTask?.cancel()
             setPressed(false)
             BrowserNativeTooltipPresenter.shared.end(id: tooltipID, detached: true)
             let value = dragValue(event)
@@ -197,6 +213,7 @@ class BrowserNativePressableView: BrowserNativeSurface {
     }
 
     override func mouseUp(with event: NSEvent) {
+        longPressTask?.cancel()
         guard downEvent != nil else { return }
         if hasExternalDragSession {
             resetInteraction()

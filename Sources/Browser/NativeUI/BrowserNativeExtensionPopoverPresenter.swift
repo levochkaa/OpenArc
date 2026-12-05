@@ -58,6 +58,13 @@ import SecurityInterface
             case .allSiteSettings: model.openAllSiteSettings(forURLString: urlString)
             case .showCertificate:
                 Self.showCertificate(model.certificateChainOfSelectedTab(), for: self?.anchor?.window)
+            case .reader: model.toggleReader()
+            case .summarize: model.summarizeCurrentPage()
+            case .hideDistractingItems: model.hideDistractingItems()
+            case .notifyMe: model.presentPageWatch()
+            case .darkMode: model.toggleSiteDarkMode()
+            case .videoViewer: model.toggleVideoViewer()
+            case .describeBoost: model.presentBoostDescription()
             }
         }
     }

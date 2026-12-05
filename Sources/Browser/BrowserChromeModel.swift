@@ -495,6 +495,14 @@ enum BrowserWindowMode: Equatable {
 
     /// The page's zoom changed through a command; the window shows the new value.
     var onZoomChanged: ((Int) -> Void)?
+    /// A line for the page's top corner from a page tool, such as Reader on a page without an article.
+    var onPageToolNote: ((String) -> Void)?
+    /// Shows Notify Me over the window for a page's address and title.
+    var onPresentPageWatch: ((String, String) -> Void)?
+    /// Shows New Boost from Description over the window for a host.
+    var onPresentBoostDescription: ((String) -> Void)?
+    /// Reader, the video viewer and summaries in this window's pages (`BrowserChromeModel+PageTools`).
+    var pageTools = BrowserPageToolsState()
     /// Hands tabs dropped on another window of this app to that window; false when it takes none.
     var onMoveTabsToWindow: ((Set<String>, NSWindow) -> Bool)?
     /// Asks whether tabs or a Space may change profile; runs the closure on yes.
@@ -653,6 +661,8 @@ enum BrowserWindowMode: Equatable {
     /// Whether a plugin stopped the last tab this window tried to open.
     private(set) var lastTabOpeningStopped = false
 
+    let sessionSnapshotStore: BrowserTabSessionSnapshotStoring
+
     /// The core's copy of `tabs`, and the tabs it was last brought up to date with.
     private let coreTabList = CoreTabList()
     private var coreTabListTabs = [Tab]()
@@ -679,7 +689,6 @@ enum BrowserWindowMode: Equatable {
     private var pictureInPictureTabIDs = Set<String>()
 
     private let tabDriver: BrowserTabDriving
-    private let sessionSnapshotStore: BrowserTabSessionSnapshotStoring
     private let sessionPreferencesStore: BrowserSessionPreferencesStoring
     private let newTabURLString: String
     private let commandBarSuggestionProvider: BrowserSuggestionProviding
@@ -1718,6 +1727,8 @@ enum BrowserWindowMode: Equatable {
             _ = translateCurrentPage()
         case .copyLinkToHighlight:
             Task { [weak self] in _ = await self?.copySelectedTextAsQuoteLink() }
+        case .highlightSelection:
+            highlightSelection()
         case .searchForSelection:
             let search = userPreferencesStore.searchEngine.searchURLString(for: argument)
             if let url = URL(string: search) { openURLInNewTab(url) }
@@ -4021,6 +4032,21 @@ enum BrowserWindowMode: Equatable {
         return true
     }
 
+    /// Goes back to the latest earlier page `matches` picks in the shown
+    /// tab's history; false through `found` when there is none.
+    func goBackToLatestPage(where matches: @escaping (String) -> Bool, found: @escaping (Bool) -> Void) {
+        tabDriver.navigationEntriesForActiveTab { [weak self] entries, currentIndex in
+            guard let self, currentIndex > 0,
+                  let index = entries.prefix(currentIndex).lastIndex(where: { matches($0.urlString) })
+            else {
+                found(false)
+                return
+            }
+            tabDriver.goToHistoryOffsetInActiveTab(index - currentIndex)
+            found(true)
+        }
+    }
+
     /// Right-clicking back or forward lists the pages that way.
     func showNavigationList(goingBack: Bool, below anchor: NSView) {
         tabDriver.navigationEntriesForActiveTab { [weak self, weak anchor] entries, currentIndex in
@@ -4873,6 +4899,26 @@ enum BrowserWindowMode: Equatable {
             canCopySelectedTabLink
         case .copyLinkAsQuote:
             canCopySelectedTextAsQuoteLink
+        case .showMobileTabs:
+            true
+        case .describeBoost:
+            canEditBoost && currentBoostHost != nil
+        case .watchPage:
+            canUsePageTools && !isIncognito
+        case .toggleSiteDarkMode:
+            canUsePageTools
+        case .highlightSelection:
+            canUsePageTools && !isIncognito
+        case .toggleVideoViewer:
+            canUsePageTools
+        case .hideDistractingItems:
+            canEditBoost && currentBoostHost != nil
+        case .summarizePage:
+            canUsePageTools
+        case .toggleReader:
+            canUsePageTools
+        case .backToSearchResults:
+            canGoBack
         case .findInPage:
             canPresentFindInPage
         case .findAndReplace,
@@ -5154,6 +5200,30 @@ enum BrowserWindowMode: Equatable {
         closedPinnedTabIDs.contains(id) || closedAppTabIDs.contains(id)
     }
 
+    /// The person's latest searches with the search engine, newest first and
+    /// each once: the text of its results pages in the history.
+    func recentSearches(maximumCount: Int) -> [String] {
+        guard !isIncognito, let template = navigationResolver.resolve("openarcrecentsearch")?.resolvedURLString,
+              let marker = template.range(of: "openarcrecentsearch"),
+              let parameter = URLComponents(string: template)?.queryItems?
+                .first(where: { $0.value == "openarcrecentsearch" })?
+                .name
+        else { return [] }
+        let prefix = String(template[..<marker.lowerBound])
+        let resultsPrefix = prefix.firstIndex(of: "?").map { String(prefix[...$0]) } ?? prefix
+        var seen = Set<String>()
+        return historyStore.recentSuggestions(withURLPrefix: resultsPrefix, maximumCount: maximumCount * 3)
+            .compactMap { page in
+                URLComponents(string: page.resolvedURLString)?.queryItems?
+                    .first { $0.name == parameter }?
+                    .value?
+                    .trimmingCharacters(in: .whitespacesAndNewlines)
+            }
+            .filter { !$0.isEmpty && seen.insert($0.lowercased()).inserted }
+            .prefix(maximumCount)
+            .map(\.self)
+    }
+
     /// The tabs in the order a core move gives, with the moved tabs' new places.
     private func tabs(applying move: CoreTabMove) -> [Tab] {
         var result = move.order.map { tabs[Int($0)] }
@@ -5403,7 +5473,7 @@ enum BrowserWindowMode: Equatable {
         forLittleWindow: Bool = false,
         submit: @escaping (String) -> Void,
     ) -> BrowserCommandBarModel {
-        BrowserCommandBarModel(
+        let model = BrowserCommandBarModel(
             suggestionProvider: commandBarSuggestionProvider,
             navigationResolver: navigationResolver,
             localSuggestionProvider: { [weak self] query, maximumCount in
@@ -5432,6 +5502,7 @@ enum BrowserWindowMode: Equatable {
                     self?.historyStore.recentSuggestions(withURLPrefix: $0, maximumCount: maximumCount) ?? []
                 } ?? []
             },
+            instantAnswerProvider: forLittleWindow ? nil : BrowserInstantAnswerService.shared,
             submitHandler: submit,
             openTabHandler: { [weak self] tabIDs in
                 self?.openCommandBarTabSelection(tabIDs: tabIDs)
@@ -5441,6 +5512,17 @@ enum BrowserWindowMode: Equatable {
                 commandHandler(commandID, self)
             },
         )
+        if !forLittleWindow {
+            let preferences = userPreferencesStore
+            model.searchEngineChoice = (
+                current: { preferences.searchEngine },
+                select: { preferences.searchEngine = $0 },
+            )
+            model.recentSearchesProvider = { [weak self] maximumCount in
+                self?.recentSearches(maximumCount: maximumCount) ?? []
+            }
+        }
+        return model
     }
 
     /// An inline translation reports no failure, so check that it took effect.
@@ -8489,6 +8571,12 @@ extension BrowserChromeModel: BrowserSyncExpiryScheduling {
             // A crashed page that loads again is back.
             crashedTabErrorCodes.removeValue(forKey: id)
             tabsNeedingReloadAfterCrash.remove(id)
+            // A new document has no Reader or video viewer of the old one.
+            if pageTools.readerTabIDs.remove(id) != nil || pageTools.videoTabIDs.remove(id) != nil {
+                objectWillChange.send()
+            }
+        } else {
+            applyPageTools(tabID: id, urlString: tabs[index].urlString)
         }
         updateTab(at: index) { $0.isLoading = isLoading }
         guard id == selectedTabID else {
@@ -9080,6 +9168,26 @@ extension BrowserCommandID {
             ["copy markdown", "markdown link", "copy url as markdown", "copy link as markdown"]
         case .copyLinkAsQuote:
             ["copy quote", "quote link", "copy url as quote", "link to highlight", "link to text"]
+        case .showMobileTabs:
+            ["iphone tabs", "ipad tabs", "mobile tabs", "phone tabs", "other devices", "tabs from other devices"]
+        case .describeBoost:
+            ["describe boost", "boost from description", "ai boost", "create extension", "describe extension"]
+        case .watchPage:
+            ["notify me", "watch page", "price drop", "track changes", "alert me", "monitor page"]
+        case .toggleSiteDarkMode:
+            ["dark mode", "dark mode for this site", "night mode", "dark theme", "invert"]
+        case .highlightSelection:
+            ["highlight", "highlight selection", "quick note", "add to note", "mark text"]
+        case .toggleVideoViewer:
+            ["video viewer", "video", "watch video", "theater", "isolate video"]
+        case .hideDistractingItems:
+            ["hide distracting items", "hide items", "zap", "remove ads", "hide element", "declutter"]
+        case .summarizePage:
+            ["summarize", "summary", "summarize page", "tldr", "sum up"]
+        case .toggleReader:
+            ["reader", "reader mode", "show reader", "hide reader", "read article"]
+        case .backToSearchResults:
+            ["back to search results", "search results", "go back to results"]
         case .findInPage:
             ["find", "find in page", "search page"]
         case .findAndReplace:
@@ -9298,6 +9406,26 @@ extension BrowserCommandID {
             "text.badge.plus"
         case .copyLinkAsQuote:
             "text.quote"
+        case .showMobileTabs:
+            "iphone"
+        case .describeBoost:
+            "wand.and.stars"
+        case .watchPage:
+            "bell.badge"
+        case .toggleSiteDarkMode:
+            "moon"
+        case .highlightSelection:
+            "highlighter"
+        case .toggleVideoViewer:
+            "play.rectangle"
+        case .hideDistractingItems:
+            "eye.slash"
+        case .summarizePage:
+            "sparkles.rectangle.stack"
+        case .toggleReader:
+            "doc.plaintext"
+        case .backToSearchResults:
+            "magnifyingglass.circle"
         case .findInPage:
             "doc.text.magnifyingglass"
         case .findAndReplace:

@@ -26132,6 +26132,145 @@ public func FfiConverterTypeCoreImportedSidebarNode_lift(_ buf: RustBuffer) thro
 
 
 
+/**
+ * What the typed text asks the command bar to answer.
+ */
+
+public enum CoreInstantAnswerQuery: Equatable, Hashable {
+    
+    /**
+     * A sum such as `12*(3+4)` and its value.
+     */
+    case calculation(expression: String, value: Double
+    )
+    /**
+     * `10 km in miles`: the amount in both units.
+     */
+    case conversion(amount: Double, value: Double, fromUnit: String, toUnit: String
+    )
+    /**
+     * `120 dollars in euros`: ISO 4217 codes; the platform fetches the rate.
+     */
+    case currency(amount: Double, fromCode: String, toCode: String
+    )
+    /**
+     * `weather`, `weather in Paris`: no place means where the person is.
+     */
+    case weather(place: String?
+    )
+    /**
+     * A flight number such as `BA185`, without the space.
+     */
+    case flight(code: String
+    )
+    /**
+     * Words that may name an encyclopedia entry.
+     */
+    case lookup(text: String
+    )
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension CoreInstantAnswerQuery: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreInstantAnswerQuery: FfiConverterRustBuffer {
+    typealias SwiftType = CoreInstantAnswerQuery
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreInstantAnswerQuery {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .calculation(expression: try FfiConverterString.read(from: &buf), value: try FfiConverterDouble.read(from: &buf)
+        )
+        
+        case 2: return .conversion(amount: try FfiConverterDouble.read(from: &buf), value: try FfiConverterDouble.read(from: &buf), fromUnit: try FfiConverterString.read(from: &buf), toUnit: try FfiConverterString.read(from: &buf)
+        )
+        
+        case 3: return .currency(amount: try FfiConverterDouble.read(from: &buf), fromCode: try FfiConverterString.read(from: &buf), toCode: try FfiConverterString.read(from: &buf)
+        )
+        
+        case 4: return .weather(place: try FfiConverterOptionString.read(from: &buf)
+        )
+        
+        case 5: return .flight(code: try FfiConverterString.read(from: &buf)
+        )
+        
+        case 6: return .lookup(text: try FfiConverterString.read(from: &buf)
+        )
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: CoreInstantAnswerQuery, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case let .calculation(expression,value):
+            writeInt(&buf, Int32(1))
+            FfiConverterString.write(expression, into: &buf)
+            FfiConverterDouble.write(value, into: &buf)
+            
+        
+        case let .conversion(amount,value,fromUnit,toUnit):
+            writeInt(&buf, Int32(2))
+            FfiConverterDouble.write(amount, into: &buf)
+            FfiConverterDouble.write(value, into: &buf)
+            FfiConverterString.write(fromUnit, into: &buf)
+            FfiConverterString.write(toUnit, into: &buf)
+            
+        
+        case let .currency(amount,fromCode,toCode):
+            writeInt(&buf, Int32(3))
+            FfiConverterDouble.write(amount, into: &buf)
+            FfiConverterString.write(fromCode, into: &buf)
+            FfiConverterString.write(toCode, into: &buf)
+            
+        
+        case let .weather(place):
+            writeInt(&buf, Int32(4))
+            FfiConverterOptionString.write(place, into: &buf)
+            
+        
+        case let .flight(code):
+            writeInt(&buf, Int32(5))
+            FfiConverterString.write(code, into: &buf)
+            
+        
+        case let .lookup(text):
+            writeInt(&buf, Int32(6))
+            FfiConverterString.write(text, into: &buf)
+            
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreInstantAnswerQuery_lift(_ buf: RustBuffer) throws -> CoreInstantAnswerQuery {
+    return try FfiConverterTypeCoreInstantAnswerQuery.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreInstantAnswerQuery_lower(_ value: CoreInstantAnswerQuery) -> RustBuffer {
+    return FfiConverterTypeCoreInstantAnswerQuery.lower(value)
+}
+
+
+
 
 public enum CoreInstantLinksLayout: Equatable, Hashable {
     
@@ -33618,6 +33757,30 @@ fileprivate struct FfiConverterOptionTypeCoreImportSource: FfiConverterRustBuffe
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeCoreInstantAnswerQuery: FfiConverterRustBuffer {
+    typealias SwiftType = CoreInstantAnswerQuery?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeCoreInstantAnswerQuery.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeCoreInstantAnswerQuery.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypeCoreNoteBlock: FfiConverterRustBuffer {
     typealias SwiftType = CoreNoteBlock?
 
@@ -40272,6 +40435,14 @@ public func coreImportVaneContainer(locations: CoreImportLocations) -> String  {
     )
 })
 }
+public func coreInstantAnswerQuery(text: String) -> CoreInstantAnswerQuery?  {
+    return try!  FfiConverterOptionTypeCoreInstantAnswerQuery.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_instant_answer_query(
+        FfiConverterString.lower(text),uniffiCallStatus
+    )
+})
+}
 /**
  * Whether two web addresses belong to one site: the same registrable domain, such as `mail.google.com` and
  * `docs.google.com`. Without the public suffix list, a two-letter country domain keeps its common second
@@ -44224,6 +44395,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_import_vane_container() != 9017) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_instant_answer_query() != 47456) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_is_same_site() != 5035) {

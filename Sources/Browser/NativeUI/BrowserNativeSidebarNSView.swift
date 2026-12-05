@@ -1421,6 +1421,13 @@ final class BrowserNativeSidebarNSView: NSView {
                     descriptor: model.shortcutStore.descriptor(for: .newTab),
                 )
                 row.onSelect = { [weak state] in state?.toggleCommandBar() }
+                // Holding New Tab, or its menu, lists recently closed tabs.
+                row.onLongPress = { [weak model, weak row] in
+                    guard let row else { return }
+                    BrowserRecentlyClosedMenu.menu(for: model)
+                        .popUp(positioning: nil, at: NSPoint(x: 8, y: row.bounds.maxY + 4), in: row)
+                }
+                row.menuProvider = { [weak model] in BrowserRecentlyClosedMenu.menu(for: model) }
                 row.onDragChanged = { [weak self] value in
                     guard let self else { return }
                     state.updateSpacePagerDrag(value, in: state.snapshot, pageWidth: pagerClip.bounds.width)

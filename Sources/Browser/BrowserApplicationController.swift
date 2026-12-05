@@ -5,6 +5,7 @@ import Combine
 import CoreServices
 import Settings
 import UniformTypeIdentifiers
+import UserNotifications
 
 // MARK: - BrowserApplicationController
 
@@ -15,6 +16,7 @@ NSMenuDelegate, NSUserInterfaceValidations {
 
     private static let spacesMenuIdentifier = NSUserInterfaceItemIdentifier("browser.menu.spaces")
     private static let mobileTabsMenuIdentifier = NSUserInterfaceItemIdentifier("browser.menu.mobileTabs")
+    private static let recentlyClosedMenuIdentifier = NSUserInterfaceItemIdentifier("browser.menu.recentlyClosed")
     private static let extensionsMenuIdentifier = NSUserInterfaceItemIdentifier("browser.menu.extensions")
     private static let spaceProfileItemIdentifier = NSUserInterfaceItemIdentifier("browser.menu.space-profile")
     private static let spaceListEndIdentifier = NSUserInterfaceItemIdentifier("browser.menu.spaces.list-end")
@@ -341,6 +343,7 @@ NSMenuDelegate, NSUserInterfaceValidations {
         observeChromeThemes()
         observePlugins()
         observeContentBlocking()
+        startPageWatches()
         if let session = BrowserRuntimeConfiguration.currentConfiguration()?.sessionStoragePath {
             BrowserEaselStore.shared = BrowserEaselStore(
                 directory: URL(fileURLWithPath: session, isDirectory: true)
@@ -389,6 +392,13 @@ NSMenuDelegate, NSUserInterfaceValidations {
         }
         if menu.identifier == Self.mobileTabsMenuIdentifier {
             updateMobileTabsMenu(menu)
+            return
+        }
+        if menu.identifier == Self.recentlyClosedMenuIdentifier {
+            menu.removeAllItems()
+            for item in BrowserRecentlyClosedMenu.items(for: activeChromeModel) {
+                menu.addItem(item)
+            }
             return
         }
         guard let installWebAppItem = menu.items.first(where: {
@@ -1107,6 +1117,18 @@ NSMenuDelegate, NSUserInterfaceValidations {
         }
 
         switch action {
+        case #selector(performMenuCommand(_:)):
+            guard let menuItem = item as? NSMenuItem, let raw = menuItem.representedObject as? String,
+                  let commandID = BrowserCommandID(rawValue: raw), let model = activeChromeModel
+            else { return false }
+            menuItem.state =
+                switch commandID {
+                case .toggleReader: model.isReaderShown ? .on : .off
+                case .toggleVideoViewer: model.isVideoViewerShown ? .on : .off
+                case .toggleSiteDarkMode: model.isSiteDarkModeOn ? .on : .off
+                default: .off
+                }
+            return model.isCommandBarActionAvailable(commandID)
         case #selector(createNewTab(_:)):
             if focusedSmallWindow != nil { return true }
             return activeChromeModel?.canCreateTab == true && activeChromeModel?.isWebApp != true
@@ -2119,6 +2141,7 @@ NSMenuDelegate, NSUserInterfaceValidations {
                 action: #selector(copySelectedTextAsQuoteLink(_:)),
             ),
         )
+        editMenu.addItem(makeCommandMenuItem(.highlightSelection))
         editMenu.addItem(
             makeStandardMenuItem(
                 title: BrowserStrings.menuPaste,
@@ -2281,6 +2304,18 @@ NSMenuDelegate, NSUserInterfaceValidations {
             (.zoomOut, #selector(zoomOut(_:))),
         ] {
             viewMenu.addItem(makeMenuItem(descriptor: shortcutStore.descriptor(for: commandID), action: action))
+        }
+        viewMenu.addItem(.separator())
+        for commandID in [
+            BrowserCommandID.toggleReader,
+            .summarizePage,
+            .toggleVideoViewer,
+            .toggleSiteDarkMode,
+            .hideDistractingItems,
+            .watchPage,
+            .describeBoost,
+        ] {
+            viewMenu.addItem(makeCommandMenuItem(commandID))
         }
         viewMenu.addItem(.separator())
         viewMenu.addItem(makeMenuItem(
@@ -2470,12 +2505,20 @@ NSMenuDelegate, NSUserInterfaceValidations {
         ] {
             menu.addItem(makeMenuItem(descriptor: shortcutStore.descriptor(for: commandID), action: action))
         }
+        menu.addItem(makeCommandMenuItem(.backToSearchResults))
         // History goes with the archive.
         menu.addItem(.separator())
         menu.addItem(makeMenuItem(
             descriptor: shortcutStore.descriptor(for: .openHistory),
             action: #selector(openHistory(_:)),
         ))
+        // The latest closed tabs, filled when the menu opens.
+        let recentlyClosedMenu = NSMenu(title: BrowserStrings.menuRecentlyClosed)
+        recentlyClosedMenu.identifier = Self.recentlyClosedMenuIdentifier
+        recentlyClosedMenu.delegate = self
+        let recentlyClosedItem = NSMenuItem(title: BrowserStrings.menuRecentlyClosed, action: nil, keyEquivalent: "")
+        recentlyClosedItem.submenu = recentlyClosedMenu
+        menu.addItem(recentlyClosedItem)
         // The phones' and tablets' tabs, filled when the menu opens.
         let mobileTabsMenu = NSMenu(title: BrowserStrings.menuFromIPhone)
         mobileTabsMenu.identifier = Self.mobileTabsMenuIdentifier
@@ -3180,6 +3223,23 @@ NSMenuDelegate, NSUserInterfaceValidations {
         app.windowsMenu = windowMenu
     }
 
+    /// A menu item that runs a command through the same path as its keys and the command bar.
+    private func makeCommandMenuItem(_ commandID: BrowserCommandID) -> NSMenuItem {
+        let item = makeMenuItem(
+            descriptor: shortcutStore.descriptor(for: commandID),
+            action: #selector(performMenuCommand(_:)),
+        )
+        item.representedObject = commandID.rawValue
+        return item
+    }
+
+    @objc private func performMenuCommand(_ sender: NSMenuItem) {
+        guard let raw = sender.representedObject as? String, let commandID = BrowserCommandID(rawValue: raw) else {
+            return
+        }
+        _ = performLayoutIndependentShortcutCommand(commandID.layoutIndependentCommand)
+    }
+
     private func makeMenuItem(descriptor: BrowserCommandDescriptor, action: Selector) -> NSMenuItem {
         let item = NSMenuItem(
             title: descriptor.menuTitle,
@@ -3724,6 +3784,27 @@ NSMenuDelegate, NSUserInterfaceValidations {
             guard activeChromeModel?.canCopySelectedTextAsQuoteLink == true else { return false }
             copySelectedTextAsQuoteLink(nil)
             return true
+        case .showMobileTabs:
+            activeChromeModel?.openLibrary(section: .mobile)
+            return activeChromeModel != nil
+        case .describeBoost:
+            return activeChromeModel?.presentBoostDescription() ?? false
+        case .watchPage:
+            return activeChromeModel?.presentPageWatch() ?? false
+        case .toggleSiteDarkMode:
+            return activeChromeModel?.toggleSiteDarkMode() ?? false
+        case .highlightSelection:
+            return activeChromeModel?.highlightSelection() ?? false
+        case .toggleVideoViewer:
+            return activeChromeModel?.toggleVideoViewer() ?? false
+        case .hideDistractingItems:
+            return activeChromeModel?.hideDistractingItems() ?? false
+        case .summarizePage:
+            return activeChromeModel?.summarizeCurrentPage() ?? false
+        case .toggleReader:
+            return activeChromeModel?.toggleReader() ?? false
+        case .backToSearchResults:
+            return activeChromeModel?.backToSearchResults() ?? false
         case .revealCurrentTab:
             return activeChromeModel?.revealSelectedTabInSidebar() ?? false
         case .tidyTodayTabs:
@@ -4633,6 +4714,20 @@ NSMenuDelegate, NSUserInterfaceValidations {
         if let window { panel.beginSheetModal(for: window, completionHandler: finish) }
         else { finish(panel.runModal()) }
         return true
+    }
+
+    /// Notify Me checks its pages while the browser runs, and a click on its
+    /// notification opens the page. Web-app windows leave both to the browser.
+    private func startPageWatches() {
+        guard webAppConfiguration == nil else { return }
+        BrowserPageWatchChecker.shared.openPage = { [weak self] url in
+            let model = self?.activeProfileWindowSession?.chromeModel ?? self?.profileWindowSessions.first?.chromeModel
+            guard let model, model.canCreateTab else { return }
+            NSApp.activate()
+            model.openURLInNewTab(url)
+        }
+        BrowserPageWatchChecker.shared.installNotificationDelegate()
+        BrowserPageWatchChecker.shared.start()
     }
 
     /// Both page engines read the boosts from the catalog, which follows the preferences.

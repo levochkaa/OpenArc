@@ -23,6 +23,13 @@ final class BrowserSiteControlCenterViewController: NSViewController {
         case allSiteSettings
         /// The connection's certificate in the system's certificate panel.
         case showCertificate
+        case reader
+        case summarize
+        case hideDistractingItems
+        case notifyMe
+        case darkMode
+        case videoViewer
+        case describeBoost
     }
 
     // MARK: Private
@@ -108,6 +115,35 @@ final class BrowserSiteControlCenterViewController: NSViewController {
         ) { _ in true },
     ]
 
+    /// Reader, Summarize, Hide Distracting Items and Notify Me, the row under the page actions.
+    private let toolActions: [PageAction] = [
+        PageAction(
+            symbol: "doc.plaintext",
+            title: BrowserStrings.menuToggleReader,
+            identifier: "reader",
+            action: .reader,
+        ) { $0.canUsePageTools },
+        PageAction(
+            symbol: "sparkles.rectangle.stack",
+            title: BrowserStrings.menuSummarizePage,
+            identifier: "summarize",
+            action: .summarize,
+        ) { $0.canUsePageTools },
+        PageAction(
+            symbol: "eye.slash",
+            title: BrowserStrings.menuHideDistractingItems,
+            identifier: "hide-items",
+            action: .hideDistractingItems,
+        ) { $0.canEditBoost && $0.currentBoostHost != nil },
+        PageAction(
+            symbol: "bell.badge",
+            title: BrowserStrings.menuWatchPage,
+            identifier: "notify-me",
+            action: .notifyMe,
+        ) { $0.canUsePageTools && !$0.isIncognito },
+    ]
+    private var toolButtons = [BrowserSiteControlButton]()
+
     init(model: BrowserChromeModel) { self.model = model
         super.init(nibName: nil, bundle: nil)
     }
@@ -133,6 +169,17 @@ final class BrowserSiteControlCenterViewController: NSViewController {
                 }
             }
             actionButtons.append(button)
+            root.addSubview(button)
+        }
+        for action in toolActions {
+            let button = BrowserSiteControlButton(symbol: action.symbol)
+            button.tooltipTitle = action.title
+            button.setAccessibilityLabel(action.title)
+            button.setAccessibilityIdentifier("browser.site-control.\(action.identifier)")
+            button.onClick = { [weak self] _ in
+                if let mapped = action.action { self?.onAction(mapped) }
+            }
+            toolButtons.append(button)
             root.addSubview(button)
         }
         root.addSubview(extensionsHeading)
@@ -208,6 +255,20 @@ final class BrowserSiteControlCenterViewController: NSViewController {
             )
             button.isInteractionEnabled = tab != nil && pageActions[index].isAvailable(model)
             button.alphaValue = button.isInteractionEnabled ? 1 : 0.4
+        }
+        y += itemHeight + actionGap
+        let toolWidth = (content - actionGap * CGFloat(toolActions.count - 1)) / CGFloat(toolActions.count)
+        for (index, button) in toolButtons.enumerated() {
+            button.frame = NSRect(
+                x: padding + CGFloat(index) * (toolWidth + actionGap),
+                y: y,
+                width: toolWidth,
+                height: itemHeight,
+            )
+            button.isInteractionEnabled = tab != nil && toolActions[index].isAvailable(model)
+            button.alphaValue = button.isInteractionEnabled ? 1 : 0.4
+            button.isSelected = toolActions[index].action == .reader && model.isReaderShown
+                || toolActions[index].action == .notifyMe && model.isCurrentPageWatched
         }
         y += itemHeight + spacing
 
@@ -395,6 +456,19 @@ final class BrowserSiteControlCenterViewController: NSViewController {
             BrowserNativeMenus.add(BrowserStrings.siteControlNewBoostMenu, to: menu, enabled: model.canEditBoost) {
                 [weak self] in self?.onAction(.newBoost)
             }
+            BrowserNativeMenus.add(BrowserStrings.menuDescribeBoost, to: menu, enabled: model.canEditBoost) {
+                [weak self] in self?.onAction(.describeBoost)
+            }
+        }
+        menu.addItem(.separator())
+        let darkMode = BrowserNativeMenus.add(
+            BrowserStrings.menuToggleSiteDarkMode,
+            to: menu,
+            enabled: model.canUsePageTools,
+        ) { [weak self] in self?.onAction(.darkMode) }
+        darkMode.state = model.isSiteDarkModeOn ? .on : .off
+        BrowserNativeMenus.add(BrowserStrings.menuToggleVideoViewer, to: menu, enabled: model.canUsePageTools) {
+            [weak self] in self?.onAction(.videoViewer)
         }
         BrowserNativeMenus.add(BrowserStrings.extensionsManageAction, to: menu) { [weak self] in self?.onManage() }
         BrowserNativeMenus.add(BrowserStrings.extensionsAddAction, to: menu) { [weak self] in self?.onAdd() }
@@ -419,6 +493,17 @@ final class BrowserSiteControlCenterViewController: NSViewController {
 
 /// An icon button of the site control center.
 final class BrowserSiteControlButton: BrowserNativePressableView {
+    // MARK: Internal
+
+    /// On, as Reader on the page: the key takes the accent color.
+    var isSelected = false {
+        didSet {
+            if isSelected != oldValue {
+                interactionChanged()
+            }
+        }
+    }
+
     // MARK: Private
 
     private let icon = NSImageView()
@@ -450,13 +535,13 @@ final class BrowserSiteControlButton: BrowserNativePressableView {
 
     @available(*, unavailable) required init?(coder _: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
-    // MARK: Internal
-
     override func interactionChanged() {
         super.interactionChanged()
+        let resting = isSelected ? NSColor.controlAccentColor : restingFill
         fillColor = isHovered && isInteractionEnabled
-            ? restingFill.blended(withFraction: 0.12, of: .white) ?? restingFill
-            : restingFill
+            ? resting.blended(withFraction: 0.12, of: .white) ?? resting
+            : resting
+        icon.contentTintColor = isSelected ? .white : .labelColor
     }
 
     override func layout() {

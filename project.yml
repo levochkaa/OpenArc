@@ -243,6 +243,13 @@ targets:
     sources:
       - path: Sources/Browser
       - path: Sources/Shared
+      # Reader on the Mac reads articles with the same Readability as on iPhone.
+      - path: Sources/BrowseriOS/Resources/Reader/Readability.js
+        group: Sources/Browser/Resources
+        buildPhase: resources
+      - path: Sources/BrowseriOS/Resources/Reader/Readability-readerable.js
+        group: Sources/Browser/Resources
+        buildPhase: resources
       - path: Backend/openapi.yaml
         group: Sources/Browser/OpenAPI
     dependencies:

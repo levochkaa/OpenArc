@@ -3242,6 +3242,7 @@ enum PageContextMenuCommand {
   kContextCopyImage,
   kContextCopyMediaAddress,
   kContextCopyLinkToHighlight,
+  kContextHighlightSelection,
   kContextSearchForSelection,
   kContextSavePage,
   kContextPrint,
@@ -3490,6 +3491,7 @@ void BuildPageContextMenu(CefRefPtr<CefBrowser> browser, CefRefPtr<CefContextMen
     model->AddItem(MENU_ID_COPY, LocalizedMenuTitle(@"browser.context.copy"));
     if (allowsLinkTargets) {
       model->AddItem(kContextCopyLinkToHighlight, LocalizedMenuTitle(@"browser.context.copy_link_to_highlight"));
+      model->AddItem(kContextHighlightSelection, LocalizedMenuTitle(@"browser.context.highlight"));
     }
     if (!looksUp) {
       addSearch();
@@ -11187,6 +11189,9 @@ bool BrowserTabClient::OnContextMenuCommand(CefRefPtr<CefBrowser> browser,
       return true;
     case kContextCopyLinkToHighlight:
       [delegate browserTabController:controller performPageContextCommand:@"copyLinkToHighlight" argument:@""];
+      return true;
+    case kContextHighlightSelection:
+      [delegate browserTabController:controller performPageContextCommand:@"highlightSelection" argument:@""];
       return true;
     case kContextSearchForSelection:
       [delegate browserTabController:controller

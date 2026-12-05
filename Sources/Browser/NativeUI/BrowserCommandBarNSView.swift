@@ -45,7 +45,7 @@ final class BrowserCommandBarNSView: NSView, NSTextFieldDelegate, NSTableViewDat
     private lazy var coalescedIconRefresh = BrowserCoalescedRefresh { [weak self] in self?.refreshIcons() }
 
     private let panel = BrowserNativeMaterialPanel()
-    private let symbol = NSImageView()
+    private let symbol = BrowserCommandBarSymbolView()
     private let siteChip = BrowserNativeSurface()
     /// The site whose chip already flashed, so a refresh doesn't flash it again.
     private var flashedSiteSearchID: BrowserSiteSearch.ID?
@@ -61,6 +61,7 @@ final class BrowserCommandBarNSView: NSView, NSTextFieldDelegate, NSTableViewDat
         pressEffect: .compress,
         action: {},
     )
+    private let answerCard = BrowserInstantAnswerCardView()
     private let scrollView = NSScrollView()
     private let table = BrowserCommandSuggestionTableView()
     private var style = BrowserCommandBarOverlayStyle.standard
@@ -98,9 +99,18 @@ final class BrowserCommandBarNSView: NSView, NSTextFieldDelegate, NSTableViewDat
         closeButton.isHidden = true
         closeButton.onAction = { [weak self] in self?.model.dismiss() }
         closeButton.setAccessibilityIdentifier("browser.command.close")
+        panel.contentView.addSubview(answerCard)
+        answerCard.isHidden = true
+        answerCard.onOpen = { [weak self] in self?.model.openInstantAnswer() }
         panel.contentView.addSubview(scrollView)
         symbol.imageScaling = .scaleProportionallyUpOrDown
-        symbol.setAccessibilityElement(false)
+        // The magnifier opens the search engines and the latest searches.
+        symbol.onPress = { [weak self] in self?.showSearchMenu() }
+        symbol.setAccessibilityElement(true)
+        symbol.setAccessibilityRole(.button)
+        symbol.setAccessibilityLabel(BrowserStrings.commandBarSearchMenu)
+        symbol.setAccessibilityIdentifier("browser.command.search-menu")
+        symbol.toolTip = BrowserStrings.commandBarSearchMenu
         queryField.delegate = self
         queryField.focusPermission = { [weak model] in model?.isPresented == true }
         queryField.placeholderString = BrowserStrings.commandBarPlaceholder
@@ -191,6 +201,9 @@ final class BrowserCommandBarNSView: NSView, NSTextFieldDelegate, NSTableViewDat
             extraWidth: siteSearchWidth(),
             widthLimit: panelWidthLimit,
             placement: placementFrame,
+            answerHeight: answerCard.isHidden
+                ? 0
+                : BrowserInstantAnswerCardView.topGap + BrowserInstantAnswerCardView.height,
         )
         panel.frame = geometry.panelFrame
         let outer = BrowserChromeLayout.commandBarOuterPadding
@@ -253,9 +266,15 @@ final class BrowserCommandBarNSView: NSView, NSTextFieldDelegate, NSTableViewDat
             width: max(geometry.panelWidth - outer * 4, 0),
             height: 1,
         )
+        answerCard.frame = NSRect(
+            x: outer * 2,
+            y: divider.frame.maxY + BrowserInstantAnswerCardView.topGap,
+            width: max(geometry.panelWidth - outer * 4, 0),
+            height: BrowserInstantAnswerCardView.height,
+        )
         scrollView.frame = NSRect(
             x: outer * 2,
-            y: divider.frame.maxY,
+            y: answerCard.isHidden ? divider.frame.maxY : answerCard.frame.maxY,
             width: max(geometry.panelWidth - outer * 4, 0),
             height: geometry.suggestionViewportHeight,
         )
@@ -361,6 +380,13 @@ final class BrowserCommandBarNSView: NSView, NSTextFieldDelegate, NSTableViewDat
             return true
         case #selector(NSResponder.moveDown(_:)): model.moveSelection(by: 1)
             return true
+        // Command-Down and Command-Up jump between pages, searches and commands.
+        case #selector(NSResponder.moveToEndOfDocument(_:)):
+            model.moveSelectionToGroup(forward: true)
+            return true
+        case #selector(NSResponder.moveToBeginningOfDocument(_:)):
+            model.moveSelectionToGroup(forward: false)
+            return true
         case #selector(NSResponder.moveRight(_:)):
             guard queryField.hasSuggestionPreview else { return false }
             _ = model.acceptSelectedSuggestion()
@@ -397,6 +423,35 @@ final class BrowserCommandBarNSView: NSView, NSTextFieldDelegate, NSTableViewDat
         }
     }
 
+    /// The search engines, the current one checked, then the latest searches.
+    private func showSearchMenu() {
+        guard model.activeSiteSearch == nil, let choice = model.searchEngineChoice else { return }
+        let menu = NSMenu()
+        menu.autoenablesItems = false
+        menu.addItem(.sectionHeader(title: BrowserStrings.commandBarSearchEngineSection))
+        let current = choice.current()
+        for engine in BrowserSearchEngine.allCases {
+            let item = BrowserNativeMenuItem(engine.title) { [weak model] in model?.selectSearchEngine(engine) }
+            item.state = engine == current ? .on : .off
+            menu.addItem(item)
+        }
+        let recent = model.recentSearchesProvider(8)
+        if !recent.isEmpty {
+            menu.addItem(.separator())
+            menu.addItem(.sectionHeader(title: BrowserStrings.commandBarRecentSearchesSection))
+            for text in recent {
+                let item = BrowserNativeMenuItem(text) { [weak model] in model?.searchAgain(text) }
+                item.image = NSImage(systemSymbolName: "magnifyingglass", accessibilityDescription: nil)
+                menu.addItem(item)
+            }
+        }
+        menu.popUp(
+            positioning: nil,
+            at: NSPoint(x: 0, y: symbol.isFlipped ? symbol.bounds.maxY + 8 : -8),
+            in: symbol,
+        )
+    }
+
     /// The field editor deletes right after this returns; a key that deleted
     /// nothing leaves no flag for the next one.
     private func noteDeletion() {
@@ -409,7 +464,11 @@ final class BrowserCommandBarNSView: NSView, NSTextFieldDelegate, NSTableViewDat
         displayedSuggestions = model.suggestions
         panel.isHidden = !model.isPresented
         panel.cornerRadius = style.cornerRadius
-        divider.isHidden = displayedSuggestions.isEmpty
+        if let answer = model.instantAnswer {
+            answerCard.update(answer)
+        }
+        answerCard.isHidden = model.instantAnswer == nil
+        divider.isHidden = displayedSuggestions.isEmpty && answerCard.isHidden
         scrollView.isHidden = displayedSuggestions.isEmpty
         refreshSiteSearch()
         queryField.syncCommandPresentation(
@@ -550,6 +609,20 @@ final class BrowserCommandBarNSView: NSView, NSTextFieldDelegate, NSTableViewDat
             }
         }
         scrolledSelectionID = id
+    }
+}
+
+// MARK: - BrowserCommandBarSymbolView
+
+/// The field's magnifier: a click, or VoiceOver's press, opens its menu.
+private final class BrowserCommandBarSymbolView: NSImageView {
+    var onPress: () -> Void = {}
+
+    override func acceptsFirstMouse(for _: NSEvent?) -> Bool { true }
+    override func mouseDown(with _: NSEvent) { onPress() }
+    override func accessibilityPerformPress() -> Bool {
+        onPress()
+        return true
     }
 }
 

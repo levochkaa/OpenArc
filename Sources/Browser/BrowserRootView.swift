@@ -307,6 +307,17 @@ final class BrowserRootView: NSView {
         model.onZoomChanged = { [weak self] percent in
             self?.showCaptureToast { $0.showZoom(percent: percent) }
         }
+        model.onPageToolNote = { [weak self] text in
+            self?.showCaptureToast { $0.showNote(text) }
+        }
+        model.onPresentPageWatch = { [weak self] urlString, title in
+            guard let window = self?.window else { return }
+            BrowserPageWatchSheet.present(urlString: urlString, title: title, in: window)
+        }
+        model.onPresentBoostDescription = { [weak self] host in
+            guard let self, let window else { return }
+            BrowserBoostDescriptionSheet.present(model: model, host: host, in: window)
+        }
         installCaptureDragMonitor()
         _ = maxOverlays
         addSubview(libraryScrollObserver)

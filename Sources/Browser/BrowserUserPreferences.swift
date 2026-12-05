@@ -696,6 +696,16 @@ enum BrowserCommandID: String, CaseIterable, Codable, Identifiable {
     case copyLink
     case copyLinkAsMarkdown
     case copyLinkAsQuote
+    case showMobileTabs
+    case describeBoost
+    case watchPage
+    case toggleSiteDarkMode
+    case highlightSelection
+    case toggleVideoViewer
+    case hideDistractingItems
+    case summarizePage
+    case toggleReader
+    case backToSearchResults
     case findInPage
     case findAndReplace
     case findNext
@@ -971,6 +981,26 @@ enum BrowserCommandID: String, CaseIterable, Codable, Identifiable {
             BrowserCommands.copyLinkAsMarkdown
         case .copyLinkAsQuote:
             BrowserCommands.copyLinkAsQuote
+        case .showMobileTabs:
+            BrowserCommands.showMobileTabs
+        case .describeBoost:
+            BrowserCommands.describeBoost
+        case .watchPage:
+            BrowserCommands.watchPage
+        case .toggleSiteDarkMode:
+            BrowserCommands.toggleSiteDarkMode
+        case .highlightSelection:
+            BrowserCommands.highlightSelection
+        case .toggleVideoViewer:
+            BrowserCommands.toggleVideoViewer
+        case .hideDistractingItems:
+            BrowserCommands.hideDistractingItems
+        case .summarizePage:
+            BrowserCommands.summarizePage
+        case .toggleReader:
+            BrowserCommands.toggleReader
+        case .backToSearchResults:
+            BrowserCommands.backToSearchResults
         case .goToSidebarItem1,
              .goToSidebarItem2,
              .goToSidebarItem3,
@@ -1188,6 +1218,26 @@ enum BrowserCommandID: String, CaseIterable, Codable, Identifiable {
             .copyLinkAsMarkdown
         case .copyLinkAsQuote:
             .copyLinkAsQuote
+        case .showMobileTabs:
+            .showMobileTabs
+        case .describeBoost:
+            .describeBoost
+        case .watchPage:
+            .watchPage
+        case .toggleSiteDarkMode:
+            .toggleSiteDarkMode
+        case .highlightSelection:
+            .highlightSelection
+        case .toggleVideoViewer:
+            .toggleVideoViewer
+        case .hideDistractingItems:
+            .hideDistractingItems
+        case .summarizePage:
+            .summarizePage
+        case .toggleReader:
+            .toggleReader
+        case .backToSearchResults:
+            .backToSearchResults
         case .goToSidebarItem1,
              .goToSidebarItem2,
              .goToSidebarItem3,

@@ -70,6 +70,7 @@ final class BrowserSiteControlsNSView: NSView {
         action: {},
     )
     private let extensionPopovers: BrowserNativeExtensionPopoverPresenter
+    private let pageLinkDrag = BrowserPageLinkDrag()
     private var extensionButtons = [String: BrowserNativeExtensionButton]()
     private var extensionVisibilities = [String: BrowserNativeVisibilityAnimation]()
     private var pinned = [BrowserExtension]()
@@ -146,6 +147,8 @@ final class BrowserSiteControlsNSView: NSView {
         urlButton.onClick = { [weak model] _ in model?.presentCurrentPageCommandBar() }
         urlButton.onHoverChanged = { [weak self] _ in self?.refreshHover() }
         urlButton.menuProvider = { [weak self] in self?.urlMenu() ?? NSMenu() }
+        // Dragging the address hands out the page's link, as to Messages or the desktop.
+        urlButton.onBeginDragSession = { [weak self] _ in self?.beginPageLinkDrag() ?? false }
         copyButton.setAccessibilityIdentifier("browser.site.copy-url")
         siteButton.setAccessibilityIdentifier("browser.site.controls")
         splitButton.setAccessibilityIdentifier("browser.site.split-view")
@@ -160,6 +163,9 @@ final class BrowserSiteControlsNSView: NSView {
         forwardButton.onSecondaryClick = { [weak self] in
             if let self { model.showNavigationList(goingBack: false, below: forwardButton) }
         }
+        // Holding back or forward lists the pages that way too.
+        backButton.onLongPress = backButton.onSecondaryClick
+        forwardButton.onLongPress = forwardButton.onSecondaryClick
         reloadButton.onAction = { [weak self] in self?.reloadOrStop() }
         copyButton.onAction = { [weak self] in self?.copyURL() }
         siteButton.onAction = { [weak self] in self?.showControlCenter() }
@@ -526,6 +532,16 @@ final class BrowserSiteControlsNSView: NSView {
             relativeTo: anchor ?? siteButton,
             preferredEdge: preferredEdge ?? .minY,
         )
+    }
+
+    private func beginPageLinkDrag() -> Bool {
+        guard let tab = model.currentTab, URL(string: tab.urlString)?.host != nil else { return false }
+        return pageLinkDrag.begin(
+            urlString: tab.urlString,
+            title: tab.title,
+            favicon: BrowserFaviconCache.shared.image(for: tab.faviconURL),
+            from: urlButton,
+        ) { [weak urlButton] in urlButton?.resetInteraction() }
     }
 
     /// Follows the toolbar, which may still be sliding into place.

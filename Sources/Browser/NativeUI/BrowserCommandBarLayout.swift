@@ -143,6 +143,8 @@ struct BrowserCommandBarLayout {
     /// Where a standard bar centers itself instead of the whole view, as in
     /// the empty pane of Add Split View.
     var placement: CGRect?
+    /// The answer card above the list, with the gap above it; zero without one.
+    var answerHeight: CGFloat = 0
 
     var panelWidth: CGFloat {
         switch style {
@@ -225,9 +227,10 @@ struct BrowserCommandBarLayout {
 
     var panelHeight: CGFloat {
         BrowserChromeLayout.commandBarOuterPadding + inputHeight
+            + (answerHeight > 0 ? 1 + answerHeight : 0)
             + (suggestionCount > 0
-                ? 1 + suggestionViewportHeight
-                : BrowserChromeLayout.commandBarOuterPadding)
+                ? (answerHeight > 0 ? 0 : 1) + suggestionViewportHeight
+                : BrowserChromeLayout.commandBarOuterPadding * (answerHeight > 0 ? 2 : 1))
     }
 
     var panelFrame: CGRect { CGRect(origin: origin, size: CGSize(width: panelWidth, height: panelHeight)) }

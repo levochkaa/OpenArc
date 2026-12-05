@@ -740,6 +740,76 @@ enum BrowserCommands {
         shortcut: BrowserKeyboardShortcut("c", modifiers: [.command, .control, .shift]),
     )
 
+    /// Tabs from iPhone and iPad has no default keys.
+    static let showMobileTabs = BrowserCommandDescriptor(
+        menuTitle: BrowserStrings.menuShowMobileTabs,
+        helpTitle: BrowserStrings.menuShowMobileTabs,
+        shortcut: .unassigned,
+    )
+
+    /// New Boost from Description has no default keys.
+    static let describeBoost = BrowserCommandDescriptor(
+        menuTitle: BrowserStrings.menuDescribeBoost,
+        helpTitle: BrowserStrings.menuDescribeBoost,
+        shortcut: .unassigned,
+    )
+
+    /// Notify Me has no default keys.
+    static let watchPage = BrowserCommandDescriptor(
+        menuTitle: BrowserStrings.menuWatchPage,
+        helpTitle: BrowserStrings.menuWatchPage,
+        shortcut: .unassigned,
+    )
+
+    /// Dark Mode for This Site has no default keys.
+    static let toggleSiteDarkMode = BrowserCommandDescriptor(
+        menuTitle: BrowserStrings.menuToggleSiteDarkMode,
+        helpTitle: BrowserStrings.menuToggleSiteDarkMode,
+        shortcut: .unassigned,
+    )
+
+    /// Highlight Selection is Control-Command-H.
+    static let highlightSelection = BrowserCommandDescriptor(
+        menuTitle: BrowserStrings.menuHighlightSelection,
+        helpTitle: BrowserStrings.menuHighlightSelection,
+        shortcut: BrowserKeyboardShortcut("h", modifiers: [.command, .control]),
+    )
+
+    /// Video Viewer has no default keys.
+    static let toggleVideoViewer = BrowserCommandDescriptor(
+        menuTitle: BrowserStrings.menuToggleVideoViewer,
+        helpTitle: BrowserStrings.menuToggleVideoViewer,
+        shortcut: .unassigned,
+    )
+
+    /// Hide Distracting Items has no default keys.
+    static let hideDistractingItems = BrowserCommandDescriptor(
+        menuTitle: BrowserStrings.menuHideDistractingItems,
+        helpTitle: BrowserStrings.menuHideDistractingItems,
+        shortcut: .unassigned,
+    )
+
+    /// Summarize Page has no default keys.
+    static let summarizePage = BrowserCommandDescriptor(
+        menuTitle: BrowserStrings.menuSummarizePage,
+        helpTitle: BrowserStrings.menuSummarizePage,
+        shortcut: .unassigned,
+    )
+
+    /// Reader is Control-Command-R.
+    static let toggleReader = BrowserCommandDescriptor(
+        menuTitle: BrowserStrings.menuToggleReader,
+        helpTitle: BrowserStrings.menuToggleReader,
+        shortcut: BrowserKeyboardShortcut("r", modifiers: [.command, .control]),
+    )
+
+    /// Back to Search Results is Option-Command-S.
+    static let backToSearchResults = BrowserCommandDescriptor(
+        menuTitle: BrowserStrings.menuBackToSearchResults,
+        helpTitle: BrowserStrings.menuBackToSearchResults,
+        shortcut: BrowserKeyboardShortcut("s", modifiers: [.command, .option]),
+    )
+
     /// Go to last Sidebar Item is Command-9.
     static let goToLastSidebarItem = BrowserCommandDescriptor(
         menuTitle: BrowserStrings.menuGoToLastSidebarItem,
@@ -903,6 +973,16 @@ enum BrowserLayoutIndependentShortcutCommand: Equatable {
     case openExtensions
     case copyLinkAsMarkdown
     case copyLinkAsQuote
+    case backToSearchResults
+    case toggleReader
+    case summarizePage
+    case hideDistractingItems
+    case toggleVideoViewer
+    case highlightSelection
+    case toggleSiteDarkMode
+    case watchPage
+    case describeBoost
+    case showMobileTabs
     /// Go to Sidebar Item N, counted from 0.
     case goToSidebarItem(Int)
     case goToLastSidebarItem
