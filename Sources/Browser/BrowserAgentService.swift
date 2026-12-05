@@ -598,7 +598,7 @@ struct BrowserAgentError: Error {
             return model.tabs.map { tab in
                 var row: [String: Any] = [
                     "id": tab.id,
-                    "title": tab.title,
+                    "title": tab.displayTitle,
                     "url": tab.urlString,
                     "window": index,
                     "profile": model.profile.id,
