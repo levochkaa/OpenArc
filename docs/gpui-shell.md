@@ -42,6 +42,15 @@ when the app starts with `--openarc-ui=gpui` (or `OPENARC_UI=gpui`), and is the 
   it through XWayland. Where Mesa's software
   renderer is the only device (Xvfb, WSLg), GPUI draws with its GL device: the software Vulkan device presents
   nothing to an X11 window (`patches/0005-software-gl-first.patch`).
+- **Chrome engine on Windows and Linux:** there Chrome owns the process the other way round. `openarc
+  --openarc-engine=chrome` starts `chrome-engine/chrome(.exe)` beside it with `--openarc-shell=<library>`;
+  OpenArc's layer in Chrome (`Chromium/engine/openarc/embed_*.cc`, hooked into `ChromeMain` by
+  `patches/embed-hooks.patch`) loads the shell's library (`openarc_chrome_shell`, built without CEF) once the browser
+  has started and calls its `openarc_shell_attach` with a page table (`openarc_embed.h`). Each page is a
+  `WebContents` in a views widget that is a child window of the shell's page holder, as CEF hosts a windowed browser;
+  CEF's own `views_widget` patch (BSD) gives widgets that native parent. Calls into the shell's library are exempt
+  from control-flow integrity's indirect-call check, which Linux's official build enables. Pages hold no Chrome
+  `Browser`, so Chrome's tab helpers (extensions, password manager, permission bubbles) are not attached yet.
 - **A page is the engine's own view in a slot of GPUI's layout.** On macOS that is GPUI's `NativeView`: an `NSView`
   composited beneath GPUI's content, which GPUI cuts a hole in, so anything GPUI paints after the page (the command
   bar, popovers) shows above it. Each page sits in a container view (`OpenArcPageContainerView`, `openarc-native`)
@@ -140,6 +149,25 @@ can turn punctuation into other characters; words type as they are. For an input
 bridge on the display (`ibus-daemon --daemonize --xim --panel=disable`, then `ibus engine libpinyin`) and the
 shell with `XMODIFIERS=@im=ibus`: typed pinyin shows marked in the command bar and Space commits it.
 
+## OpenArc's own CEF and Chrome engine for Windows and Linux
+
+Both build on the Linux build host beside the Mac's, each in a tree of its own, so the Mac builds and their
+automation are untouched ([cef-build.md](cef-build.md), [chrome-engine.md](chrome-engine.md)):
+
+```sh
+OPENARC_CEF_TARGET=linux script/cef_remote_build.sh fetch   # ~/cef-linux; then all
+OPENARC_CEF_TARGET=win script/cef_remote_build.sh fetch     # ~/cef-win, with Microsoft's toolchain; then all
+OPENARC_CHROME_ENGINE_TARGET=linux script/chrome_engine.sh all   # ~/chrome-engine-linux, from ~/cef-linux
+OPENARC_CHROME_ENGINE_TARGET=win script/chrome_engine.sh all     # ~/chrome-engine-win, from ~/cef-win
+```
+
+The distributions stay on the host (`artifacts/dist`), where `linux-build` and `windows-build` take them (CEF's
+prebuilt distribution of the same version before). Linux builds natively; Windows cross-builds with Visual Studio's
+C++ tools and the Windows SDK that `script/cef_cross/win_toolchain.sh` downloads from Microsoft and packs for
+depot_tools (the owner accepted Microsoft's licence for it; Ardia's recipe, Apache-2.0). CEF's tools run as if on
+Windows (`run_as_mac.py --platform win`), with processes still started the Linux way. Chromium's toolchain is read
+through its case-insensitive `ciopfs` mount, which needs `libfuse2` and `/dev/fuse` on the host.
+
 ## What was taken from Ardia
 
 [Ardia](https://github.com/ardia-browser/ardia) (its own code Apache-2.0) runs a GPUI interface on Chromium the same
@@ -159,9 +187,9 @@ message hook, since CEF's loop has no call for GPUI. Nothing of Helium's or unde
 | Window: sidebar, Spaces, tabs, folders, address row, command bar | done | done | done |
 | Session from and to the profile database | done | done | done |
 | Keyboard between page and UI, scrolling, resizing | done | done (scrolling not checked) | done |
-| CEF | OpenArc's own build | CEF's prebuilt 158.0.7 (own build not started) | CEF's prebuilt 158.0.7 (own build not started) |
+| CEF | OpenArc's own build | OpenArc's own build (cross-built on the Linux host; in progress) | OpenArc's own build |
 | IME in GPUI fields | marked text checked (a dead key); a full composition needs the app active | — | done (XIM; ibus pinyin checked) |
-| Chrome engine (`ChromeMain`) under the shell | done | — | — |
+| Chrome engine (`ChromeMain`) under the shell | done | built from the layer (in progress) | done (pages, keys, quit; no tab helpers) |
 | Quit: pages close, the engine's loop ends, no helper left | done (both engines) | done (closing the window) | done |
 
 Checked live on the Mac (cua-driver, isolated copy): the window opens with the saved session; ⌘T opens the command
@@ -188,11 +216,12 @@ slot.
 
 ## Not done yet
 
-- Windows: OpenArc's own CEF build (cross-built from the Linux host or on the laptop), the CEF sandbox, the Chrome
-  engine, IME into pages, and the `RefCell already borrowed` errors logged while the
+- Windows: the CEF sandbox, IME into pages, and the `RefCell already borrowed` errors logged while the
   pop-up closes (Windows sends activation messages during GPUI's update; nothing is lost but those events).
-- Linux: OpenArc's own CEF build, the CEF sandbox, native Wayland, the Chrome engine, IME into pages, and fonts beyond the first installed of a short list of desktop faces (`theme::choose_ui_font`).
-- On the Chrome engine: the shell's own permission prompts (Chrome shows its bubble), downloads, find in page.
+- Linux: the CEF sandbox, native Wayland, IME into pages, and fonts beyond the first installed of a short list of desktop faces (`theme::choose_ui_font`).
+- On the Chrome engine: the shell's own permission prompts (Chrome shows its bubble), downloads, find in page; on
+  Windows and Linux also Chrome's tab helpers (no `Browser` holds the pages), `window.opener` for pages a page opens
+  (they open as new tabs by address) and Chrome's sandbox helper on Linux.
 - Site icons (rows show the site's first letter), the Space's colors, Favorites editing, folder editing,
   Split View, downloads, extensions' buttons, permission prompts, find in page, context menus beyond the page's own,
   settings, history and the rest of the AppKit interface.
