@@ -111,7 +111,7 @@ remains):
 | ⌘S hide and show | 0.1–0.3 % | Show matches AppKit's curve within a frame. Hide can stall about 50 ms in its middle while Chromium resizes the page on the main thread, which AppKit's render-server animation does not wait for |
 | Tab menu, Duplicate, rename in place | menus: all items but Split View alike; 0.3 % after | Split View is unavailable in GPUI. The AppKit icon picker opens only in the active app at the real pointer, so the check compares it by hand |
 | ⌥⌘→ ⌥⌘← (Space pager, theme) | 0.3–1.1 % | The address row's fade on a theme samples the gradient at one point |
-| ⌘W | 0.2 % | A closed row fades out in AppKit while the rows below close up (they move, 0.12 s, in GPUI too, and a new row fades in). Right after launch AppKit shows another tab after the close: its selection history already holds a tab it chose while restoring, which GPUI's does not; to find in AppKit's restore |
+| ⌘W | 0.2 % | Right after launch AppKit shows another tab after the close: its selection history already holds a tab it chose while restoring, which GPUI's does not; to find in AppKit's restore |
 
 Done so far: the palette (generated from `BrowserChromeColors`), SF Symbols drawn by AppKit, the window controls, chrome
 buttons with their hover and press motion, the header, rows, divider, New Tab and footer dock, the page's insets and
@@ -190,7 +190,8 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   click on the tab shown, a double click or Rename… in its menu; Return keeps a changed title, Escape the old one,
   leaving the field a changed one, and an empty title gives back the page's. A window in the background shows the
   field's selection grey and no caret, as AppKit does. Left: folders and Spaces, and Favorites' prompt.
-- Tabs opening and closing, 0.12 s position and opacity (spec). GPUI: rows appear and vanish at once.
+- Tabs opening and closing, 0.12 s position and opacity (spec). GPUI: rows move to their places, a new row fades
+  in, and a closed tab's row fades out where it was while the rows below close up, as AppKit's do.
 - Tooltips: 0.43 s on buttons, 1.48 s on rows, the 0.3 s grace and the fade-out (`BrowserNativeTooltipPresenter`).
 - Row context menus. GPUI: a tab row shows AppKit's menu, item for item, as the system menu on the Mac (Copy Link
   with its shortcut, Share, New Folder, Rename…, Replace Pinned URL with Current, Duplicate, Move to with the Spaces'

@@ -39,23 +39,36 @@ pub struct Renaming {
     _subscriptions: [Subscription; 2],
 }
 
-/// Where a row sits in its Space's list, moving to a new place as rows come and go, and how far it has faded in.
+/// Where a row sits in its Space's list, moving to a new place as rows come and go, and how far it has faded in or
+/// out.
 pub struct RowPlace {
     y: Animated,
     opacity: Animated,
+    /// A tab row as it showed last, drawn while it fades out once its tab is gone.
+    ghost: Option<RowGhost>,
+    leaving: bool,
+}
+
+/// What a closed tab's row showed, for its fade-out.
+#[derive(Clone)]
+struct RowGhost {
+    title: SharedString,
+    url: String,
+    icon: Option<String>,
+    depth: usize,
 }
 
 impl RowPlace {
     /// A row already in place at `y`.
     fn resting(y: f32) -> Self {
-        Self { y: Animated::new(y), opacity: Animated::new(1.) }
+        Self { y: Animated::new(y), opacity: Animated::new(1.), ghost: None, leaving: false }
     }
 
     /// A row that arrives at `y`: it appears there, fading in.
     fn arriving(y: f32) -> Self {
         let mut opacity = Animated::new(0.);
         opacity.set(1., Curve::ROW_LIST);
-        Self { y: Animated::new(y), opacity }
+        Self { y: Animated::new(y), opacity, ghost: None, leaving: false }
     }
 }
 
@@ -179,6 +192,36 @@ fn row_frame(look: RowLook, scale: f32, width: Pixels) -> gpui::Stateful<gpui::D
                     None => title.text_ellipsis().child(look.title),
                 }),
         )
+}
+
+/// A closed tab's row as it showed, without its controls, while it fades out.
+fn ghost_row(ghost: &RowGhost, key: &str, width: Pixels, theme: &Theme) -> AnyElement {
+    let indent = theme::FOLDER_INDENT * ghost.depth as f32;
+    row_frame(
+        RowLook {
+            id: SharedString::from(format!("ghost/{key}")),
+            title: ghost.title.clone(),
+            title_size: theme::ROW_FONT_SIZE,
+            semibold: false,
+            title_color: theme.sidebar_row_text,
+            title_x: indent + theme::ROW_TITLE_X + px(2.),
+            icon: Some(match ghost.icon.as_deref() {
+                Some(name) => {
+                    crate::ui::icon_picker::icon(name, f32::from(theme::FAVICON_SIZE), Weight::Semibold, theme.primary_text)
+                }
+                None => page_icon(&ghost.url, theme),
+            }),
+            icon_size: gpui::size(theme::FAVICON_SIZE, theme::FAVICON_SIZE),
+            fill: None,
+            indent,
+            trailing: width - theme::ROW_TRAILING_PADDING,
+            slash: None,
+            title_field: None,
+        },
+        1.,
+        width,
+    )
+    .into_any_element()
 }
 
 /// A page's recorded site icon, or the sidebar's plain rounded square without one.
@@ -347,13 +390,34 @@ impl BrowserWindow {
         let mut y = theme::SIDEBAR_LIST_END_INSET;
         let mut placed = Vec::new();
         let mut running = false;
+        let mut present = std::collections::HashSet::new();
         for (key, height, element) in entries {
+            let ghost = key.strip_prefix("tab:").and_then(|id| {
+                let tab = self.session.tab(id)?;
+                let depth = rows.pinned.iter().find_map(|row| match row {
+                    SidebarRow::Tab { id: pinned, depth } if pinned == id => Some(*depth),
+                    _ => None,
+                });
+                Some(RowGhost {
+                    title: tab.display_title().into(),
+                    url: tab.url().to_owned(),
+                    icon: tab.record.system_image_name.clone(),
+                    depth: depth.unwrap_or(0),
+                })
+            });
             let key = format!("{}/{key}", space.id);
+            present.insert(key.clone());
             let target = f32::from(y);
             let place = self
                 .row_places
                 .entry(key.clone())
                 .or_insert_with(|| if first_layout { RowPlace::resting(target) } else { RowPlace::arriving(target) });
+            if place.leaving {
+                // Back before it faded out (an undo): it fades in again.
+                place.leaving = false;
+                place.opacity.set(1., Curve::ROW_LIST);
+            }
+            place.ghost = ghost;
             place.y.set(target, Curve::ROW_LIST);
             running |= place.y.is_running() || place.opacity.is_running();
             placed.push(
@@ -367,6 +431,40 @@ impl BrowserWindow {
                     .child(element),
             );
             y += height + theme::SIDEBAR_LIST_SPACING;
+        }
+        // A closed tab's row fades out where it was while the rows below close up (0.12 s), as AppKit's does.
+        let prefix = format!("{}/", space.id);
+        let mut gone = Vec::new();
+        for (key, place) in self.row_places.iter_mut() {
+            if !key.starts_with(&prefix) || present.contains(key) {
+                continue;
+            }
+            let Some(ghost) = place.ghost.clone() else {
+                gone.push(key.clone());
+                continue;
+            };
+            if !place.leaving {
+                place.leaving = true;
+                place.opacity.set(0., Curve::ROW_LIST);
+            }
+            if !place.opacity.is_running() && place.opacity.value() <= 0. {
+                gone.push(key.clone());
+                continue;
+            }
+            running = true;
+            placed.push(
+                div()
+                    .absolute()
+                    .left(px(0.))
+                    .w(width)
+                    .top(px(place.y.value()))
+                    .h(theme::ROW_HEIGHT)
+                    .opacity(place.opacity.value())
+                    .child(ghost_row(&ghost, key, width, theme)),
+            );
+        }
+        for key in gone {
+            self.row_places.remove(&key);
         }
         if running {
             window.request_animation_frame();
