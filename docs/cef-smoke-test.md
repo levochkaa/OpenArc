@@ -56,9 +56,13 @@ is built (chromium-engine, sandbox, engine-version, webkit-engine) expect what e
 
 | Engine | Lacks |
 | --- | --- |
-| chrome | nothing |
+| chrome | userscripts |
 | webkit | Chromium extensions, Chromium's History database, OpenArc's screen share picker, site notifications (WKWebView answers `denied` without a private call), translation, the built-in blocker |
-| ladybird | Chromium extensions, Chromium's History database, WebAuthn, `getDisplayMedia`, translation, the built-in blocker |
+| ladybird | Chromium extensions, Chromium's History database, WebAuthn, `getDisplayMedia`, translation, the built-in blocker, userscripts |
+
+`userscripts`, `theme` and `plugins` check the config folder's features ([plugins.md](plugins.md)) in the copy's own
+config folder, `~/.config/openarc-<suffix>`, which the run deletes. `userscripts` also installs a TypeScript fixture
+when esbuild is found (`OPENARC_ESBUILD` or `PATH`).
 
 ## Checks
 
@@ -83,8 +87,11 @@ is built (chromium-engine, sandbox, engine-version, webkit-engine) expect what e
 | screen-share-picker | `getDisplayMedia` from a click opens OpenArc's picker sheet. With Screen Recording allowed for the copy it shares the first source and checks the track, then stops it; otherwise it presses Cancel and expects `NotAllowedError`. |
 | extension-popup | Extensions > OpenArc Smoke Test, pressed through accessibility, opens the popup; its `chrome.tabs.query({active: true, currentWindow: true})` sees the selected tab. |
 | notification-after-site-permission | A click calls `Notification.requestPermission()`; the script presses Allow on OpenArc's prompt. The copy must turn to macOS only after that. The page gets `granted` whatever macOS answers, and the notification fires `onshow`; whether macOS shows it depends on the copy's notification settings and Focus. |
+| userscripts | `openarc scripts install` of `fixtures/userscript/smoke.user.js` into the copy's config folder; it runs on `two.html` only (not its `@exclude-match` or `index.html`), `scripts test` prints its log, a bundled TypeScript fixture runs when esbuild is found, an edit to the installed file reaches the next page and `uninstall` removes it. |
+| theme | A theme file in the copy's config folder, picked with `openarc themes use`: rows 48 pt, another font and row colours, Back gone from the sidebar (read through accessibility); an edit applies live; `use default` brings 36 pt rows back. Screenshots before, applied and after. |
+| plugins | `fixtures/plugins/example` in the copy's config folder; `openarc plugins enable` shows the consent panel, whose Turn On is pressed through accessibility; then its command answers with its setting and a stored count, its view opens in a panel, its toolbar button shows in the site toolbar, the command bar lists it, `tabs.open` and tab events work, its tab.opening hook stops a tab, its theme applies, and disable removes it all. It runs after the other window checks: once a button in the copy was pressed, a print preview brings the copy forward. |
 | translate-in-place | `openarc command translatePage` on a German page changes the text at the same address; the command again brings the original back. |
-| background-launch | `lsappinfo front` never names the copy during the run. |
+| background-launch | `lsappinfo front` never names the copy during the run; a failure names the checks that ran while it was in front. |
 | stability | The main process is alive at the end, and no crash report newer than the launch names the copy's bundle, a helper's included. |
 
 ## Set up once per Mac
