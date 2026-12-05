@@ -29,6 +29,9 @@ import AppKit
         self.title = title
         isReleasedWhenClosed = false
         hidesOnDeactivate = false
+        // A utility panel floats over every app; this one stays with its browser window, behind other apps.
+        isFloatingPanel = false
+        level = .normal
         // The browser window stays the main one, with its menus; the panel takes keys only for its fields.
         becomesKeyOnlyIfNeeded = true
         setAccessibilityIdentifier("browser.plugin.view.\(plugin).\(view)")
@@ -54,7 +57,7 @@ import AppKit
         contentView = scroll
     }
 
-    /// Shows the view, in its own panel per plugin and view, beside `window`.
+    /// Shows the view, in its own panel per plugin and view, over `window`, which it then moves and orders with.
     static func show(plugin: String, view: String, title: String, node: CorePluginNode, near window: NSWindow?) {
         let key = "\(plugin)/\(view)"
         let panel = open[key] ?? BrowserPluginViewPanel(plugin: plugin, view: view, title: title)
@@ -64,7 +67,12 @@ import AppKit
             let frame = window.frame
             panel.setFrameTopLeftPoint(NSPoint(x: frame.midX - panel.frame.width / 2, y: frame.maxY - 80))
         }
-        panel.orderFront(nil)
+        if let window {
+            panel.parent?.removeChildWindow(panel)
+            window.addChildWindow(panel, ordered: .above)
+        } else {
+            panel.orderFront(nil)
+        }
     }
 
     /// The plugin asked to draw the view again.
@@ -75,6 +83,7 @@ import AppKit
 
     static func close(plugin: String) {
         for (key, panel) in open where panel.plugin == plugin {
+            panel.parent?.removeChildWindow(panel)
             panel.orderOut(nil)
             open[key] = nil
         }

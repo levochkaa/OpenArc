@@ -1812,6 +1812,11 @@ class SmokeTest:
             screenshots.append(self.shot("plugin-view", panel["window_id"]))
         if view.get("result", {}).get("kind") != "List" or not panel:
             raise CheckFailed(f"the tabs view didn't show (answer {view}, panel {bool(panel)})", details)
+        # The panel stays with its browser window: a floating one would sit over every other app.
+        details["view_layer"] = panel.get("layer")
+        if panel.get("layer") != 0:
+            raise CheckFailed(f"the tabs view's panel floats over other apps (window layer {panel.get('layer')})",
+                              details)
 
         # In the sidebar, plugin buttons show on hover like pinned extensions; the site toolbar shows them always.
         self.instance.cli("command", "toggleSiteToolbar")
