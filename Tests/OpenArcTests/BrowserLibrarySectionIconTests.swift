@@ -10,7 +10,7 @@ import Testing
     )
 
     @Test func eachDrawnSectionMovesAndComesToRest() throws {
-        for section in BrowserLibrarySection.allCases where section != .mobile {
+        for section in BrowserLibrarySection.allCases {
             let duration = BrowserLibrarySectionIcon.duration(for: section)
             #expect(duration > 0.3 && duration < 0.45, "\(section)")
             let motion = BrowserLibrarySectionIcon.motion(for: section, selected: true, colors: colors, scale: 2)
@@ -48,11 +48,6 @@ import Testing
         }
         #expect(middle(plain) < 10)
         #expect(middle(chosen) > 240)
-    }
-
-    @Test func mobileKeepsItsSymbol() {
-        #expect(BrowserLibrarySectionIcon.duration(for: .mobile) == 0)
-        #expect(BrowserLibrarySectionIcon.image(for: .mobile, selected: false, colors: colors, scale: 2) != nil)
     }
 
     private func pixels(_ image: CGImage) -> [UInt8] {

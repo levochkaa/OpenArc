@@ -35,7 +35,7 @@ enum BrowserLibrarySectionIcon {
     private static let stroke: CGFloat = 7.7
 
     static func duration(for section: BrowserLibrarySection) -> CFTimeInterval {
-        guard let icon = icon(for: section) else { return 0 }
+        let icon = icon(for: section)
         return CFTimeInterval((icon.lastFrame - icon.firstFrame) / framesPerSecond)
     }
 
@@ -46,9 +46,7 @@ enum BrowserLibrarySectionIcon {
         colors: Colors,
         scale: CGFloat,
     ) -> CGImage? {
-        guard let icon = icon(for: section) else {
-            return symbolImage(for: section, colors: colors, scale: scale)
-        }
+        let icon = icon(for: section)
         return draw(icon, frame: icon.lastFrame, selected: selected, colors: colors, scale: scale)
     }
 
@@ -60,7 +58,7 @@ enum BrowserLibrarySectionIcon {
         colors: Colors,
         scale: CGFloat,
     ) -> [CGImage] {
-        guard let icon = icon(for: section) else { return [] }
+        let icon = icon(for: section)
         let count = max(Int((CGFloat(duration(for: section)) * picturesPerSecond).rounded()), 1)
         return (0...count).compactMap { index in
             let frame = icon.firstFrame + (icon.lastFrame - icon.firstFrame) * CGFloat(index) / CGFloat(count)
@@ -68,7 +66,7 @@ enum BrowserLibrarySectionIcon {
         }
     }
 
-    private static func icon(for section: BrowserLibrarySection) -> Icon? {
+    private static func icon(for section: BrowserLibrarySection) -> Icon {
         switch section {
         case .media: media
         case .downloads: downloads
@@ -76,7 +74,7 @@ enum BrowserLibrarySectionIcon {
         case .spaces: spaces
         case .boosts: boosts
         case .archive: archive
-        case .mobile: nil
+        case .mobile: mobile(mobileMotion)
         }
     }
 
@@ -149,37 +147,6 @@ enum BrowserLibrarySectionIcon {
         }
         return context.makeImage()
     }
-
-    /// A section without a drawing shows its system symbol.
-    private static func symbolImage(for section: BrowserLibrarySection, colors: Colors, scale: CGFloat) -> CGImage? {
-        guard let symbol = NSImage(systemSymbolName: section.iconSymbol, accessibilityDescription: nil)?
-            .withSymbolConfiguration(.init(pointSize: 21, weight: .regular)),
-            let context = CGContext(
-                data: nil,
-                width: Int(canvas.width * scale),
-                height: Int(canvas.height * scale),
-                bitsPerComponent: 8,
-                bytesPerRow: 0,
-                space: CGColorSpace(name: CGColorSpace.sRGB)!,
-                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue,
-            ) else { return nil }
-        context.scaleBy(x: scale, y: scale)
-        NSGraphicsContext.saveGraphicsState()
-        NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: false)
-        let size = symbol.size
-        let frame = NSRect(
-            x: (canvas.width - size.width) / 2,
-            y: (canvas.height - size.height) / 2,
-            width: size.width,
-            height: size.height,
-        )
-        symbol.draw(in: frame)
-        context.setFillColor(colors.outline)
-        context.setBlendMode(.sourceAtop)
-        context.fill(frame)
-        NSGraphicsContext.restoreGraphicsState()
-        return context.makeImage()
-    }
 }
 
 // MARK: - Drawing parts
@@ -212,7 +179,7 @@ private extension BrowserLibrarySectionIcon {
         var y: Track
         var rotation = Track(0)
         var scale = Track(1)
-        var scaleX: CGFloat = 1
+        var scaleX = Track(1)
         var opacity = Track(1)
         /// Clears what it covers, so a part behind it shows only around it.
         var standsInFront = false
@@ -221,7 +188,7 @@ private extension BrowserLibrarySectionIcon {
         func transform(at frame: CGFloat) -> CGAffineTransform {
             let scale = scale.value(at: frame)
             return CGAffineTransform(translationX: -anchor.x, y: -anchor.y)
-                .concatenating(CGAffineTransform(scaleX: scale * scaleX, y: scale))
+                .concatenating(CGAffineTransform(scaleX: scale * scaleX.value(at: frame), y: scale))
                 .concatenating(CGAffineTransform(rotationAngle: rotation.value(at: frame) * .pi / 180))
                 .concatenating(CGAffineTransform(translationX: x.value(at: frame), y: y.value(at: frame)))
         }
@@ -599,7 +566,7 @@ private extension BrowserLibrarySectionIcon {
                     key(21, 61.03, [0.22, -1.27, 0.34, 1.22]),
                     key(35, 65),
                 ]),
-                scaleX: 0.9,
+                scaleX: Track(0.9),
             ) { frame in
                 // The handle bends into a smile while the lid presses down.
                 let bend = Track([key(1, 0), key(11, 2.5), key(21, 0)]).value(at: frame)
@@ -609,6 +576,126 @@ private extension BrowserLibrarySectionIcon {
                 return [Mark(path: path, width: 8)]
             },
         ])
+    }
+
+    /// The ways the phone can move; one of them is shown.
+    enum MobileMotion: CaseIterable {
+        /// It buzzes, shaking side to side between two pairs of ripples.
+        case buzz
+        /// It tips onto its side and comes back upright.
+        case turn
+        /// It leaps while its island swells and a notice drops onto the screen.
+        case island
+    }
+
+    static let mobileMotion = MobileMotion.buzz
+
+    static func mobile(_ motion: MobileMotion) -> Icon {
+        let phone = CGRect(x: 0, y: 0, width: 56, height: 92)
+        let body = { (y: Track, rotation: Track) in
+            Part(anchor: CGPoint(x: 28, y: 46), x: Track(64), y: y, rotation: rotation) { _ in
+                [Self.fill(phone.insetBy(dx: 3.5, dy: 3.5), 12), frame(phone, 15)]
+            }
+        }
+        let island = { (scale: Track, scaleX: Track) in
+            Part(
+                parent: 0,
+                anchor: CGPoint(x: 8, y: 2.6),
+                x: Track(28),
+                y: Track(13),
+                scale: scale,
+                scaleX: scaleX,
+            ) { _ in
+                [Mark(path: roundedRect(CGRect(x: 0, y: 0, width: 16, height: 5.2), 2.6))]
+            }
+        }
+        switch motion {
+        case .buzz:
+            let ripple = { (side: CGFloat) in
+                Part(
+                    anchor: .zero,
+                    x: Track(64 + side * 42),
+                    y: Track([key(1, 66), key(8, 69), key(14, 60), key(26, 62), key(35, 64)]),
+                    scale: Track([key(8, 0.6), key(14, 1.1), key(28, 1)]),
+                    opacity: Track([key(8, 0), key(11, 1), key(25, 1), key(32, 0)]),
+                ) { _ in
+                    let path = CGMutablePath()
+                    for radius: CGFloat in [9, 17] {
+                        let start: CGFloat = side > 0 ? -0.75 : .pi - 0.75
+                        path.move(to: CGPoint(x: cos(start) * radius - side * 14, y: sin(start) * radius))
+                        path.addArc(
+                            center: CGPoint(x: -side * 14, y: 0),
+                            radius: radius,
+                            startAngle: start,
+                            endAngle: start + 1.5,
+                            clockwise: false,
+                        )
+                    }
+                    return [Mark(path: path, width: 6.5)]
+                }
+            }
+            return Icon(parts: [
+                body(
+                    Track([key(1, 64), key(8, 69), key(14, 58), key(24, 62), key(35, 64)]),
+                    Track([
+                        key(1, 0),
+                        key(8, 0, [0.3, 0, 0.7, 1]),
+                        key(11, -12),
+                        key(14, 11),
+                        key(17, -9),
+                        key(20, 7),
+                        key(23, -4),
+                        key(26, 2),
+                        key(30, 0),
+                    ]),
+                ),
+                island(Track(1), Track(1)),
+                ripple(1),
+                ripple(-1),
+            ])
+        case .turn:
+            return Icon(parts: [
+                body(
+                    Track([key(1, 64), key(8, 69), key(17, 60), key(31, 62), key(38, 64)]),
+                    Track([
+                        key(1, 0),
+                        key(8, 6),
+                        key(17, -100),
+                        key(21, -88),
+                        key(24, -90),
+                        key(31, 5),
+                        key(35, -2),
+                        key(38, 0),
+                    ]),
+                ),
+                island(Track(1), Track(1)),
+            ], lastFrame: 38)
+        case .island:
+            return Icon(parts: [
+                body(
+                    Track([
+                        key(1, 64, [0.333, 0, 0.713, 2.314]),
+                        key(11, 66.5, [0.227, 0.149, 0.359, 0.965]),
+                        key(19, 52.5, [0.481, -0.04, 0.833, 0.893]),
+                        key(30, 64.85, [0.167, -0.703, 0.833, 0.833]),
+                        key(35, 64),
+                    ]),
+                    Track(0),
+                ),
+                island(
+                    Track([key(11, 1), key(19, 1.35, [0.2, 0, 0.3, 1.3]), key(27, 1.25), key(35, 1)]),
+                    Track([key(1, 1), key(11, 0.8), key(19, 2.6, [0.2, 0, 0.3, 1.3]), key(27, 2.4), key(35, 1)]),
+                ),
+                // A notice drops from the island onto the screen and fades.
+                Part(
+                    parent: 0,
+                    anchor: CGPoint(x: 18, y: 6),
+                    x: Track(28),
+                    y: Track([key(15, 16), key(21, 36, [0.2, 0, 0.3, 1.4]), key(35, 34)]),
+                    opacity: Track([key(15, 0), key(19, 1), key(29, 1), key(34, 0)]),
+                ) { _ in [Mark(path: roundedRect(CGRect(x: 0, y: 0, width: 36, height: 12), 5))] },
+            ])
+        }
     }
 
     /// A brush over a tilted card: the card sways, the brush swings a stroke, and the two
