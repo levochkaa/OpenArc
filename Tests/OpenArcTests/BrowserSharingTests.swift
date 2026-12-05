@@ -204,6 +204,50 @@ private final class FakeShareTransport: BrowserShareTransport, @unchecked Sendab
         ) == nil)
     }
 
+    @Test func anAddedSharedFolderFollowsItsLink() async throws {
+        let f = SidebarDragFixture(pinned: [("a", nil)], temporary: ["x"])
+        let first = BrowserSharedContent(
+            id: "AbCdEfGh12", kind: .folder, title: "Recipes", icon: nil, colors: [],
+            items: [
+                .tab(title: "Soup", urlString: "https://soup.example"),
+                .tab(title: "Stew", urlString: "https://stew.example"),
+            ],
+            updatedAt: Date(),
+        )
+        let folderID = try #require(f.model.addImportedFolder(
+            BrowserShareConversion.importedFolder(from: first),
+            toSpaceID: "s",
+        ))
+        let name = "BrowserSharingTests.follows.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: name))
+        defer { defaults.removePersistentDomain(forName: name) }
+        let follows = BrowserSharedLinkFollows(defaults: defaults)
+        follows.follow(shareID: first.id, spaceID: "s", folderID: folderID, content: first)
+
+        // The owner removed Stew and added Bread.
+        let transport = FakeShareTransport()
+        transport.content = BrowserSharedContent(
+            id: first.id, kind: .folder, title: "Recipes", icon: nil, colors: [],
+            items: [
+                .tab(title: "Bread", urlString: "https://bread.example"),
+                .tab(title: "Soup", urlString: "https://soup.example"),
+            ],
+            updatedAt: Date(),
+        )
+        let store = BrowserShareStore(transport: transport) { nil }
+        await follows.update(model: f.model, store: store)
+        let urls = BrowserSidebarTabTree(snapshot: f.model.sidebarSnapshot)
+            .tabIDs(in: .pinned("s", folderID: folderID))
+            .compactMap { id in f.model.tabs.first { $0.id == id }?.urlString }
+        #expect(urls == ["https://bread.example", "https://soup.example"])
+        #expect(follows.follows.first?.urlStrings == ["https://bread.example", "https://soup.example"])
+
+        // A link that is gone stops being followed.
+        transport.content = nil
+        await follows.update(model: f.model, store: store)
+        #expect(follows.follows.isEmpty)
+    }
+
     @Test func aSharedSpaceIsAddedOnce() throws {
         let f = SidebarDragFixture(temporary: ["x"])
         let content = BrowserSharedContent(

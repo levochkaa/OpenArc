@@ -27,19 +27,39 @@ import Foundation
         case failed(String)
     }
 
+    private static let fingerprintsKey = "browser.shareFingerprints"
+
     /// Most recently shared first.
     @Published private(set) var links = [BrowserSharedLink]()
     @Published private(set) var loadState = LoadState.idle
+
+    // MARK: Live links
+
+    /// What a shared Space or folder holds now, nil once it is gone.
+    var currentCollection: (BrowserSharedLink) -> BrowserShareCollection? = { _ in nil }
+
+    /// Keeps the window's Spaces observed for `publishChangedLinks()`.
+    var sourceObservation: AnyObject?
+    /// Reads the links of added shared Spaces and folders again now and then.
+    var followTimer: Timer?
 
     // MARK: Private
 
     private let transport: (any BrowserShareTransport)?
     private let session: @MainActor () -> BrowserAuthSession?
 
+    private var isPublishingChanges = false
+
     /// Whether a link can be published now: a server and a signed-in account.
     var canPublish: Bool { transport != nil && session() != nil }
     /// Whether shared links can be read, signed in or not.
     var canRead: Bool { transport != nil }
+
+    /// What each link last published, to tell whether its source changed since.
+    private var publishedFingerprints: [String: String] {
+        get { UserDefaults.standard.dictionary(forKey: Self.fingerprintsKey) as? [String: String] ?? [:] }
+        set { UserDefaults.standard.set(newValue, forKey: Self.fingerprintsKey) }
+    }
 
     /// `session` is the profile's signed-in account, nil while signed out.
     init(transport: (any BrowserShareTransport)?, session: @escaping @MainActor () -> BrowserAuthSession?) {
@@ -59,6 +79,20 @@ import Foundation
         }
     }
 
+    /// The parts of a collection a viewer sees, without the icons' pictures.
+    static func fingerprint(_ collection: BrowserShareCollection) -> String {
+        var lines = [collection.title, collection.icon ?? "", collection.colors.joined(separator: ",")]
+        for item in collection.items {
+            lines.append([
+                item.kind.rawValue, item.title ?? "", item.urlString ?? "", item.icon ?? "",
+                item.parent.map(String.init) ?? "",
+            ].joined(separator: "\u{1f}"))
+        }
+        return SHA256.hash(data: Data(lines.joined(separator: "\n").utf8))
+            .map { String(format: "%02x", $0) }
+            .joined()
+    }
+
     /// The link this Space or folder already has, if it was shared before.
     func link(forSourceID sourceID: String, kind: BrowserShareKind) -> BrowserSharedLink? {
         links.first { $0.sourceID == sourceID && $0.kind == kind }
@@ -71,7 +105,7 @@ import Foundation
         links.removeAll { $0.id == link.id }
         links.insert(link, at: 0)
         switch request {
-        case .space(let collection), .folder(let collection):
+        case .folder(let collection), .space(let collection):
             publishedFingerprints[link.id] = Self.fingerprint(collection)
         case .quote:
             break
@@ -119,23 +153,6 @@ import Foundation
         loadState = .idle
     }
 
-    // MARK: Live links
-
-    /// What a shared Space or folder holds now, nil once it is gone.
-    var currentCollection: (BrowserSharedLink) -> BrowserShareCollection? = { _ in nil }
-
-    /// Keeps the window's Spaces observed for `publishChangedLinks()`.
-    var sourceObservation: AnyObject?
-
-    private static let fingerprintsKey = "browser.shareFingerprints"
-    private var isPublishingChanges = false
-
-    /// What each link last published, to tell whether its source changed since.
-    private var publishedFingerprints: [String: String] {
-        get { UserDefaults.standard.dictionary(forKey: Self.fingerprintsKey) as? [String: String] ?? [:] }
-        set { UserDefaults.standard.set(newValue, forKey: Self.fingerprintsKey) }
-    }
-
     /// A shared link follows its Space or folder: once the tabs, folders, names
     /// or colors change, the link is published again, so everyone who opens it
     /// gets what is there now. Links whose source is gone stay as they are.
@@ -152,18 +169,5 @@ import Foundation
             guard publishedFingerprints[link.id] != fingerprint else { continue }
             _ = try? await publish(link.kind == .folder ? .folder(collection) : .space(collection))
         }
-    }
-
-    /// The parts of a collection a viewer sees, without the icons' pictures.
-    static func fingerprint(_ collection: BrowserShareCollection) -> String {
-        var lines = [collection.title, collection.icon ?? "", collection.colors.joined(separator: ",")]
-        for item in collection.items {
-            lines.append([
-                item.kind.rawValue, item.title ?? "", item.urlString ?? "", item.icon ?? "",
-                item.parent.map(String.init) ?? "",
-            ].joined(separator: "\u{1f}"))
-        }
-        return SHA256.hash(data: Data(lines.joined(separator: "\n").utf8))
-            .map { String(format: "%02x", $0) }.joined()
     }
 }

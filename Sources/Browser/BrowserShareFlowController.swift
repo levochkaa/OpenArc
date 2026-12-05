@@ -164,12 +164,20 @@ import Foundation
         switch content.kind {
         case .folder:
             guard let spaceID = model.selectedSpaceID ?? model.spaces.first?.id,
-                  model.addImportedFolder(BrowserShareConversion.importedFolder(from: content), toSpaceID: spaceID)
-                  != nil
+                  let folderID = model.addImportedFolder(
+                      BrowserShareConversion.importedFolder(from: content),
+                      toSpaceID: spaceID,
+                  )
             else {
                 tell(BrowserStrings.shareAddFailed, detail: nil, in: window)
                 return
             }
+            BrowserSharedLinkFollows.shared.follow(
+                shareID: content.id,
+                spaceID: spaceID,
+                folderID: folderID,
+                content: content,
+            )
         case .quote,
              .space:
             let before = Set(model.spaces.map(\.id))
@@ -180,6 +188,14 @@ import Foundation
             guard result.spaceCount > 0, let added = model.spaces.first(where: { !before.contains($0.id) }) else {
                 tell(BrowserStrings.shareAlreadyAdded, detail: nil, in: window)
                 return
+            }
+            if content.kind == .space {
+                BrowserSharedLinkFollows.shared.follow(
+                    shareID: content.id,
+                    spaceID: added.id,
+                    folderID: nil,
+                    content: content,
+                )
             }
             model.selectSpace(id: added.id)
         }

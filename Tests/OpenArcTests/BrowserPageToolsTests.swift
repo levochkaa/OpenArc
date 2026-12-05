@@ -194,6 +194,46 @@ import Testing
         #expect(BrowserShareStore.fingerprint(collection) != BrowserShareStore.fingerprint(renamed))
     }
 
+    @Test func followedLinksTakeTheOwnersChangesOnly() {
+        let shared: [BrowserShareItem] = [
+            .tab(title: "A", urlString: "https://a.example"),
+            .tab(title: "C", urlString: "https://c.example"),
+            .tab(title: "C again", urlString: "https://c.example"),
+            .tab(title: "D", urlString: "https://d.example"),
+        ]
+        let changes = BrowserSharedLinkFollows.changes(
+            known: ["https://a.example", "https://b.example"],
+            shared: shared,
+            // The person already opened D in the copy.
+            local: ["https://a.example", "https://d.example", "https://mine.example"],
+        )
+        #expect(changes.added.map(\.urlString) == ["https://c.example"])
+        #expect(changes.removedURLStrings == ["https://b.example"])
+    }
+
+    @Test func followsAreKeptPerCopy() {
+        let defaults = Self.defaults()
+        let follows = BrowserSharedLinkFollows(defaults: defaults)
+        let content = BrowserSharedContent(
+            id: "share",
+            kind: .folder,
+            title: "Piano",
+            icon: nil,
+            colors: [],
+            items: [.folder(title: "Reviews"), .tab(title: "A", urlString: "https://a.example", parent: 0)],
+            updatedAt: Date(),
+        )
+        follows.follow(shareID: "share", spaceID: "space", folderID: "folder", content: content)
+        follows.follow(shareID: "share", spaceID: "space", folderID: "folder", content: content)
+        let reloaded = BrowserSharedLinkFollows(defaults: defaults).follows
+        #expect(reloaded == [BrowserSharedLinkFollow(
+            shareID: "share",
+            spaceID: "space",
+            folderID: "folder",
+            urlStrings: ["https://a.example"],
+        )])
+    }
+
     // MARK: Group Tabs by Topic
 
     @Test func topicGroupsWaitForEnoughLooseTabs() {
