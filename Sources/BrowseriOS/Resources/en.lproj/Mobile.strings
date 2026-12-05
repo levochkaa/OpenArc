@@ -6,7 +6,6 @@
 "Cannot Load Page" = "Cannot Load Page";
 "Close" = "Close";
 "Close Tab" = "Close Tab";
-"Edit Address" = "Edit Address";
 "Find in Page" = "Find in Page";
 "Forward" = "Forward";
 "Loading Error" = "Loading Error";
@@ -26,7 +25,6 @@
 "Search or enter address" = "Search or enter address";
 "Search the web or enter an address." = "Search the web or enter an address.";
 "Share" = "Share";
-"Show Tabs" = "Show Tabs";
 "Sign In" = "Sign In";
 "Stop Loading" = "Stop Loading";
 "Tabs" = "Tabs";
@@ -105,11 +103,7 @@
 "Use a Different Email" = "Use a Different Email";
 
 "Account" = "Account";
-"Select" = "Select";
 "Done" = "Done";
-
-"Move to Space" = "Move to Space";
-"Tabs only" = "Tabs only";
 
 "Archive" = "Archive";
 "Newer" = "Newer";

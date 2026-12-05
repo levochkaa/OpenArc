@@ -2,7 +2,7 @@
 
 ## Interaction contract
 
-While dragging a tab or selected group, hovering inside a collapsed folder for 600 ms reveals its descendants as drop targets. Expansion belongs to that sidebar's current interaction. It does not change the folder's saved expansion state or create a sync operation. Nested collapsed folders can reveal their own children after a separate dwell.
+While dragging a tab or a group, hovering inside a collapsed folder for 600 ms reveals its descendants as drop targets. Expansion belongs to that sheet's current interaction. It does not change the folder's saved expansion state or create a sync operation. Nested collapsed folders can reveal their own children after a separate dwell.
 
 Expansion leaves the source's ordered roots and exact native items unchanged. Explicit [row addition](mobile-drag-adding.md) can extend that group and cancels any pending dwell. A receiver keeps a frozen tree snapshot, captured Space and available tab identities. Temporary expansion projects only from this base; incoming inserts, moves or deletions do not silently replace the displayed geometry. Every proposed drop still validates against the latest document, so a deleted or reparented source/target cannot receive a stale operation.
 
@@ -16,7 +16,7 @@ Revealing descendants uses a controlled UIKit row batch. The controller holds th
 
 If UIKit still has uncommitted updates when dwell expires, the same candidate retries at 50 ms intervals, at most ten times. Each retry checks current pointer, lifecycle and target validity. Only one timer is pending; ordinary cancellation also cancels retry. After the bound, a new native hover/scroll callback can resume a still-valid candidate. This lets short UIKit updates settle without requiring the user to move the pointer or polling indefinitely.
 
-Exit, inactive/background, Escape, commit and token replacement cancel pending dwell. Already revealed rows remain until the existing endpoint/preview barrier permits refresh. The next normal projection uses current persisted expansion state. Each window owns its temporary expansion; it cannot alter another sidebar's view or active page.
+Exit, inactive/background, Escape, commit and token replacement cancel pending dwell. Already revealed rows remain until the existing endpoint/preview barrier permits refresh. The next normal projection uses current persisted expansion state. Each window owns its temporary expansion; it cannot alter another window's rows or active page.
 
 ## Verification boundary
 

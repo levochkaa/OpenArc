@@ -2,11 +2,11 @@
 
 ## Contract
 
-Two open mobile sidebars may exchange a tab, folder or selected group when they share the exact `BrowserMobileProfileDocument` instance. The source retains ordered typed roots and their captured containers. The destination uses its own displayed Space and stable target. Equal account/profile strings do not authorize a drop between separate documents. External payloads, copied drag items and another app's session are rejected.
+The Spaces sheets of two open windows may exchange a tab, folder or group when they share the exact `BrowserMobileProfileDocument` instance. The source retains ordered typed roots and their captured containers. The destination uses its own displayed Space and stable target. Equal account/profile strings do not authorize a drop between separate documents. External payloads, copied drag items and another app's session are rejected.
 
 The operation changes shared membership/order once through the existing document and v4 persistence path. Each window keeps its selected Space and independent page selection. When the source's active tab leaves that Space, existing workspace fallback selects a surviving visible neighbor. A destination does not automatically select the moved tab. WebKit runtime identities remain owned by each workspace; drag/drop does not transfer a web view between windows.
 
-The source may [add another row](mobile-drag-adding.md) to the active group. Other windows cannot contribute source items. The shared membership revision clears old hover/dwell across participants, requires the expanded exact native item set and updates the source sidebar's open Space palette without changing its geometry.
+The source may [add another row](mobile-drag-adding.md) to the active group. Other windows cannot contribute source items. The shared membership revision clears old hover/dwell across participants, requires the expanded exact native item set.
 
 ## Native lifetime
 

@@ -12,16 +12,14 @@ extension BrowserMobileUITests {
         f.loadSidebar()
 
         #expect(f.sidebar.numberOfSections(in: f.table) == 3)
-        #expect((0..<3).map { f.sidebar.tableView(f.table, titleForHeaderInSection: $0) } == [
-            "Favorites", "Pinned", "Today",
-        ])
         #expect(f.rowIDs(section: 0) == ["browser.tab.favorite"])
         #expect(f.rowIDs(section: 1) == [
             "browser.folder.folder", "browser.tab.child", "browser.folder.nested",
             "browser.tab.nested-child", "browser.tab.loose", "browser.folder.empty",
         ])
         #expect(f.rowIDs(section: 2) == ["browser.tab.today"])
-        #expect(f.cells(section: 1).map(\.indentationLevel) == [0, 1, 1, 2, 0, 0])
+        // Rows in a folder step in 20 points per level.
+        #expect(f.cells(section: 1).map(f.leadingMargin) == [28, 48, 48, 68, 28, 28])
 
         f.sidebar.tableView(f.table, didSelectRowAt: .init(row: 0, section: 1))
         #expect(f.rowIDs(section: 1) == ["browser.folder.folder", "browser.tab.loose", "browser.folder.empty"])
@@ -35,7 +33,7 @@ extension BrowserMobileUITests {
         #expect(f.workspace.selectedTab?.urlString == "https://example.com/nested")
         #expect(f.document.mobileTab(id: f.workspace.selectedTabID ?? "") != nil)
         #expect(f.engine.selectedID == f.workspace.selectedTab?.runtimeID)
-        #expect(f.cells(section: 1)[3].accessoryType == .checkmark)
+        #expect(f.cells(section: 1)[3].accessibilityTraits.contains(.selected))
         #expect(await f.workspace.shutdown())
     }
 
@@ -44,9 +42,13 @@ extension BrowserMobileUITests {
         defer { f.cleanup() }
         await f.workspace.restore()
         f.loadSidebar()
-        let picker = try #require(f.sidebar.tableView.tableHeaderView?.subviews.first {
-            $0.accessibilityIdentifier == "browser.spaces"
-        } as? UIButton)
+        let picker = try #require(f.sidebar
+            .navigationItem
+            .leftBarButtonItems?
+            .compactMap {
+                $0.customView as? UIButton
+            }
+            .first { $0.accessibilityIdentifier == "browser.spaces" })
         let menu = try #require(picker.menu)
         let target = try #require(menu.children.compactMap { $0 as? UIAction }.first { $0.title == "Second" })
         #expect(menu.children.compactMap { $0 as? UIAction }.first { $0.title == "First" }?.state == .on)
@@ -56,7 +58,7 @@ extension BrowserMobileUITests {
         #expect(f.document.renameSpace(id: "second", title: "Renamed Space"))
         performSidebarAction(target)
         #expect(f.workspace.selectedSpaceID == "second")
-        #expect(picker.configuration?.title == "Renamed Space")
+        #expect(picker.configuration?.attributedTitle.map { String($0.characters) } == "Renamed Space")
         #expect(f.rowIDs(section: 0) == ["browser.tab.favorite"])
         #expect(f.rowIDs(section: 1).isEmpty)
         #expect(f.rowIDs(section: 2) == ["browser.tab.other"])
@@ -75,37 +77,30 @@ extension BrowserMobileUITests {
         let second = try #require(items.first { $0.accessibilityIdentifier == "browser.space.second" })
         #expect(first.accessibilityTraits.contains(.selected))
         #expect(!second.accessibilityTraits.contains(.selected))
-        #expect(items.contains { $0.accessibilityIdentifier == "browser.archive" } == f.workspace.supportsArchive)
 
         try performSidebarAction(#require(second.primaryAction))
         #expect(f.workspace.selectedSpaceID == "second")
         let selected = (f.sidebar.toolbarItems ?? []).filter { $0.accessibilityTraits.contains(.selected) }
         #expect(selected.map(\.accessibilityIdentifier) == ["browser.space.second"])
-
-        f.sidebar.showSpace(offset: -1)
-        #expect(f.workspace.selectedSpaceID == "first")
-        f.sidebar.showSpace(offset: -1)
-        #expect(f.workspace.selectedSpaceID == "first", "There is no Space before the first")
         #expect(await f.workspace.shutdown())
     }
 
-    @Test func twoFingersPageBetweenSpacesWhileOneFingerSwipesRows() async throws {
+    @Test func oneFingerPagesBetweenSpaces() async throws {
         let f = try SharedSidebarFixture()
         defer { f.cleanup() }
         await f.workspace.restore()
         f.loadSidebar()
         let pans = (f.sidebar.tableView.gestureRecognizers ?? []).compactMap { $0 as? UIPanGestureRecognizer }
         let spacePan = try #require(pans.first { $0.delegate === f.sidebar })
-        #expect(spacePan.minimumNumberOfTouches == 2, "One finger stays with the rows' swipe to close")
-        #expect(spacePan.allowedScrollTypesMask.contains(.continuous), "Two fingers on a trackpad page too")
+        #expect(spacePan.minimumNumberOfTouches == 1)
         #expect(await f.workspace.shutdown())
     }
 
-    @Test func phoneSheetHasNoSelectButtonAndStartsRowsUnderTheName() async throws {
+    @Test func sheetHasNoSelectButtonAndStartsRowsUnderTheName() async throws {
         let f = try SharedSidebarFixture()
         defer { f.cleanup() }
         await f.workspace.restore()
-        let sheet = BrowserMobileTabsViewController(workspace: f.workspace, isPhoneSheet: true)
+        let sheet = BrowserMobileTabsViewController(workspace: f.workspace)
         let close = UIBarButtonItem(systemItem: .close)
         sheet.navigationItem.rightBarButtonItem = close
         sheet.loadViewIfNeeded()
@@ -147,17 +142,11 @@ extension BrowserMobileUITests {
         defer { f.cleanup() }
         await f.workspace.restore()
         f.loadSidebar()
-        let cell = f.cells(section: 1)[4]
-        let swipe = try #require(f.sidebar
-            .tableView(
-                f.table, trailingSwipeActionsConfigurationForRowAt: .init(row: 4, section: 1),
-            )?.actions
-            .first)
-        #expect(swipe.title == "Remove")
+        // The row's menu, taken before another scene changes the tree, still
+        // removes the same tab.
+        let remove = try sidebarAction(in: #require(f.sidebar.tabMenu(id: "loose")), path: ["Remove"])
         #expect(f.document.removeTab(id: "child"))
-        var removed = false
-        swipe.handler(swipe, cell) { removed = $0 }
-        #expect(removed)
+        performSidebarAction(remove)
         #expect(!f.document.snapshot.tabs.contains { $0.id == "loose" })
         #expect(f.document.snapshot.tabs.contains { $0.id == "nested-child" })
         #expect(f.document.snapshot.tabs.contains { $0.id == "favorite" })
@@ -281,6 +270,10 @@ extension BrowserMobileUITests {
     }
 
     func rowIDs(section: Int) -> [String] { cells(section: section).compactMap(\.accessibilityIdentifier) }
+
+    func leadingMargin(_ cell: UITableViewCell) -> CGFloat {
+        (cell.contentConfiguration as? UIListContentConfiguration)?.directionalLayoutMargins.leading ?? -1
+    }
 
     func cleanup() {
         engine.shutdown()

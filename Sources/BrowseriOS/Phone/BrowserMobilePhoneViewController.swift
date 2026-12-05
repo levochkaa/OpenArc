@@ -2697,7 +2697,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
 
     private func showSpaces() {
         guard presentedViewController == nil else { return }
-        let controller = BrowserMobileTabsViewController(workspace: workspace, isPhoneSheet: true)
+        let controller = BrowserMobileTabsViewController(workspace: workspace)
         controller.didSelectTab = { [weak self, weak controller] in
             controller?.dismiss(animated: true)
             guard let self, let id = workspace.selectedTabID else { return }

@@ -2,9 +2,9 @@
 
 ## Interaction contract
 
-During a native drag, tapping another row in the originating sidebar can add that tab or folder to the group. Each callback returns one new `UIDragItem`. The semantic move order follows the frozen sidebar, including temporarily revealed descendants; UIKit's native item append order is independent. This ordering is an app policy, not a UIKit guarantee.
+During a native drag, tapping another row in the originating sheet can add that tab or folder to the group. Each callback returns one new `UIDragItem`. The semantic move order follows the frozen rows, including temporarily revealed descendants; UIKit's native item append order is independent. This ordering is an app policy, not a UIKit guarantee.
 
-Only the originating controller, exact session and captured document/Space may add rows. Other sidebars, windows and apps cannot contribute items. Adding is unavailable while the originating sidebar is inactive, any participant is applying a hover projection, or the group is committed or canceled. Rejected additions do not navigate, change selection or write document/SQLite/outbox state.
+Only the originating controller, exact session and captured document/Space may add rows. Other sheets, windows and apps cannot contribute items. Adding is unavailable while the originating sheet is inactive, any participant is applying a hover projection, or the group is committed or canceled. Rejected additions do not navigate, change selection or write document/SQLite/outbox state.
 
 ## Identity and conflict rules
 
@@ -14,12 +14,12 @@ Duplicates, more than 1000 roots, and parent/descendant overlap in either direct
 
 The token atomically updates ordered roots, expected native item identities and a membership revision. UIKit adds the returned item after the callback. Until the native session contains the new complete identity set, admission rejects further additions and drops. Copied, missing, duplicate or foreign native items remain invalid. An accepted final drop records one existing v4 move and waits for every item's preview completion and native endpoint.
 
-Membership changes cancel old dwell, hover feedback and cached plans across participating sidebars. Already revealed frozen rows remain available. An open Space palette retains its captured Space IDs and row geometry; adding a folder disables Today and reveals its reserved “Tabs only” hint in place. Fresh native callbacks must establish a new target before commit.
+Membership changes cancel old dwell, hover feedback and cached plans across participating sheets. Already revealed frozen rows remain available. Fresh native callbacks must establish a new target before commit.
 
 Apple's [adding-items callback](https://developer.apple.com/documentation/uikit/uitableviewdragdelegate/tableview(_:itemsforaddingto:at:point:)) and [read-only session items](https://developer.apple.com/documentation/uikit/uidragdropsession/items) contracts were checked with Xcode 26.6 headers on 2026-10-03. Tests append returned items to the fake session only after the callback, matching that ordering.
 
 ## Verification boundary
 
-Hosted tests call production UIKit delegates, use real table geometry and document/SQLite state, and supply protocol-fake native sessions/coordinators. They cover append timing, semantic order, stale containers, exact identity sets, shared projection exclusion, palette stability, hover cancellation and one interwindow move with all preview completions. Pure planner tests cover the root limit and captured-container rules. These checks do not establish physical tap-to-add recognition, OS scene ordering, auto-scroll or touch/pointer smoothness.
+Hosted tests call production UIKit delegates, use real table geometry and document/SQLite state, and supply protocol-fake native sessions/coordinators. They cover append timing, semantic order, stale containers, exact identity sets, shared projection exclusion, hover cancellation and one interwindow move with all preview completions. Pure planner tests cover the root limit and captured-container rules. These checks do not establish physical tap-to-add recognition, OS scene ordering, auto-scroll or touch/pointer smoothness.
 
 The existing HTTP group replay and cross-Space scenarios separately verify the unchanged v4 operation through the localhost sync server and PostgreSQL.

@@ -147,114 +147,6 @@ extension BrowserMobileUITests {
         #expect(await destination.workspace.shutdown())
     }
 
-    @Test func stationaryWindowPointerPaletteScrollUpdatesHighlightAndCommitsCurrentSpace() async throws {
-        let f = try SidebarDragFixture(snapshot: sidebarManySpacesSnapshot())
-        defer { f.cleanup() }
-        await f.start(showNavigation: true)
-        let drag = try f.begin(row: 0, section: 2)
-        let palette = try f.openSpacePalette()
-        let scroll = try #require(palette.controller.view.subviews.compactMap { $0 as? UIScrollView }.first)
-        let drop = SidebarDropSession(drag: drag, point: .zero)
-        #expect(try palette.hover(drop, targetID: "browser.spaceDrop.space-0.pinned").operation == .move)
-        let original = try #require(sidebarDragView(
-            withID: "browser.spaceDrop.space-0.pinned",
-            in: palette.controller.view,
-        ))
-        let target = try #require(sidebarDragView(
-            withID: "browser.spaceDrop.space-6.today",
-            in: palette.controller.view,
-        ))
-        let windowPoint = palette.controller.view.convert(drop.point, to: f.window)
-        drop.fixLocation(windowPoint, in: f.window)
-        let targetWindowY = target.convert(CGPoint(x: target.bounds.midX, y: target.bounds.midY), to: f.window).y
-        let queries = drop.locationQueryCount
-        let before = try f.durableState()
-        scroll.setContentOffset(
-            CGPoint(x: 0, y: scroll.contentOffset.y + targetWindowY - windowPoint.y),
-            animated: false,
-        )
-        palette.controller.view.layoutIfNeeded()
-        #expect(drop.locationQueryCount > queries)
-        #expect(target.bounds.contains(target.convert(windowPoint, from: f.window)))
-        #expect(original.backgroundColor?.isEqual(UIColor.tertiarySystemGroupedBackground) == true)
-        #expect(target.backgroundColor?.isEqual(palette.controller.view.tintColor.withAlphaComponent(0.16)) == true)
-        #expect(try f.durableState() == before)
-        // No explicit sessionDidUpdate after scroll: the installed inner scroll
-        // delegate must refresh both the feedback and commit's captured target.
-        palette.perform(drop)
-        #expect(try f.mutations().count == 1)
-        #expect(try f.mutations().first?.operations == [.move(
-            items: [.init(entityType: .tab, entityID: "drag")],
-            destination: .tabs(spaceID: "space-6", placement: .temporary, pinnedFolderID: nil),
-        )])
-        let animations = palette.installAnimations(for: drag.items)
-        f.sidebar.tableView(f.table, dragSessionDidEnd: drag)
-        palette.end(drop)
-        #expect(palette.controller.parent === f.sidebar)
-        animations.forEach { $0.finish() }
-        #expect(palette.controller.parent == nil)
-        #expect(await f.workspace.shutdown())
-    }
-
-    @Test func paletteScrollCannotCommitDeletedTargetOrRestoreExitedSession() async throws {
-        for change in ["delete-target", "exit", "gap", "gap-recover"] {
-            let f = try SidebarDragFixture(snapshot: sidebarManySpacesSnapshot())
-            defer { f.cleanup() }
-            await f.start(showNavigation: true)
-            let drag = try f.begin(row: 0, section: 2)
-            let palette = try f.openSpacePalette()
-            let scroll = try #require(palette.controller.view.subviews.compactMap { $0 as? UIScrollView }.first)
-            let drop = SidebarDropSession(drag: drag, point: .zero)
-            #expect(try palette.hover(drop, targetID: "browser.spaceDrop.space-0.pinned").operation == .move)
-            let windowPoint = palette.controller.view.convert(drop.point, to: f.window)
-            drop.fixLocation(windowPoint, in: f.window)
-            let target = try #require(sidebarDragView(
-                withID: "browser.spaceDrop.space-5.today",
-                in: palette.controller.view,
-            ))
-            if change == "delete-target" {
-                #expect(f.document.delete(entity: .init(entityType: .space, entityID: "space-5")))
-            } else if change == "exit" {
-                palette.exit(drop)
-            }
-            let targetPoint = CGPoint(x: target.bounds.midX, y: change.hasPrefix("gap") ? -4 : target.bounds.midY)
-            let targetWindowY = target.convert(targetPoint, to: f.window).y
-            let changed = try f.durableState()
-            scroll.setContentOffset(
-                CGPoint(x: 0, y: scroll.contentOffset.y + targetWindowY - windowPoint.y),
-                animated: false,
-            )
-            palette.controller.view.layoutIfNeeded()
-            #expect(target.backgroundColor?.isEqual(UIColor.tertiarySystemGroupedBackground) == true)
-            palette.perform(drop)
-            #expect(try f.durableState() == changed)
-            var recoveredAnimations = [SidebarDragAnimation]()
-            if change == "gap-recover" {
-                let centerY = target.convert(CGPoint(x: target.bounds.midX, y: target.bounds.midY), to: f.window).y
-                scroll.setContentOffset(
-                    CGPoint(x: 0, y: scroll.contentOffset.y + centerY - windowPoint.y),
-                    animated: false,
-                )
-                palette.controller.view.layoutIfNeeded()
-                #expect(target.backgroundColor?
-                    .isEqual(palette.controller.view.tintColor.withAlphaComponent(0.16)) == true)
-                // Recover from the gap using only the next scroll callback.
-                palette.perform(drop)
-                #expect(try f.mutations().count == 1)
-                #expect(try f.mutations().first?.operations == [.move(
-                    items: [.init(entityType: .tab, entityID: "drag")],
-                    destination: .tabs(spaceID: "space-5", placement: .temporary, pinnedFolderID: nil),
-                )])
-                recoveredAnimations = palette.installAnimations(for: drag.items)
-            }
-            f.sidebar.tableView(f.table, dragSessionDidEnd: drag)
-            palette.end(drop)
-            recoveredAnimations.forEach { $0.finish() }
-            #expect(palette.controller.parent == nil)
-            #expect(await f.workspace.shutdown())
-        }
-    }
-
     @Test func addingAboveAndBelowUsesFrozenSidebarOrderAndAllInterwindowPreviews() async throws {
         let source = try SidebarDragFixture(snapshot: sidebarInterwindowSnapshot())
         let destination = try SidebarDragFixture(sharing: source)
@@ -265,8 +157,6 @@ extension BrowserMobileUITests {
         await destination.start(spaceID: "other")
         let sourceRuntime = source.engine.selectedID
         let destinationRuntime = destination.engine.selectedID
-        try source.toggleSelection()
-        source.select(row: 1, section: 2)
         let before = try source.durableState()
         let drag = try source.begin(row: 1, section: 2)
         let initialItem = try #require(drag.items.first)
@@ -282,9 +172,6 @@ extension BrowserMobileUITests {
         #expect(!destination.sidebar.tableView(destination.table, canHandle: drop))
         drag.items.append(contentsOf: addedBelow)
         drop.items = drag.items
-        #expect(Set(source.table.indexPathsForSelectedRows ?? []) == Set([
-            IndexPath(row: 0, section: 2), IndexPath(row: 1, section: 2), IndexPath(row: 2, section: 2),
-        ]))
         #expect(drag.items.map(ObjectIdentifier.init) == [initialItem, addedAbove[0], addedBelow[0]]
             .map(ObjectIdentifier.init))
         #expect(try source.durableState() == before)
@@ -455,52 +342,6 @@ extension BrowserMobileUITests {
         coordinator.animations.forEach { $0.finish() }
         #expect(await source.workspace.shutdown())
         #expect(await destination.workspace.shutdown())
-    }
-
-    @Test func addingFolderUpdatesOpenPaletteEligibilityWithoutMovingItsCapturedTargets() async throws {
-        let f = try SidebarDragFixture()
-        defer { f.cleanup() }
-        await f.start(showNavigation: true)
-        let drag = try f.begin(row: 0, section: 2)
-        let palette = try f.openSpacePalette()
-        let drop = SidebarDropSession(drag: drag, point: .zero)
-        #expect(try palette.hover(drop, targetID: "browser.spaceDrop.other.today").operation == .move)
-        let today = try #require(sidebarDragView(withID: "browser.spaceDrop.other.today", in: palette.controller.view))
-        let pinned = try #require(sidebarDragView(
-            withID: "browser.spaceDrop.other.pinned",
-            in: palette.controller.view,
-        ))
-        let todayFrame = today.convert(today.bounds, to: f.window)
-        let pinnedFrame = pinned.convert(pinned.bounds, to: f.window)
-        let before = try f.durableState()
-        let added = f.add(to: drag, row: 0, section: 1)
-        try #require(added.count == 1)
-        drag.items.append(contentsOf: added)
-        drop.items = drag.items
-        palette.controller.view.layoutIfNeeded()
-        #expect(today === sidebarDragView(withID: "browser.spaceDrop.other.today", in: palette.controller.view))
-        #expect(pinned === sidebarDragView(withID: "browser.spaceDrop.other.pinned", in: palette.controller.view))
-        #expect(today.convert(today.bounds, to: f.window) == todayFrame)
-        #expect(pinned.convert(pinned.bounds, to: f.window) == pinnedFrame)
-        palette.perform(drop)
-        #expect(try f.durableState() == before)
-        #expect(try palette.hover(drop, targetID: "browser.spaceDrop.other.today").operation == .forbidden)
-        #expect(try palette.hover(drop, targetID: "browser.spaceDrop.other.pinned").operation == .move)
-        palette.perform(drop)
-        #expect(try f.mutations().count == 1)
-        #expect(try f.mutations().first?.operations == [.move(
-            items: [.init(entityType: .folder, entityID: "folder"), .init(entityType: .tab, entityID: "a")],
-            destination: .tabs(spaceID: "other", placement: .spacePinned, pinnedFolderID: nil),
-        )])
-        let animations = palette.installAnimations(for: drag.items)
-        try #require(animations.count == 2)
-        f.sidebar.tableView(f.table, dragSessionDidEnd: drag)
-        palette.end(drop)
-        animations[0].finish()
-        #expect(palette.controller.parent === f.sidebar)
-        animations[1].finish()
-        #expect(palette.controller.parent == nil)
-        #expect(await f.workspace.shutdown())
     }
 
     @Test func addingRejectsInactiveSharedProjectionAndCommittedSessionWithoutChangingActivePage() async throws {
@@ -795,10 +636,7 @@ extension BrowserMobileUITests {
             await destination.start()
             let sourceRuntime = source.engine.selectedID
             let destinationRuntime = destination.engine.selectedID
-            try source.toggleSelection()
-            source.select(row: 0, section: 2)
-            source.select(row: 2, section: 2)
-            let drag = try source.begin(row: 0, section: 2, expectedItems: 2)
+            let drag = try source.beginGroup(lifting: (0, 2), adding: [(2, 2)])
             let drop = SidebarDropSession(drag: drag, point: destination.point(row: 0, section: 1, fraction: 0.5))
             #expect(destination.hover(drop).operation == .move)
             try #require(scheduler.requests.count == 1)
@@ -1089,12 +927,9 @@ extension BrowserMobileUITests {
         let sourceRuntimes = source.workspace.tabs.map(\.runtimeID)
         let destinationRuntimes = destination.workspace.tabs.map(\.runtimeID)
         #expect(Set(sourceRuntimes).isDisjoint(with: destinationRuntimes))
-        try source.toggleSelection()
-        source.select(row: 0, section: 1)
-        source.select(row: 0, section: 2)
         let sourceRows = source.rowIDs(section: 1)
         let destinationRows = destination.rowIDs(section: 1)
-        let drag = try source.begin(row: 0, section: 2, expectedItems: 2)
+        let drag = try source.beginGroup(lifting: (0, 2), adding: [(0, 1)])
         let drop = SidebarDropSession(drag: drag, point: destination.point(row: 0, section: 1, fraction: 0.5))
         #expect(destination.sidebar.tableView(destination.table, canHandle: drop))
         destination.sidebar.tableView(destination.table, dropSessionDidEnter: drop)
@@ -1163,10 +998,7 @@ extension BrowserMobileUITests {
         await destination.start(spaceID: "other")
         let movedRuntime = try #require(source.workspace.selectedTab?.runtimeID)
         let destinationRuntime = destination.engine.selectedID
-        try source.toggleSelection()
-        source.select(row: 0, section: 2)
-        source.select(row: 2, section: 2)
-        let drag = try source.begin(row: 2, section: 2, expectedItems: 2)
+        let drag = try source.beginGroup(lifting: (2, 2), adding: [(0, 2)])
         let drop = SidebarDropSession(drag: drag, point: destination.point(row: 0, section: 2, fraction: 0.9))
         destination.sidebar.tableView(destination.table, dropSessionDidEnter: drop)
         let proposal = destination.hover(drop)
@@ -1261,10 +1093,7 @@ extension BrowserMobileUITests {
             }
             await source.start()
             await destination.start(spaceID: "other")
-            try source.toggleSelection()
-            source.select(row: 0, section: 2)
-            source.select(row: 2, section: 2)
-            let drag = try source.begin(row: 0, section: 2, expectedItems: 2)
+            let drag = try source.beginGroup(lifting: (0, 2), adding: [(2, 2)])
             let drop = SidebarDropSession(drag: drag, point: destination.point(row: 1, section: 1, fraction: 0.1))
             destination.sidebar.tableView(destination.table, dropSessionDidEnter: drop)
             let proposal = destination.hover(drop)
@@ -1304,10 +1133,7 @@ extension BrowserMobileUITests {
         await destination.start(spaceID: "other")
         await foreign.start(spaceID: "other")
         #expect(source.owner == foreign.owner && source.document !== foreign.document)
-        try source.toggleSelection()
-        source.select(row: 0, section: 2)
-        source.select(row: 2, section: 2)
-        let drag = try source.begin(row: 0, section: 2, expectedItems: 2)
+        let drag = try source.beginGroup(lifting: (0, 2), adding: [(2, 2)])
         let drop = SidebarDropSession(drag: drag, point: destination.point(row: 0, section: 2, fraction: 0.9))
         #expect(destination.sidebar.tableView(destination.table, canHandle: drop))
         #expect(!foreign.sidebar.tableView(foreign.table, canHandle: drop))
@@ -1478,12 +1304,9 @@ extension BrowserMobileUITests {
         }
         await source.start()
         await destination.start(spaceID: "other")
-        try source.toggleSelection()
-        source.select(row: 0, section: 2)
-        source.select(row: 2, section: 2)
         let sourceRows = source.rowIDs(section: 2)
         let destinationRows = destination.rowIDs(section: 2)
-        let drag = try source.begin(row: 0, section: 2, expectedItems: 2)
+        let drag = try source.beginGroup(lifting: (0, 2), adding: [(2, 2)])
         let drop = SidebarDropSession(drag: drag, point: destination.point(row: 0, section: 2, fraction: 0.9))
         destination.sidebar.tableView(destination.table, dropSessionDidEnter: drop)
         let proposal = destination.hover(drop)
@@ -1515,11 +1338,8 @@ extension BrowserMobileUITests {
         let source = try SidebarDragFixture(snapshot: sidebarInterwindowSnapshot())
         defer { source.cleanup() }
         await source.start()
-        try source.toggleSelection()
-        source.select(row: 0, section: 2)
-        source.select(row: 2, section: 2)
         let rows = source.rowIDs(section: 2)
-        let drag = try source.begin(row: 0, section: 2, expectedItems: 2)
+        let drag = try source.beginGroup(lifting: (0, 2), adding: [(2, 2)])
         // Return only the animator completions from a finished async frame.
         // Keeping the fake coordinator would also keep its diagnostic preview
         // target and UIKit table hierarchy; neither is needed for this proof.
@@ -1543,221 +1363,7 @@ extension BrowserMobileUITests {
         #expect(await source.workspace.shutdown())
     }
 
-    @Test func spaceButtonOpensDropTargetsWithoutSwitchingSpaceAndMovesCurrentGroupSubtree() async throws {
-        let f = try SidebarDragFixture()
-        defer { f.cleanup() }
-        await f.start(showNavigation: true)
-        let selectedRuntime = f.engine.selectedID
-        let runtimes = Set(f.workspace.tabs.map(\.runtimeID))
-        try f.toggleSelection()
-        f.select(row: 0, section: 1)
-        f.select(row: 0, section: 2)
-        let drag = try f.begin(row: 0, section: 2, expectedItems: 2)
-        let drop = SidebarDropSession(drag: drag, point: .zero)
-        let beforeOpening = try f.durableState()
-        let sourceRows = f.rowIDs(section: 1)
-        f.sidebar.tableView(f.table, dropSessionDidEnter: drop)
-        let palette = try f.openSpacePalette()
-        #expect(palette.controller.parent === f.sidebar)
-        #expect(f.sidebar.presentedViewController == nil)
-        #expect(f.workspace.selectedSpaceID == "source" && f.workspace.selectedTabID == f.workspace.tabs.first?.id)
-        #expect(f.engine.selectedID == selectedRuntime)
-        #expect(try f.durableState() == beforeOpening)
-        #expect(f.rowIDs(section: 1) == sourceRows)
-        let paletteFrame = palette.controller.view.convert(palette.controller.view.bounds, to: f.window)
-        let navigationBar = try #require(f.sidebar.navigationController?.navigationBar)
-        let navigationBarFrame = navigationBar.convert(navigationBar.bounds, to: f.window)
-        #expect(!navigationBar.isHidden)
-        #expect(paletteFrame.minY >= navigationBarFrame.maxY + 7.5)
-        let visibleTableFrame = f.table.convert(f.table.bounds, to: f.window)
-        #expect(paletteFrame.maxY <= visibleTableFrame.maxY - f.table.safeAreaInsets.bottom - 7.5)
-        let oldOffset = f.table.contentOffset
-        f.table.setContentOffset(CGPoint(x: oldOffset.x, y: oldOffset.y + 40), animated: false)
-        f.sidebar.view.layoutIfNeeded()
-        let scrolledFrame = palette.controller.view.convert(palette.controller.view.bounds, to: f.window)
-        #expect(abs(scrolledFrame.minY - paletteFrame.minY) < 0.5)
-        #expect(abs(scrolledFrame.minX - paletteFrame.minX) < 0.5)
-        #expect(scrolledFrame.size == paletteFrame.size)
-        f.table.setContentOffset(oldOffset, animated: false)
-        f.sidebar.view.layoutIfNeeded()
-        #expect(try palette.hover(drop, targetID: "browser.spaceDrop.other.today").operation == .forbidden)
-        #expect(try palette.hover(drop, targetID: "browser.spaceDrop.other.pinned").operation == .move)
-        f.sidebar.tableView(f.table, dropSessionDidExit: drop)
-        #expect(palette.controller.parent === f.sidebar)
-
-        #expect(f.document.setPlacement(tabID: "child", placement: .spacePinned, spaceID: "source"))
-        #expect(f.document.setPlacement(
-            tabID: "c", placement: .spacePinned, spaceID: "source", pinnedFolderID: "folder",
-        ))
-        let previousQueue = try f.mutations()
-        palette.perform(drop)
-        let queue = try f.mutations()
-        #expect(Array(queue.prefix(previousQueue.count)) == previousQueue)
-        #expect(queue.count == previousQueue.count + 1)
-        #expect(queue.last?.operations == [.move(
-            items: [.init(entityType: .folder, entityID: "folder"), .init(entityType: .tab, entityID: "a")],
-            destination: .tabs(spaceID: "other", placement: .spacePinned, pinnedFolderID: nil),
-        )])
-        let moved = f.document.snapshot
-        #expect(moved.pinnedTabFolders?.first { $0.id == "folder" }?.spaceID == "other")
-        #expect(moved.pinnedTabFolders?.first { $0.id == "nested" }?.spaceID == "other")
-        #expect(moved.tabs.first { $0.id == "child" }?.spaceID == "source")
-        #expect(moved.tabs.first { $0.id == "c" }?.spaceID == "other")
-        #expect(moved.tabs.first { $0.id == "deep" }?.spaceID == "other")
-        #expect(moved.tabs.first { $0.id == "a" }?.spaceID == "other")
-        #expect(f.workspace.selectedSpaceID == "source" && f.workspace.selectedTabID == f.workspace.tabs.first?.id)
-        #expect(f.engine.selectedID == selectedRuntime && Set(f.workspace.tabs.map(\.runtimeID)) == runtimes)
-        #expect(f.engine.closed.isEmpty)
-
-        let animations = palette.installAnimations(for: drag.items)
-        try #require(animations.count == 2)
-        #expect(f.rowIDs(section: 1) == sourceRows)
-        f.sidebar.tableView(f.table, dragSessionDidEnd: drag)
-        animations[1].finish()
-        #expect(palette.controller.parent === f.sidebar)
-        #expect(f.rowIDs(section: 1) == sourceRows)
-        NotificationCenter.default.post(name: UIScene.willDeactivateNotification, object: f.window.windowScene)
-        #expect(palette.controller.parent === f.sidebar)
-        #expect(try f.mutations() == queue)
-        palette.end(drop)
-        #expect(palette.controller.parent === f.sidebar)
-        animations[0].finish()
-        palette.conclude(drop)
-        #expect(palette.controller.parent == nil)
-        #expect(f.rowIDs(section: 1) == ["browser.folder.empty", "browser.tab.child"])
-        #expect(await f.workspace.shutdown())
-    }
-
-    @Test func crossSpaceTodayDropMovesTheTabsAndKeepsTheWindowPage() async throws {
-        let f = try SidebarDragFixture()
-        defer { f.cleanup() }
-        await f.start(showNavigation: true)
-        let runtime = try #require(f.workspace.selectedTab?.runtimeID)
-        try f.toggleSelection()
-        f.select(row: 0, section: 2)
-        f.select(row: 2, section: 2)
-        let drag = try f.begin(row: 0, section: 2, expectedItems: 2)
-        let drop = SidebarDropSession(drag: drag, point: .zero)
-        let palette = try f.openSpacePalette()
-        #expect(try palette.hover(drop, targetID: "browser.spaceDrop.other.today").operation == .move)
-        palette.perform(drop)
-        let queue = try f.mutations()
-        #expect(queue.count == 1)
-        #expect(queue.first?.operations == [.move(
-            items: [.init(entityType: .tab, entityID: "a"), .init(entityType: .tab, entityID: "c")],
-            destination: .tabs(spaceID: "other", placement: .temporary, pinnedFolderID: nil),
-        )])
-        #expect(f.document.snapshot.tabs.filter { $0.spaceID == "other" }.compactMap(\.id) == ["a", "c"])
-        #expect(f.workspace.selectedSpaceID == "source")
-        #expect(f.workspace.selectedTab?.runtimeID == runtime, "Moving Space tabs leaves the window's page alone")
-        #expect(f.engine.closed.isEmpty)
-        let animations = palette.installAnimations(for: drag.items, completesInline: true)
-        #expect(animations.map(\.completionCount) == [1, 1])
-        palette.conclude(drop)
-        palette.end(drop)
-        #expect(palette.controller.parent === f.sidebar)
-        f.sidebar.tableView(f.table, dragSessionDidEnd: drag)
-        #expect(palette.controller.parent == nil)
-        #expect(f.rowIDs(section: 2) == ["browser.tab.b"])
-        #expect(await f.workspace.shutdown())
-    }
-
-    @Test func crossSpaceTargetKeepsCapturedIdentityAfterSpaceRenameAndReorder() async throws {
-        let f = try SidebarDragFixture()
-        defer { f.cleanup() }
-        await f.start(showNavigation: true)
-        let drag = try f.begin(row: 0, section: 2)
-        let drop = SidebarDropSession(drag: drag, point: .zero)
-        let palette = try f.openSpacePalette()
-        #expect(try palette.hover(drop, targetID: "browser.spaceDrop.other.pinned").operation == .move)
-        let capturedPoint = drop.point
-        #expect(f.document.renameSpace(id: "other", title: "Renamed destination"))
-        #expect(f.document.move(
-            items: [.init(entityType: .space, entityID: "other")], destination: .spaces,
-            before: .init(entityType: .space, entityID: "source"),
-        ))
-        #expect(f.document.snapshot.spaces?.map(\.id) == ["other", "source"])
-        let previous = try f.mutations()
-        #expect(drop.point == capturedPoint)
-        palette.perform(drop)
-        #expect(f.document.snapshot.tabs.first { $0.id == "a" }?.spaceID == "other")
-        #expect(try f.mutations().count == previous.count + 1)
-        #expect(try f.mutations().last?.operations == [.move(
-            items: [.init(entityType: .tab, entityID: "a")],
-            destination: .tabs(spaceID: "other", placement: .spacePinned, pinnedFolderID: nil),
-        )])
-        let animations = palette.installAnimations(for: drag.items)
-        f.sidebar.tableView(f.table, dragSessionDidEnd: drag)
-        palette.end(drop)
-        animations.forEach { $0.finish() }
-        palette.conclude(drop)
-        #expect(palette.controller.parent == nil)
-        #expect(await f.workspace.shutdown())
-    }
-
-    @Test func crossSpaceDropRejectsDeletedDestinationReparentedSourceAndOwningSceneCancellation() async throws {
-        for change in ["space-deleted", "source-moved", "scene-inactive"] {
-            let f = try SidebarDragFixture()
-            defer { f.cleanup() }
-            await f.start(showNavigation: true)
-            let drag = try f.begin(row: 0, section: 2)
-            let drop = SidebarDropSession(drag: drag, point: .zero)
-            let palette = try f.openSpacePalette()
-            #expect(try palette.hover(drop, targetID: "browser.spaceDrop.other.today").operation == .move)
-            switch change {
-            case "space-deleted": #expect(f.document.delete(entity: .init(entityType: .space, entityID: "other")))
-            case "source-moved": #expect(f.document.setPlacement(
-                    tabID: "a", placement: .spacePinned, spaceID: "source", pinnedFolderID: "folder",
-                ))
-            default:
-                // This drives the installed notification callback, not an OS
-                // background transition. An unrelated object must be ignored.
-                NotificationCenter.default.post(name: UIScene.willDeactivateNotification, object: NSObject())
-                #expect(try palette.hover(drop, targetID: "browser.spaceDrop.other.today").operation == .move)
-                NotificationCenter.default.post(name: UIScene.willDeactivateNotification, object: f.window.windowScene)
-            }
-            let changed = try f.durableState()
-            palette.perform(drop)
-            #expect(try f.durableState() == changed)
-            f.sidebar.tableView(f.table, dragSessionDidEnd: drag)
-            palette.end(drop)
-            palette.conclude(drop)
-            #expect(palette.controller.parent == nil)
-            #expect(await f.workspace.shutdown())
-        }
-    }
-
-    @Test func crossSpacePaletteRejectsForeignAndExternalSessionsWithoutWriting() async throws {
-        let f = try SidebarDragFixture()
-        let other = try SidebarDragFixture()
-        defer { other.cleanup()
-            f.cleanup()
-        }
-        await other.start(showNavigation: true)
-        let foreign = try other.begin(row: 0, section: 2)
-        await f.start(showNavigation: true)
-        let drag = try f.begin(row: 0, section: 2)
-        let ownDrop = SidebarDropSession(drag: drag, point: .zero)
-        let palette = try f.openSpacePalette()
-        let foreignDrop = SidebarDropSession(drag: foreign, point: .zero)
-        #expect(!palette.canHandle(foreignDrop))
-        #expect(try palette.hover(foreignDrop, targetID: "browser.spaceDrop.other.pinned").operation == .forbidden)
-        let externalDrop = SidebarDropSession(drag: drag, point: foreignDrop.point)
-        externalDrop.localDragSession = nil
-        #expect(!palette.canHandle(externalDrop))
-        palette.perform(foreignDrop)
-        palette.perform(externalDrop)
-        #expect(try f.mutations().isEmpty && other.mutations().isEmpty)
-        f.sidebar.tableView(f.table, dragSessionDidEnd: drag)
-        palette.end(ownDrop)
-        palette.conclude(ownDrop)
-        #expect(palette.controller.parent == nil)
-        other.end(foreign, foreignDrop)
-        #expect(await f.workspace.shutdown())
-        #expect(await other.workspace.shutdown())
-    }
-
-    @Test func selectedNoncontiguousTabsMoveAsOneOrderedBlockAfterEveryAnimationEnds() async throws {
+    @Test func addedNoncontiguousTabsMoveAsOneOrderedBlockAfterEveryAnimationEnds() async throws {
         let f = try SidebarDragFixture()
         defer { f.cleanup() }
         await f.start()
@@ -1765,24 +1371,13 @@ extension BrowserMobileUITests {
         let runtimes = Set(f.workspace.tabs.map(\.runtimeID))
         var navigations = 0
         f.sidebar.didSelectTab = { navigations += 1 }
-        try f.toggleSelection()
-        // Selection order differs from sidebar order. Lifting C must still
-        // carry the stable block [A, C], without changing the active page.
-        f.select(row: 2, section: 2)
-        f.select(row: 0, section: 2)
-        f.sidebar.render()
-        f.sidebar.render()
-        #expect(f.table.isEditing)
-        #expect(Set(f.table.indexPathsForSelectedRows ?? []) == Set([
-            IndexPath(row: 0, section: 2), IndexPath(row: 2, section: 2),
-        ]))
+        // Adding order differs from sidebar order. Lifting C and adding A must
+        // still carry the stable block [A, C], without changing the active page.
         #expect(f.workspace.selectedTabID == f.workspace.tabs.first?.id && f.engine.selectedID == selectedRuntime)
         #expect(navigations == 0)
         #expect(try f.mutations().isEmpty)
-        let drag = try f.begin(row: 2, section: 2, expectedItems: 2)
-        #expect(drag.beginRows == [IndexPath(row: 2, section: 2), IndexPath(row: 0, section: 2)])
-        #expect(drag.beginResponses[.init(row: 2, section: 2)]?.count == 1)
-        #expect(drag.beginResponses[.init(row: 0, section: 2)]?.count == 1)
+        let drag = try f.beginGroup(lifting: (2, 2), adding: [(0, 2)])
+        #expect(navigations == 0)
         let drop = SidebarDropSession(drag: drag, point: f.point(row: 1, section: 2, fraction: 0.1))
         #expect(f.sidebar.tableView(f.table, canHandle: drop))
         let proposal = f.hover(drop)
@@ -1813,12 +1408,7 @@ extension BrowserMobileUITests {
         #expect(f.rowIDs(section: 2) == ["browser.tab.a", "browser.tab.b", "browser.tab.c"])
         coordinator.animations[0].finish()
         #expect(f.rowIDs(section: 2) == ["browser.tab.a", "browser.tab.c"])
-        let currentTab = f.workspace.selectedTabID
-        let currentRuntime = f.engine.selectedID
-        try f.toggleSelection()
-        #expect(!f.table.isEditing && (f.table.indexPathsForSelectedRows ?? []).isEmpty)
         #expect(f.sidebar.navigationItem.rightBarButtonItems?.contains { $0 === f.dismissButton } == true)
-        #expect(f.workspace.selectedTabID == currentTab && f.engine.selectedID == currentRuntime)
         #expect(await f.workspace.shutdown())
     }
 
@@ -1826,10 +1416,7 @@ extension BrowserMobileUITests {
         let f = try SidebarDragFixture()
         defer { f.cleanup() }
         await f.start()
-        try f.toggleSelection()
-        f.select(row: 0, section: 2)
-        f.select(row: 2, section: 2)
-        let drag = try f.begin(row: 2, section: 2, expectedItems: 2)
+        let drag = try f.beginGroup(lifting: (2, 2), adding: [(0, 2)])
         let drop = SidebarDropSession(drag: drag, point: f.point(row: 1, section: 2, fraction: 0.1))
         let proposal = f.hover(drop)
         #expect(proposal.operation == .move)
@@ -1847,43 +1434,12 @@ extension BrowserMobileUITests {
         #expect(await f.workspace.shutdown())
     }
 
-    @Test func beginningOnAnUnselectedRowReplacesTheGroupAndMovesOnlyThatRow() async throws {
+    @Test func addedGroupNoOpAndEscapeCancelLeaveTheDurableQueueUnchanged() async throws {
         let f = try SidebarDragFixture()
         defer { f.cleanup() }
         await f.start()
-        try f.toggleSelection()
-        f.select(row: 0, section: 2)
-        f.select(row: 2, section: 2)
-        let drag = try f.begin(row: 1, section: 2)
-        #expect(drag.beginRows == [IndexPath(row: 1, section: 2)])
-        #expect(f.table.indexPathsForSelectedRows == [IndexPath(row: 1, section: 2)])
-        let drop = SidebarDropSession(drag: drag, point: f.point(row: 2, section: 2, fraction: 0.9))
-        let proposal = f.hover(drop)
-        #expect(proposal.operation == .move)
-        let coordinator = SidebarDropCoordinator(session: drop, proposal: proposal)
-        f.sidebar.tableView(f.table, performDropWith: coordinator)
-        let mutations = try f.mutations()
-        #expect(mutations.count == 1)
-        #expect(mutations.first?.operations == [.move(
-            items: [.init(entityType: .tab, entityID: "b")],
-            destination: .tabs(spaceID: "source", placement: .temporary, pinnedFolderID: nil),
-            after: .init(entityType: .tab, entityID: "c"),
-        )])
-        #expect(f.todayIDs == ["a", "c", "b"])
-        f.end(drag, drop)
-        coordinator.animation.finish()
-        #expect(await f.workspace.shutdown())
-    }
-
-    @Test func selectedBlockNoOpAndEscapeCancelLeaveTheDurableQueueUnchanged() async throws {
-        let f = try SidebarDragFixture()
-        defer { f.cleanup() }
-        await f.start()
-        try f.toggleSelection()
-        f.select(row: 1, section: 2)
-        f.select(row: 0, section: 2)
         let before = try f.durableState()
-        let drag = try f.begin(row: 1, section: 2, expectedItems: 2)
+        let drag = try f.beginGroup(lifting: (1, 2), adding: [(0, 2)])
         let noOp = SidebarDropSession(drag: drag, point: f.point(row: 2, section: 2, fraction: 0.1))
         let noOpProposal = f.hover(noOp)
         #expect(noOpProposal.operation == .forbidden)
@@ -1893,7 +1449,7 @@ extension BrowserMobileUITests {
         f.end(drag, noOp)
         #expect(try f.durableState() == before)
 
-        let cancelled = try f.begin(row: 0, section: 2, expectedItems: 2)
+        let cancelled = try f.beginGroup(lifting: (0, 2), adding: [(1, 2)])
         let drop = SidebarDropSession(drag: cancelled, point: f.point(row: 2, section: 2, fraction: 0.9))
         let proposal = f.hover(drop)
         #expect(proposal.operation == .move)
@@ -1908,15 +1464,12 @@ extension BrowserMobileUITests {
         #expect(await f.workspace.shutdown())
     }
 
-    @Test func selectedBlockRejectsTheWholeMoveWhenOneRootDisappearsOrChangesContainer() async throws {
+    @Test func addedGroupRejectsTheWholeMoveWhenOneRootDisappearsOrChangesContainer() async throws {
         for remove in [true, false] {
             let f = try SidebarDragFixture()
             defer { f.cleanup() }
             await f.start()
-            try f.toggleSelection()
-            f.select(row: 0, section: 2)
-            f.select(row: 2, section: 2)
-            let drag = try f.begin(row: 0, section: 2, expectedItems: 2)
+            let drag = try f.beginGroup(lifting: (0, 2), adding: [(2, 2)])
             let drop = SidebarDropSession(drag: drag, point: f.point(row: 1, section: 2, fraction: 0.1))
             let proposal = f.hover(drop)
             #expect(proposal.operation == .move)
@@ -2039,26 +1592,11 @@ extension BrowserMobileUITests {
         await f.start()
         let selectedRuntime = f.engine.selectedID
         let runtimes = Set(f.workspace.tabs.map(\.runtimeID))
-        try f.toggleSelection()
-        f.select(row: 1, section: 1)
-        f.select(row: 0, section: 1)
         #expect(f.workspace.selectedTabID == f.workspace.tabs.first?.id && f.engine.selectedID == selectedRuntime)
         #expect(f.rowIDs(section: 1).count == 5)
-        // An empty descendant callback may never become a native drag. It must
-        // not require a terminal callback to unlock the selection controls.
-        let abandoned = SidebarDragSession()
-        #expect(f.sidebar.tableView(f.table, itemsForBeginning: abandoned, at: .init(row: 1, section: 1)).isEmpty)
-        try f.toggleSelection()
-        #expect(!f.table.isEditing)
-        try f.toggleSelection()
-        f.select(row: 1, section: 1)
-        f.select(row: 0, section: 1)
-        // Folder and selected child normalize to one root/preview. Selection
-        // must not toggle disclosure, navigate, or freeze descendant membership.
-        let drag = try f.begin(row: 1, section: 1)
-        #expect(drag.beginRows == [IndexPath(row: 1, section: 1), IndexPath(row: 0, section: 1)])
-        #expect(drag.beginResponses[.init(row: 1, section: 1)]?.isEmpty == true)
-        #expect(drag.beginResponses[.init(row: 0, section: 1)]?.count == 1)
+        // Lifting the folder must not toggle disclosure, navigate, or freeze
+        // descendant membership.
+        let drag = try f.begin(row: 0, section: 1)
         let drop = SidebarDropSession(drag: drag, point: f.point(row: 4, section: 1, fraction: 0.5))
         let proposal = f.hover(drop)
         #expect(proposal.operation == .move && proposal.intent == .insertIntoDestinationIndexPath)
@@ -2178,10 +1716,7 @@ extension BrowserMobileUITests {
         }
         await f.start()
         await other.start()
-        try f.toggleSelection()
-        f.select(row: 0, section: 2)
-        f.select(row: 2, section: 2)
-        let drag = try f.begin(row: 0, section: 2, expectedItems: 2)
+        let drag = try f.beginGroup(lifting: (0, 2), adding: [(2, 2)])
         let drop = SidebarDropSession(drag: drag, point: f.point(row: 1, section: 2, fraction: 0.1))
         #expect(f.sidebar.tableView(f.table, canHandle: drop))
         #expect(!other.sidebar.tableView(other.table, canHandle: drop))
@@ -2398,59 +1933,27 @@ extension BrowserMobileUITests {
         table.layoutIfNeeded()
     }
 
-    func openSpacePalette() throws -> SidebarSpaceDropHarness {
-        let button = try #require(sidebar.tableView.tableHeaderView?.subviews.first {
-            $0.accessibilityIdentifier == "browser.spaces"
-        } as? UIButton)
-        #expect(button.accessibilityIdentifier == "browser.spaces")
-        #expect(button.window === window)
-        #expect(button.interactions.contains { $0 is UISpringLoadedInteraction })
-        // The installed spring handler dispatches this same real control action.
-        // This test proves callback wiring, not physical hover recognition.
-        button.sendActions(for: .primaryActionTriggered)
-        let controller = try #require(sidebar.children.first {
-            $0.viewIfLoaded?.accessibilityIdentifier == "browser.spaceDropTargets"
-        })
-        sidebar.view.layoutIfNeeded()
-        controller.view.layoutIfNeeded()
-        let interaction = try #require(controller.view.interactions.compactMap { $0 as? UIDropInteraction }.first)
-        return try SidebarSpaceDropHarness(controller: controller, interaction: interaction)
-    }
-
-    func toggleSelection() throws {
-        let buttons = (sidebar.navigationItem.leftBarButtonItems ?? [])
-            + (sidebar.navigationItem.rightBarButtonItems ?? []) + (sidebar.toolbarItems ?? [])
-        let button = try #require(buttons.first { $0.accessibilityIdentifier == "browser.selectTabs" })
-        let action = try #require(button.action)
-        #expect(UIApplication.shared.sendAction(action, to: button.target, from: button, for: nil))
-        table.layoutIfNeeded()
-    }
-
-    func select(row: Int, section: Int) {
-        let indexPath = IndexPath(row: row, section: section)
-        table.selectRow(at: indexPath, animated: false, scrollPosition: .none)
-        sidebar.tableView(table, didSelectRowAt: indexPath)
-    }
-
     func begin(row: Int, section: Int, expectedItems: Int = 1) throws -> SidebarDragSession {
         let session = SidebarDragSession()
         let lifted = IndexPath(row: row, section: section)
-        let selected = table.indexPathsForSelectedRows ?? []
-        var initialRows = [lifted]
-        if table.isEditing, selected.contains(lifted) {
-            initialRows += selected.sorted().reversed().filter { $0 != lifted }
-        }
-        // UIKit asks once per selected row, not once per whole selection. Keep
-        // callback order independent from sidebar order and accumulate results
-        // only after each callback, as a native drag session does.
-        for indexPath in initialRows {
-            let items = sidebar.tableView(table, itemsForBeginning: session, at: indexPath)
-            session.beginRows.append(indexPath)
-            session.beginResponses[indexPath] = items
-            session.items.append(contentsOf: items)
-        }
+        let items = sidebar.tableView(table, itemsForBeginning: session, at: lifted)
+        session.beginRows.append(lifted)
+        session.beginResponses[lifted] = items
+        session.items.append(contentsOf: items)
         try #require(session.items.count == expectedItems)
         #expect(Set(session.items.map(ObjectIdentifier.init)).count == expectedItems)
+        return session
+    }
+
+    /// Lifts one row, then taps the others into the drag in order, as a
+    /// second finger adds rows to a drag in progress.
+    func beginGroup(lifting lifted: (Int, Int), adding: [(Int, Int)]) throws -> SidebarDragSession {
+        let session = try begin(row: lifted.0, section: lifted.1)
+        for (row, section) in adding {
+            let added = add(to: session, row: row, section: section)
+            try #require(added.count == 1)
+            session.items.append(contentsOf: added)
+        }
         return session
     }
 
@@ -2565,72 +2068,6 @@ extension BrowserMobileUITests {
         destination.cleanup()
     }
     return (animations, released)
-}
-
-// MARK: - SidebarSpaceDropHarness
-
-@MainActor private struct SidebarSpaceDropHarness {
-    // MARK: Internal
-
-    let controller: UIViewController
-    let interaction: UIDropInteraction
-    let delegate: any UIDropInteractionDelegate
-
-    init(controller: UIViewController, interaction: UIDropInteraction) throws {
-        self.controller = controller
-        self.interaction = interaction
-        self.delegate = try #require(interaction.delegate)
-    }
-
-    func canHandle(_ session: SidebarDropSession) -> Bool {
-        delegate.dropInteraction?(interaction, canHandle: session) ?? false
-    }
-
-    func hover(_ session: SidebarDropSession, targetID: String) throws -> UIDropProposal {
-        controller.view.layoutIfNeeded()
-        let target = try #require(sidebarDragView(withID: targetID, in: controller.view))
-        session.point = target.convert(CGPoint(x: target.bounds.midX, y: target.bounds.midY), to: controller.view)
-        if canHandle(session) {
-            delegate.dropInteraction?(interaction, sessionDidEnter: session)
-        }
-        return try #require(delegate.dropInteraction?(interaction, sessionDidUpdate: session))
-    }
-
-    func perform(_ session: SidebarDropSession) {
-        delegate.dropInteraction?(interaction, performDrop: session)
-    }
-
-    func installAnimations(for items: [UIDragItem], completesInline: Bool = false) -> [SidebarDragAnimation] {
-        items.map { item in
-            let animation = SidebarDragAnimation(completesInline: completesInline)
-            delegate.dropInteraction?(interaction, item: item, willAnimateDropWith: animation)
-            return animation
-        }
-    }
-
-    func end(_ session: SidebarDropSession) {
-        delegate.dropInteraction?(interaction, sessionDidEnd: session)
-    }
-
-    func exit(_ session: SidebarDropSession) {
-        delegate.dropInteraction?(interaction, sessionDidExit: session)
-    }
-
-    func conclude(_ session: SidebarDropSession) {
-        delegate.dropInteraction?(interaction, concludeDrop: session)
-    }
-}
-
-@MainActor private func sidebarDragView(withID id: String, in view: UIView) -> UIView? {
-    if view.accessibilityIdentifier == id {
-        return view
-    }
-    for child in view.subviews {
-        if let found = sidebarDragView(withID: id, in: child) {
-            return found
-        }
-    }
-    return nil
 }
 
 // MARK: - SidebarDragDropSession
@@ -2894,10 +2331,4 @@ private func sidebarLongFolderSnapshot() -> BrowserTabSessionSnapshot {
             pinnedSiblingRank: 0,
         )
     } + [.init(id: "drag", urlString: "about:blank", spaceID: "other")])
-}
-
-private func sidebarManySpacesSnapshot() -> BrowserTabSessionSnapshot {
-    .init(spaces: [.init(id: "source", title: "Source", systemImageName: "globe")] + (0..<12).map {
-        .init(id: "space-\($0)", title: "Space \($0)", systemImageName: "globe")
-    }, tabs: [.init(id: "drag", urlString: "about:blank", spaceID: "source")])
 }

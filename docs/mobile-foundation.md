@@ -26,7 +26,7 @@ The workspace serializes writes through one worker and one replaceable pending f
 
 The scene owns its window. On every device (iPhone, iPhone Duo folded or open, iPad) its root is the phone shell described in [mobile-phone-shell.md](mobile-phone-shell.md), which takes its geometry from the window's size rather than the device. iPad has no shell of its own.
 
-Tabs expose selection, creation, swipe/context-menu close and captured-ID actions. The address field preserves an active query across updates to the same tab, clears that draft when selection changes, supports Return and Escape, and avoids submitting marked IME text. Controls include back/forward/reload/stop, share, keyboard shortcuts and accessibility labels. Cmd+R always reloads; the page menu's button stops an active load and reloads an idle page. Error/empty/loading states are connected to the model. The app has a launch screen, all iPad orientations, multiple scenes and no full-screen opt-out.
+Tabs expose selection, creation, context-menu close and captured-ID actions. The address field preserves an active query across updates to the same tab, clears that draft when selection changes, supports Return and Escape, and avoids submitting marked IME text. Controls include back/forward/reload/stop, share, keyboard shortcuts and accessibility labels. Cmd+R always reloads; the page menu's button stops an active load and reloads an idle page. Error/empty/loading states are connected to the model. The app has a launch screen, all iPad orientations, multiple scenes and no full-screen opt-out.
 
 ## Verification and remaining work
 

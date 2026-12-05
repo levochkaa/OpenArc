@@ -124,13 +124,6 @@ import UIKit
         notifyParticipants()
     }
 
-    func concludeAnimations(batchID: UUID) {
-        guard animationBatchID == batchID else { return }
-        pendingDropAnimations.removeAll()
-        animationBatchID = nil
-        notifyParticipants()
-    }
-
     func notifyParticipants() {
         let controllers = participants.compactMap(\.controller)
         for controller in controllers {

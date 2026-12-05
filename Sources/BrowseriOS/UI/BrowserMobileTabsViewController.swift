@@ -4,9 +4,7 @@ import UIKit
 
 // MARK: - BrowserMobileTabsViewController
 
-final class BrowserMobileTabsViewController: UITableViewController, UITableViewDragDelegate, UITableViewDropDelegate,
-    UIDropInteractionDelegate
-{
+final class BrowserMobileTabsViewController: UITableViewController, UITableViewDragDelegate, UITableViewDropDelegate {
     // MARK: Private
 
     private enum Row: Equatable {
@@ -25,20 +23,6 @@ final class BrowserMobileTabsViewController: UITableViewController, UITableViewD
         var depth: Int {
             switch self { case .tab(_, let depth),
                  .folder(_, let depth): depth }
-        }
-    }
-
-    private final class SpaceSpringBehavior: NSObject, UISpringLoadedInteractionBehavior {
-        // MARK: Private
-
-        private let canActivate: () -> Bool
-
-        init(canActivate: @escaping () -> Bool) { self.canActivate = canActivate }
-
-        // MARK: Internal
-
-        func shouldAllow(_: UISpringLoadedInteraction, with _: any UISpringLoadedInteractionContext) -> Bool {
-            canActivate()
         }
     }
 
@@ -105,8 +89,6 @@ final class BrowserMobileTabsViewController: UITableViewController, UITableViewD
     /// How far a row in a folder steps in, per level, in the phone sheet.
     static let phoneSheetIndent: CGFloat = 20
 
-    private static let spaceBarItemWidth: CGFloat = 44
-
     /// An empty image as large as the row icons, where the folder icon goes.
     private static let folderIconRoom = UIGraphicsImageRenderer(size: CGSize(width: 22, height: 22)).image { _ in }
 
@@ -126,9 +108,6 @@ final class BrowserMobileTabsViewController: UITableViewController, UITableViewD
 
     let workspace: BrowserMobileWorkspace
     var didSelectTab: (() -> Void)?
-    /// The phone's Spaces sheet: the Space's name over plain rows with site
-    /// icons, a line before Today, and the Spaces as icons along the bottom.
-    let isPhoneSheet: Bool
 
     private var renderedSideInsets: (CGFloat, CGFloat) = (0, 0)
 
@@ -141,29 +120,6 @@ final class BrowserMobileTabsViewController: UITableViewController, UITableViewD
     private var renderedAvailableTabIDs = Set<String>()
     private var isApplyingHoverProjection = false
 
-    private let spaceButton = UIButton(type: .system)
-    /// The Space's name over the rows, with the Space menu.
-    private var spaceHeaderLeading = NSLayoutConstraint()
-    private lazy var spaceHeader: UIView = {
-        let header = UIView(frame: CGRect(x: 0, y: 0, width: 0, height: 44))
-        spaceButton.translatesAutoresizingMaskIntoConstraints = false
-        header.addSubview(spaceButton)
-        spaceHeaderLeading = spaceButton.leadingAnchor.constraint(equalTo: header.leadingAnchor)
-        NSLayoutConstraint.activate([
-            spaceHeaderLeading,
-            spaceButton.trailingAnchor.constraint(lessThanOrEqualTo: header.trailingAnchor, constant: -20),
-            spaceButton.centerYAnchor.constraint(equalTo: header.centerYAnchor),
-        ])
-        return header
-    }()
-
-    private lazy var selectionButton = UIBarButtonItem(
-        title: String(localized: "Select", table: "Mobile"), style: .plain,
-        target: self, action: #selector(toggleSidebarSelection),
-    )
-    private var nonSelectionRightButtons = [UIBarButtonItem]()
-    private var isSelectingRows = false
-    private var selectedItems = Set<BrowserSyncEntityReference>()
     private var rows = [[Row]]()
     private var renderedSnapshot: BrowserTabSessionSnapshot?
     private var renderedTabs = [String: BrowserMobileTab]()
@@ -177,17 +133,6 @@ final class BrowserMobileTabsViewController: UITableViewController, UITableViewD
     private var dropSessionID: ObjectIdentifier?
     private var hover: DropHover?
     private weak var dragScene: UIWindowScene?
-    private var spaceDropController: BrowserMobileSpaceDropViewController?
-    private var spaceDropTopConstraint: NSLayoutConstraint?
-    private var spaceDropBottomConstraint: NSLayoutConstraint?
-    private var spaceDropSessionID: ObjectIdentifier?
-    private weak var spaceHoverDropSession: (any UIDropSession)?
-    private var spaceDropHover: BrowserMobileSpaceDropViewController.Target?
-    private var spaceDropClosing = false
-    private var spaceDropBatchID: UUID?
-    private var spaceDropBatchSessionID: ObjectIdentifier?
-    private var spaceDropPreviewTarget: BrowserMobileSpaceDropViewController.Target?
-    private var registeredSpaceDropAnimations = Set<ObjectIdentifier>()
     private var highlightedFolder: IndexPath?
     private var needsStructuralRefresh = false
     private var isCommittingDrop = false
@@ -197,15 +142,10 @@ final class BrowserMobileTabsViewController: UITableViewController, UITableViewD
     private var planCache: PlanCache?
     private var terminalRefreshTask: Task<Void, Never>?
 
-    private var archiveButton = UIBarButtonItem()
-    private var settingsButton = UIBarButtonItem()
-    private weak var presentedArchive: BrowserMobileArchiveViewController?
-
     private let phoneTitleButton = UIButton(type: .system)
     private var phoneSpaceItems = [String: UIBarButtonItem]()
-    /// A sideways drag between Spaces (one finger in the phone sheet, two
-    /// fingers or the trackpad in the sidebar): the neighbor's rows slide in
-    /// beside the current ones.
+    /// A sideways drag between Spaces: the neighbor's rows slide in beside
+    /// the current ones.
     private var phoneSpacePage: (spaceID: String, side: CGFloat, preview: UIView)?
     /// The Space names over the phone sheet while a sideways drag moves them
     /// with the rows: the current one and, once there is one, the neighbor's.
@@ -220,26 +160,11 @@ final class BrowserMobileTabsViewController: UITableViewController, UITableViewD
     var sidebarDragHasHoverProjection: Bool { isApplyingHoverProjection }
 
     var sidebarDragHasNativeHold: Bool {
-        sourceSessionID != nil || dropSessionID != nil || spaceDropSessionID != nil || isCommittingDrop
-            || isApplyingHoverProjection
+        sourceSessionID != nil || dropSessionID != nil || isCommittingDrop || isApplyingHoverProjection
     }
-
-    private var pendingDropAnimations: Set<ObjectIdentifier> { activeSource?.pendingDropAnimations ?? [] }
-    private var animationBatchID: UUID? { activeSource?.animationBatchID }
 
     private var isHoldingRows: Bool {
         sidebarDragHasNativeHold || activeSource?.isHoldingRows == true
-    }
-
-    private var canOpenSpaceDropTargets: Bool {
-        guard workspace.isReady, let document = workspace.profileDocument, document.canEdit,
-              let payload = activeSource, !payload.isCancelled, !payload.isCommitted, payload.document === document,
-              payload.owner === self, sourceSessionID == payload.sourceSessionID,
-              payload.spaceID == workspace.selectedSpaceID,
-              acceptsSidebarDrops,
-              view.window?.windowScene === dragScene,
-              (document.snapshot.spaces ?? []).contains(where: { $0.id != payload.spaceID }) else { return false }
-        return BrowserMobileSidebarDrop.source(items: payload.source.items, in: document.snapshot) == payload.source
     }
 
     private var acceptsSidebarDrops: Bool {
@@ -276,14 +201,11 @@ final class BrowserMobileTabsViewController: UITableViewController, UITableViewD
         workspace: BrowserMobileWorkspace,
         hoverScheduler: any BrowserMobileSidebarHoverScheduling = BrowserMobileSidebarHoverScheduler(),
         tableView: UITableView? = nil,
-        isPhoneSheet: Bool = false,
     ) {
         self.workspace = workspace
         self.hoverScheduler = hoverScheduler
         self.suppliedTableView = tableView
-        self.isPhoneSheet = isPhoneSheet
-        super.init(style: isPhoneSheet ? .grouped : .insetGrouped)
-        title = String(localized: "Tabs", table: "Mobile")
+        super.init(style: .grouped)
     }
 
     @available(*, unavailable) required init?(coder _: NSCoder) { fatalError("init(coder:) is not supported") }
@@ -311,48 +233,7 @@ final class BrowserMobileTabsViewController: UITableViewController, UITableViewD
         tableView.dragDelegate = self
         tableView.dropDelegate = self
         tableView.dragInteractionEnabled = true
-        tableView.allowsMultipleSelectionDuringEditing = true
-        tableView.allowsSelectionDuringEditing = true
         tableView.estimatedRowHeight = 60
-        selectionButton.accessibilityIdentifier = "browser.selectTabs"
-        nonSelectionRightButtons = navigationItem.rightBarButtonItems ?? []
-        updateSelectionButton()
-        navigationItem.leftBarButtonItem = UIBarButtonItem(
-            title: String(localized: "New Tab", table: "Mobile"), image: UIImage(systemName: "plus"),
-            primaryAction: UIAction { [weak self] _ in
-                self?.workspace.newTab()
-                self?.didSelectTab?()
-            },
-        )
-        archiveButton = UIBarButtonItem(
-            image: UIImage(systemName: "archivebox"), style: .plain,
-            target: self, action: #selector(showArchive),
-        )
-        archiveButton.title = String(localized: "Archive", table: "Mobile")
-        archiveButton.accessibilityIdentifier = "browser.archive"
-        settingsButton = UIBarButtonItem(
-            title: String(localized: "Settings", table: "Mobile"), image: UIImage(systemName: "gearshape"),
-            primaryAction: UIAction { [weak self] _ in self?.showSettings() },
-        )
-        settingsButton.accessibilityIdentifier = "browser.settings"
-        // The sidebar's bar is too narrow for more: the Space's name heads the
-        // rows, and Archive, the Spaces and Settings sit along the bottom.
-        navigationItem.leftBarButtonItems = [navigationItem.leftBarButtonItem!]
-        if !isPhoneSheet {
-            navigationItem.title = ""
-        }
-        spaceButton.showsMenuAsPrimaryAction = true
-        spaceButton.isSpringLoaded = false
-        spaceButton.addTarget(self, action: #selector(showSpaceDropTargets), for: .primaryActionTriggered)
-        spaceButton.addAction(UIAction { [weak self] _ in
-            self?.workspace.dismissFindInPage()
-        }, for: .menuActionTriggered)
-        let behavior = SpaceSpringBehavior { [weak self] in self?.canOpenSpaceDropTargets == true }
-        spaceButton.addInteraction(UISpringLoadedInteraction(
-            interactionBehavior: behavior, interactionEffect: nil,
-        ) { [weak spaceButton] _, _ in
-            spaceButton?.sendActions(for: .primaryActionTriggered)
-        })
         for name in [
             UIScene.willDeactivateNotification,
             UIScene.didActivateNotification,
@@ -369,36 +250,14 @@ final class BrowserMobileTabsViewController: UITableViewController, UITableViewD
         registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: Self, _) in
             self.refreshVisibleRows()
         }
-        spaceButton.accessibilityIdentifier = "browser.spaces"
-        spaceButton.titleLabel?.lineBreakMode = .byTruncatingTail
-        spaceButton.heightAnchor.constraint(greaterThanOrEqualToConstant: 44).isActive = true
-        if isPhoneSheet {
-            configurePhoneSheet()
-        } else {
-            // One finger swipes a row to close it; two fingers, or two on the
-            // trackpad, move between Spaces.
-            let pan = UIPanGestureRecognizer(target: self, action: #selector(phoneSpacePanned(_:)))
-            pan.minimumNumberOfTouches = 2
-            pan.allowedScrollTypesMask = .continuous
-            pan.delegate = self
-            tableView.addGestureRecognizer(pan)
-            phoneSpacePan = pan
-        }
+        configurePhoneSheet()
         render()
-    }
-
-    override func viewDidLayoutSubviews() {
-        super.viewDidLayoutSubviews()
-        // In line with the section titles.
-        spaceHeaderLeading.constant = tableView.directionalLayoutMargins.leading + 20
     }
 
     override func viewSafeAreaInsetsDidChange() {
         super.viewSafeAreaInsetsDidChange()
-        spaceDropTopConstraint?.constant = tableView.safeAreaInsets.top + 8
-        spaceDropBottomConstraint?.constant = -tableView.safeAreaInsets.bottom - 8
         let sides = (tableView.safeAreaInsets.left, tableView.safeAreaInsets.right)
-        if isPhoneSheet, sides != renderedSideInsets {
+        if sides != renderedSideInsets {
             renderedSideInsets = sides
             // The selected row's highlight keeps clear of the sides.
             tableView.reconfigureRows(at: tableView.indexPathsForVisibleRows ?? [])
@@ -421,18 +280,13 @@ final class BrowserMobileTabsViewController: UITableViewController, UITableViewD
     }
 
     override func tableView(_: UITableView, heightForHeaderInSection section: Int) -> CGFloat {
-        if isPhoneSheet {
-            return section == 2 && showsPhoneDivider ? 21 : .leastNormalMagnitude
-        }
-        return workspace.profileDocument == nil ? UITableView.automaticDimension : 44
+        section == 2 && showsPhoneDivider ? 21 : .leastNormalMagnitude
     }
 
-    override func tableView(_: UITableView, heightForFooterInSection _: Int) -> CGFloat {
-        isPhoneSheet ? .leastNormalMagnitude : UITableView.automaticDimension
-    }
+    override func tableView(_: UITableView, heightForFooterInSection _: Int) -> CGFloat { .leastNormalMagnitude }
 
     override func tableView(_: UITableView, viewForHeaderInSection section: Int) -> UIView? {
-        guard isPhoneSheet, section == 2, showsPhoneDivider else { return nil }
+        guard section == 2, showsPhoneDivider else { return nil }
         let header = UIView()
         let line = UIView()
         line.backgroundColor = UIColor(white: 1, alpha: 0.14)
@@ -451,16 +305,6 @@ final class BrowserMobileTabsViewController: UITableViewController, UITableViewD
         rows.indices.contains(section) ? rows[section].count : 0
     }
 
-    override func tableView(_: UITableView, titleForHeaderInSection section: Int) -> String? {
-        guard workspace.profileDocument != nil, !isPhoneSheet else { return nil }
-        switch section {
-        case 0: return String(localized: "Favorites", table: "Mobile")
-        case 1: return String(localized: "Pinned", table: "Mobile")
-        case 2: return String(localized: "Today", table: "Mobile")
-        default: return nil
-        }
-    }
-
     override func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
         let cell = tableView.dequeueReusableCell(withIdentifier: "Tab", for: indexPath)
         configure(cell, at: indexPath)
@@ -469,14 +313,6 @@ final class BrowserMobileTabsViewController: UITableViewController, UITableViewD
 
     override func tableView(_: UITableView, didSelectRowAt indexPath: IndexPath) {
         guard !isHoldingRows else { return }
-        if isSelectingRows {
-            guard let row = row(at: indexPath) else { return }
-            selectedItems.insert(row.reference)
-            if let cell = tableView.cellForRow(at: indexPath) {
-                configure(cell, at: indexPath)
-            }
-            return
-        }
         switch row(at: indexPath) {
         case .tab(let id, _):
             if workspace.profileDocument != nil {
@@ -500,14 +336,6 @@ final class BrowserMobileTabsViewController: UITableViewController, UITableViewD
         }
     }
 
-    override func tableView(_: UITableView, didDeselectRowAt indexPath: IndexPath) {
-        guard isSelectingRows, !isHoldingRows, let row = row(at: indexPath) else { return }
-        selectedItems.remove(row.reference)
-        if let cell = tableView.cellForRow(at: indexPath) {
-            configure(cell, at: indexPath)
-        }
-    }
-
     override func tableView(_: UITableView, willSelectRowAt indexPath: IndexPath) -> IndexPath? {
         isHoldingRows ? nil : indexPath
     }
@@ -516,35 +344,10 @@ final class BrowserMobileTabsViewController: UITableViewController, UITableViewD
         isHoldingRows ? nil : indexPath
     }
 
-    override func tableView(_: UITableView, shouldBeginMultipleSelectionInteractionAt _: IndexPath) -> Bool { false }
-
-    override func tableView(_: UITableView, trailingSwipeActionsConfigurationForRowAt indexPath: IndexPath)
-        -> UISwipeActionsConfiguration?
-    {
-        // In the phone sheet a sideways drag pages between Spaces.
-        guard !isPhoneSheet, !isSelectingRows, workspace.isReady, workspace.profileDocument?.canEdit != false,
-              case .tab(let id, _) = row(at: indexPath),
-              let tab = listedTabs.first(where: { $0.id == id }) else { return nil }
-        let removes = workspace.profileDocument != nil && tab.placement != .temporary
-        let close = UIContextualAction(
-            style: .destructive,
-            title: removes
-                ? String(localized: "Remove", table: "Mobile")
-                : String(localized: "Close", table: "Mobile"),
-        ) { [weak self] _, _, completion in
-            guard let self, !isSelectingRows else { completion(false)
-                return
-            }
-            completion(removeTab(id: id))
-        }
-        close.image = UIImage(systemName: "xmark")
-        return UISwipeActionsConfiguration(actions: [close])
-    }
-
     override func tableView(_: UITableView, contextMenuConfigurationForRowAt indexPath: IndexPath, point _: CGPoint)
         -> UIContextMenuConfiguration?
     {
-        guard !isSelectingRows, let row = row(at: indexPath) else { return nil }
+        guard let row = row(at: indexPath) else { return nil }
         workspace.dismissFindInPage()
         return UIContextMenuConfiguration(actionProvider: { [weak self] _ in self?.menu(for: row) })
     }
@@ -576,12 +379,6 @@ final class BrowserMobileTabsViewController: UITableViewController, UITableViewD
 
     func render() {
         guard isViewLoaded else { return }
-        presentedArchive?.render()
-        archiveButton.isHidden = !workspace.supportsArchive
-        archiveButton.isEnabled = workspace.isReady && !isSelectingRows && !sidebarDragHasNativeHold
-        if renderedSpaceID != workspace.selectedSpaceID || renderedDocument !== workspace.profileDocument {
-            selectedItems.removeAll()
-        }
         if isHoldingRows || tableView.hasUncommittedUpdates {
             needsStructuralRefresh = true
             if renderedSpaceID != workspace.selectedSpaceID || renderedDocument !== workspace.profileDocument {
@@ -592,17 +389,7 @@ final class BrowserMobileTabsViewController: UITableViewController, UITableViewD
             }
             return
         }
-        let canEdit = workspace.isReady && (workspace.profileDocument?.canEdit ?? true)
-        navigationItem.leftBarButtonItem?.isEnabled = canEdit && !isSelectingRows
-        updateSelectionButton()
         if let document = workspace.profileDocument {
-            let configuration = spaceButtonConfiguration(title: phoneSpaceTitle(workspace.selectedSpaceID))
-            spaceButton.configuration = configuration
-            spaceButton.isEnabled = workspace.isReady
-            spaceButton.menu = spaceMenu(document)
-            if !isPhoneSheet, tableView.tableHeaderView !== spaceHeader {
-                tableView.tableHeaderView = spaceHeader
-            }
             // A new profile has no Space until sign-in brings the computers' or one is made.
             let hasNoSpaces = workspace.isReady && workspace.spaces.isEmpty
             applyRows(
@@ -627,16 +414,9 @@ final class BrowserMobileTabsViewController: UITableViewController, UITableViewD
                 contentUnavailableConfiguration = nil
             }
         } else {
-            if tableView.tableHeaderView === spaceHeader {
-                tableView.tableHeaderView = nil
-            }
             applyRows([workspace.tabs.map { .tab($0.id, depth: 0) }], snapshot: nil)
         }
-        if isPhoneSheet {
-            renderPhoneSheet(workspace.profileDocument)
-        } else {
-            renderSpaceBar()
-        }
+        renderPhoneSheet(workspace.profileDocument)
     }
 
     func tableView(
@@ -652,19 +432,9 @@ final class BrowserMobileTabsViewController: UITableViewController, UITableViewD
         }
         guard !isHoldingRows, acceptsSidebarDrops, workspace.isReady, let document = workspace.profileDocument,
               document.canEdit,
-              let row = row(at: indexPath) else { return [] }
-        let requestedItems = isSelectingRows && selectedItems.contains(row.reference)
-            ? rows.flatMap(\.self).map(\.reference).filter { selectedItems.contains($0) }
-            : [row.reference]
-        guard let source = BrowserMobileSidebarDrop.source(items: requestedItems, in: document.snapshot)
-        else { return [] }
-        // UIKit may never begin a session for a row that returns no items.
-        // A selected descendant must not freeze the table before its root lifts.
-        guard source.items.contains(row.reference) else { return [] }
-        if isSelectingRows, !selectedItems.contains(row.reference) {
-            selectedItems = [row.reference]
-            restoreRowSelection()
-        }
+              let row = row(at: indexPath),
+              let source = BrowserMobileSidebarDrop.source(items: [row.reference], in: document.snapshot),
+              source.items.contains(row.reference) else { return [] }
         let payload = BrowserMobileSidebarDragSession(
             owner: self,
             document: document,
@@ -686,7 +456,6 @@ final class BrowserMobileTabsViewController: UITableViewController, UITableViewD
         observedDragMembershipRevision = payload.membershipRevision
         dragScene = view.window?.windowScene
         sourceSessionID = sessionID
-        updateSelectionButton()
         becomeFirstResponder()
         return initialDragItem(for: row.reference)
     }
@@ -718,10 +487,6 @@ final class BrowserMobileTabsViewController: UITableViewController, UITableViewD
         guard payload.append(item, source: extended) else { return [] }
         initialDragItems[row.reference] = item
         suppliedInitialItems.insert(row.reference)
-        if isSelectingRows {
-            selectedItems.insert(row.reference)
-            restoreRowSelection()
-        }
         return [item]
     }
 
@@ -851,109 +616,8 @@ final class BrowserMobileTabsViewController: UITableViewController, UITableViewD
         }
     }
 
-    func dropInteraction(_ interaction: UIDropInteraction, canHandle session: any UIDropSession) -> Bool {
-        isSpaceDropInteraction(interaction) && !spaceDropClosing && payload(for: session) != nil
-    }
-
-    func dropInteraction(_ interaction: UIDropInteraction, sessionDidEnter session: any UIDropSession) {
-        guard dropInteraction(interaction, canHandle: session), let payload = payload(for: session),
-              joinSidebarDrag(payload) else { return }
-        spaceDropSessionID = ObjectIdentifier(session)
-        spaceHoverDropSession = session
-    }
-
-    func dropInteraction(
-        _ interaction: UIDropInteraction,
-        sessionDidUpdate session: any UIDropSession,
-    ) -> UIDropProposal {
-        guard dropInteraction(interaction, canHandle: session), let palette = spaceDropController,
-              let payload = payload(for: session), joinSidebarDrag(payload), let document = workspace.profileDocument
-        else {
-            if isSpaceDropInteraction(interaction) {
-                spaceDropHover = nil
-                spaceDropController?.highlight(nil)
-            }
-            return .init(operation: .forbidden)
-        }
-        spaceDropSessionID = ObjectIdentifier(session)
-        spaceHoverDropSession = session
-        guard let target = palette.target(at: session.location(in: palette.view)), target.isEnabled,
-              validatedPlan(source: payload.source, target: target.plannerTarget, snapshot: document.snapshot) != nil
-        else {
-            spaceDropHover = nil
-            palette.highlight(nil)
-            return .init(operation: .forbidden)
-        }
-        spaceDropHover = target
-        palette.highlight(target)
-        return .init(operation: .move)
-    }
-
-    func dropInteraction(_ interaction: UIDropInteraction, sessionDidExit session: any UIDropSession) {
-        endSpaceDropHover(interaction, session: session)
-    }
-
-    func dropInteraction(_ interaction: UIDropInteraction, sessionDidEnd session: any UIDropSession) {
-        endSpaceDropHover(interaction, session: session)
-    }
-
-    func dropInteraction(_ interaction: UIDropInteraction, performDrop session: any UIDropSession) {
-        guard !isApplyingHoverProjection, dropInteraction(interaction, canHandle: session),
-              let palette = spaceDropController,
-              let payload = payload(for: session), let document = workspace.profileDocument,
-              spaceDropSessionID == ObjectIdentifier(session), let target = spaceDropHover,
-              palette.target(at: session.location(in: palette.view)) == target, target.isEnabled,
-              let plan = validatedPlan(
-                  source: payload.source,
-                  target: target.plannerTarget,
-                  snapshot: document.snapshot,
-              )
-        else { return }
-        isCommittingDrop = true
-        defer {
-            isCommittingDrop = false
-            activeSource?.notifyParticipants()
-            finishInteractionIfPossible()
-        }
-        guard let batchID = commit(plan, document: document, payload: payload) else { return }
-        spaceDropBatchID = batchID
-        spaceDropBatchSessionID = ObjectIdentifier(session)
-        spaceDropPreviewTarget = target
-        spaceDropClosing = true
-    }
-
-    func dropInteraction(
-        _ interaction: UIDropInteraction, previewForDropping item: UIDragItem,
-        withDefault defaultPreview: UITargetedDragPreview,
-    ) -> UITargetedDragPreview? {
-        guard isSpaceDropInteraction(interaction), spaceDropBatchID == animationBatchID,
-              pendingDropAnimations.contains(ObjectIdentifier(item)), let target = spaceDropPreviewTarget,
-              let previewTarget = spaceDropController?.previewTarget(for: target) else { return nil }
-        return defaultPreview.retargetedPreview(with: previewTarget)
-    }
-
-    func dropInteraction(
-        _ interaction: UIDropInteraction, item: UIDragItem, willAnimateDropWith animator: any UIDragAnimating,
-    ) {
-        let itemID = ObjectIdentifier(item)
-        guard isSpaceDropInteraction(interaction), let token = activeSource,
-              let batchID = spaceDropBatchID, batchID == animationBatchID,
-              pendingDropAnimations.contains(itemID),
-              registeredSpaceDropAnimations.insert(itemID).inserted else { return }
-        animator.addCompletion { [token] _ in
-            token.finishAnimation(itemID: itemID, batchID: batchID)
-        }
-    }
-
-    func dropInteraction(_ interaction: UIDropInteraction, concludeDrop session: any UIDropSession) {
-        // UIKit calls this after every drop animation, including non-visible items.
-        guard isSpaceDropInteraction(interaction), spaceDropBatchSessionID == ObjectIdentifier(session),
-              let batchID = spaceDropBatchID, batchID == animationBatchID else { return }
-        activeSource?.concludeAnimations(batchID: batchID)
-    }
-
     func tabMenu(id: String) -> UIMenu? {
-        guard !isSelectingRows, let tab = listedTabs.first(where: { $0.id == id }) else { return nil }
+        guard let tab = listedTabs.first(where: { $0.id == id }) else { return nil }
         guard let document = workspace.profileDocument else {
             return UIMenu(children: [UIAction(
                 title: String(localized: "Close Tab", table: "Mobile"),
@@ -1013,7 +677,7 @@ final class BrowserMobileTabsViewController: UITableViewController, UITableViewD
     }
 
     func folderMenu(id: String) -> UIMenu? {
-        guard !isSelectingRows, let document = workspace.profileDocument,
+        guard let document = workspace.profileDocument,
               let folder = document.snapshot.pinnedTabFolders?.first(where: { $0.id == id }) else { return nil }
         let disabled: UIMenuElement.Attributes = document.canEdit ? [] : .disabled
         return UIMenu(children: [
@@ -1060,27 +724,16 @@ final class BrowserMobileTabsViewController: UITableViewController, UITableViewD
             observedDragMembershipRevision = session.membershipRevision
             cancelPendingFolderExpansion(clearSession: true)
             hover = nil
-            spaceDropHover = nil
-            spaceHoverDropSession = nil
             planCache = nil
             folderExpansionCache = nil
             clearDropFeedback()
-            spaceDropController?.setIncludesFolders(session.source.items.contains { $0.entityType == .folder })
-            spaceDropController?.highlight(nil)
         }
         if session.isCancelled || session.isCommitted {
             cancelPendingFolderExpansion(clearSession: true)
-            spaceHoverDropSession = nil
         }
         if session.isCancelled {
-            spaceDropClosing = true
-            spaceDropHover = nil
             hover = nil
             clearDropFeedback()
-            spaceDropController?.highlight(nil)
-            if pendingDropAnimations.isEmpty {
-                spaceDropController?.view.isHidden = true
-            }
         }
         if session.isCommitted {
             needsStructuralRefresh = true
@@ -1095,10 +748,7 @@ final class BrowserMobileTabsViewController: UITableViewController, UITableViewD
             cancelPendingFolderExpansion(clearSession: true)
             dragAdmissionSuspended = true
             hover = nil
-            spaceDropHover = nil
-            spaceHoverDropSession = nil
             clearDropFeedback()
-            spaceDropController?.highlight(nil)
         case .background,
              .unattached:
             dragAdmissionSuspended = true
@@ -1109,61 +759,17 @@ final class BrowserMobileTabsViewController: UITableViewController, UITableViewD
         }
     }
 
-    @objc func showArchive() {
-        guard workspace.supportsArchive, presentedViewController == nil,
-              !isSelectingRows, !sidebarDragHasNativeHold else { return }
-        workspace.dismissFindInPage()
-        let controller = BrowserMobileArchiveViewController(workspace: workspace)
-        controller.didRestore = { [weak self] in self?.didSelectTab?() }
-        presentedArchive = controller
-        let navigation = UINavigationController(rootViewController: controller)
-        navigation.modalPresentationStyle = .formSheet
-        present(navigation, animated: true)
-    }
-
-    /// Goes to the Space `offset` places from the current one, if there is one.
-    func showSpace(offset: Int) {
-        let spaces = workspace.spaces
-        guard workspace.isReady, !isHoldingRows,
-              let index = spaces.firstIndex(where: { $0.id == workspace.selectedSpaceID }),
-              spaces.indices.contains(index + offset) else { return }
-        selectPhoneSpace(spaces[index + offset].id)
-    }
-
     private func endSourceSession() {
         cancelPendingFolderExpansion(clearSession: true)
         sourceSessionID = nil
         startedSessionID = nil
-        spaceDropClosing = true
         initialDragItems.removeAll(keepingCapacity: true)
         suppliedInitialItems.removeAll(keepingCapacity: true)
         activeSource?.notifyParticipants()
         finishInteractionIfPossible()
     }
 
-    /// The sidebar's Space name with the menu's chevron.
-    private func spaceButtonConfiguration(title: String) -> UIButton.Configuration {
-        var configuration = UIButton.Configuration.plain()
-        configuration.title = title
-        configuration.image = UIImage(
-            systemName: "chevron.down",
-            withConfiguration: UIImage.SymbolConfiguration(pointSize: 12, weight: .semibold),
-        )
-        configuration.imagePlacement = .trailing
-        configuration.imagePadding = 5
-        configuration.titleLineBreakMode = .byTruncatingTail
-        configuration.baseForegroundColor = .label
-        configuration.contentInsets = .init(top: 0, leading: 0, bottom: 0, trailing: 0)
-        configuration.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer {
-            var attributes = $0
-            attributes.font = UIFont.systemFont(ofSize: 22, weight: .bold)
-            return attributes
-        }
-        return configuration
-    }
-
     private func configurePhoneSheet() {
-        title = nil
         tableView.backgroundColor = Self.phoneSheetColor
         tableView.separatorStyle = .none
         tableView.rowHeight = 56
@@ -1214,12 +820,7 @@ final class BrowserMobileTabsViewController: UITableViewController, UITableViewD
 
     private func highlightPhoneSpace(_ id: String?) {
         for (spaceID, item) in phoneSpaceItems {
-            item.tintColor =
-                if isPhoneSheet {
-                    spaceID == id ? .white : UIColor(white: 1, alpha: 0.3)
-                } else {
-                    spaceID == id ? .label : .tertiaryLabel
-                }
+            item.tintColor = spaceID == id ? .white : UIColor(white: 1, alpha: 0.3)
             item.accessibilityTraits = spaceID == id ? [.button, .selected] : [.button]
         }
     }
@@ -1308,11 +909,8 @@ final class BrowserMobileTabsViewController: UITableViewController, UITableViewD
         let progress = min(abs(offset) / max(width, 1), 1)
         let past = progress > 0.5 && phoneSpacePage != nil
         let shownID = past ? phoneSpacePage?.spaceID : workspace.selectedSpaceID
-        // The sidebar's name heads the rows and slides with them; the phone
-        // sheet's names slide over the rows the same way.
-        if isPhoneSheet {
-            layoutPhoneTitleSlides(offset: offset, width: width, progress: progress)
-        }
+        // The Space names slide over the rows with them.
+        layoutPhoneTitleSlides(offset: offset, width: width, progress: progress)
         highlightPhoneSpace(shownID)
     }
 
@@ -1372,9 +970,9 @@ final class BrowserMobileTabsViewController: UITableViewController, UITableViewD
     /// The rows another Space would show, laid out like the table at its top.
     private func phoneSpacePreview(for spaceID: String) -> UIView {
         let preview = UIView(frame: CGRect(origin: .zero, size: tableView.bounds.size))
-        // The phone sheet's color shows through: a page there is narrower
-        // than the table beside a status column, so the neighbor overlaps it.
-        preview.backgroundColor = isPhoneSheet ? .clear : tableView.backgroundColor
+        // The sheet's color shows through: a page there is narrower than the
+        // table beside a status column, so the neighbor overlaps it.
+        preview.backgroundColor = .clear
         preview.clipsToBounds = true
         preview.isUserInteractionEnabled = false
         guard let document = workspace.profileDocument else { return preview }
@@ -1384,32 +982,13 @@ final class BrowserMobileTabsViewController: UITableViewController, UITableViewD
         )
         let selected = highlightedTabID
         let width = tableView.bounds.width
-        // Inset rows in the sidebar.
         let rowX = tableView.visibleCells.first?.frame.minX ?? 0
         let rowWidth = tableView.visibleCells.first?.frame.width ?? width
         let rowHeight = tableView.rowHeight > 0 ? tableView.rowHeight : tableView.visibleCells.first?.frame.height ?? 44
         var y = tableView.adjustedContentInset.top + (rows.isEmpty ? 0 : tableView.rect(forSection: 0).minY)
-        if !isPhoneSheet {
-            let name = UIButton(configuration: spaceButtonConfiguration(title: phoneSpaceTitle(spaceID)))
-            name.sizeToFit()
-            name.frame = CGRect(
-                x: spaceHeaderLeading.constant, y: tableView.adjustedContentInset.top + (44 - name.bounds.height) / 2,
-                width: min(name.bounds.width, width - spaceHeaderLeading.constant - 20), height: name.bounds.height,
-            )
-            preview.addSubview(name)
-        }
-        let divides = isPhoneSheet && sections.count > 2 && !sections[2].isEmpty
+        let divides = sections.count > 2 && !sections[2].isEmpty
             && sections.prefix(2).contains { !$0.isEmpty }
         for (section, sectionRows) in sections.enumerated() {
-            if !isPhoneSheet, section < tableView.numberOfSections {
-                // The sections' titles are the same in every Space.
-                let header = tableView.rectForHeader(inSection: section)
-                if let title = tableView.headerView(forSection: section)?.snapshotView(afterScreenUpdates: false) {
-                    title.frame.origin = CGPoint(x: header.minX, y: y)
-                    preview.addSubview(title)
-                }
-                y += header.height
-            }
             if section == 2, divides {
                 let line = UIView(frame: CGRect(x: 29, y: y + 10, width: width - 58, height: 1))
                 line.backgroundColor = UIColor(white: 1, alpha: 0.14)
@@ -1424,9 +1003,6 @@ final class BrowserMobileTabsViewController: UITableViewController, UITableViewD
                 cell.layoutIfNeeded()
                 preview.addSubview(cell)
                 y += rowHeight
-            }
-            if !isPhoneSheet, section < tableView.numberOfSections {
-                y += tableView.rectForFooter(inSection: section).height
             }
         }
         return preview
@@ -1460,92 +1036,12 @@ final class BrowserMobileTabsViewController: UITableViewController, UITableViewD
         setToolbarItems(workspace.spaces.count > 1 ? items : [], animated: false)
     }
 
-    /// The sidebar's bottom bar: Archive, the Spaces as icons when they fit,
-    /// and Settings.
-    private func renderSpaceBar() {
-        guard phoneSpacePage == nil else { return }
-        var items = [UIBarButtonItem]()
-        phoneSpaceItems.removeAll()
-        if workspace.supportsArchive {
-            items.append(archiveButton)
-        }
-        items.append(.flexibleSpace())
-        let spaces = workspace.profileDocument == nil ? [] : workspace.spaces
-        let fitting = Int((view.bounds.width - 140) / Self.spaceBarItemWidth)
-        if spaces.count > 1, spaces.count <= max(fitting, 2) {
-            for space in spaces {
-                let selected = space.id == workspace.selectedSpaceID
-                let item = UIBarButtonItem(
-                    title: space.title, image: UIImage(systemName: space.systemImageName),
-                    primaryAction: UIAction { [weak self] _ in self?.selectPhoneSpace(space.id) },
-                )
-                item.tintColor = selected ? .label : .tertiaryLabel
-                item.isEnabled = workspace.isReady && !isSelectingRows && !sidebarDragHasNativeHold
-                item.accessibilityIdentifier = "browser.space.\(space.id)"
-                item.accessibilityTraits = selected ? [.button, .selected] : [.button]
-                phoneSpaceItems[space.id] = item
-                items.append(item)
-            }
-            items.append(.flexibleSpace())
-        }
-        items.append(settingsButton)
-        setToolbarItems(items, animated: false)
-    }
-
     private func selectPhoneSpace(_ id: String) {
         guard id != workspace.selectedSpaceID else { return }
         workspace.dismissFindInPage()
         UIView.transition(with: tableView, duration: 0.2, options: [.transitionCrossDissolve, .allowUserInteraction]) {
             self.workspace.selectSpace(id: id)
             self.render()
-        }
-    }
-
-    @objc private func toggleSidebarSelection() {
-        guard !isHoldingRows, !tableView.hasUncommittedUpdates,
-              isSelectingRows || (workspace.isReady && workspace.profileDocument?.canEdit == true) else { return }
-        isSelectingRows.toggle()
-        selectedItems.removeAll()
-        super.setEditing(isSelectingRows, animated: true)
-        restoreRowSelection()
-        render()
-    }
-
-    private func updateSelectionButton() {
-        selectionButton.title = isSelectingRows
-            ? String(localized: "Done", table: "Mobile")
-            : String(localized: "Select", table: "Mobile")
-        selectionButton
-            .isEnabled = !isHoldingRows &&
-            (isSelectingRows || (workspace.isReady && workspace.profileDocument?.canEdit == true
-                    && !workspace.spaces.isEmpty))
-        // The phone sheet closes tabs from each row's menu and has no Select.
-        navigationItem.rightBarButtonItems = isPhoneSheet
-            ? nonSelectionRightButtons
-            : isSelectingRows ? [selectionButton] : nonSelectionRightButtons + [selectionButton]
-    }
-
-    private func restoreRowSelection() {
-        for index in tableView.indexPathsForSelectedRows ?? []
-            where !isSelectingRows || row(at: index).map({ !selectedItems.contains($0.reference) }) != false
-        {
-            tableView.deselectRow(at: index, animated: false)
-        }
-        if isSelectingRows {
-            for item in selectedItems {
-                if let index = indexPath(for: item) {
-                    tableView.selectRow(
-                        at: index,
-                        animated: false,
-                        scrollPosition: .none,
-                    )
-                }
-            }
-        }
-        for index in tableView.indexPathsForVisibleRows ?? [] {
-            if let cell = tableView.cellForRow(at: index) {
-                configure(cell, at: index)
-            }
         }
     }
 
@@ -1574,20 +1070,13 @@ final class BrowserMobileTabsViewController: UITableViewController, UITableViewD
         cell.accessibilityTraits = [.button]
         cell.accessibilityIdentifier = nil
         cell.accessibilityValue = nil
-        cell.indentationWidth = 16
-        cell.indentationLevel = 0
         cell.contentConfiguration = nil
         cell.backgroundConfiguration = .listCell()
         var content = cell.defaultContentConfiguration()
         switch row {
-        case .tab(let id, let depth):
+        case .tab(let id, _):
             guard let tab = renderedTabs[id] else { return }
             content.text = displayTitle(tab)
-            // The site, as the address field shows it outside editing.
-            let site = BrowserMobilePhoneViewController.displayAddress(tab.urlString)
-            content.secondaryText = site.isEmpty ? nil : site
-            content.secondaryTextProperties.numberOfLines = 1
-            content.secondaryTextProperties.lineBreakMode = .byTruncatingMiddle
             if tab.state.error == nil, let icon = favicon(forPage: tab.urlString) {
                 content.image = icon
                 content.imageProperties.maximumSize = CGSize(width: 22, height: 22)
@@ -1596,43 +1085,25 @@ final class BrowserMobileTabsViewController: UITableViewController, UITableViewD
                 content.image = UIImage(systemName: tab.state.error == nil ? "globe" : "exclamationmark.circle")
             }
             content.imageProperties.reservedLayoutSize = CGSize(width: 24, height: 24)
-            cell.indentationLevel = depth
-            cell.accessoryType = !isSelectingRows && selectedTabID == id ? .checkmark : .none
             cell.accessibilityIdentifier = "browser.tab." + id
-            cell.accessibilityTraits = (isSelectingRows
-                ? selectedItems.contains(.init(entityType: .tab, entityID: id))
-                : selectedTabID == id)
-                ? [.button, .selected]
-                : [.button]
-        case .folder(let id, let depth):
+            cell.accessibilityTraits = selectedTabID == id ? [.button, .selected] : [.button]
+        case .folder(let id, _):
             guard let folder = renderedSnapshot?.pinnedTabFolders?.first(where: { $0.id == id })
             else { return }
             let isExpanded = folder.isExpanded || transientExpandedFolderIDs.contains(id)
             content.text = folder.title
             content
                 .image = UIImage(systemName: folder.systemImageName ?? (isExpanded ? "folder.fill" : "folder"))
-            cell.indentationLevel = depth
-            cell.accessoryType = isSelectingRows || isExpanded ? .none : .disclosureIndicator
-            if isSelectingRows,
-               selectedItems
-                .contains(.init(entityType: .folder, entityID: id))
-            {
-                cell.accessibilityTraits.insert(.selected)
-            }
             cell.accessibilityIdentifier = "browser.folder." + id
             cell.accessibilityValue = isExpanded
                 ? String(localized: "Expanded", table: "Mobile")
                 : String(localized: "Collapsed", table: "Mobile")
         case nil: break
         }
-        let folderIcon = isPhoneSheet
-            ? stylePhoneSheet(cell, content: &content, row: row, selectedTabID: selectedTabID)
-            : nil
+        let folderIcon = stylePhoneSheet(cell, content: &content, row: row, selectedTabID: selectedTabID)
         cell.contentConfiguration = content
         // Into the content view the configuration has set up.
-        if isPhoneSheet {
-            placeFolderIcon(folderIcon, in: cell, leading: content.directionalLayoutMargins.leading)
-        }
+        placeFolderIcon(folderIcon, in: cell, leading: content.directionalLayoutMargins.leading)
     }
 
     /// The site's icon; a mark too dark for a dark list sits on a light plate.
@@ -1657,7 +1128,6 @@ final class BrowserMobileTabsViewController: UITableViewController, UITableViewD
     private func stylePhoneSheet(
         _ cell: UITableViewCell, content: inout UIListContentConfiguration, row: Row?, selectedTabID: String?,
     ) -> (id: String, isOpen: Bool)? {
-        content.secondaryText = nil
         content.textProperties.font = .systemFont(ofSize: 17)
         content.textProperties.color = .white
         content.textProperties.numberOfLines = 1
@@ -1668,22 +1138,18 @@ final class BrowserMobileTabsViewController: UITableViewController, UITableViewD
         content.imageToTextPadding = 10
         // Rows in a folder step in under it.
         content.directionalLayoutMargins.leading = 28 + CGFloat(row?.depth ?? 0) * Self.phoneSheetIndent
-        cell.indentationLevel = 0
         var background = UIBackgroundConfiguration.clear()
         var folderIcon: (id: String, isOpen: Bool)?
         switch row {
         case .tab(let id, _):
-            if !isSelectingRows {
-                cell.accessoryType = .none
-                if selectedTabID == id {
-                    background.backgroundColor = UIColor(white: 1, alpha: 0.08)
-                    background.cornerRadius = 12
-                    // Clear of a status column at the side (iPhone Duo), as the rows' text is.
-                    let safe = tableView.safeAreaInsets
-                    background.backgroundInsets = .init(
-                        top: 2, leading: 12 + safe.left, bottom: 2, trailing: 12 + safe.right,
-                    )
-                }
+            if selectedTabID == id {
+                background.backgroundColor = UIColor(white: 1, alpha: 0.08)
+                background.cornerRadius = 12
+                // Clear of a status column at the side (iPhone Duo), as the rows' text is.
+                let safe = tableView.safeAreaInsets
+                background.backgroundInsets = .init(
+                    top: 2, leading: 12 + safe.left, bottom: 2, trailing: 12 + safe.right,
+                )
             }
         case .folder(let id, _):
             let folder = renderedSnapshot?.pinnedTabFolders?.first { $0.id == id }
@@ -1694,7 +1160,6 @@ final class BrowserMobileTabsViewController: UITableViewController, UITableViewD
                 content.image = Self.folderIconRoom
                 folderIcon = (id, isExpanded)
             }
-            cell.accessoryType = .none
         case nil: break
         }
         cell.backgroundConfiguration = background
@@ -1760,7 +1225,6 @@ final class BrowserMobileTabsViewController: UITableViewController, UITableViewD
         activeSource = payload
         dragScene = view.window?.windowScene
         payload.register(self)
-        updateSelectionButton()
         return true
     }
 
@@ -1897,7 +1361,7 @@ final class BrowserMobileTabsViewController: UITableViewController, UITableViewD
                 {
                     configure(cell, at: folderIndex)
                 }
-                restoreRowSelection()
+                deselectRows()
                 payload.notifyParticipants()
                 if let session = hoverDropSession {
                     _ = tableView(tableView, dropSessionDidUpdate: session, withDestinationIndexPath: nil)
@@ -1977,83 +1441,6 @@ final class BrowserMobileTabsViewController: UITableViewController, UITableViewD
         return nil
     }
 
-    @objc private func showSpaceDropTargets() {
-        guard spaceDropController == nil, canOpenSpaceDropTargets, let payload = activeSource,
-              let document = workspace.profileDocument else { return }
-        let palette = BrowserMobileSpaceDropViewController(
-            spaces: (document.snapshot.spaces ?? []).filter { $0.id != payload.spaceID },
-            includesFolders: payload.source.items.contains { $0.entityType == .folder },
-            dropDelegate: self,
-        )
-        palette.onScroll = { [weak self, weak palette] interaction in
-            guard let self, let palette, spaceDropController === palette,
-                  isSpaceDropInteraction(interaction), let session = spaceHoverDropSession,
-                  spaceDropSessionID == ObjectIdentifier(session) else { return }
-            _ = dropInteraction(interaction, sessionDidUpdate: session)
-        }
-        cancelPendingFolderExpansion(clearSession: true)
-        spaceDropClosing = false
-        spaceDropController = palette
-        addChild(palette)
-        palette.view.translatesAutoresizingMaskIntoConstraints = false
-        tableView.addSubview(palette.view)
-        let top = palette.view.topAnchor.constraint(
-            equalTo: tableView.frameLayoutGuide.topAnchor, constant: tableView.safeAreaInsets.top + 8,
-        )
-        let bottom = palette.view.bottomAnchor.constraint(
-            lessThanOrEqualTo: tableView.frameLayoutGuide.bottomAnchor, constant: -tableView.safeAreaInsets.bottom - 8,
-        )
-        spaceDropTopConstraint = top
-        spaceDropBottomConstraint = bottom
-        let height = palette.view.heightAnchor.constraint(equalToConstant: 400)
-        height.priority = .defaultHigh
-        NSLayoutConstraint.activate([
-            palette.view.leadingAnchor.constraint(equalTo: tableView.frameLayoutGuide.leadingAnchor, constant: 8),
-            palette.view.trailingAnchor.constraint(equalTo: tableView.frameLayoutGuide.trailingAnchor, constant: -8),
-            top,
-            bottom,
-            height,
-        ])
-        palette.didMove(toParent: self)
-        tableView.bringSubviewToFront(palette.view)
-        hover = nil
-        clearDropFeedback()
-    }
-
-    private func isSpaceDropInteraction(_ interaction: UIDropInteraction) -> Bool {
-        guard let palette = spaceDropController else { return false }
-        return interaction.view === palette.view
-    }
-
-    private func endSpaceDropHover(_ interaction: UIDropInteraction, session: any UIDropSession) {
-        guard isSpaceDropInteraction(interaction), spaceDropSessionID == ObjectIdentifier(session) else { return }
-        spaceDropSessionID = nil
-        spaceHoverDropSession = nil
-        spaceDropHover = nil
-        spaceDropController?.highlight(nil)
-        activeSource?.notifyParticipants()
-        finishInteractionIfPossible()
-    }
-
-    private func dismissSpaceDropTargetsIfPossible() {
-        guard spaceDropClosing, !isHoldingRows, let palette = spaceDropController else { return }
-        // Once admission is cancelled no destination callback can mutate state.
-        // The preview container stays alive until its last animation completes.
-        spaceDropSessionID = nil
-        spaceHoverDropSession = nil
-        spaceDropHover = nil
-        spaceDropBatchID = nil
-        spaceDropBatchSessionID = nil
-        spaceDropPreviewTarget = nil
-        registeredSpaceDropAnimations.removeAll()
-        palette.willMove(toParent: nil)
-        palette.view.removeFromSuperview()
-        palette.removeFromParent()
-        spaceDropController = nil
-        spaceDropTopConstraint = nil
-        spaceDropBottomConstraint = nil
-    }
-
     @objc private func sidebarDragSceneChanged(_ notification: Notification) {
         guard let scene = notification.object as? UIWindowScene,
               scene === (dragScene ?? viewIfLoaded?.window?.windowScene) else { return }
@@ -2070,14 +1457,11 @@ final class BrowserMobileTabsViewController: UITableViewController, UITableViewD
         cancelPendingFolderExpansion(clearSession: true)
         guard let token = activeSource else { return }
         // An already-exited destination must not cancel a drag elsewhere.
-        if token.owner === self || sidebarDragHasNativeHold || spaceDropBatchID != nil {
+        if token.owner === self || sidebarDragHasNativeHold {
             token.invalidate()
         }
         sourceSessionID = nil
         dropSessionID = nil
-        spaceDropSessionID = nil
-        spaceHoverDropSession = nil
-        spaceDropClosing = true
         initialDragItems.removeAll(keepingCapacity: true)
         suppliedInitialItems.removeAll(keepingCapacity: true)
         token.notifyParticipants()
@@ -2098,13 +1482,6 @@ final class BrowserMobileTabsViewController: UITableViewController, UITableViewD
         cancelPendingFolderExpansion(clearSession: true)
         guard isHoldingRows else { return }
         activeSource?.invalidate()
-        spaceDropClosing = true
-        spaceDropHover = nil
-        spaceHoverDropSession = nil
-        spaceDropController?.highlight(nil)
-        if pendingDropAnimations.isEmpty {
-            spaceDropController?.view.isHidden = true
-        }
         hover = nil
         clearDropFeedback()
         needsStructuralRefresh = true
@@ -2157,7 +1534,6 @@ final class BrowserMobileTabsViewController: UITableViewController, UITableViewD
     }
 
     private func finishInteractionIfPossible() {
-        dismissSpaceDropTargetsIfPossible()
         guard !isHoldingRows else { return }
         activeSource = nil
         observedDragMembershipRevision = nil
@@ -2175,7 +1551,6 @@ final class BrowserMobileTabsViewController: UITableViewController, UITableViewD
         planCache = nil
         folderExpansionCache = nil
         clearDropFeedback()
-        updateSelectionButton()
         if needsStructuralRefresh {
             needsStructuralRefresh = false
             render()
@@ -2214,7 +1589,6 @@ final class BrowserMobileTabsViewController: UITableViewController, UITableViewD
             capturedTargets.removeAll(keepingCapacity: true)
         }
         rows = newRows
-        selectedItems.formIntersection(newItems)
         renderedSnapshot = snapshot
         renderedDocument = workspace.profileDocument
         renderedSpaceID = workspace.selectedSpaceID
@@ -2259,7 +1633,19 @@ final class BrowserMobileTabsViewController: UITableViewController, UITableViewD
                 }
             }
         }
-        restoreRowSelection()
+        deselectRows()
+    }
+
+    /// A tapped row stays unselected: the mark shows the open tab instead.
+    private func deselectRows() {
+        for index in tableView.indexPathsForSelectedRows ?? [] {
+            tableView.deselectRow(at: index, animated: false)
+        }
+        for index in tableView.indexPathsForVisibleRows ?? [] {
+            if let cell = tableView.cellForRow(at: index) {
+                configure(cell, at: index)
+            }
+        }
     }
 
     /// The rows removed from `old` and added in `new`, when the rest keep
@@ -2293,17 +1679,6 @@ final class BrowserMobileTabsViewController: UITableViewController, UITableViewD
             }
         }
         return nil
-    }
-
-    /// Settings, with Account inside, from the sidebar's bottom bar.
-    private func showSettings() {
-        guard presentedViewController == nil, !isSelectingRows, !sidebarDragHasNativeHold else { return }
-        workspace.dismissFindInPage()
-        let controller = BrowserMobilePhoneSettingsViewController(workspace: workspace)
-        controller.didRestoreFromArchive = { [weak self] in self?.didSelectTab?() }
-        let navigation = UINavigationController(rootViewController: controller)
-        navigation.modalPresentationStyle = .formSheet
-        present(navigation, animated: true)
     }
 
     private func row(at indexPath: IndexPath) -> Row? {
@@ -2591,6 +1966,6 @@ extension BrowserMobileTabsViewController: UIGestureRecognizerDelegate {
         guard gesture === phoneSpacePan, let pan = gesture as? UIPanGestureRecognizer else { return true }
         let velocity = pan.velocity(in: tableView.superview)
         return abs(velocity.x) > abs(velocity.y) * 1.2 && workspace.spaces.count > 1 && workspace.isReady
-            && !isSelectingRows && !isHoldingRows && !tableView.isEditing
+            && !isHoldingRows
     }
 }
