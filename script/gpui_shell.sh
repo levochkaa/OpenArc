@@ -213,7 +213,12 @@ windows_build() {
   sync_sources
   # Chromium's own clang (clang-cl, lld-link) from the CEF build root compiles the C++ parts.
   ssh "$DESKTOP_HOST" "set -e; export PATH=\$HOME/.cargo/bin:\$HOME/cef-mac/chromium/src/third_party/llvm-build/Release+Asserts/bin:\$PATH
-    export OPENARC_CEF_DIR=\$HOME/$REMOTE_ROOT/cef/${CEF_DISTRIBUTION}_windows64_minimal
+    # OpenArc's own Windows CEF (script/cef_remote_build.sh with OPENARC_CEF_TARGET=win) once it is built, CEF's
+    # prebuilt distribution of the same version before.
+    export OPENARC_CEF_DIR=\$HOME/cef-win/artifacts/dist
+    [ -f \$OPENARC_CEF_DIR/Release/libcef.dll ] ||
+      OPENARC_CEF_DIR=\$HOME/$REMOTE_ROOT/cef/${CEF_DISTRIBUTION}_windows64_minimal
+    echo \"CEF: \$OPENARC_CEF_DIR\"
     cd \$HOME/$REMOTE_ROOT/src/Desktop
     nice cargo xwin build -p openarc-desktop --bin openarc --target x86_64-pc-windows-msvc ${cargo_profile[*]:-}
     mkdir -p '$WINDOWS_DIR'
