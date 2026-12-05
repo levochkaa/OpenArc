@@ -201,8 +201,8 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   click on the tab shown, a double click or Rename… in its menu; Return keeps a changed title, Escape the old one,
   leaving the field a changed one, and an empty title gives back the page's. A window in the background shows the
   field's selection grey and no caret, as AppKit does. Spaces rename in place too, from Rename Space… or a press on
-  the title row of a Space without pinned rows; an empty title gives "Space N" (`space-rename`, 0.3 %). Left:
-  folders, and Favorites' prompt.
+  the title row of a Space without pinned rows; an empty title gives "Space N" (`space-rename`, 0.3 %); folders from
+  Rename… in their menu (`folder-rename`, 0.3 %). Left: Favorites' prompt.
 - Tabs opening and closing, 0.12 s position and opacity (spec). GPUI: rows move to their places, a new row fades
   in, and a closed tab's row fades out where it was while the rows below close up, as AppKit's do.
 - Tooltips: 0.43 s on buttons, 1.48 s on rows, the 0.3 s grace and the fade-out (`BrowserNativeTooltipPresenter`).
@@ -234,6 +234,8 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   GPUI: a press on the Space's title row hides its pinned rows (the divider stays) and shows them again, the rows
   moving and fading as AppKit's (`pinned-collapse` and `pinned-expand`, 0.2–0.3 %); over it the pointer shows the
   chevron turning with the section.
+- Folder menu: GPUI shows AppKit's item for item (`folder-menu`): New Nested Folder…, Copy All Links, Change Icon…
+  (and No Icon), Rename… and Delete work; Turn into Space, Share Folder…, Duplicate and Move to show unavailable.
 - Folders: icon with swinging panels (0.25 s), collapse 0.2 s / expand 0.25 s row motion, folder preview on hover
   (0.5 s, `BrowserFolderPreview`), rename, New Folder, nesting. GPUI: folders toggle at once with a rotated chevron.
 - Clear: GPUI shows it at the divider's end while the pointer is over the sidebar, the line stopping short of it

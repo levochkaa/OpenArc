@@ -31,11 +31,18 @@ pub fn key_bindings() -> Vec<KeyBinding> {
     vec![KeyBinding::new("escape", CancelRename, Some(RENAME_CONTEXT))]
 }
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum RenameKind {
+    Tab,
+    Space,
+    Folder,
+}
+
 /// A tab's title being renamed in its row, as the AppKit row's `BrowserSidebarRenameNSTextField` edits it.
 pub struct Renaming {
-    /// The tab's id, or the Space's when `space` is set.
+    /// The tab's id, or the Space's or folder's by `kind`.
     tab: String,
-    space: bool,
+    kind: RenameKind,
     input: Entity<TextInput>,
     /// The title it started with: Return without a change renames nothing.
     initial: String,
@@ -372,7 +379,7 @@ impl BrowserWindow {
             (space.system_image_name != openarc_core::sync::model::default_space_icon())
                 .then(|| symbol(&space.system_image_name, theme::SPACE_SYMBOL_SIZE, Weight::Regular))
         };
-        let space_field = self.renaming.as_ref().filter(|renaming| renaming.space && renaming.tab == space.id).map(|renaming| {
+        let space_field = self.renaming.as_ref().filter(|renaming| renaming.kind == RenameKind::Space && renaming.tab == space.id).map(|renaming| {
             div()
                 .id(SharedString::from(format!("browser.sidebar.rename-space.{}", space.id)))
                 .accessibility_id(format!("browser.sidebar.rename-space.{}", space.id))
@@ -640,7 +647,7 @@ impl BrowserWindow {
         }
         let close_tip_id: SharedString = format!("browser.sidebar.close-tab.{tab_id}").into();
         // A row being renamed shows no close button, as AppKit's.
-        let renaming_this = self.renaming.as_ref().is_some_and(|renaming| !renaming.space && renaming.tab == tab_id);
+        let renaming_this = self.renaming.as_ref().is_some_and(|renaming| renaming.kind == RenameKind::Tab && renaming.tab == tab_id);
         let close = (hovered && !renaming_this).then(|| {
             let close_id = tab_id.to_owned();
             let mut tip = TooltipContent::new("Archive this tab");
@@ -674,7 +681,7 @@ impl BrowserWindow {
                 this.close_tab_id(&close_id, window, cx);
             }))
         });
-        let title_field = self.renaming.as_ref().filter(|renaming| !renaming.space && renaming.tab == tab_id).map(|renaming| {
+        let title_field = self.renaming.as_ref().filter(|renaming| renaming.kind == RenameKind::Tab && renaming.tab == tab_id).map(|renaming| {
             div()
                 .id(SharedString::from(format!("browser.sidebar.rename-tab.{tab_id}")))
                 .accessibility_id(format!("browser.sidebar.rename-tab.{tab_id}"))
@@ -699,7 +706,7 @@ impl BrowserWindow {
         // A tab with sound shows a speaker between its icon and its title that mutes it; a muted one a crossed-out
         // one that plays it again.
         let muted = self.muted.contains(tab_id);
-        let renaming_here = self.renaming.as_ref().is_some_and(|renaming| !renaming.space && renaming.tab == tab_id);
+        let renaming_here = self.renaming.as_ref().is_some_and(|renaming| renaming.kind == RenameKind::Tab && renaming.tab == tab_id);
         let speaker = ((muted || self.audible.contains(tab_id)) && !renaming_here).then(|| {
             let speaker_id = tab_id.to_owned();
             let name = if muted { "unmute" } else { "mute" };
@@ -826,7 +833,7 @@ impl BrowserWindow {
         .on_mouse_up_out(MouseButton::Left, move |_, _, cx| set_press(&motion, false, cx))
         // A click on the tab shown renames it, as a double click does; on any other it shows that tab.
         .on_click(cx.listener(move |this, _, window, cx| {
-            if this.renaming.as_ref().is_some_and(|renaming| !renaming.space && renaming.tab == select_id) {
+            if this.renaming.as_ref().is_some_and(|renaming| renaming.kind == RenameKind::Tab && renaming.tab == select_id) {
                 return;
             }
             let shown = !this.opens_new_tab()
@@ -883,6 +890,23 @@ impl BrowserWindow {
         }
         let folder_icon =
             folder_icon::icon(open, theme.sidebar_folder_stroke, theme.sidebar_folder_back, theme.sidebar_folder_fill);
+        // A folder with an icon of its own shows it in place of the folder's.
+        let own_icon = self.session.folders.iter().find(|record| record.id == id).and_then(|record| record.system_image_name.clone());
+        let folder_field = self.renaming.as_ref().filter(|renaming| renaming.kind == RenameKind::Folder && renaming.tab == id).map(|renaming| {
+            div()
+                .id(SharedString::from(format!("browser.sidebar.rename-folder.{id}")))
+                .accessibility_id(format!("browser.sidebar.rename-folder.{id}"))
+                .key_context(RENAME_CONTEXT)
+                .size_full()
+                .on_action(cx.listener(|this, _: &CancelRename, window, cx| {
+                    this.finish_rename(false, window, cx);
+                    this.focus_page(window, cx);
+                }))
+                .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                .on_click(|_, _, cx| cx.stop_propagation())
+                .child(renaming.input.clone())
+                .into_any_element()
+        });
         row_frame(
             RowLook {
                 id: row_id.clone(),
@@ -891,8 +915,15 @@ impl BrowserWindow {
                 semibold: true,
                 title_color: theme.sidebar_row_text,
                 title_x: indent + theme::ROW_TITLE_X + px(2.),
-                icon: Some(
-                    div()
+                icon: Some(match own_icon.as_deref() {
+                    Some(name) => div()
+                        .size_full()
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .child(crate::ui::icon_picker::icon(name, 15., Weight::Semibold, theme.primary_text))
+                        .into_any_element(),
+                    None => div()
                         .size_full()
                         .flex()
                         .items_center()
@@ -907,13 +938,13 @@ impl BrowserWindow {
                                 .size(px(folder_icon::SIDE + 2. * folder_icon::MARGIN)),
                         )
                         .into_any_element(),
-                ),
+                }),
                 icon_size: gpui::size(px(21.), px(21.)),
                 fill: hovered.then_some(theme.row_hover),
                 indent,
                 trailing: width - theme::ROW_TRAILING_PADDING,
                 slash: None,
-                title_field: None,
+                title_field: folder_field,
                 icon_fill: None,
                 fill_left: None,
                 caption: None,
@@ -926,7 +957,17 @@ impl BrowserWindow {
         .accessibility_id(row_id)
         .aria_label(title.to_owned())
         .on_hover(cx.listener(move |this, hovered: &bool, _, cx| this.set_hovered_row(&hover_id, *hovered, cx)))
+        .on_mouse_down(MouseButton::Right, {
+            let menu_folder = id.to_owned();
+            cx.listener(move |this, event: &gpui::MouseDownEvent, window, cx| {
+                cx.stop_propagation();
+                this.show_folder_menu(&menu_folder, event.position, window, cx);
+            })
+        })
         .on_click(cx.listener(move |this, _, _, cx| {
+            if this.renaming.as_ref().is_some_and(|renaming| renaming.kind == RenameKind::Folder && renaming.tab == folder) {
+                return;
+            }
             this.session.toggle_folder(&folder);
             this.schedule_save(cx);
             cx.notify();
@@ -1306,18 +1347,25 @@ impl BrowserWindow {
     pub(super) fn begin_rename(&mut self, tab_id: &str, window: &mut Window, cx: &mut Context<Self>) {
         let Some(tab) = self.session.tab(tab_id) else { return };
         let initial = tab.record.user_title_override.clone().unwrap_or_else(|| tab.display_title());
-        self.begin_renaming(tab_id, false, initial, window, cx);
+        self.begin_renaming(tab_id, RenameKind::Tab, initial, window, cx);
     }
 
     /// Rename Space: the Space's title row turns into a field, as a tab's does.
     pub(super) fn begin_rename_space(&mut self, space_id: &str, window: &mut Window, cx: &mut Context<Self>) {
         let Some(space) = self.session.spaces.iter().find(|space| space.id == space_id) else { return };
         let initial = space.title.clone();
-        self.begin_renaming(space_id, true, initial, window, cx);
+        self.begin_renaming(space_id, RenameKind::Space, initial, window, cx);
     }
 
-    fn begin_renaming(&mut self, id: &str, space: bool, initial: String, window: &mut Window, cx: &mut Context<Self>) {
-        if self.renaming.as_ref().is_some_and(|renaming| renaming.tab == id && renaming.space == space) {
+    /// Rename a folder in its row.
+    fn begin_rename_folder(&mut self, folder_id: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(folder) = self.session.folders.iter().find(|folder| folder.id == folder_id) else { return };
+        let initial = folder.title.clone();
+        self.begin_renaming(folder_id, RenameKind::Folder, initial, window, cx);
+    }
+
+    fn begin_renaming(&mut self, id: &str, kind: RenameKind, initial: String, window: &mut Window, cx: &mut Context<Self>) {
+        if self.renaming.as_ref().is_some_and(|renaming| renaming.tab == id && renaming.kind == kind) {
             return;
         }
         self.finish_rename(true, window, cx);
@@ -1343,7 +1391,7 @@ impl BrowserWindow {
         let focus = input.focus_handle(cx);
         let left = cx.on_blur(&focus, window, |this, window, cx| this.finish_rename(true, window, cx));
         window.focus(&focus, cx);
-        self.renaming = Some(Renaming { tab: tab_id.to_owned(), space, input, initial, _subscriptions: [confirmed, left] });
+        self.renaming = Some(Renaming { tab: tab_id.to_owned(), kind, input, initial, _subscriptions: [confirmed, left] });
         cx.notify();
     }
 
@@ -1353,10 +1401,10 @@ impl BrowserWindow {
         let text = renaming.input.read(cx).text().to_owned();
         let changed = keep
             && text.trim() != renaming.initial.trim()
-            && if renaming.space {
-                self.session.set_space_title(&renaming.tab, &text)
-            } else {
-                self.session.set_user_title(&renaming.tab, &text)
+            && match renaming.kind {
+                RenameKind::Space => self.session.set_space_title(&renaming.tab, &text),
+                RenameKind::Folder => self.session.set_folder_title(&renaming.tab, &text),
+                RenameKind::Tab => self.session.set_user_title(&renaming.tab, &text),
             };
         if changed {
             self.schedule_save(cx);
@@ -1375,7 +1423,7 @@ impl BrowserWindow {
     /// Change Icon or Change Space Icon: the picker under the pointer; the icon picked goes to the tab or Space.
     fn open_icon_picker_for(&mut self, target: IconTarget, position: gpui::Point<Pixels>, window: &mut Window, cx: &mut Context<Self>) {
         let tab_id = match &target {
-            IconTarget::Tab(id) | IconTarget::Space(id) => id.clone(),
+            IconTarget::Tab(id) | IconTarget::Space(id) | IconTarget::Folder(id) => id.clone(),
         };
         use crate::ui::icon_picker::{ARROW, IconPicker, IconPickerEvent, SIZE};
         self.close_icon_picker(cx);
@@ -1412,6 +1460,7 @@ impl BrowserWindow {
                             let changed = match &target_for_events {
                                 IconTarget::Tab(_) => this.session.set_tab_icon(&tab, Some(name)),
                                 IconTarget::Space(space) => this.session.set_space_icon(space, &name),
+                                IconTarget::Folder(folder) => this.session.set_folder_icon(folder, Some(name)),
                             };
                             if changed {
                                 this.schedule_save(cx);
@@ -1604,6 +1653,7 @@ impl BrowserWindow {
 enum IconTarget {
     Tab(String),
     Space(String),
+    Folder(String),
 }
 
 /// What a Space menu item does.
@@ -1673,6 +1723,93 @@ impl BrowserWindow {
                     cx.notify();
                 }
                 SpaceMenuAction::None => {}
+            })
+            .ok();
+        })
+        .detach();
+    }
+}
+
+/// What a folder menu item does.
+#[derive(Clone, Debug)]
+enum FolderMenuAction {
+    NewNested,
+    CopyAllLinks,
+    ChangeIcon,
+    FolderIcon,
+    Rename,
+    Delete,
+    None,
+}
+
+impl BrowserWindow {
+    /// A folder's menu, item for item as AppKit's (`BrowserNativeMenus.folder`), at the pointer; what the shell does not
+    /// do yet shows unavailable.
+    fn show_folder_menu(&mut self, folder_id: &str, position: gpui::Point<Pixels>, window: &mut Window, cx: &mut Context<Self>) {
+        use openarc_native::MenuItem;
+        let Some(folder) = self.session.folders.iter().find(|folder| folder.id == folder_id).cloned() else { return };
+        let Some(anchor) = crate::platform::MenuAnchor::of(window) else { return };
+        let moves = self.session.spaces.iter().any(|space| space.id != folder.space_id);
+        let mut items: Vec<(MenuItem, FolderMenuAction)> = vec![
+            (MenuItem::new("New Nested Folder…", true), FolderMenuAction::NewNested),
+            (MenuItem::new(format!("Turn “{}” into Space", folder.title), false), FolderMenuAction::None),
+            (MenuItem::new("Copy All Links", true), FolderMenuAction::CopyAllLinks),
+            (MenuItem::new("Share Folder…", false), FolderMenuAction::None),
+            (MenuItem::separator(), FolderMenuAction::None),
+            (MenuItem::new("Change Icon…", true), FolderMenuAction::ChangeIcon),
+        ];
+        if folder.system_image_name.is_some() {
+            items.push((MenuItem::new("No Icon", true), FolderMenuAction::FolderIcon));
+        }
+        items.push((MenuItem::new("Rename…", true), FolderMenuAction::Rename));
+        items.push((MenuItem::separator(), FolderMenuAction::None));
+        items.push((MenuItem::new("Duplicate", false), FolderMenuAction::None));
+        if moves {
+            items.push((MenuItem::new("Move to", false), FolderMenuAction::None));
+        }
+        items.push((MenuItem::separator(), FolderMenuAction::None));
+        items.push((MenuItem::new("Delete", true), FolderMenuAction::Delete));
+        let folder_id = folder_id.to_owned();
+        cx.spawn_in(window, async move |this, cx| {
+            let menu: Vec<MenuItem> = items.iter().map(|(item, _)| item.clone()).collect();
+            let Some(chosen) = anchor.show(position, &menu) else { return };
+            let action = items[chosen].1.clone();
+            this.update_in(cx, |this, window, cx| {
+                match action {
+                    FolderMenuAction::NewNested => {
+                        if let Some(nested) = this.session.create_nested_folder(&folder_id) {
+                            this.begin_rename_folder(&nested, window, cx);
+                        }
+                    }
+                    FolderMenuAction::CopyAllLinks => {
+                        let links: Vec<String> = this
+                            .session
+                            .folder_tabs(&folder_id)
+                            .iter()
+                            .filter_map(|id| this.session.tab(id).map(|tab| tab.url().to_owned()))
+                            .filter(|url| !url.is_empty())
+                            .collect();
+                        if !links.is_empty() {
+                            cx.write_to_clipboard(gpui::ClipboardItem::new_string(links.join("\n")));
+                        }
+                    }
+                    FolderMenuAction::ChangeIcon => {
+                        this.open_icon_picker_for(IconTarget::Folder(folder_id.clone()), position, window, cx)
+                    }
+                    FolderMenuAction::FolderIcon => {
+                        this.session.set_folder_icon(&folder_id, None);
+                    }
+                    FolderMenuAction::Rename => this.begin_rename_folder(&folder_id, window, cx),
+                    FolderMenuAction::Delete => {
+                        for tab in this.session.folder_tabs(&folder_id) {
+                            this.close_tab_id(&tab, window, cx);
+                        }
+                        this.session.delete_folder(&folder_id);
+                    }
+                    FolderMenuAction::None => {}
+                }
+                this.schedule_save(cx);
+                cx.notify();
             })
             .ok();
         })

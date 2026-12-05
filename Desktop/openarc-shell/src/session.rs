@@ -484,6 +484,96 @@ impl Session {
         true
     }
 
+    fn folder_container(&self, folder_id: &str) -> Option<CoreSidebarContainer> {
+        let folder = self.folders.iter().find(|folder| folder.id == folder_id)?;
+        Some(CoreSidebarContainer {
+            section: CoreSidebarSection::SpacePinned,
+            space_id: Some(folder.space_id.clone()),
+            folder_id: Some(folder_id.to_owned()),
+        })
+    }
+
+    /// The tabs in a folder and the folders inside it, in order: Copy All Links, Delete.
+    pub fn folder_tabs(&self, folder_id: &str) -> Vec<TabId> {
+        self.folder_container(folder_id).map(|container| self.tree().tab_ids(container)).unwrap_or_default()
+    }
+
+    /// Delete a folder, once its tabs are closed: it goes with the folders inside it.
+    pub fn delete_folder(&mut self, folder_id: &str) -> bool {
+        if !self.folders.iter().any(|folder| folder.id == folder_id) {
+            return false;
+        }
+        let gone: std::collections::HashSet<String> =
+            self.tree().descendant_folder_ids(folder_id.to_owned()).into_iter().chain([folder_id.to_owned()]).collect();
+        self.folders.retain(|folder| !gone.contains(&folder.id));
+        true
+    }
+
+    /// Rename a folder: the title trimmed; an empty one keeps "Untitled".
+    pub fn set_folder_title(&mut self, folder_id: &str, title: &str) -> bool {
+        let title = openarc_core::tab_selection::trimmed_title(Some(title.to_owned()))
+            .unwrap_or_else(|| DEFAULT_FOLDER_TITLE.to_owned());
+        match self.folders.iter_mut().find(|folder| folder.id == folder_id) {
+            Some(folder) if folder.title != title => {
+                folder.title = title;
+                true
+            }
+            _ => false,
+        }
+    }
+
+    /// Change Icon for a folder; `None` gives it the folder's own icon back.
+    pub fn set_folder_icon(&mut self, folder_id: &str, icon: Option<String>) -> bool {
+        match self.folders.iter_mut().find(|folder| folder.id == folder_id) {
+            Some(folder) if folder.system_image_name != icon => {
+                folder.system_image_name = icon;
+                true
+            }
+            _ => false,
+        }
+    }
+
+    /// New Nested Folder: an empty open folder "Untitled" last inside another.
+    pub fn create_nested_folder(&mut self, parent_id: &str) -> Option<String> {
+        let container = self.folder_container(parent_id)?;
+        let space_id = container.space_id.clone().unwrap_or_default();
+        let folder_id = new_id();
+        self.folders.push(CoreFolderSnapshot {
+            id: folder_id.clone(),
+            space_id,
+            parent_folder_id: Some(parent_id.to_owned()),
+            title: DEFAULT_FOLDER_TITLE.to_owned(),
+            system_image_name: None,
+            is_expanded: true,
+            pinned_sibling_rank: None,
+        });
+        self.place_folder_last(container, &folder_id);
+        Some(folder_id)
+    }
+
+    /// Puts a folder last among a container's rows and ranks the pinned rows anew.
+    fn place_folder_last(&mut self, container: CoreSidebarContainer, folder_id: &str) {
+        let tree = self.tree();
+        let mut items: Vec<CoreSidebarItem> = tree
+            .items(container.clone())
+            .into_iter()
+            .filter(|item| !matches!(item, CoreSidebarItem::Folder { id } if id == folder_id))
+            .collect();
+        items.push(CoreSidebarItem::Folder { id: folder_id.to_owned() });
+        tree.set_items(container, items);
+        let ranked = tree.assign_pinned_ranks(self.layout().tabs, true);
+        for planned in ranked {
+            if let Some(tab) = self.tab_mut(&planned.id) {
+                tab.record.pinned_sibling_rank = planned.pinned_sibling_rank;
+            }
+        }
+        for planned in tree.folders() {
+            if let Some(folder) = self.folders.iter_mut().find(|folder| folder.id == planned.id) {
+                folder.pinned_sibling_rank = planned.pinned_sibling_rank;
+            }
+        }
+    }
+
     /// New Folder from a Space's menu: an empty open folder "Untitled" after the Space's pinned rows.
     pub fn create_empty_folder(&mut self, space_id: &str) -> String {
         let folder_id = new_id();
@@ -501,22 +591,7 @@ impl Session {
             space_id: Some(space_id.to_owned()),
             folder_id: None,
         };
-        let tree = self.tree();
-        let mut roots: Vec<CoreSidebarItem> =
-            tree.items(root.clone()).into_iter().filter(|item| !matches!(item, CoreSidebarItem::Folder { id } if *id == folder_id)).collect();
-        roots.push(CoreSidebarItem::Folder { id: folder_id.clone() });
-        tree.set_items(root, roots);
-        let ranked = tree.assign_pinned_ranks(self.layout().tabs, true);
-        for planned in ranked {
-            if let Some(tab) = self.tab_mut(&planned.id) {
-                tab.record.pinned_sibling_rank = planned.pinned_sibling_rank;
-            }
-        }
-        for planned in tree.folders() {
-            if let Some(folder) = self.folders.iter_mut().find(|folder| folder.id == planned.id) {
-                folder.pinned_sibling_rank = planned.pinned_sibling_rank;
-            }
-        }
+        self.place_folder_last(root, &folder_id);
         folder_id
     }
 
@@ -1120,6 +1195,18 @@ mod tests {
         assert_eq!(session.selected_space().id, "home");
         assert!(session.tab("b").is_none() && session.tab("f").is_some());
         assert!(!session.delete_space("home"));
+    }
+
+    #[test]
+    fn folders_nest_rename_and_go_with_what_is_inside() {
+        let mut session = sample();
+        let outer = session.create_folder(&["a".to_owned()]).unwrap();
+        let inner = session.create_nested_folder(&outer).unwrap();
+        assert_eq!(session.folder_tabs(&outer), vec!["a".to_owned()]);
+        assert!(session.set_folder_title(&inner, "  Reading "));
+        assert!(session.rows("work").pinned.iter().any(|row| matches!(row, SidebarRow::Folder { title, depth: 1, .. } if title == "Reading")));
+        assert!(session.delete_folder(&outer));
+        assert!(session.folders.is_empty());
     }
 
     #[test]
