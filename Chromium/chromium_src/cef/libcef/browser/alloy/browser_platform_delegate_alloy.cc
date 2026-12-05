@@ -4,6 +4,8 @@
 
 #include "cef/libcef/browser/alloy/browser_platform_delegate_alloy.h"
 
+#include "build/build_config.h"
+
 #include <memory>
 
 #include "base/check.h"
@@ -43,12 +45,16 @@ content::WebContents* CefBrowserPlatformDelegateAlloy::CreateWebContents(
     // Create the OSR view for the WebContents.
     CreateViewForWebContents(&wc_create_params.view,
                              &wc_create_params.delegate_view);
-  } else if (create_params.window_info && create_params.window_info->hidden) {
-    // OpenArc: a tab created off screen starts hidden. Otherwise the page
-    // counts as visible until its view is first shown, and its media plays in
-    // the background. It counts as shown once its view is.
+  }
+#if BUILDFLAG(IS_MAC)
+  // OpenArc: a tab created off screen starts hidden. Otherwise the page counts
+  // as visible until its view is first shown, and its media plays in the
+  // background. It counts as shown once its view is. CefWindowInfo has
+  // `hidden` on macOS only.
+  else if (create_params.window_info && create_params.window_info->hidden) {
     wc_create_params.initially_hidden = true;
   }
+#endif
 
   auto web_contents = content::WebContents::Create(wc_create_params);
   CHECK(web_contents);
