@@ -94,7 +94,7 @@ remains):
 | ⌘T, typing | 1.0–1.1 % | History, bookmarks, notes, phones' tabs, commands and internal pages among the typed suggestions (open tabs, the typed text's page and the search engine's suggestions are there, ordered by `core_command_bar_assemble`) |
 | ⌘S hide and show | 0.1–0.3 % | Show matches AppKit's curve within a frame. Hide can stall about 50 ms in its middle while Chromium resizes the page on the main thread, which AppKit's render-server animation does not wait for |
 | ⌥⌘→ ⌥⌘← (Space pager, theme) | 0.3–1.0 % | The address row's fade on a theme samples the gradient at one point |
-| ⌘W | 0.2 % | Rows closing up (0.12 s) |
+| ⌘W | 0.2 % | A closed row fades out in AppKit while the rows below close up (they move, 0.12 s, in GPUI too, and a new row fades in). Right after launch AppKit shows another tab after the close: its selection history already holds a tab it chose while restoring, which GPUI's does not; to find in AppKit's restore |
 
 Done so far: the palette (generated from `BrowserChromeColors`), SF Symbols drawn by AppKit, the window controls, chrome
 buttons with their hover and press motion, the header, rows, divider, New Tab and footer dock, the page's insets and

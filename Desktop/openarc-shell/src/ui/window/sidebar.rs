@@ -19,6 +19,26 @@ use crate::{
     },
 };
 
+/// Where a row sits in its Space's list, moving to a new place as rows come and go, and how far it has faded in.
+pub struct RowPlace {
+    y: Animated,
+    opacity: Animated,
+}
+
+impl RowPlace {
+    /// A row already in place at `y`.
+    fn resting(y: f32) -> Self {
+        Self { y: Animated::new(y), opacity: Animated::new(1.) }
+    }
+
+    /// A row that arrives at `y`: it appears there, fading in.
+    fn arriving(y: f32) -> Self {
+        let mut opacity = Animated::new(0.);
+        opacity.set(1., Curve::ROW_LIST);
+        Self { y: Animated::new(y), opacity }
+    }
+}
+
 /// A row's press: it shrinks a little and bounces back.
 pub struct RowMotion {
     press: Animated,
@@ -217,39 +237,83 @@ impl BrowserWindow {
         .aria_label(space.title.clone())
         .on_hover(cx.listener(move |this, hovered: &bool, _, cx| this.set_hovered_row(&space_id, *hovered, cx)));
 
-        let mut list = div()
-            .id("sidebar-list")
-            .flex()
-            .flex_col()
-            .gap(theme::SIDEBAR_LIST_SPACING)
-            .py(theme::SIDEBAR_LIST_END_INSET)
-            .flex_1()
-            .min_h_0()
-            .overflow_y_scroll();
+        // The rows in order with their heights; each sits at its own place, which moves when rows come or go
+        // (0.12 s), and a row that comes fades in.
+        let mut entries: Vec<(String, Pixels, AnyElement)> = Vec::new();
         for row in &rows.pinned {
-            list = list.child(match row {
-                SidebarRow::Tab { id, depth } => self.render_tab_row(id, *depth, width, theme, window, cx),
-                SidebarRow::Folder { id, title, depth, expanded } => {
-                    self.render_folder_row(id, title, *depth, *expanded, width, theme, cx)
+            entries.push(match row {
+                SidebarRow::Tab { id, depth } => {
+                    (format!("tab:{id}"), theme::ROW_HEIGHT, self.render_tab_row(id, *depth, width, theme, window, cx))
                 }
+                SidebarRow::Folder { id, title, depth, expanded } => (
+                    format!("folder:{id}"),
+                    theme::ROW_HEIGHT,
+                    self.render_folder_row(id, title, *depth, *expanded, width, theme, cx),
+                ),
             });
         }
-        list = list.when(!rows.pinned.is_empty(), |list| {
-            list.child(
-                // The divider between the pinned rows and the others.
+        if !rows.pinned.is_empty() {
+            // The divider between the pinned rows and the others.
+            entries.push((
+                "divider".into(),
+                theme::DIVIDER_HEIGHT,
                 div()
-                    .h(theme::DIVIDER_HEIGHT)
-                    .flex_none()
+                    .size_full()
                     .flex()
                     .items_center()
                     .px(theme::DIVIDER_INSET)
-                    .child(div().w_full().h(theme::DIVIDER_THICKNESS).bg(theme.sidebar_divider)),
-            )
-        });
-        list = list.child(self.render_new_tab_row(&space.id, width, theme, window, cx));
-        for tab in &rows.temporary {
-            list = list.child(self.render_tab_row(tab, 0, width, theme, window, cx));
+                    .child(div().w_full().h(theme::DIVIDER_THICKNESS).bg(theme.sidebar_divider))
+                    .into_any_element(),
+            ));
         }
+        entries.push((
+            "new-tab".into(),
+            theme::ROW_HEIGHT,
+            self.render_new_tab_row(&space.id, width, theme, window, cx),
+        ));
+        for tab in &rows.temporary {
+            entries.push((
+                format!("tab:{tab}"),
+                theme::ROW_HEIGHT,
+                self.render_tab_row(tab, 0, width, theme, window, cx),
+            ));
+        }
+        // A Space's first layout places its rows at once; later changes move them.
+        let first_layout = self.laid_out_spaces.insert(space.id.clone());
+        let mut y = theme::SIDEBAR_LIST_END_INSET;
+        let mut placed = Vec::new();
+        let mut running = false;
+        for (key, height, element) in entries {
+            let key = format!("{}/{key}", space.id);
+            let target = f32::from(y);
+            let place = self
+                .row_places
+                .entry(key.clone())
+                .or_insert_with(|| if first_layout { RowPlace::resting(target) } else { RowPlace::arriving(target) });
+            place.y.set(target, Curve::ROW_LIST);
+            running |= place.y.is_running() || place.opacity.is_running();
+            placed.push(
+                div()
+                    .absolute()
+                    .left(px(0.))
+                    .w(width)
+                    .top(px(place.y.value()))
+                    .h(height)
+                    .opacity(place.opacity.value())
+                    .child(element),
+            );
+            y += height + theme::SIDEBAR_LIST_SPACING;
+        }
+        if running {
+            window.request_animation_frame();
+        }
+        let total = y - theme::SIDEBAR_LIST_SPACING + theme::SIDEBAR_LIST_END_INSET;
+        let list = div()
+            .id(SharedString::from(format!("sidebar-list-{}", space.id)))
+            .flex_1()
+            .min_h_0()
+            .overflow_y_scroll()
+            .child(div().relative().w(width).h(total).children(placed));
         div().size_full().flex().flex_col().child(title_row).child(list).into_any_element()
     }
 

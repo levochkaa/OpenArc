@@ -173,6 +173,10 @@ pub struct BrowserWindow {
     /// The search engine's suggestions and the text they answer.
     remote_suggestions: Option<(String, Vec<String>)>,
     remote_task: Option<Task<()>>,
+    /// Each sidebar row's place in its Space's list, by Space and row.
+    row_places: HashMap<String, sidebar::RowPlace>,
+    /// The Spaces whose rows have been laid out once.
+    laid_out_spaces: std::collections::HashSet<String>,
     /// The sidebar row under the pointer, by its accessibility id.
     hovered_row: Option<String>,
     resizing_sidebar: bool,
@@ -218,6 +222,8 @@ impl BrowserWindow {
             sidebar_width: theme::SIDEBAR_WIDTH,
             loading_since: HashMap::new(),
             hovered_row: None,
+            row_places: HashMap::new(),
+            laid_out_spaces: Default::default(),
             remote_suggestions: None,
             remote_task: None,
             resizing_sidebar: false,

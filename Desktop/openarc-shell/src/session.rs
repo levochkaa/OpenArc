@@ -251,10 +251,19 @@ impl Session {
     }
 
     pub fn select_tab(&mut self, id: &str) {
+        if self.tab(id).is_none() {
+            return;
+        }
+        // The tab left and the tab shown were both viewed, as the Mac app records it.
+        if let Some(previous) = self.shown_tab().map(|tab| tab.id().to_owned())
+            && previous != id
+        {
+            self.touch(&previous);
+        }
+        self.touch(id);
         let Some(tab) = self.tab_mut(id) else {
             return;
         };
-        tab.record.last_activity_timestamp = Some(now());
         let space = if tab.is_favorite() { None } else { Some(tab.space_id().to_owned()) };
         if let Some(space) = space {
             self.selected_space = space;
@@ -585,6 +594,20 @@ fn tab_items(items: Vec<CoreSidebarItem>) -> Vec<TabId> {
             CoreSidebarItem::Folder { .. } => None,
         })
         .collect()
+}
+
+impl Session {
+    /// Records that a tab was viewed now, in whole seconds and never earlier than before, as the Mac app's
+    /// `advancedActivityDate` does: tabs viewed within one second stay level, and their order then decides.
+    fn touch(&mut self, id: &str) {
+        let now = now().floor();
+        if let Some(tab) = self.tab_mut(id) {
+            let old = tab.record.last_activity_timestamp.unwrap_or(f64::NEG_INFINITY);
+            if now > old {
+                tab.record.last_activity_timestamp = Some(now);
+            }
+        }
+    }
 }
 
 fn now() -> f64 {
