@@ -187,6 +187,8 @@ prepare() {
   copy_tree
   if [[ "$TARGET" == mac ]]; then
     link_xcode
+  fi
+  if [[ "$TARGET" != linux ]]; then
     step "cross-build fixes"
     python3 "$TOOLS_DIR/crossfix.py" "$SRC"
   fi

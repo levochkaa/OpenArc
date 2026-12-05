@@ -204,6 +204,8 @@ prepare() {
 
   if [[ "$TARGET" == win ]]; then
     win_env
+    step "cross-build fixes"
+    python3 "$TOOLS_DIR/crossfix.py" "$SRC"
     step "CEF hook and gn gen"
     GN_DEFINES="$GN_DEFINES_WIN ${EXTRA_GN_DEFINES:-}" GN_OUT_CONFIGS="$OUT_CONFIG" \
       python3 "$TOOLS_DIR/run_as_mac.py" --platform win "$CEF_SRC" gclient_hook.py
