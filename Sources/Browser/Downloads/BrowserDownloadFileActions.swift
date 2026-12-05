@@ -1,6 +1,7 @@
 // BrowserDownloadFileActions.swift
 
 import AppKit
+import Quartz
 import QuickLookThumbnailing
 import UniformTypeIdentifiers
 
@@ -30,6 +31,69 @@ struct BrowserDownloadFile: Equatable {
     }
 }
 
+// MARK: - BrowserDownloadPreview
+
+/// A downloaded file in a preview over the window, with arrows to the files shown
+/// beside it, instead of the app that opens it. The app's delegate hands the panel
+/// to it (`acceptsPreviewPanelControl`) while it has files to show.
+@MainActor final class BrowserDownloadPreview {
+    static let shared = BrowserDownloadPreview()
+
+    private let source = BrowserDownloadPreviewSource()
+    private var selectedIndex = 0
+
+    private(set) var urls: [URL] {
+        get { source.urls }
+        set { source.urls = newValue }
+    }
+
+    /// Whether the preview panel's controller is this, while it shows files.
+    var wantsPanel: Bool { !urls.isEmpty }
+
+    func show(_ urls: [URL], selecting url: URL) {
+        let files = urls.filter { FileManager.default.fileExists(atPath: $0.path) }
+        guard !files.isEmpty, let panel = QLPreviewPanel.shared() else { return }
+        self.urls = files
+        selectedIndex = files.firstIndex(of: url) ?? 0
+        if panel.isVisible, panel.dataSource === source {
+            panel.reloadData()
+            panel.currentPreviewItemIndex = selectedIndex
+        } else {
+            panel.updateController()
+            panel.makeKeyAndOrderFront(nil)
+        }
+    }
+
+    func beginControl(_ panel: QLPreviewPanel) {
+        panel.dataSource = source
+        panel.delegate = source
+        panel.currentPreviewItemIndex = selectedIndex
+    }
+
+    func endControl(_ panel: QLPreviewPanel) {
+        if panel.dataSource === source {
+            panel.dataSource = nil
+            panel.delegate = nil
+        }
+        urls = []
+    }
+}
+
+// MARK: - BrowserDownloadPreviewSource
+
+/// The preview panel's list of files.
+private final class BrowserDownloadPreviewSource: NSObject, QLPreviewPanelDataSource, QLPreviewPanelDelegate {
+    nonisolated(unsafe) var urls = [URL]()
+
+    func numberOfPreviewItems(in _: QLPreviewPanel!) -> Int {
+        urls.count
+    }
+
+    func previewPanel(_: QLPreviewPanel!, previewItemAt index: Int) -> (any QLPreviewItem)! {
+        urls.indices.contains(index) ? urls[index] as NSURL : nil
+    }
+}
+
 // MARK: - BrowserDownloadFileMenu
 
 /// The menus of a finished download. The tray's starts with sharing and names the
@@ -48,7 +112,7 @@ struct BrowserDownloadFile: Equatable {
 
     /// What the menu lists, so tests can read it without a workspace.
     static func items(
-        for file: BrowserDownloadFile,
+        for _: BrowserDownloadFile,
         inTray: Bool,
         applicationName: String?,
         shareTitles: [String],

@@ -3504,6 +3504,7 @@ final class BrowserDownloadsTrayView: NSView {
                 return row
             }
             let row = BrowserDownloadsTrayRow(entry: entry)
+            row.onPreview = { [weak self] url in self?.preview(url) }
             addSubview(row)
             return row
         }
@@ -3516,6 +3517,13 @@ final class BrowserDownloadsTrayView: NSView {
         for row in rows {
             row.syncHoverWithPointer()
         }
+    }
+
+    /// The tray's files in a preview over the window, `url` shown first; the arrows go
+    /// through the others in the tray's order.
+    private func preview(_ url: URL) {
+        let files = rows.filter(\.isFile).map(\.entry.url)
+        BrowserDownloadPreview.shared.show(files.contains(url) ? files : [url], selecting: url)
     }
 }
 
@@ -3578,6 +3586,9 @@ final class BrowserDownloadsTrayRow: BrowserNativePressableView {
         style: .sidebarClose,
         action: {},
     )
+
+    /// Shows the file in a preview over the window, with the tray's other files beside it.
+    var onPreview: ((URL) -> Void)?
 
     private let highlight = BrowserNativeSurface()
     private let thumbnail = BrowserDownloadThumbnailView()
@@ -3643,6 +3654,7 @@ final class BrowserDownloadsTrayRow: BrowserNativePressableView {
     override func interactionChanged() {
         super.interactionChanged()
         highlight.isHidden = !isHovered
+        cancelButton.isRowHovered = isHovered
     }
 
     /// The same row with new progress, or turned into its file once the download finished.
@@ -3675,7 +3687,11 @@ final class BrowserDownloadsTrayRow: BrowserNativePressableView {
 
     private func open() {
         guard isFile else { return }
-        NSWorkspace.shared.open(entry.url)
+        if let onPreview {
+            onPreview(entry.url)
+        } else {
+            BrowserDownloadPreview.shared.show([entry.url], selecting: entry.url)
+        }
     }
 
     private func beginFileDrag() -> Bool {

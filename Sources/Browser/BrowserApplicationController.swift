@@ -3,6 +3,7 @@
 import AppKit
 import Combine
 import CoreServices
+import Quartz
 import Settings
 import UniformTypeIdentifiers
 import UserNotifications
@@ -270,6 +271,20 @@ NSMenuDelegate, NSUserInterfaceValidations {
         }
 
         NSEvent.removeMonitor(layoutIndependentKeyMonitor)
+    }
+
+    // MARK: Download preview
+
+    override public nonisolated func acceptsPreviewPanelControl(_: QLPreviewPanel!) -> Bool {
+        MainActor.assumeIsolated { BrowserDownloadPreview.shared.wantsPanel }
+    }
+
+    override public nonisolated func beginPreviewPanelControl(_ panel: QLPreviewPanel!) {
+        MainActor.assumeIsolated { BrowserDownloadPreview.shared.beginControl(panel) }
+    }
+
+    override public nonisolated func endPreviewPanelControl(_ panel: QLPreviewPanel!) {
+        MainActor.assumeIsolated { BrowserDownloadPreview.shared.endControl(panel) }
     }
 
     private static func applyFullScreenShortcut(in menu: NSMenu) {

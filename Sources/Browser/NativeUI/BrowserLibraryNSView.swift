@@ -716,6 +716,10 @@ final class BrowserLibraryNSView: NSView, NSTextFieldDelegate {
         let downloads = model.downloadsModel
         var result = [Row]()
         var lastHeader: String?
+        // A click previews a file among the others listed, in the list's order.
+        let files = downloads.items.compactMap { item in
+            item.state == .completed ? item.fileURL : nil
+        }
         // A canceled download left nothing behind to list.
         for item in downloads.items where item.state != .canceled {
             let name = item.fileName
@@ -740,7 +744,13 @@ final class BrowserLibraryNSView: NSView, NSTextFieldDelegate {
                 fileIcon: NSWorkspace.shared
                     .icon(for: UTType(filenameExtension: (name as NSString).pathExtension) ?? .data),
                 progress: progress,
-                onOpen: { [weak downloads] in downloads?.open(item) },
+                onOpen: { [weak downloads] in
+                    if item.state == .completed, let url = item.fileURL {
+                        BrowserDownloadPreview.shared.show(files, selecting: url)
+                    } else {
+                        downloads?.open(item)
+                    }
+                },
                 menu: { [weak downloads] in Self.downloadMenu(for: item, in: downloads) },
                 identity: item.id,
                 fileURL: item.state == .completed ? item.fileURL : nil,
@@ -1284,6 +1294,11 @@ final class BrowserLibraryRow: BrowserNativePressableView {
             favicon.fallback = .square
             favicon.update(url: nil, pageURLString: page)
             addSubview(favicon)
+        } else if content.isDownload, let url = content.fileURL, FileManager.default.fileExists(atPath: url.path) {
+            // A finished download shows the file itself: the picture, or its QuickLook thumbnail.
+            let thumbnail = BrowserDownloadThumbnailView(frame: NSRect(x: 10, y: 16, width: 24, height: 24))
+            addSubview(thumbnail)
+            thumbnail.show(url, side: 24)
         } else if let icon = content.fileIcon {
             let image = NSImageView(image: icon)
             image.imageScaling = .scaleProportionallyUpOrDown

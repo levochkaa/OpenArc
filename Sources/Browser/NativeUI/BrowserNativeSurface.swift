@@ -404,7 +404,17 @@ final class BrowserNativeChromeButton: NSButton {
     var isDropTarget = false {
         didSet {
             if oldValue != isDropTarget {
-                hovered = isDropTarget
+                hovered = isDropTarget || isRowHovered
+            }
+        }
+    }
+
+    /// The row the button sits on is hovered, as a running download's Cancel in the
+    /// sidebar's tray: the button shows its hover background too.
+    var isRowHovered = false {
+        didSet {
+            if oldValue != isRowHovered {
+                hovered = isRowHovered || isDropTarget
             }
         }
     }
@@ -742,7 +752,7 @@ final class BrowserNativeChromeButton: NSButton {
     fileprivate func cellDidChangeHighlight() { updatePressAnimation() }
 
     private func endHover() {
-        hovered = false
+        hovered = isRowHovered || isDropTarget
         BrowserNativeTooltipPresenter.shared.end(id: tooltipID)
         needsDisplay = true
     }
