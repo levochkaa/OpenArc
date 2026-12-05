@@ -273,7 +273,11 @@ final class BrowserSiteControlsNSView: NSView {
         // A page another window took leaves the address empty, as a blank window has it.
         let tab = model.showsMovedPage ? nil : model.currentTab
         let display: String =
-            if let tab {
+            if let tab,
+            BrowserEaselURL.isEasel(tab.urlString) || BrowserNoteURL.noteID(fromURLString: tab.urlString) != nil {
+                // An Easel or a note is named by its title, not by its address's id.
+                tab.displayTitle
+            } else if let tab {
                 mode == .toolbar && preferences.siteToolbarShowsFullURL
                     ? BrowserURLDisplayFormatter.fullDisplayString(for: tab.urlString)
                     : BrowserURLDisplayFormatter.displayString(for: tab.urlString)
