@@ -364,11 +364,12 @@ Checked live on Linux (WSL, Xvfb, `script/gpui_shell.sh linux-run -- --openarc-e
 - **Passwords:** a sent sign-in comes to the shell's own prompt ("Save password for <site>?", Never, Not Now,
   Save; `password_prompt.rs`) and Chrome shows and keeps nothing. The shell keeps one sign-in per site in the
   system's credential store and offers it when a page shows a password form ("Sign in to <site>"), filling it in
-  an isolated world as the macOS layer does. Keeping and filling are not checked live: WSL has no session D-Bus or
-  Secret Service (`gnome-keyring` is not installed and needs sudo).
+  an isolated world as the macOS layer does. Checked live against oo7's Secret Service (`cargo install
+  oo7-daemon`, on a session bus of its own with an isolated `XDG_DATA_HOME`, as WSL runs neither): Save keeps the
+  sign-in, and the site's form later offers it and fills it. GPUI patch 0012 names each keyring item by its address
+  instead of Zed's "zed-github-account".
 
-Left: extension buttons and WebUI pages, the downloads list, the password store checked live, and all of it on
-Windows (its engine predates the hidden
+Left: extension buttons and WebUI pages, the downloads list, and all of it on Windows (its engine predates the hidden
 `Browser`; a new Windows tree needs about 100 GB on a disk with 101 GB free).
 
 Also seen on Linux under Xvfb: Mesa's device-select Vulkan layer waits forever on WSLg's Wayland socket while GPUI
