@@ -115,11 +115,16 @@ win_env() {
   source "$CEF_ROOT/win-toolchain/env.sh"
   export DEPOT_TOOLS_WIN_TOOLCHAIN=1
   ulimit -n "$(ulimit -Hn)"
-  local toolchain="$SRC/third_party/depot_tools/win_toolchain"
-  if [[ -d "$toolchain/vs_files.ciopfs" ]] && ! mountpoint -q "$toolchain/vs_files"; then
-    mkdir -p "$toolchain/vs_files"
-    "$SRC/build/ciopfs" -o use_ino "$toolchain/vs_files.ciopfs" "$toolchain/vs_files" || die "cannot mount the toolchain"
-  fi
+  # The copied toolchain data names the CEF tree's view, so both are mounted (a reboot unmounts them).
+  local tree toolchain
+  for tree in "$SRC" "$CEF_ROOT/chromium/src"; do
+    toolchain="$tree/third_party/depot_tools/win_toolchain"
+    if [[ -d "$toolchain/vs_files.ciopfs" ]] && ! mountpoint -q "$toolchain/vs_files"; then
+      mkdir -p "$toolchain/vs_files"
+      "$SRC/build/ciopfs" -o use_ino "$toolchain/vs_files.ciopfs" "$toolchain/vs_files" ||
+        die "cannot mount the toolchain in $tree"
+    fi
+  done
 }
 
 # Windows and Linux: CEF's own views_widget patch (BSD), which lets a widget be a child window of a native parent,
