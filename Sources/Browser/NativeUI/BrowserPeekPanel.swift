@@ -171,6 +171,8 @@ import Combine
     private var findSelectsFirstMatch = false
     private var searchObservation: AnyCancellable?
     private var isHandingAddressToSearch = false
+    /// The address the field held when it took the keyboard.
+    private var untouchedEditingAddress: String?
 
     /// The engine keeps a loading page from taking the keys meanwhile.
     @objc var isEditingAddress: Bool { hostLabel.currentEditor() != nil }
@@ -481,6 +483,13 @@ import Combine
         let host = URL(string: urlString)?.host.map(BrowserURLDisplayFormatter.hostDisplayString(forHost:))
         let display = urlString == "about:blank" ? "" : host ?? BrowserURLDisplayFormatter.displayString(for: urlString)
         hostView.setAccessibilityLabel(display)
+        // An empty window's field that took the keyboard, still empty, gives way to the page that arrived.
+        if let editor = hostLabel.currentEditor(), urlString != "about:blank",
+           untouchedEditingAddress == "", editor.string.isEmpty
+        {
+            untouchedEditingAddress = nil
+            focusPage()
+        }
         if hostLabel.currentEditor() == nil {
             hostLabel.stringValue = display
         }
@@ -1025,6 +1034,7 @@ import Combine
     private func beginEditingAddress() {
         guard isStandalone else { return }
         let address = currentURLString == "about:blank" ? "" : currentURLString
+        untouchedEditingAddress = address
         if let editor = hostLabel.currentEditor() {
             editor.string = address
             editor.selectAll(nil)
