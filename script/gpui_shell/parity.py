@@ -133,6 +133,7 @@ class Copy:
 
     def reset_defaults(self) -> None:
         run(["/usr/bin/defaults", "delete", self.bundle_id], check=False)
+        (WORK / "downloads").mkdir(parents=True, exist_ok=True)
         for key, kind, value in [
             ("browser.settings.onboardingCompleted", "-bool", "YES"),
             ("browser.settings.agentAccessEnabled", "-bool", "YES"),
@@ -142,6 +143,8 @@ class Copy:
             ("NSAppSleepDisabled", "-bool", "YES"),
             # A blurred background shows whatever lies behind the window; the solid one compares alike.
             ("browser.settings.blurredChromeBackgroundEnabled", "-bool", "NO"),
+            # Downloads stay in the run's own folder: ~/Downloads would ask the person for access to it.
+            ("browser.settings.downloadDirectoryPath", "-string", str(WORK / "downloads")),
         ]:
             run(["/usr/bin/defaults", "write", self.bundle_id, key, kind, value])
 
