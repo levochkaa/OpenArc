@@ -32,6 +32,11 @@ pub enum PageEvent {
         foreground: bool,
     },
     Focused(PageId),
+    /// The page started or stopped making sound.
+    AudibleChanged {
+        page: PageId,
+        audible: bool,
+    },
     /// A find in the page ([`PageEngine::find`]) counted `matches`; `active` is the selected one, from 1.
     FindResult {
         page: PageId,
@@ -95,6 +100,10 @@ pub trait PageEngine {
     /// Ends a find and its highlighting.
     fn stop_finding(&self, page: PageId) {
         let _ = page;
+    }
+    /// Silences the page's sound, or lets it play.
+    fn set_muted(&self, page: PageId, muted: bool) {
+        let _ = (page, muted);
     }
     /// Closes every page; [`PageEvent::AllClosed`] follows and the engine's message loop returns.
     fn quit(&self);
@@ -247,6 +256,7 @@ impl ChromeEngine {
             Chrome::OpenRequested { opener, url, foreground } => PageEvent::OpenRequested { opener, url, foreground },
             Chrome::Opened { opener, page, url, foreground } => PageEvent::Opened { opener, page, url, foreground },
             Chrome::Focused(page) => PageEvent::Focused(page),
+            Chrome::AudibleChanged { page, audible } => PageEvent::AudibleChanged { page, audible },
             Chrome::FindResult { page, matches, active, final_update } => {
                 PageEvent::FindResult { page, matches, active, final_update }
             }
@@ -300,6 +310,10 @@ impl PageEngine for ChromeEngine {
         openarc_chrome::stop_finding(page);
     }
 
+    fn set_muted(&self, page: PageId, muted: bool) {
+        openarc_chrome::set_muted(page, muted);
+    }
+
     fn set_bounds(&self, _page: PageId, _bounds: (i32, i32, i32, i32)) {}
 
     fn close(&self, page: PageId) {
@@ -336,6 +350,7 @@ impl EmbeddedChromeEngine {
             Chrome::OpenRequested { opener, url, foreground } => PageEvent::OpenRequested { opener, url, foreground },
             Chrome::Opened { opener, page, url, foreground } => PageEvent::Opened { opener, page, url, foreground },
             Chrome::Focused(page) => PageEvent::Focused(page),
+            Chrome::AudibleChanged { page, audible } => PageEvent::AudibleChanged { page, audible },
             Chrome::FindResult { page, matches, active, final_update } => {
                 PageEvent::FindResult { page, matches, active, final_update }
             }

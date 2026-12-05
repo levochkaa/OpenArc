@@ -175,6 +175,9 @@ pub struct BrowserWindow {
     command_bar: Option<OpenCommandBar>,
     /// Change Icon's picker while it shows, and the tab it picks for.
     icon_picker: Option<(gpui::WindowHandle<crate::ui::icon_picker::IconPicker>, String)>,
+    /// Tabs whose page makes sound now, and tabs silenced.
+    audible: std::collections::HashSet<TabId>,
+    muted: std::collections::HashSet<TabId>,
     /// This window, for what a pop-up of its own does to it.
     window_handle: Option<gpui::AnyWindowHandle>,
     sidebar_visible: bool,
@@ -242,6 +245,8 @@ impl BrowserWindow {
             command_bar: None,
             icon_picker: None,
             window_handle: None,
+            audible: Default::default(),
+            muted: Default::default(),
             sidebar_visible: true,
             sidebar_hidden: Animated::new(0.),
             space_pager: Animated::new(0.),
@@ -485,6 +490,15 @@ impl BrowserWindow {
                     bar.update(cx, |bar, cx| bar.set_matches(matches, active, cx));
                 }
             }
+            PageEvent::AudibleChanged { page, audible } => {
+                if let Some(tab) = tab_of(&page) {
+                    if audible {
+                        self.audible.insert(tab);
+                    } else {
+                        self.audible.remove(&tab);
+                    }
+                }
+            }
             PageEvent::Focused(_) | PageEvent::AllClosed => {}
         }
         cx.notify();
@@ -496,6 +510,19 @@ impl BrowserWindow {
         self.session.select_tab(tab);
         self.show_current_tab(window, cx);
         self.schedule_save(cx);
+    }
+
+    /// Mute or Unmute: the tab's page goes silent or plays again, as the AppKit row's speaker does.
+    fn set_tab_muted(&mut self, tab: &str, muted: bool, cx: &mut Context<Self>) {
+        if muted {
+            self.muted.insert(tab.to_owned());
+        } else {
+            self.muted.remove(tab);
+        }
+        if let Some(live) = self.pages.get(tab) {
+            self.engine.set_muted(live.page, muted);
+        }
+        cx.notify();
     }
 
     fn close_tab_id(&mut self, tab: &str, window: &mut Window, cx: &mut Context<Self>) {

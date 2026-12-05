@@ -21,6 +21,7 @@ struct Callbacks {
     all_pages_closed: extern "C" fn(*mut c_void),
     page_opened: extern "C" fn(*mut c_void, PageId, PageId, *const c_char, bool),
     find_result: extern "C" fn(*mut c_void, PageId, i64, i64, bool),
+    audible_changed: extern "C" fn(*mut c_void, PageId, bool),
 }
 
 unsafe extern "C" {
@@ -37,6 +38,7 @@ unsafe extern "C" {
     fn oa_chrome_page_load(page: PageId, url: *const c_char);
     fn oa_chrome_page_command(page: PageId, command: c_int);
     fn oa_chrome_page_set_hidden(page: PageId, hidden: bool);
+    fn oa_chrome_page_set_muted(page: PageId, muted: bool);
     fn oa_chrome_page_set_focus(page: PageId, focus: bool);
     fn oa_chrome_page_close(page: PageId);
     fn oa_chrome_page_find(page: PageId, text: *const c_char, forward: bool, match_case: bool, find_next: bool);
@@ -87,6 +89,9 @@ extern "C" fn all_pages_closed(context: *mut c_void) {
 extern "C" fn find_result(context: *mut c_void, page: PageId, matches: i64, active: i64, final_update: bool) {
     sink(context)(PageEvent::FindResult { page, matches, active, final_update });
 }
+extern "C" fn audible_changed(context: *mut c_void, page: PageId, audible: bool) {
+    sink(context)(PageEvent::AudibleChanged { page, audible });
+}
 extern "C" fn page_opened(context: *mut c_void, opener: PageId, page: PageId, url: *const c_char, foreground: bool) {
     sink(context)(PageEvent::Opened { opener, page, url: text(url), foreground });
 }
@@ -121,6 +126,7 @@ pub fn run(args: &[String], sink: impl Fn(PageEvent) + 'static, ready: impl FnOn
         all_pages_closed,
         page_opened,
         find_result,
+        audible_changed,
     };
     // Chromium keeps argv for the whole process.
     let strings: &'static [CString] =
@@ -196,6 +202,12 @@ pub fn find(page: PageId, text: &str, forward: bool, find_next: bool) {
     let text = CString::new(text).unwrap_or_default();
     // SAFETY: an id the layer made, or one it ignores.
     unsafe { oa_chrome_page_find(page, text.as_ptr(), forward, false, find_next) }
+}
+
+/// Silences the page's sound, or lets it play again.
+pub fn set_muted(page: PageId, muted: bool) {
+    // SAFETY: an id the layer made, or one it ignores.
+    unsafe { oa_chrome_page_set_muted(page, muted) }
 }
 
 pub fn stop_finding(page: PageId) {

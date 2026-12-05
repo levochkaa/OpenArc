@@ -40,6 +40,11 @@ pub enum PageEvent {
         foreground: bool,
     },
     Focused(PageId),
+    /// The page started or stopped making sound.
+    AudibleChanged {
+        page: PageId,
+        audible: bool,
+    },
     Closed(PageId),
     AllClosed,
     /// A key kept from pages (Windows and Linux, `embed::reserve_key`) was pressed in this page, which never saw it.

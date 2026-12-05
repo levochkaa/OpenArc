@@ -1,0 +1,16 @@
+<!doctype html>
+<meta charset=utf-8>
+<title>Audio</title>
+<style>html,body{margin:0;height:100%;background:#2f8f6f;color:#fff;font:600 48px system-ui;display:grid;place-items:center}</style>
+<body>Audio
+<script>
+// A tone of 0.0004 peak, -71 dBFS of power: just above the power Chrome counts as sound (-72.2 dBFS), far below
+// what a speaker plays audibly. The next step mutes the tab. (--mute-audio would silence it before Chrome measures it.)
+const context = new AudioContext();
+const tone = context.createOscillator();
+const level = context.createGain();
+level.gain.value = 0.0004;
+tone.connect(level).connect(context.destination);
+tone.start();
+setTimeout(() => { document.title = "Audio " + context.state; }, 500);
+</script>

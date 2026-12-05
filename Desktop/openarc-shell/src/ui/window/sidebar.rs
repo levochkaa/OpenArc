@@ -23,6 +23,8 @@ use crate::{
 actions!(sidebar, [CancelRename]);
 
 const RENAME_CONTEXT: &str = "SidebarRename";
+/// The speaker of a tab with sound.
+const MUTE_BUTTON_SIZE: Pixels = px(26.);
 
 pub fn key_bindings() -> Vec<KeyBinding> {
     vec![KeyBinding::new("escape", CancelRename, Some(RENAME_CONTEXT))]
@@ -457,6 +459,41 @@ impl BrowserWindow {
                 .child(renaming.input.clone())
                 .into_any_element()
         });
+        // Away from its pinned page, the title moves past the slash: 10 pt after the icon.
+        let label_x = if away {
+            indent + (theme::ROW_LEADING_COLUMN + theme::FAVICON_SIZE) / 2. + px(10.)
+        } else {
+            indent + theme::ROW_TITLE_X
+        };
+        // A tab with sound shows a speaker between its icon and its title that mutes it; a muted one a crossed-out
+        // one that plays it again.
+        let muted = self.muted.contains(tab_id);
+        let renaming_here = self.renaming.as_ref().is_some_and(|renaming| renaming.tab == tab_id);
+        let speaker = ((muted || self.audible.contains(tab_id)) && !renaming_here).then(|| {
+            let speaker_id = tab_id.to_owned();
+            let name = if muted { "unmute" } else { "mute" };
+            chrome_button(
+                SharedString::from(format!("browser.sidebar.{name}-tab.{tab_id}")),
+                if muted { "speaker.slash.fill" } else { "speaker.wave.2.fill" },
+                ButtonStyle { size: MUTE_BUTTON_SIZE, ..ButtonStyle::sidebar_close(theme) },
+                PressEffect::None,
+                true,
+                theme,
+                window,
+                cx,
+            )
+            .role(Role::Button)
+            .accessibility_id(format!("browser.sidebar.{name}-tab.{tab_id}"))
+            .aria_label(if muted { "Unmute Tab" } else { "Mute Tab" })
+            .absolute()
+            .left(label_x - px(1.))
+            .top((theme::ROW_HEIGHT - MUTE_BUTTON_SIZE) / 2.)
+            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+            .on_click(cx.listener(move |this, _, _, cx| {
+                cx.stop_propagation();
+                this.set_tab_muted(&speaker_id, !muted, cx);
+            }))
+        });
         let select_id = tab_id.to_owned();
         let drop_id = tab_id.to_owned();
         let hover_id = id.clone();
@@ -469,11 +506,7 @@ impl BrowserWindow {
                 semibold: false,
                 title_color: theme.sidebar_row_text,
                 // Away from its pinned page, the title moves past the slash: 10 pt after the icon.
-                title_x: if away {
-                    indent + (theme::ROW_LEADING_COLUMN + theme::FAVICON_SIZE) / 2. + px(10.) + px(2.)
-                } else {
-                    indent + theme::ROW_TITLE_X + px(2.)
-                },
+                title_x: label_x + px(2.) + if speaker.is_some() { MUTE_BUTTON_SIZE - px(1.) } else { px(0.) },
                 // Change Icon's symbol or emoji in place of the site's icon, as the AppKit row shows it.
                 icon: Some(match tab.record.system_image_name.as_deref() {
                     Some(name) => {
@@ -494,6 +527,7 @@ impl BrowserWindow {
         .role(Role::Button)
         .accessibility_id(id)
         .aria_label(title)
+        .children(speaker)
         .children(close)
         .on_hover(cx.listener(move |this, hovered: &bool, _, cx| this.set_hovered_row(&hover_id, *hovered, cx)))
         .on_mouse_down(MouseButton::Left, {
@@ -757,6 +791,7 @@ enum TabMenuAction {
     CopyLink,
     NewFolder(Vec<String>),
     Rename,
+    SetMuted(bool),
     ChangeIcon,
     SiteIcon,
     ReplacePinnedUrl,
@@ -802,8 +837,12 @@ impl BrowserWindow {
             items.push((MenuItem::new("New Folder", true), TabMenuAction::NewFolder(folder_tabs)));
         }
         items.push((MenuItem::new("Rename…", true), TabMenuAction::Rename));
-        // Nothing reports sound yet, so there is nothing to mute.
-        items.push((MenuItem::new("Mute", false), TabMenuAction::None));
+        // Only a tab that plays sound, or one already silenced, has anything to mute.
+        let muted = self.muted.contains(tab_id);
+        items.push((
+            MenuItem::new(if muted { "Unmute" } else { "Mute" }, muted || self.audible.contains(tab_id)),
+            TabMenuAction::SetMuted(!muted),
+        ));
         if tab.is_pinned() {
             items.push((MenuItem::new("Edit Pinned Page", true), TabMenuAction::None));
             items.push((
@@ -907,6 +946,10 @@ impl BrowserWindow {
                 return;
             }
             TabMenuAction::ChangeIcon => return,
+            TabMenuAction::SetMuted(muted) => {
+                self.set_tab_muted(tab_id, muted, cx);
+                return;
+            }
             TabMenuAction::Rename => {
                 self.begin_rename(tab_id, window, cx);
                 return;

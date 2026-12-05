@@ -197,8 +197,11 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   icons, Remove Pin, the Archive items with their shortcut), and Change Icon…: the picker (Emoji with search and
   categories, Icon of symbols, from the core's `icon_catalog` as the AppKit picker's are) under an arrow at the
   pointer, the chosen symbol or emoji in place of the site icon, Site Icon to go back. The picker's material is a
-  dark fill without the popover's blur, and symbols with a second layer draw it dimmer than AppKit's white. Left:
-  Mute (nothing reports sound yet), Edit Pinned URL…, the Split View items; the menus of folders, Spaces, Favorites and Easels;
+  dark fill without the popover's blur, and symbols with a second layer draw it dimmer than AppKit's white. Mute:
+  a tab with sound shows AppKit's speaker between its icon and its title, which mutes it (a crossed-out one plays it
+  again), and the menu's Mute or Unmute, through the engine's `setAudioMuted`. The `audio-*` steps play a tone just
+  above the level Chrome counts as sound (its page is `audio.html`); neither interface shows the speaker for it yet,
+  as the Chrome engine reports no sound for the page in either (`OnAudioStateChanged` to look into). Left: Edit Pinned URL…, the Split View items; the menus of folders, Spaces, Favorites and Easels;
   the menu on Windows and Linux.
 
 ### Pinned section, Favorites, folders

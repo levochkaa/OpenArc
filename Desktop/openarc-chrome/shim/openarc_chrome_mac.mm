@@ -24,6 +24,7 @@ typedef struct oa_chrome_callbacks {
   void (*all_pages_closed)(void* context);
   void (*page_opened)(void* context, oa_page_id opener, oa_page_id page, const char* url, bool foreground);
   void (*find_result)(void* context, oa_page_id page, int64_t matches, int64_t active, bool final_update);
+  void (*audible_changed)(void* context, oa_page_id page, bool audible);
 } oa_chrome_callbacks;
 
 static oa_chrome_callbacks g_callbacks;
@@ -104,6 +105,9 @@ static oa_page_id Register(id<BrowserChromePage> page);
                    paused:(BOOL)paused
                     video:(BOOL)video
                     title:(NSString*)title {
+  if (g_callbacks.audible_changed) {
+    g_callbacks.audible_changed(g_callbacks.context, self.pageID, audible);
+  }
 }
 
 - (void)webKitPage:(id)page didChangeFullscreen:(BOOL)fullscreen {
@@ -286,6 +290,10 @@ void oa_chrome_page_command(oa_page_id page, int command) {
       [chrome_page stopLoading];
       break;
   }
+}
+
+void oa_chrome_page_set_muted(oa_page_id page, bool muted) {
+  [Page(page) setAudioMuted:muted];
 }
 
 void oa_chrome_page_set_hidden(oa_page_id page, bool hidden) {

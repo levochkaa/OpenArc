@@ -150,8 +150,9 @@ class Copy:
             shutil.copytree(FIXTURE / "Session", SUPPORT / f"Session-{self.suffix}")
 
     def launch(self, suffix: str | None = None, extra: list[str] | None = None) -> int:
+        # The audio steps' page plays without a click first.
         arguments = [f"--runtime-suffix={suffix or self.suffix}", "--no-activate", "--use-mock-keychain",
-                     f"--openarc-engine={ENGINE}", *(extra or [])]
+                     f"--openarc-engine={ENGINE}", "--autoplay-policy=no-user-gesture-required", *(extra or [])]
         if self.gpui:
             arguments.insert(0, "--openarc-ui=gpui")
         log_path = WORK / f"{self.kind}.log"
@@ -437,6 +438,10 @@ SCENARIO: list[dict] = [
     {"name": "next-space", "keys": ["cmd", "alt", "right"], "record": 1.0},
     {"name": "previous-space", "keys": ["cmd", "alt", "left"], "record": 1.0},
     {"name": "close-tab", "keys": ["cmd", "w"], "record": 0.8},
+    # A page with sound shows a speaker in its row, and the speaker mutes it.
+    {"name": "audio-open", "keys": ["cmd", "l"], "settle": 0.5},
+    {"name": "audio-playing", "type": "openarc-parity.localhost:47731/audio.html\n", "settle": 3.0},
+    {"name": "audio-muted", "press": "browser.sidebar.mute-tab.", "settle": 1.0},
 ]
 
 
