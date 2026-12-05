@@ -403,6 +403,10 @@ final class BrowserMobilePhoneViewController: UIViewController {
             UIAction { [weak self] _ in self?.openSearch(text: "", replacesPage: false) },
             for: .touchUpInside,
         )
+        // Holding New Tab opens search listening for speech.
+        let holdPlus = UILongPressGestureRecognizer(target: self, action: #selector(plusHeld(_:)))
+        holdPlus.minimumPressDuration = 0.5
+        bar.plusButton.addGestureRecognizer(holdPlus)
         bar.moreButton.addAction(UIAction { [weak self] _ in self?.openPageMenu() }, for: .touchUpInside)
         // Holding the page menu button shares the page.
         let holdMore = UILongPressGestureRecognizer(target: self, action: #selector(moreHeld(_:)))
@@ -2770,6 +2774,14 @@ final class BrowserMobilePhoneViewController: UIViewController {
         UIImpactFeedbackGenerator(style: .medium).impactOccurred()
         bar.moreButton.cancelTracking(with: nil)
         sharePage()
+    }
+
+    @objc private func plusHeld(_ gesture: UILongPressGestureRecognizer) {
+        guard gesture.state == .began, mode == .browsing else { return }
+        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+        bar.plusButton.cancelTracking(with: nil)
+        openSearch(text: "", replacesPage: false)
+        searchPanel.startDictation()
     }
 
     @objc private func stackHeld(_ gesture: UILongPressGestureRecognizer) {

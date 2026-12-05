@@ -13,7 +13,7 @@ Under the status bar an opaque band takes the page's `theme-color`, or its backg
 The bar holds three controls:
 
 - the tab stack: two tilted pictures of the previous tabs (25.8×29.3 points, 3.35-point corners, turned 8.7° and −19.4°); a card with no tab behind it is blank and translucent, and a blank front card hides the back one where they overlap; tap opens the switcher, holding it for half a second opens the Spaces sheet;
-- New Tab, a 76×40 capsule;
+- New Tab, a 76×40 capsule; holding it for half a second opens search listening for speech;
 - the page menu chevron, a 34-point circle; holding it for half a second shares the page.
 
 Pressed, the controls shrink on a critically damped spring (`BrowserMobilePressFeedback`): New Tab to 0.95 and the round buttons to 0.92 in 0.1 s, the tab stack to 0.85 in 0.3 s; let go, they are back in 0.1 s. The page menu's tiles shrink to 0.95 with their titles in 0.07 s and light up by white 0.06; its rows light up the same way at once, without shrinking. A finger that stays down 0.12 s on any of them gets a light haptic tap, a quick tap none; a hold that opens the Spaces sheet or shares the page adds a medium one.
