@@ -15,7 +15,7 @@ use crate::{
     session::{Session, SessionStorage, TabId},
     ui::{
         command_bar::{self, CommandBar, CommandBarEvent, CommandBarMode, Suggestion},
-        favicons, find_bar,
+        favicons, find_bar, loading_indicator,
         motion::{Animated, Curve},
         space_theme,
         theme::{self, Theme},
@@ -184,6 +184,7 @@ pub struct BrowserWindow {
     sidebar_width: Pixels,
     /// When each loading tab started loading: Stop replaces Reload after a moment.
     loading_since: HashMap<TabId, std::time::Instant>,
+    loading_indicator: loading_indicator::LoadingIndicator,
     /// Find in page, while it shows.
     find_bar: Option<(Entity<find_bar::FindBar>, Subscription)>,
     /// The search engine's suggestions and the text they answer.
@@ -245,6 +246,7 @@ impl BrowserWindow {
             laid_out_spaces: Default::default(),
             remote_suggestions: None,
             find_bar: None,
+            loading_indicator: Default::default(),
             remote_task: None,
             resizing_sidebar: false,
             focus_handle: cx.focus_handle(),
@@ -769,6 +771,26 @@ impl BrowserWindow {
 
     /// What typed text would open: its address or a search, then open tabs that match it.
     fn suggestions(&self, mode: &CommandBarMode, query: &str) -> Vec<Suggestion> {
+        // The address the bar opened with, unedited: that page, then the latest ones.
+        if let CommandBarMode::Location(tab) = mode
+            && let Some(page) = self.session.tab(tab)
+            && query == page.url()
+        {
+            let mut suggestions =
+                vec![Suggestion::Open { url: page.url().to_owned(), title: page.display_title(), search: false }];
+            suggestions.extend(
+                self.session
+                    .recent_tabs(command_bar::MAXIMUM_VISIBLE_SUGGESTIONS - 1)
+                    .into_iter()
+                    .filter(|recent| recent.id() != page.id())
+                    .map(|recent| Suggestion::SwitchToTab {
+                        tab: recent.id().to_owned(),
+                        title: recent.display_title(),
+                        url: recent.url().to_owned(),
+                    }),
+            );
+            return suggestions;
+        }
         // Before anything is typed, the latest pages are one key away.
         if query.is_empty() {
             return self
@@ -1168,6 +1190,31 @@ impl Render for BrowserWindow {
         let background = self.render_theme_background(&theme, window);
         let sidebar = if sidebar_shown { Some(self.render_sidebar(&sidebar_theme, window, cx)) } else { None };
         let sidebar = sidebar.unwrap_or_else(|| div().into_any_element());
+        // The bar above the page while it loads, in the theme's title color or the window's text color.
+        let loading = self.session.shown_tab().is_some_and(|tab| tab.loading);
+        self.loading_indicator.set_loading(loading);
+        let indicator_color = selected_theme.as_ref().map_or(
+            if theme.dark {
+                gpui::Rgba { r: 1., g: 1., b: 1., a: 1. }
+            } else {
+                gpui::Rgba { r: 0., g: 0., b: 0., a: 1. }
+            },
+            |theme| {
+                let palette = openarc_core::space_theme::palette(theme.colors[0].clone());
+                gpui::Rgba {
+                    r: palette.title.red as f32,
+                    g: palette.title.green as f32,
+                    b: palette.title.blue as f32,
+                    a: 1.,
+                }
+            },
+        );
+        let final_left = self.sidebar_width + (inset - self.sidebar_width) * self.sidebar_hidden.target();
+        let indicator = self.loading_indicator.render(
+            final_left + (window_width - final_left - inset) / 2.,
+            indicator_color,
+            window,
+        );
         div()
             .id("browser-window")
             .key_context("BrowserWindow")
@@ -1223,6 +1270,7 @@ impl Render for BrowserWindow {
                 )
             })
             .child(self.render_content(&theme, content_left, content_width, page_frame_left, cx))
+            .children(indicator)
             .children(self.find_bar.as_ref().map(|(bar, _)| {
                 // 10 pt inside the page's top trailing corner.
                 let x = content_left + content_width - find_bar::INSET - find_bar::WIDTH;

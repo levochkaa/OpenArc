@@ -33,14 +33,26 @@ func milliseconds() -> Double { Double(clock_gettime_nsec_np(CLOCK_UPTIME_RAW)) 
 
 /// Posts one combo to the process; false when a part is unknown.
 func post(_ combo: String, to pid: pid_t) -> Bool {
-    let parts = combo.lowercased().split(separator: "+").map(String.init)
-    guard let key = parts.last, let code = keyCodes[key] else { return false }
+    // Characters typed with Shift, by the key under them.
+    let shifted: [String: String] = [":": ";", "?": "/", "_": "-", "+": "=", "&": "7", "%": "5", "#": "3"]
+    var parts = combo == "+" ? ["+"] : combo.split(separator: "+").map(String.init)
+    let typed = parts.last ?? ""
+    var shift = false
+    if let base = shifted[typed] {
+        parts[parts.count - 1] = base
+        shift = true
+    }
+    parts = parts.map { $0.count > 1 ? $0.lowercased() : $0 }
+    guard let key = parts.last, let code = keyCodes[key.lowercased()] else { return false }
     var flags = CGEventFlags()
+    if shift || (key.count == 1 && key != key.lowercased()) {
+        flags.insert(.maskShift)
+    }
     for part in parts.dropLast() {
         guard let flag = modifierFlags[part] else { return false }
         flags.insert(flag)
     }
-    let text = characters[key] ?? (key.count == 1 ? key : "")
+    let text = characters[key] ?? (shift ? typed : key.count == 1 ? key : "")
     for down in [true, false] {
         guard let event = CGEvent(keyboardEventSource: nil, virtualKey: code, keyDown: down) else { return false }
         event.flags = flags

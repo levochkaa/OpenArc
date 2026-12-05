@@ -284,6 +284,12 @@ class Quiet(http.server.SimpleHTTPRequestHandler):
     def log_message(self, *_arguments) -> None:
         pass
 
+    def do_GET(self) -> None:
+        # slow.html answers after 4 s, for a page that keeps loading.
+        if self.path.startswith("/slow.html"):
+            time.sleep(4)
+        super().do_GET()
+
 
 # MARK: - prepare
 
@@ -398,6 +404,10 @@ SCENARIO: list[dict] = [
     {"name": "folder-collapse", "press": "browser.sidebar.folder.", "record": 0.6},
     {"name": "folder-expand", "press": "browser.sidebar.folder.", "record": 0.6},
     {"name": "select-article", "press": "browser.sidebar.tab.", "label": "A Long Article", "settle": 1.5},
+    {"name": "reload", "keys": ["cmd", "r"], "record": 0.8},
+    {"name": "slow-open", "keys": ["cmd", "l"], "settle": 0.5},
+    {"name": "slow-typed", "type": "openarc-parity.localhost:47731/slow.html", "settle": 0.3},
+    {"name": "slow-loading", "keys": ["return"], "record": 4.6},
     {"name": "find-open", "keys": ["cmd", "f"], "settle": 0.6},
     {"name": "find-typed", "type": "lorem", "settle": 1.0},
     {"name": "find-next", "keys": ["return"], "settle": 0.6},

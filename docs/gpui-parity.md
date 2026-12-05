@@ -101,7 +101,10 @@ buttons with their hover and press motion, the header, rows, divider, New Tab an
 shadow, the pinned sidebar's slide, Space themes (gradient and texture drawn by the core for both interfaces) with their
 cross-fade, the sliding Space pager, restored tabs loading at launch as AppKit loads them, site icons (the profile's
 recorded ones through `CoreHistoryStore`, a page's new one fetched from its address), and the command bar: its panel,
-shadow, field, rows, the latest tabs before anything is typed and the core-ordered list after.
+shadow, field, rows, the latest tabs before anything is typed, the page and the latest tabs for ⌘L, and the
+core-ordered list after. Also the Space icons in the dock and header, the folder icon swinging open (its perspective
+projected into an SVG, since GPUI has no 3D transforms), rows moving as tabs come and go, find in page on the Chrome
+engine with the find bar, and the page loading bar frame for frame (the fixture's `slow.html` answers after 4 s).
 
 Learned on the way, for the loop and for GPUI:
 
