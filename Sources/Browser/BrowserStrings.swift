@@ -4493,6 +4493,39 @@ enum BrowserStrings {
         comment: "Button that closes the alert about notifications being off in macOS.",
     )
 
+    static let libraryDownloadKindDownload = NSLocalizedString(
+        "browser.library.download_kind.download",
+        comment: "Library download row: the file's kind, before \"from\" and the site.",
+    )
+    static let libraryDownloadKindZipArchive = NSLocalizedString(
+        "browser.library.download_kind.zip_archive",
+        comment: "Library download row: the file's kind, before \"from\" and the site.",
+    )
+    static let libraryDownloadKindDiskImage = NSLocalizedString(
+        "browser.library.download_kind.disk_image",
+        comment: "Library download row: the file's kind, before \"from\" and the site.",
+    )
+    static let libraryDownloadKindArchive = NSLocalizedString(
+        "browser.library.download_kind.archive",
+        comment: "Library download row: the file's kind, before \"from\" and the site.",
+    )
+    static let libraryDownloadKindPDF = NSLocalizedString(
+        "browser.library.download_kind.pdf",
+        comment: "Library download row: the file's kind, before \"from\" and the site.",
+    )
+    static let libraryDownloadKindImage = NSLocalizedString(
+        "browser.library.download_kind.image",
+        comment: "Library download row: the file's kind, before \"from\" and the site.",
+    )
+    static let libraryDownloadKindMovie = NSLocalizedString(
+        "browser.library.download_kind.movie",
+        comment: "Library download row: the file's kind, before \"from\" and the site.",
+    )
+    static let libraryDownloadKindAudio = NSLocalizedString(
+        "browser.library.download_kind.audio",
+        comment: "Library download row: the file's kind, before \"from\" and the site.",
+    )
+
     /// "Open in Preview": the app that opens the file by default.
     static func downloadsOpenIn(_ application: String) -> String {
         String(
@@ -4740,7 +4773,7 @@ enum BrowserStrings {
         String(
             format: NSLocalizedString(
                 "browser.library.download_kind_from_host",
-                comment: "Library download row detail. First %@ is the file kind as Finder names it, second the site.",
+                comment: "Library download row detail. First %@ is the file kind, such as Zip Archive, second the site.",
             ),
             kind,
             host,

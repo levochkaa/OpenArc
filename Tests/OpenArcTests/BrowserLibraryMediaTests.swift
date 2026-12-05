@@ -41,9 +41,32 @@ import Testing
 
 @MainActor struct BrowserLibraryDownloadRowTests {
     @Test func aFinishedDownloadNamesItsKindAndSite() {
-        let detail = BrowserLibraryNSView.downloadDetail(kind: "Disk Image", urlString: "https://www.userapi.com/a.iso")
-        #expect(detail == BrowserStrings.libraryDownloadKindFromHost(kind: "Disk Image", host: "userapi.com"))
-        #expect(BrowserLibraryNSView.downloadDetail(kind: nil, urlString: "https://example.com/x") == "example.com")
+        let detail = BrowserLibraryNSView.downloadDetail(
+            fileName: "hello-world-master.zip",
+            urlString: "https://codeload.github.com/octocat/Hello-World/zip/refs/heads/master",
+        )
+        #expect(detail == BrowserStrings.libraryDownloadKindFromHost(
+            kind: BrowserStrings.libraryDownloadKindZipArchive,
+            host: "github.com",
+        ))
+        #expect(BrowserLibraryNSView.downloadDetail(fileName: "x", urlString: "about:blank")
+            == BrowserStrings.libraryDownloadKindDownload)
+    }
+
+    @Test func aDownloadsKindFollowsItsExtension() {
+        let kinds = [
+            "a.zip": BrowserStrings.libraryDownloadKindZipArchive,
+            "a.tar.gz": BrowserStrings.libraryDownloadKindArchive,
+            "a.dmg": BrowserStrings.libraryDownloadKindDiskImage,
+            "a.pdf": BrowserStrings.libraryDownloadKindPDF,
+            "a.png": BrowserStrings.libraryDownloadKindImage,
+            "a.mp4": BrowserStrings.libraryDownloadKindMovie,
+            "a.mp3": BrowserStrings.libraryDownloadKindAudio,
+            "1Mb.dat": BrowserStrings.libraryDownloadKindDownload,
+        ]
+        for (name, kind) in kinds {
+            #expect(BrowserLibraryNSView.downloadKind(fileName: name) == kind, "\(name)")
+        }
     }
 
     @Test func downloadsAreGroupedByDay() {

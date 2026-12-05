@@ -77,7 +77,7 @@ enum BrowserLibraryLayout {
     /// The lists start under the search field.
     static let listTop: CGFloat = 56
     static let rowHeight: CGFloat = 56
-    static let headerHeight: CGFloat = 26
+    static let headerHeight: CGFloat = 27
     static let mediaTileSize: CGFloat = 132
     static let mediaTileGap: CGFloat = 16
 
@@ -423,15 +423,31 @@ final class BrowserLibraryNSView: NSView, NSTextFieldDelegate {
         return formatter.string(from: date)
     }
 
-    /// A finished download's kind as Finder names it and the site it came from,
-    /// such as "Disk Image from example.com".
-    static func downloadDetail(kind: String?, urlString: String) -> String? {
-        let host = URLComponents(string: urlString)?.host.map {
-            $0.hasPrefix("www.") ? String($0.dropFirst(4)) : $0
+    /// A finished download's kind and the site it came from, such as
+    /// "Zip Archive from github.com" for a file from codeload.github.com.
+    static func downloadDetail(fileName: String, urlString: String) -> String {
+        let kind = downloadKind(fileName: fileName)
+        guard let host = URLComponents(string: urlString)?.host, !host.isEmpty else { return kind }
+        let site = BrowserPublicSuffixDomainParser.shared.parse(host: host)?.registrableDomain
+            ?? (host.hasPrefix("www.") ? String(host.dropFirst(4)) : host)
+        return BrowserStrings.libraryDownloadKindFromHost(kind: kind, host: site)
+    }
+
+    /// A short kind for a downloaded file by its extension; anything else is a "Download".
+    static func downloadKind(fileName: String) -> String {
+        guard let type = UTType(filenameExtension: (fileName as NSString).pathExtension) else {
+            return BrowserStrings.libraryDownloadKindDownload
         }
-        guard let kind, !kind.isEmpty else { return host }
-        guard let host, !host.isEmpty else { return kind }
-        return BrowserStrings.libraryDownloadKindFromHost(kind: kind, host: host)
+        let kinds: [(UTType, String)] = [
+            (.zip, BrowserStrings.libraryDownloadKindZipArchive),
+            (.diskImage, BrowserStrings.libraryDownloadKindDiskImage),
+            (.archive, BrowserStrings.libraryDownloadKindArchive),
+            (.pdf, BrowserStrings.libraryDownloadKindPDF),
+            (.image, BrowserStrings.libraryDownloadKindImage),
+            (.movie, BrowserStrings.libraryDownloadKindMovie),
+            (.audio, BrowserStrings.libraryDownloadKindAudio),
+        ]
+        return kinds.first { type.conforms(to: $0.0) }?.1 ?? BrowserStrings.libraryDownloadKindDownload
     }
 
     /// The archived page's address without `https://` and `www.`, its path and
@@ -714,13 +730,8 @@ final class BrowserLibraryNSView: NSView, NSTextFieldDelegate {
             let progress: Double? = item.state == .inProgress && total > 0
                 ? Double(item.receivedBytes) / Double(total)
                 : nil
-            let kind = item.state == .completed
-                ? item.fileURL
-                    .flatMap { try? $0.resourceValues(forKeys: [.localizedTypeDescriptionKey]) }?
-                    .localizedTypeDescription
-                : nil
             let detail = item.state == .completed
-                ? Self.downloadDetail(kind: kind, urlString: item.urlString) ?? downloads.detailText(for: item)
+                ? Self.downloadDetail(fileName: name, urlString: item.urlString)
                 : downloads.detailText(for: item)
             result.append(.item(BrowserLibraryRowContent(
                 title: name,
@@ -1481,8 +1492,8 @@ final class BrowserLibraryRow: BrowserNativePressableView {
         }
         // A label draws 2 pt in from its frame.
         let textX: CGFloat = isTiled ? 56 : 42
-        title.frame = NSRect(x: textX, y: 11.25, width: max(bounds.width - textX - trailing, 0), height: 17)
-        detail.frame = NSRect(x: textX, y: 30.25, width: max(bounds.width - textX - trailing, 0), height: 15)
+        title.frame = NSRect(x: textX, y: 10.75, width: max(bounds.width - textX - trailing, 0), height: 17)
+        detail.frame = NSRect(x: textX, y: 29.75, width: max(bounds.width - textX - trailing, 0), height: 15)
     }
 
     override func interactionChanged() {

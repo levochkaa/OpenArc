@@ -1058,6 +1058,14 @@
 "browser.library.more_actions" = "More";
 "browser.command_bar.close" = "Close";
 "browser.library.download_kind_from_host" = "%1$@ from %2$@";
+"browser.library.download_kind.download" = "Download";
+"browser.library.download_kind.zip_archive" = "Zip Archive";
+"browser.library.download_kind.disk_image" = "Disk Image";
+"browser.library.download_kind.archive" = "Archive";
+"browser.library.download_kind.pdf" = "PDF";
+"browser.library.download_kind.image" = "Image";
+"browser.library.download_kind.movie" = "Movie";
+"browser.library.download_kind.audio" = "Audio";
 "browser.downloads.cancel" = "Cancel Download";
 "browser.library.media_sources" = "Show media from:";
 "browser.library.media_source.documents" = "Documents";
