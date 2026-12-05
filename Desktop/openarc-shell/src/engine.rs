@@ -403,6 +403,23 @@ impl PageEngine for EmbeddedChromeEngine {
         openarc_chrome::embed::close(page);
     }
 
+    unsafe fn attach_page(&self, page: PageId, parent: *mut c_void) -> bool {
+        // Hidden at first: the shell shows it and gives it its size once it has a place.
+        openarc_chrome::embed::attach_page(page, parent as usize as u64, (1, 1), true)
+    }
+
+    fn find(&self, page: PageId, text: &str, forward: bool, find_next: bool) {
+        openarc_chrome::embed::find(page, text, forward, find_next);
+    }
+
+    fn stop_finding(&self, page: PageId) {
+        openarc_chrome::embed::stop_finding(page);
+    }
+
+    fn set_muted(&self, page: PageId, muted: bool) {
+        openarc_chrome::embed::set_muted(page, muted);
+    }
+
     fn reserve_key(&self, keystroke: &gpui::Keystroke, id: u32) -> bool {
         let Some((code, flags)) = reserved_key(keystroke) else {
             return false;

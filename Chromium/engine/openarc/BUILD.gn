@@ -9,12 +9,20 @@ source_set("embed") {
     "embed_page.cc",
     "embed_page.h",
     "openarc_embed.h",
+    "tab_pages.cc",
+    "tab_pages.h",
   ]
   deps = [
     "//base",
     "//chrome/browser",
     "//chrome/browser/profiles:profile",
+    "//chrome/browser/ui/browser_window",
+    "//chrome/browser/ui/browser_window:create_browser_window",
+    "//chrome/browser/ui/tabs:tab_strip",
+    "//chrome/browser/ui/tabs:utils",
+    "//components/find_in_page",
     "//components/input",
+    "//components/tabs:public",
     "//components/keep_alive_registry",
     "//content/public/browser",
     "//content/public/common",
@@ -61,8 +69,8 @@ source_set("core") {
     "shared/BrowserFormObserverScript.h",
     "shared/BrowserProtectedMediaObserverScript.h",
     "shared/BrowserProtectedVideoBridgeScript.h",
+    "tab_pages.cc",
     "tab_pages.h",
-    "tab_pages.mm",
   ]
   frameworks = [ "Cocoa.framework" ]
   deps = [

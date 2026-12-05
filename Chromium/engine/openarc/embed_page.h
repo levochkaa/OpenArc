@@ -1,6 +1,7 @@
-// OpenArc's pages on Windows and Linux (openarc_embed.h): Chrome's WebContents in a views widget that is a child
-// window of the GPUI shell's page holder, the way CEF hosts a windowed browser (CEF's views_widget patch lets a
-// widget take a native parent).
+// OpenArc's pages on Windows and Linux (openarc_embed.h): Chrome's WebContents, held as tabs of a hidden Chrome
+// Browser per profile so Chrome's tab helpers attach (extensions, passwords, permissions, find), each shown in a
+// views widget that is a child window of the GPUI shell's page holder, the way CEF hosts a windowed browser (CEF's
+// views_widget patch lets a widget take a native parent).
 #ifndef OPENARC_EMBED_PAGE_H_
 #define OPENARC_EMBED_PAGE_H_
 
@@ -21,6 +22,10 @@ void CommandPage(oa_chrome_page_id page, int command);
 void SetPageHidden(oa_chrome_page_id page, bool hidden);
 void SetPageFocus(oa_chrome_page_id page, bool focus);
 void SetPageBounds(oa_chrome_page_id page, int x, int y, int width, int height);
+bool AttachPage(oa_chrome_page_id page, uint64_t parent, int width, int height, bool hidden);
+void FindInPage(oa_chrome_page_id page, const char* text, bool forward, bool find_next);
+void StopFindingInPage(oa_chrome_page_id page);
+void SetPageMuted(oa_chrome_page_id page, bool muted);
 void ClosePage(oa_chrome_page_id page);
 // Closes every page and reports all_pages_closed; `done` runs after it.
 void CloseAllPages(void (*done)());

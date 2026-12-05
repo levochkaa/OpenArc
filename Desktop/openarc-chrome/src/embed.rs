@@ -10,7 +10,7 @@ use std::{
 use crate::{PageEvent, PageId};
 
 /// `OA_CHROME_EMBED_VERSION` this side speaks.
-pub const VERSION: u32 = 1;
+pub const VERSION: u32 = 2;
 
 pub mod key_modifiers {
     pub const SHIFT: u32 = 1 << 0;
@@ -32,6 +32,9 @@ struct Events {
     page_closed: extern "C" fn(*mut c_void, PageId),
     all_pages_closed: extern "C" fn(*mut c_void),
     reserved_key: extern "C" fn(*mut c_void, PageId, u32),
+    page_opened: extern "C" fn(*mut c_void, PageId, PageId, *const c_char, bool),
+    find_result: extern "C" fn(*mut c_void, PageId, i64, i64, bool),
+    audible_changed: extern "C" fn(*mut c_void, PageId, bool),
 }
 
 /// The engine's table (`oa_chrome_api`).
@@ -49,6 +52,10 @@ pub struct Api {
     page_close: extern "C" fn(PageId),
     quit: extern "C" fn(),
     watch_fd: extern "C" fn(c_int, u32, extern "C" fn(*mut c_void), *mut c_void),
+    page_attach: extern "C" fn(PageId, u64, c_int, c_int, bool) -> bool,
+    page_find: extern "C" fn(PageId, *const c_char, bool, bool),
+    page_stop_finding: extern "C" fn(PageId),
+    page_set_muted: extern "C" fn(PageId, bool),
 }
 
 // SAFETY: the engine's table is immutable and lives for the process; it is only called on the UI thread.
@@ -130,6 +137,16 @@ extern "C" fn reserved_key(context: *mut c_void, page: PageId, id: u32) {
     sink(context)(PageEvent::ReservedKey(page, id));
 }
 
+extern "C" fn page_opened(context: *mut c_void, opener: PageId, page: PageId, url: *const c_char, foreground: bool) {
+    sink(context)(PageEvent::Opened { opener, page, url: text(url), foreground });
+}
+extern "C" fn find_result(context: *mut c_void, page: PageId, matches: i64, active: i64, final_update: bool) {
+    sink(context)(PageEvent::FindResult { page, matches, active, final_update });
+}
+extern "C" fn audible_changed(context: *mut c_void, page: PageId, audible: bool) {
+    sink(context)(PageEvent::AudibleChanged { page, audible });
+}
+
 /// `sink` receives every page's events for the rest of the process.
 pub fn set_events(sink: impl Fn(PageEvent) + 'static) {
     let sink: Box<Sink> = Box::new(Box::new(sink));
@@ -145,6 +162,9 @@ pub fn set_events(sink: impl Fn(PageEvent) + 'static) {
         page_closed,
         all_pages_closed,
         reserved_key,
+        page_opened,
+        find_result,
+        audible_changed,
     };
     // The engine copies the table; the sink stays leaked for the process.
     (api().set_events)(&events);
@@ -188,6 +208,25 @@ pub fn set_bounds(page: PageId, bounds: (i32, i32, i32, i32)) {
 
 pub fn close(page: PageId) {
     (api().page_close)(page);
+}
+
+/// Places a page [`PageEvent::Opened`] reported in `parent`, as [`create_page`] does. False for an unknown page.
+pub fn attach_page(page: PageId, parent: u64, size: (i32, i32), hidden: bool) -> bool {
+    (api().page_attach)(page, parent, size.0, size.1, hidden)
+}
+
+/// Finds `text` forward or back; `find_next` moves on from the current match of the same text.
+pub fn find(page: PageId, text: &str, forward: bool, find_next: bool) {
+    let text = CString::new(text).unwrap_or_default();
+    (api().page_find)(page, text.as_ptr(), forward, find_next);
+}
+
+pub fn stop_finding(page: PageId) {
+    (api().page_stop_finding)(page);
+}
+
+pub fn set_muted(page: PageId, muted: bool) {
+    (api().page_set_muted)(page, muted);
 }
 
 /// Closes every page ([`PageEvent::AllClosed`] follows) and ends the process.

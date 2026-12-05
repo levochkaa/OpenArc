@@ -14,7 +14,7 @@
 extern "C" {
 #endif
 
-#define OA_CHROME_EMBED_VERSION 1u
+#define OA_CHROME_EMBED_VERSION 2u
 
 /// A page the engine made, numbered from 1. 0 is no page.
 typedef uint64_t oa_chrome_page_id;
@@ -55,6 +55,13 @@ typedef struct oa_chrome_events {
   void (*all_pages_closed)(void* context);
   /// A key kept with reserve_key was pressed in a page, which never saw it.
   void (*reserved_key)(void* context, oa_chrome_page_id page, uint32_t id);
+  /// Version 2. Chrome opened a page with its contents (a link with a target, window.open, an extension's tab),
+  /// so its opener stays; it shows once page_attach gives it a place.
+  void (*page_opened)(void* context, oa_chrome_page_id opener, oa_chrome_page_id page, const char* url, bool foreground);
+  /// A find (page_find) counted `matches`; `active` is the selected one, from 1.
+  void (*find_result)(void* context, oa_chrome_page_id page, int64_t matches, int64_t active, bool final_update);
+  /// The page started or stopped making sound.
+  void (*audible_changed)(void* context, oa_chrome_page_id page, bool audible);
 } oa_chrome_events;
 
 typedef struct oa_chrome_api {
@@ -78,6 +85,12 @@ typedef struct oa_chrome_api {
   void (*quit)(void);
   /// Linux: calls `ready` on the UI thread whenever `fd` can be read, and at least every `interval_ms`.
   void (*watch_fd)(int fd, uint32_t interval_ms, void (*ready)(void* context), void* context);
+  /// Version 2. Places a page page_opened reported in `parent`, as page_create does.
+  bool (*page_attach)(oa_chrome_page_id page, uint64_t parent, int width, int height, bool hidden);
+  /// Finds `text` forward or back; `find_next` moves on from the current match of the same text.
+  void (*page_find)(oa_chrome_page_id page, const char* text, bool forward, bool find_next);
+  void (*page_stop_finding)(oa_chrome_page_id page);
+  void (*page_set_muted)(oa_chrome_page_id page, bool muted);
 } oa_chrome_api;
 
 /// The shell library's entry: starts the shell on Chrome's UI thread and returns 0, or not 0 when it cannot run.

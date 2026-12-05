@@ -1,4 +1,5 @@
-// OpenArc's pages on Windows and Linux; see embed_page.h. The widget set-up follows CEF's native widget delegate
+// OpenArc's pages on Windows and Linux; see embed_page.h. The hidden Browser follows the macOS layer
+// (chrome_page.mm); the widget set-up follows CEF's native widget delegate
 // (libcef/browser/native/native_widget_delegate.cc, BSD license).
 
 #include "openarc/embed_page.h"
@@ -9,27 +10,44 @@
 #include <utility>
 #include <vector>
 
+#include "base/compiler_specific.h"
 #include "base/functional/bind.h"
 #include "base/memory/raw_ptr.h"
-#include "base/compiler_specific.h"
+#include "base/memory/weak_ptr.h"
 #include "base/no_destructor.h"
+#include "base/scoped_observation.h"
 #include "base/strings/utf_string_conversions.h"
 #include "base/task/single_thread_task_runner.h"
 #include "build/build_config.h"
+#include "chrome/browser/lifetime/browser_shutdown.h"
+#include "chrome/browser/openarc_engine_hooks.h"
 #include "chrome/browser/profiles/profile.h"
-#include "content/public/browser/keyboard_event_processing_result.h"
+#include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
+#include "chrome/browser/ui/browser_window/public/create_browser_window.h"
+#include "chrome/browser/ui/tabs/tab_enums.h"
+#include "ui/base/base_window.h"
+#include "chrome/browser/ui/tabs/tab_muted_utils.h"
+#include "chrome/browser/ui/tabs/tab_strip_model.h"
+#include "chrome/browser/ui/tabs/tab_strip_model_observer.h"
+#include "components/find_in_page/find_result_observer.h"
+#include "components/find_in_page/find_tab_helper.h"
+#include "components/find_in_page/find_types.h"
+#include "components/input/native_web_keyboard_event.h"
+#include "components/tabs/public/tab_interface.h"
 #include "content/public/browser/navigation_controller.h"
 #include "content/public/browser/navigation_handle.h"
+#include "content/public/browser/render_frame_host.h"
 #include "content/public/browser/web_contents.h"
-#include "content/public/browser/web_contents_delegate.h"
 #include "content/public/browser/web_contents_observer.h"
-#include "components/input/native_web_keyboard_event.h"
+#include "openarc/tab_pages.h"
 #include "third_party/blink/public/common/input/web_input_event.h"
 #include "third_party/blink/public/mojom/favicon/favicon_url.mojom.h"
 #include "ui/aura/window.h"
 #include "ui/aura/window_tree_host.h"
 #include "ui/base/page_transition_types.h"
+#include "ui/views/controls/webview/openarc_hosted_page.h"
 #include "ui/views/controls/webview/webview.h"
+#include "ui/views/view.h"
 #include "ui/views/widget/desktop_aura/desktop_native_widget_aura.h"
 #include "ui/views/widget/widget.h"
 #include "url/gurl.h"
@@ -60,6 +78,8 @@ DISABLE_CFI_ICALL void Notify(Function function, Arguments... arguments) {
 Profile* g_profile = nullptr;
 oa_chrome_page_id g_next_id = 1;
 bool g_quitting = false;
+// While OpenArc adds a page of its own to a host's tab strip, which is no page Chrome opened.
+bool g_adding_own_page = false;
 void (*g_quit_done)() = nullptr;
 
 struct ReservedKey {
@@ -90,10 +110,24 @@ uint32_t KeyModifiers(int event_modifiers) {
   return modifiers;
 }
 
+void Later(base::OnceClosure task) {
+  base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(FROM_HERE, std::move(task));
+}
+
 class Page;
 std::map<oa_chrome_page_id, std::unique_ptr<Page>>& Pages() {
   static base::NoDestructor<std::map<oa_chrome_page_id, std::unique_ptr<Page>>> pages;
   return *pages;
+}
+
+std::map<const content::WebContents*, Page*>& PagesByContents() {
+  static base::NoDestructor<std::map<const content::WebContents*, Page*>> pages;
+  return *pages;
+}
+
+Page* PageFor(const content::WebContents* contents) {
+  auto it = PagesByContents().find(contents);
+  return it == PagesByContents().end() ? nullptr : it->second;
 }
 
 void ReportAllClosedIfQuitting() {
@@ -108,14 +142,167 @@ void ReportAllClosedIfQuitting() {
   }
 }
 
-class Page : public content::WebContentsObserver, public content::WebContentsDelegate {
+// The hidden Browser that holds a profile's pages as tabs, so Chrome's tab helpers attach, and what arrives in it
+// that OpenArc didn't put there: a page's pop-up or a link opened in a new tab, which becomes an OpenArc page.
+class PageHost : public TabStripModelObserver {
  public:
-  Page(oa_chrome_page_id id, gfx::AcceleratedWidget parent, const gfx::Size& size, bool hidden)
-      : id_(id) {
-    contents_ = content::WebContents::Create(content::WebContents::CreateParams(g_profile));
-    contents_->SetDelegate(this);
-    Observe(contents_.get());
+  explicit PageHost(BrowserWindowInterface* browser) : browser_(browser) {
+    // Never navigated, so the blank page has no renderer process; it stays the active tab, so Chrome's window,
+    // never shown, has no page of OpenArc's to show.
+    std::unique_ptr<content::WebContents> blank =
+        content::WebContents::Create(content::WebContents::CreateParams(browser->GetProfile()));
+    placeholder_ = blank.get();
+    browser->GetTabStripModel()->AppendWebContents(std::move(blank), /*foreground=*/true);
+    browser->GetTabStripModel()->AddObserver(this);
+  }
 
+  BrowserWindowInterface* browser() { return browser_; }
+
+  void Add(std::unique_ptr<content::WebContents> contents) {
+    g_adding_own_page = true;
+    browser_->GetTabStripModel()->AppendWebContents(std::move(contents), /*foreground=*/false);
+    g_adding_own_page = false;
+    KeepPlaceholderActive();
+  }
+
+  void KeepPlaceholderActive() {
+    TabStripModel* tabs = browser_->GetTabStripModel();
+    int index = tabs->GetIndexOfWebContents(placeholder_);
+    if (index != TabStripModel::kNoTab && tabs->active_index() != index) {
+      tabs->ActivateTabAt(index);
+    }
+  }
+
+  // Takes the page out of the tab strip and destroys it, without its unload handlers.
+  void Destroy(content::WebContents* contents) {
+    TabStripModel* tabs = browser_ ? browser_->GetTabStripModel() : nullptr;
+    int index = tabs ? tabs->GetIndexOfWebContents(contents) : TabStripModel::kNoTab;
+    if (index != TabStripModel::kNoTab) {
+      tabs->DetachAndDeleteWebContentsAt(index);
+    }
+  }
+
+  void OnTabStripModelChanged(TabStripModel* model,
+                              const TabStripModelChange& change,
+                              const TabStripSelectionChange& selection) override {
+    if (change.type() != TabStripModelChange::kInserted || g_adding_own_page) {
+      return;
+    }
+    for (const auto& inserted : change.GetInsert()->contents) {
+      content::WebContents* page = inserted.contents;
+      if (page == placeholder_ || PageFor(page)) {
+        continue;
+      }
+      content::WebContents* opener = nullptr;
+      if (content::RenderFrameHost* frame = page->GetOpener()) {
+        opener = content::WebContents::FromRenderFrameHost(frame);
+      }
+      if (!opener) {
+        if (tabs::TabInterface* tab = model->GetOpenerOfTabAt(inserted.index)) {
+          opener = tab->GetContents();
+        }
+      }
+      bool background = model->GetActiveWebContents() != page;
+      Later(base::BindOnce(&PageHost::Adopt, base::Unretained(this), page->GetWeakPtr(),
+                           opener ? opener->GetWeakPtr() : base::WeakPtr<content::WebContents>(), background));
+    }
+  }
+
+  void OnTabStripModelDestroyed(TabStripModel* model) override;
+
+ private:
+  void Adopt(base::WeakPtr<content::WebContents> page, base::WeakPtr<content::WebContents> opener, bool background);
+
+  raw_ptr<BrowserWindowInterface> browser_;
+  raw_ptr<content::WebContents> placeholder_ = nullptr;
+};
+
+std::map<Profile*, PageHost*>& Hosts() {
+  static base::NoDestructor<std::map<Profile*, PageHost*>> hosts;
+  return *hosts;
+}
+
+void PageHost::OnTabStripModelDestroyed(TabStripModel* model) {
+  for (auto it = Hosts().begin(); it != Hosts().end(); ++it) {
+    if (it->second == this) {
+      Hosts().erase(it);
+      break;
+    }
+  }
+  browser_ = nullptr;
+  placeholder_ = nullptr;
+}
+
+PageHost* HostOf(content::WebContents* contents) {
+  for (auto& [profile, host] : Hosts()) {
+    if (host->browser() &&
+        host->browser()->GetTabStripModel()->GetIndexOfWebContents(contents) != TabStripModel::kNoTab) {
+      return host;
+    }
+  }
+  return nullptr;
+}
+
+PageHost* HostFor(Profile* profile) {
+  auto it = Hosts().find(profile);
+  if (it != Hosts().end() && it->second->browser() && !it->second->browser()->IsDeleteScheduled()) {
+    return it->second;
+  }
+  if (it != Hosts().end()) {
+    Hosts().erase(it);
+  }
+  if (g_quitting || browser_shutdown::IsTryingToQuit() || browser_shutdown::HasShutdownStarted()) {
+    return nullptr;
+  }
+  // Never shown: Chrome's window exists only to hold the tabs.
+  BrowserWindowInterface* browser = CreateBrowserWindow(BrowserWindowCreateParams(*profile, false));
+  if (!browser) {
+    return nullptr;
+  }
+  if (views::Widget* widget = views::Widget::GetWidgetForNativeWindow(browser->GetWindow()->GetNativeWindow())) {
+    widget->SetNativeWindowProperty(views::kOpenArcPageHostWindow, widget);
+    widget->GetRootView()->SetCanProcessEventsWithinSubtree(false);
+  }
+  auto* host = new PageHost(browser);
+  Hosts()[profile] = host;
+  return host;
+}
+
+class Page : public content::WebContentsObserver, public find_in_page::FindResultObserver {
+ public:
+  // A page OpenArc made, or one Chrome opened that OpenArc takes (`opened`); it shows once Attach places it.
+  Page(oa_chrome_page_id id, content::WebContents* contents) : id_(id), contents_(contents) {
+    contents_->SetUserData(views::OpenArcHostedPageKey(), std::make_unique<base::SupportsUserData::Data>());
+    PagesByContents()[contents_] = this;
+    Observe(contents_);
+    if (auto* find = find_in_page::FindTabHelper::FromWebContents(contents_)) {
+      find_observation_.Observe(find);
+    }
+  }
+
+  ~Page() override {
+    find_observation_.Reset();
+    Observe(nullptr);
+    if (web_view_) {
+      web_view_->SetWebContents(nullptr);
+    }
+    widget_.reset();
+    if (contents_) {
+      PagesByContents().erase(contents_);
+      if (PageHost* host = HostOf(contents_)) {
+        host->Destroy(contents_);
+      }
+    }
+  }
+
+  oa_chrome_page_id id() const { return id_; }
+  content::WebContents* contents() const { return contents_; }
+
+  // Shows the page in a views widget that is a child window of `parent`.
+  void Attach(gfx::AcceleratedWidget parent, const gfx::Size& size, bool hidden) {
+    if (widget_ || !contents_) {
+      return;
+    }
     widget_ = std::make_unique<views::Widget>();
     views::Widget::InitParams params(views::Widget::InitParams::CLIENT_OWNS_WIDGET,
                                      views::Widget::InitParams::TYPE_CONTROL);
@@ -127,22 +314,12 @@ class Page : public content::WebContentsObserver, public content::WebContentsDel
     params.remove_standard_frame = true;
     params.activatable = views::Widget::InitParams::Activatable::kYes;
     widget_->Init(std::move(params));
-    auto web_view = std::make_unique<views::WebView>(g_profile);
-    web_view->SetWebContents(contents_.get());
+    // This widget's WebView attaches the page, which every other WebView leaves alone.
+    widget_->SetNativeWindowProperty(views::kOpenArcPageHolderWindow, widget_.get());
+    auto web_view = std::make_unique<views::WebView>(Profile::FromBrowserContext(contents_->GetBrowserContext()));
+    web_view->SetWebContents(contents_);
     web_view_ = widget_->SetContentsView(std::move(web_view));
     SetHidden(hidden);
-  }
-
-  ~Page() override {
-    Observe(nullptr);
-    if (contents_) {
-      contents_->SetDelegate(nullptr);
-    }
-    if (web_view_) {
-      web_view_->SetWebContents(nullptr);
-    }
-    widget_.reset();
-    contents_.reset();
   }
 
   void Load(const std::string& url) {
@@ -174,6 +351,9 @@ class Page : public content::WebContentsObserver, public content::WebContentsDel
   }
 
   void SetHidden(bool hidden) {
+    if (!widget_) {
+      return;
+    }
     if (hidden) {
       widget_->Hide();
       contents_->WasHidden();
@@ -184,7 +364,7 @@ class Page : public content::WebContentsObserver, public content::WebContentsDel
   }
 
   void SetFocus(bool focus) {
-    if (!focus) {
+    if (!focus || !widget_) {
       return;
     }
     gfx::AcceleratedWidget window = widget_->GetNativeWindow()->GetHost()->GetAcceleratedWidget();
@@ -198,6 +378,9 @@ class Page : public content::WebContentsObserver, public content::WebContentsDel
   }
 
   void SetBounds(int width, int height) {
+    if (!widget_) {
+      return;
+    }
     // Device pixels to the widget's DIPs; the widget is a child window at its parent's origin.
     float scale = widget_->GetNativeWindow()->GetHost()->device_scale_factor();
     if (scale <= 0) {
@@ -206,109 +389,183 @@ class Page : public content::WebContentsObserver, public content::WebContentsDel
     widget_->SetBounds(gfx::Rect(0, 0, static_cast<int>(width / scale), static_cast<int>(height / scale)));
   }
 
-  // content::WebContentsObserver
-  void DidFinishNavigation(content::NavigationHandle* navigation) override {
-    if (navigation->IsInPrimaryMainFrame() && navigation->HasCommitted() && g_events.address_changed) {
-      Notify(g_events.address_changed, id_, contents_->GetLastCommittedURL().spec().c_str());
+  void Find(const std::string& text, bool forward, bool find_next) {
+    auto* find = find_in_page::FindTabHelper::FromWebContents(contents_);
+    if (!find) {
+      return;
     }
-  }
-  void TitleWasSet(content::NavigationEntry*) override {
-    if (g_events.title_changed) {
-      Notify(g_events.title_changed, id_, base::UTF16ToUTF8(contents_->GetTitle()).c_str());
+    if (!find_next) {
+      find->StopFinding(find_in_page::SelectionAction::kKeep);
     }
+    find->StartFinding(base::UTF8ToUTF16(text), forward, /*case_sensitive=*/false, /*find_match=*/true);
   }
-  void DidUpdateFaviconURL(content::RenderFrameHost*,
-                           const std::vector<blink::mojom::FaviconURLPtr>& candidates,
-                           blink::mojom::FaviconUpdateReason) override {
-    if (g_events.favicon_changed) {
-      const std::string url = candidates.empty() ? std::string() : candidates.front()->icon_url.spec();
-      Notify(g_events.favicon_changed, id_, url.c_str());
-    }
-  }
-  void DidStartLoading() override { ReportLoading(true); }
-  void DidStopLoading() override { ReportLoading(false); }
-  void OnWebContentsFocused(content::RenderWidgetHost*) override {
-    if (g_events.page_focused) {
-      Notify(g_events.page_focused, id_);
+
+  void StopFinding() {
+    if (auto* find = find_in_page::FindTabHelper::FromWebContents(contents_)) {
+      find->StopFinding(find_in_page::SelectionAction::kKeep);
     }
   }
 
-  // content::WebContentsDelegate
-  content::WebContents* OpenURLFromTab(
-      content::WebContents* source,
-      const content::OpenURLParams& params,
-      base::OnceCallback<void(content::NavigationHandle&)> navigation_handle_callback) override {
-    if (params.disposition == WindowOpenDisposition::kCurrentTab) {
-      content::NavigationController::LoadURLParams load(params);
-      auto handle = source->GetController().LoadURLWithParams(load);
-      if (handle && navigation_handle_callback) {
-        std::move(navigation_handle_callback).Run(*handle);
-      }
-      return source;
-    }
-    RequestOpen(params.url, params.disposition);
-    return nullptr;
+  void SetMuted(bool muted) {
+    SetTabAudioMuted(contents_, muted, TabMutedReason::kAudioIndicator, std::string());
   }
-  content::WebContents* AddNewContents(content::WebContents*,
-                                       std::unique_ptr<content::WebContents>,
-                                       const GURL& target_url,
-                                       WindowOpenDisposition disposition,
-                                       const blink::mojom::WindowFeatures&,
-                                       bool,
-                                       bool*) override {
-    // The shell opens the address as a tab of its own; the page Chrome made for it goes.
-    RequestOpen(target_url, disposition);
-    return nullptr;
-  }
-  content::KeyboardEventProcessingResult PreHandleKeyboardEvent(
-      content::WebContents*,
-      const input::NativeWebKeyboardEvent& event) override {
-    if (event.GetType() != blink::WebInputEvent::Type::kRawKeyDown &&
-        event.GetType() != blink::WebInputEvent::Type::kKeyUp) {
-      return content::KeyboardEventProcessingResult::NOT_HANDLED;
+
+  // Keys in the page: one the shell keeps goes to it, every other to the page; Chrome's own shortcuts never run.
+  int HandleKey(const input::NativeWebKeyboardEvent& event, bool unhandled) {
+    if (unhandled || (event.GetType() != blink::WebInputEvent::Type::kRawKeyDown &&
+                      event.GetType() != blink::WebInputEvent::Type::kKeyUp)) {
+      return 0;
     }
     const uint32_t modifiers = KeyModifiers(event.GetModifiers());
     for (const ReservedKey& key : ReservedKeys()) {
       if (key.windows_key_code == event.windows_key_code && key.modifiers == modifiers) {
-        if (event.GetType() == blink::WebInputEvent::Type::kRawKeyDown && g_events.reserved_key) {
+        if (event.GetType() == blink::WebInputEvent::Type::kRawKeyDown) {
           Notify(g_events.reserved_key, id_, key.id);
         }
-        return content::KeyboardEventProcessingResult::HANDLED;
+        return 1;
       }
     }
-    return content::KeyboardEventProcessingResult::NOT_HANDLED;
+    return 0;
   }
+
+  // content::WebContentsObserver
+  void DidFinishNavigation(content::NavigationHandle* navigation) override {
+    if (navigation->IsInPrimaryMainFrame() && navigation->HasCommitted()) {
+      Notify(g_events.address_changed, id_, contents_->GetLastCommittedURL().spec().c_str());
+    }
+  }
+  void TitleWasSet(content::NavigationEntry*) override {
+    Notify(g_events.title_changed, id_, base::UTF16ToUTF8(contents_->GetTitle()).c_str());
+  }
+  void DidUpdateFaviconURL(content::RenderFrameHost*,
+                           const std::vector<blink::mojom::FaviconURLPtr>& candidates,
+                           blink::mojom::FaviconUpdateReason) override {
+    const std::string url = candidates.empty() ? std::string() : candidates.front()->icon_url.spec();
+    Notify(g_events.favicon_changed, id_, url.c_str());
+  }
+  void DidStartLoading() override { ReportLoading(true); }
+  void DidStopLoading() override { ReportLoading(false); }
+  void OnWebContentsFocused(content::RenderWidgetHost*) override { Notify(g_events.page_focused, id_); }
+  void OnAudioStateChanged(bool audible) override { Notify(g_events.audible_changed, id_, audible); }
+  void WebContentsDestroyed() override {
+    // Chrome closed the page itself (window.close()): the shell's tab goes.
+    PagesByContents().erase(contents_);
+    contents_ = nullptr;
+    Observe(nullptr);
+    Later(base::BindOnce(&Page::Forget, id_));
+  }
+
+  // find_in_page::FindResultObserver
+  void OnFindResultAvailable(content::WebContents* contents) override {
+    auto* find = find_in_page::FindTabHelper::FromWebContents(contents);
+    if (!find) {
+      return;
+    }
+    const find_in_page::FindNotificationDetails& details = find->find_result();
+    Notify(g_events.find_result, id_, static_cast<int64_t>(details.number_of_matches()),
+           static_cast<int64_t>(details.active_match_ordinal()), details.final_update());
+  }
+  void OnFindTabHelperDestroyed(find_in_page::FindTabHelper* helper) override { find_observation_.Reset(); }
 
  private:
-  void ReportLoading(bool loading) {
-    if (g_events.loading_changed) {
-      auto& controller = contents_->GetController();
-      Notify(g_events.loading_changed, id_, loading, controller.CanGoBack(), controller.CanGoForward());
+  static void Forget(oa_chrome_page_id id) {
+    auto it = Pages().find(id);
+    if (it == Pages().end()) {
+      return;
     }
+    Pages().erase(it);
+    Notify(g_events.page_closed, id);
+    ReportAllClosedIfQuitting();
   }
 
-  void RequestOpen(const GURL& url, WindowOpenDisposition disposition) {
-    if (g_events.open_requested && url.is_valid()) {
-      Notify(g_events.open_requested, id_, url.spec().c_str(),
-                              disposition != WindowOpenDisposition::kNewBackgroundTab);
-    }
+  void ReportLoading(bool loading) {
+    auto& controller = contents_->GetController();
+    Notify(g_events.loading_changed, id_, loading, controller.CanGoBack(), controller.CanGoForward());
   }
 
   const oa_chrome_page_id id_;
-  std::unique_ptr<content::WebContents> contents_;
+  raw_ptr<content::WebContents> contents_;
   std::unique_ptr<views::Widget> widget_;
   raw_ptr<views::WebView> web_view_ = nullptr;
+  base::ScopedObservation<find_in_page::FindTabHelper, find_in_page::FindResultObserver> find_observation_{this};
 };
+
+void PageHost::Adopt(base::WeakPtr<content::WebContents> page,
+                     base::WeakPtr<content::WebContents> opener,
+                     bool background) {
+  if (!page || !browser_) {
+    return;
+  }
+  if (!background) {
+    KeepPlaceholderActive();
+  }
+  Page* from = opener ? PageFor(opener.get()) : nullptr;
+  if (!from) {
+    // A page with no opener of OpenArc's (an extension's tab): it opens beside the latest page of its profile.
+    for (auto it = Pages().rbegin(); it != Pages().rend() && !from; ++it) {
+      if (it->second->contents() && it->second->contents()->GetBrowserContext() == page->GetBrowserContext()) {
+        from = it->second.get();
+      }
+    }
+  }
+  if (!from || g_quitting || !g_events.page_opened) {
+    Destroy(page.get());
+    return;
+  }
+  const oa_chrome_page_id id = g_next_id++;
+  Pages()[id] = std::make_unique<Page>(id, page.get());
+  Notify(g_events.page_opened, from->id(), id, page->GetVisibleURL().spec().c_str(), !background);
+}
 
 Page* Find(oa_chrome_page_id page) {
   auto it = Pages().find(page);
   return it == Pages().end() ? nullptr : it->second.get();
 }
 
+gfx::AcceleratedWidget ParentWidget(uint64_t parent) {
+#if BUILDFLAG(IS_WIN)
+  return reinterpret_cast<HWND>(static_cast<uintptr_t>(parent));
+#else
+  return static_cast<gfx::AcceleratedWidget>(parent);
+#endif
+}
+
+// Chrome's hooks for OpenArc's pages (chrome/browser/openarc_engine_hooks.h).
+int KeyEvent(content::WebContents* contents, const input::NativeWebKeyboardEvent& event, bool unhandled) {
+  Page* page = PageFor(contents);
+  return page ? page->HandleKey(event, unhandled) : -1;
+}
+
+// Element fullscreen stays in the page: Chrome's window, never shown, is not made fullscreen for it.
+bool PageFullscreen(content::WebContents* contents, bool enter) {
+  return PageFor(contents) != nullptr;
+}
+
+int PageIsFullscreen(const content::WebContents* contents) {
+  return PageFor(contents) ? 0 : -1;
+}
+
+// The shell shows no link under the pointer yet; Chrome's window, never shown, has nowhere to show it.
+bool TargetURL(content::WebContents* contents, const GURL& url) {
+  return PageFor(contents) != nullptr;
+}
+
+void NavigationThrottles(content::NavigationThrottleRegistry& registry) {
+  content::NavigationHandle& handle = registry.GetNavigationHandle();
+  if (handle.IsInPrimaryMainFrame() && PageFor(handle.GetWebContents())) {
+    registry.AddThrottle(CreateTabPageThrottle(registry));
+  }
+}
+
 }  // namespace
 
 void SetProfile(Profile* profile) {
   g_profile = profile;
+  g_key_event = &KeyEvent;
+  g_page_fullscreen = &PageFullscreen;
+  g_page_is_fullscreen = &PageIsFullscreen;
+  g_target_url = &TargetURL;
+  g_navigation_throttles = &NavigationThrottles;
 }
 
 void SetEvents(const oa_chrome_events* events) {
@@ -323,26 +580,43 @@ oa_chrome_page_id CreatePage(uint64_t parent, int width, int height, const char*
   if (!g_profile || g_quitting || !parent) {
     return 0;
   }
+  PageHost* host = HostFor(g_profile);
+  if (!host) {
+    return 0;
+  }
+  // The page starts hidden and counts as shown once its widget shows: Chromium otherwise counts a page as on
+  // screen until it has been shown once.
+  content::WebContents::CreateParams params(g_profile);
+  params.initially_hidden = true;
+  std::unique_ptr<content::WebContents> made = content::WebContents::Create(params);
+  content::WebContents* contents = made.get();
+  host->Add(std::move(made));
   const oa_chrome_page_id id = g_next_id++;
-#if BUILDFLAG(IS_WIN)
-  const gfx::AcceleratedWidget parent_widget = reinterpret_cast<HWND>(static_cast<uintptr_t>(parent));
-#else
-  const gfx::AcceleratedWidget parent_widget = static_cast<gfx::AcceleratedWidget>(parent);
-#endif
-  auto page = std::make_unique<Page>(id, parent_widget, gfx::Size(width, height), hidden);
+  auto page = std::make_unique<Page>(id, contents);
   Page* raw = page.get();
   Pages()[id] = std::move(page);
+  raw->Attach(ParentWidget(parent), gfx::Size(width, height), hidden);
   if (url && *url) {
     raw->Load(url);
   }
   // Reported once the shell's call returned, as CEF reports a page it made.
-  base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(FROM_HERE, base::BindOnce([](oa_chrome_page_id id) {
-                                                                if (Find(id) && g_events.page_created) {
-                                                                  Notify(g_events.page_created, id);
-                                                                }
-                                                              },
-                                                              id));
+  Later(base::BindOnce(
+      [](oa_chrome_page_id id) {
+        if (Find(id)) {
+          Notify(g_events.page_created, id);
+        }
+      },
+      id));
   return id;
+}
+
+bool AttachPage(oa_chrome_page_id page, uint64_t parent, int width, int height, bool hidden) {
+  Page* found = Find(page);
+  if (!found || !parent) {
+    return false;
+  }
+  found->Attach(ParentWidget(parent), gfx::Size(width, height), hidden);
+  return true;
 }
 
 void LoadPage(oa_chrome_page_id page, const char* url) {
@@ -375,6 +649,24 @@ void SetPageBounds(oa_chrome_page_id page, int, int, int width, int height) {
   }
 }
 
+void FindInPage(oa_chrome_page_id page, const char* text, bool forward, bool find_next) {
+  if (Page* found = Find(page)) {
+    found->Find(text ? text : "", forward, find_next);
+  }
+}
+
+void StopFindingInPage(oa_chrome_page_id page) {
+  if (Page* found = Find(page)) {
+    found->StopFinding();
+  }
+}
+
+void SetPageMuted(oa_chrome_page_id page, bool muted) {
+  if (Page* found = Find(page)) {
+    found->SetMuted(muted);
+  }
+}
+
 void ClosePage(oa_chrome_page_id page) {
   auto it = Pages().find(page);
   if (it == Pages().end()) {
@@ -383,16 +675,13 @@ void ClosePage(oa_chrome_page_id page) {
   // Destroyed after the call that asked, never inside one of the page's own callbacks.
   std::unique_ptr<Page> closing = std::move(it->second);
   Pages().erase(it);
-  base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(
-      FROM_HERE, base::BindOnce(
-                     [](std::unique_ptr<Page> closing, oa_chrome_page_id page) {
-                       closing.reset();
-                       if (g_events.page_closed) {
-                         Notify(g_events.page_closed, page);
-                       }
-                       ReportAllClosedIfQuitting();
-                     },
-                     std::move(closing), page));
+  Later(base::BindOnce(
+      [](std::unique_ptr<Page> closing, oa_chrome_page_id page) {
+        closing.reset();
+        Notify(g_events.page_closed, page);
+        ReportAllClosedIfQuitting();
+      },
+      std::move(closing), page));
 }
 
 void CloseAllPages(void (*done)()) {
@@ -403,8 +692,7 @@ void CloseAllPages(void (*done)()) {
     pages.push_back(id);
   }
   if (pages.empty()) {
-    base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(FROM_HERE,
-                                                                base::BindOnce(&ReportAllClosedIfQuitting));
+    Later(base::BindOnce(&ReportAllClosedIfQuitting));
     return;
   }
   for (oa_chrome_page_id page : pages) {

@@ -90,9 +90,10 @@ void Quit() {
 }
 
 const oa_chrome_api kApi = {
-    OA_CHROME_EMBED_VERSION, &embed::SetEvents,     &embed::ReserveKey,    &embed::CreatePage,
-    &embed::LoadPage,        &embed::CommandPage,   &embed::SetPageHidden, &embed::SetPageFocus,
-    &embed::SetPageBounds,   &embed::ClosePage,     &Quit,                 &WatchFd,
+    OA_CHROME_EMBED_VERSION, &embed::SetEvents,        &embed::ReserveKey,        &embed::CreatePage,
+    &embed::LoadPage,        &embed::CommandPage,      &embed::SetPageHidden,     &embed::SetPageFocus,
+    &embed::SetPageBounds,   &embed::ClosePage,        &Quit,                     &WatchFd,
+    &embed::AttachPage,      &embed::FindInPage,       &embed::StopFindingInPage, &embed::SetPageMuted,
 };
 
 class EmbedParts : public ChromeBrowserMainExtraParts {
