@@ -7,7 +7,8 @@ import Settings
 // MARK: - BrowserMaxSettingsViewController
 
 /// Settings › Max: what the Max features do, one switch per feature, and
-/// whether Apple Intelligence can run them on this Mac.
+/// whether Apple Intelligence can run them on this Mac; below them, the Ask
+/// row for the assistant chosen in Settings › Profiles.
 final class BrowserMaxSettingsViewController: NSViewController, @MainActor SettingsPane {
     // MARK: Private
 
@@ -83,6 +84,7 @@ final class BrowserMaxSettingsViewController: NSViewController, @MainActor Setti
             card([enableAllRow(), futureFeaturesRow()]),
             card(BrowserMaxFeature.allCases.map(featureRow)),
             footer(),
+            card([askAIRow()]),
         ])
         syncControls()
     }
@@ -185,6 +187,29 @@ final class BrowserMaxSettingsViewController: NSViewController, @MainActor Setti
         let picture = BrowserMaxFeaturePicture(feature: feature)
         let label = BrowserNativeControls.stack([picture, text], orientation: .horizontal, spacing: 14)
         label.alignment = .centerY
+        return row(label: label, control: control, vertical: 10)
+    }
+
+    /// The command bar's Ask row: it opens the question with the assistant
+    /// picked in Settings › Profiles, so it needs no Apple Intelligence and
+    /// stays out of Turn On All.
+    private func askAIRow() -> NSView {
+        let preferences = preferences
+        let control = BrowserActionToggle()
+        control.setAccessibilityLabel(BrowserStrings.maxAskAI)
+        control.setAccessibilityIdentifier("browser.settings.max.ask-ai")
+        control.onChange = { preferences.showsAISearchSuggestion = $0 }
+        let title = BrowserNativeControls.label(BrowserStrings.maxAskAI, size: 15, weight: .medium)
+        let detail = BrowserNativeControls.label("", size: 12, color: .secondaryLabelColor, wraps: true)
+        let text = BrowserNativeControls.stack([title, detail], spacing: 3)
+        let picture = BrowserMaxFeaturePicture(feature: nil, aiSearchProvider: preferences.aiSearchProvider)
+        let label = BrowserNativeControls.stack([picture, text], orientation: .horizontal, spacing: 14)
+        label.alignment = .centerY
+        updateBindings.append { [weak control, weak detail, weak picture] in
+            control?.state = preferences.showsAISearchSuggestion ? .on : .off
+            detail?.stringValue = BrowserStrings.maxAskAIDetail(preferences.aiSearchProvider.title)
+            picture?.aiSearchProvider = preferences.aiSearchProvider
+        }
         return row(label: label, control: control, vertical: 10)
     }
 

@@ -329,9 +329,6 @@ enum BrowserWindowMode: Equatable {
             .removeDuplicates()
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in self?.syncSplitLayout() }
-        model.answersQuestionsProvider = { [weak self] in
-            self?.maxFeatures.isActive(.commandBarAnswers) ?? false
-        }
         // Shift-Return on a search opens its top results (Instant Links).
         model.instantLinksHandler = { [weak self] query in
             self?.maxFeatures.openInstantLinks(for: query) ?? false

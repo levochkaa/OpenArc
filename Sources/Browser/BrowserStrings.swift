@@ -2258,10 +2258,6 @@ enum BrowserStrings {
         "browser.developer.reload_ignore_cache",
         comment: "Reload option.",
     )
-    static let settingsShowAISearchSuggestion = NSLocalizedString(
-        "browser.settings.show_ai_search_suggestion",
-        comment: "Settings toggle for the AI row in the command bar.",
-    )
     static let blankWindowTabsTitle = NSLocalizedString(
         "browser.sidebar.blank_window_tabs",
         comment: "Title above a blank window's tabs.",

@@ -170,48 +170,41 @@ struct BrowserMaxTextTests {
 // MARK: - BrowserMaxCommandBarTests
 
 @MainActor struct BrowserMaxCommandBarTests {
-    @Test func theAnswerRowFollowsTheSearchWhenOn() async {
-        let model = makeModel(answers: true)
+    @Test func theAskRowFollowsTheSearchWhenOn() async {
+        let model = makeModel(asks: true)
         model.present()
         model.query = "why is the sky blue"
         await model.waitForPendingSuggestionLoad()
         #expect(model.suggestions.count >= 2)
-        #expect(model.suggestions[1].isIntelligenceAnswer)
+        #expect(model.suggestions[1].kind == .aiSearch)
+        #expect(model.suggestions[1].aiSearchProvider == .claude)
         #expect(model.suggestions[1].detailText == "why is the sky blue")
     }
 
-    @Test func noAnswerRowWhenOffOrForAnAddress() async {
-        let off = makeModel(answers: false)
-        off.present()
-        off.query = "why is the sky blue"
-        await off.waitForPendingSuggestionLoad()
-        #expect(!off.suggestions.contains { $0.isIntelligenceAnswer })
-        let address = makeModel(answers: true)
-        address.present()
-        address.query = "example.com"
-        await address.waitForPendingSuggestionLoad()
-        #expect(!address.suggestions.contains { $0.isIntelligenceAnswer })
+    @Test func noAskRowWhenOff() async {
+        let model = makeModel(asks: false)
+        model.present()
+        model.query = "why is the sky blue"
+        await model.waitForPendingSuggestionLoad()
+        #expect(!model.suggestions.contains { $0.kind == .aiSearch })
     }
 
-    @Test func choosingTheAnswerRowKeepsTheBarOpen() async {
+    @Test func choosingTheAskRowOpensTheAssistant() async {
         var submitted = [String]()
-        let model = makeModel(answers: true) { submitted.append($0) }
+        let model = makeModel(asks: true) { submitted.append($0) }
         model.present()
         model.query = "why is the sky blue"
         await model.waitForPendingSuggestionLoad()
         model.moveSelection(by: 1)
         model.submitSelection()
-        #expect(model.isPresented)
-        #expect(submitted.isEmpty)
-        #expect(model.intelligenceAnswer?.question == "why is the sky blue")
-        model.query = "something else"
-        #expect(model.intelligenceAnswer == nil)
+        #expect(!model.isPresented)
+        #expect(submitted == [BrowserAISearchProvider.claude.searchURLString(for: "why is the sky blue")])
     }
 
     @Test func shiftReturnSendsASearchToInstantLinks() async {
         var submitted = [String]()
         var instant = [String]()
-        let model = makeModel(answers: false) { submitted.append($0) }
+        let model = makeModel(asks: false) { submitted.append($0) }
         model.instantLinksHandler = { query in
             instant.append(query)
             return true
@@ -227,7 +220,7 @@ struct BrowserMaxTextTests {
 
     @Test func shiftReturnIsAPlainReturnForAddressesOrWhenOff() async {
         var submitted = [String]()
-        let model = makeModel(answers: false) { submitted.append($0) }
+        let model = makeModel(asks: false) { submitted.append($0) }
         model.instantLinksHandler = { _ in false }
         model.present()
         model.query = "best pizza in rome"
@@ -236,7 +229,7 @@ struct BrowserMaxTextTests {
         #expect(submitted.count == 1)
 
         var addressInstant = [String]()
-        let address = makeModel(answers: false) { submitted.append($0) }
+        let address = makeModel(asks: false) { submitted.append($0) }
         address.instantLinksHandler = { addressInstant.append($0)
             return true
         }
@@ -248,15 +241,14 @@ struct BrowserMaxTextTests {
         #expect(submitted.count == 2)
     }
 
-    private func makeModel(answers: Bool, submit: @escaping (String) -> Void = { _ in }) -> BrowserCommandBarModel {
-        let model = BrowserCommandBarModel(
+    private func makeModel(asks: Bool, submit: @escaping (String) -> Void = { _ in }) -> BrowserCommandBarModel {
+        BrowserCommandBarModel(
             suggestionProvider: FakeSuggestionProvider(),
             suggestionDebounceNanoseconds: 0,
-            aiSearchEnabledProvider: { false },
+            aiSearchProviderProvider: { .claude },
+            aiSearchEnabledProvider: { asks },
             submitHandler: submit,
         )
-        model.answersQuestionsProvider = { answers }
-        return model
     }
 }
 

@@ -942,7 +942,6 @@
 "browser.developer.reload_options" = "Reload options";
 "browser.developer.reload" = "Reload";
 "browser.developer.reload_ignore_cache" = "Refresh (Ignore Cache)";
-"browser.settings.show_ai_search_suggestion" = "Offer an AI answer in the command bar";
 "browser.sidebar.blank_window_tabs" = "This Window";
 "browser.capture.toast_copied" = "Screenshot Copied to Clipboard";
 "browser.toast.copied_current_url" = "Copied Current URL";
@@ -1417,8 +1416,8 @@
 "browser.max.tidy_titles.detail" = "Tabs you pin get shorter, tidier titles. Undo or rename one to keep your own.";
 "browser.max.tidy_downloads" = "Tidy Downloads";
 "browser.max.tidy_downloads.detail" = "Downloads get clear names so files are easier to find. You can undo any rename.";
-"browser.max.command_bar" = "Answers in the Command Bar";
-"browser.max.command_bar.detail" = "Ask Apple Intelligence a question from the command bar and read the answer right there.";
+"browser.max.ask_ai" = "Ask AI in the Command Bar";
+"browser.max.ask_ai.detail" = "Type a question into the command bar and choose Ask %@ to open it there. Pick the assistant in Settings › Profiles.";
 "browser.max.download_renamed" = "Download renamed to:";
 "browser.max.download_renamed.undo" = "Undo Rename";
 "browser.max.download_renamed.dismiss" = "Close";
@@ -1429,7 +1428,6 @@
 "browser.max.sidebar.ungroup" = "Ungroup";
 "browser.max.sidebar.archive_group" = "Archive Tabs in Group";
 "browser.max.rename_hint" = "Double-click to rename";
-"browser.max.apple_intelligence" = "Apple Intelligence";
 "browser.max.answer.thinking" = "Thinking…";
 "browser.max.answer.writing" = "Apple Intelligence is answering…";
 "browser.max.answer.caption" = "Apple Intelligence · on this Mac";
@@ -1442,7 +1440,6 @@
 "browser.max.picture.question" = "Open today?";
 "browser.max.picture.tab_title" = "Interior Design Book";
 "browser.max.picture.renamed_file" = "Trip to Lisbon.pdf";
-"browser.max.picture.chip" = "Apple Intelligence";
 "browser.max.picture.ask" = "Ask anything";
 "browser.today_folder.move_to" = "Move to Folder";
 "browser.today_folder.remove_tab" = "Remove from Folder";

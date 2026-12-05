@@ -13,7 +13,6 @@ enum BrowserMaxFeature: String, CaseIterable, Codable, Hashable {
     case askOnPage
     case tidyTabTitles
     case tidyDownloads
-    case commandBarAnswers
 
     // MARK: Internal
 
@@ -25,7 +24,6 @@ enum BrowserMaxFeature: String, CaseIterable, Codable, Hashable {
         case .askOnPage: BrowserStrings.maxAskOnPage
         case .tidyTabTitles: BrowserStrings.maxTidyTabTitles
         case .tidyDownloads: BrowserStrings.maxTidyDownloads
-        case .commandBarAnswers: BrowserStrings.maxCommandBarAnswers
         }
     }
 
@@ -37,7 +35,6 @@ enum BrowserMaxFeature: String, CaseIterable, Codable, Hashable {
         case .askOnPage: BrowserStrings.maxAskOnPageDetail
         case .tidyTabTitles: BrowserStrings.maxTidyTabTitlesDetail
         case .tidyDownloads: BrowserStrings.maxTidyDownloadsDetail
-        case .commandBarAnswers: BrowserStrings.maxCommandBarAnswersDetail
         }
     }
 
@@ -50,7 +47,6 @@ enum BrowserMaxFeature: String, CaseIterable, Codable, Hashable {
         case .askOnPage: "text.magnifyingglass"
         case .tidyTabTitles: "character.cursor.ibeam"
         case .tidyDownloads: "arrow.down.doc"
-        case .commandBarAnswers: "sparkle.magnifyingglass"
         }
     }
 }

@@ -14,12 +14,28 @@ final class BrowserMaxFeaturePicture: NSView {
     private static let line = NSColor(srgbRed: 0.84, green: 0.85, blue: 0.89, alpha: 1)
     private static let blue = NSColor(srgbRed: 0.25, green: 0.3, blue: 0.93, alpha: 1)
 
+    private static let askAIBackground = NSColor(srgbRed: 0.38, green: 0.71, blue: 0.45, alpha: 1)
+
     override var isFlipped: Bool { true }
+
+    // MARK: Internal
+
+    /// The assistant the Ask AI scene shows in the command bar.
+    var aiSearchProvider: BrowserAISearchProvider? {
+        didSet {
+            if aiSearchProvider != oldValue { needsDisplay = true }
+        }
+    }
 
     private let feature: BrowserMaxFeature?
 
-    init(feature: BrowserMaxFeature?, size: NSSize = NSSize(width: 96, height: 64)) {
+    init(
+        feature: BrowserMaxFeature?,
+        aiSearchProvider: BrowserAISearchProvider? = nil,
+        size: NSSize = NSSize(width: 96, height: 64),
+    ) {
         self.feature = feature
+        self.aiSearchProvider = aiSearchProvider
         super.init(frame: NSRect(origin: .zero, size: size))
         translatesAutoresizingMaskIntoConstraints = false
         NSLayoutConstraint.activate([
@@ -34,30 +50,16 @@ final class BrowserMaxFeaturePicture: NSView {
     @available(*, unavailable) required init?(coder _: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
     override func draw(_: NSRect) {
+        if let aiSearchProvider {
+            drawTile(background: Self.askAIBackground) { drawAskAI(aiSearchProvider, in: $0) }
+            return
+        }
         guard let feature else {
             drawBadge()
             return
         }
-        NSColor.white.setFill()
-        NSBezierPath(roundedRect: bounds, xRadius: 9, yRadius: 9).fill()
-        let tile = bounds.insetBy(dx: 3, dy: 3)
-        NSGraphicsContext.saveGraphicsState()
-        NSBezierPath(roundedRect: tile, xRadius: 6.5, yRadius: 6.5).addClip()
-        Self.background(for: feature).setFill()
-        tile.fill()
-        switch feature {
-        case .tidyTabs: drawTidyTabs(in: tile)
-        case .instantLinks: drawInstantLinks(in: tile)
-        case .fiveSecondPreviews: drawPreview(in: tile)
-        case .askOnPage: drawAskOnPage(in: tile)
-        case .tidyTabTitles: drawTidyTitle(in: tile)
-        case .tidyDownloads: drawTidyDownload(in: tile)
-        case .commandBarAnswers: drawCommandBar(in: tile)
-        }
-        NSGraphicsContext.restoreGraphicsState()
+        drawTile(background: Self.background(for: feature)) { draw(feature, in: $0) }
     }
-
-    // MARK: Internal
 
     /// The small square before Enable Max.
     static func badge() -> BrowserMaxFeaturePicture {
@@ -72,7 +74,29 @@ final class BrowserMaxFeaturePicture: NSView {
         case .askOnPage: NSColor(srgbRed: 0.98, green: 0.84, blue: 0.62, alpha: 1)
         case .tidyTabTitles: NSColor(srgbRed: 0.6, green: 0.43, blue: 0.58, alpha: 1)
         case .tidyDownloads: BrowserOnboardingPalette.brandBlue
-        case .commandBarAnswers: NSColor(srgbRed: 0.38, green: 0.71, blue: 0.45, alpha: 1)
+        }
+    }
+
+    private func drawTile(background: NSColor, scene: (NSRect) -> Void) {
+        NSColor.white.setFill()
+        NSBezierPath(roundedRect: bounds, xRadius: 9, yRadius: 9).fill()
+        let tile = bounds.insetBy(dx: 3, dy: 3)
+        NSGraphicsContext.saveGraphicsState()
+        NSBezierPath(roundedRect: tile, xRadius: 6.5, yRadius: 6.5).addClip()
+        background.setFill()
+        tile.fill()
+        scene(tile)
+        NSGraphicsContext.restoreGraphicsState()
+    }
+
+    private func draw(_ feature: BrowserMaxFeature, in tile: NSRect) {
+        switch feature {
+        case .tidyTabs: drawTidyTabs(in: tile)
+        case .instantLinks: drawInstantLinks(in: tile)
+        case .fiveSecondPreviews: drawPreview(in: tile)
+        case .askOnPage: drawAskOnPage(in: tile)
+        case .tidyTabTitles: drawTidyTitle(in: tile)
+        case .tidyDownloads: drawTidyDownload(in: tile)
         }
     }
 
@@ -285,8 +309,8 @@ final class BrowserMaxFeaturePicture: NSView {
         old.draw(at: NSPoint(x: card.minX + 4, y: card.minY + 19))
     }
 
-    /// The command bar asking Apple Intelligence.
-    private func drawCommandBar(in tile: NSRect) {
+    /// The command bar asking the chosen assistant.
+    private func drawAskAI(_ provider: BrowserAISearchProvider, in tile: NSRect) {
         let bar = NSRect(x: tile.minX + 6, y: tile.midY - 9, width: tile.width + 10, height: 18)
         NSColor.white.setFill()
         NSBezierPath(roundedRect: bar, xRadius: 5, yRadius: 5).fill()
@@ -297,12 +321,12 @@ final class BrowserMaxFeaturePicture: NSView {
             color: Self.ink,
             centeredIn: NSRect(x: bar.minX + 4, y: bar.minY + 4, width: 10, height: 10),
         )
-        let chipTitle = NSAttributedString(string: BrowserStrings.maxPictureChip, attributes: [
+        let chipTitle = NSAttributedString(string: provider.title, attributes: [
             .font: NSFont.systemFont(ofSize: 5.5, weight: .bold),
             .foregroundColor: NSColor.white,
         ])
         let chip = NSRect(x: bar.minX + 16, y: bar.minY + 4, width: chipTitle.size().width + 8, height: 10)
-        NSColor(srgbRed: 0.33, green: 0.66, blue: 0.4, alpha: 1).setFill()
+        provider.commandBarColor.setFill()
         NSBezierPath(roundedRect: chip, xRadius: 5, yRadius: 5).fill()
         chipTitle.draw(at: NSPoint(x: chip.minX + 4, y: chip.minY + 1.5))
         text(

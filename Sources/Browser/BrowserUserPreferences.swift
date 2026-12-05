@@ -295,7 +295,7 @@ final class BrowserUserPreferencesStore: ObservableObject {
         didSet { userDefaults.set(siteToolbarShowsFullURL, forKey: Key.siteToolbarShowsFullURL) }
     }
 
-    /// Lets pages read the Space's colors as CSS variables.
+    /// Offers an Ask row in the command bar for `aiSearchProvider` (Settings › Max).
     @Published var showsAISearchSuggestion: Bool {
         didSet { userDefaults.set(showsAISearchSuggestion, forKey: Key.showsAISearchSuggestion) }
     }

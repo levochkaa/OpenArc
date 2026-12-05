@@ -38,8 +38,6 @@ struct BrowserCommandSuggestion: Identifiable, Equatable {
     var completionText: String?
     /// The page's icon from the browser's own records.
     var iconData: Data?
-    /// Asks Apple Intelligence on this Mac and shows the answer in the bar.
-    var isIntelligenceAnswer = false
     /// An entry that does something, such as opening a new document or a
     /// settings page: listed with the commands, after pages and searches,
     /// and, like a command, it leaves the typed text in the field.
@@ -217,7 +215,7 @@ struct BrowserGoogleSuggestionService: BrowserSuggestionProviding {
 
 // MARK: - BrowserCommandBarAnswer
 
-/// Apple Intelligence's answer in the command bar.
+/// Apple Intelligence's answer to a question about the page.
 struct BrowserCommandBarAnswer: Equatable {
     let question: String
     var text = ""
@@ -269,10 +267,6 @@ struct BrowserCommandBarAnswer: Equatable {
     var splitSubmitHandler: ((String) -> Void)?
     /// Where Command-Return sends a page; nil makes it a plain Return.
     var backgroundSubmitHandler: ((String) -> Void)?
-    /// Whether the bar offers to answer the typed text with Apple Intelligence.
-    var answersQuestionsProvider: (() -> Bool)?
-    /// The answer to the asked text, written as it comes.
-    @Published private(set) var intelligenceAnswer: BrowserCommandBarAnswer?
     /// Instant Links for Shift-Return on a search: opens its top results and
     /// answers true, or false to leave it a plain Return.
     var instantLinksHandler: ((String) -> Bool)?
@@ -300,7 +294,6 @@ struct BrowserCommandBarAnswer: Equatable {
     private let siteRecentPagesProvider: (BrowserSiteSearch, Int) -> [BrowserCommandSuggestion]
 
     private var suggestionLoadTask: Task<Void, Never>?
-    private var answerTask: Task<Void, Never>?
     private var siteSearchTriggerQuery: String?
     /// The text whose completion Delete removed: until more is typed, the
     /// field keeps it as is and the search comes first.
@@ -470,7 +463,6 @@ struct BrowserCommandBarAnswer: Equatable {
     }
 
     func dismiss() {
-        clearAnswer()
         suggestionLoadTask?.cancel()
         suggestionLoadTask = nil
         presentedPage = nil
@@ -508,7 +500,6 @@ struct BrowserCommandBarAnswer: Equatable {
         guard
             let backgroundSubmitHandler,
             let suggestion = selectedSuggestion ?? primarySuggestion(for: query),
-            !suggestion.isIntelligenceAnswer,
             suggestion.kind != .command,
             suggestion.kind != .openTab,
             !suggestion.resolvedURLString.isEmpty
@@ -525,7 +516,6 @@ struct BrowserCommandBarAnswer: Equatable {
         guard
             let splitSubmitHandler,
             let suggestion = selectedSuggestion ?? primarySuggestion(for: query),
-            !suggestion.isIntelligenceAnswer,
             suggestion.kind != .command,
             suggestion.kind != .openTab,
             !suggestion.resolvedURLString.isEmpty
@@ -560,11 +550,6 @@ struct BrowserCommandBarAnswer: Equatable {
         guard let suggestion = selectedSuggestion ?? primarySuggestion(for: query) else {
             return
         }
-        if suggestion.isIntelligenceAnswer {
-            answer(suggestion.detailText ?? query)
-            return
-        }
-
         if suggestion.kind == .command, let commandID = suggestion.commandID {
             dismiss()
             commandHandler(commandID)
@@ -598,9 +583,6 @@ struct BrowserCommandBarAnswer: Equatable {
 
 @MainActor private extension BrowserCommandBarModel {
     func handleQueryChange() {
-        if intelligenceAnswer?.question != query.trimmingCharacters(in: .whitespacesAndNewlines) {
-            clearAnswer()
-        }
         suggestionLoadTask?.cancel()
         suggestionLoadTask = nil
         selectionWasChosen = false
@@ -756,7 +738,7 @@ struct BrowserCommandBarAnswer: Equatable {
             aiSearch: aiSearch?.core,
             remote: remote.map(\.core),
         ))
-        var assembled = rows.compactMap { row in
+        return rows.compactMap { row in
             var suggestion: BrowserCommandSuggestion? =
                 switch row.source {
                 case .local(let index): localSuggestions[Int(index)]
@@ -768,68 +750,9 @@ struct BrowserCommandBarAnswer: Equatable {
             suggestion?.completionText = row.completionText
             return suggestion
         }
-        // The on-device answer goes right after the search, in place of the
-        // last page or suggestion when the list is full.
-        if answersQuestionsProvider?() == true, primary?.kind != .url {
-            let index = primary.flatMap { primary in assembled.firstIndex { $0.id == primary.id } }
-                .map { $0 + 1 } ?? 0
-            assembled.insert(intelligenceAnswerSuggestion(for: query), at: min(index, assembled.count))
-            if assembled.count > Self.maximumSuggestions,
-               let last = assembled
-                .lastIndex(where: { $0.kind != .command && !$0.isAction && !$0.isIntelligenceAnswer })
-            {
-                assembled.remove(at: last)
-            }
-        }
-        return assembled
     }
 
     static var localSuggestionLimit: Int { maximumPages + 6 }
-
-    /// "Ask Apple Intelligence": answered in the bar, without opening a page.
-    func intelligenceAnswerSuggestion(for query: String) -> BrowserCommandSuggestion {
-        var suggestion = BrowserCommandSuggestion(
-            kind: .aiSearch,
-            displayText: BrowserStrings.commandBarAskAI(BrowserStrings.maxAppleIntelligence),
-            detailText: query,
-            resolvedURLString: "",
-        )
-        suggestion.isIntelligenceAnswer = true
-        return suggestion
-    }
-
-    /// Streams the model's answer to `question` into `intelligenceAnswer`.
-    func answer(_ question: String) {
-        let question = question.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !question.isEmpty else { return }
-        answerTask?.cancel()
-        intelligenceAnswer = BrowserCommandBarAnswer(question: question)
-        answerTask = Task { [weak self] in
-            do {
-                for try await text in BrowserIntelligence.stream(
-                    instructions: BrowserMaxTasks.commandBarInstructions,
-                    prompt: question,
-                ) {
-                    guard !Task.isCancelled else { return }
-                    self?.intelligenceAnswer?.text = text
-                }
-                guard !Task.isCancelled else { return }
-                self?.intelligenceAnswer?.isFinished = true
-            } catch {
-                guard !Task.isCancelled else { return }
-                self?.intelligenceAnswer?.isFinished = true
-                self?.intelligenceAnswer?.error = BrowserCommandBarAnswer.message(for: error)
-            }
-        }
-    }
-
-    private func clearAnswer() {
-        answerTask?.cancel()
-        answerTask = nil
-        if intelligenceAnswer != nil {
-            intelligenceAnswer = nil
-        }
-    }
 
     func aiSearchSuggestion(for query: String) -> BrowserCommandSuggestion {
         let provider = aiSearchProviderProvider()

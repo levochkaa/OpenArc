@@ -28,7 +28,10 @@ The model's context window is 4,096 tokens, so `BrowserMaxText.trimmed` cuts pag
 - **Ask on Page.** In Find, text that reads as a question (three words or a question mark) offers "Ask about this page". ⌘-Return—or Return when the page has no match—reads the page text and streams the answer under Find.
 - **Tidy Tab Titles.** Moving a tab from Today to pinned tabs or Favorites gives it a shorter title as an undoable rename, unless it already has one. The row sweeps once and shows "Double-click to rename" for 3 s. Restores and synced changes are left alone.
 - **Tidy Downloads.** A finished download is renamed on disk to a clearer name, keeping its extension; collisions append " (1)". A card above the sidebar footer shows the new name and the struck-through old name for 8 s (extended while hovered), with Undo and Close.
-- **Answers in the Command Bar.** Typed text that is not an address offers "Ask Apple Intelligence" second in the list. Selecting it streams the answer into the bar in place of suggestions; typing again restores suggestions.
+
+## Ask AI in the Command Bar
+
+Settings › Max also holds "Ask AI in the Command Bar" (`showsAISearchSuggestion`, off by default), in its own card below the features. It needs no Apple Intelligence and stays out of Turn On All: the command bar's Ask row opens the typed text on the assistant's site, which is chosen per profile in Settings › Profiles › Search (`aiSearchProvider`). The row's picture and description name that assistant.
 
 ## Checking
 

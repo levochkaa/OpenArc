@@ -125,15 +125,20 @@ extension BrowserStrings {
         comment: "Max feature description.",
     )
 
-    static let maxCommandBarAnswers = NSLocalizedString(
-        "browser.max.command_bar",
-        comment: "Max feature name.",
+    static let maxAskAI = NSLocalizedString(
+        "browser.max.ask_ai",
+        comment: "Max setting name: an Ask row in the command bar that opens the question with an AI assistant.",
     )
 
-    static let maxCommandBarAnswersDetail = NSLocalizedString(
-        "browser.max.command_bar.detail",
-        comment: "Max feature description.",
-    )
+    static func maxAskAIDetail(_ provider: String) -> String {
+        String(
+            format: NSLocalizedString(
+                "browser.max.ask_ai.detail",
+                comment: "Max setting description. %@ is the AI assistant chosen in Settings › Profiles, such as ChatGPT.",
+            ),
+            provider,
+        )
+    }
 
     static let maxDownloadRenamedTo = NSLocalizedString(
         "browser.max.download_renamed",
@@ -183,11 +188,6 @@ extension BrowserStrings {
     static let maxRenameHint = NSLocalizedString(
         "browser.max.rename_hint",
         comment: "Caption under a pinned tab Tidy Tab Titles just renamed.",
-    )
-
-    static let maxAppleIntelligence = NSLocalizedString(
-        "browser.max.apple_intelligence",
-        comment: "Product name, used in “Ask %@” in the command bar.",
     )
 
     static let maxAnswerThinking = NSLocalizedString(
@@ -250,11 +250,6 @@ extension BrowserStrings {
     static let maxPictureRenamedFile = NSLocalizedString(
         "browser.max.picture.renamed_file",
         comment: "Tiny sample renamed file in the Tidy Downloads picture.",
-    )
-
-    static let maxPictureChip = NSLocalizedString(
-        "browser.max.picture.chip",
-        comment: "Tiny chip in the command bar picture: the assistant being asked. Keep very short.",
     )
 
     static let maxPictureAsk = NSLocalizedString(
