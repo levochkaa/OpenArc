@@ -87,6 +87,13 @@ struct Startup {
 
 impl Startup {
     fn new(options: &LaunchOptions) -> Self {
+        // The engine's profile: CEF's root cache, or the Chrome engine's own folder elsewhere.
+        let user_data = if options.cef.root_cache.is_empty() {
+            data_directory().join("Chrome")
+        } else {
+            PathBuf::from(&options.cef.root_cache)
+        };
+        ui::favicons::set_profile(user_data.join("Default"));
         let storage: Option<Rc<dyn SessionStorage>> = options.session_directory.as_deref().and_then(|directory| {
             ProfileStorage::open(directory)
                 .map(|storage| Rc::new(storage) as Rc<dyn SessionStorage>)

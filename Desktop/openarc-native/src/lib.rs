@@ -31,6 +31,7 @@ mod ffi {
         ) -> *mut u8;
         pub fn oa_native_free(bytes: *mut c_void);
         pub fn oa_native_hide_window_buttons(view: *mut c_void);
+        pub fn oa_native_fetch(url: *const std::ffi::c_char, length: *mut usize) -> *mut u8;
         pub fn oa_native_perform_close(view: *mut c_void);
     }
 }
@@ -163,4 +164,28 @@ pub unsafe fn hide_window_buttons(view: *mut std::ffi::c_void) {
 pub unsafe fn perform_close(view: *mut std::ffi::c_void) {
     // SAFETY: the caller vouches for the view.
     unsafe { ffi::oa_native_perform_close(view) }
+}
+
+/// Fetches an address and waits for it (macOS, through the system's URL loading): the body of a successful answer.
+/// Call it off the main thread. None elsewhere for now.
+pub fn fetch(url: &str) -> Option<Vec<u8>> {
+    #[cfg(target_os = "macos")]
+    {
+        let url = std::ffi::CString::new(url).ok()?;
+        let mut length = 0usize;
+        // SAFETY: the out pointer is live; the bytes are freed after the copy.
+        let bytes = unsafe { ffi::oa_native_fetch(url.as_ptr(), &mut length) };
+        if bytes.is_null() {
+            return None;
+        }
+        // SAFETY: the layer returned `length` bytes it allocated with malloc.
+        let body = unsafe { std::slice::from_raw_parts(bytes, length) }.to_vec();
+        unsafe { ffi::oa_native_free(bytes.cast()) };
+        Some(body)
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = url;
+        None
+    }
 }

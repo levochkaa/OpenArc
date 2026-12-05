@@ -169,3 +169,35 @@ void oa_native_hide_window_buttons(void* view) {
 void oa_native_perform_close(void* view) {
   [((__bridge NSView*)view).window performClose:nil];
 }
+
+/// Fetches `url` and waits for it, off the main thread: the body of a 2xx answer, or NULL. The caller frees it
+/// with `oa_native_free`.
+uint8_t* oa_native_fetch(const char* url, size_t* length) {
+  @autoreleasepool {
+    NSURL* address = [NSURL URLWithString:[NSString stringWithUTF8String:url]];
+    if (!address) {
+      return NULL;
+    }
+    __block NSData* body = nil;
+    dispatch_semaphore_t done = dispatch_semaphore_create(0);
+    NSURLSessionDataTask* task = [NSURLSession.sharedSession
+          dataTaskWithURL:address
+        completionHandler:^(NSData* data, NSURLResponse* response, NSError* error) {
+          NSInteger status = [response isKindOfClass:NSHTTPURLResponse.class] ? ((NSHTTPURLResponse*)response).statusCode
+                                                                              : 200;
+          if (!error && status >= 200 && status < 300) {
+            body = data;
+          }
+          dispatch_semaphore_signal(done);
+        }];
+    [task resume];
+    dispatch_semaphore_wait(done, dispatch_time(DISPATCH_TIME_NOW, 15 * NSEC_PER_SEC));
+    if (!body.length) {
+      return NULL;
+    }
+    uint8_t* bytes = malloc(body.length);
+    memcpy(bytes, body.bytes, body.length);
+    *length = body.length;
+    return bytes;
+  }
+}

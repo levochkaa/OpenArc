@@ -4,6 +4,7 @@
 pub mod assets;
 pub mod chrome_button;
 pub mod command_bar;
+pub mod favicons;
 pub mod motion;
 pub mod space_theme;
 pub mod symbols;

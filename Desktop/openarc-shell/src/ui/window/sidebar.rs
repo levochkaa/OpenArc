@@ -12,6 +12,7 @@ use crate::{
     session::SidebarRow,
     ui::{
         chrome_button::{ButtonStyle, PressEffect, chrome_button},
+        favicons,
         motion::{Animated, Curve},
         symbols::{Weight, symbol},
         theme::{self, Theme},
@@ -119,7 +120,15 @@ fn row_frame(look: RowLook, scale: f32, width: Pixels) -> gpui::Stateful<gpui::D
         )
 }
 
-/// A page's icon until the shell loads site icons: the sidebar's plain rounded square.
+/// A page's recorded site icon, or the sidebar's plain rounded square without one.
+fn page_icon(url: &str, theme: &Theme) -> AnyElement {
+    match favicons::icon(url) {
+        Some(image) => gpui::img(image).size_full().into_any_element(),
+        None => fallback_icon(theme),
+    }
+}
+
+/// What a page without an icon shows in the sidebar: a plain rounded square.
 fn fallback_icon(theme: &Theme) -> AnyElement {
     let tint = if theme.dark {
         gpui::Rgba { r: 1., g: 1., b: 1., a: 0.13 }
@@ -310,7 +319,7 @@ impl BrowserWindow {
                 semibold: false,
                 title_color: theme.sidebar_row_text,
                 title_x: indent + theme::ROW_TITLE_X + px(2.),
-                icon: Some(fallback_icon(theme)),
+                icon: Some(page_icon(tab.url(), theme)),
                 icon_size: gpui::size(theme::FAVICON_SIZE, theme::FAVICON_SIZE),
                 fill: if selected { Some(theme.row_selected) } else { hovered.then_some(theme.row_hover) },
                 indent,

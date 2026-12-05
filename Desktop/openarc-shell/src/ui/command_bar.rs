@@ -10,6 +10,7 @@ use gpui::{
 use crate::{
     session::TabId,
     ui::{
+        favicons,
         symbols::{Weight, symbol},
         text_input::{TextInput, TextInputEvent},
         theme::{self, Theme},
@@ -85,7 +86,9 @@ impl CommandBar {
         let input = cx.new(|cx| {
             let mut input = TextInput::new("Search or Enter URL...", cx);
             input.text_color = theme.primary_text.into();
-            input.placeholder_color = theme.command_bar_placeholder.into();
+            // The system's placeholder color, as the AppKit field's placeholder string takes.
+            input.placeholder_color =
+                if theme.dark { gpui::hsla(0., 0., 1., 0.55) } else { gpui::hsla(0., 0., 0., 0.25) };
             input.set_text(text, true, cx);
             input
         });
@@ -142,6 +145,10 @@ impl CommandBar {
         let theme = &self.theme;
         let selected = index == self.selected;
         let white: gpui::Rgba = gpui::white().into();
+        let page_icon = match suggestion {
+            Suggestion::SwitchToTab { url, .. } | Suggestion::Open { url, search: false, .. } => favicons::icon(url),
+            Suggestion::Open { .. } => None,
+        };
         let (symbol_name, title, detail, switches) = match suggestion {
             Suggestion::Open { url, title, search } => (
                 if *search { "magnifyingglass" } else { "globe" },
@@ -178,11 +185,16 @@ impl CommandBar {
                     .h(px(14.))
                     .flex()
                     .justify_center()
-                    .child(svg().path(glyph.path).w(glyph.size.width).h(glyph.size.height).text_color(if selected {
-                        white
-                    } else {
-                        theme.command_bar_row_icon
-                    })),
+                    .map(|column| match page_icon {
+                        Some(image) => column.child(gpui::img(image).size(px(16.)).mt(px(-1.))),
+                        None => column.child(
+                            svg().path(glyph.path).w(glyph.size.width).h(glyph.size.height).text_color(if selected {
+                                white
+                            } else {
+                                theme.command_bar_row_icon
+                            }),
+                        ),
+                    }),
             )
             .child(
                 div()
@@ -323,10 +335,11 @@ impl Render for CommandBar {
                         .rounded(CORNER_RADIUS)
                         .border_1()
                         .border_color(theme.command_bar_panel_border)
-                        // 38 % black, radius 40, 18 pt down.
+                        // The AppKit panel's shadow: 38 % black, a Gaussian of 40 pt, offset 18 pt, which a layer of an
+                        // unflipped view takes upward.
                         .shadow(vec![gpui::BoxShadow {
                             color: gpui::hsla(0., 0., 0., 0.38),
-                            offset: gpui::point(px(0.), px(18.)),
+                            offset: gpui::point(px(0.), px(-18.)),
                             blur_radius: px(40.),
                             spread_radius: px(0.),
                             inset: false,
@@ -354,7 +367,7 @@ impl Render for CommandBar {
                                     .path(magnifier.path)
                                     .w(magnifier.size.width)
                                     .h(magnifier.size.height)
-                                    .text_color(theme.command_bar_row_icon),
+                                    .text_color(theme.primary_text),
                             ),
                     )
                     .child(
@@ -362,7 +375,8 @@ impl Render for CommandBar {
                             .absolute()
                             .left(FIELD_LEADING + SYMBOL_WIDTH + ROW_CONTENT_SPACING - px(1.5))
                             .right(FIELD_LEADING)
-                            .top((FIELD_HEIGHT - px(28.)) / 2.)
+                            // The field's text sits 2 pt above the middle, level with the AppKit field's.
+                            .top((FIELD_HEIGHT - px(28.)) / 2. - px(2.))
                             .h(px(28.))
                             .flex()
                             .items_center()

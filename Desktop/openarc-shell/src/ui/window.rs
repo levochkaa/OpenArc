@@ -15,6 +15,7 @@ use crate::{
     session::{Session, SessionStorage, TabId},
     ui::{
         command_bar::{self, CommandBar, CommandBarEvent, CommandBarMode, Suggestion},
+        favicons,
         motion::{Animated, Curve},
         space_theme,
         theme::{self, Theme},
@@ -417,7 +418,23 @@ impl BrowserWindow {
                     window.dispatch_action(action.boxed_clone(), cx);
                 }
             }
-            PageEvent::FaviconChanged(..) | PageEvent::Focused(_) | PageEvent::AllClosed => {}
+            PageEvent::FaviconChanged(page, icon_url) => {
+                // The page's icon from its address, as the AppKit interface loads it; the engine's own record of it
+                // serves restored pages.
+                if let Some(url) = tab_of(&page).and_then(|tab| self.session.tab(&tab)).map(|tab| tab.url().to_owned())
+                {
+                    let executor = cx.background_executor().clone();
+                    cx.spawn(async move |this, cx| {
+                        if let Some(data) = favicons::fetch(icon_url, executor).await
+                            && favicons::store(&url, &data)
+                        {
+                            this.update(cx, |_, cx| cx.notify()).ok();
+                        }
+                    })
+                    .detach();
+                }
+            }
+            PageEvent::Focused(_) | PageEvent::AllClosed => {}
         }
         cx.notify();
     }
@@ -689,7 +706,7 @@ impl BrowserWindow {
                 .map(|tab| Suggestion::SwitchToTab {
                     tab: tab.id().to_owned(),
                     title: tab.display_title(),
-                    url: tab.display_url(),
+                    url: tab.url().to_owned(),
                 })
                 .collect();
         }
@@ -724,7 +741,7 @@ impl BrowserWindow {
                     .map(|tab| Suggestion::SwitchToTab {
                         tab: tab.id().to_owned(),
                         title: tab.display_title(),
-                        url: tab.display_url(),
+                        url: tab.url().to_owned(),
                     }),
             );
         }
@@ -884,11 +901,12 @@ impl BrowserWindow {
                     // A page view is never clipped here: a clip that changes as the page moves would resize it.
                     .when(page.is_none(), |frame| frame.overflow_hidden())
                     .bg(theme.content_background)
-                    // The page's shadow: radius 3, 25 % black, 1 pt down.
+                    // The page's shadow: 25 % black, a Gaussian of 3 pt, offset 1 pt, upward as a layer of an unflipped
+                    // view takes it.
                     .shadow(vec![gpui::BoxShadow {
                         color: gpui::hsla(0., 0., 0., 0.25),
-                        offset: point(px(0.), px(1.)),
-                        blur_radius: px(6.),
+                        offset: point(px(0.), px(-1.)),
+                        blur_radius: px(3.),
                         spread_radius: px(0.),
                         inset: false,
                     }])
