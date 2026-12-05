@@ -145,6 +145,17 @@ pub trait PageEngine {
     fn quit(&self);
 }
 
+/// The address a Chrome engine page loads for `url`: openarc:// addresses of Chromium's own pages (extensions,
+/// settings, version) load those pages.
+fn chrome_load_url(url: &str) -> String {
+    openarc_core::web::internal_urls::chrome_engine_load_url(url.to_owned())
+}
+
+/// The address a Chrome engine page shows for the one it committed: chrome:// pages show under openarc://.
+fn chrome_display_url(url: String) -> String {
+    openarc_core::web::internal_urls::chrome_engine_display_url(url)
+}
+
 /// Chromium Embedded Framework.
 #[cfg(feature = "cef")]
 pub struct CefEngine;
@@ -283,7 +294,8 @@ impl ChromeEngine {
         use openarc_chrome::PageEvent as Chrome;
         match event {
             Chrome::Created(page) => PageEvent::Created(page),
-            Chrome::AddressChanged(page, url) => PageEvent::AddressChanged(page, url),
+            // Chromium's own pages show under openarc://, as the AppKit interface's tabs show them.
+            Chrome::AddressChanged(page, url) => PageEvent::AddressChanged(page, chrome_display_url(url)),
             Chrome::TitleChanged(page, title) => PageEvent::TitleChanged(page, title),
             Chrome::FaviconChanged(page, url) => PageEvent::FaviconChanged(page, url),
             Chrome::LoadingChanged { page, loading, can_go_back, can_go_forward } => {
@@ -319,11 +331,11 @@ impl PageEngine for ChromeEngine {
 
     unsafe fn create_page(&self, parent: *mut c_void, _size: (i32, i32), url: &str, hidden: bool) -> Option<PageId> {
         // SAFETY: the caller vouches for `parent`.
-        unsafe { openarc_chrome::create_page(parent, url, hidden) }
+        unsafe { openarc_chrome::create_page(parent, &chrome_load_url(url), hidden) }
     }
 
     fn load(&self, page: PageId, url: &str) {
-        openarc_chrome::load_url(page, url);
+        openarc_chrome::load_url(page, &chrome_load_url(url));
     }
 
     fn command(&self, page: PageId, command: PageCommand) {
@@ -393,7 +405,8 @@ impl EmbeddedChromeEngine {
         use openarc_chrome::PageEvent as Chrome;
         match event {
             Chrome::Created(page) => PageEvent::Created(page),
-            Chrome::AddressChanged(page, url) => PageEvent::AddressChanged(page, url),
+            // Chromium's own pages show under openarc://, as the AppKit interface's tabs show them.
+            Chrome::AddressChanged(page, url) => PageEvent::AddressChanged(page, chrome_display_url(url)),
             Chrome::TitleChanged(page, title) => PageEvent::TitleChanged(page, title),
             Chrome::FaviconChanged(page, url) => PageEvent::FaviconChanged(page, url),
             Chrome::LoadingChanged { page, loading, can_go_back, can_go_forward } => {
@@ -428,11 +441,11 @@ impl PageEngine for EmbeddedChromeEngine {
     }
 
     unsafe fn create_page(&self, parent: *mut c_void, size: (i32, i32), url: &str, hidden: bool) -> Option<PageId> {
-        openarc_chrome::embed::create_page(parent as usize as u64, size, url, hidden)
+        openarc_chrome::embed::create_page(parent as usize as u64, size, &chrome_load_url(url), hidden)
     }
 
     fn load(&self, page: PageId, url: &str) {
-        openarc_chrome::embed::load(page, url);
+        openarc_chrome::embed::load(page, &chrome_load_url(url));
     }
 
     fn command(&self, page: PageId, command: PageCommand) {

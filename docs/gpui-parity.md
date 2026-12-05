@@ -359,8 +359,11 @@ Checked live on Linux (WSL, Xvfb, `script/gpui_shell.sh linux-run -- --openarc-e
 - **Permissions:** Chrome's requests come to the shell's own prompt (`permission_prompt.rs`, a pop-up over the page
   on Windows and Linux): Allow and Block reach the page (location allowed, notifications denied), and Chrome keeps
   the site's answer. The Mac's GPUI shell takes the same prompt from the macOS layer.
-- **Extensions:** an unpacked extension's content script runs in the pages (`--load-extension`). Their toolbar
-  buttons and the `chrome://extensions` page are not in the shell: `openarc://` pages show blank on Linux.
+- **Extensions:** an unpacked extension's content script runs in the pages (`--load-extension`), and
+  `openarc://extensions` (or `chrome://extensions`) shows Chromium's page listing it: the shell loads `openarc://`
+  addresses of Chromium's pages as those pages and shows `chrome://` ones under `openarc://`, through the Rust
+  core's `chrome_engine_load_url` and `chrome_engine_display_url`, as the AppKit tabs do. Their toolbar buttons are
+  not in the shell yet.
 - **Passwords:** a sent sign-in comes to the shell's own prompt ("Save password for <site>?", Never, Not Now,
   Save; `password_prompt.rs`) and Chrome shows and keeps nothing. The shell keeps one sign-in per site in the
   system's credential store and offers it when a page shows a password form ("Sign in to <site>"), filling it in
@@ -369,7 +372,7 @@ Checked live on Linux (WSL, Xvfb, `script/gpui_shell.sh linux-run -- --openarc-e
   sign-in, and the site's form later offers it and fills it. GPUI patch 0012 names each keyring item by its address
   instead of Zed's "zed-github-account".
 
-Left: extension buttons and WebUI pages, the downloads list, and all of it on Windows (its engine predates the hidden
+Left: extension buttons, the downloads list, and all of it on Windows (its engine predates the hidden
 `Browser`; a new Windows tree needs about 100 GB on a disk with 101 GB free).
 
 Also seen on Linux under Xvfb: Mesa's device-select Vulkan layer waits forever on WSLg's Wayland socket while GPUI
