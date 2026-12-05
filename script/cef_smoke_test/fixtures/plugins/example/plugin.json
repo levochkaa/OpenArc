@@ -8,12 +8,19 @@
   "permissions": {
     "tabs": "write",
     "storage": true,
+    "secrets": true,
+    "network": [
+      "127.0.0.1"
+    ],
     "state": {
       "events": [
-        "tabs"
+        "tabs",
+        "navigation"
       ],
       "intents": [
-        "open"
+        "open",
+        "group",
+        "move"
       ]
     }
   },
@@ -34,6 +41,26 @@
         "name": "open",
         "title": "Smoke Example: Open Page Two",
         "icon": "plus"
+      },
+      {
+        "name": "secret",
+        "title": "Smoke Example: Keep a Secret",
+        "icon": "key"
+      },
+      {
+        "name": "fetch",
+        "title": "Smoke Example: Fetch Page Two",
+        "icon": "arrow.down.circle"
+      },
+      {
+        "name": "arrange",
+        "title": "Smoke Example: Group and Move",
+        "icon": "folder"
+      },
+      {
+        "name": "seen",
+        "title": "Smoke Example: Last Navigation",
+        "icon": "clock"
       }
     ],
     "toolbar": [
@@ -67,7 +94,8 @@
       }
     ],
     "hooks": [
-      "tab.opening"
+      "tab.opening",
+      "link.opening"
     ]
   }
 }

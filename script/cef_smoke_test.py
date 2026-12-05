@@ -1830,6 +1830,136 @@ class SmokeTest:
         details["tab_events_seen"] = events.get("result", {}).get("seen")
         if not details["tab_events_seen"]:
             raise CheckFailed(f"the plugin heard no tab events: {events}", details)
+        count = events["result"]["count"]
+
+        def run(command: str) -> dict:
+            return self.instance.cli("plugins", "run", "example", command).get("result", {})
+
+        secret = run("secret")
+        details["secret"] = secret
+        if secret.get("value") != "smoke-secret" or secret.get("after") is not None:
+            raise CheckFailed(f"the Keychain secret didn't round-trip: {secret}", details)
+        fetched = run("fetch")
+        details["fetch"] = fetched
+        if fetched.get("status") != 200 or not fetched.get("title") or "refused" not in str(fetched.get("refused")):
+            raise CheckFailed(f"net.fetch didn't reach the allowed host and refuse the other: {fetched}", details)
+
+        arranged = run("arrange")
+        details["arrange"] = arranged
+        order = [t["url"] for t in self.instance.cli("tabs")]
+        positions = {key: next((i for i, url in enumerate(order) if key in url), None) for key in ("arrange-a", "arrange-b")}
+        details["arrange_order"] = positions
+        if not arranged.get("group") or None in positions.values() or positions["arrange-b"] > positions["arrange-a"]:
+            raise CheckFailed(f"tabs.group or tabs.move didn't take: {arranged}, order {positions}", details)
+        for tab in arranged.get("opened", []):
+            self.instance.cli("close", tab)
+
+        moving = self.open_tab("plugin-navigation", self.server.url("two.html?nav-a"))
+        self.instance.cli("navigate", "--tab", moving, self.server.url("index.html?nav-b"))
+        heard = wait_until(lambda: (lambda value: value if "nav-b" in str(value) else None)(run("seen").get("lastNavigation")),
+                           10, 0.5)
+        details["navigation_event"] = heard
+        self.instance.cli("close", moving)
+        if not heard:
+            raise CheckFailed("the plugin heard no navigation event for a tab that went to another page", details)
+
+        # Links from another app reach the copy through LaunchServices, as a click in Mail would. Depending on
+        # the copy's settings a link opens in a tab or a small window: both are looked for by page title.
+        def link_pages() -> dict:
+            titles = [w.get("title", "") for w in self.copy_windows().values() if w.get("is_on_screen")]
+            urls = [t["url"] for t in self.instance.cli("tabs")]
+            return {"redirected": "Smoke Find" in titles or any("link-redirected" in u for u in urls),
+                    "dropped": "Smoke Media" in titles or any("link-blocked" in u for u in urls)}
+
+        windows_before = set(self.copy_windows())
+        subprocess.run(["/usr/bin/open", "-g", "-b", COPY_BUNDLE_ID, self.server.url("media.html?link-blocked")],
+                       check=False, timeout=30)
+        subprocess.run(["/usr/bin/open", "-g", "-b", COPY_BUNDLE_ID, self.server.url("two.html?link-redirect")],
+                       check=False, timeout=30)
+        links = wait_until(lambda: (lambda pages: pages if pages["redirected"] else None)(link_pages()), 15, 0.5)
+        time.sleep(1)
+        links = link_pages()
+        details["link_opening"] = links
+        details["link_windows"] = [self.copy_windows()[w].get("title") for w in set(self.copy_windows()) - windows_before]
+        for tab in self.instance.cli("tabs"):
+            if "link-redirected" in tab["url"]:
+                self.instance.cli("close", tab["id"])
+        if not links["redirected"] or links["dropped"]:
+            raise CheckFailed("the link.opening hook didn't redirect one link from another app and drop the other",
+                              details)
+
+        # Steps that bring the copy forward run only with OPENARC_SMOKE_FOREGROUND=1, as background-launch would
+        # count them: a context menu shows in front (NSMenu tracks it there), and Settings activates OpenArc.
+        foreground = os.environ.get("OPENARC_SMOKE_FOREGROUND") == "1"
+        # The tab's context menu lists the plugin's command; pressing it runs the command.
+        if foreground:
+            self.select(self.start_tab())
+            tree = self.cua.state(pid, window_id)
+            title = self.instance.eval("document.title", self.start_tab()) or "Smoke One"
+            # The sidebar's row of the tab, not the window that carries the same title.
+            row = next(((token, text) for token, text in tree_rows(tree)
+                        if re.search(re.escape(title), text) and "browser.sidebar.tab." in text), None)
+            details["title_rows"] = [text for _, text in tree_rows(tree) if title in text][:6]
+            menu_item = None
+            details["tab_row"] = row and row[1]
+            if row:
+                details["right_click"] = str(self.cua.call("right_click", {"element_token": row[0]}))[:600]
+                time.sleep(1)
+                after = self.cua.state(pid, window_id)
+                details["menu_rows"] = [text for _, text in tree_rows(after) if "menu" in text.lower()][:15]
+                menu_item = find_row(after, r"menu ?item", r"Smoke Example: Say Hello")
+                details["tab_menu_item"] = menu_item and menu_item[1]
+                if menu_item:
+                    self.cua.press(pid, window_id, menu_item[0])
+                    # The menu runs the command once it closes.
+                    time.sleep(1.5)
+                else:
+                    self.cua.call("press_key", {"pid": pid, "window_id": window_id, "key": "escape"})
+            after_menu = run("hello").get("count")
+            details["count_after_menu"] = [count, after_menu]
+            if not menu_item or after_menu != count + 2:
+                raise CheckFailed("the tab menu didn't run the plugin's command", details)
+        else:
+            details["tab_menu_item"] = "skipped: set OPENARC_SMOKE_FOREGROUND=1"
+
+        # Settings › Plugins shows the plugin's text setting; what is typed there reaches the plugin.
+        if foreground:
+            before_settings = set(self.copy_windows())
+            self.instance.cli("command", "openSettings")
+            settings = self.wait_new_window(before_settings, 10)
+            field = None
+            if settings:
+                general = find_row(self.cua.state(pid, settings["window_id"], max_elements=200), r"General")
+                if general:
+                    self.cua.press(pid, settings["window_id"], general[0])
+                    time.sleep(1)
+                state = self.cua.state(pid, settings["window_id"], max_elements=1500)
+                field = find_row(state, r"id=browser\.settings\.plugin-example\.greeting")
+                details["settings_window"] = settings.get("title")
+                details["settings_rows"] = [text for _, text in tree_rows(state)
+                                            if "plugin" in text.lower() or "Greeting" in text or "Smoke" in text][:10]
+                details["settings_row_count"] = len(tree_rows(state))
+                screenshots.append(self.shot("plugin-settings-window", settings["window_id"]))
+                if field:
+                    self.cua.call("set_value", {"element_token": field[0], "value": ""})
+                    self.cua.call("type_text", {"element_token": field[0], "text": "Ahoy from Settings"})
+                    time.sleep(0.5)
+                    screenshots.append(self.shot("plugin-settings", settings["window_id"]))
+                close = find_row(self.cua.state(pid, settings["window_id"], max_elements=40), r"AXCloseButton|close button")
+                if close:
+                    try:
+                        self.cua.press(pid, settings["window_id"], close[0])
+                    except RuntimeError:
+                        pass
+            greeting = run("hello").get("greeting")
+            details["settings_greeting"] = greeting
+            if not field or greeting != "Ahoy from Settings":
+                details["screenshots"] = screenshots
+                raise CheckFailed(f"the Greeting setting didn't reach the plugin (field {bool(field)}, got {greeting!r})",
+                                  details)
+        else:
+            details["settings_greeting"] = "skipped: set OPENARC_SMOKE_FOREGROUND=1"
+
         try:
             blocked = self.instance.cli("open", "--background", self.server.url("two.html?plugin-blocked"))
         except RuntimeError as error:
@@ -1864,11 +1994,14 @@ class SmokeTest:
             raise CheckFailed("a tab still didn't open after the plugin was turned off", details)
         if details["toolbar_after_disable"]:
             raise CheckFailed("the plugin's toolbar button stayed after disable", details)
+        menu = "its tab menu item ran it; its Settings field reached it; " if foreground else ""
         return {"evidence": "the consent panel listed its reach and Turn On started it; hello answered with its "
-                            f"setting and a stored count (1, 2); the tabs view opened in a panel; its toolbar button showed; the "
-                            "command bar listed it; tabs.open opened a tab and tab events reached it; its tab.opening hook stopped a "
-                            "tab; its theme applied; disable "
-                            "removed it all", **details}
+                            "setting and a stored count (1, 2); the tabs view opened in a panel; its toolbar button "
+                            "showed; the command bar listed it; tabs.open opened a tab and tab events reached it; a "
+                            "Keychain secret round-tripped; net.fetch reached its host and was refused another; group "
+                            "and move took; a navigation event arrived; link.opening redirected one link from another "
+                            f"app and dropped the other; {menu}its tab.opening hook "
+                            "stopped a tab; its theme applied; disable removed it all", **details}
 
     def check_print_preview(self) -> dict:
         window = self.require_window()
