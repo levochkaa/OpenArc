@@ -13,6 +13,7 @@ enum BrowserAppIcon: String, CaseIterable {
     case sunset
     case sticker
     case monochrome
+    case hologramMonochrome
 
     // MARK: Internal
 

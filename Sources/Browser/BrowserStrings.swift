@@ -2339,6 +2339,10 @@ enum BrowserStrings {
     static let appIconSunset = NSLocalizedString("browser.app_icon.sunset", comment: "App icon name.")
     static let appIconSticker = NSLocalizedString("browser.app_icon.sticker", comment: "App icon name.")
     static let appIconMonochrome = NSLocalizedString("browser.app_icon.monochrome", comment: "App icon name.")
+    static let appIconHologramMonochrome = NSLocalizedString(
+        "browser.app_icon.hologram_monochrome",
+        comment: "App icon name.",
+    )
     static let settingsRecentPagesPreviews = NSLocalizedString(
         "browser.settings.recent_pages_previews",
         comment: "Settings toggle for hover previews on some sites.",

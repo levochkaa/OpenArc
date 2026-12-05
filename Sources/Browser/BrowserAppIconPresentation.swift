@@ -28,6 +28,7 @@ extension BrowserAppIcon {
         case .sunset: BrowserStrings.appIconSunset
         case .sticker: BrowserStrings.appIconSticker
         case .monochrome: BrowserStrings.appIconMonochrome
+        case .hologramMonochrome: BrowserStrings.appIconHologramMonochrome
         }
     }
 

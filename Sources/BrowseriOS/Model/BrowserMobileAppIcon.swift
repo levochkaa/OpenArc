@@ -13,6 +13,7 @@ enum BrowserMobileAppIcon: String, CaseIterable {
     case sunset
     case sticker
     case monochrome
+    case hologramMonochrome
 
     // MARK: Internal
 
@@ -21,9 +22,9 @@ enum BrowserMobileAppIcon: String, CaseIterable {
         icon(alternateIconName: UIApplication.shared.alternateIconName)
     }
 
-    /// The app icon set's name, nil for the bundle's own icon.
+    /// The Icon Composer document's name, nil for the bundle's own icon.
     var alternateIconName: String? {
-        self == .original ? nil : "AppIcon-\(rawValue.capitalized)"
+        self == .original ? nil : "AppIcon-\(assetName)"
     }
 
     var title: String {
@@ -35,12 +36,18 @@ enum BrowserMobileAppIcon: String, CaseIterable {
         case .sunset: String(localized: "Sunset", table: "Mobile")
         case .sticker: String(localized: "Sticker", table: "Mobile")
         case .monochrome: String(localized: "Monochrome", table: "Mobile")
+        case .hologramMonochrome: String(localized: "Hologram Monochrome", table: "Mobile")
         }
     }
 
-    /// The icon's picture, a full square that the picker rounds.
+    /// The icon as the Home Screen draws it, in the light or the dark look.
     var preview: UIImage? {
-        UIImage(named: "AppIconPreview-\(rawValue.capitalized)")
+        UIImage(named: "AppIconPreview-\(assetName)")
+    }
+
+    /// The name in asset names, hologramMonochrome as HologramMonochrome.
+    private var assetName: String {
+        rawValue.prefix(1).uppercased() + rawValue.dropFirst()
     }
 
     /// The icon for an alternate icon name; an unknown one is the Original.

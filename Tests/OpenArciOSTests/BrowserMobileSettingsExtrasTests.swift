@@ -17,6 +17,7 @@ private func scratchDefaults() throws -> UserDefaults {
 @Test func mobileAppIconsNameTheirIconSetsAndTheOriginalKeepsTheBundlesOwn() {
     #expect(BrowserMobileAppIcon.original.alternateIconName == nil)
     #expect(BrowserMobileAppIcon.candy.alternateIconName == "AppIcon-Candy")
+    #expect(BrowserMobileAppIcon.hologramMonochrome.alternateIconName == "AppIcon-HologramMonochrome")
     let names = BrowserMobileAppIcon.allCases.compactMap(\.alternateIconName)
     #expect(Set(names).count == BrowserMobileAppIcon.allCases.count - 1)
     for icon in BrowserMobileAppIcon.allCases {

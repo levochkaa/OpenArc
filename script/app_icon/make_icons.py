@@ -1,15 +1,17 @@
 #!/usr/bin/env python3
 """Draws OpenArc's app icons from the mark in mark.py.
 
-Writes the bundle icon set (the Original colors), the iOS app icon in Icon
-Composer's format, one 1024 px PNG for each icon Settings offers, the iOS
-alternate icons with their small pictures for the icon picker and the
-widget, and the website's favicon. Needs `rsvg-convert` (Homebrew librsvg) and Pillow.
+Writes the bundle icon set (the Original colors), one 1024 px PNG for each
+icon the Mac's Settings offers, every iOS icon, the primary and the
+alternates, in Icon Composer's format with its pictures for the icon picker
+and the widget, and the website's favicon. Needs `rsvg-convert` (Homebrew
+librsvg) and Xcode's Icon Composer, whose `ictool` draws the pictures.
 
     script/app_icon/make_icons.py
 """
 
 import json
+import os
 import pathlib
 import shutil
 import subprocess
@@ -21,7 +23,6 @@ import mark  # noqa: E402
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 ICON_SET = ROOT / "Sources/Browser/Assets.xcassets/AppIcon.appiconset"
-IOS_ICON = ROOT / "Sources/BrowseriOS/AppIcon.icon"
 RESOURCES = ROOT / "Sources/Browser/Resources"
 IOS_ASSETS = ROOT / "Sources/BrowseriOS/Assets.xcassets"
 WIDGET_ASSETS = ROOT / "Sources/OpenArcWidgets/Assets.xcassets"
@@ -54,14 +55,7 @@ def gradient(gid, stops, x1=0, y1=0, x2=0, y2=1):
     )
 
 
-# iOS draws its own rounded square over a full square icon, so its icons
-# fill the canvas, with no margin, corner or shadow of their own.
-FULL_BLEED = False
-
-
 def body(fill, stroke="#000000", stroke_opacity=0.08):
-    if FULL_BLEED:
-        return f'<rect width="{CANVAS}" height="{CANVAS}" fill="{fill}"/>'
     return (
         f'<rect x="{MARGIN}" y="{MARGIN}" width="{BODY}" height="{BODY}" rx="{RADIUS}" fill="{fill}" '
         f'filter="url(#body-shadow)"/>'
@@ -169,10 +163,13 @@ def neon():
     return svg(defs, content)
 
 
+# The hologram's body, and the one its iOS icon has in the dark look.
+HOLOGRAM_LIGHT = [(0, "#C9F5EC"), (0.35, "#E4D9FF"), (0.65, "#FFD9EC"), (1, "#D3E9FF")]
+HOLOGRAM_DARK = [(0, "#123A35"), (0.35, "#28204A"), (0.65, "#3E1B34"), (1, "#152B47")]
+
+
 def sheen():
     """The hologram's light over the top half of its body."""
-    if FULL_BLEED:
-        return f'<rect width="{CANVAS}" height="{CANVAS / 2}" fill="url(#sheen)" opacity="0.35"/>'
     return (
         f'<rect x="{MARGIN}" y="{MARGIN}" width="{BODY}" height="{BODY / 2}" rx="{RADIUS}" '
         'fill="url(#sheen)" opacity="0.35"/>'
@@ -181,11 +178,7 @@ def sheen():
 
 def hologram():
     defs = (
-        gradient(
-            "bg",
-            [(0, "#C9F5EC"), (0.35, "#E4D9FF"), (0.65, "#FFD9EC"), (1, "#D3E9FF")],
-            0, 0, 1, 1,
-        )
+        gradient("bg", HOLOGRAM_LIGHT, 0, 0, 1, 1)
         + gradient("sheen", [(0, "#FFFFFF"), (1, "#FFFFFF00")], 0, 0, 0, 1)
     )
     line = 'fill="#FFFFFF" fill-opacity="0.35" stroke="#1E2230" stroke-width="26" stroke-linejoin="round"'
@@ -221,75 +214,272 @@ def monochrome():
     return svg("", content)
 
 
-def ios_layer(name, path, stops, x1, y1, x2, y2):
-    """One shape of the mark as an Icon Composer layer on the 1024 pt canvas."""
-    defs = gradient(name, stops, x1, y1, x2, y2)
+def hologram_monochrome():
+    """The Hologram's body with the Monochrome's solid mark."""
+    defs = (
+        gradient("bg", HOLOGRAM_LIGHT, 0, 0, 1, 1)
+        + gradient("sheen", [(0, "#FFFFFF"), (1, "#FFFFFF00")], 0, 0, 0, 1)
+    )
+    content = body("url(#bg)", "#FFFFFF", 0.6) + sheen() + shapes('fill="#111111"', 'fill="#111111"')
+    return svg(defs, content)
+
+
+# The iOS icons are Icon Composer documents: the mark as layers over a fill,
+# so the system draws the light, dark, tinted and clear looks from them.
+IOS_SOURCES = ROOT / "Sources/BrowseriOS"
+
+
+def hex_color(value, alpha=1.0):
+    """An Icon Composer color from #RRGGBB."""
+    channels = [int(value[i : i + 2], 16) / 255 for i in (1, 3, 5)]
+    return "srgb:" + ",".join(f"{c:.5f}" for c in [*channels, alpha])
+
+
+def solid(value):
+    return {"solid": hex_color(value)}
+
+
+def linear(top, bottom, start=(0.5, 0), stop=(0.5, 1)):
+    return {
+        "linear-gradient": [hex_color(top), hex_color(bottom)],
+        "orientation": {"start": {"x": start[0], "y": start[1]}, "stop": {"x": stop[0], "y": stop[1]}},
+    }
+
+
+def looks(light, dark=None, tinted=None):
+    """A property's value in the light look and, where it differs, in the dark
+    and tinted ones."""
+    values = [{"value": light}]
+    if dark is not None:
+        values.append({"appearance": "dark", "value": dark})
+    if tinted is not None:
+        values.append({"appearance": "tinted", "value": tinted})
+    return values
+
+
+def ios_svg(content, defs=""):
     return (
         f'<svg xmlns="http://www.w3.org/2000/svg" width="{CANVAS}" height="{CANVAS}" '
-        f'viewBox="0 0 {CANVAS} {CANVAS}"><defs>{defs}</defs>'
-        f'<g transform="{mark_transform(IOS_MARK_WIDTH)}"><path d="{path}" fill="url(#{name})"/></g></svg>\n'
+        f'viewBox="0 0 {CANVAS} {CANVAS}">{f"<defs>{defs}</defs>" if defs else ""}{content}</svg>\n'
     )
 
 
-def ios_outline():
+def ios_shape(path, paint, defs=""):
+    """Shapes of the mark, painted alike, as one layer's picture."""
+    paths = "".join(f'<path d="{p}" {paint}/>' for p in path)
+    return ios_svg(f'<g transform="{mark_transform(IOS_MARK_WIDTH)}">{paths}</g>', defs)
+
+
+def ios_gradient_shape(name, path, stops, x1=0, y1=0, x2=0, y2=1):
+    return ios_shape([path], f'fill="url(#{name})"', gradient(name, stops, x1, y1, x2, y2))
+
+
+def ios_outline(width=IOS_OUTLINE):
     """Both shapes of the mark grown by a white sticker outline, which also
     fills the gap between them."""
-    line = f'fill="#FFFFFF" stroke="#FFFFFF" stroke-width="{IOS_OUTLINE}" stroke-linejoin="round"'
-    return (
-        f'<svg xmlns="http://www.w3.org/2000/svg" width="{CANVAS}" height="{CANVAS}" '
-        f'viewBox="0 0 {CANVAS} {CANVAS}"><g transform="{mark_transform(IOS_MARK_WIDTH)}">'
-        f'<path d="{mark.leg()}" {line}/><path d="{mark.arch()}" {line}/></g></svg>\n'
+    line = f'fill="#FFFFFF" stroke="#FFFFFF" stroke-width="{width}" stroke-linejoin="round"'
+    return ios_shape([mark.leg(), mark.arch()], line)
+
+
+def ios_backdrop(stops):
+    """A full-bleed body with the hologram's light over its top half, for a
+    body of more colors than a fill takes."""
+    # Icon Composer reads no alpha in #RRGGBBAA, so the light fades by stop-opacity.
+    sheen_light = (
+        '<linearGradient id="sheen" x1="0" y1="0" x2="0" y2="1">'
+        '<stop offset="0" stop-color="#FFFFFF" stop-opacity="0.35"/>'
+        '<stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/></linearGradient>'
+    )
+    return ios_svg(
+        f'<rect width="{CANVAS}" height="{CANVAS}" fill="url(#bg)"/>'
+        f'<rect width="{CANVAS}" height="{CANVAS / 2}" fill="url(#sheen)"/>',
+        gradient("bg", stops, 0, 0, 1, 1) + sheen_light,
     )
 
 
-def ios_icon():
-    """The iOS icon in Icon Composer's format: the arch and the leg as glass
-    layers on a white sticker outline over a pale fill, so the system draws
-    the dark, tinted and clear looks from them."""
-    layers = {
-        "outline.svg": ios_outline(),
-        "arch.svg": ios_layer("arch", mark.arch(), [(0, "#FF8A98"), (0.55, "#F2475F"), (1, "#C92A47")], 0.1, 0, 0.9, 1),
-        "leg.svg": ios_layer("leg", mark.leg(), [(0, "#5B6CFF"), (1, "#1B26A8")], 0.2, 0, 0.6, 1),
+def layer(name, glass=True, **properties):
+    return {"glass": glass, "image-name": f"{name}.svg", "name": name, **properties}
+
+
+def mark_group(layers, shadow="layer-color", shadow_opacity=0.5, translucency=0.2):
+    return {
+        "name": "Mark",
+        "layers": layers,
+        "lighting": "individual",
+        "shadow": {"kind": shadow, "opacity": shadow_opacity},
+        "specular": True,
+        "translucency": {"enabled": translucency > 0, "value": translucency},
     }
-    description = {
-        "fill-specializations": [
-            {"value": {"automatic-gradient": "srgb:0.94902,0.95294,0.97255,1.00000"}},
-            {"appearance": "dark", "value": "automatic"},
+
+
+def outline_group():
+    return {
+        "name": "Outline",
+        "layers": [{"image-name": "outline.svg", "name": "outline"}],
+        "lighting": "combined",
+        "shadow": {"kind": "neutral", "opacity": 0.35},
+        "specular": False,
+    }
+
+
+def hologram_group():
+    """The iridescent body, a dark one in the dark look; the tinted look takes
+    the system's own body instead."""
+    return {
+        "name": "Hologram",
+        "layers": [
+            layer("hologram-dark", glass=False, **{"opacity-specializations": looks(0, 1, 0)}),
+            layer("hologram", glass=False, **{"opacity-specializations": looks(1, 0, 0)}),
         ],
-        "groups": [
-            {
-                "name": "Mark",
-                "layers": [
-                    {"glass": True, "image-name": "arch.svg", "name": "arch"},
-                    {"glass": True, "image-name": "leg.svg", "name": "leg"},
-                ],
-                "lighting": "individual",
-                "shadow": {"kind": "layer-color", "opacity": 0.5},
-                "specular": True,
-                "translucency": {"enabled": True, "value": 0.2},
-            },
-            {
-                "name": "Outline",
-                "layers": [{"image-name": "outline.svg", "name": "outline"}],
-                "lighting": "combined",
-                "shadow": {"kind": "neutral", "opacity": 0.35},
-                "specular": False,
-            },
-        ],
+        "lighting": "combined",
+        "shadow": {"kind": "none", "opacity": 0},
+        "specular": False,
+    }
+
+
+def icon_document(groups, light, dark="automatic"):
+    return {
+        "fill-specializations": looks(light, dark),
+        "groups": groups,
         "supported-platforms": {"squares": "shared"},
     }
-    return layers, description
 
 
-def write_ios_icon():
-    layers, description = ios_icon()
-    if IOS_ICON.exists():
-        shutil.rmtree(IOS_ICON)
-    assets = IOS_ICON / "Assets"
+def ios_original():
+    layers = {
+        "outline.svg": ios_outline(),
+        "arch.svg": ios_gradient_shape("arch", mark.arch(), [(0, "#FF8A98"), (0.55, "#F2475F"), (1, "#C92A47")], 0.1, 0, 0.9, 1),
+        "leg.svg": ios_gradient_shape("leg", mark.leg(), [(0, "#5B6CFF"), (1, "#1B26A8")], 0.2, 0, 0.6, 1),
+    }
+    groups = [mark_group([layer("arch"), layer("leg")]), outline_group()]
+    return layers, icon_document(groups, {"automatic-gradient": hex_color("#F2F3F8")})
+
+
+def ios_candy():
+    layers = {
+        "outline.svg": ios_outline(56),
+        "arch.svg": ios_gradient_shape("arch", mark.arch(), [(0, "#FFB0BE"), (1, "#F2648C")], 0, 0, 1, 1),
+        "leg.svg": ios_gradient_shape("leg", mark.leg(), [(0, "#8EA0FF"), (1, "#5B5FEF")]),
+    }
+    groups = [mark_group([layer("arch"), layer("leg")]), outline_group()]
+    fill = linear("#FBE3EC", "#E7D2F3", (0, 0), (1, 1))
+    return layers, icon_document(groups, fill, linear("#3A2040", "#231A3C", (0, 0), (1, 1)))
+
+
+def ios_neon():
+    line = 'fill="none" stroke-width="30" stroke-linejoin="round"'
+    layers = {
+        "arch.svg": ios_shape([mark.arch()], f'{line} stroke="#FF8BE6"'),
+        "leg.svg": ios_shape([mark.leg()], f'{line} stroke="#B6A8FF"'),
+    }
+    groups = [mark_group([layer("arch"), layer("leg")], shadow_opacity=1, translucency=0)]
+    fill = linear("#1B0B3D", "#3A0D58")
+    return layers, icon_document(groups, fill, linear("#12082A", "#28093E"))
+
+
+def ios_hologram():
+    stroke = 'fill="none" stroke="#1E2230" stroke-width="26" stroke-linejoin="round"'
+    layers = {
+        "hologram.svg": ios_backdrop(HOLOGRAM_LIGHT),
+        "hologram-dark.svg": ios_backdrop(HOLOGRAM_DARK),
+        "body.svg": ios_shape([mark.leg(), mark.arch()], 'fill="#FFFFFF" fill-opacity="0.35"'),
+        "line.svg": ios_shape([mark.leg(), mark.arch()], stroke),
+    }
+    groups = [
+        mark_group(
+            [
+                layer("line", glass=False, **{"fill-specializations": looks("automatic", solid("#ECEAF6"), solid("#FFFFFF"))}),
+                layer("body", **{"opacity-specializations": looks(1, 0.5)}),
+            ],
+            shadow="neutral",
+            shadow_opacity=0.25,
+            translucency=0,
+        ),
+        hologram_group(),
+    ]
+    return layers, icon_document(groups, solid("#E4D9FF"), solid("#1E1A33"))
+
+
+def ios_sunset():
+    layers = {
+        "arch.svg": ios_gradient_shape("arch", mark.arch(), [(0, "#8B6CFF"), (1, "#E64FC8")], 0, 0, 1, 1),
+        "leg.svg": ios_gradient_shape("leg", mark.leg(), [(0, "#FFC15E"), (1, "#FF5E7E")]),
+    }
+    groups = [mark_group([layer("arch"), layer("leg")], shadow_opacity=0.8)]
+    fill = linear("#1D1236", "#2C1450")
+    return layers, icon_document(groups, fill, linear("#140C27", "#1F0E3A"))
+
+
+def ios_sticker():
+    layers = {
+        "outline.svg": ios_outline(),
+        "arch.svg": ios_shape([mark.arch()], 'fill="#F2633F"'),
+        "leg.svg": ios_shape([mark.leg()], 'fill="#3F6BF0"'),
+    }
+    groups = [mark_group([layer("arch"), layer("leg")]), outline_group()]
+    fill = linear("#F8EBC4", "#EFDCA6")
+    return layers, icon_document(groups, fill, linear("#3A3122", "#28221A"))
+
+
+def mono_mark():
+    """The mark in solid ink, white in the dark and tinted looks, where the
+    system tints by lightness."""
+    picture = ios_shape([mark.leg(), mark.arch()], 'fill="#111111"')
+    group = mark_group(
+        [layer("mark", **{"fill-specializations": looks("automatic", solid("#F4F4F6"), solid("#FFFFFF"))})],
+        shadow="neutral",
+        shadow_opacity=0.3,
+        translucency=0,
+    )
+    return picture, group
+
+
+def ios_monochrome():
+    picture, group = mono_mark()
+    return {"mark.svg": picture}, icon_document([group], solid("#FFFFFF"), solid("#111111"))
+
+
+def ios_hologram_monochrome():
+    picture, group = mono_mark()
+    layers = {
+        "hologram.svg": ios_backdrop(HOLOGRAM_LIGHT),
+        "hologram-dark.svg": ios_backdrop(HOLOGRAM_DARK),
+        "mark.svg": picture,
+    }
+    return layers, icon_document([group, hologram_group()], solid("#E4D9FF"), solid("#1E1A33"))
+
+
+IOS_ICONS = {
+    "original": ios_original,
+    "candy": ios_candy,
+    "neon": ios_neon,
+    "hologram": ios_hologram,
+    "sunset": ios_sunset,
+    "sticker": ios_sticker,
+    "monochrome": ios_monochrome,
+    "hologramMonochrome": ios_hologram_monochrome,
+}
+
+
+def ios_title(name):
+    """The name in asset names: hologramMonochrome is HologramMonochrome."""
+    return name[0].upper() + name[1:]
+
+
+def ios_icon_path(name):
+    return IOS_SOURCES / ("AppIcon.icon" if name == "original" else f"AppIcon-{ios_title(name)}.icon")
+
+
+def write_ios_icon(name):
+    layers, description = IOS_ICONS[name]()
+    path = ios_icon_path(name)
+    if path.exists():
+        shutil.rmtree(path)
+    assets = path / "Assets"
     assets.mkdir(parents=True)
-    for name, content in layers.items():
-        (assets / name).write_text(content)
-    (IOS_ICON / "icon.json").write_text(json.dumps(description, indent=2) + "\n")
+    for file_name, content in layers.items():
+        (assets / file_name).write_text(content)
+    (path / "icon.json").write_text(json.dumps(description, indent=2) + "\n")
 
 
 def favicon():
@@ -323,6 +513,7 @@ VARIANTS = {
     "sunset": sunset,
     "sticker": sticker,
     "monochrome": monochrome,
+    "hologramMonochrome": hologram_monochrome,
 }
 
 ICON_SET_SIZES = [16, 32, 64, 128, 256, 512, 1024]
@@ -336,56 +527,57 @@ def render(source, size, destination):
 
 # The icon picker's pictures: 64 pt at 3x.
 IOS_PREVIEW_SIZE = 192
+DEVELOPER_DIR = os.environ.get("DEVELOPER_DIR", "/Applications/Xcode-27.2.0.app/Contents/Developer")
+ICTOOL = pathlib.Path(DEVELOPER_DIR).parent / "Applications/Icon Composer.app/Contents/Executables/ictool"
 
 
-def opaque_png(source, size, destination):
-    """Renders the SVG without an alpha channel, which iOS app icons may not have."""
-    from PIL import Image
-
-    render(source, size, destination)
-    Image.open(destination).convert("RGB").save(destination, optimize=True)
+def render_icon(document, rendition, size, destination):
+    """Draws an Icon Composer document as iOS shows it in one look."""
+    subprocess.run(
+        [
+            str(ICTOOL), str(document), "--export-image", "--output-file", str(destination),
+            "--platform", "iOS", "--rendition", rendition,
+            "--width", str(size), "--height", str(size), "--scale", "1",
+        ],
+        check=True,
+        capture_output=True,
+    )
 
 
 def contents(images):
     return json.dumps({"images": images, "info": {"author": "xcode", "version": 1}}, indent=2) + "\n"
 
 
-def write_ios_alternates(temporary):
-    """An app icon set for each alternate icon, and an image set with its
-    picture for the picker, the Original's too."""
-    global FULL_BLEED
-    FULL_BLEED = True
-    try:
-        for name, draw in VARIANTS.items():
-            source = pathlib.Path(temporary) / f"ios-{name}.svg"
-            source.write_text(draw())
-            title = name.capitalize()
-            preview = IOS_ASSETS / f"AppIconPreview-{title}.imageset"
-            preview.mkdir(parents=True, exist_ok=True)
-            opaque_png(source, IOS_PREVIEW_SIZE, preview / "preview.png")
-            (preview / "Contents.json").write_text(
-                contents([{"filename": "preview.png", "idiom": "universal"}])
+def write_ios_previews():
+    """The picker's picture of each icon in the light and the dark look, drawn
+    from its Icon Composer document, and the Original's for the widget."""
+    for name in IOS_ICONS:
+        document = ios_icon_path(name)
+        preview = IOS_ASSETS / f"AppIconPreview-{ios_title(name)}.imageset"
+        if preview.exists():
+            shutil.rmtree(preview)
+        preview.mkdir(parents=True)
+        render_icon(document, "Default", IOS_PREVIEW_SIZE, preview / "preview.png")
+        render_icon(document, "Dark", IOS_PREVIEW_SIZE, preview / "preview-dark.png")
+        dark = {"appearances": [{"appearance": "luminosity", "value": "dark"}]}
+        (preview / "Contents.json").write_text(
+            contents(
+                [
+                    {"filename": "preview.png", "idiom": "universal"},
+                    {**dark, "filename": "preview-dark.png", "idiom": "universal"},
+                ]
             )
-            if name == "original":
-                # The Home Screen widget shows the Original beside its search field.
-                mark = WIDGET_ASSETS / "AppMark.imageset"
-                mark.mkdir(parents=True, exist_ok=True)
-                shutil.copyfile(preview / "preview.png", mark / "mark.png")
-                (mark / "Contents.json").write_text(contents([{"filename": "mark.png", "idiom": "universal"}]))
-                continue
-            icon_set = IOS_ASSETS / f"AppIcon-{title}.appiconset"
-            icon_set.mkdir(parents=True, exist_ok=True)
-            opaque_png(source, CANVAS, icon_set / "icon.png")
-            (icon_set / "Contents.json").write_text(
-                contents([{"filename": "icon.png", "idiom": "universal", "platform": "ios", "size": "1024x1024"}])
-            )
-    finally:
-        FULL_BLEED = False
+        )
+        if name == "original":
+            # The Home Screen widget shows the Original beside its search field.
+            mark_set = WIDGET_ASSETS / "AppMark.imageset"
+            mark_set.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(preview / "preview.png", mark_set / "mark.png")
+            (mark_set / "Contents.json").write_text(contents([{"filename": "mark.png", "idiom": "universal"}]))
 
 
 def main():
     FAVICON.write_text(favicon())
-    write_ios_icon()
     with tempfile.TemporaryDirectory() as temporary:
         for name, draw in VARIANTS.items():
             source = pathlib.Path(temporary) / f"{name}.svg"
@@ -395,7 +587,9 @@ def main():
                     render(source, size, ICON_SET / f"icon_{size}.png")
             else:
                 render(source, CANVAS, RESOURCES / f"openarc-icon-{name}.png")
-        write_ios_alternates(temporary)
+    for name in IOS_ICONS:
+        write_ios_icon(name)
+    write_ios_previews()
 
 
 if __name__ == "__main__":

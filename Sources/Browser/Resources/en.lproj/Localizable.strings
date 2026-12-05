@@ -958,6 +958,7 @@
 "browser.app_icon.sunset" = "Sunset";
 "browser.app_icon.sticker" = "Sticker";
 "browser.app_icon.monochrome" = "Monochrome";
+"browser.app_icon.hologram_monochrome" = "Hologram Monochrome";
 "browser.settings.recent_pages_previews" = "Preview recent pages on Linear, Notion and Figma";
 "browser.capture.portrait" = "Capture in Portrait Mode";
 "browser.live_folders.menu" = "Live Folders";

@@ -426,6 +426,7 @@ targets:
         # Settings ▸ Change App Icon; script/app_icon/make_icons.py draws them.
         ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES: >-
           AppIcon-Candy AppIcon-Neon AppIcon-Hologram AppIcon-Sunset AppIcon-Sticker AppIcon-Monochrome
+          AppIcon-HologramMonochrome
         SUPPORTS_MACCATALYST: NO
         TARGETED_DEVICE_FAMILY: "1,2"
         SWIFT_STRICT_CONCURRENCY: complete

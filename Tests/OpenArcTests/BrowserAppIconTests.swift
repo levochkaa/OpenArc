@@ -20,6 +20,9 @@ import Testing
 @Test func theDockTileDrawsThePickedIconFromTheAppResources() {
     #expect(BrowserAppIcon.resourceName(preferenceValue: "candy") == "openarc-icon-candy")
     #expect(BrowserAppIcon.resourceName(preferenceValue: "monochrome") == "openarc-icon-monochrome")
+    #expect(
+        BrowserAppIcon.resourceName(preferenceValue: "hologramMonochrome") == "openarc-icon-hologramMonochrome",
+    )
 }
 
 @Test func theDockTileKeepsTheBundleIconForTheStandardChoice() {
