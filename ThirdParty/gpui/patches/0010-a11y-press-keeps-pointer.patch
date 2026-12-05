@@ -1,0 +1,24 @@
+An assistive technology's press (AccessKit's Click) leaves the pointer where it was: GPUI presses the element by
+sending a click at its middle, then moves the pointer back, so the pressed element does not stay hovered.
+
+diff --git a/gpui/src/window.rs b/gpui/src/window.rs
+index f672b5db..740b2c42 100644
+--- a/gpui/src/window.rs
++++ b/gpui/src/window.rs
+@@ -8050,8 +8050,16 @@ impl Window {
+                         modifiers: Modifiers::default(),
+                         click_count: 1,
+                     });
++                    // An assistive press is not the pointer: put it back where it was, so nothing stays hovered.
++                    let pointer = self.mouse_position;
+                     self.dispatch_event(mouse_down, cx);
+                     self.dispatch_event(mouse_up, cx);
++                    let mouse_move = PlatformInput::MouseMove(crate::MouseMoveEvent {
++                        position: pointer,
++                        pressed_button: None,
++                        modifiers: Modifiers::default(),
++                    });
++                    self.dispatch_event(mouse_move, cx);
+                 }
+             }
+             accesskit::Action::Focus => {

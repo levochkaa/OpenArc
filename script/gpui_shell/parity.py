@@ -395,6 +395,8 @@ SCENARIO: list[dict] = [
     {"name": "command-bar", "keys": ["cmd", "t"], "settle": 0.8},
     {"name": "command-bar-typed", "type": "47731", "settle": 1.0},
     {"name": "command-bar-closed", "keys": ["escape"], "settle": 0.6},
+    {"name": "folder-collapse", "press": "browser.sidebar.folder.", "record": 0.6},
+    {"name": "folder-expand", "press": "browser.sidebar.folder.", "record": 0.6},
     {"name": "select-article", "press": "browser.sidebar.tab.", "label": "A Long Article", "settle": 1.5},
     # `edge_y`: the page's leading edge on that line (points) carries the progress, rather than the whole window.
     {"name": "sidebar-hide", "keys": ["cmd", "s"], "record": 0.9, "edge_y": 650},

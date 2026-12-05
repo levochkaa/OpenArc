@@ -8050,8 +8050,16 @@ impl Window {
                         modifiers: Modifiers::default(),
                         click_count: 1,
                     });
+                    // An assistive press is not the pointer: put it back where it was, so nothing stays hovered.
+                    let pointer = self.mouse_position;
                     self.dispatch_event(mouse_down, cx);
                     self.dispatch_event(mouse_up, cx);
+                    let mouse_move = PlatformInput::MouseMove(crate::MouseMoveEvent {
+                        position: pointer,
+                        pressed_button: None,
+                        modifiers: Modifiers::default(),
+                    });
+                    self.dispatch_event(mouse_move, cx);
                 }
             }
             accesskit::Action::Focus => {
