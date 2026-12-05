@@ -90,8 +90,8 @@ remains):
 
 | Step | Differs | Left |
 | --- | --- | --- |
-| Window at rest, rows selected | 0.3 % | Site icons (rows show the plain square of a page without one); Back stays dimmed after a restore, since the GPUI shell keeps no page history across launches |
-| ⌘T, typing | 1.1–1.7 % | Site icons; the suggestions of history, bookmarks, commands and the search engine (`core_command_bar_assemble`) |
+| Window at rest, rows selected | 0.2 % | Back stays dimmed after a restore, since the GPUI shell keeps no page history across launches |
+| ⌘T, typing | 1.0–1.1 % | History, bookmarks, notes, phones' tabs, commands and internal pages among the typed suggestions (open tabs, the typed text's page and the search engine's suggestions are there, ordered by `core_command_bar_assemble`) |
 | ⌘S hide and show | 0.1–0.3 % | Show matches AppKit's curve within a frame. Hide can stall about 50 ms in its middle while Chromium resizes the page on the main thread, which AppKit's render-server animation does not wait for |
 | ⌥⌘→ ⌥⌘← (Space pager, theme) | 0.3–1.0 % | The address row's fade on a theme samples the gradient at one point |
 | ⌘W | 0.2 % | Rows closing up (0.12 s) |
@@ -99,8 +99,9 @@ remains):
 Done so far: the palette (generated from `BrowserChromeColors`), SF Symbols drawn by AppKit, the window controls, chrome
 buttons with their hover and press motion, the header, rows, divider, New Tab and footer dock, the page's insets and
 shadow, the pinned sidebar's slide, Space themes (gradient and texture drawn by the core for both interfaces) with their
-cross-fade, the sliding Space pager, restored tabs loading at launch as AppKit loads them, and the command bar's panel,
-rows and its list before anything is typed.
+cross-fade, the sliding Space pager, restored tabs loading at launch as AppKit loads them, site icons (the profile's
+recorded ones through `CoreHistoryStore`, a page's new one fetched from its address), and the command bar: its panel,
+shadow, field, rows, the latest tabs before anything is typed and the core-ordered list after.
 
 Learned on the way, for the loop and for GPUI:
 
@@ -114,6 +115,8 @@ Learned on the way, for the loop and for GPUI:
 - Moving a page view by its frame costs Chromium main-thread work on every frame. `NativeView::set_offset`
   (`patches/0009`) moves it through its layer while its frame stays put, presenting GPUI's scene in the same
   transaction, so the page and its opening in GPUI's drawing move together.
+- AppKit's layer shadows lie upward: a layer of an unflipped view takes a positive offset up, and its radius is the
+  Gaussian's sigma, which GPUI's `blur_radius` is too. A border GPUI lays out takes room; AppKit strokes it over.
 - Motion clocks start on the first frame that reads them (`Animated`), as `BrowserNativeAnimation`'s timer does, and
   curves are compared from each one's own start: delivering a background key through a menu takes AppKit about 20 ms
   and GPUI about 80 ms, which is the input path of the check, not of a person's keystroke.
