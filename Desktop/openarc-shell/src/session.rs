@@ -435,6 +435,78 @@ impl Session {
         SpaceRows { pinned, temporary: tab_items(tree.items(container)) }
     }
 
+    /// Change Space Icon.
+    pub fn set_space_icon(&mut self, space_id: &str, icon: &str) -> bool {
+        match self.spaces.iter_mut().find(|space| space.id == space_id) {
+            Some(space) if space.system_image_name != icon => {
+                space.system_image_name = icon.to_owned();
+                true
+            }
+            _ => false,
+        }
+    }
+
+    /// The tabs Delete Space closes with it: its pinned rows and other tabs, not Favorites.
+    pub fn space_tabs(&self, space_id: &str) -> Vec<TabId> {
+        self.tabs.iter().filter(|tab| !tab.is_favorite() && tab.space_id() == space_id).map(|tab| tab.id().to_owned()).collect()
+    }
+
+    /// Delete Space, once its tabs are closed: it goes with its folders, and the window shows the next Space, or the
+    /// one before the last. The last Space stays.
+    pub fn delete_space(&mut self, space_id: &str) -> bool {
+        let Some(index) = self.spaces.iter().position(|space| space.id == space_id) else { return false };
+        if self.spaces.len() < 2 {
+            return false;
+        }
+        if self.selected_space == space_id {
+            let next = openarc_core::tab_selection::space_after_deleting(index as u32, self.spaces.len() as u32);
+            if let Some(next) = next.and_then(|next| self.spaces.get(next as usize)) {
+                self.selected_space = next.id.clone();
+            }
+        }
+        self.spaces.remove(index);
+        self.folders.retain(|folder| folder.space_id != space_id);
+        self.tabs.retain(|tab| tab.is_favorite() || tab.space_id() != space_id);
+        self.shown.remove(space_id);
+        true
+    }
+
+    /// New Folder from a Space's menu: an empty open folder "Untitled" after the Space's pinned rows.
+    pub fn create_empty_folder(&mut self, space_id: &str) -> String {
+        let folder_id = new_id();
+        self.folders.push(CoreFolderSnapshot {
+            id: folder_id.clone(),
+            space_id: space_id.to_owned(),
+            parent_folder_id: None,
+            title: DEFAULT_FOLDER_TITLE.to_owned(),
+            system_image_name: None,
+            is_expanded: true,
+            pinned_sibling_rank: None,
+        });
+        let root = CoreSidebarContainer {
+            section: CoreSidebarSection::SpacePinned,
+            space_id: Some(space_id.to_owned()),
+            folder_id: None,
+        };
+        let tree = self.tree();
+        let mut roots: Vec<CoreSidebarItem> =
+            tree.items(root.clone()).into_iter().filter(|item| !matches!(item, CoreSidebarItem::Folder { id } if *id == folder_id)).collect();
+        roots.push(CoreSidebarItem::Folder { id: folder_id.clone() });
+        tree.set_items(root, roots);
+        let ranked = tree.assign_pinned_ranks(self.layout().tabs, true);
+        for planned in ranked {
+            if let Some(tab) = self.tab_mut(&planned.id) {
+                tab.record.pinned_sibling_rank = planned.pinned_sibling_rank;
+            }
+        }
+        for planned in tree.folders() {
+            if let Some(folder) = self.folders.iter_mut().find(|folder| folder.id == planned.id) {
+                folder.pinned_sibling_rank = planned.pinned_sibling_rank;
+            }
+        }
+        folder_id
+    }
+
     /// A click on a Space's title row with pinned rows: they hide, or show again, as the Mac app's does.
     pub fn toggle_pinned_section(&mut self, space_id: &str) {
         if let Some(space) = self.spaces.iter_mut().find(|space| space.id == space_id) {
@@ -1020,6 +1092,21 @@ mod tests {
         assert!(!session.set_user_title("b", "Reading"));
         assert!(session.set_user_title("b", "   "));
         assert_eq!(session.tab("b").and_then(|tab| tab.record.user_title_override.clone()), None);
+    }
+
+    #[test]
+    fn deleting_a_space_shows_the_next_and_new_folders_go_last() {
+        let mut session = sample();
+        let folder = session.create_empty_folder("work");
+        assert_eq!(
+            session.rows("work").pinned.last(),
+            Some(&SidebarRow::Folder { id: folder, title: "Untitled".into(), depth: 0, expanded: true })
+        );
+        assert_eq!(session.space_tabs("home"), vec!["d".to_owned()]);
+        assert!(session.delete_space("work"));
+        assert_eq!(session.selected_space().id, "home");
+        assert!(session.tab("b").is_none() && session.tab("f").is_some());
+        assert!(!session.delete_space("home"));
     }
 
     #[test]

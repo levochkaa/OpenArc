@@ -411,6 +411,7 @@ SCENARIO: list[dict] = [
     {"name": "select-temporary", "press": "browser.sidebar.tab.", "label": "Orange", "settle": 1.5},
     {"name": "tab-menu", "menu": "browser.sidebar.tab.", "label": "Orange", "pointer": True},
     {"name": "pinned-tab-menu", "menu": "browser.sidebar.tab.", "label": "Blue", "pointer": True},
+    {"name": "space-menu", "menu": "browser.sidebar.space-header.", "right_click": True, "pointer": True},
     {"name": "duplicate-tab", "menu": "browser.sidebar.tab.", "label": "Orange", "choose": "Duplicate",
      "settle": 1.5, "pointer": True, "right_click": True},
     # The pointer resting on a row shows its tooltip after 1.48 s (the copy comes to the front for it).
@@ -548,9 +549,12 @@ def act(step: dict, copy: Copy, sent: dict | None = None) -> str | None:
     return None
 
 
-def menu_items(step: dict, copy: Copy) -> list[str] | str:
-    """Opens the row's context menu, reads its items and closes it."""
+def menu_items(step: dict, copy: Copy, fallback: list | None = None) -> list[str] | str:
+    """Opens the row's context menu, reads its items and closes it. An element AppKit lists no accessibility for
+    takes the other copy's frame (`fallback`): both lay out alike."""
     elements = [e for e in copy.elements(step["menu"]) if e["label"].startswith(step.get("label", ""))]
+    if not elements and fallback:
+        elements = [{"id": "", "frame": fallback}]
     if not elements:
         return f"no element {step['menu']}* labelled {step.get('label')!r}"
     # AppKit's rows show their menu through accessibility; GPUI's take a right click, which cua-driver delivers to
@@ -666,7 +670,8 @@ def play_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
             result["differs"] = 1.0
         return result
     if "menu" in step:
-        menus = {copy.kind: menu_items(step, copy) for copy in copies}
+        frame = hover_frame({"hover": step["menu"], "label": step.get("label", "")}, copies)
+        menus = {copy.kind: menu_items(step, copy, frame) for copy in copies}
         result["menu"] = menus
         appkit, gpui = menus["appkit"], menus["gpui"]
         if isinstance(appkit, list) and isinstance(gpui, list):

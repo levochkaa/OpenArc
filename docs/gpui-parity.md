@@ -252,7 +252,9 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
 
 - The pager: horizontal slide on a critically damped 0.2 s spring, two-finger swipes that follow the fingers at
   half the delta and settle with velocity (`BrowserSpacePagerScrollNSView`).
-- Space header row and its menu; the Space dock in the footer with icons, press and hover (0.13 s / 0.25 s);
+- Space header row and its menu (GPUI: the menu item for item, `space-menu`: Change Space Icon… with the picker, New
+  Folder and Delete Space work; Rename Space…, Edit Theme Color…, Set Profile, Live Folders, Share Space…, Export
+  into Folder and Manage Spaces… show unavailable); the Space dock in the footer with icons, press and hover (0.13 s / 0.25 s);
   Space creation (`BrowserSpaceCreationView`), theme editor (`BrowserSpaceThemeEditor`), icons
   (`BrowserSpaceIconCatalog`), profiles per Space. GPUI: dots that switch Spaces at once.
 

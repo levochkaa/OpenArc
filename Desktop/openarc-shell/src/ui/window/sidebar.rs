@@ -424,6 +424,13 @@ impl BrowserWindow {
             let space_id = space_id.clone();
             cx.listener(move |this, hovered: &bool, _, cx| this.set_hovered_row(&space_id, *hovered, cx))
         })
+        .on_mouse_down(MouseButton::Right, {
+            let menu_space = space.id.clone();
+            cx.listener(move |this, event: &gpui::MouseDownEvent, window, cx| {
+                cx.stop_propagation();
+                this.show_space_menu(&menu_space, event.position, window, cx);
+            })
+        })
         .on_click({
             let toggled = space.id.clone();
             cx.listener(move |this, _, _, cx| {
@@ -1323,6 +1330,14 @@ impl BrowserWindow {
     /// Change Icon: the picker opens under the pointer, where the menu was, as the AppKit interface's popover does;
     /// an icon picked goes in place of the tab's site icon, and the picker closes.
     fn open_icon_picker(&mut self, tab_id: &str, position: gpui::Point<Pixels>, window: &mut Window, cx: &mut Context<Self>) {
+        self.open_icon_picker_for(IconTarget::Tab(tab_id.to_owned()), position, window, cx);
+    }
+
+    /// Change Icon or Change Space Icon: the picker under the pointer; the icon picked goes to the tab or Space.
+    fn open_icon_picker_for(&mut self, target: IconTarget, position: gpui::Point<Pixels>, window: &mut Window, cx: &mut Context<Self>) {
+        let tab_id = match &target {
+            IconTarget::Tab(id) | IconTarget::Space(id) => id.clone(),
+        };
         use crate::ui::icon_picker::{ARROW, IconPicker, IconPickerEvent, SIZE};
         self.close_icon_picker(cx);
         self.window_handle = Some(window.window_handle());
@@ -1346,16 +1361,22 @@ impl BrowserWindow {
             let picker = cx.new(IconPicker::new);
             popup.focus(&picker.focus_handle(cx), cx);
             let picked_for = tab.clone();
+            let target_for_events = target.clone();
             let browser_for_events = browser.clone();
             cx.subscribe(&picker, move |_, event: &IconPickerEvent, cx| {
                 let event = event.clone();
                 let tab = picked_for.clone();
+                let target_for_events = target_for_events.clone();
                 browser_for_events
                     .update(cx, |this, cx| {
-                        if let IconPickerEvent::Picked(name) = event
-                            && this.session.set_tab_icon(&tab, Some(name))
-                        {
-                            this.schedule_save(cx);
+                        if let IconPickerEvent::Picked(name) = event {
+                            let changed = match &target_for_events {
+                                IconTarget::Tab(_) => this.session.set_tab_icon(&tab, Some(name)),
+                                IconTarget::Space(space) => this.session.set_space_icon(space, &name),
+                            };
+                            if changed {
+                                this.schedule_save(cx);
+                            }
                         }
                         this.close_icon_picker(cx);
                         cx.notify();
@@ -1536,5 +1557,84 @@ impl BrowserWindow {
         self.session.set_url(tab_id, &pinned);
         self.schedule_save(cx);
         cx.notify();
+    }
+}
+
+/// What Change Icon's picker picks for.
+#[derive(Clone, Debug)]
+enum IconTarget {
+    Tab(String),
+    Space(String),
+}
+
+/// What a Space menu item does.
+#[derive(Clone, Debug)]
+enum SpaceMenuAction {
+    ChangeIcon,
+    NewFolder,
+    Delete,
+    None,
+}
+
+impl BrowserWindow {
+    /// The Space's menu, item for item as the AppKit interface's (`BrowserNativeMenus.space`), at the pointer. What
+    /// the shell does not do yet shows unavailable.
+    fn show_space_menu(&mut self, space_id: &str, position: gpui::Point<Pixels>, window: &mut Window, cx: &mut Context<Self>) {
+        use openarc_native::MenuItem;
+        let Some(space) = self.session.spaces.iter().find(|space| space.id == space_id).cloned() else { return };
+        let Some(anchor) = crate::platform::MenuAnchor::of(window) else { return };
+        let others: Vec<_> = self.session.spaces.iter().filter(|other| other.id != space_id).cloned().collect();
+        let title = if space.title.is_empty() { "Space".to_owned() } else { space.title.clone() };
+        let mut items: Vec<(MenuItem, SpaceMenuAction)> = vec![
+            (MenuItem::new("Change Space Icon…", true), SpaceMenuAction::ChangeIcon),
+            (MenuItem::new("Rename Space…", false), SpaceMenuAction::None),
+            (MenuItem::new("Edit Theme Color…", false), SpaceMenuAction::None),
+            (MenuItem::new("Set Profile", false), SpaceMenuAction::None),
+            (MenuItem::separator(), SpaceMenuAction::None),
+            (MenuItem::new("New Folder", true), SpaceMenuAction::NewFolder),
+            (MenuItem::new("Live Folders", false), SpaceMenuAction::None),
+            (MenuItem::new("Share Space…", false), SpaceMenuAction::None),
+        ];
+        if !others.is_empty() {
+            items.push((MenuItem::separator(), SpaceMenuAction::None));
+            items.push((MenuItem::new(format!("Export “{title}” into Folder"), false), SpaceMenuAction::None));
+        }
+        items.extend([
+            (MenuItem::separator(), SpaceMenuAction::None),
+            (MenuItem::new("Manage Spaces…", false), SpaceMenuAction::None),
+            (MenuItem::separator(), SpaceMenuAction::None),
+            (MenuItem::new("Reset all tabs in this Space", false), SpaceMenuAction::None),
+            (MenuItem::separator(), SpaceMenuAction::None),
+            (MenuItem::new("Delete Space", self.session.spaces.len() > 1), SpaceMenuAction::Delete),
+        ]);
+        let space_id = space_id.to_owned();
+        cx.spawn_in(window, async move |this, cx| {
+            let menu: Vec<MenuItem> = items.iter().map(|(item, _)| item.clone()).collect();
+            let Some(chosen) = anchor.show(position, &menu) else { return };
+            let action = items[chosen].1.clone();
+            this.update_in(cx, |this, window, cx| match action {
+                SpaceMenuAction::ChangeIcon => {
+                    this.open_icon_picker_for(IconTarget::Space(space_id.clone()), position, window, cx)
+                }
+                SpaceMenuAction::NewFolder => {
+                    this.session.create_empty_folder(&space_id);
+                    this.schedule_save(cx);
+                    cx.notify();
+                }
+                SpaceMenuAction::Delete => {
+                    for tab in this.session.space_tabs(&space_id) {
+                        this.close_tab_id(&tab, window, cx);
+                    }
+                    if this.session.delete_space(&space_id) {
+                        this.show_current_tab(window, cx);
+                        this.schedule_save(cx);
+                    }
+                    cx.notify();
+                }
+                SpaceMenuAction::None => {}
+            })
+            .ok();
+        })
+        .detach();
     }
 }
