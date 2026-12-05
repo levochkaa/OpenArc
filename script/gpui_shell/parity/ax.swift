@@ -1,0 +1,170 @@
+// The parity check's accessibility helper (docs/gpui-parity.md). The AppKit and GPUI windows name their controls with the
+// same identifiers (`browser.sidebar.tab.<id>`, `browser.site.back`), so one scenario finds them in both.
+//
+//   ax list PID [PREFIX]   JSON lines: {"id", "role", "label", "frame": [x, y, w, h]} of every element whose
+//                          identifier starts with PREFIX, in tree order; frames in screen points
+//   ax press PID ID        AXPress on the first element with that identifier
+//   ax key PID COMBO...    posts each combo (`cmd+s`, `escape`, `cmd+alt+right`) to the process; prints the time
+//                          of the first, in ms of CLOCK_UPTIME_RAW
+//   ax type PID TEXT       posts TEXT key by key
+//
+// Keys carry their Latin character, so the user's keyboard layout does not change what the app reads. A combo that
+// is a menu item's key equivalent presses that item, as the key would in an active app: a background app's menus get
+// no key events.
+//
+// Reads and presses go to the process, so the app stays in the background.
+import ApplicationServices
+import Foundation
+
+let keyCodes: [String: CGKeyCode] = [
+    "a": 0, "s": 1, "d": 2, "f": 3, "h": 4, "g": 5, "z": 6, "x": 7, "c": 8, "v": 9, "b": 11, "q": 12, "w": 13,
+    "e": 14, "r": 15, "y": 16, "t": 17, "1": 18, "2": 19, "3": 20, "4": 21, "6": 22, "5": 23, "=": 24, "9": 25,
+    "7": 26, "-": 27, "8": 28, "0": 29, "]": 30, "o": 31, "u": 32, "[": 33, "i": 34, "p": 35, "return": 36, "l": 37,
+    "j": 38, "'": 39, "k": 40, ";": 41, "\\": 42, ",": 43, "/": 44, "n": 45, "m": 46, ".": 47, "tab": 48, "space": 49,
+    "`": 50, "delete": 51, "escape": 53, "left": 123, "right": 124, "down": 125, "up": 126,
+]
+let modifierFlags: [String: CGEventFlags] = [
+    "cmd": .maskCommand, "shift": .maskShift, "alt": .maskAlternate, "ctrl": .maskControl,
+]
+let characters: [String: String] = ["return": "\r", "tab": "\t", "space": " ", "escape": "\u{1b}", "delete": "\u{7f}"]
+
+func milliseconds() -> Double { Double(clock_gettime_nsec_np(CLOCK_UPTIME_RAW)) / 1e6 }
+
+/// Posts one combo to the process; false when a part is unknown.
+func post(_ combo: String, to pid: pid_t) -> Bool {
+    let parts = combo.lowercased().split(separator: "+").map(String.init)
+    guard let key = parts.last, let code = keyCodes[key] else { return false }
+    var flags = CGEventFlags()
+    for part in parts.dropLast() {
+        guard let flag = modifierFlags[part] else { return false }
+        flags.insert(flag)
+    }
+    let text = characters[key] ?? (key.count == 1 ? key : "")
+    for down in [true, false] {
+        guard let event = CGEvent(keyboardEventSource: nil, virtualKey: code, keyDown: down) else { return false }
+        event.flags = flags
+        if !text.isEmpty {
+            let units = Array(text.utf16)
+            event.keyboardSetUnicodeString(stringLength: units.count, unicodeString: units)
+        }
+        event.postToPid(pid)
+        usleep(8000)
+    }
+    return true
+}
+
+func attribute(_ element: AXUIElement, _ name: String) -> CFTypeRef? {
+    var value: CFTypeRef?
+    guard AXUIElementCopyAttributeValue(element, name as CFString, &value) == .success else { return nil }
+    return value
+}
+
+func frame(_ element: AXUIElement) -> [Double]? {
+    guard let position = attribute(element, kAXPositionAttribute), let size = attribute(element, kAXSizeAttribute)
+    else { return nil }
+    var point = CGPoint.zero
+    var extent = CGSize.zero
+    guard AXValueGetValue(position as! AXValue, .cgPoint, &point), AXValueGetValue(size as! AXValue, .cgSize, &extent)
+    else { return nil }
+    return [point.x, point.y, extent.width, extent.height].map { Double($0) }
+}
+
+func walk(_ element: AXUIElement, depth: Int = 0, _ visit: (AXUIElement) -> Bool) -> Bool {
+    if !visit(element) { return false }
+    guard depth < 40 else { return true }
+    for child in attribute(element, kAXChildrenAttribute) as? [AXUIElement] ?? [] {
+        if !walk(child, depth: depth + 1, visit) { return false }
+    }
+    return true
+}
+
+let arguments = CommandLine.arguments
+guard arguments.count >= 3, let pid = pid_t(arguments[2]) else {
+    FileHandle.standardError.write("usage: ax list PID [PREFIX] | ax press PID ID\n".data(using: .utf8)!)
+    exit(2)
+}
+let app = AXUIElementCreateApplication(pid)
+AXUIElementSetMessagingTimeout(app, 5)
+var windows = attribute(app, kAXWindowsAttribute) as? [AXUIElement] ?? []
+if windows.allSatisfy({ (attribute($0, kAXChildrenAttribute) as? [AXUIElement] ?? []).isEmpty }) {
+    // GPUI's AccessKit tree arrives a moment after the first client asks.
+    Thread.sleep(forTimeInterval: 0.5)
+    windows = attribute(app, kAXWindowsAttribute) as? [AXUIElement] ?? []
+}
+
+/// The enabled menu item whose key equivalent is the combo.
+func menuItem(for combo: String, in app: AXUIElement) -> AXUIElement? {
+    let parts = combo.lowercased().split(separator: "+").map(String.init)
+    guard let key = parts.last, parts.contains("cmd"), let code = keyCodes[key] else { return nil }
+    var wanted = 0
+    if parts.contains("shift") { wanted |= 1 }
+    if parts.contains("alt") { wanted |= 2 }
+    if parts.contains("ctrl") { wanted |= 4 }
+    guard let bar = attribute(app, kAXMenuBarAttribute) else { return nil }
+    var found: AXUIElement?
+    _ = walk(bar as! AXUIElement) { element in
+        guard found == nil else { return false }
+        let modifiers = attribute(element, kAXMenuItemCmdModifiersAttribute) as? Int ?? -1
+        let character = (attribute(element, kAXMenuItemCmdCharAttribute) as? String)?.lowercased()
+        let virtualKey = attribute(element, kAXMenuItemCmdVirtualKeyAttribute) as? Int
+        let matches = character == key || (virtualKey != nil && virtualKey == Int(code) && key.count > 1)
+        if matches, modifiers == wanted, attribute(element, kAXEnabledAttribute) as? Bool ?? false {
+            found = element
+            return false
+        }
+        return true
+    }
+    return found
+}
+
+switch arguments[1] {
+case "key", "type":
+    let combos = arguments[1] == "key" ? Array(arguments[3...]) : arguments[3].map { $0 == "\n" ? "return" : $0 == " " ? "space" : String($0) }
+    if combos.count == 1, let item = menuItem(for: combos[0], in: app) {
+        print(String(format: "%.2f", milliseconds()))
+        exit(AXUIElementPerformAction(item, kAXPressAction as CFString) == .success ? 0 : 1)
+    }
+    print(String(format: "%.2f", milliseconds()))
+    for combo in combos where !post(combo, to: pid) {
+        FileHandle.standardError.write("unknown key \(combo)\n".data(using: .utf8)!)
+        exit(1)
+    }
+    exit(0)
+case "list":
+    let prefix = arguments.count > 3 ? arguments[3] : "browser."
+    for window in windows {
+        _ = walk(window) { element in
+            if let id = attribute(element, kAXIdentifierAttribute) as? String, id.hasPrefix(prefix) {
+                let entry: [String: Any] = [
+                    "id": id,
+                    "role": attribute(element, kAXRoleAttribute) as? String ?? "",
+                    "label": (attribute(element, kAXTitleAttribute) as? String)
+                        ?? (attribute(element, kAXDescriptionAttribute) as? String) ?? "",
+                    "frame": frame(element) ?? [],
+                ]
+                let data = try! JSONSerialization.data(withJSONObject: entry, options: [.sortedKeys])
+                print(String(data: data, encoding: .utf8)!)
+            }
+            return true
+        }
+    }
+case "press":
+    guard arguments.count > 3 else { exit(2) }
+    var found: AXUIElement?
+    for window in windows where found == nil {
+        _ = walk(window) { element in
+            if attribute(element, kAXIdentifierAttribute) as? String == arguments[3] {
+                found = element
+                return false
+            }
+            return true
+        }
+    }
+    guard let found else {
+        FileHandle.standardError.write("no element \(arguments[3])\n".data(using: .utf8)!)
+        exit(1)
+    }
+    exit(AXUIElementPerformAction(found, kAXPressAction as CFString) == .success ? 0 : 1)
+default:
+    exit(2)
+}

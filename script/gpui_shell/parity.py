@@ -1,0 +1,631 @@
+#!/usr/bin/env python3
+"""The GPUI shell's parity loop on the Mac (docs/gpui-parity.md).
+
+Runs the AppKit interface and the GPUI shell side by side, each an isolated copy of one built OpenArc.app on the same
+engine, profile fixture, window size and appearance; plays one scenario on both through accessibility and background
+keys; and writes, per step, the two windows and their difference, and per transition, both recordings frame by frame.
+
+  script/gpui_shell/parity.py prepare APP     make both copies and the profile fixture
+  script/gpui_shell/parity.py run [STEP...]   play the scenario (or the named steps) and write the report
+  script/gpui_shell/parity.py stop            stop both copies
+
+Everything runs in the background: the copies start with --no-activate through LaunchServices, input goes to their
+processes, captures read their windows. Steps that need the real pointer (hover, press, drag) are marked and run only
+with --pointer, which moves it: only while nobody uses the Mac.
+"""
+
+from __future__ import annotations
+
+import argparse
+import functools
+import html
+import http.server
+import json
+import os
+import plistlib
+import shutil
+import signal
+import subprocess
+import sys
+import threading
+import time
+from pathlib import Path
+
+from PIL import Image, ImageChops, ImageDraw, ImageOps, ImageStat
+
+ROOT = Path(__file__).resolve().parents[2]
+HERE = ROOT / "script" / "gpui_shell" / "parity"
+WORK = Path.home() / "Library" / "Caches" / "OpenArcParity"
+BIN = WORK / "bin"
+FIXTURE = WORK / "fixture"
+SUPPORT = Path.home() / "Library" / "Application Support" / "OpenArc"
+LIBRARY = "libopenarc_desktop.dylib"
+PORT = 47731
+ENGINE = "chrome"
+SEED_SUFFIX = "parity-seed"
+SEED_SOCKET = "/tmp/oa-parity-seed.sock"
+WINDOW_FRAME = (80, 60, 1280, 820)
+
+
+def log(message: str) -> None:
+    print(f"[parity] {message}", flush=True)
+
+
+def run(command: list[str], check: bool = True, timeout: float = 120, env: dict | None = None):
+    result = subprocess.run(command, capture_output=True, text=True, timeout=timeout, env=env)
+    if check and result.returncode != 0:
+        raise RuntimeError(f"{command[0]}: {(result.stderr or result.stdout).strip()[:500]}")
+    return result
+
+
+def wait_until(predicate, timeout: float, interval: float = 0.25):
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        value = predicate()
+        if value:
+            return value
+        time.sleep(interval)
+    return None
+
+
+# MARK: - Copies
+
+
+class Copy:
+    def __init__(self, kind: str):
+        self.kind = kind
+        self.gpui = kind == "gpui"
+        self.app = WORK / ("OpenArcParityGPUI.app" if self.gpui else "OpenArcParityAppKit.app")
+        self.bundle_id = f"com.levochkaa.OpenArc.parity-{kind}"
+        self.name = "OpenArc Parity GPUI" if self.gpui else "OpenArc Parity AppKit"
+        self.suffix = f"parity-{kind}"
+        self.pid: int | None = None
+        self.window: int | None = None
+
+    def make(self, source: Path) -> None:
+        self.stop()
+        shutil.rmtree(self.app, ignore_errors=True)
+        run(["/bin/cp", "-cR", str(source), str(self.app)], timeout=300)
+        contents = self.app / "Contents"
+        (contents / "embedded.provisionprofile").unlink(missing_ok=True)
+        original = plistlib.loads((source / "Contents" / "Info.plist").read_bytes())["CFBundleIdentifier"]
+        set_identity(contents / "Info.plist", self.bundle_id, self.name)
+        frameworks = contents / "Frameworks"
+        engine = frameworks / "OpenArc Framework.framework"
+        helpers = sorted(frameworks.glob("*Helper*.app"))
+        engine_helpers = sorted(engine.glob("Versions/Current/Helpers/*.app"))
+        for helper in [*helpers, *engine_helpers]:
+            plist = helper / "Contents" / "Info.plist"
+            helper_id = plistlib.loads(plist.read_bytes()).get("CFBundleIdentifier", "")
+            if helper_id.startswith(original):
+                set_identity(plist, self.bundle_id + helper_id[len(original):], None)
+        if self.gpui:
+            library = ROOT / "Desktop" / "target" / "debug" / LIBRARY
+            shutil.copy2(library, frameworks / LIBRARY)
+            run(["/usr/bin/install_name_tool", "-id", f"@rpath/{LIBRARY}", str(frameworks / LIBRARY)])
+        entitlements = WORK / "entitlements.plist"
+        entitlements.write_bytes(plistlib.dumps({"com.apple.security.get-task-allow": True}))
+        identity = signing_identity()
+        # The Chrome engine's framework seals its helpers: helpers first, then the framework, then the app.
+        bundles = [*engine_helpers, engine] if engine_helpers else []
+        bundles += helpers
+        if self.gpui:
+            bundles.append(frameworks / LIBRARY)
+        for bundle in [*bundles, self.app]:
+            run(["/usr/bin/codesign", "--force", "--sign", identity, "--entitlements", str(entitlements),
+                 "--timestamp=none", str(bundle)], timeout=300)
+        self.reset_defaults()
+
+    def reset_defaults(self) -> None:
+        run(["/usr/bin/defaults", "delete", self.bundle_id], check=False)
+        for key, kind, value in [
+            ("browser.settings.onboardingCompleted", "-bool", "YES"),
+            ("browser.settings.agentAccessEnabled", "-bool", "YES"),
+            ("SUEnableAutomaticChecks", "-bool", "NO"),
+            ("SUAutomaticallyUpdate", "-bool", "NO"),
+            ("ApplePersistenceIgnoreState", "-bool", "YES"),
+            ("NSAppSleepDisabled", "-bool", "YES"),
+        ]:
+            run(["/usr/bin/defaults", "write", self.bundle_id, key, kind, value])
+
+    def restore_profile(self) -> None:
+        for name in (f"CEF-{self.suffix}", f"Session-{self.suffix}"):
+            shutil.rmtree(SUPPORT / name, ignore_errors=True)
+        if (FIXTURE / "Session").exists():
+            shutil.copytree(FIXTURE / "Session", SUPPORT / f"Session-{self.suffix}")
+
+    def launch(self, suffix: str | None = None, extra: list[str] | None = None) -> int:
+        arguments = [f"--runtime-suffix={suffix or self.suffix}", "--no-activate", "--use-mock-keychain",
+                     f"--openarc-engine={ENGINE}", *(extra or [])]
+        if self.gpui:
+            arguments.insert(0, "--openarc-ui=gpui")
+        log_path = WORK / f"{self.kind}.log"
+        # LaunchServices with -g keeps the copy in the background; started from a shell it would come to the front.
+        run(["/usr/bin/open", "-g", "-n", "-a", str(self.app), "--stdout", str(log_path), "--stderr", str(log_path),
+             "--args", *arguments])
+        executable = str(self.app / "Contents" / "MacOS" / "OpenArc")
+
+        def main_pid():
+            output = run(["/usr/bin/pgrep", "-f", f"^{executable}( |$)"], check=False).stdout.split()
+            return int(output[0]) if output else None
+
+        self.pid = wait_until(main_pid, 20, 0.2)
+        if not self.pid:
+            raise RuntimeError(f"the {self.kind} copy did not start; see {log_path}")
+        return self.pid
+
+    def find_window(self) -> int:
+        def window():
+            windows = cua("list_windows", {"pid": self.pid}).get("windows", [])
+            # The Chrome engine's hidden host window is off screen.
+            windows = [w for w in windows if w.get("layer") == 0 and w.get("is_on_screen")
+                       and w["bounds"]["width"] > 400]
+            biggest = max(windows, key=lambda w: w["bounds"]["width"] * w["bounds"]["height"], default=None)
+            return biggest["window_id"] if biggest else None
+
+        self.window = wait_until(window, 40, 0.5)
+        if not self.window:
+            raise RuntimeError(f"the {self.kind} copy showed no window")
+        return self.window
+
+    def place(self) -> None:
+        x, y, width, height = WINDOW_FRAME
+        cua("set_window_frame", {"pid": self.pid, "window_id": self.window, "x": x, "y": y, "width": width,
+                                 "height": height})
+
+    def stop(self) -> None:
+        # SIGTERM would show the quit alert; helpers outlive the main process for a moment.
+        run(["/usr/bin/pkill", "-9", "-f", str(self.app) + "/"], check=False)
+        wait_until(lambda: not run(["/usr/bin/pgrep", "-f", str(self.app) + "/"], check=False).stdout.strip(), 10, 0.3)
+        self.pid = None
+
+    # Input and reading
+
+    def keys(self, keys: list[str]) -> float:
+        """Posts the combo to the process (the AppKit command bar is a window of its own that takes the keys);
+        returns when, in ms of CLOCK_UPTIME_RAW, as the frame recorder counts."""
+        return float(run([str(BIN / "ax"), "key", str(self.pid), "+".join(keys)]).stdout.split()[0])
+
+    def type(self, text: str) -> float:
+        return float(run([str(BIN / "ax"), "type", str(self.pid), text]).stdout.split()[0])
+
+    def elements(self, prefix: str) -> list[dict]:
+        output = run([str(BIN / "ax"), "list", str(self.pid), prefix], check=False).stdout
+        return [json.loads(line) for line in output.splitlines() if line.strip()]
+
+    def press(self, identifier: str) -> bool:
+        return run([str(BIN / "ax"), "press", str(self.pid), identifier], check=False).returncode == 0
+
+    def capture(self, path: Path) -> Path:
+        run(["/usr/sbin/screencapture", "-x", "-o", f"-l{self.window}", str(path)])
+        return path
+
+
+def set_identity(plist: Path, bundle_id: str, name: str | None) -> None:
+    run(["/usr/bin/plutil", "-replace", "CFBundleIdentifier", "-string", bundle_id, str(plist)])
+    if name:
+        run(["/usr/bin/plutil", "-replace", "CFBundleDisplayName", "-string", name, str(plist)])
+
+
+@functools.cache
+def signing_identity() -> str:
+    output = run(["/usr/bin/security", "find-identity", "-v", "-p", "codesigning"], check=False).stdout
+    for line in output.splitlines():
+        if '"Apple Development:' in line:
+            return line.split('"')[1]
+    return "-"
+
+
+def cua(tool: str, arguments: dict) -> dict:
+    payload = dict(arguments, session="openarc-parity")
+    result = run(["cua-driver", "call", tool, json.dumps(payload)], check=False)
+    text = result.stdout.strip()
+    try:
+        data = json.loads(text) if text else {}
+    except json.JSONDecodeError:
+        data = {"raw": text}
+    if result.returncode != 0:
+        raise RuntimeError(f"cua-driver {tool}: {(result.stderr or text).strip()[:400]}")
+    return data
+
+
+# MARK: - Fixture pages
+
+
+class Pages:
+    """Serves script/gpui_shell/parity/pages on a fixed loopback port, so the fixture's addresses stay valid."""
+
+    def __init__(self):
+        handler = functools.partial(Quiet, directory=str(HERE / "pages"))
+        self.server = http.server.ThreadingHTTPServer(("127.0.0.1", PORT), handler)
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+
+    @staticmethod
+    def url(name: str) -> str:
+        return f"http://127.0.0.1:{PORT}/{name}"
+
+    def close(self) -> None:
+        self.server.shutdown()
+
+
+class Quiet(http.server.SimpleHTTPRequestHandler):
+    def log_message(self, *_arguments) -> None:
+        pass
+
+
+# MARK: - prepare
+
+
+def build_tools() -> None:
+    BIN.mkdir(parents=True, exist_ok=True)
+    env = dict(os.environ, DEVELOPER_DIR=os.environ.get(
+        "DEVELOPER_DIR", "/Applications/Xcode-27.2.0.app/Contents/Developer"))
+    for tool in ("ax", "frames"):
+        source = HERE / f"{tool}.swift"
+        binary = BIN / tool
+        if not binary.exists() or binary.stat().st_mtime < source.stat().st_mtime:
+            log(f"Compiling {tool} …")
+            run(["/usr/bin/xcrun", "swiftc", "-O", "-o", str(binary), str(source)], timeout=600, env=env)
+
+
+def prepare(source: Path) -> None:
+    if not (source / "Contents" / "Frameworks" / "OpenArc Framework.framework").exists():
+        raise SystemExit(f"{source} has no Chrome engine (OpenArc Framework.framework); see docs/chrome-engine.md")
+    WORK.mkdir(parents=True, exist_ok=True)
+    build_tools()
+    log("Building the GPUI shell …")
+    subprocess.run([str(ROOT / "script" / "gpui_shell.sh"), "build"], check=True)
+    appkit, gpui = Copy("appkit"), Copy("gpui")
+    for copy in (appkit, gpui):
+        log(f"Copying {source.name} as {copy.app.name} …")
+        copy.make(source)
+    seed(appkit)
+
+
+def seed(appkit: Copy) -> None:
+    """Writes the profile fixture with the AppKit copy's agent interface: two Spaces, pinned and temporary tabs."""
+    log("Writing the profile fixture …")
+    for name in (f"CEF-{SEED_SUFFIX}", f"Session-{SEED_SUFFIX}"):
+        shutil.rmtree(SUPPORT / name, ignore_errors=True)
+    Path(SEED_SOCKET).unlink(missing_ok=True)
+    pages = Pages()
+    try:
+        appkit.launch(SEED_SUFFIX, [f"--agent-socket={SEED_SOCKET}"])
+        cli = appkit.app / "Contents" / "Resources" / "bin" / "openarc"
+        env = dict(os.environ, OPENARC_AGENT_SOCKET=SEED_SOCKET)
+
+        def agent(*arguments: str):
+            return run([str(cli), "--json", *arguments], env=env, timeout=60)
+
+        if not wait_until(lambda: os.path.exists(SEED_SOCKET) and agent_ready(agent), 90, 0.5):
+            raise RuntimeError("the AppKit copy's agent socket did not answer")
+        for name in ("blue.html", "green.html"):
+            agent("open", pages.url(name))
+            agent("pin")
+        for name in ("orange.html", "violet.html", "article.html"):
+            agent("open", pages.url(name))
+        home = agent("spaces").stdout
+        log(f"Spaces: {home.strip()[:300]}")
+        agent("space", "new", "Work", "--color", "#3b6fd8")
+        agent("space", "select", "Work")
+        agent("open", pages.url("gray.html"))
+        agent("space", "select", first_space(home))
+        log(f"Tabs: {agent('tabs').stdout.strip()[:600]}")
+        # The session is written a moment after each change.
+        time.sleep(4)
+    finally:
+        appkit.stop()
+        pages.close()
+    shutil.rmtree(FIXTURE, ignore_errors=True)
+    FIXTURE.mkdir(parents=True)
+    shutil.copytree(SUPPORT / f"Session-{SEED_SUFFIX}", FIXTURE / "Session")
+    for name in (f"CEF-{SEED_SUFFIX}", f"Session-{SEED_SUFFIX}"):
+        shutil.rmtree(SUPPORT / name, ignore_errors=True)
+    log(f"Fixture: {FIXTURE / 'Session'}")
+
+
+def first_space(listing: str) -> str:
+    data = json.loads(listing)
+    spaces = data.get("spaces", data) if isinstance(data, dict) else data
+    return str(spaces[0].get("id") or spaces[0].get("title"))
+
+
+def agent_ready(agent) -> bool:
+    result = agent("status")
+    if result.returncode != 0:
+        return False
+    try:
+        return json.loads(result.stdout).get("windows", 0) > 0
+    except (json.JSONDecodeError, AttributeError):
+        return False
+
+
+# MARK: - The scenario
+
+# A step acts on both copies the same way, waits, then captures both windows. `record` captures the transition the
+# action starts frame by frame for that many seconds instead of one picture after it. `pointer` steps move the real
+# pointer and run only with --pointer.
+SCENARIO: list[dict] = [
+    {"name": "window", "settle": 0},
+    {"name": "select-pinned", "press": "browser.sidebar.tab.", "label": "Green", "settle": 1.5},
+    {"name": "select-temporary", "press": "browser.sidebar.tab.", "label": "Orange", "settle": 1.5},
+    {"name": "command-bar", "keys": ["cmd", "t"], "settle": 0.8},
+    {"name": "command-bar-typed", "type": "47731", "settle": 1.0},
+    {"name": "command-bar-closed", "keys": ["escape"], "settle": 0.6},
+    {"name": "sidebar-hide", "keys": ["cmd", "s"], "record": 0.9},
+    {"name": "sidebar-show", "keys": ["cmd", "s"], "record": 0.9},
+    {"name": "next-space", "keys": ["cmd", "alt", "right"], "record": 1.0},
+    {"name": "previous-space", "keys": ["cmd", "alt", "left"], "record": 1.0},
+    {"name": "close-tab", "keys": ["cmd", "w"], "record": 0.8},
+]
+
+
+def play(steps: list[dict], out: Path, pointer: bool) -> list[dict]:
+    appkit, gpui = Copy("appkit"), Copy("gpui")
+    copies = (appkit, gpui)
+    for copy in copies:
+        if not copy.app.exists():
+            raise SystemExit("run `script/gpui_shell/parity.py prepare APP` first")
+        copy.stop()
+        copy.restore_profile()
+    pages = Pages()
+    results = []
+    try:
+        for copy in copies:
+            copy.launch()
+            copy.find_window()
+            copy.place()
+        log(f"AppKit pid {appkit.pid} window {appkit.window}; GPUI pid {gpui.pid} window {gpui.window}")
+        # Pages load, icons arrive and the windows settle at their size; GPUI builds its accessibility tree on the
+        # first read.
+        time.sleep(6)
+        for copy in copies:
+            copy.elements("browser.sidebar.")
+        for step in steps:
+            if step.get("pointer") and not pointer:
+                results.append({"name": step["name"], "skipped": "moves the real pointer (--pointer)"})
+                continue
+            log(f"Step {step['name']}")
+            results.append(play_step(step, copies, out))
+    finally:
+        pages.close()
+    return results
+
+
+def act(step: dict, copy: Copy, sent: dict | None = None) -> str | None:
+    moment = time.clock_gettime_ns(time.CLOCK_UPTIME_RAW) / 1e6
+    if "keys" in step:
+        moment = copy.keys(step["keys"])
+    if "type" in step:
+        moment = copy.type(step["type"])
+    if sent is not None:
+        sent[copy.kind] = moment
+    if "press" in step:
+        # Rows match by title: each interface gives a restored tab an id of its own.
+        elements = [e for e in copy.elements(step["press"]) if e["label"] == step.get("label", e["label"])]
+        if not elements:
+            return f"no element {step['press']}* labelled {step.get('label')!r}"
+        if not copy.press(elements[0]["id"]):
+            return f"pressing {elements[0]['id']} failed"
+    return None
+
+
+def play_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
+    name = step["name"]
+    result: dict = {"name": name}
+    if "record" in step:
+        frames_dir = out / "frames" / name
+        shutil.rmtree(frames_dir, ignore_errors=True)
+        recorder = subprocess.Popen([str(BIN / "frames"), str(step["record"] + 0.3), str(frames_dir),
+                                     *[str(copy.window) for copy in copies]], stdout=subprocess.PIPE, text=True)
+        if recorder.stdout.readline().strip() != "START":
+            recorder.kill()
+            raise RuntimeError("the frame recorder did not start")
+        sent: dict = {}
+        for copy in copies:
+            problem = act(step, copy, sent)
+            if problem:
+                result[f"{copy.kind}_problem"] = problem
+        recorder.wait(timeout=step["record"] + 15)
+        result["motion"] = analyse_motion(name, frames_dir, copies, sent, out)
+        time.sleep(0.3)
+    else:
+        for copy in copies:
+            problem = act(step, copy)
+            if problem:
+                result[f"{copy.kind}_problem"] = problem
+        time.sleep(step.get("settle", 1.0))
+    shots = {}
+    for copy in copies:
+        shots[copy.kind] = copy.capture(out / f"{name}.{copy.kind}.png")
+    result.update(compare(name, shots["appkit"], shots["gpui"], out))
+    return result
+
+
+# MARK: - Comparing
+
+
+def load(path: Path, size: tuple[int, int] | None = None) -> Image.Image:
+    image = Image.open(path).convert("RGB")
+    if size and image.size != size:
+        canvas = Image.new("RGB", size, (255, 0, 255))
+        canvas.paste(image, (0, 0))
+        image = canvas
+    return image
+
+
+def compare(name: str, appkit_path: Path, gpui_path: Path, out: Path) -> dict:
+    """Both windows and where they differ, side by side; the score is the share of pixels that differ visibly."""
+    appkit, gpui = Image.open(appkit_path), Image.open(gpui_path)
+    size = (max(appkit.width, gpui.width), max(appkit.height, gpui.height))
+    appkit, gpui = load(appkit_path, size), load(gpui_path, size)
+    difference = ImageChops.difference(appkit, gpui).convert("L")
+    changed = difference.point(lambda value: 255 if value > 24 else 0)
+    share = ImageStat.Stat(changed).mean[0] / 255
+    heat = Image.blend(ImageOps.grayscale(appkit).convert("RGB"), Image.new("RGB", size, (0, 0, 0)), 0.55)
+    heat.paste(Image.new("RGB", size, (255, 40, 40)), (0, 0), changed)
+    scale = 0.5
+    panes = [image.resize((int(size[0] * scale), int(size[1] * scale)), Image.LANCZOS) for image in (appkit, gpui, heat)]
+    label = 36
+    sheet = Image.new("RGB", (sum(p.width for p in panes) + 2 * 12, panes[0].height + label), (24, 24, 24))
+    draw = ImageDraw.Draw(sheet)
+    x = 0
+    for title, pane in zip(("AppKit", "GPUI", f"differs: {share:.1%}"), panes):
+        sheet.paste(pane, (x, label))
+        draw.text((x + 10, 10), title, fill=(235, 235, 235))
+        x += pane.width + 12
+    path = out / f"{name}.compare.png"
+    sheet.save(path)
+    return {"differs": round(share, 4), "compare": path.name}
+
+
+def analyse_motion(name: str, frames_dir: Path, copies: tuple[Copy, Copy], sent: dict, out: Path) -> dict:
+    """Progress of each window from its state before the input to its final one, per frame, aligned on the input.
+
+    Progress is 1 − |frame − last| / |first − last| over the whole window, so a fade, a slide and a resize all read as
+    0 → 1, and the two curves compare timing and easing without knowing what moved."""
+    curves: dict[str, list[tuple[float, float]]] = {}
+    strips: dict[str, list[Image.Image]] = {}
+    summary: dict = {}
+    for copy in copies:
+        files = sorted((frames_dir / str(copy.window)).glob("*.png"))
+        if len(files) < 2:
+            summary[copy.kind] = {"frames": len(files)}
+            continue
+        times = [float(f.stem) - sent[copy.kind] for f in files]
+        small = [Image.open(f).convert("L").resize((320, 205)) for f in files]
+        before = max((i for i, t in enumerate(times) if t <= 0), default=0)
+        first, last = small[before], small[-1]
+        span = ImageStat.Stat(ImageChops.difference(first, last)).mean[0] or 1e-6
+        curve = []
+        for t, image in zip(times, small):
+            remaining = ImageStat.Stat(ImageChops.difference(image, last)).mean[0]
+            curve.append((t, max(0.0, min(1.2, 1 - remaining / span))))
+        curves[copy.kind] = curve
+        started = next((t for t, p in curve if t >= 0 and p > 0.05), None)
+        finished = next((t for t, p in curve if t >= 0 and p > 0.95), None)
+        summary[copy.kind] = {"frames": len(files), "starts_ms": round(started, 1) if started is not None else None,
+                              "ends_ms": round(finished, 1) if finished is not None else None,
+                              "changed": round(span / 255, 4)}
+        # Frames every ~33 ms from the input on, for the strip.
+        picks, next_time = [], 0.0
+        for t, f in zip(times, files):
+            if t >= next_time and len(picks) < 12:
+                picks.append(Image.open(f).convert("RGB").resize((256, 164)))
+                next_time = t + 33
+        strips[copy.kind] = picks
+    if curves:
+        plot_curves(curves, out / f"{name}.curve.png", name)
+        summary["curve"] = f"{name}.curve.png"
+    if strips:
+        rows = [strips.get(copy.kind, []) for copy in copies]
+        width = max(len(row) for row in rows) * 260
+        sheet = Image.new("RGB", (max(width, 260), 2 * 168), (24, 24, 24))
+        for y, row in enumerate(rows):
+            for x, image in enumerate(row):
+                sheet.paste(image, (x * 260, y * 168))
+        sheet.save(out / f"{name}.strip.png")
+        summary["strip"] = f"{name}.strip.png"
+    return summary
+
+
+def plot_curves(curves: dict, path: Path, title: str) -> None:
+    width, height, margin = 760, 320, 40
+    image = Image.new("RGB", (width, height), (255, 255, 255))
+    draw = ImageDraw.Draw(image)
+    end = max(max(t for t, _ in curve) for curve in curves.values())
+    start = -50.0
+
+    def point(t, p):
+        return (margin + (t - start) / (end - start) * (width - 2 * margin),
+                height - margin - p * (height - 2 * margin))
+
+    draw.line([point(start, 0), point(end, 0)], fill=(200, 200, 200))
+    draw.line([point(start, 1), point(end, 1)], fill=(200, 200, 200))
+    draw.line([point(0, 0), point(0, 1.1)], fill=(160, 160, 160))
+    for ms in range(0, int(end) + 1, 100):
+        x, _ = point(ms, 0)
+        draw.text((x - 8, height - margin + 6), f"{ms}", fill=(110, 110, 110))
+    colors = {"appkit": (30, 110, 230), "gpui": (225, 80, 40)}
+    for kind, curve in curves.items():
+        draw.line([point(t, p) for t, p in curve if t >= start], fill=colors[kind], width=2)
+        for t, p in curve:
+            if t >= start:
+                x, y = point(t, p)
+                draw.ellipse([x - 2, y - 2, x + 2, y + 2], fill=colors[kind])
+    draw.text((margin, 10), f"{title}: progress per frame, ms after the input (blue AppKit, red GPUI)",
+              fill=(40, 40, 40))
+    image.save(path)
+
+
+def report(results: list[dict], out: Path) -> Path:
+    rows = []
+    for result in results:
+        name = html.escape(result["name"])
+        if "skipped" in result:
+            rows.append(f"<h2>{name}</h2><p>skipped: {html.escape(result['skipped'])}</p>")
+            continue
+        problems = " ".join(html.escape(f"{k}: {v}") for k, v in result.items() if k.endswith("_problem"))
+        block = [f"<h2>{name} — differs {result['differs']:.1%}</h2>"]
+        if problems:
+            block.append(f"<p class=problem>{problems}</p>")
+        motion = result.get("motion")
+        if motion:
+            facts = {k: v for k, v in motion.items() if k in ("appkit", "gpui")}
+            block.append(f"<pre>{html.escape(json.dumps(facts, indent=1))}</pre>")
+            if "curve" in motion:
+                block.append(f"<img src='{motion['curve']}'>")
+            if "strip" in motion:
+                block.append(f"<p>Every ~33 ms from the input; top AppKit, bottom GPUI</p><img src='{motion['strip']}'>")
+        block.append(f"<img src='{result['compare']}'>")
+        rows.append("\n".join(block))
+    page = out / "index.html"
+    page.write_text("<!doctype html><meta charset=utf-8><title>GPUI parity</title><style>body{font:14px system-ui;"
+                    "margin:24px;background:#f4f4f4}img{max-width:100%;display:block;margin:8px 0}"
+                    ".problem{color:#b00}</style><h1>GPUI parity</h1>" + "\n".join(rows))
+    (out / "results.json").write_text(json.dumps(results, indent=1))
+    return page
+
+
+# MARK: - Main
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("action", choices=["prepare", "run", "stop", "seed"])
+    parser.add_argument("names", nargs="*", help="prepare: the built OpenArc.app; run: steps to play")
+    parser.add_argument("--out", type=Path, default=WORK / "report")
+    parser.add_argument("--pointer", action="store_true", help="also run steps that move the real pointer")
+    parser.add_argument("--keep", action="store_true", help="leave both copies running after the run")
+    options = parser.parse_args()
+    if options.action == "prepare":
+        if not options.names:
+            parser.error("prepare needs the built OpenArc.app")
+        prepare(Path(options.names[0]).resolve())
+    elif options.action == "seed":
+        seed(Copy("appkit"))
+    elif options.action == "stop":
+        for copy in (Copy("appkit"), Copy("gpui")):
+            copy.stop()
+    else:
+        build_tools()
+        steps = [s for s in SCENARIO if not options.names or s["name"] in options.names]
+        if options.names and "window" not in options.names:
+            steps.insert(0, SCENARIO[0])
+        shutil.rmtree(options.out, ignore_errors=True)
+        options.out.mkdir(parents=True)
+        try:
+            results = play(steps, options.out, options.pointer)
+        finally:
+            if not options.keep:
+                for copy in (Copy("appkit"), Copy("gpui")):
+                    copy.stop()
+        page = report(results, options.out)
+        for result in results:
+            print(f"{result['name']:22} " + ("skipped" if "skipped" in result else f"differs {result['differs']:.1%}"))
+        log(f"Report: {page}")
+
+
+if __name__ == "__main__":
+    signal.signal(signal.SIGINT, signal.default_int_handler)
+    sys.exit(main())

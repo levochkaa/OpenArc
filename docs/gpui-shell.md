@@ -3,6 +3,8 @@
 OpenArc's second desktop interface: the same window on macOS, Windows and Linux, drawn with
 [GPUI](../ThirdParty/gpui/README.md) in Rust. The AppKit interface stays the Mac app's default; the GPUI shell runs
 when the app starts with `--openarc-ui=gpui` (or `OPENARC_UI=gpui`), and is the whole app on Windows and Linux.
+The goal is to match the AppKit interface on the Mac first, then on Windows and Linux, on the Chrome engine;
+[gpui-parity.md](gpui-parity.md) has the plan, what is missing, and the check that compares both windows.
 
 ## Shape
 
@@ -81,6 +83,7 @@ when the app starts with `--openarc-ui=gpui` (or `OPENARC_UI=gpui`), and is the 
 | `Desktop/openarc-desktop` | Entry points: `libopenarc_desktop.dylib`, which the Mac app loads, and the `openarc` executable for Windows and Linux. |
 | `Sources/Browser/GPUIShell` | The Mac app's side: `main()` loads the library from `Contents/Frameworks` and hands it the process with the runtime paths (`BrowserRuntimeConfiguration`). |
 | `script/gpui_shell.sh` | Builds, stages, runs and tests the shell; `windows-build`, `windows-run`, `windows-shot`, `windows-stop` drive the Windows build, and `linux-build`, `linux-run`, `linux-shot`, `linux-stop` the Linux one. |
+| `script/gpui_shell/parity.py`, `script/gpui_shell/parity/` | The parity check: the AppKit and GPUI windows side by side, the same steps on both, pictures and frame-by-frame transitions ([gpui-parity.md](gpui-parity.md)). |
 | `script/gpui_shell/windows_check.ps1` | Runs on the Windows machine: starts the shell in the signed-in user's session, captures its windows (only its own) and sends it clicks and keys there, from an SSH session. |
 
 ## Building and checking on a Mac

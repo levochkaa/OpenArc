@@ -1,0 +1,236 @@
+# GPUI parity
+
+The GPUI shell ([gpui-shell.md](gpui-shell.md)) is to replace the AppKit interface everywhere, if it can match it.
+The order:
+
+1. **macOS first.** The GPUI window works and looks the same as the AppKit window: layout, colors, every state,
+   every hover and press, every transition with its timing. The AppKit interface is the reference, and
+   [appkit-animations.md](appkit-animations.md) and [appkit-ui.md](appkit-ui.md) are its spec.
+2. **Then Windows and Linux.** The same window there, with platform conventions where the Mac's do not apply.
+3. **Then the switch.** GPUI becomes the Mac app's interface, if steps 1 and 2 hold.
+
+**The engine is the Chrome engine** ([chrome-engine.md](chrome-engine.md)) on every system. CEF, WebKit and
+Ladybird under the shell stay as they are: they keep building, nothing new is done for them.
+
+## The loop
+
+`script/gpui_shell/parity.py` runs both interfaces side by side and compares them:
+
+```sh
+script/gpui_shell/parity.py prepare .build/xcode/Build/Products/Debug/OpenArc.app   # copies and profile fixture
+script/gpui_shell/parity.py run                       # every step; or name steps: run sidebar-hide next-space
+script/gpui_shell/parity.py stop
+```
+
+- **Two isolated copies of one built app**, each with its own bundle id, defaults and profile suffix
+  (`OpenArcParityAppKit.app`, `parity-appkit`; `OpenArcParityGPUI.app`, `parity-gpui`, with the shell's library
+  inside). Both run the Chrome engine and start in the background with `--no-activate` through LaunchServices,
+  as the smoke test's copy does ([cef-smoke-test.md](cef-smoke-test.md)). Lev's OpenArc is never touched.
+- **One profile fixture.** `prepare` writes it with the AppKit copy's agent interface (`openarc open`, `pin`,
+  `space new`): two Spaces, two pinned and four temporary tabs on local pages
+  (`script/gpui_shell/parity/pages`, served on `127.0.0.1:47731`). Each `run` copies the fixture's session into
+  both profiles, so both windows start from the same state. The interfaces give a restored tab ids of their own,
+  so steps find rows by their title.
+- **One scenario for both.** `SCENARIO` in `parity.py` lists the steps. A step presses a control by its
+  accessibility identifier, sends keys or types, then waits and captures both windows. The GPUI shell gives its
+  controls the AppKit interface's identifiers (`browser.sidebar.tab.<id>`, `browser.site.back`,
+  `browser.sidebar.new-tab`) through GPUI's AccessKit support, so the same identifier finds the same control in
+  both. AccessKit maps them to UI Automation's `AutomationId` on Windows and AT-SPI on Linux, so the scenario
+  carries over to those systems.
+- **Input without focus.** `parity/ax.swift` presses elements (`AXPress`) and posts keys to the process
+  (`CGEventPostToPid`), with the Latin character set on the event, so the user's keyboard layout changes nothing.
+  A combo that is a menu item's key equivalent presses that menu item, as the key does in an active app; a
+  background app's menus get no key events.
+- **Pictures.** For each step: both windows and a third pane with the pixels that differ (more than 24 levels of
+  gray), and the share of such pixels (`<step>.compare.png`).
+- **Motion.** A step with `record` captures both windows with ScreenCaptureKit (`parity/frames.swift`, up to
+  120 frames a second) while the input goes out. Its progress curve shows each window's frames from its state before
+  the input (0) to its last one (1), in ms after the input. The curve works for a fade, a slide and a resize alike.
+  `<step>.curve.png` plots both curves and `<step>.strip.png` shows the frames every 33 ms. `results.json` has the
+  start and end times. ScreenCaptureKit delivers a frame only when the window changes, so a still window has few
+  frames.
+- **The report** is `~/Library/Caches/OpenArcParity/report/index.html`.
+
+What needs the real pointer (hover, press-and-hold, drag, tooltips, the hover sidebar) is marked `pointer` in the
+scenario and runs only with `--pointer`, which moves the pointer: only while nobody uses the Mac. A background
+window gets no hover from macOS.
+
+### Working one gap
+
+1. Take a row from the inventory below. Read the AppKit code that draws it and its line in
+   [appkit-animations.md](appkit-animations.md).
+2. Add the step to `SCENARIO`, and the AppKit identifiers to the GPUI elements it needs. Run it, keep the report
+   as the before.
+3. Build it in the shell. Logic goes to the Rust core (`Core/openarc-core`); the shell keeps views and view models.
+4. Run the step until:
+   - its picture differs only where text rendering differs (glyph edges; the two text systems do not rasterize
+     alike);
+   - its curve starts within one frame of AppKit's, ends within 16 ms of it and has the same shape (overshoot,
+     settle);
+   - the strip shows the same intermediate frames.
+5. Commit with the numbers before and after. Judge timing on a Release build too: Debug stalls more.
+
+The whole scenario runs after each change to shared code, so a fix in one place does not break another.
+
+### Limits of the loop now
+
+- The whole-window difference is coarse: one moved row makes everything below it differ. Region masks per step
+  (sidebar, page, overlay) are next.
+- A background copy is occluded. Chromium shows a page that comes out of hiding 1 s late in an occluded window, in
+  both copies. Steps that show a page wait for it; a frame-exact page timing needs a visible window.
+- Hover, press and drag need the `--pointer` tier, which has no steps yet.
+- Windows: the same scenario over UI Automation from `windows_check.ps1`, next to the Mac's AppKit captures as the
+  reference.
+
+## Found on the first run (2026-12-05)
+
+The scenario's first ten steps against the Debug build of the branch:
+
+| Step | AppKit | GPUI |
+| --- | --- | --- |
+| Window at rest | Translucent sidebar material; each row shows its host under the title; the site toolbar (URL, page actions) over the page; footer with Library, Space dots and + | Opaque black sidebar; one line per row with a letter icon; no site toolbar; no footer buttons |
+| ⌘T | The command bar is centered over the page, which dims under a shadow; with nothing typed it lists open tabs with Switch to Tab | The command bar sits at the top, no dimming, no suggestions until something is typed |
+| Typing `47731` | Matching tabs with Switch to Tab | One "Search for" row |
+| ⌘S (hide the sidebar) | Slides over ~86 ms (0.08 s spec), starting ~230 ms after the input in the background copy | Jumps in one frame |
+| ⌥⌘→ (next Space) | The pager slides and the Space's color fades in; settles within ~150 ms | No slide, no Space color; the page area goes black and the next page fades in over ~300 ms |
+| ⌘W | The tab leaves, the next tab shows | Same result, no row animation |
+
+## Inventory
+
+What the AppKit interface does and the GPUI shell does not, by surface. "Spec" points to the timing table in
+[appkit-animations.md](appkit-animations.md). Everything listed is missing in GPUI unless the row says otherwise.
+
+### Window
+
+- Window background material and Space color tint (`BrowserChromeBackgroundNSView`, `BrowserSpaceColor`), the
+  0.19 s theme cross-fade between Spaces (spec).
+- The page's rounded frame and shadow, `BrowserPageBackdrop`; the inactive window's look.
+- Traffic lights placed in the sidebar header (`BrowserWindowControlsView`); with the sidebar hidden, the controls
+  and the page's top drag area (`BrowserPageTopWindowDrag`).
+- Pinned sidebar show and hide, 0.08 s (spec); the hover sidebar (reveal delay 0.07 s, spring 0.17 s / 0.8) with
+  pointer dismissal; sidebar on the right (View → Move Sidebar).
+- Sidebar resizing: snap to the default within 14 pt, double click restores it, below 82 pt hides it, at most
+  500 pt, haptics (`BrowserNativeResizeHandle`). GPUI: free drag between 180 and 480 pt only.
+- Fullscreen keeping the hover sidebar; web-app windows (`BrowserWebAppRootView`); incognito windows; several
+  windows; small window and Peek (`BrowserPeekPanel`).
+
+### Sidebar header and site controls
+
+- `BrowserSiteControlsNSView`: back, forward, reload/stop (stop after 0.5 s of loading, 0.1 s dissolve), the URL
+  button, copy URL with its check animation (0.4 s in, 1.2 s held, 0.3 s back), the site control center, Split
+  View, toolbar customization (`BrowserToolbarCustomization`), extension buttons.
+- The site toolbar over the page (⇧⌘D) and the bookmarks bar (`BrowserBookmarksBarNSView`).
+- Current-URL action visibility (0.15 s in, 0.12 s out), the trailing URL mask.
+- Chrome button press spring (0.23 s / 0.72), hover ease-out 0.1 s. GPUI: hover color at once, press color only.
+
+### Rows
+
+- Row look: favicon (`BrowserFaviconNSView`, the favicon cache) instead of a letter; title with a host caption;
+  custom icons (Change Icon); renamed titles; muted and crashed states; selection color.
+- Press scale to 0.985 with a bounce (spring 0.2 s / 0.5); hover and selection backgrounds at once.
+- Close button: cross on temporary rows, minus on pinned ones; the cross-to-minus turn (spring 0.3 s / 0.6);
+  title truncation beside it.
+- Pinned rows away from their pinned URL: the slash and the URL caption (ease-in-out 0.1 s).
+- Rename in place (`BrowserSidebarRenameNSTextField`), commit and cancel.
+- Tabs opening and closing, 0.12 s position and opacity (spec). GPUI: rows appear and vanish at once.
+- Tooltips: 0.43 s on buttons, 1.48 s on rows, the 0.3 s grace and the fade-out (`BrowserNativeTooltipPresenter`).
+- Row context menus (Copy Link, Share, Rename, Duplicate, Move to Space, Archive above/below, Mute, Change Icon…).
+
+### Pinned section, Favorites, folders
+
+- Favorites grid as app tiles with press animation (spring 0.23 s / 0.72), their editing and order.
+- Pinned section header with disclosure chevron (spring 0.3 s / 0.6), collapse and expand animation (0.12 s).
+- Folders: icon with swinging panels (0.25 s), collapse 0.2 s / expand 0.25 s row motion, folder preview on hover
+  (0.5 s, `BrowserFolderPreview`), rename, New Folder, nesting. GPUI: folders toggle at once with a rotated chevron.
+- Today groups and their headers (`BrowserSidebarTodayGroupHeader`); Clear with its two steps, divider and fade
+  (0.1 s; hover text 0.12 s); Tidy Tabs.
+
+### Drag and drop
+
+- One gesture owner with a semantic tree (`BrowserSidebarDragState`, [sidebar-drag-and-drop.md](sidebar-drag-and-drop.md)):
+  the drag preview keeps its look, insertion indicator, folder drop band, rows placed by a drag (0.12 s), drop
+  landing and cancellation (0.12 s), drops into folders, Favorites, pinned and other Spaces, between windows,
+  dragging links and files in. GPUI: a tab dropped on a row lands where the core's plan says, with a top border
+  as the indicator.
+
+### Spaces
+
+- The pager: horizontal slide on a critically damped 0.2 s spring, two-finger swipes that follow the fingers at
+  half the delta and settle with velocity (`BrowserSpacePagerScrollNSView`).
+- Space header row and its menu; the Space dock in the footer with icons, press and hover (0.13 s / 0.25 s);
+  Space creation (`BrowserSpaceCreationView`), theme editor (`BrowserSpaceThemeEditor`), icons
+  (`BrowserSpaceIconCatalog`), profiles per Space. GPUI: dots that switch Spaces at once.
+
+### Command bar
+
+- Centered placement and size from `BrowserCommandBarLayout`, page dimming, the panel material and shadow; shown
+  and hidden at once (as AppKit).
+- Suggestions with nothing typed (open tabs, Switch to Tab with the arrow button), history, bookmarks, commands,
+  site search (`browser.command.site-search`), answers (`BrowserCommandBarAnswerView`), compact current-page mode
+  for ⌘L, selection scroll (0.05 s), icons per row. GPUI: typed text resolves to one open-or-search row and open
+  tabs by title.
+
+### Over the page
+
+- Find in page (`BrowserFindBarNSView`), the tab switcher (⌃Tab, `BrowserTabSwitcherNSView`), link status pill
+  (0.45 s delay, 0.2 s in), the page loading bar (pulse and highlight cycle, spring open, 0.33 s close), the mini
+  player (0.2 s grow, 0.17 s shrink), Capture Area and the capture card, the update toast (spring 0.6 / 0.4, open
+  0.33 / 0.7), the sad tab, JavaScript dialogs and HTTP sign-in, before-unload confirmation, site permission
+  prompts (`BrowserSitePermissionPromptView`), password prompts, download rename.
+- Floating menus (0.1 s in, 0.07 s out, scale 0.95 around the tail; `BrowserFloatingMenu`).
+- Split View: panes, divider, pane bars (`BrowserSplitDividerView`, `BrowserSplitPaneBarsView`).
+- Developer Tools docked beside the page; extension side panel (0.08 s).
+
+### Footer, Library and the rest
+
+- Library button with the downloads tray on hover, download flight badge, Library window
+  (`BrowserLibraryNSView`, spring 0.2 s, the sidebar fading and scaling around it), Archive window.
+- Notes, Easels and Boosts editors; Settings; About; onboarding; import; task manager; picture in picture.
+- The app menus and every shortcut of `BrowserKeyboardShortcuts` (the shortcut editor, non-Latin layouts through
+  the physical-key monitor). GPUI binds ten.
+- Accessibility labels and roles for every control (started: the controls the scenario uses have AppKit's
+  identifiers).
+
+## What GPUI gives and what it lacks
+
+- **Animation.** GPUI has `with_animation` (a duration and any easing function) and `request_animation_frame`.
+  Needed on top, as one shared module: cubic-bezier easing, the spring of `BrowserNativeAnimation` (response,
+  damping, initial velocity), and an animated value that retargets from where it is shown, as AppKit's owners do.
+  Layout geometry (rows moving, the sidebar sliding) must animate through those values: GPUI lays out every frame.
+- **Main thread.** AppKit moves rows, the pager, the page and the sidebar on the render server
+  (`BrowserNativeFrameTransitions`), so a busy main thread does not stall them. GPUI draws on the main thread,
+  which on the Chrome engine is Chrome's UI thread: a long task there drops frames. Measure on the Release build;
+  if it shows, frames need to come from a display link that runs when the thread is free.
+- **Input latency.** The background copies showed GPUI reacting 100–300 ms after a key. To check on a front window
+  before it counts as a gap.
+- **Materials.** `WindowBackgroundAppearance::Blurred` exists; AppKit's sidebar material, vibrancy and Space tints
+  need GPUI's blur with OpenArc's colors on top, per system (Mica on Windows).
+- **Icons.** AppKit draws SF Symbols, which may ship on Apple systems only. The shell needs its own icon set drawn
+  to the same metrics.
+- **Text.** GPUI's text system with the system font (SF Pro on the Mac) matches metrics, not pixels; the parity
+  check allows glyph-edge differences.
+- **Menus and pop-ups.** App menus exist; context menus, tooltips over pages and floating menus must be GPUI
+  pop-up windows on Windows and Linux, where a page is a child window that covers GPUI's drawing.
+- **Accessibility.** AccessKit with identifiers, roles and labels; the AppKit interface's identifiers are the
+  contract.
+
+## Chrome engine on Windows and Linux
+
+On macOS the Chrome engine holds each profile's pages as tabs of one hidden Chrome `Browser`, so Chrome's tab
+helpers attach (extensions, password manager, permissions, autofill, find, zoom). On Windows and Linux each page is
+a bare `WebContents` in a views widget for now. To do there, in this order:
+
+1. **A hidden `Browser` per profile** with a window that never shows, holding the pages as tabs, the pages' views
+   reparented into the shell's page holders; the macOS layer (`Chromium/engine/openarc`, `hosted-pages.patch`) is
+   the model, done with views widgets instead of `NSView`s. Ardia's ArdiaCore does the same with a `BrowserWindow`
+   of its own per window (Apache-2.0 for its own files; its engine patches from Helium are GPL and stay out).
+2. With that: extensions and their buttons, the password manager (through `password-prompts.patch`, into the
+   shell's prompt), permission requests into the shell's own prompt (`permission-prompts.patch`), downloads,
+   find in page, zoom.
+3. **Pages a page opens** (`window.open`, a link in a new tab, an extension's tab) arrive as tabs with their
+   contents, so `window.opener` stays; they open by address now.
+4. **The Linux sandbox:** package Chrome's sandbox helper (`chrome_sandbox` as `chrome-sandbox`, setuid root) or
+   rely on user namespaces, and stop starting without a sandbox.
+
+On macOS under GPUI the Chrome engine already holds its pages in that `Browser`; the shell still lacks its own
+permission prompt, downloads and find in page there.
