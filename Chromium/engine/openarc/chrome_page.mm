@@ -106,6 +106,7 @@
 #include "net/cookies/cookie_options.h"
 #include "services/network/public/mojom/cookie_manager.mojom.h"
 #include "third_party/blink/public/common/input/web_input_event.h"
+#include "third_party/blink/public/mojom/favicon/favicon_url.mojom.h"
 #include "third_party/skia/include/core/SkBitmap.h"
 #include "ui/base/base_window.h"
 #include "ui/base/page_transition_types.h"
@@ -582,6 +583,22 @@ class PageObserver : public content::WebContentsObserver,
                         const gfx::Image& image) override {
     if (type == NON_TOUCH_16_DIP && icon_url.is_valid()) {
       [owner_ pageFavicon:NS(icon_url.spec())];
+    }
+  }
+
+  // The page's own icon links, or its site's /favicon.ico when it has none, as CEF's tabs report them; Chrome's
+  // driver reports only an icon it loaded, so a page without one kept the previous page's.
+  void DidUpdateFaviconURL(content::RenderFrameHost* frame,
+                           const std::vector<blink::mojom::FaviconURLPtr>& candidates,
+                           blink::mojom::FaviconUpdateReason reason) override {
+    if (!frame->IsInPrimaryMainFrame()) {
+      return;
+    }
+    for (const auto& icon : candidates) {
+      if (icon->icon_type == blink::mojom::FaviconIconType::kFavicon && icon->icon_url.is_valid()) {
+        [owner_ pageFavicon:NS(icon->icon_url.spec())];
+        return;
+      }
     }
   }
 
