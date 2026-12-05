@@ -551,6 +551,52 @@ impl Session {
         Some(folder_id)
     }
 
+    /// Move to for a folder: it goes first among another Space's pinned rows, with the folders and tabs inside it.
+    pub fn move_folder_to_space(&mut self, folder_id: &str, space_id: &str) -> bool {
+        let Some(folder) = self.folders.iter().find(|folder| folder.id == folder_id) else { return false };
+        if folder.space_id == space_id || !self.spaces.iter().any(|space| space.id == space_id) {
+            return false;
+        }
+        let tabs: std::collections::HashSet<TabId> = self.folder_tabs(folder_id).into_iter().collect();
+        let moving: std::collections::HashSet<String> =
+            self.tree().descendant_folder_ids(folder_id.to_owned()).into_iter().chain([folder_id.to_owned()]).collect();
+        for folder in self.folders.iter_mut().filter(|folder| moving.contains(&folder.id)) {
+            folder.space_id = space_id.to_owned();
+            if folder.id == folder_id {
+                folder.parent_folder_id = None;
+            }
+        }
+        for tab in self.tabs.iter_mut().filter(|tab| tabs.contains(tab.id())) {
+            tab.record.space_id = Some(space_id.to_owned());
+        }
+        let root = CoreSidebarContainer {
+            section: CoreSidebarSection::SpacePinned,
+            space_id: Some(space_id.to_owned()),
+            folder_id: None,
+        };
+        let tree = self.tree();
+        let items: Vec<CoreSidebarItem> = std::iter::once(CoreSidebarItem::Folder { id: folder_id.to_owned() })
+            .chain(tree.items(root.clone()).into_iter().filter(|item| !matches!(item, CoreSidebarItem::Folder { id } if id == folder_id)))
+            .collect();
+        tree.set_items(root, items);
+        self.apply_ranks(&tree);
+        true
+    }
+
+    fn apply_ranks(&mut self, tree: &CoreSidebarTree) {
+        let ranked = tree.assign_pinned_ranks(self.layout().tabs, true);
+        for planned in ranked {
+            if let Some(tab) = self.tab_mut(&planned.id) {
+                tab.record.pinned_sibling_rank = planned.pinned_sibling_rank;
+            }
+        }
+        for planned in tree.folders() {
+            if let Some(folder) = self.folders.iter_mut().find(|folder| folder.id == planned.id) {
+                folder.pinned_sibling_rank = planned.pinned_sibling_rank;
+            }
+        }
+    }
+
     /// Puts a folder last among a container's rows and ranks the pinned rows anew.
     fn place_folder_last(&mut self, container: CoreSidebarContainer, folder_id: &str) {
         let tree = self.tree();
@@ -1207,6 +1253,16 @@ mod tests {
         assert!(session.rows("work").pinned.iter().any(|row| matches!(row, SidebarRow::Folder { title, depth: 1, .. } if title == "Reading")));
         assert!(session.delete_folder(&outer));
         assert!(session.folders.is_empty());
+    }
+
+    #[test]
+    fn a_folder_moves_first_into_another_space_with_its_tabs() {
+        let mut session = sample();
+        let folder = session.create_folder(&["a".to_owned()]).unwrap();
+        assert!(session.move_folder_to_space(&folder, "home"));
+        assert_eq!(session.tab("a").map(Tab::space_id), Some("home"));
+        assert!(matches!(session.rows("home").pinned.first(), Some(SidebarRow::Folder { id, .. }) if *id == folder));
+        assert!(session.rows("work").pinned.is_empty());
     }
 
     #[test]

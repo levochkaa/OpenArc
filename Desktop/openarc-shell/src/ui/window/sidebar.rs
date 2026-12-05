@@ -1734,6 +1734,7 @@ impl BrowserWindow {
 #[derive(Clone, Debug)]
 enum FolderMenuAction {
     NewNested,
+    MoveTo(String),
     CopyAllLinks,
     ChangeIcon,
     FolderIcon,
@@ -1765,7 +1766,14 @@ impl BrowserWindow {
         items.push((MenuItem::separator(), FolderMenuAction::None));
         items.push((MenuItem::new("Duplicate", false), FolderMenuAction::None));
         if moves {
-            items.push((MenuItem::new("Move to", false), FolderMenuAction::None));
+            items.push((MenuItem::new("Move to", true), FolderMenuAction::None));
+            for space in self.session.spaces.iter().filter(|space| space.id != folder.space_id) {
+                let title = if space.title.is_empty() { "Space".to_owned() } else { space.title.clone() };
+                items.push((
+                    MenuItem::new(title, true).nested(1).symbol(&space.system_image_name),
+                    FolderMenuAction::MoveTo(space.id.clone()),
+                ));
+            }
         }
         items.push((MenuItem::separator(), FolderMenuAction::None));
         items.push((MenuItem::new("Delete", true), FolderMenuAction::Delete));
@@ -1800,6 +1808,10 @@ impl BrowserWindow {
                         this.session.set_folder_icon(&folder_id, None);
                     }
                     FolderMenuAction::Rename => this.begin_rename_folder(&folder_id, window, cx),
+                    FolderMenuAction::MoveTo(space) => {
+                        this.session.move_folder_to_space(&folder_id, &space);
+                        this.show_current_tab(window, cx);
+                    }
                     FolderMenuAction::Delete => {
                         for tab in this.session.folder_tabs(&folder_id) {
                             this.close_tab_id(&tab, window, cx);

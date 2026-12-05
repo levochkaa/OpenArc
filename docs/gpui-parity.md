@@ -235,7 +235,7 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   moving and fading as AppKit's (`pinned-collapse` and `pinned-expand`, 0.2–0.3 %); over it the pointer shows the
   chevron turning with the section.
 - Folder menu: GPUI shows AppKit's item for item (`folder-menu`): New Nested Folder…, Copy All Links, Change Icon…
-  (and No Icon), Rename… and Delete work; Turn into Space, Share Folder…, Duplicate and Move to show unavailable.
+  (and No Icon), Rename…, Move to and Delete work; Turn into Space, Share Folder… and Duplicate show unavailable.
 - Folders: icon with swinging panels (0.25 s), collapse 0.2 s / expand 0.25 s row motion, folder preview on hover
   (0.5 s, `BrowserFolderPreview`), rename, New Folder, nesting. GPUI: folders toggle at once with a rotated chevron.
 - Clear: GPUI shows it at the divider's end while the pointer is over the sidebar, the line stopping short of it
