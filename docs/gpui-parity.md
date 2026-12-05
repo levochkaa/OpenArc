@@ -230,6 +230,11 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
 ### Pinned section, Favorites, folders
 
 - Favorites grid as app tiles with press animation (spring 0.23 s / 0.72), their editing and order.
+  GPUI: the tiles above the Space as AppKit lays them out (up to four in a row, two rows, 8 pt apart, a shorter row's
+  tiles sharing its width), the page's icon at 18 pt on the field fill, a stronger fill under the pointer, the press
+  scale, and a press that shows the page (`favorite-hover` 0.5 %, `favorite-select` 0.3 %). The fixture's two
+  Favorites (Red and Teal) are written into its session, as the agent interface makes none. Site icons drawn as SVG
+  now show in GPUI too (resvg). Left: their menu (Remove Favorite), the drag into and out of the grid, and order.
 - Pinned section header with disclosure chevron (spring 0.3 s / 0.6), collapse and expand animation (0.12 s).
   GPUI: a press on the Space's title row hides its pinned rows (the divider stays) and shows them again, the rows
   moving and fading as AppKit's (`pinned-collapse` and `pinned-expand`, 0.2–0.3 %); over it the pointer shows the

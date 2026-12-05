@@ -259,9 +259,12 @@ fn ghost_row(ghost: &RowGhost, key: &str, width: Pixels, theme: &Theme) -> AnyEl
             title_color: theme.sidebar_row_text,
             title_x: indent + theme::ROW_TITLE_X + px(2.),
             icon: Some(match ghost.icon.as_deref() {
-                Some(name) => {
-                    crate::ui::icon_picker::icon(name, f32::from(theme::FAVICON_SIZE), Weight::Semibold, theme.primary_text)
-                }
+                Some(name) => crate::ui::icon_picker::icon(
+                    name,
+                    f32::from(theme::FAVICON_SIZE),
+                    Weight::Semibold,
+                    theme.primary_text,
+                ),
                 None => page_icon(&ghost.url, theme),
             }),
             icon_size: gpui::size(theme::FAVICON_SIZE, theme::FAVICON_SIZE),
@@ -302,6 +305,7 @@ fn fallback_icon(theme: &Theme) -> AnyElement {
 impl BrowserWindow {
     pub(super) fn render_sidebar(&mut self, theme: &Theme, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let header = self.render_header(theme, window, cx);
+        let favorites = self.render_favorites(theme, window, cx);
         let pager = self.render_pager(theme, window, cx);
         let footer = self.render_footer(theme, window, cx);
         div()
@@ -317,9 +321,122 @@ impl BrowserWindow {
             .flex_col()
             .p(theme::SIDEBAR_OUTER_PADDING)
             .child(header)
+            .children(favorites)
             .child(div().flex_1().min_h_0().pt(theme::SIDEBAR_LIST_TOP_SPACING).child(pager))
             .child(footer)
             .into_any_element()
+    }
+
+    /// Favorites: tiles above the Spaces' pages, as AppKit's `BrowserSidebarAppTabGridLayout` lays them out: up to
+    /// four in a row and two rows, square tiles a quarter of the width less the gaps, and a shorter row's tiles
+    /// sharing its width. A tile shows its page's icon on the field fill; the one shown looks no different.
+    fn render_favorites(&mut self, theme: &Theme, window: &mut Window, cx: &mut Context<Self>) -> Option<AnyElement> {
+        const COLUMNS: usize = 4;
+        const ROWS: usize = 2;
+        let spacing = px(8.);
+        let favorites: Vec<String> = self.session.favorites().into_iter().take(COLUMNS * ROWS).collect();
+        if favorites.is_empty() {
+            return None;
+        }
+        let width = self.sidebar_width - theme::SIDEBAR_OUTER_PADDING * 2.;
+        let side = ((width - spacing * (COLUMNS - 1) as f32) / COLUMNS as f32).max(px(0.));
+        let rows = favorites.len().div_ceil(COLUMNS);
+        let height = side * rows as f32 + spacing * (rows - 1) as f32;
+        let mut tiles = Vec::new();
+        for (index, chunk) in favorites.chunks(COLUMNS).enumerate() {
+            let tile_width = (width - spacing * (chunk.len() - 1) as f32) / chunk.len() as f32;
+            for (column, tab_id) in chunk.iter().enumerate() {
+                let Some(tab) = self.session.tab(tab_id) else { continue };
+                let id: SharedString = format!("browser.sidebar.tab.{tab_id}").into();
+                let hovered = self.row_hovered(&id, window);
+                let title: SharedString = tab.display_title().into();
+                let icon_size = px(18.);
+                let icon = match tab.record.system_image_name.as_deref() {
+                    Some(name) => crate::ui::icon_picker::icon(name, 18. * 0.8, Weight::Semibold, theme.primary_text),
+                    None => page_icon(tab.url(), theme),
+                };
+                let (motion, scale) = row_press(&id, window, cx);
+                let hover_id = id.clone();
+                let select_id = tab_id.clone();
+                let click_id = tab_id.clone();
+                let tip = TooltipContent::new(title.clone());
+                tiles.push(
+                    div()
+                        .id(id.clone())
+                        .role(Role::Button)
+                        .accessibility_id(id.clone())
+                        .aria_label(title)
+                        .absolute()
+                        .left((tile_width + spacing) * column as f32)
+                        .top((side + spacing) * index as f32)
+                        .w(tile_width)
+                        .h(side)
+                        // A press shrinks the tile about its middle, as it scales the AppKit row's layer.
+                        .child(
+                            div()
+                                .absolute()
+                                .left(tile_width * (1. - scale) / 2.)
+                                .top(side * (1. - scale) / 2.)
+                                .w(tile_width * scale)
+                                .h(side * scale)
+                                .rounded(theme::ROW_RADIUS * scale)
+                                .bg(if hovered { theme.current_url_row_hover } else { theme.current_url_row })
+                                .flex()
+                                .items_center()
+                                .justify_center()
+                                .child(
+                                    div().flex().items_center().justify_center().size(icon_size * scale).child(icon),
+                                ),
+                        )
+                        .child(tooltip::anchor(&self.tooltips.anchors, hover_id.clone()))
+                        .on_hover(cx.listener(move |this, hovered: &bool, window, cx| {
+                            this.set_hovered_row(&hover_id, *hovered, cx);
+                            tooltip::hover(
+                                this,
+                                hover_id.clone(),
+                                TooltipTarget::Row,
+                                tip.clone(),
+                                *hovered,
+                                window,
+                                cx,
+                            );
+                        }))
+                        // A press shows its page at once, as AppKit's tile selects on the press.
+                        .on_mouse_down(MouseButton::Left, {
+                            let motion = motion.clone();
+                            cx.listener(move |this, _, window, cx| {
+                                set_press(&motion, true, cx);
+                                tooltip::dismiss(this, cx);
+                                this.finish_rename(true, window, cx);
+                                this.select_tab(&select_id, window, cx);
+                            })
+                        })
+                        .on_mouse_up(MouseButton::Left, {
+                            let motion = motion.clone();
+                            move |_, _, cx| set_press(&motion, false, cx)
+                        })
+                        .on_mouse_up_out(MouseButton::Left, move |_, _, cx| set_press(&motion, false, cx))
+                        // An accessibility press, or a press the mouse down did not already show.
+                        .on_click(cx.listener(move |this, _, window, cx| {
+                            if this.session.shown_tab().is_none_or(|shown| shown.id() != click_id) {
+                                this.select_tab(&click_id, window, cx);
+                            }
+                        }))
+                        .into_any_element(),
+                );
+            }
+        }
+        Some(
+            div()
+                .id("browser.sidebar.favorites")
+                .relative()
+                .flex_none()
+                .mt(theme::SIDEBAR_LIST_TOP_SPACING)
+                .w(width)
+                .h(height)
+                .children(tiles)
+                .into_any_element(),
+        )
     }
 
     /// The Spaces' pages side by side, one sidebar width apart, sliding to the selected one. They slide across the
@@ -362,9 +479,10 @@ impl BrowserWindow {
         let has_pinned = !rows.pinned.is_empty();
         let collapsed = space.is_pinned_section_collapsed && has_pinned;
         // The chevron turns down as the pinned rows open (spring 0.3 s / 0.6), as AppKit's header does.
-        let disclosure = self.pinned_disclosure.entry(space.id.clone()).or_insert_with(|| {
-            motion::Animated::new(if collapsed { 0. } else { 1. })
-        });
+        let disclosure = self
+            .pinned_disclosure
+            .entry(space.id.clone())
+            .or_insert_with(|| motion::Animated::new(if collapsed { 0. } else { 1. }));
         disclosure.set(if collapsed { 0. } else { 1. }, Curve::DISCLOSURE);
         let turn = disclosure.value();
         if disclosure.is_running() {
@@ -379,21 +497,25 @@ impl BrowserWindow {
             (space.system_image_name != openarc_core::sync::model::default_space_icon())
                 .then(|| symbol(&space.system_image_name, theme::SPACE_SYMBOL_SIZE, Weight::Regular))
         };
-        let space_field = self.renaming.as_ref().filter(|renaming| renaming.kind == RenameKind::Space && renaming.tab == space.id).map(|renaming| {
-            div()
-                .id(SharedString::from(format!("browser.sidebar.rename-space.{}", space.id)))
-                .accessibility_id(format!("browser.sidebar.rename-space.{}", space.id))
-                .key_context(RENAME_CONTEXT)
-                .size_full()
-                .on_action(cx.listener(|this, _: &CancelRename, window, cx| {
-                    this.finish_rename(false, window, cx);
-                    this.focus_page(window, cx);
-                }))
-                .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                .on_click(|_, _, cx| cx.stop_propagation())
-                .child(renaming.input.clone())
-                .into_any_element()
-        });
+        let space_field = self
+            .renaming
+            .as_ref()
+            .filter(|renaming| renaming.kind == RenameKind::Space && renaming.tab == space.id)
+            .map(|renaming| {
+                div()
+                    .id(SharedString::from(format!("browser.sidebar.rename-space.{}", space.id)))
+                    .accessibility_id(format!("browser.sidebar.rename-space.{}", space.id))
+                    .key_context(RENAME_CONTEXT)
+                    .size_full()
+                    .on_action(cx.listener(|this, _: &CancelRename, window, cx| {
+                        this.finish_rename(false, window, cx);
+                        this.focus_page(window, cx);
+                    }))
+                    .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                    .on_click(|_, _, cx| cx.stop_propagation())
+                    .child(renaming.input.clone())
+                    .into_any_element()
+            });
         let title_row = row_frame(
             RowLook {
                 id: space_id.clone(),
@@ -647,7 +769,8 @@ impl BrowserWindow {
         }
         let close_tip_id: SharedString = format!("browser.sidebar.close-tab.{tab_id}").into();
         // A row being renamed shows no close button, as AppKit's.
-        let renaming_this = self.renaming.as_ref().is_some_and(|renaming| renaming.kind == RenameKind::Tab && renaming.tab == tab_id);
+        let renaming_this =
+            self.renaming.as_ref().is_some_and(|renaming| renaming.kind == RenameKind::Tab && renaming.tab == tab_id);
         let close = (hovered && !renaming_this).then(|| {
             let close_id = tab_id.to_owned();
             let mut tip = TooltipContent::new("Archive this tab");
@@ -659,7 +782,11 @@ impl BrowserWindow {
                 SharedString::from(format!("browser.sidebar.close-tab.{tab_id}")),
                 // The shown pinned tab with a page of its own shows a minus: closing it leaves it pinned; every other
                 // row a cross, as AppKit's rows.
-                if selected && tab.is_pinned() && tab.record.pinned_url_string.is_some() { "drawn.minus" } else { "drawn.xmark" },
+                if selected && tab.is_pinned() && tab.record.pinned_url_string.is_some() {
+                    "drawn.minus"
+                } else {
+                    "drawn.xmark"
+                },
                 ButtonStyle::sidebar_close(theme),
                 PressEffect::None,
                 true,
@@ -681,22 +808,25 @@ impl BrowserWindow {
                 this.close_tab_id(&close_id, window, cx);
             }))
         });
-        let title_field = self.renaming.as_ref().filter(|renaming| renaming.kind == RenameKind::Tab && renaming.tab == tab_id).map(|renaming| {
-            div()
-                .id(SharedString::from(format!("browser.sidebar.rename-tab.{tab_id}")))
-                .accessibility_id(format!("browser.sidebar.rename-tab.{tab_id}"))
-                .key_context(RENAME_CONTEXT)
-                .size_full()
-                .on_action(cx.listener(|this, _: &CancelRename, window, cx| {
-                    this.finish_rename(false, window, cx);
-                    this.focus_page(window, cx);
-                }))
-                // A press in the field places the caret; it is no press on the row.
-                .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                .on_click(|_, _, cx| cx.stop_propagation())
-                .child(renaming.input.clone())
-                .into_any_element()
-        });
+        let title_field =
+            self.renaming.as_ref().filter(|renaming| renaming.kind == RenameKind::Tab && renaming.tab == tab_id).map(
+                |renaming| {
+                    div()
+                        .id(SharedString::from(format!("browser.sidebar.rename-tab.{tab_id}")))
+                        .accessibility_id(format!("browser.sidebar.rename-tab.{tab_id}"))
+                        .key_context(RENAME_CONTEXT)
+                        .size_full()
+                        .on_action(cx.listener(|this, _: &CancelRename, window, cx| {
+                            this.finish_rename(false, window, cx);
+                            this.focus_page(window, cx);
+                        }))
+                        // A press in the field places the caret; it is no press on the row.
+                        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                        .on_click(|_, _, cx| cx.stop_propagation())
+                        .child(renaming.input.clone())
+                        .into_any_element()
+                },
+            );
         // Away from its pinned page, the title moves past the slash: 10 pt after the icon.
         let label_x = if away {
             indent + (theme::ROW_LEADING_COLUMN + theme::FAVICON_SIZE) / 2. + px(10.)
@@ -706,7 +836,8 @@ impl BrowserWindow {
         // A tab with sound shows a speaker between its icon and its title that mutes it; a muted one a crossed-out
         // one that plays it again.
         let muted = self.muted.contains(tab_id);
-        let renaming_here = self.renaming.as_ref().is_some_and(|renaming| renaming.kind == RenameKind::Tab && renaming.tab == tab_id);
+        let renaming_here =
+            self.renaming.as_ref().is_some_and(|renaming| renaming.kind == RenameKind::Tab && renaming.tab == tab_id);
         let speaker = ((muted || self.audible.contains(tab_id)) && !renaming_here).then(|| {
             let speaker_id = tab_id.to_owned();
             let name = if muted { "unmute" } else { "mute" };
@@ -748,9 +879,12 @@ impl BrowserWindow {
                 title_x: label_x + px(2.) + if speaker.is_some() { MUTE_BUTTON_SIZE - px(1.) } else { px(0.) },
                 // Change Icon's symbol or emoji in place of the site's icon, as the AppKit row shows it.
                 icon: Some(match tab.record.system_image_name.as_deref() {
-                    Some(name) => {
-                        crate::ui::icon_picker::icon(name, f32::from(theme::FAVICON_SIZE), Weight::Semibold, theme.primary_text)
-                    }
+                    Some(name) => crate::ui::icon_picker::icon(
+                        name,
+                        f32::from(theme::FAVICON_SIZE),
+                        Weight::Semibold,
+                        theme.primary_text,
+                    ),
                     None => page_icon(tab.url(), theme),
                 }),
                 icon_size: gpui::size(theme::FAVICON_SIZE, theme::FAVICON_SIZE),
@@ -764,8 +898,7 @@ impl BrowserWindow {
                 slash: slash_visible.then_some(theme.sidebar_pinned_slash),
                 title_field,
                 icon_fill: icon_hovered.then_some((theme.row_hover, selected)),
-                fill_left: (away && hovered && !selected && !icon_hovered)
-                    .then(|| indent + theme::ROW_HEIGHT - px(4.)),
+                fill_left: (away && hovered && !selected && !icon_hovered).then(|| indent + theme::ROW_HEIGHT - px(4.)),
                 caption: (caption_progress > 0.).then(|| ("Back to Pinned URL".into(), caption_progress)),
                 caption_color: theme.secondary_text,
             },
@@ -833,11 +966,14 @@ impl BrowserWindow {
         .on_mouse_up_out(MouseButton::Left, move |_, _, cx| set_press(&motion, false, cx))
         // A click on the tab shown renames it, as a double click does; on any other it shows that tab.
         .on_click(cx.listener(move |this, _, window, cx| {
-            if this.renaming.as_ref().is_some_and(|renaming| renaming.kind == RenameKind::Tab && renaming.tab == select_id) {
+            if this
+                .renaming
+                .as_ref()
+                .is_some_and(|renaming| renaming.kind == RenameKind::Tab && renaming.tab == select_id)
+            {
                 return;
             }
-            let shown = !this.opens_new_tab()
-                && this.session.shown_tab().is_some_and(|shown| shown.id() == select_id);
+            let shown = !this.opens_new_tab() && this.session.shown_tab().is_some_and(|shown| shown.id() == select_id);
             if shown {
                 this.begin_rename(&select_id, window, cx);
             } else {
@@ -891,22 +1027,30 @@ impl BrowserWindow {
         let folder_icon =
             folder_icon::icon(open, theme.sidebar_folder_stroke, theme.sidebar_folder_back, theme.sidebar_folder_fill);
         // A folder with an icon of its own shows it in place of the folder's.
-        let own_icon = self.session.folders.iter().find(|record| record.id == id).and_then(|record| record.system_image_name.clone());
-        let folder_field = self.renaming.as_ref().filter(|renaming| renaming.kind == RenameKind::Folder && renaming.tab == id).map(|renaming| {
-            div()
-                .id(SharedString::from(format!("browser.sidebar.rename-folder.{id}")))
-                .accessibility_id(format!("browser.sidebar.rename-folder.{id}"))
-                .key_context(RENAME_CONTEXT)
-                .size_full()
-                .on_action(cx.listener(|this, _: &CancelRename, window, cx| {
-                    this.finish_rename(false, window, cx);
-                    this.focus_page(window, cx);
-                }))
-                .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                .on_click(|_, _, cx| cx.stop_propagation())
-                .child(renaming.input.clone())
-                .into_any_element()
-        });
+        let own_icon = self
+            .session
+            .folders
+            .iter()
+            .find(|record| record.id == id)
+            .and_then(|record| record.system_image_name.clone());
+        let folder_field =
+            self.renaming.as_ref().filter(|renaming| renaming.kind == RenameKind::Folder && renaming.tab == id).map(
+                |renaming| {
+                    div()
+                        .id(SharedString::from(format!("browser.sidebar.rename-folder.{id}")))
+                        .accessibility_id(format!("browser.sidebar.rename-folder.{id}"))
+                        .key_context(RENAME_CONTEXT)
+                        .size_full()
+                        .on_action(cx.listener(|this, _: &CancelRename, window, cx| {
+                            this.finish_rename(false, window, cx);
+                            this.focus_page(window, cx);
+                        }))
+                        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                        .on_click(|_, _, cx| cx.stop_propagation())
+                        .child(renaming.input.clone())
+                        .into_any_element()
+                },
+            );
         row_frame(
             RowLook {
                 id: row_id.clone(),
@@ -965,7 +1109,11 @@ impl BrowserWindow {
             })
         })
         .on_click(cx.listener(move |this, _, _, cx| {
-            if this.renaming.as_ref().is_some_and(|renaming| renaming.kind == RenameKind::Folder && renaming.tab == folder) {
+            if this
+                .renaming
+                .as_ref()
+                .is_some_and(|renaming| renaming.kind == RenameKind::Folder && renaming.tab == folder)
+            {
                 return;
             }
             this.session.toggle_folder(&folder);
@@ -1166,7 +1314,13 @@ enum TabMenuAction {
 
 impl BrowserWindow {
     /// The tab's menu, as the AppKit interface's sidebar builds it (`tabMenu`), at the pointer.
-    fn show_tab_menu(&mut self, tab_id: &str, position: gpui::Point<Pixels>, window: &mut Window, cx: &mut Context<Self>) {
+    fn show_tab_menu(
+        &mut self,
+        tab_id: &str,
+        position: gpui::Point<Pixels>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         use openarc_native::{MenuItem, modifiers};
         let Some(tab) = self.session.tab(tab_id).cloned() else { return };
         let Some(anchor) = crate::platform::MenuAnchor::of(window) else { return };
@@ -1364,7 +1518,14 @@ impl BrowserWindow {
         self.begin_renaming(folder_id, RenameKind::Folder, initial, window, cx);
     }
 
-    fn begin_renaming(&mut self, id: &str, kind: RenameKind, initial: String, window: &mut Window, cx: &mut Context<Self>) {
+    fn begin_renaming(
+        &mut self,
+        id: &str,
+        kind: RenameKind,
+        initial: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         if self.renaming.as_ref().is_some_and(|renaming| renaming.tab == id && renaming.kind == kind) {
             return;
         }
@@ -1373,11 +1534,7 @@ impl BrowserWindow {
         let theme = Theme::for_window(window);
         let input = cx.new(|cx| {
             let mut input = TextInput::new("", cx);
-            input.text_color = if theme.dark {
-                gpui::hsla(0., 0., 1., 0.92)
-            } else {
-                gpui::hsla(0., 0., 0., 0.85)
-            };
+            input.text_color = if theme.dark { gpui::hsla(0., 0., 1., 0.92) } else { gpui::hsla(0., 0., 0., 0.85) };
             input.cursor_color = input.text_color;
             input.set_text(initial.clone(), true, cx);
             input
@@ -1391,7 +1548,8 @@ impl BrowserWindow {
         let focus = input.focus_handle(cx);
         let left = cx.on_blur(&focus, window, |this, window, cx| this.finish_rename(true, window, cx));
         window.focus(&focus, cx);
-        self.renaming = Some(Renaming { tab: tab_id.to_owned(), kind, input, initial, _subscriptions: [confirmed, left] });
+        self.renaming =
+            Some(Renaming { tab: tab_id.to_owned(), kind, input, initial, _subscriptions: [confirmed, left] });
         cx.notify();
     }
 
@@ -1416,12 +1574,24 @@ impl BrowserWindow {
 impl BrowserWindow {
     /// Change Icon: the picker opens under the pointer, where the menu was, as the AppKit interface's popover does;
     /// an icon picked goes in place of the tab's site icon, and the picker closes.
-    fn open_icon_picker(&mut self, tab_id: &str, position: gpui::Point<Pixels>, window: &mut Window, cx: &mut Context<Self>) {
+    fn open_icon_picker(
+        &mut self,
+        tab_id: &str,
+        position: gpui::Point<Pixels>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         self.open_icon_picker_for(IconTarget::Tab(tab_id.to_owned()), position, window, cx);
     }
 
     /// Change Icon or Change Space Icon: the picker under the pointer; the icon picked goes to the tab or Space.
-    fn open_icon_picker_for(&mut self, target: IconTarget, position: gpui::Point<Pixels>, window: &mut Window, cx: &mut Context<Self>) {
+    fn open_icon_picker_for(
+        &mut self,
+        target: IconTarget,
+        position: gpui::Point<Pixels>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let tab_id = match &target {
             IconTarget::Tab(id) | IconTarget::Space(id) | IconTarget::Folder(id) => id.clone(),
         };
@@ -1431,7 +1601,10 @@ impl BrowserWindow {
         // The arrow's tip at the pointer, the picker centered under it.
         let origin = window.bounds().origin + gpui::point(position.x - SIZE / 2., position.y);
         let options = gpui::WindowOptions {
-            window_bounds: Some(gpui::WindowBounds::Windowed(gpui::Bounds::new(origin, gpui::size(SIZE, SIZE + ARROW)))),
+            window_bounds: Some(gpui::WindowBounds::Windowed(gpui::Bounds::new(
+                origin,
+                gpui::size(SIZE, SIZE + ARROW),
+            ))),
             titlebar: None,
             kind: gpui::WindowKind::PopUp,
             focus: true,
@@ -1532,7 +1705,10 @@ impl BrowserWindow {
         let is_selected_space = self.session.selected_space().id == space_id;
         if is_selected_space {
             self.clear_shown.set(if shows { 1. } else { 0. }, Curve::HOVER);
-            self.clear_arrow.set(if includes_active { 1. } else { 0. }, if includes_active { Curve::CLEAR_ARROW_DROP } else { Curve::SIDEBAR });
+            self.clear_arrow.set(
+                if includes_active { 1. } else { 0. },
+                if includes_active { Curve::CLEAR_ARROW_DROP } else { Curve::SIDEBAR },
+            );
         }
         let progress = if is_selected_space { self.clear_shown.value() } else { 0. };
         let arrow = if is_selected_space { self.clear_arrow.value() } else { 0. };
@@ -1541,8 +1717,16 @@ impl BrowserWindow {
             window.request_animation_frame();
         }
         let font = gpui::Font { weight: gpui::FontWeight::BOLD, ..gpui::font(theme::ui_font_family()) };
-        let run = gpui::TextRun { len: 5, font, color: gpui::black(), background_color: None, underline: None, strikethrough: None };
-        let text_width = f32::from(window.text_system().shape_line("Clear".into(), px(10.), &[run], None).width).ceil() + 4.;
+        let run = gpui::TextRun {
+            len: 5,
+            font,
+            color: gpui::black(),
+            background_color: None,
+            underline: None,
+            strikethrough: None,
+        };
+        let text_width =
+            f32::from(window.text_system().shape_line("Clear".into(), px(10.), &[run], None).width).ceil() + 4.;
         let arrow_width = 10. * arrow;
         let padding = 8.;
         let button_width = text_width + arrow_width + padding * 2.;
@@ -1669,7 +1853,13 @@ enum SpaceMenuAction {
 impl BrowserWindow {
     /// The Space's menu, item for item as the AppKit interface's (`BrowserNativeMenus.space`), at the pointer. What
     /// the shell does not do yet shows unavailable.
-    fn show_space_menu(&mut self, space_id: &str, position: gpui::Point<Pixels>, window: &mut Window, cx: &mut Context<Self>) {
+    fn show_space_menu(
+        &mut self,
+        space_id: &str,
+        position: gpui::Point<Pixels>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         use openarc_native::MenuItem;
         let Some(space) = self.session.spaces.iter().find(|space| space.id == space_id).cloned() else { return };
         let Some(anchor) = crate::platform::MenuAnchor::of(window) else { return };
@@ -1747,7 +1937,13 @@ enum FolderMenuAction {
 impl BrowserWindow {
     /// A folder's menu, item for item as AppKit's (`BrowserNativeMenus.folder`), at the pointer; what the shell does not
     /// do yet shows unavailable.
-    fn show_folder_menu(&mut self, folder_id: &str, position: gpui::Point<Pixels>, window: &mut Window, cx: &mut Context<Self>) {
+    fn show_folder_menu(
+        &mut self,
+        folder_id: &str,
+        position: gpui::Point<Pixels>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         use openarc_native::MenuItem;
         let Some(folder) = self.session.folders.iter().find(|folder| folder.id == folder_id).cloned() else { return };
         let Some(anchor) = crate::platform::MenuAnchor::of(window) else { return };

@@ -25,10 +25,12 @@ import os
 import plistlib
 import shutil
 import signal
+import sqlite3
 import subprocess
 import sys
 import threading
 import time
+import uuid
 from pathlib import Path
 
 from PIL import Image, ImageChops, ImageDraw, ImageOps, ImageStat
@@ -327,6 +329,20 @@ def prepare(source: Path) -> None:
     seed(appkit)
 
 
+def add_favorites(database: Path) -> None:
+    """Adds two Favorites to the fixture's session: the agent interface has no command that makes one, and AppKit
+    makes them only by a drag."""
+    with sqlite3.connect(database) as connection:
+        position = connection.execute("select coalesce(max(position), -1) + 1 from browser_tabs").fetchone()[0]
+        for offset, (name, title) in enumerate((("red.html", "Red"), ("teal.html", "Teal"))):
+            url = Pages.url(name)
+            connection.execute(
+                "insert into browser_tabs (id, url_string, placement, space_id, position, pinned_url_string, page_title)"
+                " values (?, ?, 'app', null, ?, ?, ?)",
+                (str(uuid.uuid4()).upper(), url, position + offset, url, title),
+            )
+
+
 def seed(appkit: Copy) -> None:
     """Writes the profile fixture with the AppKit copy's agent interface: two Spaces, pinned and temporary tabs."""
     log("Writing the profile fixture …")
@@ -375,6 +391,7 @@ def seed(appkit: Copy) -> None:
     shutil.rmtree(FIXTURE, ignore_errors=True)
     FIXTURE.mkdir(parents=True)
     shutil.copytree(SUPPORT / f"Session-{SEED_SUFFIX}", FIXTURE / "Session")
+    add_favorites(FIXTURE / "Session" / "OpenArc.sqlite")
     for name in (f"CEF-{SEED_SUFFIX}", f"Session-{SEED_SUFFIX}"):
         shutil.rmtree(SUPPORT / name, ignore_errors=True)
     log(f"Fixture: {FIXTURE / 'Session'}")
@@ -404,6 +421,9 @@ def agent_ready(agent) -> bool:
 # keyboard while it is open, and run only with --pointer.
 SCENARIO: list[dict] = [
     {"name": "window", "settle": 0},
+    # Favorites: tiles above the Space, the field's fill a little stronger under the pointer. A press shows the page.
+    {"name": "favorite-hover", "hover": "browser.sidebar.tab.", "label": "Teal", "wait": 0.6, "pointer": True},
+    {"name": "favorite-select", "press": "browser.sidebar.tab.", "label": "Red", "settle": 1.5},
     {"name": "select-pinned", "press": "browser.sidebar.tab.", "label": "Green", "settle": 1.5},
     # Over the pinned tab shown, its close button is a minus; over any other row, a cross.
     {"name": "pinned-close-hover", "hover": "browser.sidebar.tab.", "label": "Green", "inside": 120, "wait": 0.6,
