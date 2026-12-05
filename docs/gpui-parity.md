@@ -193,6 +193,10 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
 - Tabs opening and closing, 0.12 s position and opacity (spec). GPUI: rows move to their places, a new row fades
   in, and a closed tab's row fades out where it was while the rows below close up, as AppKit's do.
 - Tooltips: 0.43 s on buttons, 1.48 s on rows, the 0.3 s grace and the fade-out (`BrowserNativeTooltipPresenter`).
+  GPUI: the same bubble (metrics, shadows, the shortcut's keys) in a panel that takes no pointer, placed and timed
+  as AppKit's, on tab rows (with "Double-click to rename" on the tab shown) and their close buttons (`row-tooltip`,
+  0.0 %). A panel that shows under the pointer even for a moment takes the hover from the window below, so it
+  shows only once it ignores the pointer. Left: the header's and footer's buttons.
 - Row context menus. GPUI: a tab row shows AppKit's menu, item for item, as the system menu on the Mac (Copy Link
   with its shortcut, Share, New Folder, Rename…, Replace Pinned URL with Current, Duplicate, Move to with the Spaces'
   icons, Remove Pin, the Archive items with their shortcut), and Change Icon…: the picker (Emoji with search and

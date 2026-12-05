@@ -163,6 +163,12 @@ impl Render for DraggedTab {
 mod header;
 mod sidebar;
 
+impl crate::ui::tooltip::HasTooltips for BrowserWindow {
+    fn tooltips(&mut self) -> &mut crate::ui::tooltip::Tooltips {
+        &mut self.tooltips
+    }
+}
+
 pub struct BrowserWindow {
     session: Session,
     storage: Option<Rc<dyn SessionStorage>>,
@@ -175,6 +181,7 @@ pub struct BrowserWindow {
     command_bar: Option<OpenCommandBar>,
     /// Change Icon's picker while it shows, and the tab it picks for.
     icon_picker: Option<(gpui::WindowHandle<crate::ui::icon_picker::IconPicker>, String)>,
+    tooltips: crate::ui::tooltip::Tooltips,
     /// Tabs whose page makes sound now, and tabs silenced.
     audible: std::collections::HashSet<TabId>,
     muted: std::collections::HashSet<TabId>,
@@ -247,6 +254,7 @@ impl BrowserWindow {
             command_bar: None,
             icon_picker: None,
             window_handle: None,
+            tooltips: Default::default(),
             audible: Default::default(),
             muted: Default::default(),
             sidebar_visible: true,

@@ -17,6 +17,7 @@ use crate::{
         symbols::{Weight, symbol},
         text_input::{TextInput, TextInputEvent},
         theme::{self, Theme},
+        tooltip::{self, TooltipContent, TooltipTarget},
     },
 };
 
@@ -552,6 +553,7 @@ impl BrowserWindow {
             && tab.record.pinned_url_string.as_deref().is_some_and(|pinned| !pinned.is_empty() && pinned != tab.url());
         let close_x = width - theme::CLOSE_BUTTON_TRAILING_PADDING - theme::CLOSE_BUTTON_SIZE;
         let (motion, scale) = row_press(&id, window, cx);
+        let close_tip_id: SharedString = format!("browser.sidebar.close-tab.{tab_id}").into();
         let close = hovered.then(|| {
             let close_id = tab_id.to_owned();
             chrome_button(
@@ -568,6 +570,17 @@ impl BrowserWindow {
             .role(Role::Button)
             .accessibility_id(format!("browser.sidebar.close-tab.{tab_id}"))
             .aria_label("Close Tab")
+            .child(tooltip::anchor(&self.tooltips.anchors, close_tip_id.clone()))
+            .on_hover(cx.listener({
+                let close_tip_id = close_tip_id.clone();
+                move |this, hovered: &bool, window, cx| {
+                    let mut content = TooltipContent::new("Archive this tab");
+                    if selected {
+                        content.keys = vec!["⌘".into(), "W".into()];
+                    }
+                    tooltip::hover(this, close_tip_id.clone(), TooltipTarget::Button, content, *hovered, window, cx);
+                }
+            }))
             .absolute()
             .left(close_x)
             .top((theme::ROW_HEIGHT - theme::CLOSE_BUTTON_SIZE) / 2.)
@@ -630,6 +643,7 @@ impl BrowserWindow {
         });
         let select_id = tab_id.to_owned();
         let drop_id = tab_id.to_owned();
+        let title_for_tip = title.clone();
         let hover_id = id.clone();
         let dragged = DraggedTab { tab: tab_id.to_owned(), title: title.clone() };
         row_frame(
@@ -663,10 +677,28 @@ impl BrowserWindow {
         .aria_label(title)
         .children(speaker)
         .children(close)
-        .on_hover(cx.listener(move |this, hovered: &bool, _, cx| this.set_hovered_row(&hover_id, *hovered, cx)))
+        .child(tooltip::anchor(&self.tooltips.anchors, hover_id.clone()))
+        .on_hover(cx.listener({
+            let tip = {
+                let mut content = TooltipContent::new(title_for_tip.clone());
+                // The tab shown renames on a click: its tooltip says how.
+                if selected {
+                    content.caption = Some("Double-click to rename".into());
+                }
+                content
+            };
+            move |this, hovered: &bool, window, cx| {
+                this.set_hovered_row(&hover_id, *hovered, cx);
+                tooltip::hover(this, hover_id.clone(), TooltipTarget::Row, tip.clone(), *hovered, window, cx);
+            }
+        }))
         .on_mouse_down(MouseButton::Left, {
             let motion = motion.clone();
-            move |_, _, cx| set_press(&motion, true, cx)
+            let dismissing = cx.entity().downgrade();
+            move |_, _, cx| {
+                set_press(&motion, true, cx);
+                dismissing.update(cx, |this, cx| tooltip::dismiss(this, cx)).ok();
+            }
         })
         .on_mouse_up(MouseButton::Left, {
             let motion = motion.clone();

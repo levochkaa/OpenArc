@@ -14,6 +14,7 @@ pub mod space_theme;
 pub mod symbols;
 pub mod text_input;
 pub mod theme;
+pub mod tooltip;
 pub mod window;
 pub mod window_controls;
 

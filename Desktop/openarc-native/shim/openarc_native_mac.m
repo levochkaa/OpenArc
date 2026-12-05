@@ -329,3 +329,10 @@ int32_t oa_native_popup_menu(void* view, double x, double y, const oa_native_men
     return (int32_t)target.chosen;
   }
 }
+
+/// Shows the window of a view, never taking the pointer and never key, as a tooltip's panel shows.
+void oa_native_ignore_mouse(void* view) {
+  NSView* host = (__bridge NSView*)view;
+  host.window.ignoresMouseEvents = YES;
+  [host.window orderFront:nil];
+}

@@ -34,6 +34,7 @@ mod ffi {
         pub fn oa_native_fetch(url: *const std::ffi::c_char, length: *mut usize) -> *mut u8;
         pub fn oa_native_popup_menu(view: *mut c_void, x: f64, y: f64, items: *const super::MenuEntry, count: i32) -> i32;
         pub fn oa_native_perform_close(view: *mut c_void);
+        pub fn oa_native_ignore_mouse(view: *mut c_void);
     }
 }
 
@@ -297,4 +298,15 @@ pub unsafe fn popup_menu(view: *mut std::ffi::c_void, x: f64, y: f64, items: &[M
     // SAFETY: the entries and their strings outlive the call; the caller vouches for the view.
     let chosen = unsafe { ffi::oa_native_popup_menu(view, x, y, entries.as_ptr(), entries.len() as i32) };
     usize::try_from(chosen).ok()
+}
+
+/// macOS: the window of `view` never takes the pointer, as a tooltip's panel.
+///
+/// # Safety
+///
+/// `view` must be a live NSView in a window, on the main thread.
+#[cfg(target_os = "macos")]
+pub unsafe fn ignore_mouse(view: *mut std::ffi::c_void) {
+    // SAFETY: the caller vouches for the view.
+    unsafe { ffi::oa_native_ignore_mouse(view) }
 }

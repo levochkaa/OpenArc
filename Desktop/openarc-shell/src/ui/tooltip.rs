@@ -1,0 +1,352 @@
+//! Tooltips, as the AppKit interface's `BrowserNativeTooltipPresenter` and `BrowserTooltipCoordinator` show them: a
+//! bubble with a title, a caption and the shortcut's keys, below and right of what the pointer rests on, in a panel
+//! of its own that takes no pointer. A button's shows after 0.43 s, a row's after 1.48 s; after a row's, the next
+//! rows show none until the pointer has been away from rows for 0.3 s. It fades out as the pointer leaves (0.3 s).
+
+use std::{cell::RefCell, collections::HashMap, rc::Rc, time::Duration};
+
+use gpui::{
+    AppContext as _, Bounds, Context, Font, FontWeight, IntoElement, Pixels, Point, Render,
+    SharedString, Task, TextRun, Window, WindowBackgroundAppearance, WindowBounds, WindowHandle, WindowKind,
+    WindowOptions, canvas, div, point, prelude::*, px, size,
+};
+
+use super::{
+    motion::{Animated, Curve},
+    theme::{self, Theme},
+};
+
+const BUTTON_DELAY: Duration = Duration::from_millis(430);
+const ROW_DELAY: Duration = Duration::from_millis(1480);
+const COOLDOWN: Duration = Duration::from_millis(300);
+
+const TITLE_SIZE: f32 = 12.;
+const CAPTION_SIZE: f32 = 11.;
+const KEY_SIZE: f32 = 11.;
+const CORNER: f32 = 14.;
+const TOP_LEADING_CORNER: f32 = 3.;
+const MARGIN: f32 = 32.5;
+const BORDER: f32 = 1.;
+const HORIZONTAL_PADDING: f32 = 10.;
+const VERTICAL_PADDING: f32 = 6.5;
+const CAPTION_VERTICAL_PADDING: f32 = 7.;
+const CONTENT_SPACING: f32 = 6.;
+const KEY_SPACING: f32 = 3.;
+const KEY_HEIGHT: f32 = 19.;
+const KEY_PADDING: f32 = 4.;
+const KEY_FACE_HEIGHT: f32 = 15.5;
+const ANCHOR_Y: f32 = 0.8125;
+const VIEWPORT_PADDING: f32 = 8.;
+const MAXIMUM_WIDTH: f32 = 360.;
+/// The anchor's share of its width where a button's tooltip starts; a row's starts at its middle.
+pub const BUTTON_ANCHOR_X: f32 = 0.8;
+pub const ROW_ANCHOR_X: f32 = 0.49;
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct TooltipContent {
+    pub title: SharedString,
+    pub caption: Option<SharedString>,
+    /// The shortcut's keys, as AppKit's key caps show them (⌃, ⌥, ⇧, ⌘, then the key).
+    pub keys: Vec<SharedString>,
+}
+
+impl TooltipContent {
+    pub fn new(title: impl Into<SharedString>) -> Self {
+        Self { title: title.into(), caption: None, keys: Vec::new() }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum TooltipTarget {
+    Button,
+    Row,
+}
+
+/// Where each element that has a tooltip lay in the window on the last frame, by its id.
+pub type Anchors = Rc<RefCell<HashMap<SharedString, Bounds<Pixels>>>>;
+
+/// Records the bounds of the element it fills under `id`, for its tooltip's place.
+pub fn anchor(anchors: &Anchors, id: SharedString) -> impl IntoElement {
+    let anchors = anchors.clone();
+    canvas(move |bounds, _, _| anchors.borrow_mut().insert(id, bounds), |_, _, _, _| {}).absolute().size_full()
+}
+
+/// The window's tooltips: which one the pointer rests on, which one shows.
+#[derive(Default)]
+pub struct Tooltips {
+    pub anchors: Anchors,
+    hovered: Option<SharedString>,
+    shown: Option<(SharedString, WindowHandle<TooltipView>)>,
+    has_shown_row: bool,
+    activation: Option<Task<()>>,
+    cooldown: Option<Task<()>>,
+}
+
+/// A view that owns [`Tooltips`]; the timers come back to it.
+pub trait HasTooltips: 'static + Sized {
+    fn tooltips(&mut self) -> &mut Tooltips;
+}
+
+/// The pointer came onto or left an element with a tooltip.
+pub fn hover<V: HasTooltips>(
+    view: &mut V,
+    id: SharedString,
+    target: TooltipTarget,
+    content: TooltipContent,
+    hovered: bool,
+    window: &mut Window,
+    cx: &mut Context<V>,
+) {
+    // Only the key window shows tooltips, as only it tracks the pointer in AppKit.
+    if !hovered || !window.is_window_active() {
+        end(view, &id, cx);
+        return;
+    }
+    let tooltips = view.tooltips();
+    tooltips.hovered = Some(id.clone());
+    if target == TooltipTarget::Button {
+        tooltips.cooldown = None;
+    }
+    if tooltips.shown.as_ref().is_some_and(|(shown, _)| *shown == id) {
+        return;
+    }
+    tooltips.activation = None;
+    if target == TooltipTarget::Row && tooltips.has_shown_row {
+        tooltips.cooldown = None;
+        return;
+    }
+    let delay = if target == TooltipTarget::Row { ROW_DELAY } else { BUTTON_DELAY };
+    tooltips.activation = Some(cx.spawn_in(window, async move |this, cx| {
+        cx.background_executor().timer(delay).await;
+        this.update_in(cx, |view, window, cx| {
+            if view.tooltips().hovered.as_ref() != Some(&id) {
+                return;
+            }
+            show(view, id, target, content, window, cx);
+        })
+        .ok();
+    }));
+}
+
+fn end<V: HasTooltips>(view: &mut V, id: &SharedString, cx: &mut Context<V>) {
+    let tooltips = view.tooltips();
+    if tooltips.hovered.as_ref() != Some(id) {
+        return;
+    }
+    tooltips.hovered = None;
+    tooltips.activation = None;
+    if let Some((_, handle)) = tooltips.shown.take() {
+        fade_out(handle, cx);
+    }
+    // Rows show tooltips again once the pointer has been away from them a moment.
+    tooltips.cooldown = Some(cx.spawn(async move |this, cx| {
+        cx.background_executor().timer(COOLDOWN).await;
+        this.update(cx, |view, _| view.tooltips().has_shown_row = false).ok();
+    }));
+}
+
+/// Hides the tooltip at once, as a press does.
+pub fn dismiss<V: HasTooltips>(view: &mut V, cx: &mut Context<V>) {
+    let tooltips = view.tooltips();
+    tooltips.activation = None;
+    if let Some((_, handle)) = tooltips.shown.take() {
+        fade_out(handle, cx);
+    }
+}
+
+fn fade_out<V: 'static>(handle: WindowHandle<TooltipView>, cx: &mut Context<V>) {
+    handle
+        .update(cx, |tooltip, _, cx| {
+            tooltip.opacity.set(0., Curve::TOOLTIP_FADE);
+            cx.notify();
+        })
+        .ok();
+    cx.spawn(async move |_, cx| {
+        cx.background_executor().timer(Duration::from_millis(320)).await;
+        handle.update(cx, |_, window, _| window.remove_window()).ok();
+    })
+    .detach();
+}
+
+fn show<V: HasTooltips>(
+    view: &mut V,
+    id: SharedString,
+    target: TooltipTarget,
+    content: TooltipContent,
+    window: &mut Window,
+    cx: &mut Context<V>,
+) {
+    let Some(anchor) = view.tooltips().anchors.borrow().get(&id).copied() else { return };
+    let theme = Theme::for_window(window);
+    let bubble = measure(&content, window);
+    // Below and right of the anchor's middle, kept on the screen.
+    let x_fraction = if target == TooltipTarget::Row { ROW_ANCHOR_X } else { BUTTON_ANCHOR_X };
+    let origin = window.bounds().origin;
+    let mut top_left = origin + point(anchor.left() + anchor.size.width * x_fraction, anchor.top() + anchor.size.height * ANCHOR_Y);
+    if let Some(display) = window.display(cx) {
+        let screen = display.visible_bounds();
+        let padding = px(VIEWPORT_PADDING);
+        top_left.x = top_left.x.clamp(screen.left() + padding, (screen.right() - bubble.width - padding).max(screen.left() + padding));
+        top_left.y = top_left.y.clamp(screen.top() + padding, (screen.bottom() - bubble.height - padding).max(screen.top() + padding));
+    }
+    let margin = px(MARGIN);
+    let options = WindowOptions {
+        window_bounds: Some(WindowBounds::Windowed(Bounds::new(
+            top_left - point(margin, margin),
+            size(bubble.width + margin * 2., bubble.height + margin * 2.),
+        ))),
+        titlebar: None,
+        kind: WindowKind::PopUp,
+        focus: false,
+        // Shown once it takes no pointer: a window that appears under the pointer, even for a moment, takes the
+        // hover from the one below.
+        show: false,
+        is_movable: false,
+        is_resizable: false,
+        is_minimizable: false,
+        window_background: WindowBackgroundAppearance::Transparent,
+        ..WindowOptions::default()
+    };
+    let opened = cx.open_window(options, move |popup, cx| {
+        crate::platform::ignore_mouse(popup);
+        cx.new(|_| TooltipView { content, theme, bubble, opacity: Animated::new(1.) })
+    });
+    if let Ok(handle) = opened {
+        let tooltips = view.tooltips();
+        if let Some((_, old)) = tooltips.shown.replace((id, handle)) {
+            old.update(cx, |_, window, _| window.remove_window()).ok();
+        }
+        tooltips.has_shown_row |= target == TooltipTarget::Row;
+    }
+}
+
+/// The bubble's size, with its border.
+fn measure(content: &TooltipContent, window: &mut Window) -> gpui::Size<Pixels> {
+    let width_of = |text: &SharedString, font_size: f32, weight: FontWeight, window: &mut Window| -> f32 {
+        let font = Font { weight, ..gpui::font(theme::ui_font_family()) };
+        let run = TextRun { len: text.len(), font, color: gpui::black(), background_color: None, underline: None, strikethrough: None };
+        f32::from(window.text_system().shape_line(text.clone(), px(font_size), &[run], None).width)
+    };
+    let title = width_of(&content.title, TITLE_SIZE, FontWeight::MEDIUM, window);
+    let caption = content.caption.as_ref().map_or(0., |caption| width_of(caption, CAPTION_SIZE, FontWeight::NORMAL, window));
+    let keys: Vec<f32> = content
+        .keys
+        .iter()
+        .map(|key| (width_of(key, KEY_SIZE, FontWeight::MEDIUM, window).ceil() + KEY_PADDING * 2.).max(KEY_HEIGHT))
+        .collect();
+    let keys_width = keys.iter().sum::<f32>() + KEY_SPACING * keys.len().saturating_sub(1) as f32;
+    let accessory = if keys.is_empty() { 0. } else { keys_width + CONTENT_SPACING };
+    // A label's frame is 2 pt wider than its text on each side, as AppKit measures it.
+    let text_width = ((title.max(caption) * 2.).ceil() / 2. + 4.)
+        .min((MAXIMUM_WIDTH - BORDER - HORIZONTAL_PADDING * 2. - accessory + 4.).max(1.));
+    let title_height = line_height(TITLE_SIZE);
+    let caption_height = if content.caption.is_some() { line_height(CAPTION_SIZE) } else { 0. };
+    let padding = if content.caption.is_some() { CAPTION_VERTICAL_PADDING } else { VERTICAL_PADDING };
+    let bubble_height = (title_height + caption_height + padding * 2.)
+        .max(if keys.is_empty() { 0. } else { KEY_HEIGHT + VERTICAL_PADDING * 2. - 4. });
+    size(
+        px((text_width - 4. + accessory + HORIZONTAL_PADDING * 2. + BORDER).min(MAXIMUM_WIDTH)),
+        px(bubble_height + BORDER),
+    )
+}
+
+/// The system font's line at `size`: its ascent, descent and leading, rounded up.
+fn line_height(size: f32) -> f32 {
+    (size * 1.193).ceil()
+}
+
+pub struct TooltipView {
+    content: TooltipContent,
+    theme: Theme,
+    bubble: gpui::Size<Pixels>,
+    opacity: Animated,
+}
+
+impl Render for TooltipView {
+    fn render(&mut self, window: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        if self.opacity.is_running() {
+            window.request_animation_frame();
+        }
+        let theme = self.theme;
+        let keys = self.content.keys.iter().map(|key| {
+            div()
+                .flex_none()
+                .min_w(px(KEY_HEIGHT))
+                .h(px(KEY_HEIGHT))
+                .px(px(KEY_PADDING))
+                .rounded(px(4.))
+                .bg(theme.tooltip_key_base)
+                .child(
+                    div()
+                        .mt(px(1.))
+                        .h(px(KEY_FACE_HEIGHT))
+                        .rounded(px(3.))
+                        .bg(theme.tooltip_key_background)
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .text_size(px(KEY_SIZE))
+                        .font_weight(FontWeight::MEDIUM)
+                        .text_color(theme.tooltip_key_text)
+                        .child(key.clone()),
+                )
+        });
+        div().size_full().opacity(self.opacity.value()).child(
+            div()
+                .absolute()
+                .left(px(MARGIN))
+                .top(px(MARGIN))
+                .w(self.bubble.width)
+                .h(self.bubble.height)
+                .rounded(px(CORNER))
+                .rounded_tl(px(TOP_LEADING_CORNER))
+                .bg(theme.tooltip_background)
+                .border(px(BORDER))
+                .border_color(theme.tooltip_border)
+                .shadow(vec![
+                    gpui::BoxShadow {
+                        color: gpui::hsla(0., 0., 0., 0.15),
+                        offset: point(px(0.), px(2.5)),
+                        blur_radius: px(10.),
+                        spread_radius: px(0.),
+                        inset: false,
+                    },
+                    gpui::BoxShadow {
+                        color: gpui::hsla(0., 0., 0., 0.18),
+                        offset: Point::default(),
+                        blur_radius: px(2.5),
+                        spread_radius: px(0.),
+                        inset: false,
+                    },
+                ])
+                .flex()
+                .items_center()
+                .gap(px(CONTENT_SPACING))
+                .px(px(HORIZONTAL_PADDING))
+                .font_family(theme::ui_font_family())
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .flex()
+                        .flex_col()
+                        .child(
+                            div()
+                                .text_size(px(TITLE_SIZE))
+                                .line_height(px(line_height(TITLE_SIZE)))
+                                .font_weight(FontWeight::MEDIUM)
+                                .text_color(theme.tooltip_text)
+                                .child(self.content.title.clone()),
+                        )
+                        .children(self.content.caption.clone().map(|caption| {
+                            div()
+                                .text_size(px(CAPTION_SIZE))
+                                .line_height(px(line_height(CAPTION_SIZE)))
+                                .text_color(theme.tooltip_caption)
+                                .child(caption)
+                        })),
+                )
+                .child(div().flex().gap(px(KEY_SPACING)).children(keys)),
+        )
+    }
+}

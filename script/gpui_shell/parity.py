@@ -410,6 +410,8 @@ SCENARIO: list[dict] = [
     {"name": "pinned-tab-menu", "menu": "browser.sidebar.tab.", "label": "Blue", "pointer": True},
     {"name": "duplicate-tab", "menu": "browser.sidebar.tab.", "label": "Orange", "choose": "Duplicate",
      "settle": 1.5, "pointer": True, "right_click": True},
+    # The pointer resting on a row shows its tooltip after 1.48 s (the copy comes to the front for it).
+    {"name": "row-tooltip", "hover": "browser.sidebar.tab.", "label": "Violet", "wait": 2.2, "pointer": True},
     # A press on the tab shown renames it in its row.
     {"name": "rename-select", "press": "browser.sidebar.tab.", "label": "Violet", "settle": 1.0},
     {"name": "rename-open", "press": "browser.sidebar.tab.", "label": "Violet", "settle": 0.6},
@@ -594,9 +596,47 @@ def settle_both(copies: tuple[Copy, Copy], scratch: Path) -> None:
         scratch.with_suffix(f".{copy.kind}.png").unlink(missing_ok=True)
 
 
+def move_pointer(x: float, y: float) -> None:
+    """Moves the real pointer, as a person's hand does: the window under it gets the move."""
+    run(["/usr/bin/swift", "-e", "import CoreGraphics; CGEvent(mouseEventSource: nil, mouseType: .mouseMoved, "
+         f"mouseCursorPosition: CGPoint(x: {x}, y: {y}), mouseButton: .left)?.post(tap: .cghidEventTap)"])
+    note_own_input()
+
+
+def hover_capture(step: dict, copy: Copy, path: Path) -> str | None:
+    """Brings the copy to the front, rests the real pointer on the element, waits and captures the screen around
+    it: a tooltip is a window of its own."""
+    elements = [e for e in copy.elements(step["hover"]) if e["label"].startswith(step.get("label", ""))]
+    if not elements:
+        return f"no element {step['hover']}* labelled {step.get('label')!r}"
+    run(["/usr/bin/osascript", "-e", f'tell application id "{copy.bundle_id}" to activate'])
+    time.sleep(1.0)
+    x, y, width, height = elements[0]["frame"]
+    move_pointer(x + 40, y + height / 2)
+    time.sleep(0.1)
+    move_pointer(x + 42, y + height / 2)
+    time.sleep(step.get("wait", 2.0))
+    run(["/usr/sbin/screencapture", "-x", "-R", f"{x - 10},{y - 10},{width + 260},{height + 80}", str(path)])
+    move_pointer(x + 900, y + 300)
+    time.sleep(0.8)
+    return None
+
+
 def play_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
     name = step["name"]
     result: dict = {"name": name}
+    if "hover" in step:
+        shots = {}
+        for copy in copies:
+            problem = hover_capture(step, copy, out / f"{name}.{copy.kind}.png")
+            if problem:
+                result[f"{copy.kind}_problem"] = problem
+            shots[copy.kind] = out / f"{name}.{copy.kind}.png"
+        if all(path.exists() for path in shots.values()):
+            result.update(compare(name, shots["appkit"], shots["gpui"], out))
+        else:
+            result["differs"] = 1.0
+        return result
     if "menu" in step:
         menus = {copy.kind: menu_items(step, copy) for copy in copies}
         result["menu"] = menus

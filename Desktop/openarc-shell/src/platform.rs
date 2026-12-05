@@ -300,6 +300,17 @@ impl MenuAnchor {
     }
 }
 
+/// Shows a window opened hidden that never takes the pointer and never becomes key: a tooltip's.
+pub fn ignore_mouse(window: &Window) {
+    #[cfg(target_os = "macos")]
+    if let Some(view) = ns_view(window) {
+        // SAFETY: the window's own view, on the main thread.
+        unsafe { openarc_native::ignore_mouse(view) };
+    }
+    #[cfg(not(target_os = "macos"))]
+    let _ = window;
+}
+
 /// Closes a window as its close button does: it may refuse, as a window asking first does.
 pub fn perform_close(window: &mut Window) {
     #[cfg(target_os = "macos")]
