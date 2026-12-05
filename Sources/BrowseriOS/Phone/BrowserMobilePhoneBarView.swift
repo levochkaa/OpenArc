@@ -127,11 +127,14 @@ final class BrowserMobilePhoneBarView: UIView {
         }
         for button in roundButtons + [plusButton] {
             button.layer.borderWidth = 1 / 3
-            button.addTarget(self, action: #selector(pressDown(_:)), for: [.touchDown, .touchDragEnter])
-            button.addTarget(self, action: #selector(pressUp(_:)), for: [
-                .touchUpInside, .touchUpOutside, .touchCancel, .touchDragExit,
-            ])
         }
+        // Pressed, New Tab gives a little, the round buttons more and the
+        // tab stack most, slowly.
+        BrowserMobilePressFeedback.attach(to: plusButton, scale: 0.95, duration: 0.1)
+        for button in roundButtons {
+            BrowserMobilePressFeedback.attach(to: button, scale: 0.92, duration: 0.1)
+        }
+        BrowserMobilePressFeedback.attach(to: tabStack, scale: 0.85, duration: 0.3)
         expandRecognizer.isEnabled = false
         addGestureRecognizer(expandRecognizer)
         background.overrideUserInterfaceStyle = .light
@@ -194,17 +197,11 @@ final class BrowserMobilePhoneBarView: UIView {
     }
 
     /// Swaps the tab stack and the page menu for Spaces and Settings; call it
-    /// inside an animation to crossfade them.
+    /// inside an animation to crossfade them, the bar's material with them.
     func setShowsSwitcherControls(_ shows: Bool, showsMaterial: Bool? = nil) {
         showsSwitcherControls = shows
-        // Over the switcher the bar has no material of its own. It goes at
-        // once: a blur fading out lags well behind the controls' crossfade.
-        let material = showsMaterial ?? !shows
-        if material {
-            background.showsMaterial = true
-        } else {
-            UIView.performWithoutAnimation { background.showsMaterial = false }
-        }
+        // Over the switcher the bar has no material of its own.
+        background.showsMaterial = showsMaterial ?? !shows
         for (view, visible) in [
             (tabStack, !shows), (moreButton, !shows), (spacesButton, shows), (settingsButton, shows),
         ] as [(UIView, Bool)] {
@@ -242,38 +239,25 @@ final class BrowserMobilePhoneBarView: UIView {
         insecureBadge.backgroundColor = isDark ? .black : .white
         insecureBadge.layer.shadowOpacity = isDark ? 0 : 0.14
     }
-
-    @objc private func pressDown(_ sender: UIButton) {
-        UIView.animate(withDuration: 0.06, delay: 0, options: [.beginFromCurrentState, .allowUserInteraction]) {
-            sender.transform = CGAffineTransform(scaleX: 0.95, y: 0.95)
-        }
-    }
-
-    @objc private func pressUp(_ sender: UIButton) {
-        UIView.animate(
-            withDuration: 0.35, delay: 0, usingSpringWithDamping: 0.6, initialSpringVelocity: 0,
-            options: [.beginFromCurrentState, .allowUserInteraction],
-        ) {
-            sender.transform = .identity
-        }
-    }
 }
 
 // MARK: - BrowserMobileTabStackButton
 
 /// Two small tilted pictures of the tabs before this one; tapping opens the switcher.
 /// A card with no tab behind it stays as a blank translucent card, so the
-/// stack always shows two.
+/// stack always shows two. A blank front card hides the back one where they
+/// overlap, as a picture would.
 final class BrowserMobileTabStackButton: UIControl {
     // MARK: Internal
 
-    static let cardSize = CGSize(width: 27, height: 33)
+    static let cardSize = CGSize(width: 25.8, height: 29.3)
+    static let cardRadius: CGFloat = 3.35
 
     /// Centers of the two cards relative to the button's center.
-    static let frontOffset = CGPoint(x: 8, y: -3)
-    static let backOffset = CGPoint(x: -8, y: 4)
-    static let frontAngle: CGFloat = 9 * .pi / 180
-    static let backAngle: CGFloat = -16 * .pi / 180
+    static let frontOffset = CGPoint(x: 7.1, y: -5.1)
+    static let backOffset = CGPoint(x: -7.3, y: 3.8)
+    static let frontAngle: CGFloat = 8.7 * .pi / 180
+    static let backAngle: CGFloat = -19.4 * .pi / 180
 
     // MARK: Private
 
@@ -317,12 +301,13 @@ final class BrowserMobileTabStackButton: UIControl {
             card.center = CGPoint(x: center.x + offset.x, y: center.y + offset.y)
             card.transform = CGAffineTransform(rotationAngle: angle)
         }
+        updateBackMask()
     }
 
     private static func card() -> UIImageView {
         let view = UIImageView()
         view.contentMode = .scaleAspectFill
-        view.layer.cornerRadius = 4
+        view.layer.cornerRadius = cardRadius
         view.layer.cornerCurve = .continuous
         view.layer.masksToBounds = true
         view.layer.borderWidth = 0.5
@@ -337,6 +322,8 @@ final class BrowserMobileTabStackButton: UIControl {
         let center = CGPoint(x: bounds.midX, y: bounds.midY)
         back.center = CGPoint(x: center.x + Self.frontOffset.x, y: center.y + Self.frontOffset.y)
         back.transform = CGAffineTransform(rotationAngle: Self.frontAngle)
+        // The cut-out fits only the resting cards.
+        back.layer.mask = nil
         // Starting at the spring's own pace (velocity = 2π / duration), the
         // card closes the gap at a steady 1 − e^(−22t) with no slow start.
         UIView.animate(
@@ -345,6 +332,8 @@ final class BrowserMobileTabStackButton: UIControl {
         ) {
             self.back.center = CGPoint(x: center.x + Self.backOffset.x, y: center.y + Self.backOffset.y)
             self.back.transform = CGAffineTransform(rotationAngle: Self.backAngle)
+        } completion: { _ in
+            self.updateBackMask()
         }
     }
 
@@ -375,5 +364,32 @@ final class BrowserMobileTabStackButton: UIControl {
             card.backgroundColor = card.image == nil ? Self.blankFill : .white
             card.layer.borderColor = Self.edge.resolvedColor(with: traitCollection).cgColor
         }
+        updateBackMask()
+    }
+
+    /// Cuts the blank front card's shape out of the back card, so the two
+    /// translucent cards do not add up where they overlap. A front picture
+    /// covers the back card by itself.
+    private func updateBackMask() {
+        guard front.image == nil else {
+            back.layer.mask = nil
+            return
+        }
+        let size = Self.cardSize
+        // The front card's outline in the back card's own space.
+        let toScreen = CGAffineTransform(translationX: front.center.x, y: front.center.y)
+            .rotated(by: Self.frontAngle)
+            .translatedBy(x: -size.width / 2, y: -size.height / 2)
+        let toBack = CGAffineTransform(translationX: size.width / 2, y: size.height / 2)
+            .rotated(by: -Self.backAngle)
+            .translatedBy(x: -back.center.x, y: -back.center.y)
+        let outline = UIBezierPath(roundedRect: CGRect(origin: .zero, size: size), cornerRadius: Self.cardRadius)
+        outline.apply(toScreen.concatenating(toBack))
+        let path = UIBezierPath(rect: CGRect(origin: .zero, size: size).insetBy(dx: -2, dy: -2))
+        path.append(outline)
+        let mask = back.layer.mask as? CAShapeLayer ?? CAShapeLayer()
+        mask.fillRule = .evenOdd
+        mask.path = path.cgPath
+        back.layer.mask = mask
     }
 }

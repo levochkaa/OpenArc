@@ -248,8 +248,9 @@ final class BrowserMobileBarMaterial: UIVisualEffectView {
 
     private func updateEffect() {
         let shows = showsMaterial && !isCovered
-        wash.isHidden = !shows
-        hairline.isHidden = !shows || !showsTopHairline
+        // Faded rather than hidden, so the material can fade out with its blur.
+        wash.alpha = shows ? 1 : 0
+        hairline.alpha = shows && showsTopHairline ? 1 : 0
         let dark = traitCollection.userInterfaceStyle == .dark
         wash.wash = Wash.forStyle(traitCollection.userInterfaceStyle)
         hairline.backgroundColor = UIColor(white: dark ? 1 : 0, alpha: Self.hairlineAlpha)

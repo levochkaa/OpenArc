@@ -12,9 +12,11 @@ Under the status bar an opaque band takes the page's `theme-color`, or its backg
 
 The bar holds three controls:
 
-- the tab stack: two tilted pictures of the previous tabs; tap opens the switcher;
+- the tab stack: two tilted pictures of the previous tabs (25.8×29.3 points, 3.35-point corners, turned 8.7° and −19.4°); a card with no tab behind it is blank and translucent, and a blank front card hides the back one where they overlap; tap opens the switcher, holding it for half a second opens the Spaces sheet;
 - New Tab, a 76×40 capsule;
 - the page menu chevron, a 34-point circle; holding it for half a second shares the page.
+
+Pressed, the controls shrink on a critically damped spring (`BrowserMobilePressFeedback`): New Tab to 0.95 and the round buttons to 0.92 in 0.1 s, the tab stack to 0.85 in 0.3 s. A finger that stays down 0.12 s gets a light haptic tap, a quick tap none; a hold that opens the Spaces sheet or shares the page adds a medium one.
 
 In landscape the side controls move in from the screen's edges into the safe area's sides: the tab stack 24 points short of its left inset and the chevron 8 points short of its right one, so both sit clear of the sensor housing and the screen's rounded corners.
 
@@ -22,7 +24,7 @@ While a page loads, a 2-point line along the bar's top edge (`BrowserMobileLoadi
 
 The bar rides the page's scrolling point for point: scrolling down slides it down until only the home-indicator strip shows, its controls fading by the same share, and scrolling up brings it back the same way once the page has moved 7 points back. Let go with the bar part of the way down, it springs back up (critically damped, 0.18 s); reaching the top, or a tap on the strip, brings it back (0.09 s, controls 0.12 s). The bar keeps its height while it slides, so its blur never resizes. While collapsed, a tap on the strip expands it; that recognizer is off while the controls show, so it never takes their taps.
 
-Over the tab switcher the same bar stays: the tab stack and the page menu crossfade into Spaces and Settings, New Tab stays put, and the material goes so the switcher shows through.
+Over the tab switcher the same bar stays: the tab stack and the page menu crossfade into Spaces and Settings, New Tab stays put, and the material fades out so the switcher shows through (critically damped, 0.2 s).
 
 A drag on the bar starts from anywhere on it, buttons included:
 

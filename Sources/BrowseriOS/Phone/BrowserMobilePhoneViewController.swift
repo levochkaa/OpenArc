@@ -2102,7 +2102,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
             mover.transform = CGAffineTransform(translationX: target.x - bounds.midX, y: 0)
             card.transform = CGAffineTransform(rotationAngle: BrowserMobileTabStackButton.frontAngle)
                 .scaledBy(x: scale, y: scale)
-            card.layer.cornerRadius = 4 / scale
+            card.layer.cornerRadius = BrowserMobileTabStackButton.cardRadius / scale
         } completion: { _ in
             mover.removeFromSuperview()
             self.bar.tabStack.front.isHidden = false
@@ -2384,8 +2384,10 @@ final class BrowserMobilePhoneViewController: UIViewController {
         page: BrowserMobileTabSwitcherView.Card?, hole: UIView?, under: UIView,
     ) {
         setBackdropDark(true, blendsColors: true)
-        // The bar's material and controls give way within a couple of frames.
-        UIView.animate(withDuration: 0.05) {
+        // The bar's material fades out as its controls crossfade.
+        UIView.animate(springDuration: 0.2, bounce: 0, initialSpringVelocity: 0, delay: 0, options: [
+            .allowUserInteraction,
+        ]) {
             self.bar.setShowsSwitcherControls(true)
         }
         UIView.animate(withDuration: 0.15) {
@@ -2562,11 +2564,13 @@ final class BrowserMobilePhoneViewController: UIViewController {
     ) {
         let stack = BrowserMobileTabStackButton.self
         let isFront = slot == 0
+        // A press leaves the stack shrunk; its cards are where it shows them.
+        let pressed = (bar.tabStack.layer.presentation() ?? bar.tabStack.layer).affineTransform().a
         let offset = isFront ? stack.frontOffset : stack.backOffset
         let center = bar.convert(bar.tabStack.center, to: view)
-        let scale = stack.cardSize.width / max(width, 1)
+        let scale = stack.cardSize.width * pressed / max(width, 1)
         return (
-            CGPoint(x: center.x + offset.x, y: center.y + offset.y),
+            CGPoint(x: center.x + offset.x * pressed, y: center.y + offset.y * pressed),
             CGSize(width: width, height: width * stack.cardSize.height / stack.cardSize.width),
             CGAffineTransform(rotationAngle: isFront ? stack.frontAngle : stack.backAngle).scaledBy(x: scale, y: scale),
         )
@@ -2756,12 +2760,14 @@ final class BrowserMobilePhoneViewController: UIViewController {
 
     @objc private func moreHeld(_ gesture: UILongPressGestureRecognizer) {
         guard gesture.state == .began, mode == .browsing, presentedViewController == nil else { return }
+        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
         bar.moreButton.cancelTracking(with: nil)
         sharePage()
     }
 
     @objc private func stackHeld(_ gesture: UILongPressGestureRecognizer) {
         guard gesture.state == .began, mode == .browsing else { return }
+        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
         bar.tabStack.cancelTracking(with: nil)
         showSpaces()
     }
@@ -3709,7 +3715,7 @@ extension BrowserMobilePhoneViewController: UIGestureRecognizerDelegate {
             let scale = BrowserMobileTabStackButton.cardSize.width / bounds.width
             place(
                 card, content: content, center: stack, scale: scale, angle: BrowserMobileTabStackButton.frontAngle,
-                radius: 4,
+                radius: BrowserMobileTabStackButton.cardRadius,
             )
             card.alpha = 0
         } else {
@@ -3852,7 +3858,8 @@ extension BrowserMobilePhoneViewController: UIGestureRecognizerDelegate {
                 x: 0, y: view.safeAreaInsets.top, width: bounds.width, height: bounds.width * card.height / card.width,
             ),
             center: bar.tabStack.convert(stackCard.center, to: view), scale: card.width / bounds.width,
-            angle: isBack ? BrowserMobileTabStackButton.backAngle : BrowserMobileTabStackButton.frontAngle, radius: 4,
+            angle: isBack ? BrowserMobileTabStackButton.backAngle : BrowserMobileTabStackButton.frontAngle,
+            radius: BrowserMobileTabStackButton.cardRadius,
         )
         if !lands {
             swipe.outgoingCard.alpha = 0
@@ -3912,7 +3919,8 @@ extension BrowserMobilePhoneViewController: UIGestureRecognizerDelegate {
         )
         return BarSwipe.PulledCard(
             center: q == 0 ? front : held, scale: scale, contentHeight: contentHeight,
-            angle: BrowserMobileTabStackButton.frontAngle * (1 - q), radius: 4 + 12 * q,
+            angle: BrowserMobileTabStackButton.frontAngle * (1 - q),
+            radius: BrowserMobileTabStackButton.cardRadius + 12 * q,
         )
     }
 
