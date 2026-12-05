@@ -55,6 +55,8 @@ struct BrowserSettingsIcon {
         "update-channel": .init("shippingbox.fill", .systemGray),
         "update-edition": .init("square.stack.3d.up.fill", .systemGray),
         "appearance": .init("circle.lefthalf.filled", .systemIndigo),
+        "theme": .init("paintpalette.fill", .systemIndigo),
+        "plugin": .init("puzzlepiece.extension.fill", .systemPurple),
         "sidebar-position": .init("sidebar.left", .systemIndigo),
         "recent-pages-previews": .init("rectangle.stack.fill", .systemBlue),
         "mail-previews": .init("envelope.fill", .systemBlue),
@@ -2684,7 +2686,9 @@ final class BrowserSettingsViewController: NSViewController, @MainActor Settings
 
     /// A setting's colored badge before its title, when it has one.
     private func withIcon(_ id: String?, _ label: NSView) -> NSView {
-        guard let id, let icon = BrowserSettingsIcon.icons[id] else { return label }
+        // Each plugin's switch shares one badge; its own settings rows stay without one, under it.
+        let badgeID = id.map { $0.hasPrefix("plugin:") && $0.filter { $0 == ":" }.count == 1 ? "plugin" : $0 }
+        guard let badgeID, let icon = BrowserSettingsIcon.icons[badgeID] else { return label }
         let badge = NSImageView(image: icon.image)
         badge.setContentHuggingPriority(.required, for: .horizontal)
         badge.setContentCompressionResistancePriority(.required, for: .horizontal)
@@ -2701,7 +2705,7 @@ final class BrowserSettingsViewController: NSViewController, @MainActor Settings
         for plugin in plugins.plugins {
             let name = plugin.name
             rows.append(toggle(
-                "plugin-\(name)",
+                "plugin:\(name)",
                 plugin.manifest?.title ?? name,
                 detail: plugin.problem ?? plugin.manifest?.description,
                 get: { plugins.isEnabled(name) },
@@ -2724,12 +2728,13 @@ final class BrowserSettingsViewController: NSViewController, @MainActor Settings
                 let target = BrowserPluginSettingTarget { plugins.setValue(name, setting, $0) }
                 field.target = target
                 field.action = #selector(BrowserPluginSettingTarget.changed(_:))
+                field.delegate = target
                 objc_setAssociatedObject(field, &BrowserPluginSettingTarget.key, target, .OBJC_ASSOCIATION_RETAIN)
                 rows.append(row("  " + setting.title, control: field))
             }
             for setting in plugin.manifest?.settings ?? [] where setting.kind == "toggle" {
                 rows.append(toggle(
-                    "plugin-\(name)-\(setting.key)",
+                    "plugin:\(name):\(setting.key)",
                     "  " + setting.title,
                     get: { plugins.value(name, setting) as? Bool ?? false },
                     set: { plugins.setValue(name, setting, $0) },
@@ -2958,8 +2963,8 @@ final class BrowserSettingsViewController: NSViewController, @MainActor Settings
 
 // MARK: - BrowserPluginSettingTarget
 
-/// Saves a plugin's text setting when its field ends editing.
-@MainActor final class BrowserPluginSettingTarget: NSObject {
+/// Saves a plugin's text setting as it is typed and when its field ends editing.
+@MainActor final class BrowserPluginSettingTarget: NSObject, NSTextFieldDelegate {
     nonisolated(unsafe) static var key: UInt8 = 0
 
     private let save: (String) -> Void
@@ -2967,4 +2972,8 @@ final class BrowserSettingsViewController: NSViewController, @MainActor Settings
     init(save: @escaping (String) -> Void) { self.save = save }
 
     @objc func changed(_ sender: NSTextField) { save(sender.stringValue) }
+
+    func controlTextDidChange(_ notification: Notification) {
+        if let field = notification.object as? NSTextField { save(field.stringValue) }
+    }
 }
