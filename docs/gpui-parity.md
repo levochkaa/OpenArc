@@ -199,7 +199,9 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   shows only once it ignores the pointer. The header's back, forward, reload (stop) and sidebar buttons show theirs
   with the shortcut's keys (`reload-tooltip`, 5 %: the current-URL row's site button, which AppKit shows while the
   pointer is over the header). AppKit lists no header button over accessibility, so the hover steps place the
-  pointer by the GPUI copy's layout. Left: the footer's buttons.
+  pointer by the GPUI copy's layout. The footer's Library (beside it) and New Space and Space buttons (capsules
+  above them, ⌃1 to ⌃4 on the first four Spaces) show theirs too (`space-tooltip` 0.0 %). Left: AppKit's Library
+  button showed no tooltip in `library-tooltip` (2.2 %), to find out why (its downloads tray).
 - Row context menus. GPUI: a tab row shows AppKit's menu, item for item, as the system menu on the Mac (Copy Link
   with its shortcut, Share, New Folder, Rename…, Replace Pinned URL with Current, Duplicate, Move to with the Spaces'
   icons, Remove Pin, the Archive items with their shortcut), and Change Icon…: the picker (Emoji with search and

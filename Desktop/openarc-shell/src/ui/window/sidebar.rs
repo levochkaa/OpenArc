@@ -861,7 +861,12 @@ impl BrowserWindow {
     /// The dock under the list: Library, the Spaces' icons, then New Space.
     fn render_footer(&mut self, theme: &Theme, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let action = ButtonStyle::sidebar_dock_action(theme);
-        let library = chrome_button(
+        let library_tip = self.button_tooltip(
+            "browser.sidebar.library",
+            TooltipContent::new("View Library").keys(&["⇧", "⌘", "L"]).placed(tooltip::Placement::TrailingCapsule),
+            cx,
+        );
+        let library = chrome_button_hovered(
             "browser.sidebar.library",
             "archivebox",
             action,
@@ -870,11 +875,18 @@ impl BrowserWindow {
             theme,
             window,
             cx,
+            library_tip,
         )
+        .child(tooltip::anchor(&self.tooltips.anchors, "browser.sidebar.library".into()))
         .role(Role::Button)
         .accessibility_id("browser.sidebar.library")
         .aria_label("Library");
-        let create = chrome_button(
+        let create_tip = self.button_tooltip(
+            "browser.sidebar.create-space",
+            TooltipContent::new("New Space").placed(tooltip::Placement::AboveCapsule),
+            cx,
+        );
+        let create = chrome_button_hovered(
             "browser.sidebar.create-space",
             "drawn.plus",
             action,
@@ -883,14 +895,16 @@ impl BrowserWindow {
             theme,
             window,
             cx,
+            create_tip,
         )
+        .child(tooltip::anchor(&self.tooltips.anchors, "browser.sidebar.create-space".into()))
         .role(Role::Button)
         .accessibility_id("browser.sidebar.create-space")
         .aria_label("New Space");
         let selected = self.session.selected_space().id.clone();
         let default_icon = openarc_core::sync::model::default_space_icon();
         // A Space without its own icon shows as a dot.
-        let spaces: Vec<(String, bool, String)> = self
+        let spaces: Vec<(String, bool, String, String)> = self
             .session
             .spaces
             .iter()
@@ -900,11 +914,18 @@ impl BrowserWindow {
                 } else {
                     space.system_image_name.clone()
                 };
-                (space.id.clone(), space.id == selected, icon)
+                (space.id.clone(), space.id == selected, icon, space.title.clone())
             })
             .collect();
         let mut dock = div().flex_1().min_w_0().h_full().flex().justify_center();
-        for (id, is_selected, icon) in spaces {
+        for (index, (id, is_selected, icon, title)) in spaces.into_iter().enumerate() {
+            let tip_id: SharedString = format!("browser.sidebar.select-space.{id}").into();
+            // The first four Spaces have ⌃1 to ⌃4, as the Mac app's `BrowserSpaceShortcuts`.
+            let mut tip = TooltipContent::new(title).placed(tooltip::Placement::AboveCapsule);
+            if index < 4 {
+                tip.keys = vec!["⌃".into(), (index + 1).to_string().into()];
+            }
+            let tip = self.button_tooltip(tip_id.clone(), tip, cx);
             let mut style = ButtonStyle::sidebar_dock_space(theme);
             if is_selected {
                 style.foreground = theme.primary_text;
@@ -912,8 +933,8 @@ impl BrowserWindow {
             let select = id.clone();
             dock = dock.child(
                 div().w(theme::SIDEBAR_DOCK_ITEM_WIDTH).h_full().flex().justify_center().child(
-                    chrome_button(
-                        SharedString::from(format!("browser.sidebar.select-space.{id}")),
+                    chrome_button_hovered(
+                        tip_id.clone(),
                         &icon,
                         style,
                         PressEffect::Compress,
@@ -921,7 +942,9 @@ impl BrowserWindow {
                         theme,
                         window,
                         cx,
+                        tip,
                     )
+                    .child(tooltip::anchor(&self.tooltips.anchors, tip_id))
                     .role(Role::Button)
                     .accessibility_id(format!("browser.sidebar.select-space.{id}"))
                     .on_click(cx.listener(move |this, _, window, cx| {

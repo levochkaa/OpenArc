@@ -36,6 +36,7 @@ const KEY_HEIGHT: f32 = 19.;
 const KEY_PADDING: f32 = 4.;
 const KEY_FACE_HEIGHT: f32 = 15.5;
 const ANCHOR_Y: f32 = 0.8125;
+const VERTICAL_GAP: f32 = 3.5;
 const VIEWPORT_PADDING: f32 = 8.;
 const MAXIMUM_WIDTH: f32 = 360.;
 /// The anchor's share of its width where a button's tooltip starts; a row's starts at its middle.
@@ -48,11 +49,34 @@ pub struct TooltipContent {
     pub caption: Option<SharedString>,
     /// The shortcut's keys, as AppKit's key caps show them (⌃, ⌥, ⇧, ⌘, then the key).
     pub keys: Vec<SharedString>,
+    pub placement: Placement,
+}
+
+/// Where the bubble goes, as AppKit's `BrowserTooltipPlacement`.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub enum Placement {
+    /// Below and right of the anchor's middle, its top leading corner sharp.
+    #[default]
+    BelowLeading,
+    /// A capsule centered above the anchor (the footer's dock).
+    AboveCapsule,
+    /// A capsule after the anchor's trailing edge (the Library button).
+    TrailingCapsule,
 }
 
 impl TooltipContent {
     pub fn new(title: impl Into<SharedString>) -> Self {
-        Self { title: title.into(), caption: None, keys: Vec::new() }
+        Self { title: title.into(), caption: None, keys: Vec::new(), placement: Placement::BelowLeading }
+    }
+
+    pub fn keys(mut self, keys: &[&str]) -> Self {
+        self.keys = keys.iter().map(|key| SharedString::from(key.to_string())).collect();
+        self
+    }
+
+    pub fn placed(mut self, placement: Placement) -> Self {
+        self.placement = placement;
+        self
     }
 }
 
@@ -182,7 +206,17 @@ fn show<V: HasTooltips>(
     // Below and right of the anchor's middle, kept on the screen.
     let x_fraction = if target == TooltipTarget::Row { ROW_ANCHOR_X } else { BUTTON_ANCHOR_X };
     let origin = window.bounds().origin;
-    let mut top_left = origin + point(anchor.left() + anchor.size.width * x_fraction, anchor.top() + anchor.size.height * ANCHOR_Y);
+    let gap = px(VERTICAL_GAP);
+    let mut top_left = origin
+        + match content.placement {
+            Placement::BelowLeading => {
+                point(anchor.left() + anchor.size.width * x_fraction, anchor.top() + anchor.size.height * ANCHOR_Y)
+            }
+            Placement::AboveCapsule => {
+                point(anchor.center().x - bubble.width / 2., anchor.top() - gap - bubble.height)
+            }
+            Placement::TrailingCapsule => point(anchor.right() + gap, anchor.center().y - bubble.height / 2.),
+        };
     if let Some(display) = window.display(cx) {
         let screen = display.visible_bounds();
         let padding = px(VIEWPORT_PADDING);
@@ -298,8 +332,11 @@ impl Render for TooltipView {
                 .top(px(MARGIN))
                 .w(self.bubble.width)
                 .h(self.bubble.height)
-                .rounded(px(CORNER))
-                .rounded_tl(px(TOP_LEADING_CORNER))
+                .map(|bubble| match self.content.placement {
+                    Placement::BelowLeading => bubble.rounded(px(CORNER)).rounded_tl(px(TOP_LEADING_CORNER)),
+                    // A capsule: its corners are half its height.
+                    _ => bubble.rounded(self.bubble.height / 2.),
+                })
                 .bg(theme.tooltip_background)
                 .border(px(BORDER))
                 .border_color(theme.tooltip_border)

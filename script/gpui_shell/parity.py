@@ -413,6 +413,8 @@ SCENARIO: list[dict] = [
     # The pointer resting on a row shows its tooltip after 1.48 s (the copy comes to the front for it).
     {"name": "row-tooltip", "hover": "browser.sidebar.tab.", "label": "Violet", "wait": 2.2, "pointer": True},
     {"name": "reload-tooltip", "hover": "browser.site.reload", "wait": 1.2, "pointer": True},
+    {"name": "library-tooltip", "hover": "browser.sidebar.library", "wait": 1.2, "pointer": True},
+    {"name": "space-tooltip", "hover": "browser.sidebar.select-space.", "wait": 1.2, "pointer": True},
     # A press on the tab shown renames it in its row.
     {"name": "rename-select", "press": "browser.sidebar.tab.", "label": "Violet", "settle": 1.0},
     {"name": "rename-open", "press": "browser.sidebar.tab.", "label": "Violet", "settle": 0.6},
@@ -616,7 +618,9 @@ def hover_frame(step: dict, copies: tuple[Copy, Copy]) -> list | None:
 def hover_capture(step: dict, copy: Copy, frame: list, path: Path) -> str | None:
     """Brings the copy to the front, rests the real pointer on the element, waits and captures the screen around
     it: a tooltip is a window of its own."""
-    run(["/usr/bin/osascript", "-e", f'tell application id "{copy.bundle_id}" to activate'])
+    # By process: an Apple event to the copy can wait on it for minutes.
+    run(["/usr/bin/swift", "-e", "import AppKit; _ = NSRunningApplication(processIdentifier: "
+         f"{copy.pid})?.activate(options: [])"], check=False)
     time.sleep(1.0)
     x, y, width, height = frame
     # Into a row a little, or into a button's middle.
@@ -625,7 +629,7 @@ def hover_capture(step: dict, copy: Copy, frame: list, path: Path) -> str | None
     time.sleep(0.1)
     move_pointer(x + inside, y + height / 2)
     time.sleep(step.get("wait", 2.0))
-    run(["/usr/sbin/screencapture", "-x", "-R", f"{x - 10},{y - 10},{width + 260},{height + 80}", str(path)])
+    run(["/usr/sbin/screencapture", "-x", "-R", f"{x - 60},{y - 60},{width + 300},{height + 120}", str(path)])
     move_pointer(x + 900, y + 300)
     time.sleep(0.8)
     return None
