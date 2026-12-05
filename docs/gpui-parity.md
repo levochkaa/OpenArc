@@ -111,7 +111,7 @@ remains):
 | ⌘S hide and show | 0.1–0.3 % | Show matches AppKit's curve within a frame. Hide can stall about 50 ms in its middle while Chromium resizes the page on the main thread, which AppKit's render-server animation does not wait for |
 | Tab menu, Duplicate, rename in place | menus: all items but Split View alike; 0.3 % after | Split View is unavailable in GPUI. The AppKit icon picker opens only in the active app at the real pointer, so the check compares it by hand |
 | ⌥⌘→ ⌥⌘← (Space pager, theme) | 0.3–1.1 % | The address row's fade on a theme samples the gradient at one point |
-| ⌘W | 0.2 % | Right after launch AppKit shows another tab after the close: its selection history already holds a tab it chose while restoring, which GPUI's does not; to find in AppKit's restore |
+| ⌘W | 0.2 % | Matches, right after launch too: the tab shown at launch counts as selected, so closing the next one goes back to it |
 
 Done so far: the palette (generated from `BrowserChromeColors`), SF Symbols drawn by AppKit, the window controls, chrome
 buttons with their hover and press motion, the header, rows, divider, New Tab and footer dock, the page's insets and

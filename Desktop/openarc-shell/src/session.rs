@@ -215,6 +215,11 @@ impl Session {
                 self.shown.insert(space.id.clone(), tab);
             }
         }
+        // The tab the window shows at launch counts as selected, as the Mac app records it: closing the next one
+        // the person picks goes back to it.
+        if let Some(shown) = self.shown.get(&self.selected_space).cloned() {
+            self.selection_history.push(shown);
+        }
     }
 
     pub fn tabs(&self) -> &[Tab] {
@@ -922,6 +927,14 @@ mod tests {
     #[test]
     fn restores_the_saved_row() {
         let session = sample();
+        assert_eq!(session.shown_tab().map(Tab::id), Some("b"));
+    }
+
+    #[test]
+    fn closing_goes_back_to_the_tab_shown_at_launch() {
+        let mut session = sample();
+        session.select_tab("c");
+        assert!(session.close_tab("c"));
         assert_eq!(session.shown_tab().map(Tab::id), Some("b"));
     }
 
