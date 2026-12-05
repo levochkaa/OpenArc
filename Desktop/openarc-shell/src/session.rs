@@ -234,6 +234,11 @@ impl Session {
         self.tabs.iter_mut().find(|tab| tab.id() == id)
     }
 
+    /// The Spaces, in order.
+    pub fn spaces(&self) -> &[CoreSpaceSnapshot] {
+        &self.spaces
+    }
+
     pub fn selected_space(&self) -> &CoreSpaceSnapshot {
         self.spaces.iter().find(|space| space.id == self.selected_space).unwrap_or(&self.spaces[0])
     }
@@ -760,6 +765,46 @@ impl Session {
         }
     }
 
+    /// Collapse All Folders and Expand All Folders: every folder of a Space.
+    pub fn set_folders_expanded(&mut self, space_id: &str, expanded: bool) -> bool {
+        let mut changed = false;
+        for folder in self.folders.iter_mut().filter(|folder| folder.space_id == space_id) {
+            changed |= folder.is_expanded != expanded;
+            folder.is_expanded = expanded;
+        }
+        changed
+    }
+
+    /// Next Tab and Previous Tab: the tab `offset` places from the one shown, in the sidebar's order (Favorites,
+    /// then the selected Space's pinned rows as they show, then its other tabs), wrapping around.
+    pub fn tab_at_offset(&self, offset: i64) -> Option<TabId> {
+        let rows = self.selected_rows();
+        let collapsed = self.selected_space().is_pinned_section_collapsed;
+        let mut order = self.favorites();
+        if !collapsed {
+            order.extend(rows.pinned.into_iter().filter_map(|row| match row {
+                SidebarRow::Tab { id, .. } => Some(id),
+                SidebarRow::Folder { .. } => None,
+            }));
+        }
+        order.extend(rows.temporary);
+        if order.is_empty() {
+            return None;
+        }
+        let current = self.shown_tab().and_then(|shown| order.iter().position(|id| id == shown.id()));
+        let next = match current {
+            Some(index) => (index as i64 + offset).rem_euclid(order.len() as i64) as usize,
+            None if offset < 0 => order.len() - 1,
+            None => 0,
+        };
+        Some(order[next].clone())
+    }
+
+    /// The Space at that place in the Spaces menu (⌃1 is the first).
+    pub fn space_at(&self, index: usize) -> Option<String> {
+        self.spaces.get(index).map(|space| space.id.clone())
+    }
+
     pub fn toggle_folder(&mut self, id: &str) {
         if let Some(folder) = self.folders.iter_mut().find(|folder| folder.id == id) {
             folder.is_expanded = !folder.is_expanded;
@@ -1272,6 +1317,16 @@ mod tests {
         let rows = session.rows("work");
         assert_eq!(rows.temporary.last().map(String::as_str), Some("f"));
         assert!(!session.remove_favorite("b"));
+    }
+
+    #[test]
+    fn next_tab_follows_the_sidebar_and_wraps() {
+        let mut session = sample();
+        session.select_tab("a");
+        assert_eq!(session.tab_at_offset(1).as_deref(), Some("b"));
+        assert_eq!(session.tab_at_offset(-1).as_deref(), Some("f"));
+        session.select_tab("c");
+        assert_eq!(session.tab_at_offset(1).as_deref(), Some("f"));
     }
 
     fn space(id: &str, selected: Option<i64>) -> CoreSpaceSnapshot {

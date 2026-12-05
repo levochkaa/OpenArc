@@ -36,8 +36,36 @@ actions!(
         ToggleSidebar,
         Quit,
         FindInPage,
+        CloseWindow,
+        CopyUrl,
+        CopyUrlAsMarkdown,
+        StopLoading,
+        NextTab,
+        PreviousTab,
+        ClearToday,
+        UnpinTab,
+        HideApp,
+        HideOtherApps,
+        ShowAllApps,
+        MinimizeWindow,
+        ZoomWindow,
+        BringAllToFront,
+        EnterFullScreen,
+        RenameSpace,
+        ToggleOpenPinnedTabs,
+        NewFolder,
+        DuplicateTab,
+        RenameTab,
+        ResetTab,
+        CollapseAllFolders,
+        ExpandAllFolders,
     ]
 );
+
+/// Spaces ▸ a Space: selects the Space at that place in the menu (⌃1 is the first).
+#[derive(Clone, Debug, PartialEq, gpui::Action)]
+#[action(namespace = openarc, no_json)]
+pub struct SelectSpace(pub usize);
 
 const SAVE_DELAY: Duration = Duration::from_millis(800);
 const MAX_TAB_SUGGESTIONS: usize = 6;
@@ -83,6 +111,13 @@ fn reserve_shortcuts(view: &NativeView) {
     view.reserve_action::<ToggleSidebar>();
     view.reserve_action::<Quit>();
     view.reserve_action::<FindInPage>();
+    view.reserve_action::<CloseWindow>();
+    view.reserve_action::<CopyUrl>();
+    view.reserve_action::<CopyUrlAsMarkdown>();
+    view.reserve_action::<NextTab>();
+    view.reserve_action::<PreviousTab>();
+    view.reserve_action::<ClearToday>();
+    view.reserve_action::<SelectSpace>();
 }
 
 /// Keeps the window's shortcuts from pages through the engine, where the page's own window takes the keyboard
@@ -243,6 +278,9 @@ pub struct BrowserWindow {
     hover_sidebar: Animated,
     /// The pointer rests on the leading edge; the sidebar comes out after `HOVER_SIDEBAR_DELAY`.
     hover_sidebar_task: Option<Task<()>>,
+    /// What the app menus were last set for.
+    menu_state: Option<super::app_menu::MenuState>,
+    window_title: String,
     /// The Space pages' position, in pages: the selected Space's index at rest.
     space_pager: Animated,
     /// The theme of the Space selected before, fading out under the selected one's.
@@ -328,6 +366,8 @@ impl BrowserWindow {
             sidebar_hidden: Animated::new(0.),
             hover_sidebar: Animated::new(0.),
             hover_sidebar_task: None,
+            menu_state: None,
+            window_title: String::new(),
             space_pager: Animated::new(0.),
             theme_from: None,
             theme_fade: Animated::new(1.),
@@ -661,6 +701,128 @@ impl BrowserWindow {
 
     fn go_forward(&mut self, _: &GoForward, _: &mut Window, _: &mut Context<Self>) {
         self.page_command(PageCommand::Forward);
+    }
+
+    /// What the app menus show for this window; they are set again when it changes.
+    fn menu_state(&self) -> super::app_menu::MenuState {
+        let space = self.session.selected_space();
+        super::app_menu::MenuState {
+            sidebar_visible: self.sidebar_visible,
+            pinned_collapsed: space.is_pinned_section_collapsed,
+            shown_pinned: self.session.shown_tab().is_some_and(|tab| tab.is_pinned()),
+            spaces: self.session.spaces().iter().map(|space| space.title.clone()).collect(),
+        }
+    }
+
+    fn close_window(&mut self, _: &CloseWindow, window: &mut Window, _: &mut Context<Self>) {
+        crate::platform::perform_close(window);
+    }
+
+    /// Copy URL: the shown page's address without its tracking parameters, as the tab menu's Copy Link.
+    fn copy_url(&mut self, _: &CopyUrl, _: &mut Window, cx: &mut Context<Self>) {
+        if let Some(tab) = self.session.shown_tab().filter(|tab| !tab.url().is_empty()) {
+            let link = openarc_core::web::tracking::remove_tracking_parameters(tab.url().to_owned());
+            cx.write_to_clipboard(gpui::ClipboardItem::new_string(link));
+        }
+    }
+
+    /// Copy URL as Markdown: `[title](address)`.
+    fn copy_url_as_markdown(&mut self, _: &CopyUrlAsMarkdown, _: &mut Window, cx: &mut Context<Self>) {
+        if let Some(tab) = self.session.shown_tab().filter(|tab| !tab.url().is_empty()) {
+            let link = openarc_core::web::tracking::remove_tracking_parameters(tab.url().to_owned());
+            let title = tab.display_title().replace('[', "\\[").replace(']', "\\]");
+            cx.write_to_clipboard(gpui::ClipboardItem::new_string(format!("[{title}]({link})")));
+        }
+    }
+
+    fn stop_loading(&mut self, _: &StopLoading, _: &mut Window, _: &mut Context<Self>) {
+        self.page_command(PageCommand::Stop);
+    }
+
+    fn next_tab(&mut self, _: &NextTab, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(tab) = self.session.tab_at_offset(1) {
+            self.select_tab(&tab, window, cx);
+        }
+    }
+
+    fn previous_tab(&mut self, _: &PreviousTab, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(tab) = self.session.tab_at_offset(-1) {
+            self.select_tab(&tab, window, cx);
+        }
+    }
+
+    fn clear_today(&mut self, _: &ClearToday, window: &mut Window, cx: &mut Context<Self>) {
+        let space = self.session.selected_space().id.clone();
+        self.clear_temporary_tabs(&space, window, cx);
+    }
+
+    fn unpin_tab(&mut self, _: &UnpinTab, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(tab) = self.session.shown_tab().map(|tab| tab.id().to_owned()) else { return };
+        if self.session.unpin(&tab) {
+            self.show_current_tab(window, cx);
+            self.schedule_save(cx);
+        }
+    }
+
+    fn select_space_at(&mut self, action: &SelectSpace, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(space) = self.session.space_at(action.0) else { return };
+        let previous = self.session.selected_space().id.clone();
+        if space != previous {
+            self.session.select_space(&space);
+            self.space_selected(previous, window, cx);
+        }
+    }
+
+    fn rename_space(&mut self, _: &RenameSpace, window: &mut Window, cx: &mut Context<Self>) {
+        let space = self.session.selected_space().id.clone();
+        self.begin_rename_space(&space, window, cx);
+    }
+
+    fn toggle_open_pinned_tabs(&mut self, _: &ToggleOpenPinnedTabs, _: &mut Window, cx: &mut Context<Self>) {
+        let space = self.session.selected_space().id.clone();
+        self.session.toggle_pinned_section(&space);
+        self.schedule_save(cx);
+        cx.notify();
+    }
+
+    fn new_folder(&mut self, _: &NewFolder, window: &mut Window, cx: &mut Context<Self>) {
+        let tabs = self.session.shown_tab().map(|tab| self.session.folder_creation_tabs(tab.id())).unwrap_or_default();
+        if tabs.is_empty() {
+            let space = self.session.selected_space().id.clone();
+            self.session.create_empty_folder(&space);
+        } else {
+            self.session.create_folder(&tabs);
+        }
+        self.show_current_tab(window, cx);
+        self.schedule_save(cx);
+    }
+
+    fn duplicate_shown_tab(&mut self, _: &DuplicateTab, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(tab) = self.session.shown_tab().map(|tab| tab.id().to_owned()) else { return };
+        if self.session.duplicate_tab(&tab).is_some() {
+            self.show_current_tab(window, cx);
+            self.schedule_save(cx);
+        }
+    }
+
+    fn rename_shown_tab(&mut self, _: &RenameTab, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(tab) = self.session.shown_tab().map(|tab| tab.id().to_owned()) {
+            self.begin_rename(&tab, window, cx);
+        }
+    }
+
+    fn reset_shown_tab(&mut self, _: &ResetTab, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(tab) = self.session.shown_tab().map(|tab| tab.id().to_owned()) {
+            self.back_to_pinned_page(&tab, window, cx);
+        }
+    }
+
+    fn set_all_folders_expanded(&mut self, expanded: bool, cx: &mut Context<Self>) {
+        let space = self.session.selected_space().id.clone();
+        if self.session.set_folders_expanded(&space, expanded) {
+            self.schedule_save(cx);
+            cx.notify();
+        }
     }
 
     fn next_space(&mut self, _: &NextSpace, window: &mut Window, cx: &mut Context<Self>) {
@@ -1392,6 +1554,17 @@ impl Render for BrowserWindow {
             log::debug!("rendering the window ({} times)", self.renders);
         }
         let theme = Theme::for_window(window);
+        // The window takes the shown page's title, as the AppKit window does (the Window menu lists it so).
+        let title = self.session.shown_tab().map_or_else(|| "OpenArc".to_owned(), |tab| tab.display_title());
+        if self.window_title != title {
+            window.set_window_title(&title);
+            self.window_title = title;
+        }
+        let menus = self.menu_state();
+        if self.menu_state.as_ref() != Some(&menus) {
+            super::app_menu::set(&menus, cx);
+            self.menu_state = Some(menus);
+        }
         let command_bar = self.render_command_bar(window, cx);
         // The sidebar and the page slide together. While they move the page keeps the larger of its two widths,
         // so no gap opens beside it, and takes its final width when they stop.
@@ -1468,6 +1641,26 @@ impl Render for BrowserWindow {
             .on_action(cx.listener(Self::toggle_sidebar))
             .on_action(cx.listener(Self::quit))
             .on_action(cx.listener(Self::find_in_page))
+            .on_action(cx.listener(Self::close_window))
+            .on_action(cx.listener(Self::copy_url))
+            .on_action(cx.listener(Self::copy_url_as_markdown))
+            .on_action(cx.listener(Self::stop_loading))
+            .on_action(cx.listener(Self::next_tab))
+            .on_action(cx.listener(Self::previous_tab))
+            .on_action(cx.listener(Self::clear_today))
+            .on_action(cx.listener(Self::unpin_tab))
+            .on_action(cx.listener(|_, _: &MinimizeWindow, window, _| window.minimize_window()))
+            .on_action(cx.listener(|_, _: &ZoomWindow, window, _| window.zoom_window()))
+            .on_action(cx.listener(|_, _: &EnterFullScreen, window, _| window.toggle_fullscreen()))
+            .on_action(cx.listener(Self::select_space_at))
+            .on_action(cx.listener(Self::rename_space))
+            .on_action(cx.listener(Self::toggle_open_pinned_tabs))
+            .on_action(cx.listener(Self::new_folder))
+            .on_action(cx.listener(Self::duplicate_shown_tab))
+            .on_action(cx.listener(Self::rename_shown_tab))
+            .on_action(cx.listener(Self::reset_shown_tab))
+            .on_action(cx.listener(|this, _: &CollapseAllFolders, _, cx| this.set_all_folders_expanded(false, cx)))
+            .on_action(cx.listener(|this, _: &ExpandAllFolders, _, cx| this.set_all_folders_expanded(true, cx)))
             .on_drag_move(cx.listener(|_, _: &DragMoveEvent<DraggedTab>, _, cx| cx.notify()))
             .capture_any_mouse_down(|event, _, _| log::debug!("mouse down at {:?}", event.position))
             .capture_any_mouse_up(|event, _, _| log::debug!("mouse up at {:?}", event.position))

@@ -36,6 +36,7 @@ mod ffi {
         pub fn oa_native_perform_close(view: *mut c_void);
         pub fn oa_native_ignore_mouse(view: *mut c_void);
         pub fn oa_native_haptic_alignment();
+        pub fn oa_native_full_screen_shortcut();
     }
 }
 
@@ -310,6 +311,16 @@ pub unsafe fn popup_menu(view: *mut std::ffi::c_void, x: f64, y: f64, items: &[M
 pub unsafe fn ignore_mouse(view: *mut std::ffi::c_void) {
     // SAFETY: the caller vouches for the view.
     unsafe { ffi::oa_native_ignore_mouse(view) }
+}
+
+/// macOS: gives the app menus' Enter Full Screen its Control-Command-F again, after AppKit gave it Globe-F as the
+/// menus were set; nothing elsewhere.
+pub fn full_screen_shortcut() {
+    #[cfg(target_os = "macos")]
+    // SAFETY: no arguments; walks the app's main menu on the main thread.
+    unsafe {
+        ffi::oa_native_full_screen_shortcut()
+    }
 }
 
 /// macOS: the trackpad's alignment tap, as a resize snapping to a width gives; nothing elsewhere.

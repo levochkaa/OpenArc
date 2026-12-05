@@ -398,6 +398,13 @@ impl MacPlatform {
                         // we don't have a NSTextView/NSTextField to enable them on.
                         Some(gpui::OsAction::Undo) => sel!(handleGPUIMenuItem:),
                         Some(gpui::OsAction::Redo) => sel!(handleGPUIMenuItem:),
+                        // The window's own selectors: AppKit handles them, and with them in the Window menu it
+                        // places its window items (Fill, Center, Move & Resize) after Zoom and adds no Enter Full
+                        // Screen of its own.
+                        Some(gpui::OsAction::Minimize) => sel!(performMiniaturize:),
+                        Some(gpui::OsAction::Zoom) => sel!(performZoom:),
+                        Some(gpui::OsAction::BringAllToFront) => sel!(arrangeInFront:),
+                        Some(gpui::OsAction::ToggleFullScreen) => sel!(toggleFullScreen:),
                         None => sel!(handleGPUIMenuItem:),
                     };
 

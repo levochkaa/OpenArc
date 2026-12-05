@@ -300,7 +300,17 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   (`BrowserLibraryNSView`, spring 0.2 s, the sidebar fading and scaling around it), Archive window.
 - Notes, Easels and Boosts editors; Settings; About; onboarding; import; task manager; picture in picture.
 - The app menus and every shortcut of `BrowserKeyboardShortcuts` (the shortcut editor, non-Latin layouts through
-  the physical-key monitor). GPUI binds ten.
+  the physical-key monitor). GPUI: the menus list AppKit's items in its order with its shortcuts (`app-menus` reads
+  both menu bars over accessibility: 0.7 %, only Set as Default Browser's ⌘♡ is missing). What the shell does works:
+  Hide, Hide Others, Show All, Close Window, Copy URL and Copy URL as Markdown, Stop Loading, Hide or Show Sidebar,
+  Collapse or Expand Pinned Tabs, Enter Full Screen (⌃⌘F, set again after AppKit gives it Globe-F), Rename Space,
+  each Space by ⌃1…⌃9, Unpin Tab, New Folder…, Duplicate Tab, Rename Tab, Reset Tab to Original URL, Next and
+  Previous Tab (⌥⌘↓/↑ and ⇧⌘]/[ in the sidebar's order: `next-tab`, `previous-tab` 0.3 %), Collapse and Expand All
+  Folders, Clear Today, Minimize, Zoom and Bring All to Front with AppKit's own selectors (GPUI patch 0011), so
+  AppKit adds its window items after Zoom as in the AppKit interface. The window takes the shown page's title, as the
+  Window menu lists it. The rest shows unavailable with AppKit's shortcut (`app_menu::Unavailable`). Left: Writing
+  Tools sits after Format instead of after Find (AppKit places it by the text items' selectors), and every item
+  shown unavailable.
 - Accessibility labels and roles for every control (started: the controls the scenario uses have AppKit's
   identifiers).
 

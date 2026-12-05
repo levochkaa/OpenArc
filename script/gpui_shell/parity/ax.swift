@@ -9,6 +9,7 @@
 //                          of the first, in ms of CLOCK_UPTIME_RAW
 //   ax type PID TEXT       posts TEXT key by key
 //   ax menu PID TITLE...   presses the menu item at that path of titles (a trailing … may be left out)
+//   ax menubar PID         the app menus, one item a line: its path of titles, then its shortcut (`⇧⌘N`)
 //
 // Keys carry their Latin character, so the user's keyboard layout does not change what the app reads. A combo that
 // is a menu item's key equivalent presses that item, as the key would in an active app: a background app's menus get
@@ -188,6 +189,41 @@ case "menuitems":
         }
     }
     items(app, depth: 0)
+case "menubar":
+    // Every item of the app's menus, by its path; a separator as "—".
+    func shortcut(_ item: AXUIElement) -> String {
+        guard let key = attribute(item, "AXMenuItemCmdChar" as String) as? String, !key.isEmpty else { return "" }
+        // AXMenuItemCmdModifiers: 1 shift, 2 option, 4 control, 8 no command.
+        let modifiers = attribute(item, "AXMenuItemCmdModifiers" as String) as? Int ?? 0
+        var text = ""
+        if modifiers & 4 != 0 { text += "⌃" }
+        if modifiers & 2 != 0 { text += "⌥" }
+        if modifiers & 1 != 0 { text += "⇧" }
+        if modifiers & 8 == 0 { text += "⌘" }
+        return text + key.uppercased()
+    }
+    func walk(_ element: AXUIElement, path: [String], depth: Int) {
+        let role = attribute(element, kAXRoleAttribute) as? String ?? ""
+        var path = path
+        if role == "AXMenuBarItem" || role == "AXMenuItem" {
+            let title = attribute(element, kAXTitleAttribute) as? String ?? ""
+            path.append(title.isEmpty ? "—" : title)
+            if role == "AXMenuItem" {
+                let key = shortcut(element)
+                print(path.joined(separator: " > ") + (key.isEmpty ? "" : "\t" + key))
+            }
+        }
+        guard depth < 12 else { return }
+        for child in attribute(element, kAXChildrenAttribute) as? [AXUIElement] ?? [] {
+            walk(child, path: path, depth: depth + 1)
+        }
+    }
+    if let bar = attribute(app, kAXMenuBarAttribute) {
+        // The Apple menu is the system's.
+        for item in (attribute(bar as! AXUIElement, kAXChildrenAttribute) as? [AXUIElement] ?? []).dropFirst() {
+            walk(item, path: [], depth: 0)
+        }
+    }
 case "menupress":
     // Presses the open context menu's item of that title.
     guard arguments.count > 3 else { exit(2) }

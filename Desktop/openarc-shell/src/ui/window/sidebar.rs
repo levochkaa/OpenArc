@@ -1826,7 +1826,7 @@ impl BrowserWindow {
     }
 
     /// Clear: archives the Space's other tabs, keeping the one shown until a second Clear, as AppKit's does.
-    fn clear_temporary_tabs(&mut self, space_id: &str, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn clear_temporary_tabs(&mut self, space_id: &str, window: &mut Window, cx: &mut Context<Self>) {
         let temporary = self.session.rows(space_id).temporary;
         let shown = self.session.shown_tab().map(|tab| tab.id().to_owned()).filter(|id| temporary.contains(id));
         let includes_active = temporary.len() == 1 || (shown.is_some() && self.clear_kept == shown);
@@ -1840,7 +1840,7 @@ impl BrowserWindow {
 
 impl BrowserWindow {
     /// Back to Pinned URL: the pinned tab shows and goes back to its pinned page.
-    fn back_to_pinned_page(&mut self, tab_id: &str, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn back_to_pinned_page(&mut self, tab_id: &str, window: &mut Window, cx: &mut Context<Self>) {
         let Some(pinned) = self.session.tab(tab_id).and_then(|tab| tab.record.pinned_url_string.clone()) else {
             return;
         };

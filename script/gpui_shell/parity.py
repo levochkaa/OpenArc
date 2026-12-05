@@ -421,6 +421,8 @@ def agent_ready(agent) -> bool:
 # keyboard while it is open, and run only with --pointer.
 SCENARIO: list[dict] = [
     {"name": "window", "settle": 0},
+    # The app menus, item for item with their shortcuts (a window title in the Window menu included).
+    {"name": "app-menus", "menubar": True},
     # Favorites: tiles above the Space, the field's fill a little stronger under the pointer. A press shows the page.
     {"name": "favorite-hover", "hover": "browser.sidebar.tab.", "label": "Teal", "wait": 0.6, "pointer": True},
     {"name": "favorite-select", "press": "browser.sidebar.tab.", "label": "Red", "settle": 1.5},
@@ -489,6 +491,8 @@ SCENARIO: list[dict] = [
     {"name": "sidebar-show", "keys": ["cmd", "s"], "record": 0.9, "edge_y": 650},
     {"name": "next-space", "keys": ["cmd", "alt", "right"], "record": 1.0},
     {"name": "previous-space", "keys": ["cmd", "alt", "left"], "record": 1.0},
+    {"name": "next-tab", "keys": ["cmd", "alt", "down"], "settle": 1.0},
+    {"name": "previous-tab", "keys": ["cmd", "alt", "up"], "settle": 1.0},
     {"name": "close-tab", "keys": ["cmd", "w"], "record": 0.8},
     # A page with sound shows a speaker in its row, and the speaker mutes it.
     {"name": "audio-open", "keys": ["cmd", "l"], "settle": 0.5},
@@ -706,6 +710,15 @@ def play_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
             result.update(compare(name, shots["appkit"], shots["gpui"], out))
         else:
             result["differs"] = 1.0
+        return result
+    if step.get("menubar"):
+        # The app menus, item by item with their shortcuts, read over accessibility: no focus, no pointer.
+        menus = {copy.kind: run([str(BIN / "ax"), "menubar", str(copy.pid)], check=False).stdout.splitlines()
+                 for copy in copies}
+        appkit, gpui = menus["appkit"], menus["gpui"]
+        result["menu_missing"] = [item for item in appkit if item not in gpui]
+        result["menu_extra"] = [item for item in gpui if item not in appkit]
+        result["differs"] = round((len(result["menu_missing"]) + len(result["menu_extra"])) / max(len(appkit), 1), 4)
         return result
     if "menu" in step:
         frame = hover_frame({"hover": step["menu"], "label": step.get("label", "")}, copies)

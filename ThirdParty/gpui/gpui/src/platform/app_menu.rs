@@ -326,6 +326,18 @@ pub enum OsAction {
 
     /// The 'redo' action
     Redo,
+
+    /// Minimizes the key window (macOS: `performMiniaturize:`)
+    Minimize,
+
+    /// Zooms the key window (macOS: `performZoom:`)
+    Zoom,
+
+    /// Brings the app's windows to the front (macOS: `arrangeInFront:`)
+    BringAllToFront,
+
+    /// Takes the key window into or out of full screen (macOS: `toggleFullScreen:`)
+    ToggleFullScreen,
 }
 
 pub(crate) fn init_app_menus(platform: &dyn Platform, cx: &App) {

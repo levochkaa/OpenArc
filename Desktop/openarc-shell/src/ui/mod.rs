@@ -1,6 +1,7 @@
 //! The shell's views. Each holds only what it shows; the session and its rules live in
 //! [`crate::session`] and the Rust core.
 
+pub mod app_menu;
 pub mod assets;
 pub mod chrome_button;
 pub mod command_bar;
@@ -20,19 +21,13 @@ pub mod window_controls;
 
 use std::rc::Rc;
 
-use gpui::{
-    App, AppContext as _, Bounds, Menu, MenuItem, OsAction, TitlebarOptions, WindowBounds, WindowOptions, point, px,
-    size,
-};
+use gpui::{App, AppContext as _, Bounds, TitlebarOptions, WindowBounds, WindowOptions, point, px, size};
 
 use crate::{
     engine::{PageEngine, PageEvent},
     session::{Session, SessionStorage},
 };
-use window::{
-    BrowserWindow, CloseTab, FindInPage, GoBack, GoForward, NewTab, NextSpace, OpenLocation, PreviousSpace, Quit,
-    Reload, ToggleSidebar,
-};
+use window::{BrowserWindow, Quit};
 
 /// "cmd" on macOS, "ctrl" elsewhere.
 pub fn primary_modifier() -> &'static str {
@@ -54,28 +49,12 @@ pub fn install(cx: &mut App) {
     cx.bind_keys(find_bar::key_bindings());
     cx.bind_keys(icon_picker::key_bindings());
     cx.on_action(|_: &Quit, cx| cx.quit());
-    cx.set_menus(vec![
-        Menu::new("OpenArc").items([MenuItem::action("Quit OpenArc", Quit)]),
-        Menu::new("File").items([
-            MenuItem::action("New Tab", NewTab),
-            MenuItem::action("Open Location…", OpenLocation),
-            MenuItem::separator(),
-            MenuItem::action("Close Tab", CloseTab),
-        ]),
-        Menu::new("Edit").items([
-            MenuItem::os_action("Cut", text_input::Cut, OsAction::Cut),
-            MenuItem::os_action("Copy", text_input::Copy, OsAction::Copy),
-            MenuItem::os_action("Paste", text_input::Paste, OsAction::Paste),
-            MenuItem::os_action("Select All", text_input::SelectAll, OsAction::SelectAll),
-            MenuItem::separator(),
-            MenuItem::action("Find…", FindInPage),
-        ]),
-        Menu::new("View")
-            .items([MenuItem::action("Reload Page", Reload), MenuItem::action("Toggle Sidebar", ToggleSidebar)]),
-        Menu::new("History").items([MenuItem::action("Back", GoBack), MenuItem::action("Forward", GoForward)]),
-        Menu::new("Spaces")
-            .items([MenuItem::action("Next Space", NextSpace), MenuItem::action("Previous Space", PreviousSpace)]),
-    ]);
+    cx.bind_keys(app_menu::key_bindings(primary));
+    cx.on_action(|_: &window::HideApp, cx| cx.hide());
+    cx.on_action(|_: &window::HideOtherApps, cx| cx.hide_other_apps());
+    cx.on_action(|_: &window::ShowAllApps, cx| cx.unhide_other_apps());
+    cx.on_action(|_: &window::BringAllToFront, cx| cx.activate(true));
+    app_menu::set(&app_menu::MenuState { sidebar_visible: true, ..Default::default() }, cx);
 }
 
 /// Opens a browser window on `session`; the app quits when its last window closes. With `activate`

@@ -344,3 +344,23 @@ void oa_native_haptic_alignment(void) {
   [NSHapticFeedbackManager.defaultPerformer performFeedbackPattern:NSHapticFeedbackPatternAlignment
                                                    performanceTime:NSHapticFeedbackPerformanceTimeNow];
 }
+
+static void oa_native_apply_full_screen_shortcut(NSMenu *menu) {
+  for (NSMenuItem *item in menu.itemArray) {
+    if (item.action == @selector(toggleFullScreen:)) {
+      item.keyEquivalent = @"f";
+      item.keyEquivalentModifierMask = NSEventModifierFlagControl | NSEventModifierFlagCommand;
+    }
+    if (item.submenu) {
+      oa_native_apply_full_screen_shortcut(item.submenu);
+    }
+  }
+}
+
+/// Full screen is Control-Command-F: AppKit gives its item Globe-F as the menus are set, so the shortcut is set again
+/// after, as the AppKit interface's `applyFullScreenShortcut` does.
+void oa_native_full_screen_shortcut(void) {
+  if (NSApp.mainMenu) {
+    oa_native_apply_full_screen_shortcut(NSApp.mainMenu);
+  }
+}

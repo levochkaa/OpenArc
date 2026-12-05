@@ -1,0 +1,362 @@
+//! The app menus, item for item as the AppKit interface's main menu lists them (`BrowserMainMenu`), with its
+//! shortcuts. What the shell does works; what it does not do yet shows unavailable, with the shortcut AppKit gives
+//! it, so the menus read the same and fill in as the shell grows.
+
+use gpui::{Action, KeyBinding, Menu, MenuItem, OsAction, SystemMenuType};
+
+use super::{
+    text_input,
+    window::{
+        BringAllToFront, ClearToday, CloseTab, CloseWindow, CollapseAllFolders, CopyUrl, CopyUrlAsMarkdown,
+        DuplicateTab, EnterFullScreen, ExpandAllFolders, FindInPage, GoBack, GoForward, HideApp, HideOtherApps,
+        MinimizeWindow, NewFolder, NewTab, NextSpace, NextTab, OpenLocation, PreviousSpace, PreviousTab, Quit, Reload,
+        RenameSpace, RenameTab, ResetTab, SelectSpace, ShowAllApps, StopLoading, ToggleOpenPinnedTabs, ToggleSidebar,
+        UnpinTab, ZoomWindow,
+    },
+};
+
+/// A menu item the shell does not do yet. Nothing handles it, so its item shows unavailable.
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = openarc_menu, no_json)]
+pub struct Unavailable(pub &'static str);
+
+/// What the menus show that changes with the window.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct MenuState {
+    pub sidebar_visible: bool,
+    pub pinned_collapsed: bool,
+    /// The shown tab is pinned: Tabs offers Unpin Tab instead of Pin Tab.
+    pub shown_pinned: bool,
+    pub spaces: Vec<String>,
+}
+
+fn unavailable(title: &'static str) -> MenuItem {
+    MenuItem::action(title, Unavailable(title)).disabled(true)
+}
+
+/// The keys of the items that have them, as AppKit's `BrowserKeyboardShortcuts` gives them: the working items' and
+/// the unavailable ones', so each item shows its shortcut.
+pub fn key_bindings(primary: &str) -> Vec<KeyBinding> {
+    let key = |keys: String| super::keys(keys);
+    let p = primary;
+    let mut bindings = vec![
+        KeyBinding::new(key(format!("{p}-shift-w")), CloseWindow, None),
+        KeyBinding::new(key(format!("{p}-shift-c")), CopyUrl, None),
+        KeyBinding::new(key(format!("{p}-alt-shift-c")), CopyUrlAsMarkdown, None),
+        KeyBinding::new(key(format!("{p}-.")), StopLoading, None),
+        KeyBinding::new(key(format!("{p}-alt-down")), NextTab, None),
+        KeyBinding::new(key(format!("{p}-alt-up")), PreviousTab, None),
+        KeyBinding::new(key(format!("{p}-shift-]")), NextTab, None),
+        KeyBinding::new(key(format!("{p}-shift-[")), PreviousTab, None),
+        KeyBinding::new(key(format!("{p}-shift-k")), ClearToday, None),
+        KeyBinding::new(key(format!("{p}-d")), UnpinTab, None),
+    ];
+    if cfg!(target_os = "macos") {
+        bindings.extend([
+            KeyBinding::new("cmd-h", HideApp, None),
+            KeyBinding::new("cmd-alt-h", HideOtherApps, None),
+            KeyBinding::new("cmd-m", MinimizeWindow, None),
+            KeyBinding::new("ctrl-cmd-f", EnterFullScreen, None),
+        ]);
+    }
+    for index in 0..9 {
+        bindings.push(KeyBinding::new(key(format!("ctrl-{}", index + 1)), SelectSpace(index), None));
+    }
+    let unavailable_keys: &[(&str, &'static str)] = &[
+        ("cmd-,", "Settings…"),
+        ("cmd-z", "Undo"),
+        ("cmd-shift-z", "Redo"),
+        ("cmd-shift-v", "Paste and Match Style"),
+        ("cmd-:", "Show Spelling and Grammar"),
+        ("cmd-;", "Check Document Now"),
+        ("cmd-b", "Bold"),
+        ("cmd-i", "Italic"),
+        ("cmd-u", "Underline"),
+        ("cmd-n", "New Window"),
+        ("ctrl-cmd-n", "Blank Window"),
+        ("cmd-shift-n", "New Incognito Window"),
+        ("cmd-alt-n", "New Small Window"),
+        ("ctrl-shift-e", "New Easel"),
+        ("cmd-shift-t", "Restore Last Closed Tab"),
+        ("ctrl-shift-n", "New Note"),
+        ("ctrl-alt-n", "New Note in Split View"),
+        ("cmd-shift-2", "Capture…"),
+        ("cmd-shift-s", "Save Page As"),
+        ("cmd-p", "Print"),
+        ("ctrl-cmd-shift-c", "Copy URL as Quote"),
+        ("cmd-alt-f", "Find and Replace"),
+        ("cmd-g", "Find Next"),
+        ("cmd-shift-g", "Find Previous"),
+        ("cmd-j", "Jump to Selection"),
+        ("cmd-shift-d", "Show Toolbar"),
+        ("cmd-shift-b", "Show Bookmarks Bar"),
+        ("cmd-shift-r", "Force Refresh the Page"),
+        ("ctrl-shift-=", "Add Split View"),
+        ("ctrl-shift--", "Close this Split Pane"),
+        ("cmd-0", "Zoom to Actual Size"),
+        ("cmd-=", "Zoom In"),
+        ("cmd--", "Zoom Out"),
+        ("cmd-alt-u", "View Source"),
+        ("cmd-alt-i", "Developer Tools"),
+        ("cmd-alt-c", "Inspect Elements"),
+        ("cmd-alt-j", "JavaScript Console"),
+        ("ctrl-d", "Turn on Developer Mode for this site"),
+        ("cmd-e", "Open Extensions"),
+        ("cmd-y", "View History"),
+        ("cmd-shift-l", "Open Library…"),
+        ("cmd-shift-j", "View Downloads…"),
+    ];
+    // Only the Mac shows these items; elsewhere their keys stay the page's.
+    if cfg!(target_os = "macos") {
+        bindings.extend(unavailable_keys.iter().map(|(keys, title)| KeyBinding::new(keys, Unavailable(title), None)));
+    }
+    bindings
+}
+
+/// Sets the app menus for the window's state.
+pub fn set(state: &MenuState, cx: &gpui::App) {
+    cx.set_menus(menus(state));
+    openarc_native::full_screen_shortcut();
+}
+
+/// The app menus for the window's state.
+pub fn menus(state: &MenuState) -> Vec<Menu> {
+    let spaces = state.spaces.iter().enumerate().map(|(index, title)| {
+        let title = if title.is_empty() { format!("Space {}", index + 1) } else { title.clone() };
+        MenuItem::action(title, SelectSpace(index))
+    });
+    vec![
+        Menu::new("OpenArc").items([
+            unavailable("About OpenArc"),
+            MenuItem::separator(),
+            unavailable("Settings…"),
+            unavailable("Set as Default Browser"),
+            MenuItem::separator(),
+            unavailable("Import from Another Browser…"),
+            unavailable("Check for Updates…"),
+            MenuItem::separator(),
+            MenuItem::os_submenu("Services", SystemMenuType::Services),
+            MenuItem::separator(),
+            MenuItem::action("Hide OpenArc", HideApp),
+            MenuItem::action("Hide Others", HideOtherApps),
+            MenuItem::action("Show All", ShowAllApps),
+            MenuItem::separator(),
+            MenuItem::action("Quit OpenArc", Quit),
+        ]),
+        Menu::new("File").items([
+            MenuItem::action("New Tab…", NewTab),
+            unavailable("New Window"),
+            unavailable("Blank Window"),
+            unavailable("New Incognito Window"),
+            unavailable("New Small Window"),
+            unavailable("New Easel"),
+            unavailable("Restore Last Closed Tab"),
+            MenuItem::separator(),
+            MenuItem::action("Open Command Bar", OpenLocation),
+            MenuItem::separator(),
+            unavailable("New Profile"),
+            unavailable("New Note"),
+            unavailable("New Note in Split View"),
+            unavailable("Import Notes…"),
+            unavailable("Export Notes…"),
+            MenuItem::separator(),
+            MenuItem::action("Close Window", CloseWindow),
+            MenuItem::action("Close Tab", CloseTab),
+            MenuItem::separator(),
+            unavailable("Share…"),
+            unavailable("Capture…"),
+            unavailable("Capture Full Page"),
+            unavailable("Capture in Portrait Mode"),
+            unavailable("Save Page As"),
+            unavailable("Print"),
+            MenuItem::separator(),
+            unavailable("Add Bookmark"),
+        ]),
+        Menu::new("Edit").items([
+            // A page undoes its own typing: its view takes ⌘Z before the menu.
+            unavailable("Undo"),
+            unavailable("Redo"),
+            MenuItem::separator(),
+            MenuItem::os_action("Cut", text_input::Cut, OsAction::Cut),
+            MenuItem::os_action("Copy", text_input::Copy, OsAction::Copy),
+            MenuItem::action("Copy URL", CopyUrl),
+            MenuItem::action("Copy URL as Markdown", CopyUrlAsMarkdown),
+            unavailable("Copy URL as Quote"),
+            MenuItem::os_action("Paste", text_input::Paste, OsAction::Paste),
+            unavailable("Paste and Match Style"),
+            unavailable("Delete"),
+            MenuItem::os_action("Select All", text_input::SelectAll, OsAction::SelectAll),
+            MenuItem::separator(),
+            MenuItem::submenu(Menu::new("Find").items([
+                MenuItem::action("Find…", FindInPage),
+                unavailable("Find and Replace"),
+                unavailable("Find Next"),
+                unavailable("Find Previous"),
+                unavailable("Use Selection to Find"),
+                unavailable("Jump to Selection"),
+            ])),
+            MenuItem::submenu(Menu::new("Spelling and Grammar").items([
+                unavailable("Show Spelling and Grammar"),
+                unavailable("Check Document Now"),
+                unavailable("Check Spelling While Typing"),
+                unavailable("Check Grammar With Spelling"),
+                unavailable("Correct Spelling Automatically"),
+            ])),
+            MenuItem::submenu(Menu::new("Substitutions").items([
+                unavailable("Show Substitutions"),
+                unavailable("Smart Copy/Paste"),
+                unavailable("Smart Quotes"),
+                unavailable("Smart Dashes"),
+                unavailable("Smart Links"),
+                unavailable("Data Detectors"),
+                unavailable("Text Replacement"),
+            ])),
+            MenuItem::submenu(Menu::new("Transformations").items([
+                unavailable("Make Upper Case"),
+                unavailable("Make Lower Case"),
+                unavailable("Capitalize"),
+            ])),
+            MenuItem::submenu(Menu::new("Speech").items([unavailable("Start Speaking"), unavailable("Stop Speaking")])),
+            MenuItem::submenu(Menu::new("Format").items([MenuItem::submenu(Menu::new("Font").items([
+                unavailable("Bold"),
+                unavailable("Italic"),
+                unavailable("Underline"),
+            ]))])),
+            MenuItem::separator(),
+        ]),
+        Menu::new("View").items([
+            MenuItem::submenu(Menu::new("Appearance").items([
+                unavailable("Automatic"),
+                unavailable("Light"),
+                unavailable("Dark"),
+            ])),
+            MenuItem::separator(),
+            MenuItem::action(if state.sidebar_visible { "Hide Sidebar" } else { "Show Sidebar" }, ToggleSidebar),
+            unavailable("Move Sidebar to the Right"),
+            unavailable("Show Toolbar"),
+            unavailable("Customize Toolbar…"),
+            unavailable("Show Bookmarks Bar"),
+            MenuItem::action(
+                if state.pinned_collapsed { "Expand Pinned Tabs" } else { "Collapse Pinned Tabs" },
+                ToggleOpenPinnedTabs,
+            ),
+            MenuItem::separator(),
+            MenuItem::action("Stop Loading", StopLoading),
+            MenuItem::action("Refresh the Page", Reload),
+            unavailable("Force Refresh the Page"),
+            unavailable("Clear Cookies and Refresh"),
+            unavailable("Clear Cache and Refresh"),
+            MenuItem::separator(),
+            unavailable("Add Split View"),
+            unavailable("Close this Split Pane"),
+            unavailable("Separate Page from Split View"),
+            unavailable("Separate All Tabs"),
+            unavailable("Convert to Vertical Split View"),
+            unavailable("Expand Current Split"),
+            MenuItem::separator(),
+            unavailable("Zoom to Actual Size"),
+            unavailable("Zoom In"),
+            unavailable("Zoom Out"),
+            MenuItem::separator(),
+            unavailable("Open Picture in Picture"),
+            unavailable("Cast"),
+            unavailable("Open Page in WebKit"),
+            unavailable("Add Add-on to WebKit Pages"),
+            MenuItem::submenu(Menu::new("Add-ons in WebKit Pages").items([unavailable("No Add-ons")])),
+            unavailable("New Boost"),
+            unavailable("View Boosts"),
+            MenuItem::separator(),
+            MenuItem::submenu(Menu::new("Developer").items([
+                unavailable("View Source"),
+                unavailable("Developer Tools"),
+                unavailable("Inspect Elements"),
+                unavailable("JavaScript Console"),
+                unavailable("Network Inspector"),
+                unavailable("Allow JavaScript from Apple Events"),
+                unavailable("Turn on Developer Mode for this site"),
+            ])),
+            unavailable("Open Extensions"),
+            MenuItem::separator(),
+            MenuItem::os_action("Enter Full Screen", EnterFullScreen, OsAction::ToggleFullScreen),
+        ]),
+        Menu::new("Spaces").items(
+            [
+                unavailable("New Space…"),
+                unavailable("Edit Theme…"),
+                MenuItem::action("Rename Space", RenameSpace),
+                MenuItem::submenu(Menu::new("Change Profile").items([unavailable("Default")])),
+                MenuItem::separator(),
+                MenuItem::action("Next Space", NextSpace),
+                MenuItem::action("Previous Space", PreviousSpace),
+                MenuItem::separator(),
+            ]
+            .into_iter()
+            .chain(spaces)
+            .chain([MenuItem::separator(), unavailable("Manage Spaces…")]),
+        ),
+        Menu::new("Tabs").items([
+            MenuItem::action("New Tab…", NewTab),
+            if state.shown_pinned {
+                MenuItem::action("Unpin Tab", UnpinTab)
+            } else {
+                MenuItem::action("Pin Tab", Unavailable("Pin Tab")).disabled(true)
+            },
+            MenuItem::action("New Folder…", NewFolder),
+            MenuItem::action("Duplicate Tab", DuplicateTab),
+            MenuItem::action("Rename Tab", RenameTab),
+            MenuItem::action("Reset Tab to Original URL", ResetTab),
+            MenuItem::separator(),
+            MenuItem::action("Next Tab", NextTab),
+            MenuItem::action("Previous Tab", PreviousTab),
+            unavailable("Reveal Tab in Sidebar"),
+            MenuItem::separator(),
+            MenuItem::action("Collapse All Folders", CollapseAllFolders),
+            MenuItem::action("Expand All Folders", ExpandAllFolders),
+            MenuItem::separator(),
+            MenuItem::action("Clear Today", ClearToday),
+            unavailable("Reset all tabs in this Space"),
+        ]),
+        Menu::new("Archive").items([
+            MenuItem::action("Go Back", GoBack),
+            MenuItem::action("Go Forward", GoForward),
+            MenuItem::separator(),
+            unavailable("View History"),
+            MenuItem::submenu(Menu::new("From iPhone").items([unavailable("No Tabs on iPhone or iPad")])),
+            unavailable("View Archive…"),
+            unavailable("Clear Archive…"),
+        ]),
+        Menu::new("Extensions").items([unavailable("Add Extension…"), unavailable("Manage Extensions…")]),
+        Menu::new("Window").items([
+            unavailable("Stay On Top"),
+            // AppKit adds Minimize All and Zoom All as their Option alternates.
+            MenuItem::os_action("Minimize Window", MinimizeWindow, OsAction::Minimize),
+            MenuItem::os_action("Zoom", ZoomWindow, OsAction::Zoom),
+            MenuItem::separator(),
+            unavailable("View Easels…"),
+            MenuItem::separator(),
+            unavailable("Open Library…"),
+            unavailable("View Downloads…"),
+            unavailable("View Media…"),
+            MenuItem::separator(),
+            MenuItem::os_action("Bring All to Front", BringAllToFront, OsAction::BringAllToFront),
+        ]),
+        Menu::new("Help").items([
+            unavailable("Welcome to OpenArc…"),
+            unavailable("Getting Started"),
+            unavailable("Essential Keyboard Shortcuts"),
+            unavailable("Contact the Team"),
+            unavailable("Report an Issue"),
+            unavailable("Restore Data"),
+            MenuItem::separator(),
+            unavailable("Privacy Policy"),
+            unavailable("Terms of Use"),
+            MenuItem::separator(),
+            MenuItem::submenu(Menu::new("Troubleshooting").items([
+                unavailable("Record Trace…"),
+                unavailable("Open Task Manager"),
+                unavailable("Reveal OpenArc Data"),
+                unavailable("Copy OpenArc Info"),
+            ])),
+        ]),
+    ]
+}
