@@ -13,10 +13,12 @@ Under the status bar an opaque band takes the page's `theme-color`, or its backg
 The bar holds three controls:
 
 - the tab stack: two tilted pictures of the previous tabs (25.8×29.3 points, 3.35-point corners, turned 8.7° and −19.4°); a card with no tab behind it is blank and translucent, and a blank front card hides the back one where they overlap; tap opens the switcher, holding it for half a second opens the Spaces sheet;
-- New Tab, a 76×40 capsule; holding it for half a second opens search listening for speech;
+- New Tab, a 76×40 capsule; holding it for half a second starts the voice assistant;
 - the page menu chevron, a 34-point circle; holding it for half a second shares the page.
 
 Pressed, the controls shrink on a critically damped spring (`BrowserMobilePressFeedback`): New Tab to 0.95 and the round buttons to 0.92 in 0.1 s, the tab stack to 0.85 in 0.3 s; let go, they are back in 0.1 s. The page menu's tiles shrink to 0.95 with their titles in 0.07 s and light up by white 0.06; its rows light up the same way at once, without shrinking. A finger that stays down 0.12 s on any of them gets a light haptic tap, a quick tap none; a hold that opens the Spaces sheet or shares the page adds a medium one.
+
+The voice assistant (`BrowserMobileVoiceAssistant`, `BrowserMobileVoiceAssistantView`) covers the screen: the page dims under white 0.115 at 0.75 and the bar fades, a glow rises from the bottom half (three radial blobs: violet above the middle, deep blue over most of it, crimson at the right edge, over the dim color and fading out over the top 36 percent; critically damped, 0.3 s), "Hi! How can I help?" (23 point medium, lavender) sits 121 points above the bottom and a 181×39 dark capsule of 11 bars 62.5 points above it. The bars are dots at rest; listening, the microphone's level raises the middle ones most; thinking, a wave runs across; speaking, they pulse. The words heard replace the greeting; 1.2 s after they stop, the question goes with the page's title, address and first 6000 characters of text to the on-device Apple Intelligence model, which answers in one to three spoken sentences in the user's language. The answer shows in place of the question and is read aloud, then it listens again. Without the model, the question becomes a web search in a new tab. A tap anywhere, going to the background or nothing heard ends it. In Debug builds `OPENARC_VOICE_QUESTION` asks that question instead of listening, once, and reads the answer silently.
 
 In landscape the side controls move in from the screen's edges into the safe area's sides: the tab stack 24 points short of its left inset and the chevron 8 points short of its right one, so both sit clear of the sensor housing and the screen's rounded corners.
 

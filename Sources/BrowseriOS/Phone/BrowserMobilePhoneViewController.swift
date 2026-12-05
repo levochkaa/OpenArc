@@ -268,6 +268,9 @@ final class BrowserMobilePhoneViewController: UIViewController {
     private var swipe: BarSwipe?
     /// The tap a sideways swipe gives as it snaps into the row or back out of it.
     private let rowSnapHaptic = UIImpactFeedbackGenerator(style: .light)
+    /// The spoken conversation that holding New Tab starts, and its screen.
+    private var voiceAssistant: BrowserMobileVoiceAssistant?
+    private var voiceAssistantView: BrowserMobileVoiceAssistantView?
     /// Tabs a swipe in from the left edge closed, the last one last: the
     /// right edge brings one back while its neighbor is still showing.
     private var edgeClosedTabs = [EdgeClosedTab]()
@@ -2781,8 +2784,55 @@ final class BrowserMobilePhoneViewController: UIViewController {
         guard gesture.state == .began, mode == .browsing else { return }
         UIImpactFeedbackGenerator(style: .medium).impactOccurred()
         bar.plusButton.cancelTracking(with: nil)
-        openSearch(text: "", replacesPage: false)
-        searchPanel.startDictation()
+        startVoiceAssistant()
+    }
+
+    /// The screen dims, the bar fades and the assistant listens; it knows
+    /// the page on screen.
+    private func startVoiceAssistant() {
+        guard voiceAssistant == nil else { return }
+        let assistant = BrowserMobileVoiceAssistant()
+        let overlay = BrowserMobileVoiceAssistantView(frame: view.bounds)
+        overlay.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        view.addSubview(overlay)
+        overlay.layoutIfNeeded()
+        overlay.present()
+        UIView.animate(withDuration: 0.2) { self.bar.alpha = 0 }
+        voiceAssistant = assistant
+        voiceAssistantView = overlay
+        overlay.onDismiss = { [weak self] in self?.endVoiceAssistant() }
+        assistant.onPhase = { [weak overlay] phase in overlay?.setPhase(phase) }
+        assistant.onText = { [weak overlay] text in overlay?.setText(text) }
+        assistant.onLevel = { [weak overlay] level in overlay?.setLevel(level) }
+        assistant.onFinish = { [weak self] in self?.endVoiceAssistant() }
+        assistant.onSearch = { [weak self] question in
+            self?.endVoiceAssistant()
+            self?.workspace.submitInNewTab(question)
+        }
+        let language = BrowserMobileVoiceSearchLanguages.language(keyboard: nil)
+        guard let tab = workspace.selectedTab, tab.urlString != "about:blank" else {
+            assistant.start(page: nil, language: language)
+            return
+        }
+        workspace.pageText { [weak self, weak assistant] text in
+            guard let self, let assistant, voiceAssistant === assistant else { return }
+            assistant.start(
+                page: .init(
+                    title: tab.title, url: tab.urlString,
+                    text: text?.texts.joined(separator: "\n") ?? "",
+                ),
+                language: language,
+            )
+        }
+    }
+
+    private func endVoiceAssistant() {
+        guard let assistant = voiceAssistant else { return }
+        voiceAssistant = nil
+        assistant.stop()
+        voiceAssistantView?.dismiss()
+        voiceAssistantView = nil
+        UIView.animate(withDuration: 0.2) { self.bar.alpha = 1 }
     }
 
     @objc private func stackHeld(_ gesture: UILongPressGestureRecognizer) {
@@ -2918,6 +2968,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
     @objc private func sceneEnteredBackground(_ notification: Notification) {
         guard let scene = notification.object as? UIWindowScene, scene === view.window?.windowScene else { return }
         leftSearchText = nil
+        endVoiceAssistant()
     }
 
     @objc private func sceneBecameInactive(_ notification: Notification) {
@@ -3227,7 +3278,9 @@ extension BrowserMobilePhoneViewController: UIGestureRecognizerDelegate {
     /// only tab; with none to go forward to, one from the right brings back
     /// the tab it closed, the same way reversed.
     private func edgeAction(for edges: UIRectEdge) -> BarSwipe.EdgeAction? {
-        guard mode == .browsing, swipe == nil, surface == nil, let tab = workspace.selectedTab else { return nil }
+        guard mode == .browsing, swipe == nil, surface == nil, voiceAssistant == nil,
+              let tab = workspace.selectedTab
+        else { return nil }
         if edges == .left {
             let tabs = workspace.switcherTabs
             guard !tab.state.canGoBack, let index = tabs.firstIndex(where: { $0.id == tab.id }),

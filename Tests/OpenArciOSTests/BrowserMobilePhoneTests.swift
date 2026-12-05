@@ -1,5 +1,6 @@
 // BrowserMobilePhoneTests.swift
 
+import AVFoundation
 import Foundation
 import Testing
 import UIKit
@@ -802,4 +803,42 @@ import UIKit
     #expect(bar.isCollapsed)
     bar.setCollapseProgress(0)
     #expect(bar.plusButton.alpha == 1 && !bar.isCollapsed)
+}
+
+// MARK: - Voice assistant
+
+@Test func voiceAssistantBarsRestAsDotsAndRiseWithTheVoiceMostInTheMiddle() {
+    typealias View = BrowserMobileVoiceAssistantView
+    let quiet = View.barHeight(index: 5, count: 11, phase: .listening, level: 0, time: 0)
+    #expect(quiet == View.restingBarHeight, "Silence leaves dots")
+    let middle = View.barHeight(index: 5, count: 11, phase: .listening, level: 1, time: 0)
+    let edge = View.barHeight(index: 0, count: 11, phase: .listening, level: 1, time: 0)
+    #expect(middle > edge, "The voice raises the middle bars most")
+    for index in 0..<11 {
+        for phase in [BrowserMobileVoiceAssistant.Phase.listening, .thinking, .speaking] {
+            let height = View.barHeight(index: index, count: 11, phase: phase, level: 1, time: 0.37)
+            #expect(height >= View.restingBarHeight && height <= View.tallestBar)
+        }
+    }
+}
+
+@Test func voiceAssistantInstructionsCarryThePageAndKeepAnswersShort() {
+    typealias Assistant = BrowserMobileVoiceAssistant
+    let long = String(repeating: "a", count: Assistant.pageTextLimit + 500)
+    let text = Assistant.instructions(page: .init(title: "Linden", url: "https://example.com/linden", text: long))
+    #expect(text.contains("\"Linden\" at https://example.com/linden"))
+    #expect(text.contains("short spoken sentences"))
+    #expect(!text.contains(String(repeating: "a", count: Assistant.pageTextLimit + 1)), "The page text is cut")
+    #expect(!Assistant.instructions(page: nil).contains("web page"), "No page, no page context")
+}
+
+@Test func dictationLevelMapsSilenceToZeroAndFullScaleToOne() throws {
+    let format = try #require(AVAudioFormat(standardFormatWithSampleRate: 48000, channels: 1))
+    let buffer = try #require(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 256))
+    buffer.frameLength = 256
+    #expect(BrowserMobileDictation.level(of: buffer) == 0)
+    for index in 0..<256 {
+        buffer.floatChannelData?[0][index] = 1
+    }
+    #expect(BrowserMobileDictation.level(of: buffer) == 1)
 }

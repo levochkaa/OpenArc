@@ -12,6 +12,10 @@ import Speech
     var onText: ((String) -> Void)?
     /// Listening started or stopped.
     var onListeningChange: ((Bool) -> Void)?
+    /// How loud the microphone is, 0 to 1, many times a second.
+    var onLevel: ((Float) -> Void)?
+    /// What the words are for: a search, or free speech to an assistant.
+    var taskHint = SFSpeechRecognitionTaskHint.search
 
     private(set) var isListening = false
 
@@ -29,6 +33,18 @@ import Speech
         options: AVAudioSession.CategoryOptions,
     )?
 
+    /// The buffer's loudness, 0 to 1: its RMS on a decibel scale from −50 dB.
+    nonisolated static func level(of buffer: AVAudioPCMBuffer) -> Float {
+        guard let samples = buffer.floatChannelData?[0], buffer.frameLength > 0 else { return 0 }
+        var sum: Float = 0
+        for index in 0..<Int(buffer.frameLength) {
+            sum += samples[index] * samples[index]
+        }
+        let rms = (sum / Float(buffer.frameLength)).squareRoot()
+        let decibels = 20 * log10(max(rms, 0.000_01))
+        return min(max((decibels + 50) / 50, 0), 1)
+    }
+
     // MARK: Private
 
     private nonisolated static func speechAuthorization() async -> SFSpeechRecognizerAuthorizationStatus {
@@ -41,8 +57,12 @@ import Speech
     /// the main actor.
     private nonisolated static func tap(
         feeding request: SFSpeechAudioBufferRecognitionRequest,
+        level: @escaping @Sendable (Float) -> Void,
     ) -> AVAudioNodeTapBlock {
-        { buffer, _ in request.append(buffer) }
+        { buffer, _ in
+            request.append(buffer)
+            level(Self.level(of: buffer))
+        }
     }
 
     private nonisolated static func resultHandler(
@@ -109,7 +129,7 @@ import Speech
         request.shouldReportPartialResults = true
         // On the device when it can, so the words never leave it.
         request.requiresOnDeviceRecognition = recognizer.supportsOnDeviceRecognition
-        request.taskHint = .search
+        request.taskHint = taskHint
         let session = AVAudioSession.sharedInstance()
         previousAudioSession = (session.category, session.mode, session.categoryOptions)
         do {
@@ -121,7 +141,15 @@ import Speech
                 stop()
                 return
             }
-            input.installTap(onBus: 0, bufferSize: 1024, format: format, block: Self.tap(feeding: request))
+            let level: @Sendable (Float) -> Void = { [weak self] value in
+                Task { @MainActor in
+                    guard let self, self.generation == generation, self.isListening else { return }
+                    self.onLevel?(value)
+                }
+            }
+            input.installTap(
+                onBus: 0, bufferSize: 1024, format: format, block: Self.tap(feeding: request, level: level),
+            )
             hasTap = true
             audioEngine.prepare()
             try audioEngine.start()
