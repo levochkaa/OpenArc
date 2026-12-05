@@ -7,7 +7,13 @@ definePlugin({
       await openarc.storage.set("count", count);
       const greeting = await openarc.settings.get("greeting");
       await openarc.ui.toast(`${greeting} (${count})`);
-      return { greeting, count };
+      return { greeting, count, seen };
+    },
+    async open() {
+      const tabs = await openarc.tabs.list();
+      const page = tabs.find((tab) => tab.url.includes("127.0.0.1"));
+      const url = page.url.replace(/\/[^/]*$/, "/two.html?from-plugin");
+      return { opened: await openarc.tabs.open(url) };
     },
   },
   views: {
@@ -25,5 +31,6 @@ definePlugin({
   },
 });
 
+// How many tab events arrived since the plugin started.
 let seen = 0;
 openarc.on("tabs", () => { seen += 1; });

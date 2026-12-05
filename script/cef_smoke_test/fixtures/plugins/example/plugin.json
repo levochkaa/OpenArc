@@ -8,17 +8,66 @@
   "permissions": {
     "tabs": "write",
     "storage": true,
-    "state": { "events": ["tabs"], "intents": ["open"] }
+    "state": {
+      "events": [
+        "tabs"
+      ],
+      "intents": [
+        "open"
+      ]
+    }
   },
   "contributes": {
     "commands": [
-      { "name": "hello", "title": "Smoke Example: Say Hello", "icon": "hand.wave" },
-      { "name": "tabs", "title": "Smoke Example: Show Tabs", "icon": "list.bullet", "view": "tabs" }
+      {
+        "name": "hello",
+        "title": "Smoke Example: Say Hello",
+        "icon": "hand.wave"
+      },
+      {
+        "name": "tabs",
+        "title": "Smoke Example: Show Tabs",
+        "icon": "list.bullet",
+        "view": "tabs"
+      },
+      {
+        "name": "open",
+        "title": "Smoke Example: Open Page Two",
+        "icon": "plus"
+      }
     ],
-    "toolbar": [{ "id": "hello", "title": "Smoke Hello", "icon": "hand.wave", "command": "hello" }],
-    "menus": { "tab": [{ "command": "hello" }] },
-    "settings": [{ "key": "greeting", "title": "Greeting", "type": "text", "default": "Hello from the smoke plugin" }],
-    "themes": [{ "id": "ember", "title": "Ember", "file": "themes/ember.json" }],
-    "hooks": ["tab.opening"]
+    "toolbar": [
+      {
+        "id": "hello",
+        "title": "Smoke Hello",
+        "icon": "hand.wave",
+        "command": "hello"
+      }
+    ],
+    "menus": {
+      "tab": [
+        {
+          "command": "hello"
+        }
+      ]
+    },
+    "settings": [
+      {
+        "key": "greeting",
+        "title": "Greeting",
+        "type": "text",
+        "default": "Hello from the smoke plugin"
+      }
+    ],
+    "themes": [
+      {
+        "id": "ember",
+        "title": "Ember",
+        "file": "themes/ember.json"
+      }
+    ],
+    "hooks": [
+      "tab.opening"
+    ]
   }
 }

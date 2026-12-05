@@ -749,7 +749,7 @@ class SmokeTest:
             return
         log(f"• {name} …")
         started = time.monotonic()
-        entry: dict = {"name": name}
+        entry: dict = {"name": name, "_wall": (time.time(), None)}
         try:
             outcome = function() or {}
             entry["status"] = outcome.pop("status", "pass")
@@ -762,6 +762,7 @@ class SmokeTest:
         except Exception as error:  # noqa: BLE001 - a broken check is a failed check
             entry.update(status="fail", evidence=f"{type(error).__name__}: {error}", details={})
         entry["seconds"] = round(time.monotonic() - started, 1)
+        entry["_wall"] = (entry["_wall"][0], time.time())
         self.results.append(entry)
         log(f"  {entry['status'].upper()}: {entry['evidence']}")
 
@@ -854,14 +855,16 @@ class SmokeTest:
         self.check("userscripts", self.check_userscripts, needs=("userscripts",))
         gui_checks = [
             ("find-in-page", self.check_find, ()),
-            ("theme", self.check_theme, ()),
-            ("plugins", self.check_plugins, ()),
             ("print-preview", self.check_print_preview, ()),
             ("screen-share-picker", lambda: self.check_screen_share(screen_capture_before),
              ("display-capture", "screen-share-picker")),
             ("extension-popup", self.check_extension_popup, ("chromium-extensions", "extension-toolbar")),
             ("notification-after-site-permission", self.check_notification_permission,
              ("notifications", "site-permission-prompts")),
+            # Last: pressing a button in the copy (the plugin's consent panel) gives it a key window, and a print
+            # preview after that brings the copy forward, which background-launch counts.
+            ("theme", self.check_theme, ()),
+            ("plugins", self.check_plugins, ()),
         ]
         for name, function, needs in gui_checks:
             if self.options.only and name not in self.options.only:
@@ -1756,16 +1759,23 @@ class SmokeTest:
         env = dict(os.environ, OPENARC_AGENT_SOCKET=self.instance.socket)
         enabling = subprocess.Popen([str(self.instance.cli_path), "--json", "plugins", "enable", "example"],
                                     env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
-        sheet = wait_until(lambda: find_row(self.cua.state(pid, window_id), r"button", r"Turn On\b(?! Smoke)"), 15, 0.5)
-        details["consent_sheet"] = sheet and sheet[1]
+        # The consent panel is a window of its own over the browser window, titled after the plugin.
+        consent = wait_until(lambda: next((w for w in self.copy_windows().values()
+                                           if w.get("title", "").startswith("Turn on") and w.get("is_on_screen")),
+                                          None), 15, 0.5)
         screenshots = [self.shot("plugin-consent", window_id)]
-        if not sheet:
+        if not consent:
             enabling.kill()
             details["screenshots"] = screenshots
-            raise CheckFailed("no consent sheet with Turn On appeared", details)
-        state = self.cua.state(pid, window_id)
-        details["consent_text"] = [text for _, text in tree_rows(state) if "Stops" in text or "tabs" in text][:6]
-        self.cua.press(pid, window_id, find_row(state, r"button", r"Turn On\b(?! Smoke)")[0])
+            raise CheckFailed("no consent panel appeared", details)
+        state = self.cua.state(pid, consent["window_id"])
+        button = find_row(state, r"button", r"Turn On\b(?! Smoke)")
+        details["consent_panel"] = consent.get("title")
+        details["consent_text"] = [text for _, text in tree_rows(state) if "tabs" in text][:6]
+        if not button:
+            enabling.kill()
+            raise CheckFailed("the consent panel has no Turn On button", details)
+        self.cua.press(pid, consent["window_id"], button[0])
         out, err = enabling.communicate(timeout=30)
         details["enable"] = (out or err).strip()[:300]
         running = wait_until(lambda: (lambda p: p if p.get("running") else None)(listed()), 15, 0.5)
@@ -1808,6 +1818,18 @@ class SmokeTest:
         if not details["command_bar_row"]:
             raise CheckFailed("the command bar didn't list the plugin's command", details)
 
+        opened = self.instance.cli("plugins", "run", "example", "open")
+        details["intent_open"] = opened
+        new_tab = wait_until(lambda: next((t for t in self.instance.cli("tabs") if "from-plugin" in t.get("url", "")),
+                                          None), 10, 0.5)
+        if not opened.get("result", {}).get("opened") or not new_tab:
+            raise CheckFailed(f"tabs.open didn't open a tab: {opened}", details)
+        self.instance.cli("close", new_tab["id"])
+        time.sleep(0.5)
+        events = self.instance.cli("plugins", "run", "example", "hello")
+        details["tab_events_seen"] = events.get("result", {}).get("seen")
+        if not details["tab_events_seen"]:
+            raise CheckFailed(f"the plugin heard no tab events: {events}", details)
         try:
             blocked = self.instance.cli("open", "--background", self.server.url("two.html?plugin-blocked"))
         except RuntimeError as error:
@@ -1834,15 +1856,18 @@ class SmokeTest:
         details["toolbar_after_disable"] = (find_row(tree, r"Smoke Hello") or (None, None))[1]
         self.instance.cli("command", "toggleSiteToolbar")
         details["screenshots"] = screenshots
+        # The plugin's last toast fades after 3 s; later checks look for the copy's windows.
+        time.sleep(3.5)
         if after.get("running") or after.get("enabled"):
             raise CheckFailed("the plugin kept running after disable", details)
         if not isinstance(allowed, dict):
             raise CheckFailed("a tab still didn't open after the plugin was turned off", details)
         if details["toolbar_after_disable"]:
             raise CheckFailed("the plugin's toolbar button stayed after disable", details)
-        return {"evidence": "the consent sheet listed its reach and Turn On started it; hello answered with its "
+        return {"evidence": "the consent panel listed its reach and Turn On started it; hello answered with its "
                             f"setting and a stored count (1, 2); the tabs view opened in a panel; its toolbar button showed; the "
-                            "command bar listed it; its tab.opening hook stopped a tab; its theme applied; disable "
+                            "command bar listed it; tabs.open opened a tab and tab events reached it; its tab.opening hook stopped a "
+                            "tab; its theme applied; disable "
                             "removed it all", **details}
 
     def check_print_preview(self) -> dict:
@@ -2136,9 +2161,17 @@ class SmokeTest:
     def check_background(self) -> dict:
         details = {"samples": self.focus.samples, "frontmost_hits": len(self.focus.hits),
                    "method": "lsappinfo front every 0.5 s while the copy ran"}
+        # Which checks were running when the copy was in front, to find the one that took focus.
+        during: dict[str, int] = {}
+        for hit in self.focus.hits:
+            name = next((r["name"] for r in self.results if r.get("_wall") and r["_wall"][0] <= hit
+                         <= (r["_wall"][1] or hit)), "between checks")
+            during[name] = during.get(name, 0) + 1
+        if during:
+            details["hits_during"] = during
         if self.focus.hits:
             raise CheckFailed(f"the copy was the frontmost app in {len(self.focus.hits)} of "
-                              f"{self.focus.samples} samples", details)
+                              f"{self.focus.samples} samples, during {during}", details)
         return {"evidence": f"the copy was never frontmost ({self.focus.samples} samples)", **details}
 
     def check_stability(self) -> dict:
