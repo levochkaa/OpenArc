@@ -3559,6 +3559,7 @@ dependencies = [
  "openarc-native",
  "openarc-webkit",
  "raw-window-handle",
+ "resvg",
  "unicode-segmentation",
 ]
 

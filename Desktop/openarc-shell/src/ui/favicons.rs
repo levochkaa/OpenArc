@@ -59,10 +59,50 @@ pub fn forget(page_url: &str) {
 }
 
 fn decode(data: &[u8]) -> Option<Arc<RenderImage>> {
-    let mut image = image::load_from_memory(data).ok()?.into_rgba8();
+    let mut image = match image::load_from_memory(data) {
+        Ok(image) => image.into_rgba8(),
+        Err(_) => rasterize_svg(data)?,
+    };
     // GPUI takes BGRA.
     for pixel in image.chunks_exact_mut(4) {
         pixel.swap(0, 2);
     }
     Some(Arc::new(RenderImage::new(vec![Frame::new(image)])))
+}
+
+/// Draws an SVG icon at 64 pixels a side, enough for a 32 pt tile on a Retina screen.
+fn rasterize_svg(data: &[u8]) -> Option<image::RgbaImage> {
+    const SIDE: u32 = 64;
+    let tree = resvg::usvg::Tree::from_data(data, &resvg::usvg::Options::default()).ok()?;
+    let mut pixmap = resvg::tiny_skia::Pixmap::new(SIDE, SIDE)?;
+    let size = tree.size();
+    let scale = SIDE as f32 / size.width().max(size.height());
+    let transform = resvg::tiny_skia::Transform::from_scale(scale, scale).post_translate(
+        (SIDE as f32 - size.width() * scale) / 2.,
+        (SIDE as f32 - size.height() * scale) / 2.,
+    );
+    resvg::render(&tree, transform, &mut pixmap.as_mut());
+    // tiny-skia keeps premultiplied colors; the image keeps straight ones.
+    let mut pixels = pixmap.take();
+    for pixel in pixels.chunks_exact_mut(4) {
+        let alpha = pixel[3];
+        if alpha != 0 && alpha != 255 {
+            for channel in &mut pixel[..3] {
+                *channel = ((*channel as u32 * 255 + alpha as u32 / 2) / alpha as u32).min(255) as u8;
+            }
+        }
+    }
+    image::RgbaImage::from_raw(SIDE, SIDE, pixels)
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn decodes_an_svg_icon() {
+        let svg = br#"<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><circle cx='8' cy='8' r='7' fill='teal'/></svg>"#;
+        let image = super::rasterize_svg(svg).expect("an SVG icon decodes");
+        let middle = image.get_pixel(32, 32);
+        assert_eq!(middle.0, [0, 128, 128, 255]);
+        assert_eq!(image.get_pixel(0, 0).0[3], 0);
+    }
 }
