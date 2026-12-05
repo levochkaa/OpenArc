@@ -967,6 +967,28 @@ impl Session {
         true
     }
 
+    /// Remove Favorite: the Favorite goes last among the selected Space's other tabs, as AppKit's
+    /// `removeAppTabFavorite` moves it.
+    pub fn remove_favorite(&mut self, id: &str) -> bool {
+        if !self.tab(id).is_some_and(Tab::is_favorite) {
+            return false;
+        }
+        let space = self.selected_space.clone();
+        let container = CoreSidebarContainer {
+            section: CoreSidebarSection::Temporary,
+            space_id: Some(space.clone()),
+            folder_id: None,
+        };
+        if !self.drop_tab(id, container, None, space, CoreTabPlacement::Temporary, None) {
+            return false;
+        }
+        if let Some(tab) = self.tab_mut(id) {
+            tab.record.pinned_url_string = None;
+            tab.record.pinned_sibling_rank = None;
+        }
+        true
+    }
+
     /// Replace Pinned URL with Current: a pinned tab comes back to the page it shows now.
     pub fn replace_pinned_url_with_current(&mut self, id: &str) -> bool {
         match self.tab_mut(id) {
@@ -1240,6 +1262,16 @@ mod tests {
         assert_eq!(session.tab("f").map(Tab::url), Some("https://favorite.example/"));
         assert!(session.tab("t").is_none());
         assert_eq!(session.favorites(), vec!["f".to_owned()]);
+    }
+
+    #[test]
+    fn removing_a_favorite_puts_it_last_among_the_spaces_tabs() {
+        let mut session = sample();
+        assert!(session.remove_favorite("f"));
+        assert!(session.favorites().is_empty());
+        let rows = session.rows("work");
+        assert_eq!(rows.temporary.last().map(String::as_str), Some("f"));
+        assert!(!session.remove_favorite("b"));
     }
 
     fn space(id: &str, selected: Option<i64>) -> CoreSpaceSnapshot {

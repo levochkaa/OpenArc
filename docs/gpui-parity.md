@@ -224,7 +224,7 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   a tab with sound shows AppKit's speaker between its icon and its title, which mutes it (a crossed-out one plays it
   again), and the menu's Mute or Unmute, through the engine's `setAudioMuted`. The `audio-*` steps play a tone just
   above the level Chrome counts as sound (its page is `audio.html`); neither interface shows the speaker for it yet,
-  as the Chrome engine reports no sound for the page in either (`OnAudioStateChanged` to look into). Left: Edit Pinned URL…, the Split View items; the menus of folders, Spaces, Favorites and Easels;
+  as the Chrome engine reports no sound for the page in either (`OnAudioStateChanged` to look into). Left: Edit Pinned URL…, the Split View items; the menu of Easels;
   the menu on Windows and Linux.
 
 ### Pinned section, Favorites, folders
@@ -234,7 +234,10 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   tiles sharing its width), the page's icon at 18 pt on the field fill, a stronger fill under the pointer, the press
   scale, and a press that shows the page (`favorite-hover` 0.5 %, `favorite-select` 0.3 %). The fixture's two
   Favorites (Red and Teal) are written into its session, as the agent interface makes none. Site icons drawn as SVG
-  now show in GPUI too (resvg). Left: their menu (Remove Favorite), the drag into and out of the grid, and order.
+  now show in GPUI too (resvg). A tile's menu matches AppKit's item for item but Open in Split View
+  (`favorite-menu`): Close Tab closes its page and keeps the tile, Remove Favorite moves it last among the Space's
+  tabs. Closing a pinned tab or a Favorite keeps it, back on its pinned page, as AppKit does. Left: the drag into and
+  out of the grid, their order, and Rename… (AppKit shows a field inside the tile).
 - Pinned section header with disclosure chevron (spring 0.3 s / 0.6), collapse and expand animation (0.12 s).
   GPUI: a press on the Space's title row hides its pinned rows (the divider stays) and shows them again, the rows
   moving and fading as AppKit's (`pinned-collapse` and `pinned-expand`, 0.2–0.3 %); over it the pointer shows the

@@ -416,6 +416,13 @@ impl BrowserWindow {
                             move |_, _, cx| set_press(&motion, false, cx)
                         })
                         .on_mouse_up_out(MouseButton::Left, move |_, _, cx| set_press(&motion, false, cx))
+                        .on_mouse_down(MouseButton::Right, {
+                            let menu_tab = tab_id.clone();
+                            cx.listener(move |this, event: &gpui::MouseDownEvent, window, cx| {
+                                cx.stop_propagation();
+                                this.show_tab_menu(&menu_tab, event.position, window, cx);
+                            })
+                        })
                         // An accessibility press, or a press the mouse down did not already show.
                         .on_click(cx.listener(move |this, _, window, cx| {
                             if this.session.shown_tab().is_none_or(|shown| shown.id() != click_id) {
@@ -1301,6 +1308,7 @@ enum TabMenuAction {
     SiteIcon,
     ReplacePinnedUrl,
     RemovePin,
+    RemoveFavorite,
     Duplicate,
     MoveTo(String),
     Archive,
@@ -1354,7 +1362,7 @@ impl BrowserWindow {
             MenuItem::new(if muted { "Unmute" } else { "Mute" }, muted || self.audible.contains(tab_id)),
             TabMenuAction::SetMuted(!muted),
         ));
-        if tab.is_pinned() {
+        if tab.is_pinned() || tab.is_favorite() {
             items.push((MenuItem::new("Edit Pinned Page", true), TabMenuAction::None));
             items.push((
                 MenuItem::new("Replace Pinned URL with Current", true).nested(1),
@@ -1396,6 +1404,14 @@ impl BrowserWindow {
         items.push((MenuItem::separator(), TabMenuAction::None));
         if tab.is_pinned() {
             items.push((MenuItem::new("Remove Pin", true), TabMenuAction::RemovePin));
+        } else if tab.is_favorite() {
+            // A Favorite's page closes and its tile stays.
+            let mut close = MenuItem::new("Close Tab", true);
+            if selected {
+                close = close.shortcut("w", modifiers::COMMAND);
+            }
+            items.push((close, TabMenuAction::Archive));
+            items.push((MenuItem::new("Remove Favorite", true), TabMenuAction::RemoveFavorite));
         } else {
             let mut archive = MenuItem::new("Archive Tab", true);
             if selected {
@@ -1467,6 +1483,12 @@ impl BrowserWindow {
             }
             TabMenuAction::RemovePin => {
                 self.session.unpin(tab_id);
+                self.show_current_tab(window, cx);
+                self.schedule_save(cx);
+                return;
+            }
+            TabMenuAction::RemoveFavorite => {
+                self.session.remove_favorite(tab_id);
                 self.show_current_tab(window, cx);
                 self.schedule_save(cx);
                 return;

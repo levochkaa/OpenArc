@@ -424,6 +424,7 @@ SCENARIO: list[dict] = [
     # Favorites: tiles above the Space, the field's fill a little stronger under the pointer. A press shows the page.
     {"name": "favorite-hover", "hover": "browser.sidebar.tab.", "label": "Teal", "wait": 0.6, "pointer": True},
     {"name": "favorite-select", "press": "browser.sidebar.tab.", "label": "Red", "settle": 1.5},
+    {"name": "favorite-menu", "menu": "browser.sidebar.tab.", "label": "Teal", "right_click": True, "pointer": True},
     {"name": "select-pinned", "press": "browser.sidebar.tab.", "label": "Green", "settle": 1.5},
     # Over the pinned tab shown, its close button is a minus; over any other row, a cross.
     {"name": "pinned-close-hover", "hover": "browser.sidebar.tab.", "label": "Green", "inside": 120, "wait": 0.6,
