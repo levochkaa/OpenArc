@@ -96,7 +96,7 @@ run_remote() {
   [[ -n "${EXTRA_GN_ARGS:-}" ]] && env="$env EXTRA_GN_ARGS='$EXTRA_GN_ARGS'"
   [[ -n "${NINJA_JOBS:-}" ]] && env="$env NINJA_JOBS=$NINJA_JOBS"
   local log="$root/logs/$command.log"
-  if remote "tmux has-session -t $TMUX_SESSION 2>/dev/null"; then
+  if remote "tmux has-session -t =$TMUX_SESSION 2>/dev/null"; then
     echo "error: tmux session $TMUX_SESSION is still running on $REMOTE_HOST; see $0 status" >&2
     exit 1
   fi

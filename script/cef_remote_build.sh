@@ -91,7 +91,7 @@ run_remote() {
   local env="CEF_CROSS_ROOT=\"$root\" CEF_BRANCH=${CEF_BRANCH:-} CEF_COMMIT=${CEF_COMMIT:-} CHROMIUM_TAG=${CHROMIUM_TAG:-}"
   [[ -n "${EXTRA_GN_DEFINES:-}" ]] && env="$env EXTRA_GN_DEFINES='$EXTRA_GN_DEFINES'"
   local log="$root/logs/$command.log"
-  if remote "tmux has-session -t $TMUX_SESSION 2>/dev/null"; then
+  if remote "tmux has-session -t =$TMUX_SESSION 2>/dev/null"; then
     echo "error: tmux session $TMUX_SESSION is still running on $REMOTE_HOST; see ./script/cef_remote_build.sh status" >&2
     exit 1
   fi
