@@ -11,7 +11,7 @@ use super::{BrowserWindow, DraggedTab, NewTab};
 use crate::{
     session::SidebarRow,
     ui::{
-        chrome_button::{ButtonStyle, PressEffect, chrome_button},
+        chrome_button::{ButtonStyle, PressEffect, chrome_button, chrome_button_hovered},
         favicons, folder_icon,
         motion::{self, Animated, Curve},
         symbols::{Weight, symbol},
@@ -556,7 +556,12 @@ impl BrowserWindow {
         let close_tip_id: SharedString = format!("browser.sidebar.close-tab.{tab_id}").into();
         let close = hovered.then(|| {
             let close_id = tab_id.to_owned();
-            chrome_button(
+            let mut tip = TooltipContent::new("Archive this tab");
+            if selected {
+                tip.keys = vec!["⌘".into(), "W".into()];
+            }
+            let tip = self.button_tooltip(close_tip_id.clone(), tip, cx);
+            chrome_button_hovered(
                 SharedString::from(format!("browser.sidebar.close-tab.{tab_id}")),
                 // Pinned rows show a minus: closing one leaves it pinned.
                 if tab.is_pinned() { "drawn.minus" } else { "drawn.xmark" },
@@ -566,21 +571,12 @@ impl BrowserWindow {
                 theme,
                 window,
                 cx,
+                tip,
             )
             .role(Role::Button)
             .accessibility_id(format!("browser.sidebar.close-tab.{tab_id}"))
             .aria_label("Close Tab")
             .child(tooltip::anchor(&self.tooltips.anchors, close_tip_id.clone()))
-            .on_hover(cx.listener({
-                let close_tip_id = close_tip_id.clone();
-                move |this, hovered: &bool, window, cx| {
-                    let mut content = TooltipContent::new("Archive this tab");
-                    if selected {
-                        content.keys = vec!["⌘".into(), "W".into()];
-                    }
-                    tooltip::hover(this, close_tip_id.clone(), TooltipTarget::Button, content, *hovered, window, cx);
-                }
-            }))
             .absolute()
             .left(close_x)
             .top((theme::ROW_HEIGHT - theme::CLOSE_BUTTON_SIZE) / 2.)

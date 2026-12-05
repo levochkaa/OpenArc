@@ -412,6 +412,7 @@ SCENARIO: list[dict] = [
      "settle": 1.5, "pointer": True, "right_click": True},
     # The pointer resting on a row shows its tooltip after 1.48 s (the copy comes to the front for it).
     {"name": "row-tooltip", "hover": "browser.sidebar.tab.", "label": "Violet", "wait": 2.2, "pointer": True},
+    {"name": "reload-tooltip", "hover": "browser.site.reload", "wait": 1.2, "pointer": True},
     # A press on the tab shown renames it in its row.
     {"name": "rename-select", "press": "browser.sidebar.tab.", "label": "Violet", "settle": 1.0},
     {"name": "rename-open", "press": "browser.sidebar.tab.", "label": "Violet", "settle": 0.6},
@@ -603,18 +604,26 @@ def move_pointer(x: float, y: float) -> None:
     note_own_input()
 
 
-def hover_capture(step: dict, copy: Copy, path: Path) -> str | None:
+def hover_frame(step: dict, copies: tuple[Copy, Copy]) -> list | None:
+    """Where the element is: both windows lay out alike, and AppKit lists no header button over accessibility."""
+    for copy in reversed(copies):
+        elements = [e for e in copy.elements(step["hover"]) if e["label"].startswith(step.get("label", ""))]
+        if elements:
+            return elements[0]["frame"]
+    return None
+
+
+def hover_capture(step: dict, copy: Copy, frame: list, path: Path) -> str | None:
     """Brings the copy to the front, rests the real pointer on the element, waits and captures the screen around
     it: a tooltip is a window of its own."""
-    elements = [e for e in copy.elements(step["hover"]) if e["label"].startswith(step.get("label", ""))]
-    if not elements:
-        return f"no element {step['hover']}* labelled {step.get('label')!r}"
     run(["/usr/bin/osascript", "-e", f'tell application id "{copy.bundle_id}" to activate'])
     time.sleep(1.0)
-    x, y, width, height = elements[0]["frame"]
-    move_pointer(x + 40, y + height / 2)
+    x, y, width, height = frame
+    # Into a row a little, or into a button's middle.
+    inside = min(40, width / 2)
+    move_pointer(x + inside - 2, y + height / 2)
     time.sleep(0.1)
-    move_pointer(x + 42, y + height / 2)
+    move_pointer(x + inside, y + height / 2)
     time.sleep(step.get("wait", 2.0))
     run(["/usr/sbin/screencapture", "-x", "-R", f"{x - 10},{y - 10},{width + 260},{height + 80}", str(path)])
     move_pointer(x + 900, y + 300)
@@ -626,9 +635,12 @@ def play_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
     name = step["name"]
     result: dict = {"name": name}
     if "hover" in step:
+        frame = hover_frame(step, copies)
+        if frame is None:
+            return {"name": name, "differs": 1.0, "gpui_problem": f"no element {step['hover']}*"}
         shots = {}
         for copy in copies:
-            problem = hover_capture(step, copy, out / f"{name}.{copy.kind}.png")
+            problem = hover_capture(step, copy, frame, out / f"{name}.{copy.kind}.png")
             if problem:
                 result[f"{copy.kind}_problem"] = problem
             shots[copy.kind] = out / f"{name}.{copy.kind}.png"

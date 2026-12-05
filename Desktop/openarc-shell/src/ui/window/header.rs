@@ -11,7 +11,8 @@ use gpui::{
 
 use super::{BrowserWindow, GoBack, GoForward, OpenLocation, Reload, ToggleSidebar};
 use crate::ui::{
-    chrome_button::{ButtonStyle, PressEffect, chrome_button},
+    chrome_button::{ButtonStyle, PressEffect, chrome_button_hovered},
+    tooltip::{self, TooltipContent},
     symbols::{Weight, symbol},
     theme::{self, Theme},
     window_controls,
@@ -53,7 +54,12 @@ impl BrowserWindow {
         let button_y = theme::SIDEBAR_HEADER_BUTTON_Y;
         let reload_right = -theme::SIDEBAR_HEADER_TRAILING_OVERHANG;
 
-        let toggle = chrome_button(
+        let toggle_tip = self.button_tooltip(
+                "browser.sidebar.toggle",
+                TooltipContent { keys: vec!["⌘".into(), "S".into()], ..TooltipContent::new(if self.sidebar_visible { "Hide sidebar" } else { "Show sidebar" }) },
+                cx,
+            );
+        let toggle = chrome_button_hovered(
             "browser.sidebar.toggle",
             "sidebar.left",
             style,
@@ -62,7 +68,9 @@ impl BrowserWindow {
             theme,
             window,
             cx,
+            toggle_tip,
         )
+        .child(tooltip::anchor(&self.tooltips.anchors, "browser.sidebar.toggle".into()))
         .role(Role::Button)
         .accessibility_id("browser.sidebar.toggle")
         .aria_label(if self.sidebar_visible { "Hide Sidebar" } else { "Show Sidebar" })
@@ -70,7 +78,12 @@ impl BrowserWindow {
         .left(toggle_x)
         .top(button_y)
         .on_click(cx.listener(|this, _, window, cx| this.toggle_sidebar(&ToggleSidebar, window, cx)));
-        let back = chrome_button(
+        let back_tip = self.button_tooltip(
+                "browser.site.back",
+                TooltipContent { keys: vec!["⌘".into(), "[".into()], ..TooltipContent::new("Go back") },
+                cx,
+            );
+        let back = chrome_button_hovered(
             "browser.site.back",
             "arrow.backward",
             style,
@@ -79,7 +92,9 @@ impl BrowserWindow {
             theme,
             window,
             cx,
+            back_tip,
         )
+        .child(tooltip::anchor(&self.tooltips.anchors, "browser.site.back".into()))
         .role(Role::Button)
         .accessibility_id("browser.site.back")
         .aria_label("Back")
@@ -89,7 +104,12 @@ impl BrowserWindow {
         .when(can_go_back, |button| {
             button.on_click(cx.listener(|this, _, window, cx| this.go_back(&GoBack, window, cx)))
         });
-        let forward = chrome_button(
+        let forward_tip = self.button_tooltip(
+                "browser.site.forward",
+                TooltipContent { keys: vec!["⌘".into(), "]".into()], ..TooltipContent::new("Go forward") },
+                cx,
+            );
+        let forward = chrome_button_hovered(
             "browser.site.forward",
             "arrow.forward",
             style,
@@ -98,7 +118,9 @@ impl BrowserWindow {
             theme,
             window,
             cx,
+            forward_tip,
         )
+        .child(tooltip::anchor(&self.tooltips.anchors, "browser.site.forward".into()))
         .role(Role::Button)
         .accessibility_id("browser.site.forward")
         .aria_label("Forward")
@@ -108,7 +130,16 @@ impl BrowserWindow {
         .when(can_go_forward, |button| {
             button.on_click(cx.listener(|this, _, window, cx| this.go_forward(&GoForward, window, cx)))
         });
-        let reload = chrome_button(
+        let reload_tip = self.button_tooltip(
+                "browser.site.reload",
+                if shows_stop {
+                    TooltipContent::new("Stop Loading")
+                } else {
+                    TooltipContent { keys: vec!["⌘".into(), "R".into()], ..TooltipContent::new("Reload this page") }
+                },
+                cx,
+            );
+        let reload = chrome_button_hovered(
             "browser.site.reload",
             if shows_stop { "xmark" } else { "arrow.clockwise" },
             style,
@@ -117,7 +148,9 @@ impl BrowserWindow {
             theme,
             window,
             cx,
+            reload_tip,
         )
+        .child(tooltip::anchor(&self.tooltips.anchors, "browser.site.reload".into()))
         .role(Role::Button)
         .accessibility_id("browser.site.reload")
         .aria_label(if shows_stop { "Stop Loading" } else { "Reload" })

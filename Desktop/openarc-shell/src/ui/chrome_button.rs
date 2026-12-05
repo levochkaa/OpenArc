@@ -156,7 +156,8 @@ fn mix(from: Rgba, to: Rgba, fraction: f32) -> Rgba {
     }
 }
 
-/// A button showing `symbol_name`. Add `on_click`, the accessibility id and its tooltip to the result.
+/// A button showing `symbol_name`. Add `on_click` and the accessibility id to the result.
+#[allow(clippy::too_many_arguments)]
 pub fn chrome_button(
     id: impl Into<ElementId>,
     symbol_name: &str,
@@ -166,6 +167,23 @@ pub fn chrome_button(
     theme: &Theme,
     window: &mut Window,
     cx: &mut App,
+) -> Stateful<Div> {
+    chrome_button_hovered(id, symbol_name, style, effect, enabled, theme, window, cx, |_, _, _| {})
+}
+
+/// [`chrome_button`] that also tells `hovered` when the pointer comes and goes, as for its tooltip: an element
+/// takes one hover listener, and the button's motion has it.
+#[allow(clippy::too_many_arguments)]
+pub fn chrome_button_hovered(
+    id: impl Into<ElementId>,
+    symbol_name: &str,
+    style: ButtonStyle,
+    effect: PressEffect,
+    enabled: bool,
+    theme: &Theme,
+    window: &mut Window,
+    cx: &mut App,
+    hovered: impl Fn(&bool, &mut Window, &mut App) + 'static,
 ) -> Stateful<Div> {
     let id = id.into();
     let motion = window.use_keyed_state(id.clone(), cx, |_, _| ButtonMotion {
@@ -241,14 +259,15 @@ pub fn chrome_button(
         let motion = motion.clone();
         let curve = style.hover_curve;
         let press_curve = style.press_curve;
-        move |hovered: &bool, _: &mut Window, cx: &mut App| {
+        move |is_hovered: &bool, window: &mut Window, cx: &mut App| {
             motion.update(cx, |motion, cx| {
-                motion.hover.set(if *hovered { 1. } else { 0. }, curve);
-                if !*hovered {
+                motion.hover.set(if *is_hovered { 1. } else { 0. }, curve);
+                if !*is_hovered {
                     motion.press.set(0., press_curve);
                 }
                 cx.notify();
             });
+            hovered(is_hovered, window, cx);
         }
     };
     let press_to = |target: f32| {

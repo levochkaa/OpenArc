@@ -169,6 +169,34 @@ impl crate::ui::tooltip::HasTooltips for BrowserWindow {
     }
 }
 
+impl BrowserWindow {
+    /// A button's hover callback ([`chrome_button::chrome_button_hovered`]) that shows its tooltip.
+    pub(super) fn button_tooltip(
+        &self,
+        id: impl Into<SharedString>,
+        content: crate::ui::tooltip::TooltipContent,
+        cx: &mut Context<Self>,
+    ) -> impl Fn(&bool, &mut Window, &mut gpui::App) + 'static {
+        let browser = cx.entity().downgrade();
+        let id = id.into();
+        move |hovered, window, cx| {
+            browser
+                .update(cx, |this, cx| {
+                    crate::ui::tooltip::hover(
+                        this,
+                        id.clone(),
+                        crate::ui::tooltip::TooltipTarget::Button,
+                        content.clone(),
+                        *hovered,
+                        window,
+                        cx,
+                    )
+                })
+                .ok();
+        }
+    }
+}
+
 pub struct BrowserWindow {
     session: Session,
     storage: Option<Rc<dyn SessionStorage>>,

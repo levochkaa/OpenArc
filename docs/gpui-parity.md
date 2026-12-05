@@ -196,7 +196,10 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   GPUI: the same bubble (metrics, shadows, the shortcut's keys) in a panel that takes no pointer, placed and timed
   as AppKit's, on tab rows (with "Double-click to rename" on the tab shown) and their close buttons (`row-tooltip`,
   0.0 %). A panel that shows under the pointer even for a moment takes the hover from the window below, so it
-  shows only once it ignores the pointer. Left: the header's and footer's buttons.
+  shows only once it ignores the pointer. The header's back, forward, reload (stop) and sidebar buttons show theirs
+  with the shortcut's keys (`reload-tooltip`, 5 %: the current-URL row's site button, which AppKit shows while the
+  pointer is over the header). AppKit lists no header button over accessibility, so the hover steps place the
+  pointer by the GPUI copy's layout. Left: the footer's buttons.
 - Row context menus. GPUI: a tab row shows AppKit's menu, item for item, as the system menu on the Mac (Copy Link
   with its shortcut, Share, New Folder, Rename…, Replace Pinned URL with Current, Duplicate, Move to with the Spaces'
   icons, Remove Pin, the Archive items with their shortcut), and Change Icon…: the picker (Emoji with search and

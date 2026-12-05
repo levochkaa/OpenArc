@@ -322,7 +322,8 @@ impl Render for TooltipView {
                 .flex()
                 .items_center()
                 .gap(px(CONTENT_SPACING))
-                .px(px(HORIZONTAL_PADDING))
+                // AppKit's border straddles the bubble's edge; GPUI's takes room inside it.
+                .px(px(HORIZONTAL_PADDING - BORDER / 2.))
                 .font_family(theme::ui_font_family())
                 .child(
                     div()
@@ -332,6 +333,7 @@ impl Render for TooltipView {
                         .flex_col()
                         .child(
                             div()
+                                .whitespace_nowrap()
                                 .text_size(px(TITLE_SIZE))
                                 .line_height(px(line_height(TITLE_SIZE)))
                                 .font_weight(FontWeight::MEDIUM)

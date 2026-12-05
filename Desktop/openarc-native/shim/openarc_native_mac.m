@@ -334,5 +334,7 @@ int32_t oa_native_popup_menu(void* view, double x, double y, const oa_native_men
 void oa_native_ignore_mouse(void* view) {
   NSView* host = (__bridge NSView*)view;
   host.window.ignoresMouseEvents = YES;
+  // The panel draws its bubble's own shadows; the system's would outline the whole transparent window.
+  host.window.hasShadow = NO;
   [host.window orderFront:nil];
 }
