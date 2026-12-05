@@ -186,9 +186,18 @@ struct BrowserNativeChromeButtonStyle {
         cornerRadius: 6,
         symbolSize: 13,
         symbolWeight: .semibold,
-        foreground: BrowserChromeColors.sidebarRowText,
+        foreground: BrowserChromeColors.libraryRowMore,
         hoverBackground: BrowserChromeColors.rowHover,
         pressedScale: BrowserChromeLayout.sidebarCloseButtonPressedScale,
+    )
+    /// A Space card's theme brush in the Library, as dim as its profile chip.
+    static let librarySpaceCardControl = BrowserNativeChromeButtonStyle(
+        size: 24,
+        cornerRadius: 6,
+        symbolSize: 13,
+        symbolWeight: .regular,
+        foreground: BrowserChromeColors.librarySpaceCardControl,
+        hoverBackground: BrowserChromeColors.rowHover,
     )
     /// Close beside the small window bar's field: a filled square.
     static let commandBarClose = BrowserNativeChromeButtonStyle(

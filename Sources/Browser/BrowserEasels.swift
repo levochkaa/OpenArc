@@ -1219,20 +1219,15 @@ enum BrowserEaselHandle: Equatable {
         NSGraphicsContext.restoreGraphicsState()
     }
 
-    /// The Easel as a picture `pixelWidth` wide, down to its last object, or
-    /// the top `maximumAspect` widths of it.
+    /// The Easel as a picture `pixelWidth` wide, down to its last object.
     static func image(
         _ document: BrowserEaselDocument,
         pixelWidth: CGFloat,
         isDark: Bool,
         store: BrowserEaselStore?,
-        maximumAspect: CGFloat? = nil,
     ) -> NSBitmapImageRep? {
         let scale = pixelWidth / BrowserEaselDocument.width
-        var height = max(document.contentBottom + 40, 300)
-        if let maximumAspect {
-            height = min(height, BrowserEaselDocument.width * maximumAspect)
-        }
+        let height = max(document.contentBottom + 40, 300)
         let pixelHeight = ceil(height * scale)
         guard let rep = NSBitmapImageRep(
             bitmapDataPlanes: nil,
@@ -1259,14 +1254,5 @@ enum BrowserEaselHandle: Equatable {
         draw(document, scale: scale, isDark: isDark, store: store)
         NSGraphicsContext.restoreGraphicsState()
         return rep
-    }
-
-    /// A small picture of the Easel's top for the Library.
-    static func thumbnail(_ document: BrowserEaselDocument, store: BrowserEaselStore?, isDark: Bool) -> NSImage? {
-        guard let rep = image(document, pixelWidth: 200, isDark: isDark, store: store, maximumAspect: 0.625)
-        else { return nil }
-        let image = NSImage(size: CGSize(width: 100, height: CGFloat(rep.pixelsHigh) / 2))
-        image.addRepresentation(rep)
-        return image
     }
 }

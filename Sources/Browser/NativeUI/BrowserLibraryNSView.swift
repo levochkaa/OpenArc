@@ -104,6 +104,7 @@ final class BrowserLibraryNSView: NSView, NSTextFieldDelegate {
         case header(String)
         case item(BrowserLibraryRowContent)
         case tile(URL)
+        case easel(BrowserLibraryEaselContent)
 
         /// What a row shows; a download's file icon follows its name.
         var signature: [AnyHashable?] {
@@ -121,6 +122,7 @@ final class BrowserLibraryNSView: NSView, NSTextFieldDelegate {
                     content.isOn,
                 ]
             case .tile(let url): ["tile", url]
+            case .easel(let easel): ["easel", easel.id, easel.title]
             }
         }
     }
@@ -137,9 +139,6 @@ final class BrowserLibraryNSView: NSView, NSTextFieldDelegate {
     private(set) var hasDeferredRefresh = false
     /// How many times the list's row views were built, for tests.
     private(set) var documentBuildCount = 0
-
-    /// Easel pictures by Easel, edit time and appearance.
-    private var easelThumbnails = [String: NSImage?]()
 
     private let model: BrowserChromeModel
     private let listBackground = BrowserNativeSurface()
@@ -218,10 +217,10 @@ final class BrowserLibraryNSView: NSView, NSTextFieldDelegate {
             addSubview(pill)
         }
         searchIcon.image = NSImage(systemSymbolName: "magnifyingglass", accessibilityDescription: nil)?
-            .withSymbolConfiguration(.init(pointSize: 17, weight: .regular))
-        searchIcon.contentTintColor = BrowserChromeColors.currentURLText
+            .withSymbolConfiguration(.init(pointSize: 17, weight: .medium))
+        searchIcon.contentTintColor = BrowserChromeColors.librarySearchIcon
         searchPill.addSubview(searchIcon)
-        searchField.font = .systemFont(ofSize: 14)
+        searchField.font = .systemFont(ofSize: 14, weight: .medium)
         searchField.isBordered = false
         searchField.drawsBackground = false
         searchField.textColor = BrowserChromeColors.primaryText
@@ -235,8 +234,9 @@ final class BrowserLibraryNSView: NSView, NSTextFieldDelegate {
         (filterButton.cell as? NSPopUpButtonCell)?.arrowPosition = .noArrow
         (filterButton.cell as? NSPopUpButtonCell)?.imagePosition = .imageLeading
         filterButton.alignment = .center
+        filterButton.imageHugsTitle = true
         filterButton.contentTintColor = BrowserChromeColors.currentURLText
-        filterButton.font = .systemFont(ofSize: 13, weight: .medium)
+        filterButton.font = .systemFont(ofSize: 14, weight: .medium)
         filterButton.setAccessibilityIdentifier("browser.library.filter")
         scroll.drawsBackground = false
         scroll.hasVerticalScroller = true
@@ -333,9 +333,9 @@ final class BrowserLibraryNSView: NSView, NSTextFieldDelegate {
         searchPill.frame = NSRect(x: searchX, y: 10, width: searchWidth, height: BrowserLibraryLayout.searchHeight)
         searchIcon.frame = NSRect(x: 13.5, y: (BrowserLibraryLayout.searchHeight - 17) / 2, width: 17, height: 17)
         searchField.frame = NSRect(
-            x: 44,
+            x: 43,
             y: (BrowserLibraryLayout.searchHeight - 18) / 2,
-            width: max(searchWidth - 44 - 10, 0),
+            width: max(searchWidth - 43 - 10, 0),
             height: 18,
         )
         filterPill.frame = NSRect(
@@ -344,7 +344,8 @@ final class BrowserLibraryNSView: NSView, NSTextFieldDelegate {
             width: BrowserLibraryLayout.filterWidth,
             height: BrowserLibraryLayout.searchHeight,
         )
-        filterButton.frame = filterPill.bounds
+        // The pop-up cell pads its leading side; the icon starts 10 pt into the pill.
+        filterButton.frame = filterPill.bounds.offsetBy(dx: -2.5, dy: 0)
         let listTop = BrowserLibraryLayout.listTop
         scroll.frame = NSRect(
             x: listX,
@@ -537,8 +538,8 @@ final class BrowserLibraryNSView: NSView, NSTextFieldDelegate {
             searchField.placeholderAttributedString = NSAttributedString(
                 string: BrowserStrings.librarySearch(section.title),
                 attributes: [
-                    .font: NSFont.systemFont(ofSize: 14),
-                    .foregroundColor: BrowserChromeColors.currentURLText,
+                    .font: NSFont.systemFont(ofSize: 14, weight: .medium),
+                    .foregroundColor: BrowserChromeColors.librarySearchPrompt,
                 ],
             )
             // VoiceOver names the field; the placeholder goes once text is typed.
@@ -583,7 +584,8 @@ final class BrowserLibraryNSView: NSView, NSTextFieldDelegate {
         filterButton.menu?.items.first?.image = NSImage(
             systemSymbolName: "line.3.horizontal.decrease.circle",
             accessibilityDescription: nil,
-        )
+        )?
+            .withSymbolConfiguration(.init(pointSize: 15, weight: .regular))
         let options: [(title: String, value: String?)] =
             switch shownSection {
             case .archive:
@@ -782,31 +784,18 @@ final class BrowserLibraryNSView: NSView, NSTextFieldDelegate {
         }
     }
 
-    /// Each Easel with a picture of its top, newest first; a click opens it.
+    /// A card per Easel, newest first; a click opens it.
     private func easelRows() -> [Row] {
         let model = model
-        let store = model.easelStore
-        let isDark = effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
-        return store.allDocuments.compactMap { document -> Row? in
+        return model.easelStore.allDocuments.compactMap { document -> Row? in
             let title = document.title
             if !query.isEmpty, !title.lowercased().contains(query) {
                 return nil
             }
             let id = document.id
-            let thumbnailKey = "\(id).\(document.modifiedAt.timeIntervalSince1970).\(isDark)"
-            let thumbnail = easelThumbnails[thumbnailKey] ?? {
-                let image = BrowserEaselRenderer.thumbnail(document, store: store, isDark: isDark)
-                easelThumbnails = easelThumbnails.filter { !$0.key.hasPrefix(id + ".") }
-                easelThumbnails[thumbnailKey] = image
-                return image
-            }()
-            return .item(BrowserLibraryRowContent(
+            return .easel(BrowserLibraryEaselContent(
+                id: id,
                 title: title,
-                detail: BrowserStrings.easelEdited(document.modifiedAt),
-                faviconPageURL: nil,
-                faviconImage: thumbnail,
-                fileIcon: nil,
-                progress: nil,
                 onOpen: { [weak model] in _ = model?.openEasel(id: id) },
                 menu: { [weak self, weak model] in
                     let menu = BrowserNativeMenus.menu()
@@ -817,7 +806,6 @@ final class BrowserLibraryNSView: NSView, NSTextFieldDelegate {
                     }
                     return menu
                 },
-                identity: "easel.\(id).\(thumbnailKey)",
             ))
         }
     }
@@ -917,14 +905,22 @@ final class BrowserLibraryNSView: NSView, NSTextFieldDelegate {
                 y += BrowserLibraryLayout.headerHeight
             case .item(let content):
                 let view = BrowserLibraryRow(content: content)
-                view.frame = NSRect(x: 8, y: y, width: width - 12, height: BrowserLibraryLayout.rowHeight)
+                view.frame = NSRect(x: 8, y: y, width: width - 17, height: BrowserLibraryLayout.rowHeight)
                 document.addSubview(view)
                 rowViews.append(view)
                 y += BrowserLibraryLayout.rowHeight
-            case .tile(let url):
-                let view = BrowserLibraryMediaTile(url: url, model: model)
+            case .easel, .tile:
                 let x = 12 + CGFloat(tileColumn) * (tileSize + tileGap)
-                view.frame = NSRect(x: x, y: y + 5.5, width: tileSize, height: tileSize - 2)
+                let view: NSView
+                if case .tile(let url) = row {
+                    view = BrowserLibraryMediaTile(url: url, model: model)
+                    view.frame = NSRect(x: x, y: y + 5.5, width: tileSize, height: tileSize - 2)
+                } else if case .easel(let easel) = row {
+                    view = BrowserLibraryEaselTile(content: easel)
+                    view.frame = NSRect(x: x, y: y + 5.5, width: tileSize, height: tileSize)
+                } else {
+                    continue
+                }
                 document.addSubview(view)
                 rowViews.append(view)
                 tileColumn += 1
@@ -962,6 +958,7 @@ final class BrowserLibraryNSView: NSView, NSTextFieldDelegate {
                 theme: model.spaceThemesByID[space.id],
                 rows: BrowserLibrarySpaceRow.rows(for: space.id, in: snapshot),
                 isSelected: space.id == model.selectedSpaceID,
+                profileName: model.profileDisplayName,
             )
             card.onOpen = { [weak model] in
                 model?.selectSpace(id: space.id)
@@ -1420,7 +1417,7 @@ final class BrowserLibraryRow: BrowserNativePressableView {
         } else if let icon = content.fileIcon {
             let image = NSImageView(image: icon)
             image.imageScaling = .scaleProportionallyUpOrDown
-            image.frame = NSRect(x: 12, y: 18, width: 20, height: 20)
+            image.frame = NSRect(x: 10, y: 16, width: 24, height: 24)
             addSubview(image)
         }
         title.stringValue = content.title
@@ -1467,8 +1464,9 @@ final class BrowserLibraryRow: BrowserNativePressableView {
             : NSRect(x: 14, y: (bounds.height - 16) / 2, width: 16, height: 16)
         pageIcon.frame = favicon.frame
         let moreSize = BrowserNativeChromeButtonStyle.libraryRowMore.size
+        // Its dots center 28 pt in from the row's end.
         moreButton.frame = NSRect(
-            x: bounds.width - moreSize - 8,
+            x: bounds.width - moreSize / 2 - 28.25,
             y: (bounds.height - moreSize) / 2,
             width: moreSize,
             height: moreSize,
@@ -1492,13 +1490,14 @@ final class BrowserLibraryRow: BrowserNativePressableView {
         if content.isDownload {
             moreButton.isHidden = !isHovered
         }
+        title.textColor = isHovered ? BrowserChromeColors.libraryRowTitleHover : BrowserChromeColors.libraryRowTitle
     }
 
     override func draw(_ dirtyRect: NSRect) {
         super.draw(dirtyRect)
         if isHovered {
-            BrowserChromeColors.rowHover.setFill()
-            NSBezierPath(roundedRect: bounds, xRadius: 10, yRadius: 10).fill()
+            BrowserChromeColors.libraryRowHover.setFill()
+            NSBezierPath(roundedRect: bounds, xRadius: 12, yRadius: 12).fill()
         }
         if let progress = content.progress {
             BrowserChromeColors.rowHover.setFill()
@@ -1692,7 +1691,14 @@ private final class BrowserLibrarySpaceCard: BrowserNativePressableView {
     var onOpen: () -> Void = {}
     var onEditTheme: () -> Void = {}
 
-    private let editButton = BrowserNativeChromeButton(symbol: "pencil", title: "", style: .chrome, action: {})
+    private let editButton = BrowserNativeChromeButton(
+        symbol: "paintbrush.pointed.fill",
+        title: "",
+        style: .librarySpaceCardControl,
+        action: {},
+    )
+    /// The window's profile, which every Space in it browses with.
+    private let profileChip = BrowserLibraryProfileChip()
     private let moreButton = BrowserNativeChromeButton(symbol: "ellipsis", title: "", style: .chrome, action: {})
     private let background = BrowserChromeBackgroundNSView()
     private let icon = NSImageView()
@@ -1716,6 +1722,7 @@ private final class BrowserLibrarySpaceCard: BrowserNativePressableView {
         title.lineBreakMode = .byTruncatingTail
         addSubview(icon)
         addSubview(title)
+        addSubview(profileChip)
         editButton.setAccessibilityLabel(BrowserStrings.spaceEditThemeAction)
         editButton.toolTip = BrowserStrings.spaceEditThemeAction
         editButton.onRelease = { [weak self] in self?.onEditTheme() }
@@ -1741,17 +1748,21 @@ private final class BrowserLibrarySpaceCard: BrowserNativePressableView {
         background.frame = bounds
         let header = Self.headerCenter
         icon.frame = NSRect(x: 16, y: header - 8, width: 16, height: 16)
-        editButton.frame = NSRect(x: bounds.width - 34, y: header - 12, width: 24, height: 24)
+        // The brush's middle sits 27 pt in from the card's end.
+        editButton.frame = NSRect(x: bounds.width - 39.25, y: header - 12, width: 24, height: 24)
         // The handle and "…" sit 22 pt in from the bottom corners.
         moreButton.frame = NSRect(x: bounds.width - 34.5, y: bounds.height - 34, width: 24, height: 24)
         handle.frame = NSRect(x: 13.5, y: bounds.height - 30, width: 16, height: 16)
         let titleX: CGFloat = icon.image == nil ? 16 : 44
-        title.frame = NSRect(
-            x: titleX,
-            y: header - 9,
-            width: max(editButton.frame.minX - 6 - titleX, 0),
-            height: 18,
-        )
+        // The name takes what it needs; the profile chip follows it 12 pt on, and goes
+        // when the name would be left too little room.
+        let available = max(editButton.frame.minX - 6 - titleX, 0)
+        let titleWidth = ceil(title.attributedStringValue.size().width) + 4
+        let chipWidth = profileChip.preferredWidth
+        profileChip.isHidden = available - chipWidth - 10 < 40
+        let shownTitleWidth = profileChip.isHidden ? available : min(titleWidth, available - chipWidth - 10)
+        title.frame = NSRect(x: titleX, y: header - 9, width: shownTitleWidth, height: 18)
+        profileChip.frame = NSRect(x: title.frame.maxX + 10, y: header - 9, width: chipWidth, height: 18)
         var y = Self.firstRowCenter - 10
         for (view, row) in zip(rowViews, rows) {
             let isDivider = row == .divider
@@ -1768,8 +1779,13 @@ private final class BrowserLibrarySpaceCard: BrowserNativePressableView {
         theme: BrowserSpaceTheme?,
         rows: [BrowserLibrarySpaceRow],
         isSelected: Bool,
+        profileName: String,
     ) {
         background.setTheme(theme, animated: false)
+        if profileChip.name != profileName {
+            profileChip.name = profileName
+            needsLayout = true
+        }
         background.mode = .black
         // A Space without a color is a faint card over the list; a colored one shows its theme.
         background.isHidden = theme == nil
@@ -1803,6 +1819,132 @@ private final class BrowserLibrarySpaceCard: BrowserNativePressableView {
             return view
         }
         needsLayout = true
+    }
+}
+
+// MARK: - BrowserLibraryProfileChip
+
+/// A sunken capsule with a smiling avatar and the profile's name.
+private final class BrowserLibraryProfileChip: NSView {
+    private static let font = NSFont.systemFont(ofSize: 11, weight: .semibold)
+
+    override var isFlipped: Bool { true }
+
+    var name = "" {
+        didSet {
+            setAccessibilityLabel(name)
+            needsDisplay = true
+        }
+    }
+
+    /// The avatar, the name and the padding around them.
+    var preferredWidth: CGFloat {
+        24 + ceil((name as NSString).size(withAttributes: textAttributes).width) + 8
+    }
+
+    private var textAttributes: [NSAttributedString.Key: Any] {
+        [.font: Self.font, .foregroundColor: BrowserChromeColors.librarySpaceCardControl]
+    }
+
+    override func draw(_: NSRect) {
+        BrowserChromeColors.librarySpaceChip.setFill()
+        NSBezierPath(roundedRect: bounds, xRadius: bounds.height / 2, yRadius: bounds.height / 2).fill()
+        let avatar = NSRect(x: 6, y: (bounds.height - 14) / 2, width: 14, height: 14)
+        BrowserChromeColors.librarySpaceAvatar.setFill()
+        NSBezierPath(ovalIn: avatar).fill()
+        BrowserChromeColors.librarySpaceAvatarFace.set()
+        for eyeX in [avatar.midX - 2.4, avatar.midX + 2.4] {
+            NSBezierPath(
+                roundedRect: NSRect(x: eyeX - 0.7, y: avatar.minY + 3.6, width: 1.4, height: 2.6),
+                xRadius: 0.7,
+                yRadius: 0.7,
+            ).fill()
+        }
+        let smile = NSBezierPath()
+        smile.appendArc(
+            withCenter: NSPoint(x: avatar.midX, y: avatar.midY + 0.2),
+            radius: 3.6,
+            startAngle: 30,
+            endAngle: 150,
+        )
+        smile.lineWidth = 1.2
+        smile.lineCapStyle = .round
+        smile.stroke()
+        let size = (name as NSString).size(withAttributes: textAttributes)
+        (name as NSString).draw(
+            in: NSRect(x: 24, y: (bounds.height - size.height) / 2, width: bounds.width - 30, height: size.height),
+            withAttributes: textAttributes,
+        )
+    }
+
+    override func hitTest(_: NSPoint) -> NSView? { nil }
+}
+
+// MARK: - BrowserLibraryEaselContent
+
+struct BrowserLibraryEaselContent {
+    let id: String
+    let title: String
+    let onOpen: () -> Void
+    let menu: () -> NSMenu
+}
+
+// MARK: - BrowserLibraryEaselTile
+
+/// An Easel's card: a framed panel with the Easel mark over its name.
+private final class BrowserLibraryEaselTile: BrowserNativePressableView {
+    override var isFlipped: Bool { true }
+
+    private let mark = NSImageView()
+    private let title = NSTextField(wrappingLabelWithString: "")
+
+    private var panel: NSRect { bounds.insetBy(dx: 8, dy: 8) }
+
+    init(content: BrowserLibraryEaselContent) {
+        super.init(frame: .zero)
+        setAccessibilityLabel(content.title)
+        onClick = { _ in content.onOpen() }
+        menuProvider = { content.menu() }
+        pressedScale = 0.97
+        mark.image = NSImage(systemSymbolName: "scribble.variable", accessibilityDescription: nil)?
+            .withSymbolConfiguration(.init(pointSize: 18, weight: .bold))
+        mark.contentTintColor = BrowserChromeColors.libraryEaselMark
+        addSubview(mark)
+        title.stringValue = content.title
+        title.font = .systemFont(ofSize: 14, weight: .bold)
+        title.textColor = BrowserChromeColors.libraryEaselTitle
+        title.maximumNumberOfLines = 3
+        title.lineBreakMode = .byWordWrapping
+        title.cell?.truncatesLastVisibleLine = true
+        addSubview(title)
+    }
+
+    @available(*, unavailable) required init?(coder _: NSCoder) { fatalError() }
+
+    override func layout() {
+        super.layout()
+        // The name sits on the panel's bottom-left; the mark stands just above it.
+        let width = max(panel.width - 17, 0)
+        title.preferredMaxLayoutWidth = width
+        let height = ceil(title.sizeThatFits(NSSize(width: width, height: .greatestFiniteMagnitude)).height)
+        title.frame = NSRect(x: panel.minX + 8.5, y: panel.maxY - 10 - height, width: width, height: height)
+        mark.frame = NSRect(x: panel.minX + 8.5, y: title.frame.minY - 19, width: 22, height: 22)
+    }
+
+    override func draw(_ dirtyRect: NSRect) {
+        super.draw(dirtyRect)
+        BrowserChromeColors.libraryCardFill.setFill()
+        NSBezierPath(roundedRect: bounds, xRadius: 12, yRadius: 12).fill()
+        let inner = NSBezierPath(roundedRect: panel.insetBy(dx: 0.5, dy: 0.5), xRadius: 8, yRadius: 8)
+        BrowserChromeColors.libraryEaselPanel.setFill()
+        inner.fill()
+        BrowserChromeColors.libraryEaselPanelEdge.setStroke()
+        inner.lineWidth = 1
+        inner.stroke()
+        if isHovered {
+            BrowserChromeColors.libraryRowHover.setFill()
+            inner.fill()
+        }
     }
 }
 

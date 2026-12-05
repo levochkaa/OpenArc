@@ -678,7 +678,6 @@ import Testing
         let export = try #require(BrowserEaselRenderer.image(document, pixelWidth: 800, isDark: false, store: store))
         #expect(export.pixelsWide == 800)
         #expect(export.pixelsHigh == Int(ceil((document.contentBottom + 40) * 0.8)))
-        #expect(BrowserEaselRenderer.thumbnail(document, store: store, isDark: false)?.size.width == 100)
     }
 
     @Test func anEaselWithoutItsDrawingSaysSo() {
