@@ -19,6 +19,19 @@ mod ffi {
         pub fn oa_native_page_container_fit(container: *mut c_void);
         pub fn oa_native_release_view(view: *mut c_void);
         pub fn oa_native_order_window_back(view: *mut c_void);
+        pub fn oa_native_reduce_motion() -> bool;
+        pub fn oa_native_symbol_png(
+            name: *const std::ffi::c_char,
+            point_size: f64,
+            weight: f64,
+            scale: f64,
+            width: *mut f64,
+            height: *mut f64,
+            length: *mut usize,
+        ) -> *mut u8;
+        pub fn oa_native_free(bytes: *mut c_void);
+        pub fn oa_native_hide_window_buttons(view: *mut c_void);
+        pub fn oa_native_perform_close(view: *mut c_void);
     }
 }
 
@@ -82,4 +95,72 @@ impl Drop for PageContainer {
 pub unsafe fn order_window_back(view: *mut std::ffi::c_void) {
     // SAFETY: the caller vouches for the view.
     unsafe { ffi::oa_native_order_window_back(view) }
+}
+
+/// Whether the system asks for less motion: the chrome then changes at once instead of animating.
+pub fn reduce_motion() -> bool {
+    #[cfg(target_os = "macos")]
+    {
+        // SAFETY: reads a system setting.
+        unsafe { ffi::oa_native_reduce_motion() }
+    }
+    #[cfg(windows)]
+    {
+        windows::client_area_animation_off()
+    }
+    #[cfg(not(any(target_os = "macos", windows)))]
+    {
+        // GNOME's org.gnome.desktop.interface enable-animations would need GSettings; none read yet.
+        false
+    }
+}
+
+/// macOS: an SF Symbol as a black PNG at `scale` pixels a point, and its size in points.
+#[cfg(target_os = "macos")]
+pub struct SymbolImage {
+    pub png: Vec<u8>,
+    pub width: f64,
+    pub height: f64,
+}
+
+/// macOS: draws the system symbol `name` at `point_size` and `weight` (an `NSFontWeight`), or None when the
+/// system has no such symbol.
+#[cfg(target_os = "macos")]
+pub fn symbol_image(name: &str, point_size: f64, weight: f64, scale: f64) -> Option<SymbolImage> {
+    let name = std::ffi::CString::new(name).ok()?;
+    let (mut width, mut height, mut length) = (0., 0., 0usize);
+    // SAFETY: the out pointers are live; the bytes are freed below after the copy.
+    let bytes = unsafe {
+        ffi::oa_native_symbol_png(name.as_ptr(), point_size, weight, scale, &mut width, &mut height, &mut length)
+    };
+    if bytes.is_null() {
+        return None;
+    }
+    // SAFETY: the layer returned `length` bytes it allocated.
+    let png = unsafe { std::slice::from_raw_parts(bytes, length) }.to_vec();
+    // SAFETY: allocated by the layer with malloc.
+    unsafe { ffi::oa_native_free(bytes.cast()) };
+    Some(SymbolImage { png, width, height })
+}
+
+/// macOS: hides the system's window buttons of the window holding `view`.
+///
+/// # Safety
+///
+/// `view` must be a live NSView in a window, on the main thread.
+#[cfg(target_os = "macos")]
+pub unsafe fn hide_window_buttons(view: *mut std::ffi::c_void) {
+    // SAFETY: the caller vouches for the view.
+    unsafe { ffi::oa_native_hide_window_buttons(view) }
+}
+
+/// macOS: closes the window holding `view` as its close button does.
+///
+/// # Safety
+///
+/// `view` must be a live NSView in a window, on the main thread.
+#[cfg(target_os = "macos")]
+pub unsafe fn perform_close(view: *mut std::ffi::c_void) {
+    // SAFETY: the caller vouches for the view.
+    unsafe { ffi::oa_native_perform_close(view) }
 }

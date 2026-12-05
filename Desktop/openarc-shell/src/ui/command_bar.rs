@@ -151,7 +151,7 @@ impl CommandBar {
             .items_center()
             .gap(px(10.))
             .rounded(px(8.))
-            .when(selected, |row| row.bg(theme.command_bar_selection))
+            .when(selected, |row| row.bg(theme.command_bar_neutral_selection))
             .when(!selected, |row| row.hover(|style| style.bg(theme.row_hover)))
             .on_click(cx.listener(move |this, _, _, cx| {
                 this.selected = index;
@@ -160,7 +160,7 @@ impl CommandBar {
             .child(svg().path(icon(icon_name)).size(px(15.)).text_color(if selected {
                 gpui::white().into()
             } else {
-                theme.chrome_foreground
+                theme.sidebar_chrome_foreground
             }))
             .child(
                 div()
@@ -216,12 +216,17 @@ impl Render for CommandBar {
             .flex()
             .flex_col()
             .gap(GAP)
-            .bg(theme.command_bar_background)
+            .bg(theme.command_bar_panel_tint)
             .map(|panel| {
                 if self.in_popup {
                     panel.size_full()
                 } else {
-                    panel.w(self.width).rounded(px(14.)).border_1().border_color(theme.command_bar_border).shadow_2xl()
+                    panel
+                        .w(self.width)
+                        .rounded(px(14.))
+                        .border_1()
+                        .border_color(theme.command_bar_panel_border)
+                        .shadow_2xl()
                 }
             })
             .font_family(theme::ui_font_family())
@@ -238,6 +243,8 @@ impl Render for CommandBar {
                     .child(svg().path(icon("search")).size(px(16.)).text_color(theme.secondary_text))
                     .child(self.input.clone()),
             )
-            .when(!rows.is_empty(), |panel| panel.child(div().h(px(0.5)).mx(px(4.)).bg(theme.divider)).children(rows))
+            .when(!rows.is_empty(), |panel| {
+                panel.child(div().h(px(0.5)).mx(px(4.)).bg(theme.sidebar_divider)).children(rows)
+            })
     }
 }

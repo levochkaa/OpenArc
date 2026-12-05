@@ -1,55 +1,72 @@
-//! Colors and sizes of the shell's chrome, the same values the Mac app's AppKit chrome uses.
+//! The chrome's colors and sizes: the AppKit interface's `BrowserChromeColors` value for value (generated from it;
+//! keep both in step), and the sizes of `BrowserChromeLayout`.
 
-use gpui::{Hsla, Pixels, Rgba, Window, WindowAppearance, px, rgba};
+use gpui::{Pixels, Rgba, Window, WindowAppearance, px};
 
-pub const SIDEBAR_WIDTH: Pixels = px(240.);
-pub const OUTER_PADDING: Pixels = px(8.);
+/// Sidebar width: the default and the least (`BrowserChromeModel.defaultSidebarWidth`).
+pub const SIDEBAR_WIDTH: Pixels = px(228.);
+/// The widest the sidebar gets, and below which a drag hides it.
+pub const SIDEBAR_MAX_WIDTH: Pixels = px(500.);
+pub const SIDEBAR_COLLAPSE_DRAG_WIDTH: Pixels = px(82.);
+/// The edge snaps to the default width within this distance.
+pub const SIDEBAR_SNAP_THRESHOLD: Pixels = px(14.);
+pub const SIDEBAR_OUTER_PADDING: Pixels = px(8.);
+pub const SIDEBAR_SECTION_SPACING: Pixels = px(10.);
+pub const SIDEBAR_LIST_SPACING: Pixels = px(5.);
+/// From the header to the Space title.
+pub const SIDEBAR_LIST_TOP_SPACING: Pixels = px(8.);
+/// From the Space title to the first row.
+pub const SIDEBAR_LIST_END_INSET: Pixels = px(5.);
+pub const SIDEBAR_SPACE_TITLE_X: Pixels = px(5.);
 pub const ROW_HEIGHT: Pixels = px(36.);
 pub const ROW_RADIUS: Pixels = px(12.);
 pub const ROW_PADDING: Pixels = px(10.);
+pub const ROW_TRAILING_PADDING: Pixels = px(8.);
+pub const ROW_CONTENT_SPACING: Pixels = px(8.);
 pub const ROW_FONT_SIZE: Pixels = px(14.);
+/// Icons center in this leading column and titles start after it.
+pub const ROW_LEADING_COLUMN: Pixels = px(36.);
+/// Where a row's title starts: labels draw their text 2 pt inside their frame.
+pub const ROW_TITLE_X: Pixels = px(34.);
 pub const SPACE_FONT_SIZE: Pixels = px(13.);
 pub const FAVICON_SIZE: Pixels = px(16.);
 pub const FOLDER_INDENT: Pixels = px(16.);
+pub const ROW_PRESSED_SCALE: f32 = 0.985;
+pub const NEW_TAB_SYMBOL_SIZE: f32 = 15.5;
 pub const CLOSE_BUTTON_SIZE: Pixels = px(24.);
+pub const CLOSE_BUTTON_TRAILING_PADDING: Pixels = px(6.);
+pub const CLOSE_BUTTON_PRESSED_SCALE: f32 = 0.92;
+pub const DIVIDER_HEIGHT: Pixels = px(12.);
+pub const DIVIDER_INSET: Pixels = px(10.);
+pub const DIVIDER_THICKNESS: Pixels = px(0.5);
+pub const CURRENT_URL_TEXT_LEADING: Pixels = px(11.);
+pub const CURRENT_URL_FADE_WIDTH: Pixels = px(16.);
+/// Header and dock buttons, 34 pt apart.
+pub const SIDEBAR_CHROME_BUTTON_SIZE: Pixels = px(32.);
+pub const SIDEBAR_CHROME_BUTTON_SPACING: Pixels = px(2.);
+pub const SIDEBAR_CHROME_BUTTON_RADIUS: Pixels = px(6.);
+pub const SIDEBAR_CHROME_SYMBOL_SIZE: f32 = 15.5;
+/// Lifts the header buttons so their center lines up with the window controls.
+pub const SIDEBAR_HEADER_BUTTON_Y: Pixels = px(-0.5);
+/// The reload button reaches past the URL field's trailing edge.
+pub const SIDEBAR_HEADER_TRAILING_OVERHANG: Pixels = px(2.);
+pub const SIDEBAR_WINDOW_CONTROLS_LEADING: Pixels = px(5.);
+pub const SIDEBAR_WINDOW_CONTROLS_TOGGLE_GAP: Pixels = px(-2.);
+pub const SIDEBAR_DOCK_TOP_INSET: Pixels = px(9.);
+pub const SIDEBAR_DOCK_BOTTOM_INSET: Pixels = px(1.);
+pub const SIDEBAR_DOCK_ITEM_WIDTH: Pixels = px(34.);
 pub const CHROME_BUTTON_SIZE: Pixels = px(28.);
-pub const CONTENT_RADIUS: Pixels = px(10.);
-/// The top strip that holds the window controls and the navigation buttons.
-pub const TOOLBAR_HEIGHT: Pixels = px(40.);
-pub const COMMAND_BAR_WIDTH: Pixels = px(640.);
-
-fn rgb8(red: u8, green: u8, blue: u8) -> Rgba {
-    rgba(u32::from_be_bytes([red, green, blue, 0xff]))
-}
+/// The page's inset from the window edges, and its corner radius.
+pub const CONTENT_EDGE_INSET: Pixels = px(10.);
+pub const CONTENT_RADIUS: Pixels = px(6.);
+/// Traffic lights: 14 pt, 9 pt apart, 6 pt before the sidebar toggle.
+pub const WINDOW_CONTROL_SIZE: Pixels = px(14.);
+pub const WINDOW_CONTROL_SPACING: Pixels = px(9.);
+pub const WINDOW_CONTROLS_TRAILING_SPACING: Pixels = px(6.);
+pub const COMMAND_BAR_WIDTH: Pixels = px(763.);
 
 fn rgba8(red: u8, green: u8, blue: u8, alpha: f32) -> Rgba {
     Rgba { r: red as f32 / 255., g: green as f32 / 255., b: blue as f32 / 255., a: alpha }
-}
-
-/// The chrome's colors for one appearance.
-#[derive(Clone, Copy, Debug)]
-pub struct Theme {
-    pub dark: bool,
-    pub window_background: Rgba,
-    pub content_background: Rgba,
-    pub row_hover: Rgba,
-    pub row_selected: Rgba,
-    pub row_text: Rgba,
-    pub dim_text: Rgba,
-    pub chrome_foreground: Rgba,
-    pub chrome_hover: Rgba,
-    pub chrome_pressed: Rgba,
-    pub chrome_disabled: Rgba,
-    pub current_url_row: Rgba,
-    pub current_url_row_hover: Rgba,
-    pub current_url_text: Rgba,
-    pub divider: Rgba,
-    pub primary_text: Rgba,
-    pub secondary_text: Rgba,
-    pub command_bar_background: Rgba,
-    pub command_bar_border: Rgba,
-    pub command_bar_selection: Rgba,
-    pub accent: Rgba,
 }
 
 impl Theme {
@@ -59,61 +76,275 @@ impl Theme {
             WindowAppearance::Light | WindowAppearance::VibrantLight => Self::light(),
         }
     }
+}
 
+/// The chrome's colors for one appearance.
+#[derive(Clone, Copy, Debug)]
+pub struct Theme {
+    pub dark: bool,
+    pub solid_background: Rgba,
+    pub incognito_background: Rgba,
+    pub incognito_empty_page: Rgba,
+    pub command_bar_neutral_selection: Rgba,
+    pub internal_page_icon: Rgba,
+    pub content_background: Rgba,
+    pub row_hover: Rgba,
+    pub row_selected: Rgba,
+    pub sidebar_row_text: Rgba,
+    pub sidebar_dim_text: Rgba,
+    pub sidebar_folder_stroke: Rgba,
+    pub sidebar_folder_back: Rgba,
+    pub sidebar_folder_fill: Rgba,
+    pub sidebar_chrome_foreground: Rgba,
+    pub sidebar_chrome_disabled_foreground: Rgba,
+    pub sidebar_chrome_pressed_foreground: Rgba,
+    pub sidebar_chrome_hover: Rgba,
+    pub sidebar_chrome_pressed: Rgba,
+    /// A Space's dock icon while another Space is selected.
+    pub sidebar_dock_foreground: Rgba,
+    /// The focused Split View pane: a black border inside it and a white glow around it.
+    pub split_focused_pane_border: Rgba,
+    pub split_focused_pane_glow: Rgba,
+    /// Member chips of a Split View row; dark mode fills them with white at 7 %.
+    pub split_chip: Rgba,
+    pub split_chip_focused: Rgba,
+    pub current_url_row: Rgba,
+    pub current_url_row_hover: Rgba,
+    pub current_url_button_hover: Rgba,
+    pub row_close_hover: Rgba,
+    pub row_close_foreground: Rgba,
+    pub sidebar_divider: Rgba,
+    pub sidebar_overlay_border: Rgba,
+    pub sidebar_top_chrome_divider: Rgba,
+    pub sidebar_clear_button_foreground: Rgba,
+    /// Behind a folder that takes a dragged tab, without a Space theme.
+    pub sidebar_drop_target_band: Rgba,
+    pub sidebar_drop_indicator: Rgba,
+    pub primary_text: Rgba,
+    pub secondary_text: Rgba,
+    /// The slash between a pinned tab's favicon and the page it moved to.
+    pub sidebar_pinned_slash: Rgba,
+    pub current_url_text: Rgba,
+    pub button_background: Rgba,
+    pub button_hover_background: Rgba,
+    pub button_border: Rgba,
+    pub button_hover_border: Rgba,
+    pub button_disabled_foreground: Rgba,
+    pub chrome_button_hover_background: Rgba,
+    pub chrome_button_pressed_background: Rgba,
+    pub chrome_button_hover_foreground: Rgba,
+    pub chrome_button_pressed_foreground: Rgba,
+    pub chrome_button_highlight_glow: Rgba,
+    pub resize_handle: Rgba,
+    pub resize_handle_hover: Rgba,
+    pub command_bar_backdrop_tint: Rgba,
+    pub command_bar_panel_tint: Rgba,
+    pub command_bar_panel_border: Rgba,
+    pub command_bar_field_tint: Rgba,
+    pub command_bar_field_border: Rgba,
+    pub command_bar_placeholder: Rgba,
+    pub command_bar_completion: Rgba,
+    /// Command bar rows: the selected row's title is full strength, the
+    /// others' a step back, the address and icons further.
+    pub command_bar_row_selected_text: Rgba,
+    pub command_bar_row_text: Rgba,
+    pub command_bar_row_detail: Rgba,
+    pub command_bar_row_icon: Rgba,
+    pub command_bar_suggestion_selected: Rgba,
+    pub incognito_banner_background: Rgba,
+    pub incognito_banner_border: Rgba,
+    pub incognito_banner_text: Rgba,
+    pub find_bar_fill: Rgba,
+    pub find_bar_text: Rgba,
+    pub find_bar_placeholder: Rgba,
+    pub find_bar_symbol: Rgba,
+    pub find_bar_control: Rgba,
+    pub find_bar_control_hover: Rgba,
+    pub find_bar_control_disabled: Rgba,
+    pub find_bar_divider: Rgba,
+    pub find_bar_not_found: Rgba,
+    pub tooltip_background: Rgba,
+    pub tooltip_border: Rgba,
+    pub tooltip_text: Rgba,
+    pub tooltip_caption: Rgba,
+    pub tooltip_key_background: Rgba,
+    pub tooltip_key_base: Rgba,
+    pub tooltip_key_text: Rgba,
+}
+
+impl Theme {
     pub fn light() -> Self {
         Self {
             dark: false,
-            window_background: rgb8(246, 247, 249),
-            content_background: rgb8(255, 255, 255),
+            solid_background: rgba8(246, 247, 249, 1.),
+            incognito_background: rgba8(13, 16, 19, 1.),
+            incognito_empty_page: rgba8(39, 39, 42, 1.),
+            command_bar_neutral_selection: rgba8(66, 72, 207, 1.),
+            internal_page_icon: rgba8(56, 113, 224, 1.),
+            content_background: rgba8(255, 255, 255, 1.),
             row_hover: rgba8(0, 0, 0, 0.06),
             row_selected: rgba8(0, 0, 0, 0.11),
-            row_text: rgb8(0, 0, 0),
-            dim_text: rgba8(0, 0, 0, 0.45),
-            chrome_foreground: rgba8(0, 0, 0, 0.59),
-            chrome_hover: rgba8(0, 0, 0, 0.077),
-            chrome_pressed: rgba8(0, 0, 0, 0.103),
-            chrome_disabled: rgba8(0, 0, 0, 0.25),
+            sidebar_row_text: rgba8(0, 0, 0, 1.),
+            sidebar_dim_text: rgba8(0, 0, 0, 0.45),
+            sidebar_folder_stroke: rgba8(40, 40, 40, 1.),
+            sidebar_folder_back: rgba8(150, 150, 150, 1.),
+            sidebar_folder_fill: rgba8(255, 255, 255, 1.),
+            sidebar_chrome_foreground: rgba8(0, 0, 0, 0.59),
+            sidebar_chrome_disabled_foreground: rgba8(0, 0, 0, 0.25),
+            sidebar_chrome_pressed_foreground: rgba8(0, 0, 0, 0.92),
+            sidebar_chrome_hover: rgba8(0, 0, 0, 0.077),
+            sidebar_chrome_pressed: rgba8(0, 0, 0, 0.103),
+            sidebar_dock_foreground: rgba8(0, 0, 0, 0.21),
+            split_focused_pane_border: rgba8(0, 0, 0, 1.),
+            split_focused_pane_glow: rgba8(255, 255, 255, 1.),
+            split_chip: rgba8(0, 0, 0, 0.05),
+            split_chip_focused: rgba8(0, 0, 0, 0.1),
             current_url_row: rgba8(0, 0, 0, 0.06),
             current_url_row_hover: rgba8(0, 0, 0, 0.09),
-            current_url_text: rgba8(0, 0, 0, 0.6),
-            divider: rgba8(0, 0, 0, 0.15),
+            current_url_button_hover: rgba8(0, 0, 0, 0.077),
+            row_close_hover: rgba8(0, 0, 0, 0.077),
+            row_close_foreground: rgba8(0, 0, 0, 0.59),
+            sidebar_divider: rgba8(0, 0, 0, 0.15),
+            sidebar_overlay_border: rgba8(0, 0, 0, 0.18),
+            sidebar_top_chrome_divider: rgba8(0, 0, 0, 0.14),
+            sidebar_clear_button_foreground: rgba8(0, 0, 0, 0.34),
+            sidebar_drop_target_band: rgba8(0, 0, 0, 0.25),
+            sidebar_drop_indicator: rgba8(0, 0, 0, 0.84),
             primary_text: rgba8(0, 0, 0, 0.86),
             secondary_text: rgba8(0, 0, 0, 0.5),
-            command_bar_background: rgb8(255, 255, 255),
-            command_bar_border: rgba8(0, 0, 0, 0.12),
-            command_bar_selection: rgb8(66, 72, 207),
-            accent: rgb8(56, 113, 224),
+            sidebar_pinned_slash: rgba8(0, 0, 0, 0.34),
+            current_url_text: rgba8(0, 0, 0, 0.6),
+            button_background: rgba8(0, 0, 0, 0.06),
+            button_hover_background: rgba8(0, 0, 0, 0.1),
+            button_border: rgba8(0, 0, 0, 0.12),
+            button_hover_border: rgba8(0, 0, 0, 0.18),
+            button_disabled_foreground: rgba8(0, 0, 0, 0.26),
+            chrome_button_hover_background: rgba8(0, 0, 0, 0.08),
+            chrome_button_pressed_background: rgba8(0, 0, 0, 0.12),
+            chrome_button_hover_foreground: rgba8(0, 0, 0, 0.92),
+            chrome_button_pressed_foreground: rgba8(0, 0, 0, 1.),
+            chrome_button_highlight_glow: rgba8(0, 0, 0, 0.06),
+            resize_handle: rgba8(0, 0, 0, 0.14),
+            resize_handle_hover: rgba8(0, 0, 0, 0.24),
+            command_bar_backdrop_tint: rgba8(255, 255, 255, 0.38),
+            command_bar_panel_tint: rgba8(246, 246, 246, 1.),
+            command_bar_panel_border: rgba8(0, 0, 0, 0.14),
+            command_bar_field_tint: rgba8(0, 0, 0, 0.05),
+            command_bar_field_border: rgba8(0, 0, 0, 0.08),
+            command_bar_placeholder: rgba8(0, 0, 0, 0.36),
+            command_bar_completion: rgba8(0, 0, 0, 0.48),
+            command_bar_row_selected_text: rgba8(0, 0, 0, 1.),
+            command_bar_row_text: rgba8(0, 0, 0, 0.8),
+            command_bar_row_detail: rgba8(0, 0, 0, 0.5),
+            command_bar_row_icon: rgba8(0, 0, 0, 0.7),
+            command_bar_suggestion_selected: rgba8(0, 0, 0, 0.07),
+            incognito_banner_background: rgba8(0, 0, 0, 1.),
+            incognito_banner_border: rgba8(255, 255, 255, 0.12),
+            incognito_banner_text: rgba8(255, 255, 255, 0.86),
+            find_bar_fill: rgba8(255, 255, 255, 1.),
+            find_bar_text: rgba8(0, 0, 0, 0.8),
+            find_bar_placeholder: rgba8(0, 0, 0, 0.4),
+            find_bar_symbol: rgba8(0, 0, 0, 0.45),
+            find_bar_control: rgba8(0, 0, 0, 0.85),
+            find_bar_control_hover: rgba8(0, 0, 0, 0.06),
+            find_bar_control_disabled: rgba8(0, 0, 0, 0.25),
+            find_bar_divider: rgba8(0, 0, 0, 0.08),
+            find_bar_not_found: rgba8(201, 51, 51, 1.),
+            tooltip_background: rgba8(255, 255, 255, 1.),
+            tooltip_border: rgba8(0, 0, 0, 0.1),
+            tooltip_text: rgba8(0, 0, 0, 1.),
+            tooltip_caption: rgba8(0, 0, 0, 0.66),
+            tooltip_key_background: rgba8(235, 235, 235, 1.),
+            tooltip_key_base: rgba8(190, 190, 190, 1.),
+            tooltip_key_text: rgba8(0, 0, 0, 0.88),
         }
     }
 
     pub fn dark() -> Self {
         Self {
             dark: true,
-            window_background: rgb8(0, 0, 0),
-            content_background: rgb8(20, 20, 22),
+            solid_background: rgba8(0, 0, 0, 1.),
+            incognito_background: rgba8(13, 16, 19, 1.),
+            incognito_empty_page: rgba8(39, 39, 42, 1.),
+            command_bar_neutral_selection: rgba8(66, 72, 207, 1.),
+            internal_page_icon: rgba8(56, 113, 224, 1.),
+            content_background: rgba8(20, 20, 22, 1.),
             row_hover: rgba8(255, 255, 255, 0.1),
             row_selected: rgba8(255, 255, 255, 0.2),
-            row_text: rgb8(217, 217, 217),
-            dim_text: rgba8(255, 255, 255, 0.45),
-            chrome_foreground: rgba8(255, 255, 255, 0.59),
-            chrome_hover: rgba8(255, 255, 255, 0.077),
-            chrome_pressed: rgba8(255, 255, 255, 0.103),
-            chrome_disabled: rgba8(255, 255, 255, 0.25),
+            sidebar_row_text: rgba8(217, 217, 217, 1.),
+            sidebar_dim_text: rgba8(255, 255, 255, 0.45),
+            sidebar_folder_stroke: rgba8(240, 240, 240, 1.),
+            sidebar_folder_back: rgba8(150, 150, 150, 1.),
+            sidebar_folder_fill: rgba8(0, 0, 0, 1.),
+            sidebar_chrome_foreground: rgba8(255, 255, 255, 0.59),
+            sidebar_chrome_disabled_foreground: rgba8(255, 255, 255, 0.25),
+            sidebar_chrome_pressed_foreground: rgba8(255, 255, 255, 0.92),
+            sidebar_chrome_hover: rgba8(255, 255, 255, 0.077),
+            sidebar_chrome_pressed: rgba8(255, 255, 255, 0.103),
+            sidebar_dock_foreground: rgba8(255, 255, 255, 0.21),
+            split_focused_pane_border: rgba8(0, 0, 0, 1.),
+            split_focused_pane_glow: rgba8(255, 255, 255, 1.),
+            split_chip: rgba8(255, 255, 255, 0.07),
+            split_chip_focused: rgba8(255, 255, 255, 0.16),
             current_url_row: rgba8(255, 255, 255, 0.1),
             current_url_row_hover: rgba8(255, 255, 255, 0.15),
-            current_url_text: rgba8(255, 255, 255, 0.6),
-            divider: rgba8(255, 255, 255, 0.15),
+            current_url_button_hover: rgba8(255, 255, 255, 0.077),
+            row_close_hover: rgba8(255, 255, 255, 0.077),
+            row_close_foreground: rgba8(255, 255, 255, 0.59),
+            sidebar_divider: rgba8(255, 255, 255, 0.15),
+            sidebar_overlay_border: rgba8(255, 255, 255, 0.3),
+            sidebar_top_chrome_divider: rgba8(255, 255, 255, 0.2),
+            sidebar_clear_button_foreground: rgba8(255, 255, 255, 0.3),
+            sidebar_drop_target_band: rgba8(255, 255, 255, 0.45),
+            sidebar_drop_indicator: rgba8(255, 255, 255, 0.96),
             primary_text: rgba8(255, 255, 255, 0.92),
             secondary_text: rgba8(255, 255, 255, 0.58),
-            command_bar_background: rgb8(38, 38, 42),
-            command_bar_border: rgba8(255, 255, 255, 0.12),
-            command_bar_selection: rgb8(66, 72, 207),
-            accent: rgb8(56, 113, 224),
+            sidebar_pinned_slash: rgba8(255, 255, 255, 0.3),
+            current_url_text: rgba8(255, 255, 255, 0.6),
+            button_background: rgba8(255, 255, 255, 0.1),
+            button_hover_background: rgba8(255, 255, 255, 0.16),
+            button_border: rgba8(255, 255, 255, 0.12),
+            button_hover_border: rgba8(255, 255, 255, 0.2),
+            button_disabled_foreground: rgba8(255, 255, 255, 0.32),
+            chrome_button_hover_background: rgba8(255, 255, 255, 0.14),
+            chrome_button_pressed_background: rgba8(255, 255, 255, 0.2),
+            chrome_button_hover_foreground: rgba8(255, 255, 255, 0.98),
+            chrome_button_pressed_foreground: rgba8(255, 255, 255, 1.),
+            chrome_button_highlight_glow: rgba8(255, 255, 255, 0.1),
+            resize_handle: rgba8(255, 255, 255, 0.16),
+            resize_handle_hover: rgba8(255, 255, 255, 0.28),
+            command_bar_backdrop_tint: rgba8(0, 0, 0, 0.34),
+            command_bar_panel_tint: rgba8(26, 26, 26, 1.),
+            command_bar_panel_border: rgba8(255, 255, 255, 0.12),
+            command_bar_field_tint: rgba8(255, 255, 255, 0.06),
+            command_bar_field_border: rgba8(255, 255, 255, 0.08),
+            command_bar_placeholder: rgba8(255, 255, 255, 0.36),
+            command_bar_completion: rgba8(255, 255, 255, 0.5),
+            command_bar_row_selected_text: rgba8(255, 255, 255, 1.),
+            command_bar_row_text: rgba8(255, 255, 255, 0.8),
+            command_bar_row_detail: rgba8(255, 255, 255, 0.5),
+            command_bar_row_icon: rgba8(255, 255, 255, 0.7),
+            command_bar_suggestion_selected: rgba8(255, 255, 255, 0.1),
+            incognito_banner_background: rgba8(0, 0, 0, 1.),
+            incognito_banner_border: rgba8(255, 255, 255, 0.12),
+            incognito_banner_text: rgba8(255, 255, 255, 0.86),
+            find_bar_fill: rgba8(21, 28, 48, 1.),
+            find_bar_text: rgba8(255, 255, 255, 0.8),
+            find_bar_placeholder: rgba8(255, 255, 255, 0.45),
+            find_bar_symbol: rgba8(255, 255, 255, 0.55),
+            find_bar_control: rgba8(255, 255, 255, 0.9),
+            find_bar_control_hover: rgba8(255, 255, 255, 0.1),
+            find_bar_control_disabled: rgba8(255, 255, 255, 0.3),
+            find_bar_divider: rgba8(0, 0, 0, 0.1),
+            find_bar_not_found: rgba8(201, 51, 51, 1.),
+            tooltip_background: rgba8(0, 0, 0, 1.),
+            tooltip_border: rgba8(255, 255, 255, 0.1),
+            tooltip_text: rgba8(217, 217, 217, 1.),
+            tooltip_caption: rgba8(217, 217, 217, 0.66),
+            tooltip_key_background: rgba8(204, 204, 204, 1.),
+            tooltip_key_base: rgba8(128, 128, 128, 1.),
+            tooltip_key_text: rgba8(0, 0, 0, 0.92),
         }
-    }
-
-    pub fn content_background_hsla(&self) -> Hsla {
-        self.content_background.into()
     }
 }
 

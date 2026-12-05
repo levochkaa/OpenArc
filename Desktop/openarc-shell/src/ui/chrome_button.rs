@@ -1,0 +1,265 @@
+//! The chrome's symbol buttons: the AppKit interface's `BrowserNativeChromeButton` with the same geometry,
+//! colors and motion. The hover fill fades in and out, a press darkens it and moves the symbol (compresses,
+//! nudges or turns it) along the style's curves, both ways, from where the motion is.
+
+use gpui::{
+    App, Div, ElementId, InteractiveElement as _, MouseButton, Pixels, Rgba, Stateful, Transformation, Window, div,
+    point, prelude::*, px, radians, size, svg,
+};
+
+use super::{
+    motion::{Animated, Curve},
+    symbols::{Weight, symbol},
+    theme::{self, Theme},
+};
+
+/// How a press moves the symbol.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum PressEffect {
+    None,
+    Up,
+    Down,
+    Left,
+    Right,
+    Compress,
+    RotateClockwise,
+}
+
+/// A button's look, `BrowserNativeChromeButtonStyle` field for field.
+#[derive(Clone, Copy, Debug)]
+pub struct ButtonStyle {
+    pub size: Pixels,
+    pub corner_radius: Pixels,
+    pub symbol_size: f32,
+    pub symbol_weight: Weight,
+    pub foreground: Rgba,
+    pub hover_background: Rgba,
+    pub pressed_background: Option<Rgba>,
+    /// A fill shown without hover, under the hover one.
+    pub resting_background: Option<Rgba>,
+    pub pressed_foreground: Option<Rgba>,
+    pub disabled_foreground: Option<Rgba>,
+    pub pressed_scale: f32,
+    pub compresses_background: bool,
+    pub hover_curve: Curve,
+    pub press_curve: Curve,
+}
+
+impl ButtonStyle {
+    fn base(theme: &Theme, size: Pixels, corner_radius: Pixels, symbol_size: f32, weight: Weight) -> Self {
+        Self {
+            size,
+            corner_radius,
+            symbol_size,
+            symbol_weight: weight,
+            foreground: theme.secondary_text,
+            hover_background: theme.row_hover,
+            pressed_background: None,
+            resting_background: None,
+            pressed_foreground: None,
+            disabled_foreground: None,
+            pressed_scale: 1.,
+            compresses_background: true,
+            hover_curve: Curve::HOVER,
+            press_curve: Curve::PRESS,
+        }
+    }
+
+    /// The sidebar header's toggle, Back, Forward and Reload.
+    pub fn sidebar_navigation(theme: &Theme) -> Self {
+        Self {
+            foreground: theme.sidebar_chrome_foreground,
+            hover_background: theme.sidebar_chrome_hover,
+            pressed_background: Some(theme.sidebar_chrome_pressed),
+            pressed_foreground: Some(theme.sidebar_chrome_pressed_foreground),
+            disabled_foreground: Some(theme.sidebar_chrome_disabled_foreground),
+            ..Self::base(
+                theme,
+                theme::SIDEBAR_CHROME_BUTTON_SIZE,
+                theme::SIDEBAR_CHROME_BUTTON_RADIUS,
+                theme::SIDEBAR_CHROME_SYMBOL_SIZE,
+                Weight::Regular,
+            )
+        }
+    }
+
+    /// A Space's icon in the footer's dock.
+    pub fn sidebar_dock_space(theme: &Theme) -> Self {
+        Self {
+            foreground: theme.sidebar_dock_foreground,
+            hover_background: theme.sidebar_chrome_hover,
+            pressed_foreground: Some(theme.sidebar_chrome_pressed_foreground),
+            pressed_scale: 0.95,
+            hover_curve: Curve::STANDARD,
+            press_curve: Curve::DOCK_PRESS,
+            ..Self::base(
+                theme,
+                theme::SIDEBAR_CHROME_BUTTON_SIZE,
+                theme::SIDEBAR_CHROME_BUTTON_RADIUS,
+                theme::SIDEBAR_CHROME_SYMBOL_SIZE,
+                Weight::Regular,
+            )
+        }
+    }
+
+    /// The footer's Library, New Space and + buttons.
+    pub fn sidebar_dock_action(theme: &Theme) -> Self {
+        Self { foreground: theme.sidebar_chrome_foreground, ..Self::sidebar_dock_space(theme) }
+    }
+
+    /// A row's close button.
+    pub fn sidebar_close(theme: &Theme) -> Self {
+        Self {
+            foreground: theme.row_close_foreground,
+            hover_background: theme.row_close_hover,
+            pressed_background: Some(theme.sidebar_chrome_pressed),
+            pressed_foreground: Some(theme.sidebar_chrome_pressed_foreground),
+            pressed_scale: theme::CLOSE_BUTTON_PRESSED_SCALE,
+            ..Self::base(theme, theme::CLOSE_BUTTON_SIZE, px(6.), 11., Weight::Bold)
+        }
+    }
+
+    /// The address row's actions.
+    pub fn current_url(theme: &Theme) -> Self {
+        Self {
+            foreground: theme.sidebar_chrome_foreground,
+            hover_background: theme.current_url_button_hover,
+            pressed_scale: theme::CLOSE_BUTTON_PRESSED_SCALE,
+            ..Self::base(theme, px(28.), px(9.), 14., Weight::Semibold)
+        }
+    }
+}
+
+/// Per-button motion, kept across frames by the button's id.
+pub struct ButtonMotion {
+    hover: Animated,
+    press: Animated,
+}
+
+fn mix(from: Rgba, to: Rgba, fraction: f32) -> Rgba {
+    let fraction = fraction.clamp(0., 1.);
+    Rgba {
+        r: from.r + (to.r - from.r) * fraction,
+        g: from.g + (to.g - from.g) * fraction,
+        b: from.b + (to.b - from.b) * fraction,
+        a: from.a + (to.a - from.a) * fraction,
+    }
+}
+
+/// A button showing `symbol_name`. Add `on_click`, the accessibility id and its tooltip to the result.
+pub fn chrome_button(
+    id: impl Into<ElementId>,
+    symbol_name: &str,
+    style: ButtonStyle,
+    effect: PressEffect,
+    enabled: bool,
+    theme: &Theme,
+    window: &mut Window,
+    cx: &mut App,
+) -> Stateful<Div> {
+    let id = id.into();
+    let motion = window
+        .use_keyed_state(id.clone(), cx, |_, _| ButtonMotion { hover: Animated::new(0.), press: Animated::new(0.) });
+    let (hover, press, running) = {
+        let motion = motion.read(cx);
+        (motion.hover.value(), motion.press.value(), motion.hover.is_running() || motion.press.is_running())
+    };
+    if running {
+        window.request_animation_frame();
+    }
+    let press = if enabled { press } else { 0. };
+    let hover = if enabled { hover } else { 0. };
+
+    // The hover fill darkens toward the pressed fill and draws in a little while pressed.
+    let hover_alpha = style.hover_background.a;
+    let pressed_alpha = style.pressed_background.map_or(hover_alpha, |pressed| pressed.a);
+    let fill = Rgba { a: (hover_alpha + (pressed_alpha - hover_alpha) * press) * hover, ..style.hover_background };
+    let compression = if !style.compresses_background {
+        0.
+    } else if style.pressed_scale == 1. {
+        0.05
+    } else {
+        1. - style.pressed_scale
+    };
+    let inset = style.size * (compression / 2. * press);
+
+    let tint = if !enabled {
+        style.disabled_foreground.unwrap_or(theme.button_disabled_foreground)
+    } else {
+        mix(style.foreground, style.pressed_foreground.unwrap_or(theme.chrome_button_pressed_foreground), press)
+    };
+    let glyph = symbol(symbol_name, style.symbol_size, style.symbol_weight);
+    let mut scale = 1. - (1. - style.pressed_scale) * press;
+    let mut transformation = Transformation::default();
+    match effect {
+        PressEffect::Up => transformation = transformation.with_translation(point(px(0.), px(-2. * press))),
+        PressEffect::Down => transformation = transformation.with_translation(point(px(0.), px(2. * press))),
+        PressEffect::Left => transformation = transformation.with_translation(point(px(-2. * press), px(0.))),
+        PressEffect::Right => transformation = transformation.with_translation(point(px(2. * press), px(0.))),
+        PressEffect::RotateClockwise => {
+            transformation = transformation.with_rotation(radians(std::f32::consts::FRAC_PI_2 * press))
+        }
+        PressEffect::Compress => scale *= 1. - if style.pressed_scale == 1. { 0.1 } else { 0. } * press,
+        PressEffect::None => {}
+    }
+    transformation = transformation.with_scaling(size(scale, scale));
+
+    let on_hover = {
+        let motion = motion.clone();
+        let curve = style.hover_curve;
+        let press_curve = style.press_curve;
+        move |hovered: &bool, _: &mut Window, cx: &mut App| {
+            motion.update(cx, |motion, cx| {
+                motion.hover.set(if *hovered { 1. } else { 0. }, curve);
+                if !*hovered {
+                    motion.press.set(0., press_curve);
+                }
+                cx.notify();
+            });
+        }
+    };
+    let press_to = |target: f32| {
+        let motion = motion.clone();
+        let curve = style.press_curve;
+        move |_: &gpui::MouseDownEvent, _: &mut Window, cx: &mut App| {
+            motion.update(cx, |motion, cx| {
+                motion.press.set(target, curve);
+                cx.notify();
+            });
+        }
+    };
+    let release = |motion: gpui::Entity<ButtonMotion>, curve: Curve| {
+        move |_: &gpui::MouseUpEvent, _: &mut Window, cx: &mut App| {
+            motion.update(cx, |motion, cx| {
+                motion.press.set(0., curve);
+                cx.notify();
+            });
+        }
+    };
+
+    div()
+        .id(id)
+        .relative()
+        .flex_none()
+        .size(style.size)
+        .when_some(style.resting_background, |button, resting| button.bg(resting).rounded(style.corner_radius))
+        .child(div().absolute().top(inset).left(inset).right(inset).bottom(inset).rounded(style.corner_radius).bg(fill))
+        .child(
+            svg()
+                .path(glyph.path)
+                .absolute()
+                .left((style.size - glyph.size.width) / 2.)
+                .top((style.size - glyph.size.height) / 2.)
+                .w(glyph.size.width)
+                .h(glyph.size.height)
+                .text_color(tint)
+                .with_transformation(transformation),
+        )
+        .on_hover(on_hover)
+        .when(enabled, |button| {
+            button
+                .on_mouse_down(MouseButton::Left, press_to(1.))
+                .on_mouse_up(MouseButton::Left, release(motion.clone(), style.press_curve))
+                .on_mouse_up_out(MouseButton::Left, release(motion.clone(), style.press_curve))
+        })
+}

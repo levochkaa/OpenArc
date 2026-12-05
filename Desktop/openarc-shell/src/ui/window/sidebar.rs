@@ -1,0 +1,485 @@
+//! The sidebar under the header: the selected Space's page (its title row, pinned rows, the divider, New Tab and
+//! the other tabs) and the footer's dock. Geometry, colors and motion follow the AppKit interface's
+//! `BrowserNativeSidebarNSView`, `BrowserNativeSidebarRowNSView` and `BrowserNativeSidebarFooterNSView`.
+
+use gpui::{
+    AnyElement, App, Context, Entity, InteractiveElement as _, MouseButton, Pixels, Role, SharedString, Window, div,
+    prelude::*, px, svg,
+};
+
+use super::{BrowserWindow, DraggedTab, NewTab};
+use crate::{
+    session::SidebarRow,
+    ui::{
+        chrome_button::{ButtonStyle, PressEffect, chrome_button},
+        motion::{Animated, Curve},
+        symbols::{Weight, symbol},
+        theme::{self, Theme},
+    },
+};
+
+/// A row's press: it shrinks a little and bounces back.
+pub struct RowMotion {
+    press: Animated,
+}
+
+/// The row's press scale now, asking for frames while it moves.
+fn row_press(id: &SharedString, window: &mut Window, cx: &mut App) -> (Entity<RowMotion>, f32) {
+    let motion = window
+        .use_keyed_state(SharedString::from(format!("press-{id}")), cx, |_, _| RowMotion { press: Animated::new(0.) });
+    let (press, running) = {
+        let motion = motion.read(cx);
+        (motion.press.value(), motion.press.is_running())
+    };
+    if running {
+        window.request_animation_frame();
+    }
+    (motion, 1. - (1. - theme::ROW_PRESSED_SCALE) * press)
+}
+
+fn set_press(motion: &Entity<RowMotion>, pressed: bool, cx: &mut App) {
+    motion.update(cx, |motion, cx| {
+        motion.press.set(if pressed { 1. } else { 0. }, Curve::ROW_PRESS);
+        cx.notify();
+    });
+}
+
+/// What a row shows; its layout is the same for every kind.
+struct RowLook {
+    id: SharedString,
+    title: SharedString,
+    title_size: Pixels,
+    semibold: bool,
+    title_color: gpui::Rgba,
+    /// The title's start: `ROW_TITLE_X` plus the 2 pt a label draws its text inside its frame.
+    title_x: Pixels,
+    icon: Option<AnyElement>,
+    icon_size: gpui::Size<Pixels>,
+    fill: Option<gpui::Rgba>,
+    indent: Pixels,
+    trailing: Pixels,
+}
+
+/// Lays out one row, scaled by `scale` about its middle as a press scales the AppKit row's layer.
+fn row_frame(look: RowLook, scale: f32, width: Pixels) -> gpui::Stateful<gpui::Div> {
+    let height = theme::ROW_HEIGHT;
+    let scaled = |x: Pixels| width / 2. + (x - width / 2.) * scale;
+    let icon_x = look.indent + (theme::ROW_LEADING_COLUMN - look.icon_size.width) / 2.;
+    let surface_left = scaled(look.indent);
+    let surface_right = width - scaled(width);
+    let surface_top = height / 2. - height / 2. * scale;
+    let title_left = scaled(look.title_x);
+    let title_right = width - scaled(look.trailing);
+    div()
+        .id(look.id)
+        .relative()
+        .flex_none()
+        .w_full()
+        .h(height)
+        .when_some(look.fill, |row, fill| {
+            row.child(
+                div()
+                    .absolute()
+                    .left(surface_left)
+                    .right(surface_right)
+                    .top(surface_top)
+                    .bottom(surface_top)
+                    .rounded(theme::ROW_RADIUS * scale)
+                    .bg(fill),
+            )
+        })
+        .when_some(look.icon, |row, icon| {
+            let icon_width = look.icon_size.width * scale;
+            let icon_height = look.icon_size.height * scale;
+            row.child(
+                div()
+                    .absolute()
+                    .left(scaled(icon_x + look.icon_size.width / 2.) - icon_width / 2.)
+                    .top((height - icon_height) / 2.)
+                    .w(icon_width)
+                    .h(icon_height)
+                    .child(icon),
+            )
+        })
+        .child(
+            div()
+                .absolute()
+                .left(title_left)
+                .right(title_right)
+                .top((height - px(17.) * scale) / 2.)
+                .h(px(17.) * scale)
+                .overflow_hidden()
+                .whitespace_nowrap()
+                .text_ellipsis()
+                .text_size(look.title_size * scale)
+                .line_height(px(17.) * scale)
+                .when(look.semibold, |title| title.font_weight(gpui::FontWeight::SEMIBOLD))
+                .text_color(look.title_color)
+                .child(look.title),
+        )
+}
+
+/// A page's icon until the shell loads site icons: the sidebar's plain rounded square.
+fn fallback_icon(theme: &Theme) -> AnyElement {
+    let tint = if theme.dark {
+        gpui::Rgba { r: 1., g: 1., b: 1., a: 0.13 }
+    } else {
+        gpui::Rgba { r: 0., g: 0., b: 0., a: 0.13 }
+    };
+    div().size_full().p(px(1.)).child(div().size_full().rounded(px(3.)).bg(tint)).into_any_element()
+}
+
+impl BrowserWindow {
+    pub(super) fn render_sidebar(&mut self, theme: &Theme, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        let header = self.render_header(theme, window, cx);
+        let page = self.render_space_page(theme, window, cx);
+        let footer = self.render_footer(theme, window, cx);
+        div()
+            .id("browser.sidebar")
+            .w(self.sidebar_width)
+            .h_full()
+            .flex_none()
+            .flex()
+            .flex_col()
+            .p(theme::SIDEBAR_OUTER_PADDING)
+            .child(header)
+            .child(div().flex_1().min_h_0().pt(theme::SIDEBAR_LIST_TOP_SPACING).child(page))
+            .child(footer)
+            .into_any_element()
+    }
+
+    /// The selected Space: its title row, then its rows in a list that scrolls.
+    fn render_space_page(&mut self, theme: &Theme, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        let width = self.sidebar_width - theme::SIDEBAR_OUTER_PADDING * 2.;
+        let rows = self.session.selected_rows();
+        let space = self.session.selected_space().clone();
+        let space_id: SharedString = format!("browser.sidebar.space-header.{}", space.id).into();
+        let hovered_space = self.hovered_row.as_deref() == Some(space_id.as_ref());
+        let title_row = row_frame(
+            RowLook {
+                id: space_id.clone(),
+                title: space.title.clone().into(),
+                title_size: theme::SPACE_FONT_SIZE,
+                semibold: true,
+                title_color: theme.sidebar_dim_text,
+                // A Space without its own icon shows only its name.
+                title_x: theme::SIDEBAR_SPACE_TITLE_X + px(2.),
+                icon: None,
+                icon_size: gpui::size(px(0.), px(0.)),
+                fill: hovered_space.then_some(theme.row_hover),
+                indent: px(0.),
+                trailing: width - theme::ROW_TRAILING_PADDING,
+            },
+            1.,
+            width,
+        )
+        .role(Role::Button)
+        .accessibility_id(space_id.clone())
+        .aria_label(space.title.clone())
+        .on_hover(cx.listener(move |this, hovered: &bool, _, cx| this.set_hovered_row(&space_id, *hovered, cx)));
+
+        let mut list = div()
+            .id("sidebar-list")
+            .flex()
+            .flex_col()
+            .gap(theme::SIDEBAR_LIST_SPACING)
+            .py(theme::SIDEBAR_LIST_END_INSET)
+            .flex_1()
+            .min_h_0()
+            .overflow_y_scroll();
+        for row in &rows.pinned {
+            list = list.child(match row {
+                SidebarRow::Tab { id, depth } => self.render_tab_row(id, *depth, width, theme, window, cx),
+                SidebarRow::Folder { id, title, depth, expanded } => {
+                    self.render_folder_row(id, title, *depth, *expanded, width, theme, cx)
+                }
+            });
+        }
+        list = list.child(
+            // The divider between the pinned rows and the others.
+            div()
+                .h(theme::DIVIDER_HEIGHT)
+                .flex_none()
+                .flex()
+                .items_center()
+                .px(theme::DIVIDER_INSET)
+                .child(div().w_full().h(theme::DIVIDER_THICKNESS).bg(theme.sidebar_divider)),
+        );
+        list = list.child(self.render_new_tab_row(width, theme, window, cx));
+        for tab in &rows.temporary {
+            list = list.child(self.render_tab_row(tab, 0, width, theme, window, cx));
+        }
+        div().size_full().flex().flex_col().child(title_row).child(list).into_any_element()
+    }
+
+    pub(super) fn set_hovered_row(&mut self, id: &str, hovered: bool, cx: &mut Context<Self>) {
+        if hovered {
+            self.hovered_row = Some(id.to_owned());
+        } else if self.hovered_row.as_deref() == Some(id) {
+            self.hovered_row = None;
+        }
+        cx.notify();
+    }
+
+    fn render_tab_row(
+        &self,
+        tab_id: &str,
+        depth: usize,
+        width: Pixels,
+        theme: &Theme,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let Some(tab) = self.session.tab(tab_id) else {
+            return div().into_any_element();
+        };
+        let id: SharedString = format!("browser.sidebar.tab.{tab_id}").into();
+        let selected = self.session.shown_tab().is_some_and(|shown| shown.id() == tab_id);
+        let hovered = self.hovered_row.as_deref() == Some(id.as_ref());
+        let title: SharedString = tab.display_title().into();
+        let indent = theme::FOLDER_INDENT * depth as f32;
+        let close_x = width - theme::CLOSE_BUTTON_TRAILING_PADDING - theme::CLOSE_BUTTON_SIZE;
+        let (motion, scale) = row_press(&id, window, cx);
+        let close = hovered.then(|| {
+            let close_id = tab_id.to_owned();
+            chrome_button(
+                SharedString::from(format!("browser.sidebar.close-tab.{tab_id}")),
+                // Pinned rows show a minus: closing one leaves it pinned.
+                if tab.is_pinned() { "drawn.minus" } else { "drawn.xmark" },
+                ButtonStyle::sidebar_close(theme),
+                PressEffect::None,
+                true,
+                theme,
+                window,
+                cx,
+            )
+            .role(Role::Button)
+            .accessibility_id(format!("browser.sidebar.close-tab.{tab_id}"))
+            .aria_label("Close Tab")
+            .absolute()
+            .left(close_x)
+            .top((theme::ROW_HEIGHT - theme::CLOSE_BUTTON_SIZE) / 2.)
+            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+            .on_click(cx.listener(move |this, _, window, cx| {
+                cx.stop_propagation();
+                this.close_tab_id(&close_id, window, cx);
+            }))
+        });
+        let select_id = tab_id.to_owned();
+        let drop_id = tab_id.to_owned();
+        let hover_id = id.clone();
+        let dragged = DraggedTab { tab: tab_id.to_owned(), title: title.clone() };
+        row_frame(
+            RowLook {
+                id: id.clone(),
+                title: title.clone(),
+                title_size: theme::ROW_FONT_SIZE,
+                semibold: false,
+                title_color: theme.sidebar_row_text,
+                title_x: indent + theme::ROW_TITLE_X + px(2.),
+                icon: Some(fallback_icon(theme)),
+                icon_size: gpui::size(theme::FAVICON_SIZE, theme::FAVICON_SIZE),
+                fill: if selected { Some(theme.row_selected) } else { hovered.then_some(theme.row_hover) },
+                indent,
+                trailing: if close.is_some() { close_x } else { width - theme::ROW_TRAILING_PADDING },
+            },
+            scale,
+            width,
+        )
+        .role(Role::Button)
+        .accessibility_id(id)
+        .aria_label(title)
+        .children(close)
+        .on_hover(cx.listener(move |this, hovered: &bool, _, cx| this.set_hovered_row(&hover_id, *hovered, cx)))
+        .on_mouse_down(MouseButton::Left, {
+            let motion = motion.clone();
+            move |_, _, cx| set_press(&motion, true, cx)
+        })
+        .on_mouse_up(MouseButton::Left, {
+            let motion = motion.clone();
+            move |_, _, cx| set_press(&motion, false, cx)
+        })
+        .on_mouse_up_out(MouseButton::Left, move |_, _, cx| set_press(&motion, false, cx))
+        .on_click(cx.listener(move |this, _, window, cx| this.select_tab(&select_id, window, cx)))
+        .on_drag(dragged, |dragged, _, _, cx| cx.new(|_| dragged.clone()))
+        .drag_over::<DraggedTab>({
+            let indicator = theme.sidebar_drop_indicator;
+            move |style, _, _, _| style.border_t_2().border_color(indicator)
+        })
+        .on_drop(cx.listener(move |this, dragged: &DraggedTab, window, cx| {
+            this.move_tab_before(&dragged.tab, &drop_id, window, cx);
+        }))
+        .into_any_element()
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn render_folder_row(
+        &self,
+        id: &str,
+        title: &str,
+        depth: usize,
+        expanded: bool,
+        width: Pixels,
+        theme: &Theme,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let row_id: SharedString = format!("browser.sidebar.folder.{id}").into();
+        let hovered = self.hovered_row.as_deref() == Some(row_id.as_ref());
+        let indent = theme::FOLDER_INDENT * depth as f32;
+        let folder = id.to_owned();
+        let hover_id = row_id.clone();
+        let glyph = symbol(if expanded { "folder" } else { "folder.fill" }, 15., Weight::Regular);
+        row_frame(
+            RowLook {
+                id: row_id.clone(),
+                title: title.to_owned().into(),
+                title_size: theme::ROW_FONT_SIZE,
+                semibold: true,
+                title_color: theme.sidebar_row_text,
+                title_x: indent + theme::ROW_TITLE_X + px(2.),
+                icon: Some(
+                    svg().path(glyph.path).size_full().text_color(theme.sidebar_folder_stroke).into_any_element(),
+                ),
+                icon_size: glyph.size,
+                fill: hovered.then_some(theme.row_hover),
+                indent,
+                trailing: width - theme::ROW_TRAILING_PADDING,
+            },
+            1.,
+            width,
+        )
+        .role(Role::Button)
+        .accessibility_id(row_id)
+        .aria_label(title.to_owned())
+        .on_hover(cx.listener(move |this, hovered: &bool, _, cx| this.set_hovered_row(&hover_id, *hovered, cx)))
+        .on_click(cx.listener(move |this, _, _, cx| {
+            this.session.toggle_folder(&folder);
+            this.schedule_save(cx);
+            cx.notify();
+        }))
+        .into_any_element()
+    }
+
+    fn render_new_tab_row(
+        &self,
+        width: Pixels,
+        theme: &Theme,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let id: SharedString = "browser.sidebar.new-tab".into();
+        let hovered = self.hovered_row.as_deref() == Some(id.as_ref());
+        let glyph = symbol("plus", theme::NEW_TAB_SYMBOL_SIZE, Weight::Regular);
+        let (motion, scale) = row_press(&id, window, cx);
+        let hover_id = id.clone();
+        row_frame(
+            RowLook {
+                id: id.clone(),
+                title: "New Tab".into(),
+                title_size: theme::ROW_FONT_SIZE,
+                semibold: false,
+                title_color: theme.sidebar_dim_text,
+                title_x: theme::ROW_TITLE_X + px(2.),
+                icon: Some(svg().path(glyph.path).size_full().text_color(theme.sidebar_dim_text).into_any_element()),
+                icon_size: glyph.size,
+                fill: hovered.then_some(theme.row_hover),
+                indent: px(0.),
+                trailing: width - theme::ROW_TRAILING_PADDING,
+            },
+            scale,
+            width,
+        )
+        .role(Role::Button)
+        .accessibility_id(id)
+        .aria_label("New Tab")
+        .on_hover(cx.listener(move |this, hovered: &bool, _, cx| this.set_hovered_row(&hover_id, *hovered, cx)))
+        .on_mouse_down(MouseButton::Left, {
+            let motion = motion.clone();
+            move |_, _, cx| set_press(&motion, true, cx)
+        })
+        .on_mouse_up(MouseButton::Left, {
+            let motion = motion.clone();
+            move |_, _, cx| set_press(&motion, false, cx)
+        })
+        .on_mouse_up_out(MouseButton::Left, move |_, _, cx| set_press(&motion, false, cx))
+        .on_click(cx.listener(|this, _, window, cx| this.new_tab(&NewTab, window, cx)))
+        .into_any_element()
+    }
+
+    /// The dock under the list: Library, the Spaces' icons, then New Space.
+    fn render_footer(&mut self, theme: &Theme, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        let action = ButtonStyle::sidebar_dock_action(theme);
+        let library = chrome_button(
+            "browser.sidebar.library",
+            "archivebox",
+            action,
+            PressEffect::Compress,
+            true,
+            theme,
+            window,
+            cx,
+        )
+        .role(Role::Button)
+        .accessibility_id("browser.sidebar.library")
+        .aria_label("Library");
+        let create = chrome_button(
+            "browser.sidebar.create-space",
+            "drawn.plus",
+            action,
+            PressEffect::Compress,
+            true,
+            theme,
+            window,
+            cx,
+        )
+        .role(Role::Button)
+        .accessibility_id("browser.sidebar.create-space")
+        .aria_label("New Space");
+        let selected = self.session.selected_space().id.clone();
+        let spaces: Vec<(String, bool)> =
+            self.session.spaces.iter().map(|space| (space.id.clone(), space.id == selected)).collect();
+        let mut dock = div().flex_1().min_w_0().h_full().flex().justify_center();
+        for (id, is_selected) in spaces {
+            let mut style = ButtonStyle::sidebar_dock_space(theme);
+            if is_selected {
+                style.foreground = theme.primary_text;
+            }
+            let select = id.clone();
+            dock = dock.child(
+                div().w(theme::SIDEBAR_DOCK_ITEM_WIDTH).h_full().flex().justify_center().child(
+                    chrome_button(
+                        SharedString::from(format!("browser.sidebar.select-space.{id}")),
+                        "space.dot",
+                        style,
+                        PressEffect::Compress,
+                        true,
+                        theme,
+                        window,
+                        cx,
+                    )
+                    .role(Role::Button)
+                    .accessibility_id(format!("browser.sidebar.select-space.{id}"))
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        this.session.select_space(&select);
+                        this.show_current_tab(window, cx);
+                        this.schedule_save(cx);
+                    })),
+                ),
+            );
+        }
+        div()
+            .flex_none()
+            .pt(theme::SIDEBAR_DOCK_TOP_INSET)
+            .pb(theme::SIDEBAR_DOCK_BOTTOM_INSET)
+            .child(
+                div()
+                    .h(theme::SIDEBAR_CHROME_BUTTON_SIZE)
+                    .flex()
+                    .gap(theme::SIDEBAR_CHROME_BUTTON_SPACING)
+                    .child(library)
+                    .child(dock)
+                    .child(create),
+            )
+            .into_any_element()
+    }
+}

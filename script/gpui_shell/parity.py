@@ -117,6 +117,18 @@ class Copy:
                  "--timestamp=none", str(bundle)], timeout=300)
         self.reset_defaults()
 
+    def refresh_library(self) -> None:
+        """Builds the shell and puts the library into the GPUI copy, so a run shows the current code."""
+        subprocess.run([str(ROOT / "script" / "gpui_shell.sh"), "build"], check=True)
+        frameworks = self.app / "Contents" / "Frameworks"
+        library = ROOT / "Desktop" / "target" / "debug" / LIBRARY
+        shutil.copy2(library, frameworks / LIBRARY)
+        run(["/usr/bin/install_name_tool", "-id", f"@rpath/{LIBRARY}", str(frameworks / LIBRARY)])
+        identity = signing_identity()
+        run(["/usr/bin/codesign", "--force", "--sign", identity, "--timestamp=none", str(frameworks / LIBRARY)])
+        run(["/usr/bin/codesign", "--force", "--sign", identity, "--timestamp=none",
+             "--preserve-metadata=identifier,entitlements,requirements,flags,runtime", str(self.app)])
+
     def reset_defaults(self) -> None:
         run(["/usr/bin/defaults", "delete", self.bundle_id], check=False)
         for key, kind, value in [
@@ -389,6 +401,7 @@ def play(steps: list[dict], out: Path, pointer: bool) -> list[dict]:
         copy.stop()
         copy.reset_defaults()
         copy.restore_profile()
+    gpui.refresh_library()
     pages = Pages()
     results = []
     try:

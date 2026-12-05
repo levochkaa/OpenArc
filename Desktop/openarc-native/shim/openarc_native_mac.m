@@ -96,3 +96,76 @@ void oa_native_order_window_back(void* view) {
   class_replaceMethod(object_getClass(window), @selector(occlusionState), (IMP)AlwaysVisibleOcclusionState, types);
   [window orderBack:nil];
 }
+
+/// Whether the system asks for less motion (Accessibility ▸ Display ▸ Reduce motion).
+bool oa_native_reduce_motion(void) {
+  return NSWorkspace.sharedWorkspace.accessibilityDisplayShouldReduceMotion;
+}
+
+/// An SF Symbol drawn in black at `scale` pixels a point, as PNG; `width` and `height` get its size in points.
+/// NULL when the system has no such symbol. The caller frees the bytes with `oa_native_free`.
+uint8_t* oa_native_symbol_png(const char* name, double point_size, double weight, double scale, double* width,
+                              double* height, size_t* length) {
+  @autoreleasepool {
+    NSString* symbol = [NSString stringWithUTF8String:name];
+    NSImageSymbolConfiguration* configuration =
+        [NSImageSymbolConfiguration configurationWithPointSize:point_size weight:(NSFontWeight)weight];
+    NSImage* image = [[NSImage imageWithSystemSymbolName:symbol accessibilityDescription:nil]
+        imageWithSymbolConfiguration:configuration];
+    if (!image) {
+      return NULL;
+    }
+    const NSSize size = image.size;
+    const NSInteger pixelsWide = (NSInteger)ceil(size.width * scale);
+    const NSInteger pixelsHigh = (NSInteger)ceil(size.height * scale);
+    NSBitmapImageRep* bitmap = [[NSBitmapImageRep alloc] initWithBitmapDataPlanes:NULL
+                                                                       pixelsWide:pixelsWide
+                                                                       pixelsHigh:pixelsHigh
+                                                                    bitsPerSample:8
+                                                                  samplesPerPixel:4
+                                                                         hasAlpha:YES
+                                                                         isPlanar:NO
+                                                                   colorSpaceName:NSCalibratedRGBColorSpace
+                                                                      bytesPerRow:0
+                                                                     bitsPerPixel:0];
+    bitmap.size = NSMakeSize(pixelsWide / scale, pixelsHigh / scale);
+    [NSGraphicsContext saveGraphicsState];
+    NSGraphicsContext.currentContext = [NSGraphicsContext graphicsContextWithBitmapImageRep:bitmap];
+    // A template symbol draws in the tint it is given; black keeps only its coverage, which GPUI colors.
+    NSImage* tinted = [image imageWithSymbolConfiguration:[NSImageSymbolConfiguration
+                                                              configurationWithHierarchicalColor:NSColor.blackColor]];
+    [(tinted ?: image) drawInRect:NSMakeRect(0, 0, size.width, size.height)
+                         fromRect:NSZeroRect
+                        operation:NSCompositingOperationSourceOver
+                         fraction:1];
+    [NSGraphicsContext restoreGraphicsState];
+    NSData* png = [bitmap representationUsingType:NSBitmapImageFileTypePNG properties:@{}];
+    if (!png.length) {
+      return NULL;
+    }
+    uint8_t* bytes = malloc(png.length);
+    memcpy(bytes, png.bytes, png.length);
+    *width = size.width;
+    *height = size.height;
+    *length = png.length;
+    return bytes;
+  }
+}
+
+void oa_native_free(void* bytes) {
+  free(bytes);
+}
+
+/// Hides the system's close, minimize and zoom buttons of the window that holds `view`: the shell draws its own in
+/// the sidebar, as the AppKit interface does.
+void oa_native_hide_window_buttons(void* view) {
+  NSWindow* window = ((__bridge NSView*)view).window;
+  for (NSNumber* type in @[ @(NSWindowCloseButton), @(NSWindowMiniaturizeButton), @(NSWindowZoomButton) ]) {
+    [window standardWindowButton:(NSWindowButton)type.integerValue].hidden = YES;
+  }
+}
+
+/// The window's close button, as a click on the system's: the window may refuse.
+void oa_native_perform_close(void* view) {
+  [((__bridge NSView*)view).window performClose:nil];
+}

@@ -5,16 +5,15 @@ use std::{collections::HashMap, rc::Rc, time::Duration};
 use gpui::{
     AnyElement, App, Bounds, Context, DragMoveEvent, Entity, FocusHandle, Focusable, InteractiveElement as _,
     KeyBinding, MouseButton, MouseMoveEvent, NativeView, Pixels, Role, SharedString, Subscription, Task, Window,
-    WindowBackgroundAppearance, WindowBounds, WindowControlArea, WindowHandle, WindowKind, WindowOptions, actions,
-    anchored, deferred, div, point, prelude::*, px, size, svg,
+    WindowBackgroundAppearance, WindowBounds, WindowHandle, WindowKind, WindowOptions, actions, anchored, deferred,
+    div, point, prelude::*, px, size,
 };
 
 use crate::{
     engine::{PageCommand, PageEngine, PageEvent, PageId},
     platform::PageSurface,
-    session::{Session, SessionStorage, SidebarRow, TabId},
+    session::{Session, SessionStorage, TabId},
     ui::{
-        assets::icon,
         command_bar::{CommandBar, CommandBarEvent, CommandBarMode, Suggestion},
         theme::{self, Theme},
     },
@@ -133,13 +132,16 @@ impl Render for DraggedTab {
             .flex()
             .items_center()
             .rounded(theme::ROW_RADIUS)
-            .bg(theme.command_bar_background)
+            .bg(theme.command_bar_panel_tint)
             .shadow_lg()
             .text_size(theme::ROW_FONT_SIZE)
-            .text_color(theme.row_text)
+            .text_color(theme.sidebar_row_text)
             .child(self.title.clone())
     }
 }
+
+mod header;
+mod sidebar;
 
 pub struct BrowserWindow {
     session: Session,
@@ -153,6 +155,10 @@ pub struct BrowserWindow {
     command_bar: Option<OpenCommandBar>,
     sidebar_visible: bool,
     sidebar_width: Pixels,
+    /// When each loading tab started loading: Stop replaces Reload after a moment.
+    loading_since: HashMap<TabId, std::time::Instant>,
+    /// The sidebar row under the pointer, by its accessibility id.
+    hovered_row: Option<String>,
     resizing_sidebar: bool,
     focus_handle: FocusHandle,
     save_task: Option<Task<()>>,
@@ -189,6 +195,8 @@ impl BrowserWindow {
             command_bar: None,
             sidebar_visible: true,
             sidebar_width: theme::SIDEBAR_WIDTH,
+            loading_since: HashMap::new(),
+            hovered_row: None,
             resizing_sidebar: false,
             focus_handle: cx.focus_handle(),
             save_task: None,
@@ -247,7 +255,7 @@ impl BrowserWindow {
         if !self.pages.contains_key(&tab_id) {
             match PageSurface::new(window, cx, reserve_shortcuts) {
                 Ok(surface) => {
-                    surface.set_background(Theme::for_window(window).content_background_hsla(), cx);
+                    surface.set_background(gpui::Hsla::from(Theme::for_window(window).content_background), cx);
                     let size = window.viewport_size();
                     let url = if tab.url().is_empty() { "about:blank" } else { tab.url() };
                     // SAFETY: the surface's handle is live while the surface is.
@@ -320,6 +328,7 @@ impl BrowserWindow {
             PageEvent::LoadingChanged { page, loading, can_go_back, can_go_forward } => {
                 if let Some(tab) = tab_of(&page) {
                     self.session.set_loading(&tab, loading, can_go_back, can_go_forward);
+                    self.note_loading(&tab, loading, cx);
                 }
             }
             PageEvent::OpenRequested { url, foreground, .. } => {
@@ -337,7 +346,7 @@ impl BrowserWindow {
                     // SAFETY: the surface's handle is live while the surface is.
                     Ok(surface) if unsafe { self.engine.attach_page(page, surface.parent()) } => {
                         surface.set_page(page, self.engine.clone());
-                        surface.set_background(Theme::for_window(window).content_background_hsla(), cx);
+                        surface.set_background(gpui::Hsla::from(Theme::for_window(window).content_background), cx);
                         self.engine.set_hidden(page, !foreground);
                         self.tabs_by_page.insert(page, tab.clone());
                         self.pages.insert(tab, LivePage::new(page, surface, window, cx));
@@ -658,356 +667,11 @@ impl BrowserWindow {
 
     // MARK: Rendering
 
-    /// `id` is also the button's accessibility id, which matches the AppKit interface's (docs/gpui-parity.md).
-    fn render_chrome_button(
-        &self,
-        id: &'static str,
-        name: &str,
-        enabled: bool,
-        theme: &Theme,
-        on_click: impl Fn(&mut Self, &mut Window, &mut Context<Self>) + 'static,
-        cx: &mut Context<Self>,
-    ) -> impl IntoElement {
-        div()
-            .id(id)
-            .role(Role::Button)
-            .accessibility_id(id)
-            .size(theme::CHROME_BUTTON_SIZE)
-            .flex()
-            .items_center()
-            .justify_center()
-            .rounded(px(9.))
-            .when(enabled, |button| {
-                button
-                    .hover(|style| style.bg(theme.chrome_hover))
-                    .active(|style| style.bg(theme.chrome_pressed))
-                    .on_click(cx.listener(move |this, _, window, cx| on_click(this, window, cx)))
-            })
-            .child(svg().path(icon(name)).size(px(16.)).text_color(if enabled {
-                theme.chrome_foreground
-            } else {
-                theme.chrome_disabled
-            }))
-    }
-
-    fn render_toolbar(&self, theme: &Theme, cx: &mut Context<Self>) -> impl IntoElement {
-        let tab = self.session.shown_tab();
-        let can_go_back = tab.is_some_and(|tab| tab.can_go_back);
-        let can_go_forward = tab.is_some_and(|tab| tab.can_go_forward);
-        let loading = tab.is_some_and(|tab| tab.loading);
-        div()
-            .h(theme::TOOLBAR_HEIGHT)
-            .flex()
-            .items_center()
-            .justify_end()
-            .gap(px(2.))
-            // macOS draws the window controls at the left of this strip.
-            .when(cfg!(target_os = "macos"), |toolbar| toolbar.pl(px(64.)))
-            .window_control_area(WindowControlArea::Drag)
-            .child(self.render_chrome_button(
-                "browser.sidebar.toggle",
-                "sidebar",
-                true,
-                theme,
-                |this, window, cx| this.toggle_sidebar(&ToggleSidebar, window, cx),
-                cx,
-            ))
-            .child(div().flex_1())
-            .child(self.render_chrome_button(
-                "browser.site.back",
-                "back",
-                can_go_back,
-                theme,
-                |this, window, cx| this.go_back(&GoBack, window, cx),
-                cx,
-            ))
-            .child(self.render_chrome_button(
-                "browser.site.forward",
-                "forward",
-                can_go_forward,
-                theme,
-                |this, window, cx| this.go_forward(&GoForward, window, cx),
-                cx,
-            ))
-            .child(self.render_chrome_button(
-                "browser.site.reload",
-                if loading { "stop" } else { "reload" },
-                tab.is_some(),
-                theme,
-                |this, window, cx| this.reload(&Reload, window, cx),
-                cx,
-            ))
-    }
-
-    fn render_address_row(&self, theme: &Theme, cx: &mut Context<Self>) -> impl IntoElement {
-        let url = self.session.shown_tab().map(|tab| tab.display_url()).unwrap_or_default();
-        let empty = url.is_empty();
-        div()
-            .id("address")
-            .role(Role::Button)
-            .accessibility_id("browser.sidebar.url")
-            .h(theme::ROW_HEIGHT)
-            .px(px(11.))
-            .flex()
-            .items_center()
-            .gap(px(8.))
-            .rounded(theme::ROW_RADIUS)
-            .bg(theme.current_url_row)
-            .hover(|style| style.bg(theme.current_url_row_hover))
-            .cursor_pointer()
-            .on_click(cx.listener(|this, _, window, cx| this.open_location(&OpenLocation, window, cx)))
-            .child(svg().path(icon("search")).size(px(13.)).flex_none().text_color(theme.current_url_text))
-            .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .overflow_hidden()
-                    .whitespace_nowrap()
-                    .text_ellipsis()
-                    .text_size(theme::ROW_FONT_SIZE)
-                    .text_color(if empty { theme.dim_text } else { theme.current_url_text })
-                    .child(if empty { "Search or Enter URL…".to_owned() } else { url }),
-            )
-    }
-
-    fn render_tab_row(&self, tab_id: &str, depth: usize, theme: &Theme, cx: &mut Context<Self>) -> AnyElement {
-        let Some(tab) = self.session.tab(tab_id) else {
-            return div().into_any_element();
-        };
-        let selected = self.session.shown_tab().is_some_and(|shown| shown.id() == tab_id);
-        let title: SharedString = tab.display_title().into();
-        let select_id = tab_id.to_owned();
-        let close_id = tab_id.to_owned();
-        let drop_id = tab_id.to_owned();
-        let group = SharedString::from(format!("tab-{tab_id}"));
-        let dragged = DraggedTab { tab: tab_id.to_owned(), title: title.clone() };
-        div()
-            .id(SharedString::from(format!("tab-row-{tab_id}")))
-            .role(Role::Button)
-            .accessibility_id(format!("browser.sidebar.tab.{tab_id}"))
-            .aria_label(title.clone())
-            .group(group.clone())
-            .h(theme::ROW_HEIGHT)
-            .pl(theme::ROW_PADDING + theme::FOLDER_INDENT * depth as f32)
-            .pr(px(6.))
-            .flex()
-            .items_center()
-            .gap(px(8.))
-            .rounded(theme::ROW_RADIUS)
-            .when(selected, |row| row.bg(theme.row_selected))
-            .when(!selected, |row| row.hover(|style| style.bg(theme.row_hover)))
-            .on_click(cx.listener(move |this, _, window, cx| this.select_tab(&select_id, window, cx)))
-            .on_drag(dragged, |dragged, _, _, cx| cx.new(|_| dragged.clone()))
-            .drag_over::<DraggedTab>({
-                let accent = theme.accent;
-                move |style, _, _, _| style.border_t_2().border_color(accent)
-            })
-            .on_drop(cx.listener(move |this, dragged: &DraggedTab, window, cx| {
-                this.move_tab_before(&dragged.tab, &drop_id, window, cx);
-            }))
-            .child(favicon(tab.url(), theme))
-            .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .overflow_hidden()
-                    .whitespace_nowrap()
-                    .text_ellipsis()
-                    .text_size(theme::ROW_FONT_SIZE)
-                    .text_color(theme.row_text)
-                    .child(title),
-            )
-            .child(
-                div()
-                    .id(SharedString::from(format!("close-{tab_id}")))
-                    .role(Role::Button)
-                    .accessibility_id(format!("browser.sidebar.close-tab.{tab_id}"))
-                    .size(theme::CLOSE_BUTTON_SIZE)
-                    .flex_none()
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .rounded(px(6.))
-                    .invisible()
-                    .group_hover(group, |style| style.visible())
-                    .hover(|style| style.bg(theme.chrome_hover))
-                    .on_click(cx.listener(move |this, _, window, cx| {
-                        cx.stop_propagation();
-                        this.close_tab_id(&close_id, window, cx);
-                    }))
-                    .child(svg().path(icon("close")).size(px(11.)).text_color(theme.chrome_foreground)),
-            )
-            .into_any_element()
-    }
-
     fn move_tab_before(&mut self, dragged: &str, target: &str, window: &mut Window, cx: &mut Context<Self>) {
         if self.session.move_tab_before(dragged, target) {
             self.show_current_tab(window, cx);
             self.schedule_save(cx);
         }
-    }
-
-    fn render_folder_row(
-        &self,
-        id: &str,
-        title: &str,
-        depth: usize,
-        expanded: bool,
-        theme: &Theme,
-        cx: &mut Context<Self>,
-    ) -> AnyElement {
-        let folder = id.to_owned();
-        div()
-            .id(SharedString::from(format!("folder-{id}")))
-            .role(Role::Button)
-            .accessibility_id(format!("browser.sidebar.folder.{id}"))
-            .aria_label(title.to_owned())
-            .h(theme::ROW_HEIGHT)
-            .pl(theme::ROW_PADDING + theme::FOLDER_INDENT * depth as f32)
-            .flex()
-            .items_center()
-            .gap(px(8.))
-            .rounded(theme::ROW_RADIUS)
-            .hover(|style| style.bg(theme.row_hover))
-            .on_click(cx.listener(move |this, _, _, cx| {
-                this.session.toggle_folder(&folder);
-                this.schedule_save(cx);
-                cx.notify();
-            }))
-            .child(svg().path(icon("folder")).size(theme::FAVICON_SIZE).text_color(theme.chrome_foreground))
-            .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .overflow_hidden()
-                    .whitespace_nowrap()
-                    .text_ellipsis()
-                    .text_size(theme::ROW_FONT_SIZE)
-                    .text_color(theme.row_text)
-                    .child(title.to_owned()),
-            )
-            .child(svg().path(icon("chevron")).size(px(10.)).mr(px(10.)).text_color(theme.dim_text).when(
-                expanded,
-                |chevron| {
-                    chevron
-                        .with_transformation(gpui::Transformation::rotate(gpui::radians(std::f32::consts::FRAC_PI_2)))
-                },
-            ))
-            .into_any_element()
-    }
-
-    fn render_sidebar(&self, theme: &Theme, cx: &mut Context<Self>) -> impl IntoElement {
-        let rows = self.session.selected_rows();
-        let space = self.session.selected_space().clone();
-        let favorites = self.session.favorites();
-        let mut list = div().id("sidebar-list").flex().flex_col().gap(px(2.)).flex_1().min_h_0().overflow_y_scroll();
-        if !favorites.is_empty() {
-            list = list.child(div().flex().flex_wrap().gap(px(8.)).pb(px(8.)).children(favorites.iter().map(|tab| {
-                let select = tab.clone();
-                let selected = self.session.shown_tab().is_some_and(|shown| shown.id() == tab);
-                let url = self.session.tab(tab).map(|tab| tab.url().to_owned()).unwrap_or_default();
-                div()
-                    .id(SharedString::from(format!("favorite-{tab}")))
-                    .role(Role::Button)
-                    .accessibility_id(format!("browser.sidebar.tab.{tab}"))
-                    .h(px(44.))
-                    .w(px(66.))
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .rounded(px(10.))
-                    .bg(if selected { theme.row_selected } else { theme.current_url_row })
-                    .hover(|style| style.bg(theme.row_hover))
-                    .on_click(cx.listener(move |this, _, window, cx| this.select_tab(&select, window, cx)))
-                    .child(favicon(&url, theme))
-            })));
-        }
-        list = list.child(
-            div()
-                .h(px(30.))
-                .px(px(5.))
-                .flex()
-                .items_center()
-                .text_size(theme::SPACE_FONT_SIZE)
-                .font_weight(gpui::FontWeight::SEMIBOLD)
-                .text_color(theme.dim_text)
-                .child(space.title.clone()),
-        );
-        for row in &rows.pinned {
-            list = list.child(match row {
-                SidebarRow::Tab { id, depth } => self.render_tab_row(id, *depth, theme, cx),
-                SidebarRow::Folder { id, title, depth, expanded } => {
-                    self.render_folder_row(id, title, *depth, *expanded, theme, cx)
-                }
-            });
-        }
-        if !rows.pinned.is_empty() {
-            list = list.child(div().mx(px(10.)).my(px(6.)).h(px(0.5)).bg(theme.divider));
-        }
-        list = list.child(
-            div()
-                .id("new-tab")
-                .role(Role::Button)
-                .accessibility_id("browser.sidebar.new-tab")
-                .h(theme::ROW_HEIGHT)
-                .px(theme::ROW_PADDING)
-                .flex()
-                .items_center()
-                .gap(px(8.))
-                .rounded(theme::ROW_RADIUS)
-                .hover(|style| style.bg(theme.row_hover))
-                .on_click(cx.listener(|this, _, window, cx| this.new_tab(&NewTab, window, cx)))
-                .child(svg().path(icon("plus")).size(px(15.)).text_color(theme.chrome_foreground))
-                .child(div().text_size(theme::ROW_FONT_SIZE).text_color(theme.chrome_foreground).child("New Tab")),
-        );
-        for tab in &rows.temporary {
-            list = list.child(self.render_tab_row(tab, 0, theme, cx));
-        }
-
-        div()
-            .w(self.sidebar_width)
-            .h_full()
-            .flex_none()
-            .flex()
-            .flex_col()
-            .px(theme::OUTER_PADDING)
-            .pb(theme::OUTER_PADDING)
-            .gap(px(8.))
-            .child(self.render_toolbar(theme, cx))
-            .child(self.render_address_row(theme, cx))
-            .child(list)
-            .child(self.render_space_switcher(theme, cx))
-    }
-
-    fn render_space_switcher(&self, theme: &Theme, cx: &mut Context<Self>) -> impl IntoElement {
-        let selected = self.session.selected_space().id.clone();
-        div().h(px(32.)).flex().items_center().justify_center().gap(px(4.)).children(self.session.spaces.iter().map(
-            |space| {
-                let id = space.id.clone();
-                let is_selected = id == selected;
-                div()
-                    .id(SharedString::from(format!("space-{id}")))
-                    .role(Role::Button)
-                    .accessibility_id(format!("browser.sidebar.select-space.{id}"))
-                    .size(px(26.))
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .rounded(px(8.))
-                    .hover(|style| style.bg(theme.chrome_hover))
-                    .on_click(cx.listener(move |this, _, window, cx| {
-                        this.session.select_space(&id);
-                        this.show_current_tab(window, cx);
-                        this.schedule_save(cx);
-                    }))
-                    .child(
-                        svg()
-                            .path(icon("space"))
-                            .size(if is_selected { px(12.) } else { px(8.) })
-                            .text_color(if is_selected { theme.row_text } else { theme.dim_text }),
-                    )
-            },
-        ))
     }
 
     fn render_content(&self, theme: &Theme) -> impl IntoElement {
@@ -1017,26 +681,38 @@ impl BrowserWindow {
             .flex_1()
             .min_w_0()
             .h_full()
-            .py(theme::OUTER_PADDING)
-            .pr(theme::OUTER_PADDING)
-            .when(!self.sidebar_visible, |content| content.pl(theme::OUTER_PADDING))
+            // The page keeps 10 pt from the window's edges; the sidebar brings its own padding.
+            .py(theme::CONTENT_EDGE_INSET)
+            .pr(theme::CONTENT_EDGE_INSET)
+            .when(!self.sidebar_visible, |content| content.pl(theme::CONTENT_EDGE_INSET))
             .child(
                 div()
                     .size_full()
                     .rounded(theme::CONTENT_RADIUS)
                     .overflow_hidden()
                     .bg(theme.content_background)
-                    .shadow_sm()
+                    // The page's shadow: radius 3, 25 % black, 1 pt down.
+                    .shadow(vec![gpui::BoxShadow {
+                        color: gpui::hsla(0., 0., 0., 0.25),
+                        offset: point(px(0.), px(1.)),
+                        blur_radius: px(6.),
+                        spread_radius: px(0.),
+                        inset: false,
+                    }])
                     .map(|frame| match page {
-                        Some(page) => frame.relative().child(page).child(rounded_corners(theme.window_background)),
+                        Some(page) => frame.relative().child(page).child(rounded_corners(theme.solid_background)),
                         None => frame.child(
-                            div().size_full().flex().items_center().justify_center().text_color(theme.dim_text).child(
-                                if cfg!(target_os = "macos") {
+                            div()
+                                .size_full()
+                                .flex()
+                                .items_center()
+                                .justify_center()
+                                .text_color(theme.sidebar_dim_text)
+                                .child(if cfg!(target_os = "macos") {
                                     "Press ⌘T to open a page"
                                 } else {
                                     "Press Ctrl+T to open a page"
-                                },
-                            ),
+                                }),
                         ),
                     }),
             )
@@ -1075,7 +751,7 @@ impl Render for BrowserWindow {
             .track_focus(&self.focus_handle)
             .size_full()
             .flex()
-            .bg(theme.window_background)
+            .bg(theme.solid_background)
             .font_family(theme::ui_font_family())
             .text_color(theme.primary_text)
             .on_action(cx.listener(Self::new_tab))
@@ -1093,7 +769,7 @@ impl Render for BrowserWindow {
             .capture_any_mouse_up(|event, _, _| log::debug!("mouse up at {:?}", event.position))
             .capture_key_down(|event, _, _| log::debug!("key down {:?}", event.keystroke))
             .when(self.sidebar_visible, |root| {
-                root.child(self.render_sidebar(&theme, cx)).child(
+                root.child(self.render_sidebar(&theme, window, cx)).child(
                     // The edge that resizes the sidebar.
                     div()
                         .id("sidebar-edge")
@@ -1138,35 +814,6 @@ impl Render for BrowserWindow {
                         ),
                 )
             })
-    }
-}
-
-/// A page's icon: the first letter of its site on a tinted square, until the shell loads site icons.
-fn favicon(url: &str, theme: &Theme) -> impl IntoElement {
-    let host = url.split("://").nth(1).unwrap_or(url).split('/').next().unwrap_or_default();
-    let host = host.strip_prefix("www.").unwrap_or(host);
-    let letter =
-        host.chars().find(|character| character.is_alphanumeric()).map(|character| character.to_ascii_uppercase());
-    match letter {
-        Some(letter) => div()
-            .size(theme::FAVICON_SIZE)
-            .flex_none()
-            .flex()
-            .items_center()
-            .justify_center()
-            .rounded(px(4.))
-            .bg(theme.accent)
-            .text_size(px(10.))
-            .font_weight(gpui::FontWeight::BOLD)
-            .text_color(gpui::white())
-            .child(letter.to_string())
-            .into_any_element(),
-        None => svg()
-            .path(icon("globe"))
-            .size(theme::FAVICON_SIZE)
-            .flex_none()
-            .text_color(theme.chrome_foreground)
-            .into_any_element(),
     }
 }
 

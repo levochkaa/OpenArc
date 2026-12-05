@@ -239,6 +239,38 @@ pub fn send_to_back(window: &Window) {
     let _ = window;
 }
 
+/// The AppKit view of a GPUI window (macOS).
+#[cfg(target_os = "macos")]
+fn ns_view(window: &Window) -> Option<*mut c_void> {
+    use raw_window_handle::RawWindowHandle;
+    let handle = raw_window_handle::HasWindowHandle::window_handle(window).ok()?;
+    match handle.as_raw() {
+        RawWindowHandle::AppKit(handle) => Some(handle.ns_view.as_ptr()),
+        _ => None,
+    }
+}
+
+/// macOS: hides the system's window buttons; the window draws its own in the sidebar.
+pub fn hide_system_window_buttons(window: &Window) {
+    #[cfg(target_os = "macos")]
+    if let Some(view) = ns_view(window) {
+        // SAFETY: the view belongs to a live window, on the main thread.
+        unsafe { openarc_native::hide_window_buttons(view) };
+    }
+    let _ = window;
+}
+
+/// Closes a window as its close button does: it may refuse, as a window asking first does.
+pub fn perform_close(window: &mut Window) {
+    #[cfg(target_os = "macos")]
+    if let Some(view) = ns_view(window) {
+        // SAFETY: the view belongs to a live window, on the main thread.
+        unsafe { openarc_native::perform_close(view) };
+        return;
+    }
+    window.remove_window();
+}
+
 /// Whether a page's native view covers whatever GPUI draws under it in the window. On macOS GPUI composites
 /// pages beneath its own content and draws popovers over them; elsewhere a page is a child window, so what
 /// shows over a page goes into a window of its own ([`own_popup`]).

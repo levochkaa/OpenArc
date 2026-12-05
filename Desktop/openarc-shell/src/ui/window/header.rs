@@ -1,0 +1,254 @@
+//! The sidebar header: window controls, the sidebar toggle, Back, Forward and Reload in one row, the address row
+//! under it. The AppKit interface's `BrowserNativeSidebarHeaderNSView` and `BrowserSiteControlsNSView`, point for
+//! point.
+
+use std::time::{Duration, Instant};
+
+use gpui::{
+    AnyElement, Context, InteractiveElement as _, Rgba, Role, Window, WindowControlArea, div, linear_color_stop,
+    linear_gradient, prelude::*, px, svg,
+};
+
+use super::{BrowserWindow, GoBack, GoForward, OpenLocation, Reload, ToggleSidebar};
+use crate::ui::{
+    chrome_button::{ButtonStyle, PressEffect, chrome_button},
+    symbols::{Weight, symbol},
+    theme::{self, Theme},
+    window_controls,
+};
+
+/// Stop replaces Reload once a page has loaded this long.
+pub(super) const STOP_DELAY: Duration = Duration::from_millis(500);
+
+/// `top` over `bottom`, as the eye sees a translucent fill on the window.
+fn over(top: Rgba, bottom: Rgba) -> Rgba {
+    let alpha = top.a + bottom.a * (1. - top.a);
+    let mix = |t: f32, b: f32| (t * top.a + b * bottom.a * (1. - top.a)) / alpha.max(f32::EPSILON);
+    Rgba { r: mix(top.r, bottom.r), g: mix(top.g, bottom.g), b: mix(top.b, bottom.b), a: alpha }
+}
+
+impl BrowserWindow {
+    pub(super) fn shows_stop(&self) -> bool {
+        self.session
+            .shown_tab()
+            .and_then(|tab| self.loading_since.get(tab.id()))
+            .is_some_and(|since| since.elapsed() >= STOP_DELAY)
+    }
+
+    pub(super) fn render_header(&mut self, theme: &Theme, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        let tab = self.session.shown_tab();
+        let can_go_back = tab.is_some_and(|tab| tab.can_go_back);
+        let can_go_forward = tab.is_some_and(|tab| tab.can_go_forward);
+        let has_tab = tab.is_some();
+        let shows_stop = self.shows_stop();
+        let style = ButtonStyle::sidebar_navigation(theme);
+        let step = theme::SIDEBAR_CHROME_BUTTON_SIZE + theme::SIDEBAR_CHROME_BUTTON_SPACING;
+        let controls = window_controls::window_controls(window, cx);
+        let controls_width = if controls.is_some() { window_controls::width() } else { px(0.) };
+        let toggle_x = if controls.is_some() {
+            theme::SIDEBAR_WINDOW_CONTROLS_LEADING + controls_width + theme::SIDEBAR_WINDOW_CONTROLS_TOGGLE_GAP
+        } else {
+            px(0.)
+        };
+        let button_y = theme::SIDEBAR_HEADER_BUTTON_Y;
+        let reload_right = -theme::SIDEBAR_HEADER_TRAILING_OVERHANG;
+
+        let toggle = chrome_button(
+            "browser.sidebar.toggle",
+            "sidebar.left",
+            style,
+            PressEffect::Compress,
+            true,
+            theme,
+            window,
+            cx,
+        )
+        .role(Role::Button)
+        .accessibility_id("browser.sidebar.toggle")
+        .aria_label(if self.sidebar_visible { "Hide Sidebar" } else { "Show Sidebar" })
+        .absolute()
+        .left(toggle_x)
+        .top(button_y)
+        .on_click(cx.listener(|this, _, window, cx| this.toggle_sidebar(&ToggleSidebar, window, cx)));
+        let back = chrome_button(
+            "browser.site.back",
+            "arrow.backward",
+            style,
+            PressEffect::Left,
+            can_go_back,
+            theme,
+            window,
+            cx,
+        )
+        .role(Role::Button)
+        .accessibility_id("browser.site.back")
+        .aria_label("Back")
+        .absolute()
+        .right(reload_right + step * 2.)
+        .top(button_y)
+        .when(can_go_back, |button| {
+            button.on_click(cx.listener(|this, _, window, cx| this.go_back(&GoBack, window, cx)))
+        });
+        let forward = chrome_button(
+            "browser.site.forward",
+            "arrow.forward",
+            style,
+            PressEffect::Right,
+            can_go_forward,
+            theme,
+            window,
+            cx,
+        )
+        .role(Role::Button)
+        .accessibility_id("browser.site.forward")
+        .aria_label("Forward")
+        .absolute()
+        .right(reload_right + step)
+        .top(button_y)
+        .when(can_go_forward, |button| {
+            button.on_click(cx.listener(|this, _, window, cx| this.go_forward(&GoForward, window, cx)))
+        });
+        let reload = chrome_button(
+            "browser.site.reload",
+            if shows_stop { "xmark" } else { "arrow.clockwise" },
+            style,
+            if shows_stop { PressEffect::Compress } else { PressEffect::RotateClockwise },
+            has_tab,
+            theme,
+            window,
+            cx,
+        )
+        .role(Role::Button)
+        .accessibility_id("browser.site.reload")
+        .aria_label(if shows_stop { "Stop Loading" } else { "Reload" })
+        .absolute()
+        .right(reload_right)
+        .top(button_y)
+        .when(has_tab, |button| button.on_click(cx.listener(|this, _, window, cx| this.reload(&Reload, window, cx))));
+
+        let buttons = div()
+            .relative()
+            .w_full()
+            .h(theme::CHROME_BUTTON_SIZE)
+            .flex_none()
+            .window_control_area(WindowControlArea::Drag)
+            .when_some(controls, |row, controls| {
+                row.child(
+                    div()
+                        .absolute()
+                        .left(theme::SIDEBAR_WINDOW_CONTROLS_LEADING)
+                        .top(px(0.))
+                        .h(theme::SIDEBAR_CHROME_BUTTON_SIZE)
+                        .flex()
+                        .items_center()
+                        .child(controls),
+                )
+            })
+            .child(toggle)
+            .child(back)
+            .child(forward)
+            .child(reload);
+
+        div()
+            .flex()
+            .flex_col()
+            .flex_none()
+            .gap(theme::SIDEBAR_SECTION_SPACING)
+            .child(buttons)
+            .child(self.render_address_row(theme))
+            .into_any_element()
+    }
+
+    /// The current page's address, or the search prompt with no page; a click opens the command bar on it.
+    fn render_address_row(&self, theme: &Theme) -> AnyElement {
+        let url = self.session.shown_tab().map(|tab| tab.display_url()).unwrap_or_default();
+        let placeholder = url.is_empty();
+        let background = over(theme.current_url_row, theme.solid_background);
+        let hovered_background = over(theme.current_url_row_hover, theme.solid_background);
+        // A label draws its text 2 pt inside its frame.
+        let leading = if placeholder { px(32.) } else { theme::CURRENT_URL_TEXT_LEADING } + px(2.);
+        let magnifier = symbol("magnifyingglass", 12.5, Weight::Regular);
+        let fade = |color: Rgba| {
+            // The address fades out 3 pt before the row's end, over 16 pt.
+            let width = theme::CURRENT_URL_FADE_WIDTH + px(3.);
+            let start = f32::from(theme::CURRENT_URL_FADE_WIDTH) / f32::from(width);
+            div().absolute().top(px(0.)).bottom(px(0.)).right(px(0.)).w(width).rounded_r(theme::ROW_RADIUS).bg(linear_gradient(
+                90.,
+                linear_color_stop(Rgba { a: 0., ..color }, 0.),
+                linear_color_stop(color, start),
+            ))
+        };
+        div()
+            .id("browser.sidebar.url")
+            .role(Role::Button)
+            .accessibility_id("browser.sidebar.url")
+            .aria_label(if placeholder { "Search or Enter URL..." } else { url.as_str() }.to_owned())
+            .group("address-row")
+            .relative()
+            .flex_none()
+            .h(theme::ROW_HEIGHT)
+            .w_full()
+            .rounded(theme::ROW_RADIUS)
+            .overflow_hidden()
+            .bg(background)
+            .hover(|style| style.bg(hovered_background))
+            .on_click(|_, window, cx| window.dispatch_action(Box::new(OpenLocation), cx))
+            .when(placeholder, |row| {
+                row.child(
+                    svg()
+                        .path(magnifier.path.clone())
+                        .absolute()
+                        .left(px(18.) - magnifier.size.width / 2.)
+                        .top((theme::ROW_HEIGHT - magnifier.size.height) / 2.)
+                        .w(magnifier.size.width)
+                        .h(magnifier.size.height)
+                        .text_color(theme.sidebar_dim_text),
+                )
+            })
+            .child(
+                div()
+                    .absolute()
+                    .left(leading)
+                    .right(px(0.))
+                    .top((theme::ROW_HEIGHT - px(17.)) / 2.)
+                    .h(px(17.))
+                    .overflow_hidden()
+                    .whitespace_nowrap()
+                    .text_size(px(13.))
+                    .line_height(px(17.))
+                    .text_color(if placeholder { theme.command_bar_placeholder } else { theme.current_url_text })
+                    .child(if placeholder { "Search or Enter URL...".to_owned() } else { url }),
+            )
+            .when(!placeholder, |row| {
+                row.child(fade(background).group_hover("address-row", move |style| {
+                    style.bg(linear_gradient(
+                        90.,
+                        linear_color_stop(Rgba { a: 0., ..hovered_background }, 0.),
+                        linear_color_stop(
+                            hovered_background,
+                            f32::from(theme::CURRENT_URL_FADE_WIDTH)
+                                / f32::from(theme::CURRENT_URL_FADE_WIDTH + px(3.)),
+                        ),
+                    ))
+                }))
+            })
+            .into_any_element()
+    }
+
+    /// Notes when the shown tab started loading, and redraws once Stop is due.
+    pub(super) fn note_loading(&mut self, tab: &str, loading: bool, cx: &mut Context<Self>) {
+        if !loading {
+            self.loading_since.remove(tab);
+            return;
+        }
+        if self.loading_since.contains_key(tab) {
+            return;
+        }
+        self.loading_since.insert(tab.to_owned(), Instant::now());
+        cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(STOP_DELAY).await;
+            this.update(cx, |_, cx| cx.notify()).ok();
+        })
+        .detach();
+    }
+}

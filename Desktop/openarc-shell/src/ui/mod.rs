@@ -2,10 +2,14 @@
 //! [`crate::session`] and the Rust core.
 
 pub mod assets;
+pub mod chrome_button;
 pub mod command_bar;
+pub mod motion;
+pub mod symbols;
 pub mod text_input;
 pub mod theme;
 pub mod window;
+pub mod window_controls;
 
 use std::rc::Rc;
 
@@ -98,6 +102,8 @@ pub fn open_window(
             });
             true
         });
+        // The window draws its own controls in the sidebar.
+        crate::platform::hide_system_window_buttons(window);
         if !activate {
             crate::platform::send_to_back(window);
         }

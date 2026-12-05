@@ -14,8 +14,9 @@ use windows_sys::{
             WindowsAndMessaging::{
                 CreateWindowExW, DefWindowProcW, DestroyWindow, GA_ROOT, GW_CHILD, GWLP_USERDATA, GetAncestor,
                 GetClientRect, GetWindow, GetWindowLongPtrW, HWND_BOTTOM, IDC_ARROW, LoadCursorW, RegisterClassW,
-                SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SetParent, SetWindowLongPtrW, SetWindowPos,
-                WM_ERASEBKGND, WM_PAINT, WM_SETFOCUS, WM_SIZE, WNDCLASSW, WS_CHILD, WS_CLIPCHILDREN, WS_POPUP,
+                SPI_GETCLIENTAREAANIMATION, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SetParent,
+                SetWindowLongPtrW, SetWindowPos, SystemParametersInfoW, WM_ERASEBKGND, WM_PAINT, WM_SETFOCUS, WM_SIZE,
+                WNDCLASSW, WS_CHILD, WS_CLIPCHILDREN, WS_POPUP,
             },
         },
     },
@@ -254,4 +255,12 @@ pub unsafe fn order_window_back(view: *mut c_void) {
         let root = GetAncestor(view, GA_ROOT);
         SetWindowPos(root, HWND_BOTTOM, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
     }
+}
+
+/// Whether Windows' "Animation effects" setting is off.
+pub(crate) fn client_area_animation_off() -> bool {
+    let mut on: i32 = 1;
+    // SAFETY: SPI_GETCLIENTAREAANIMATION writes a BOOL.
+    let ok = unsafe { SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, (&raw mut on).cast(), 0) };
+    ok != 0 && on == 0
 }

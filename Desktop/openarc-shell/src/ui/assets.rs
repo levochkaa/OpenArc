@@ -26,10 +26,28 @@ const ICONS: &[(&str, &[u8])] = icons![
     "stop.svg",
 ];
 
+const WINDOW_CONTROLS: &[(&str, &[u8])] = &[
+    ("CloseNormal.svg", include_bytes!("../../assets/window-controls/CloseNormal.svg")),
+    ("CloseHovered.svg", include_bytes!("../../assets/window-controls/CloseHovered.svg")),
+    ("ClosePressed.svg", include_bytes!("../../assets/window-controls/ClosePressed.svg")),
+    ("MinimizeNormal.svg", include_bytes!("../../assets/window-controls/MinimizeNormal.svg")),
+    ("MinimizeHovered.svg", include_bytes!("../../assets/window-controls/MinimizeHovered.svg")),
+    ("MinimizePressed.svg", include_bytes!("../../assets/window-controls/MinimizePressed.svg")),
+    ("FullscreenNormal.svg", include_bytes!("../../assets/window-controls/FullscreenNormal.svg")),
+    ("FullscreenHovered.svg", include_bytes!("../../assets/window-controls/FullscreenHovered.svg")),
+    ("FullscreenPressed.svg", include_bytes!("../../assets/window-controls/FullscreenPressed.svg")),
+];
+
 pub struct Assets;
 
 impl AssetSource for Assets {
     fn load(&self, path: &str) -> Result<Option<Cow<'static, [u8]>>> {
+        if path.starts_with("symbols/") {
+            return Ok(super::symbols::load(path).map(Cow::Owned));
+        }
+        if let Some(name) = path.strip_prefix("window-controls/") {
+            return Ok(WINDOW_CONTROLS.iter().find(|(file, _)| *file == name).map(|(_, bytes)| Cow::Borrowed(*bytes)));
+        }
         let name = path.strip_prefix("icons/").unwrap_or(path);
         Ok(ICONS.iter().find(|(icon, _)| *icon == name).map(|(_, bytes)| Cow::Borrowed(*bytes)))
     }
