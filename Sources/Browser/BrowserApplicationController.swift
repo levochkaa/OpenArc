@@ -4791,8 +4791,14 @@ NSMenuDelegate, NSUserInterfaceValidations {
                 !$0.isIncognito && $0.tabs.contains { $0.id == tabID } && !$0.hasNoPage(tabID)
             }
             guard let model else { return completion(nil) }
-            model.evaluateJavaScript("(document.body && document.body.innerText) || ''", inTabWithID: tabID) {
-                completion($0)
+            // The article as Reader finds it, or the whole of it a paywall hides when the page carries it.
+            model.evaluateJavaScript(
+                BrowserPageToolsScript.call("window.__openArcMacTools.readerText()", readability: true),
+                inTabWithID: tabID,
+            ) { answer in
+                struct Article: Decodable { var text: String }
+                let article = answer?.data(using: .utf8).flatMap { try? JSONDecoder().decode(Article.self, from: $0) }
+                completion(article?.text)
             }
         }
         bridge.open = { [weak self] url in self?.openAboutLink(url) }

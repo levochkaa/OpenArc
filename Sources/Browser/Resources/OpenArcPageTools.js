@@ -303,9 +303,44 @@
         readerArticle = parseArticle();
       }
     } catch (e) {}
-    const text = (readerArticle && readerArticle.textContent) || (document.body && document.body.innerText) || "";
+    const shown = (readerArticle && readerArticle.textContent) || (document.body && document.body.innerText) || "";
+    // A page behind a paywall often still carries the whole article for search engines: in its
+    // structured data or in a hidden article body. That text wins when it is clearly longer.
+    const text = [structuredArticleBody(), hiddenArticleBody()].reduce(
+      (best, candidate) => (candidate && candidate.length > best.length * 1.3 ? candidate : best),
+      shown
+    );
     return JSON.stringify({ title: (readerArticle && readerArticle.title) || document.title, text: text });
   };
+
+  /// The `articleBody` of the page's JSON-LD, as news sites publish it.
+  function structuredArticleBody() {
+    let best = "";
+    const visit = (value) => {
+      if (!value || typeof value !== "object") return;
+      if (Array.isArray(value)) return value.forEach(visit);
+      if (typeof value.articleBody === "string" && value.articleBody.length > best.length) best = value.articleBody;
+      for (const key of ["@graph", "mainEntity", "hasPart"]) visit(value[key]);
+    };
+    for (const script of document.querySelectorAll('script[type="application/ld+json"]')) {
+      try {
+        visit(JSON.parse(script.textContent));
+      } catch (e) {}
+    }
+    return best.trim();
+  }
+
+  /// The text of the page's article body, including what a paywall hides.
+  function hiddenArticleBody() {
+    let best = "";
+    for (const node of document.querySelectorAll('[itemprop="articleBody"]')) {
+      const copy = node.cloneNode(true);
+      copy.querySelectorAll("script, style, noscript, template").forEach((child) => child.remove());
+      const text = (copy.textContent || "").replace(/\s+/g, " ").trim();
+      if (text.length > best.length) best = text;
+    }
+    return best;
+  }
 
   // MARK: Summary card, for pages without an article
 

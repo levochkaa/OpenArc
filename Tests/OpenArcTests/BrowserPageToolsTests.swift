@@ -37,6 +37,14 @@ import Testing
         #expect(BrowserSearchEngine.engine(ofResultsPage: "https://en.wikipedia.org/wiki/Tide") == nil)
     }
 
+    @Test func summariesLoseTheModelsLeadIn() {
+        #expect(BrowserPageSummary.cleaned("**Here is a summary of the page:**\n\nThe Hoba meteorite weighs 60 tonnes.")
+            == "The Hoba meteorite weighs 60 tonnes.")
+        #expect(BrowserPageSummary.cleaned("Here's a summary:\nIt fell slowly.") == "It fell slowly.")
+        #expect(BrowserPageSummary.cleaned("The **largest** one: Hoba.") == "The largest one: Hoba.")
+        #expect(BrowserPageSummary.cleaned("Summary of events:\nA, then B.") == "A, then B.")
+    }
+
     // MARK: Reader settings
 
     @Test func readerSettingsRoundTripAndClamp() {

@@ -151,7 +151,7 @@ extension BrowserChromeModel {
                         prompt: BrowserPageSummary.prompt(title: article.title, text: article.text),
                     ) {
                         guard !Task.isCancelled else { return }
-                        text = partial
+                        text = BrowserPageSummary.cleaned(partial)
                         if Date().timeIntervalSince(last) > 0.25 {
                             last = Date()
                             self?.pushSummary(BrowserPageSummaryUpdate(text: text), tabID: tabID)
