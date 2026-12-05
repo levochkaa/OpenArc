@@ -2881,6 +2881,8 @@ final class BrowserMobilePhoneViewController: UIViewController {
         tip.onClose = { [weak self] in self?.closeTip() }
         tip.frame = view.bounds
         view.insertSubview(tip.glow, belowSubview: bar)
+        // Over the material's wash, under the first control.
+        bar.background.contentView.insertSubview(tip.barGlow, belowSubview: bar.tabStack)
         view.insertSubview(tip, aboveSubview: bar)
         tipView = tip
         tipTarget = tips[index].target
@@ -2897,6 +2899,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
             return
         }
         tipView.frame = view.bounds
+        tipView.barFrame = bar.frame
         tipView.controlsMiddle = bar.convert(CGPoint(x: 0, y: bar.plusButton.center.y), to: view).y
         tipView.targetFrame =
             switch tipTarget {

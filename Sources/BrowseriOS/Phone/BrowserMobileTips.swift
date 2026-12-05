@@ -97,7 +97,9 @@ enum BrowserMobileTips {
 /// A tip over the page: a dark card above the bar with its place in the
 /// row, a title and a line with the control's glyph, a ring around that
 /// control and a blue and pink glow behind it. Only the card takes touches.
-/// The glow is its own view, for the host to put under the bar.
+/// The glow is two views of its own: one for the host to put under the bar,
+/// one over the bar's material and under its controls, so the bar does not
+/// dull it.
 final class BrowserMobileTipView: UIView {
     // MARK: Internal
 
@@ -123,6 +125,10 @@ final class BrowserMobileTipView: UIView {
     static let counterPadding: CGFloat = 8.5
     static let ringWidth: CGFloat = 3.5
 
+    /// Over the bar the glow shows through most at the top edge, gone by this far down.
+    static let barGlowTop: CGFloat = 0.85
+    static let barGlowDepth: CGFloat = 70
+
     private static var titleFont: UIFont { .systemFont(ofSize: 22, weight: .bold) }
     private static var subtitleFont: UIFont { .systemFont(ofSize: 13, weight: .regular) }
 
@@ -130,6 +136,13 @@ final class BrowserMobileTipView: UIView {
 
     /// Goes under the bar, over the page, in the tip's frame.
     let glow = BrowserMobileTipGlowView()
+    /// Goes over the bar's material, under its controls; `barFrame` places it.
+    let barGlow = UIView()
+
+    /// The bar, in this view's space.
+    var barFrame = CGRect.zero {
+        didSet { setNeedsLayout() }
+    }
 
     /// The control the tip is about, in this view's space; nil for the screen's edge.
     var targetFrame: CGRect? {
@@ -151,11 +164,18 @@ final class BrowserMobileTipView: UIView {
     private let subtitleLabel = UILabel()
     private let closeButton = UIButton(type: .system)
     private let ring = CAShapeLayer()
+    private let barGlowContent = BrowserMobileTipGlowView()
+    private let barGlowFade = CAGradientLayer()
 
     init(tip: BrowserMobileTips.Tip, index: Int, count: Int) {
         self.tip = tip
         super.init(frame: .zero)
         accessibilityIdentifier = "browser.tip"
+        barGlow.isUserInteractionEnabled = false
+        barGlow.clipsToBounds = true
+        barGlow.addSubview(barGlowContent)
+        barGlowFade.colors = [UIColor(white: 0, alpha: Self.barGlowTop).cgColor, UIColor.clear.cgColor]
+        barGlow.layer.mask = barGlowFade
         ring.fillColor = UIColor.clear.cgColor
         ring.strokeColor = UIColor.white.cgColor
         ring.lineWidth = Self.ringWidth
@@ -245,6 +265,16 @@ final class BrowserMobileTipView: UIView {
         }
         CATransaction.commit()
         glow.frame = frame
+        barGlow.frame = CGRect(origin: .zero, size: barFrame.size)
+        barGlowContent.frame = CGRect(
+            x: -barFrame.minX, y: -barFrame.minY, width: bounds.width, height: bounds.height,
+        )
+        barGlowContent.target = glow.target
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        barGlowFade.frame = barGlow.bounds
+        barGlowFade.locations = [0, NSNumber(value: Double(min(Self.barGlowDepth / max(barFrame.height, 1), 1)))]
+        CATransaction.commit()
     }
 
     override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
@@ -283,11 +313,13 @@ final class BrowserMobileTipView: UIView {
     func present() {
         alpha = 0
         glow.alpha = 0
+        barGlow.alpha = 0
         card.transform = CGAffineTransform(translationX: 0, y: 12)
         counterBackground.transform = card.transform
         UIView.animate(springDuration: 0.35, bounce: 0, initialSpringVelocity: 0, delay: 0, options: []) {
             self.alpha = 1
             self.glow.alpha = 1
+            self.barGlow.alpha = 1
             self.card.transform = .identity
             self.counterBackground.transform = .identity
         }
@@ -299,8 +331,10 @@ final class BrowserMobileTipView: UIView {
         UIView.animate(withDuration: 0.2, delay: 0, options: [.curveEaseOut, .beginFromCurrentState]) {
             self.alpha = 0
             self.glow.alpha = 0
+            self.barGlow.alpha = 0
         } completion: { _ in
             self.glow.removeFromSuperview()
+            self.barGlow.removeFromSuperview()
             self.removeFromSuperview()
         }
     }
