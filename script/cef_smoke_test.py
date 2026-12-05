@@ -1888,13 +1888,7 @@ class SmokeTest:
         # Links from another app reach the copy through LaunchServices, as a click in Mail would. Depending on
         # the copy's settings a link opens in a tab or a small window: both are looked for by page title.
         def link_pages() -> dict:
-            windows = [w for w in self.copy_windows().values() if w.get("is_on_screen")]
-            titles = [w.get("title", "") for w in windows]
-            # A small window on the Chrome engine leaves its title empty; its page's web area still has the title.
-            for window in windows:
-                if window["window_id"] not in windows_before and not window.get("title"):
-                    tree = self.cua.state(self.instance.pid, window["window_id"], query="AXWebArea").get("tree_markdown", "")
-                    titles += re.findall(r'AXWebArea "([^"]*)"', tree)
+            titles = [w.get("title", "") for w in self.copy_windows().values() if w.get("is_on_screen")]
             urls = [t["url"] for t in self.instance.cli("tabs")]
             return {"redirected": "Smoke Find" in titles or any("link-redirected" in u for u in urls),
                     "dropped": "Smoke Media" in titles or any("link-blocked" in u for u in urls)}
