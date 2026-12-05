@@ -673,6 +673,31 @@ import Testing
         #expect(model.boost(forHost: "example.com").zappedSelectors == [".promo"])
     }
 
+    @Test func thePanelFollowsTheEditorsHeight() throws {
+        let (model, _) = makeBoostModel(urls: ["https://example.com"])
+        let parent = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 1200, height: 800),
+            styleMask: [.borderless],
+            backing: .buffered,
+            defer: false,
+        )
+        let controller = BrowserBoostEditorPanelController(model: model, host: "example.com", parent: parent)
+        let panel = try #require(controller.editor.view.window)
+        panel.layoutIfNeeded()
+        let before = controller.panelFrame.height
+        #expect(before == controller.editor.preferredContentSize.height)
+
+        model.updateBoost(host: "example.com") { $0.zappedSelectors = ["#ad", ".promo"] }
+        controller.editor.refresh()
+        panel.layoutIfNeeded()
+        #expect(controller.editor.preferredContentSize.height > before)
+        #expect(controller.panelFrame.height == controller.editor.preferredContentSize.height)
+
+        controller.editor.toggleAdvancedColors()
+        #expect(controller.panelFrame.height == controller.editor.preferredContentSize.height)
+        controller.close()
+    }
+
     @Test func theCodePanelSavesCSSAndJavaScript() throws {
         let (model, _) = makeBoostModel(urls: ["https://example.com"])
         let code = BrowserBoostCodeViewController(model: model, host: "example.com")

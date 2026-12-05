@@ -420,9 +420,11 @@ final class BrowserBoostEditorViewController: NSViewController {
 
         let size = NSSize(width: layout.width, height: y)
         guard size != preferredContentSize || root.frame.size != size else { return }
-        root.setFrameSize(size)
         preferredContentSize = size
+        // The panel grows first: a root already taller than its panel kept the
+        // panel from growing, and the rows under Zap fell off its bottom.
         onResize(size)
+        root.setFrameSize(size)
     }
 
     // MARK: Changes
@@ -1509,6 +1511,8 @@ private final class BrowserBoostPanelContainer: NSView {
     private var isClosed = false
 
     var host: String { editor.host }
+    /// The editor panel's frame on screen.
+    var panelFrame: NSRect { panel.frame }
 
     init(model: BrowserChromeModel, host: String, parent: NSWindow) {
         self.model = model
