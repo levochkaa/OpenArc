@@ -89,7 +89,9 @@ copy_tree() {
   step "copy Chromium $CHROMIUM_TAG from $CEF_ROOT/chromium"
   mkdir -p "$ROOT/chromium"
   # The engine's out dir is excluded, so --delete keeps it.
-  rsync -a --delete --exclude /src/out/ --exclude /src/cef/ "$CEF_ROOT/chromium/" "$ROOT/chromium/"
+  # Windows: the toolchain's case-insensitive view is a mount in the CEF tree; this tree mounts its own.
+  rsync -a --delete --exclude /src/out/ --exclude /src/cef/ \
+    --exclude /src/third_party/depot_tools/win_toolchain/vs_files/ "$CEF_ROOT/chromium/" "$ROOT/chromium/"
   step "revert CEF's changes"
   revert_tree
   printf '%s\n' "$CHROMIUM_TAG" > "$BASE_MARKER"
