@@ -14,8 +14,6 @@ final class BrowserMaxFeaturePicture: NSView {
     private static let line = NSColor(srgbRed: 0.84, green: 0.85, blue: 0.89, alpha: 1)
     private static let blue = NSColor(srgbRed: 0.25, green: 0.3, blue: 0.93, alpha: 1)
 
-    private static let askAIBackground = NSColor(srgbRed: 0.38, green: 0.71, blue: 0.45, alpha: 1)
-
     override var isFlipped: Bool { true }
 
     // MARK: Internal
@@ -51,7 +49,7 @@ final class BrowserMaxFeaturePicture: NSView {
 
     override func draw(_: NSRect) {
         if let aiSearchProvider {
-            drawTile(background: Self.askAIBackground) { drawAskAI(aiSearchProvider, in: $0) }
+            drawTile(background: Self.askAIBackground(for: aiSearchProvider)) { drawAskAI(aiSearchProvider, in: $0) }
             return
         }
         guard let feature else {
@@ -64,6 +62,11 @@ final class BrowserMaxFeaturePicture: NSView {
     /// The small square before Enable Max.
     static func badge() -> BrowserMaxFeaturePicture {
         BrowserMaxFeaturePicture(feature: nil, size: NSSize(width: 26, height: 26))
+    }
+
+    /// A light tint of the assistant's color, so its chip stands out on it.
+    private static func askAIBackground(for provider: BrowserAISearchProvider) -> NSColor {
+        provider.commandBarColor.blended(withFraction: 0.55, of: .white) ?? provider.commandBarColor
     }
 
     private static func background(for feature: BrowserMaxFeature) -> NSColor {

@@ -31,7 +31,7 @@ The model's context window is 4,096 tokens, so `BrowserMaxText.trimmed` cuts pag
 
 ## Ask AI in the Command Bar
 
-Settings › Max also holds "Ask AI in the Command Bar" (`showsAISearchSuggestion`, off by default), in its own card below the features. It needs no Apple Intelligence and stays out of Turn On All: the command bar's Ask row opens the typed text on the assistant's site, which is chosen per profile in Settings › Profiles › Search (`aiSearchProvider`). The row's picture and description name that assistant.
+Settings › Max also holds "Ask AI in the Command Bar" (`showsAISearchSuggestion`, off by default), in its own card below the features. It needs no Apple Intelligence and stays out of Turn On All: the command bar's Ask row opens the typed text on the assistant's site, which is chosen per profile in Settings › Profiles › Search (`aiSearchProvider`). The row's picture and description name that assistant; the picture is drawn in its colors (`commandBarColor`, a light tint for the tile).
 
 ## Checking
 
