@@ -87,6 +87,8 @@ final class BrowserMobilePagePanel: UIView {
     private var reloadButton = UIButton()
     private var tiles = [UIButton]()
     private var tileLabels = [UILabel]()
+    /// The light each tile takes on while pressed.
+    private var tileHighlights = [UIView]()
 
     private let displayGroup = UIView()
     private let displayHeader = BrowserMobilePagePanelRow()
@@ -281,6 +283,17 @@ final class BrowserMobilePagePanel: UIView {
             tiles.forEach { $0.removeFromSuperview() }
             tileLabels.forEach { $0.removeFromSuperview() }
             tiles = newTiles.map { _ in UIButton(type: .custom) }
+            tileHighlights = tiles.map { tile in
+                let highlight = UIView(frame: tile.bounds)
+                highlight.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+                highlight.backgroundColor = BrowserMobilePagePanelRow.pressedFill
+                highlight.layer.cornerRadius = 16
+                highlight.layer.cornerCurve = .continuous
+                highlight.isUserInteractionEnabled = false
+                highlight.alpha = 0
+                tile.insertSubview(highlight, at: 0)
+                return highlight
+            }
             tileLabels = newTiles.map { _ in UILabel() }
             tiles.forEach(body.addSubview)
             tileLabels.forEach(body.addSubview)
@@ -314,12 +327,24 @@ final class BrowserMobilePagePanel: UIView {
             button.showsMenuAsPrimaryAction = tile.menu != nil
             // Top to bottom as written, even when the menu opens upward.
             button.preferredMenuElementOrder = .fixed
-            // The tile gives under the finger.
-            button.addTarget(self, action: #selector(tilePressed(_:)), for: [.touchDown, .touchDragEnter])
-            button.addTarget(self, action: #selector(tileReleased(_:)), for: [
-                .touchUpInside, .touchUpOutside, .touchCancel, .touchDragExit,
-            ])
             let label = tileLabels[index]
+            let highlight = tileHighlights[index]
+            // The tile and its title give together under the finger, and the
+            // tile lights up.
+            BrowserMobilePressFeedback.attach(to: button, duration: 0.07) { [weak button, weak label] pressed in
+                guard let button, let label else { return }
+                UIView.performWithoutAnimation { highlight.alpha = pressed ? 1 : 0 }
+                let scale: CGFloat = pressed ? 0.95 : 1
+                let top = button.center.y - button.bounds.height / 2
+                let bottom = label.center.y + label.bounds.height / 2
+                let middle = CGPoint(x: button.center.x, y: (top + bottom) / 2)
+                for view in [button, label] as [UIView] {
+                    view.transform = CGAffineTransform(
+                        translationX: (scale - 1) * (view.center.x - middle.x),
+                        y: (scale - 1) * (view.center.y - middle.y),
+                    ).scaledBy(x: scale, y: scale)
+                }
+            }
             label.text = tile.title
             label.font = .systemFont(ofSize: 12, weight: .medium)
             label.textAlignment = .center
@@ -508,20 +533,6 @@ final class BrowserMobilePagePanel: UIView {
         }
     }
 
-    @objc private func tilePressed(_ sender: UIButton) {
-        UIView.animate(withDuration: 0.08, delay: 0, options: [.beginFromCurrentState, .allowUserInteraction]) {
-            sender.transform = CGAffineTransform(scaleX: 0.92, y: 0.92)
-        }
-    }
-
-    @objc private func tileReleased(_ sender: UIButton) {
-        UIView.animate(springDuration: 0.35, bounce: 0.3, initialSpringVelocity: 0, delay: 0, options: [
-            .beginFromCurrentState, .allowUserInteraction,
-        ]) {
-            sender.transform = .identity
-        }
-    }
-
     private func symbol(_ name: String) -> UIImage? {
         UIImage(systemName: name, withConfiguration: UIImage.SymbolConfiguration(pointSize: 14, weight: .medium))
     }
@@ -542,12 +553,10 @@ final class BrowserMobilePagePanel: UIView {
 
 /// A full-width row of the page menu: an icon and a title, leading.
 final class BrowserMobilePagePanelRow: UIControl {
-    override var isHighlighted: Bool {
-        didSet {
-            UIView.animate(withDuration: isHighlighted ? 0.05 : 0.2) {
-                self.backgroundColorOverlay.alpha = self.isHighlighted ? 1 : 0
-            }
-        }
+    /// The light a pressed row or tile takes on.
+    static let pressedFill = UIColor { $0.userInterfaceStyle == .dark
+        ? UIColor(white: 1, alpha: 0.06)
+        : UIColor(white: 0, alpha: 0.06)
     }
 
     private let icon = UIImageView()
@@ -557,11 +566,12 @@ final class BrowserMobilePagePanelRow: UIControl {
 
     override init(frame: CGRect) {
         super.init(frame: frame)
-        backgroundColorOverlay.backgroundColor = UIColor { $0.userInterfaceStyle == .dark
-            ? UIColor(white: 1, alpha: 0.08)
-            : UIColor(white: 0, alpha: 0.06)
-        }
+        backgroundColorOverlay.backgroundColor = Self.pressedFill
         backgroundColorOverlay.alpha = 0
+        // A pressed row lights up at once and goes dark at once.
+        BrowserMobilePressFeedback.attach(to: self, duration: nil) { [weak self] pressed in
+            self?.backgroundColorOverlay.alpha = pressed ? 1 : 0
+        }
         backgroundColorOverlay.isUserInteractionEnabled = false
         addSubview(backgroundColorOverlay)
         icon.contentMode = .center

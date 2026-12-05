@@ -1543,11 +1543,18 @@ final class BrowserMobilePhoneViewController: UIViewController {
             self?.closePanel()
             self?.findInPage()
         })
+        // Downloads are in Settings.
+        let isReading = tab?.state.isReading == true
         tiles.append(.init(
-            title: String(localized: "Downloads", table: "Mobile"), symbol: "arrow.down.circle",
-            identifier: "browser.downloads", isEnabled: workspace.downloads != nil,
+            title: isReading
+                ? String(localized: "Hide Reader Mode", table: "Mobile")
+                : String(localized: "Reader Mode", table: "Mobile"),
+            symbol: isReading ? "doc.plaintext.fill" : "doc.plaintext", identifier: "browser.readerModeTile",
+            isEnabled: tab?.state.canRead == true || isReading,
         ) { [weak self] in
-            self?.closePanel { self?.showDownloads() }
+            guard let self else { return }
+            workspace.isReading.toggle()
+            closePanel()
         })
         tiles.append(.init(
             title: isPinned ? String(localized: "Unpin", table: "Mobile") : String(localized: "Pin", table: "Mobile"),

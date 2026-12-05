@@ -4,8 +4,9 @@ import UIKit
 
 // MARK: - BrowserMobilePressFeedback
 
-/// A press on a control: it shrinks while the finger is down, and a finger
-/// that stays down a moment gets a light tap. A quick tap gets none.
+/// A press on a control: it shrinks or lights up while the finger is down,
+/// and a finger that stays down a moment gets a light tap. A quick tap gets
+/// none.
 @MainActor final class BrowserMobilePressFeedback {
     // MARK: Internal
 
@@ -14,25 +15,41 @@ import UIKit
 
     // MARK: Private
 
-    private let scale: CGFloat
-    private let duration: TimeInterval
+    private static let downIdentifier = UIAction.Identifier("browser.press.down")
+    private static let enterIdentifier = UIAction.Identifier("browser.press.enter")
+    private static let upIdentifier = UIAction.Identifier("browser.press.up")
+
+    private let duration: TimeInterval?
+    private let apply: (Bool) -> Void
     private weak var control: UIControl?
     private let haptic = UIImpactFeedbackGenerator(style: .light)
     private var pendingHaptic: DispatchWorkItem?
 
-    private init(control: UIControl, scale: CGFloat, duration: TimeInterval) {
+    private init(control: UIControl, duration: TimeInterval?, apply: @escaping (Bool) -> Void) {
         self.control = control
-        self.scale = scale
         self.duration = duration
+        self.apply = apply
     }
 
     /// Shrinks `control` to `scale` on a critically damped spring of
     /// `duration` while it is pressed; the control keeps the feedback.
     static func attach(to control: UIControl, scale: CGFloat, duration: TimeInterval) {
-        let feedback = BrowserMobilePressFeedback(control: control, scale: scale, duration: duration)
-        control.addAction(UIAction { _ in feedback.touchDown() }, for: .touchDown)
-        control.addAction(UIAction { _ in feedback.press(true) }, for: .touchDragEnter)
-        control.addAction(UIAction { _ in feedback.release() }, for: [
+        attach(to: control, duration: duration) { [weak control] pressed in
+            control?.transform = pressed ? CGAffineTransform(scaleX: scale, y: scale) : .identity
+        }
+    }
+
+    /// Runs `apply` with whether `control` is pressed, inside a critically
+    /// damped spring of `duration` going down and 0.1 s coming back, or at
+    /// once without one.
+    /// Attaching again replaces the last feedback.
+    static func attach(to control: UIControl, duration: TimeInterval?, apply: @escaping (Bool) -> Void) {
+        let feedback = BrowserMobilePressFeedback(control: control, duration: duration, apply: apply)
+        control.addAction(UIAction(identifier: downIdentifier) { _ in feedback.touchDown() }, for: .touchDown)
+        control.addAction(
+            UIAction(identifier: enterIdentifier) { _ in feedback.press(true) }, for: .touchDragEnter,
+        )
+        control.addAction(UIAction(identifier: upIdentifier) { _ in feedback.release() }, for: [
             .touchUpInside, .touchUpOutside, .touchCancel, .touchDragExit,
         ])
     }
@@ -56,12 +73,16 @@ import UIKit
     }
 
     private func press(_ pressed: Bool) {
-        guard let control else { return }
+        guard let duration else {
+            UIView.performWithoutAnimation { apply(pressed) }
+            return
+        }
+        // Let go, it is back within a couple of frames.
         UIView.animate(
-            springDuration: pressed ? duration : 0.35, bounce: pressed ? 0 : 0.3, initialSpringVelocity: 0, delay: 0,
+            springDuration: pressed ? duration : 0.1, bounce: 0, initialSpringVelocity: 0, delay: 0,
             options: [.beginFromCurrentState, .allowUserInteraction],
         ) {
-            control.transform = pressed ? CGAffineTransform(scaleX: self.scale, y: self.scale) : .identity
+            self.apply(pressed)
         }
     }
 }
