@@ -1,5 +1,6 @@
 // BrowserShareStore.swift
 
+import CryptoKit
 import Foundation
 
 // MARK: - BrowserShareLinkEvents
@@ -69,6 +70,12 @@ import Foundation
         let link = try await transport.publishShare(request, authSession: session)
         links.removeAll { $0.id == link.id }
         links.insert(link, at: 0)
+        switch request {
+        case .space(let collection), .folder(let collection):
+            publishedFingerprints[link.id] = Self.fingerprint(collection)
+        case .quote:
+            break
+        }
         return link
     }
 
@@ -110,5 +117,53 @@ import Foundation
         guard !links.isEmpty || loadState != .idle else { return }
         links = []
         loadState = .idle
+    }
+
+    // MARK: Live links
+
+    /// What a shared Space or folder holds now, nil once it is gone.
+    var currentCollection: (BrowserSharedLink) -> BrowserShareCollection? = { _ in nil }
+
+    /// Keeps the window's Spaces observed for `publishChangedLinks()`.
+    var sourceObservation: AnyObject?
+
+    private static let fingerprintsKey = "browser.shareFingerprints"
+    private var isPublishingChanges = false
+
+    /// What each link last published, to tell whether its source changed since.
+    private var publishedFingerprints: [String: String] {
+        get { UserDefaults.standard.dictionary(forKey: Self.fingerprintsKey) as? [String: String] ?? [:] }
+        set { UserDefaults.standard.set(newValue, forKey: Self.fingerprintsKey) }
+    }
+
+    /// A shared link follows its Space or folder: once the tabs, folders, names
+    /// or colors change, the link is published again, so everyone who opens it
+    /// gets what is there now. Links whose source is gone stay as they are.
+    func publishChangedLinks() async {
+        guard canPublish, !isPublishingChanges else { return }
+        isPublishingChanges = true
+        defer { isPublishingChanges = false }
+        if loadState != .loaded {
+            await refresh()
+        }
+        for link in links where link.kind != .quote {
+            guard let collection = currentCollection(link) else { continue }
+            let fingerprint = Self.fingerprint(collection)
+            guard publishedFingerprints[link.id] != fingerprint else { continue }
+            _ = try? await publish(link.kind == .folder ? .folder(collection) : .space(collection))
+        }
+    }
+
+    /// The parts of a collection a viewer sees, without the icons' pictures.
+    static func fingerprint(_ collection: BrowserShareCollection) -> String {
+        var lines = [collection.title, collection.icon ?? "", collection.colors.joined(separator: ",")]
+        for item in collection.items {
+            lines.append([
+                item.kind.rawValue, item.title ?? "", item.urlString ?? "", item.icon ?? "",
+                item.parent.map(String.init) ?? "",
+            ].joined(separator: "\u{1f}"))
+        }
+        return SHA256.hash(data: Data(lines.joined(separator: "\n").utf8))
+            .map { String(format: "%02x", $0) }.joined()
     }
 }
