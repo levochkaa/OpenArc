@@ -165,9 +165,9 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
 - Pinned sidebar show and hide, 0.08 s (spec); the hover sidebar (reveal delay 0.07 s, spring 0.17 s / 0.8) with
   pointer dismissal; sidebar on the right (View → Move Sidebar). GPUI: with the sidebar hidden, the pointer resting
   on the window's leading 10 pt brings it out over the page after 0.07 s on that spring, 5 pt from the window's edges
-  with 12 pt corners and AppKit's border, and it goes once the pointer is 16 pt past it (`hover-sidebar`, a pointer
-  step at a place in the window, as the edge has no accessibility element). ⌘S with it out pins it. Not yet compared
-  live; left: its resize handle reaching into the safe zone, Reveal Current Tab, the right-hand sidebar.
+  with 12 pt corners and AppKit's border, and it goes once the pointer is 16 pt past it (`hover-sidebar`, 0.3 %, a
+  pointer step at a place in the window, as the edge has no accessibility element). ⌘S with it out pins it. Left:
+  its resize handle reaching into the safe zone, Reveal Current Tab, the right-hand sidebar.
 - Sidebar resizing: snap to the default within 14 pt, double click restores it, below 82 pt hides it, at most
   500 pt, haptics (`BrowserNativeResizeHandle`). GPUI: all of it, the trackpad's alignment tap as the width snaps
   included, and the handle's line once the pointer has rested on the edge (0.5 s) or while it drags.
