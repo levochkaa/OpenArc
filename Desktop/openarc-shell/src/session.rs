@@ -583,6 +583,92 @@ impl Session {
         true
     }
 
+    /// Duplicate for a folder: a copy right below it, with copies of its folders and tabs, each tab at its pinned
+    /// page, unloaded until shown, as the Mac app's `duplicateFolder`. Returns the copy's ID.
+    pub fn duplicate_folder(&mut self, folder_id: &str) -> Option<String> {
+        let source = self.folders.iter().find(|folder| folder.id == folder_id)?.clone();
+        let parent = CoreSidebarContainer {
+            section: CoreSidebarSection::SpacePinned,
+            space_id: Some(source.space_id.clone()),
+            folder_id: source.parent_folder_id.clone(),
+        };
+        let tree = self.tree();
+        // Every container's copied items, by the copy's ID, filled in depth first.
+        let mut planned: Vec<(CoreSidebarContainer, Vec<CoreSidebarItem>)> = Vec::new();
+        let copy = self.copy_folder(&tree, &source, source.parent_folder_id.clone(), &mut planned);
+        let tree = self.tree();
+        let mut siblings = tree.items(parent.clone());
+        let position = siblings.iter().position(|item| matches!(item, CoreSidebarItem::Folder { id } if id == folder_id))?;
+        siblings.retain(|item| !matches!(item, CoreSidebarItem::Folder { id } if *id == copy));
+        siblings.insert(position + 1, CoreSidebarItem::Folder { id: copy.clone() });
+        tree.set_items(parent, siblings);
+        for (container, items) in planned {
+            tree.set_items(container, items);
+        }
+        self.apply_ranks(&tree);
+        Some(copy)
+    }
+
+    fn copy_folder(
+        &mut self,
+        tree: &CoreSidebarTree,
+        source: &CoreFolderSnapshot,
+        parent: Option<String>,
+        planned: &mut Vec<(CoreSidebarContainer, Vec<CoreSidebarItem>)>,
+    ) -> String {
+        let copy = new_id();
+        self.folders.push(CoreFolderSnapshot {
+            id: copy.clone(),
+            parent_folder_id: parent,
+            pinned_sibling_rank: None,
+            ..source.clone()
+        });
+        let inside = CoreSidebarContainer {
+            section: CoreSidebarSection::SpacePinned,
+            space_id: Some(source.space_id.clone()),
+            folder_id: Some(source.id.clone()),
+        };
+        let mut items = Vec::new();
+        for item in tree.items(inside) {
+            match item {
+                CoreSidebarItem::Tab { id } => {
+                    let Some(tab) = self.tab(&id).cloned() else { continue };
+                    let home = tab.record.pinned_url_string.clone().unwrap_or_else(|| tab.url().to_owned());
+                    let tab_id = new_id();
+                    self.tabs.push(Tab {
+                        record: CoreTabSnapshot {
+                            id: Some(tab_id.clone()),
+                            url_string: home.clone(),
+                            pinned_url_string: Some(home),
+                            pinned_folder_id: Some(copy.clone()),
+                            pinned_sibling_rank: None,
+                            last_activity_timestamp: Some(now()),
+                            ..tab.record.clone()
+                        },
+                        loading: false,
+                        can_go_back: false,
+                        can_go_forward: false,
+                    });
+                    items.push(CoreSidebarItem::Tab { id: tab_id });
+                }
+                CoreSidebarItem::Folder { id } => {
+                    let Some(nested) = self.folders.iter().find(|folder| folder.id == id).cloned() else { continue };
+                    let nested_copy = self.copy_folder(tree, &nested, Some(copy.clone()), planned);
+                    items.push(CoreSidebarItem::Folder { id: nested_copy });
+                }
+            }
+        }
+        planned.push((
+            CoreSidebarContainer {
+                section: CoreSidebarSection::SpacePinned,
+                space_id: Some(source.space_id.clone()),
+                folder_id: Some(copy.clone()),
+            },
+            items,
+        ));
+        copy
+    }
+
     fn apply_ranks(&mut self, tree: &CoreSidebarTree) {
         let ranked = tree.assign_pinned_ranks(self.layout().tabs, true);
         for planned in ranked {
@@ -1263,6 +1349,22 @@ mod tests {
         assert_eq!(session.tab("a").map(Tab::space_id), Some("home"));
         assert!(matches!(session.rows("home").pinned.first(), Some(SidebarRow::Folder { id, .. }) if *id == folder));
         assert!(session.rows("work").pinned.is_empty());
+    }
+
+    #[test]
+    fn a_duplicated_folder_comes_right_below_with_copies_inside() {
+        let mut session = sample();
+        let folder = session.create_folder(&["a".to_owned()]).unwrap();
+        let copy = session.duplicate_folder(&folder).unwrap();
+        let rows = session.rows("work").pinned;
+        let titles: Vec<String> = rows
+            .iter()
+            .map(|row| match row {
+                SidebarRow::Folder { id, .. } => if *id == folder { "folder".into() } else if *id == copy { "copy".into() } else { id.clone() },
+                SidebarRow::Tab { id, .. } => session.tab(id).map(Tab::url).unwrap_or_default().to_owned(),
+            })
+            .collect();
+        assert_eq!(titles, ["folder", "https://a.example/", "copy", "https://a.example/"]);
     }
 
     #[test]

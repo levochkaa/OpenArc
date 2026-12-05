@@ -1734,6 +1734,7 @@ impl BrowserWindow {
 #[derive(Clone, Debug)]
 enum FolderMenuAction {
     NewNested,
+    Duplicate,
     MoveTo(String),
     CopyAllLinks,
     ChangeIcon,
@@ -1764,7 +1765,7 @@ impl BrowserWindow {
         }
         items.push((MenuItem::new("Rename…", true), FolderMenuAction::Rename));
         items.push((MenuItem::separator(), FolderMenuAction::None));
-        items.push((MenuItem::new("Duplicate", false), FolderMenuAction::None));
+        items.push((MenuItem::new("Duplicate", true), FolderMenuAction::Duplicate));
         if moves {
             items.push((MenuItem::new("Move to", true), FolderMenuAction::None));
             for space in self.session.spaces.iter().filter(|space| space.id != folder.space_id) {
@@ -1808,6 +1809,9 @@ impl BrowserWindow {
                         this.session.set_folder_icon(&folder_id, None);
                     }
                     FolderMenuAction::Rename => this.begin_rename_folder(&folder_id, window, cx),
+                    FolderMenuAction::Duplicate => {
+                        this.session.duplicate_folder(&folder_id);
+                    }
                     FolderMenuAction::MoveTo(space) => {
                         this.session.move_folder_to_space(&folder_id, &space);
                         this.show_current_tab(window, cx);
