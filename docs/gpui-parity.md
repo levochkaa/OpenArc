@@ -60,8 +60,7 @@ time too, so the run keeps the moment of its own last input). A background windo
 
 A `menu` step opens a row's context menu in each copy, reads its items over accessibility and closes it with
 Escape; the report lists both menus and the items one has that the other lacks. With `choose` it picks that item
-instead and compares the windows after (`duplicate-tab`, 0.9 %: the right click leaves GPUI's row hovered under
-where the click was, as a person's pointer would; AppKit's menu, opened without the pointer, leaves none). AppKit's rows open their menu
+instead and compares the windows after (`duplicate-tab`, which opens both menus with cua-driver's right click). AppKit's rows open their menu
 through `AXShowMenu`. GPUI's accessibility adapter lists no such action and answers it with success doing nothing,
 and a right click posted to the process (`CGEventPostToPid`) never reaches its window, so its rows get cua-driver's
 background right click.
@@ -90,11 +89,13 @@ The whole scenario runs after each change to shared code, so a fix in one place 
 - A background copy is occluded. Chromium shows a page that comes out of hiding 1 s late in an occluded window, in
   both copies. Steps that show a page wait for it; a frame-exact page timing needs a visible window.
 - Hover, press and drag need the `--pointer` tier, which has only the menu steps yet.
-- While nobody uses the Mac, the GPUI copy in the background shows each change 0.4–0.8 s late (the command bar's
-  suggestions, its closing), where it shows them within a frame while someone works on the Mac; the AppKit copy
-  shows them at once either way. The command bar steps then differ by 15–26 %. The code from before the tab menu
-  does the same, so it lies in how the idle system paces the background process (Chromium's message pump on the
-  main thread, GPUI's display link), not in a step. `--mac-free` runs the pointer steps then.
+- While nobody uses the Mac, the GPUI copy in the background shows a change 0.4–0.8 s late, where it shows it
+  within a frame while someone works on the Mac; the AppKit copy shows it at once either way. The code from before
+  the tab menu does the same, so it lies in how the idle system paces the background process (Chromium's message
+  pump on the main thread, GPUI's display link). A still step therefore captures where each window comes to rest:
+  after its pause, until the picture stays the same for 0.75 s (at most 4 s more), which also waits out the
+  search engine's suggestions arriving over the network. Steps that record motion are timed from each window's own
+  first moving frame. `--mac-free` runs the pointer steps while the owner is away.
 - Windows: the same scenario over UI Automation from `windows_check.ps1`, next to the Mac's AppKit captures as the
   reference.
 
@@ -106,9 +107,10 @@ remains):
 | Step | Differs | Left |
 | --- | --- | --- |
 | Window at rest, rows selected | 0.2 % | Back stays dimmed after a restore, since the GPUI shell keeps no page history across launches |
-| ⌘T, typing | 1.0–1.1 % | History, bookmarks, notes, phones' tabs, commands and internal pages among the typed suggestions (open tabs, the typed text's page and the search engine's suggestions are there, ordered by `core_command_bar_assemble`) |
+| ⌘T, typing, ⌘L | 1.0–1.9 % | History, bookmarks, notes, phones' tabs, commands and internal pages among the typed suggestions (open tabs, the typed text's page and the search engine's suggestions are there, ordered by `core_command_bar_assemble`) |
 | ⌘S hide and show | 0.1–0.3 % | Show matches AppKit's curve within a frame. Hide can stall about 50 ms in its middle while Chromium resizes the page on the main thread, which AppKit's render-server animation does not wait for |
-| ⌥⌘→ ⌥⌘← (Space pager, theme) | 0.3–1.0 % | The address row's fade on a theme samples the gradient at one point |
+| Tab menu, Duplicate, rename in place | menus: all items but Change Icon… and Split View alike; 0.3 % after | Change Icon… (the icon picker) and Split View are unavailable in GPUI |
+| ⌥⌘→ ⌥⌘← (Space pager, theme) | 0.3–1.1 % | The address row's fade on a theme samples the gradient at one point |
 | ⌘W | 0.2 % | A closed row fades out in AppKit while the rows below close up (they move, 0.12 s, in GPUI too, and a new row fades in). Right after launch AppKit shows another tab after the close: its selection history already holds a tab it chose while restoring, which GPUI's does not; to find in AppKit's restore |
 
 Done so far: the palette (generated from `BrowserChromeColors`), SF Symbols drawn by AppKit, the window controls, chrome
@@ -120,7 +122,9 @@ shadow, field, rows, the latest tabs before anything is typed, the page and the 
 core-ordered list after. Also the Space icons in the dock and header, the folder icon swinging open (its perspective
 projected into an SVG, since GPUI has no 3D transforms), rows moving as tabs come and go, find in page on the Chrome
 engine with the find bar, the page loading bar frame for frame (the fixture's `slow.html` answers after 4 s), and
-the tab rows' context menu (the `tab-menu` and `pinned-tab-menu` steps).
+the tab rows' context menu (the `tab-menu` and `pinned-tab-menu` steps), and hover only in the key window: AppKit's
+rows and buttons track the pointer there alone (`activeInKeyWindow`), so a window in the background shows no hover
+in either.
 
 Learned on the way, for the loop and for GPUI:
 

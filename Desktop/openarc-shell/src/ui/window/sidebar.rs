@@ -252,7 +252,7 @@ impl BrowserWindow {
         let width = self.sidebar_width - theme::SIDEBAR_OUTER_PADDING * 2.;
         let rows = self.session.rows(&space.id);
         let space_id: SharedString = format!("browser.sidebar.space-header.{}", space.id).into();
-        let hovered_space = self.hovered_row.as_deref() == Some(space_id.as_ref());
+        let hovered_space = self.row_hovered(&space_id, window);
         // A Space with an icon of its own shows it before its name.
         let space_icon = (space.system_image_name != openarc_core::sync::model::default_space_icon())
             .then(|| symbol(&space.system_image_name, theme::SPACE_SYMBOL_SIZE, Weight::Regular));
@@ -379,6 +379,12 @@ impl BrowserWindow {
         div().size_full().flex().flex_col().child(title_row).child(list).into_any_element()
     }
 
+    /// Whether the row with this id shows the pointer over it: only in the key window, as the AppKit rows track the
+    /// pointer (`activeInKeyWindow`).
+    fn row_hovered(&self, id: &str, window: &Window) -> bool {
+        window.is_window_active() && self.hovered_row.as_deref() == Some(id)
+    }
+
     pub(super) fn set_hovered_row(&mut self, id: &str, hovered: bool, cx: &mut Context<Self>) {
         if hovered {
             self.hovered_row = Some(id.to_owned());
@@ -403,7 +409,7 @@ impl BrowserWindow {
         let id: SharedString = format!("browser.sidebar.tab.{tab_id}").into();
         // While the command bar opens a new tab, New Tab shows as selected instead of the tab on screen.
         let selected = !self.opens_new_tab() && self.session.shown_tab().is_some_and(|shown| shown.id() == tab_id);
-        let hovered = self.hovered_row.as_deref() == Some(id.as_ref());
+        let hovered = self.row_hovered(&id, window);
         let title: SharedString = tab.display_title().into();
         let indent = theme::FOLDER_INDENT * depth as f32;
         let away = tab.is_pinned()
@@ -538,7 +544,7 @@ impl BrowserWindow {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let row_id: SharedString = format!("browser.sidebar.folder.{id}").into();
-        let hovered = self.hovered_row.as_deref() == Some(row_id.as_ref());
+        let hovered = self.row_hovered(&row_id, window);
         let indent = theme::FOLDER_INDENT * depth as f32;
         let folder = id.to_owned();
         let hover_id = row_id.clone();
@@ -610,7 +616,7 @@ impl BrowserWindow {
         // Each Space's page has its own New Tab row, under the same accessibility id.
         let id: SharedString = "browser.sidebar.new-tab".into();
         let key: SharedString = format!("{space_id}/new-tab").into();
-        let hovered = self.hovered_row.as_deref() == Some(key.as_ref());
+        let hovered = self.row_hovered(&key, window);
         let glyph = symbol("plus", theme::NEW_TAB_SYMBOL_SIZE, Weight::Regular);
         let (motion, scale) = row_press(&key, window, cx);
         let hover_id = key.clone();

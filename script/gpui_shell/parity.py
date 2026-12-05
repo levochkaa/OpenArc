@@ -408,7 +408,7 @@ SCENARIO: list[dict] = [
     {"name": "tab-menu", "menu": "browser.sidebar.tab.", "label": "Orange", "pointer": True},
     {"name": "pinned-tab-menu", "menu": "browser.sidebar.tab.", "label": "Blue", "pointer": True},
     {"name": "duplicate-tab", "menu": "browser.sidebar.tab.", "label": "Orange", "choose": "Duplicate",
-     "settle": 1.5, "pointer": True},
+     "settle": 1.5, "pointer": True, "right_click": True},
     # A press on the tab shown renames it in its row.
     {"name": "rename-select", "press": "browser.sidebar.tab.", "label": "Violet", "settle": 1.0},
     {"name": "rename-open", "press": "browser.sidebar.tab.", "label": "Violet", "settle": 0.6},
@@ -530,8 +530,10 @@ def menu_items(step: dict, copy: Copy) -> list[str] | str:
         return f"no element {step['menu']}* labelled {step.get('label')!r}"
     # AppKit's rows show their menu through accessibility; GPUI's take a right click, which cua-driver delivers to
     # the background window (an event posted to the process does not reach it).
-    shown = run([str(BIN / "ax"), "showmenu", str(copy.pid), elements[0]["id"]], check=False).returncode == 0
-    note_own_input()
+    shown = False
+    if not step.get("right_click"):
+        shown = run([str(BIN / "ax"), "showmenu", str(copy.pid), elements[0]["id"]], check=False).returncode == 0
+        note_own_input()
     if not shown:
         x, y, width, height = elements[0]["frame"]
         window_x, window_y, window_width, _ = copy.bounds()
@@ -558,6 +560,30 @@ def menu_items(step: dict, copy: Copy) -> list[str] | str:
         copy.keys(["escape"])
     time.sleep(0.4)
     return items or "no menu opened"
+
+
+# A still step compares where each window comes to rest: after its pause, each window is captured until it stays the
+# same for STILL_FOR seconds, for at most STILL_WAIT more. What arrives late (a search engine's suggestions over the
+# network, a frame of a background copy on an idle Mac) then shows in both.
+STILL_FOR = 0.75
+STILL_WAIT = 4.0
+
+
+def settle_both(copies: tuple[Copy, Copy], scratch: Path) -> None:
+    last: dict[str, tuple[bytes, float]] = {}
+    deadline = time.monotonic() + STILL_WAIT
+    while time.monotonic() < deadline:
+        now = time.monotonic()
+        for copy in copies:
+            picture = copy.capture(scratch.with_suffix(f".{copy.kind}.png")).read_bytes()
+            seen = last.get(copy.kind)
+            if seen is None or seen[0] != picture:
+                last[copy.kind] = (picture, now)
+        if all(kind in last and now - last[kind][1] >= STILL_FOR for kind in ("appkit", "gpui")):
+            break
+        time.sleep(0.25)
+    for copy in copies:
+        scratch.with_suffix(f".{copy.kind}.png").unlink(missing_ok=True)
 
 
 def play_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
@@ -606,6 +632,7 @@ def play_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
             if problem:
                 result[f"{copy.kind}_problem"] = problem
         time.sleep(step.get("settle", 1.0))
+        settle_both(copies, out / f"{name}.settle")
     shots = {}
     for copy in copies:
         shots[copy.kind] = copy.capture(out / f"{name}.{copy.kind}.png")
