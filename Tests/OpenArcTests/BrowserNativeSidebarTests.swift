@@ -501,11 +501,35 @@ import Testing
         #expect(model.selectedSpaceID == second)
         #expect(!state.isSpacePagerDragging)
         state.update(snapshot: snapshot(model), sidebarWidth: 240, isResizing: false)
+        // Past the last Space the page gives way to the new Space's circle, resisting.
         state.updateSpacePagerScroll(by: -200, in: state.snapshot, pageWidth: 240)
         #expect(state.spacePagerDragTranslation < 0)
-        #expect(state.spacePagerDragTranslation > -240 * 0.14)
+        #expect(state.spacePagerDragTranslation > -100)
+        #expect(abs((state.spaceCreationPull ?? 0) - 100 / 150) < 0.001)
         state.finishSpacePagerScroll(in: state.snapshot, pageWidth: 240)
         #expect(model.selectedSpaceID == second)
+        #expect(model.spaceCreationDraft == nil, "A ring let go before it fills makes nothing")
+        #expect(state.spaceCreationPull == nil)
+    }
+
+    @Test func longSwipePastTheLastSpaceOpensANewOneAndSwipingBackLeavesIt() {
+        let (model, _) = makeModel()
+        let spaceCount = model.spaces.count
+        let state = BrowserNativeSidebarState(model: model, snapshot: snapshot(model), sidebarWidth: 240)
+        state.updateSpacePagerScroll(by: -200, in: state.snapshot, pageWidth: 240)
+        state.updateSpacePagerScroll(by: -120, in: state.snapshot, pageWidth: 240)
+        #expect(state.spaceCreationPull == 1)
+        state.finishSpacePagerScroll(in: state.snapshot, pageWidth: 240)
+        #expect(model.spaceCreationDraft != nil)
+        #expect(model.spaces.count == spaceCount, "The new Space waits for its page")
+        #expect(!state.isSpacePagerDragging)
+        // From the new Space's page a swipe back past the middle returns to the last Space.
+        state.updateSpacePagerScroll(by: 260, in: state.snapshot, pageWidth: 240)
+        #expect(state.spacePagerDragTranslation > 0)
+        #expect(state.spaceCreationPull == nil)
+        state.finishSpacePagerScroll(in: state.snapshot, pageWidth: 240)
+        #expect(model.spaceCreationDraft == nil)
+        #expect(model.spaces.count == spaceCount)
     }
 
     @Test func swipePastTheFirstSpacePullsTheLibrary() async throws {

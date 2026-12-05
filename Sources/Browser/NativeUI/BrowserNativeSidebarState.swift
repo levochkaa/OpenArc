@@ -7,8 +7,13 @@ import QuartzCore
 
 /// Selection, editing and space paging stay separate from the owned drag session.
 @MainActor final class BrowserNativeSidebarState {
+    /// How far a swipe goes past the last Space before a new one is ready, in swipe points.
+    static let spaceCreationPullDistance: CGFloat = 150
+
     private static let spacePagerScrollGain: CGFloat = 0.5
     private static let spacePagerQuickSwipeDuration = 0.5
+    /// The new-Space pull resists less than the bounce at the ends, so the circle has room.
+    private static let spaceCreationPullResistance: CGFloat = 110
 
     // MARK: Internal
 
@@ -61,6 +66,9 @@ import QuartzCore
     }
 
     var spacePagerDragTranslation: CGFloat = 0 { didSet { invalidate() } }
+    /// A swipe past the last Space pulls in a new one: how far, from 0 to 1 (ready),
+    /// while it does.
+    private(set) var spaceCreationPull: CGFloat? { didSet { invalidate() } }
 
     private var isLibrarySwipeActive = false
 
@@ -328,21 +336,37 @@ import QuartzCore
         spacePagerScrollVelocity = spacePagerScrollVelocity == 0 ? step : (spacePagerScrollVelocity + step) / 2
         spacePagerLastScroll = now
 
+        // The page that sets up a new Space comes after the last one.
+        let isCreating = model.spaceCreationDraft != nil
+        let index = isCreating ? snapshot.spaces.count : selectedIndex
+        let pageCount = snapshot.spaces.count + (isCreating ? 1 : 0)
         spacePagerCurve = .spaceSelect
         withoutSidebarDragAnimation {
             spacePagerRawDragTranslation += moved
-            let pullsLibrary = selectedIndex == 0 && spacePagerRawDragTranslation > 0 && model.supportsSpaces
-            spacePagerDragTranslation = pullsLibrary
-                ? 0
-                : constrainedSpacePagerTranslation(
-                    spacePagerRawDragTranslation,
-                    selectedIndex: selectedIndex,
-                    spaceCount: snapshot.spaces.count,
-                    pageWidth: pageWidth,
-                )
+            let raw = spacePagerRawDragTranslation
+            let pullsLibrary = index == 0 && raw > 0 && model.supportsSpaces
+            let pullsNewSpace = !isCreating && index == pageCount - 1 && raw < 0 && model.supportsSpaces
+            spacePagerDragTranslation =
+                if pullsLibrary {
+                    0
+                } else if pullsNewSpace {
+                    -rubberBandDistance(
+                        -raw,
+                        limit: Self.spaceCreationPullResistance,
+                        stiffness: 1,
+                    )
+                } else {
+                    constrainedSpacePagerTranslation(
+                        raw,
+                        selectedIndex: index,
+                        spaceCount: pageCount,
+                        pageWidth: pageWidth,
+                    )
+                }
+            updateSpaceCreationPull(pullsNewSpace ? min(-raw / Self.spaceCreationPullDistance, 1) : nil)
             if pullsLibrary || isLibrarySwipeActive {
                 isLibrarySwipeActive = true
-                onLibrarySwipe(pullsLibrary ? min(spacePagerRawDragTranslation / BrowserLibraryLayout.width, 1) : 0)
+                onLibrarySwipe(pullsLibrary ? min(raw / BrowserLibraryLayout.width, 1) : 0)
             }
         }
     }
@@ -369,6 +393,34 @@ import QuartzCore
             onLibrarySwipeEnded(translation > 0 && (isQuick || translation >= BrowserLibraryLayout.width / 2))
             return
         }
+        // A pull past the last Space that filled the circle slides on to the new Space's page;
+        // one let go before that springs back.
+        if let pull = spaceCreationPull {
+            spaceCreationPull = nil
+            spacePagerCurve = .spaceSelect
+            withSidebarAnimation {
+                isSpacePagerDragging = false
+                spacePagerRawDragTranslation = 0
+                spacePagerDragTranslation = 0
+                if pull >= 1 {
+                    model.beginCreatingSpace()
+                }
+            }
+            return
+        }
+        // Back from the new Space's page to the last Space leaves the new one unmade.
+        if model.spaceCreationDraft != nil {
+            spacePagerCurve = .spaceSelect
+            withSidebarAnimation {
+                isSpacePagerDragging = false
+                spacePagerRawDragTranslation = 0
+                spacePagerDragTranslation = 0
+                if turnsPage, translation > 0 {
+                    model.cancelCreatingSpace()
+                }
+            }
+            return
+        }
         let targetSpaceID = targetSpaceID(
             forProjectedTranslation: turnsPage ? (translation < 0 ? -pageWidth : pageWidth) : 0,
             in: snapshot,
@@ -390,6 +442,7 @@ import QuartzCore
             isLibrarySwipeActive = false
             onLibrarySwipeEnded(false)
         }
+        spaceCreationPull = nil
         guard isSpacePagerDragging || spacePagerRawDragTranslation != 0 || spacePagerDragTranslation != 0 else {
             return
         }
@@ -490,12 +543,12 @@ import QuartzCore
         return snapshot.spaces[targetIndex].id
     }
 
-    func rubberBandDistance(_ distance: CGFloat, limit: CGFloat) -> CGFloat {
+    func rubberBandDistance(_ distance: CGFloat, limit: CGFloat, stiffness: CGFloat = 0.15) -> CGFloat {
         guard distance > 0, limit > 0 else {
             return 0
         }
 
-        return limit * (1 - 1 / (distance * 0.15 / limit + 1))
+        return limit * (1 - 1 / (distance * stiffness / limit + 1))
     }
 
     func renderedSnapshot(for snapshot: BrowserSidebarSnapshot) -> BrowserSidebarSnapshot {
@@ -812,6 +865,16 @@ import QuartzCore
     func withoutSidebarDragAnimation(_ updates: () -> Void) {
         updates()
         invalidate()
+    }
+
+    /// Follows the pull toward a new Space, with a tap of the trackpad when it is ready.
+    private func updateSpaceCreationPull(_ pull: CGFloat?) {
+        guard pull != spaceCreationPull else { return }
+        let becameReady = pull == 1 && spaceCreationPull != 1
+        spaceCreationPull = pull
+        if becameReady, model.userPreferencesStore.hapticFeedbackEnabled {
+            NSHapticFeedbackManager.defaultPerformer.perform(.levelChange, performanceTime: .now)
+        }
     }
 }
 

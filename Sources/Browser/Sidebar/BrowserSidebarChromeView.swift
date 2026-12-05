@@ -41,6 +41,8 @@ final class BrowserSidebarChromeView: NSView, BrowserSpaceThemedChrome {
     private let background = BrowserChromeBackgroundNSView()
     private let resize = BrowserNativeResizeHandle()
     private var isResizing = false
+    /// Whether the page that sets up a new Space showed at the last refresh.
+    private var wasCreatingSpace = false
     private var resizeStartWidth: CGFloat = 0
     private nonisolated(unsafe) var themeObserver: NSObjectProtocol?
 
@@ -170,7 +172,11 @@ final class BrowserSidebarChromeView: NSView, BrowserSpaceThemedChrome {
         ))
         sidebar.state.update(snapshot: snapshot, sidebarWidth: model.sidebarWidth, isResizing: isResizing)
         sidebar.isCommandBarPresented = model.commandBarModel.isPresented
-        sidebar.refresh(animated: previous.selectedSpaceID != snapshot.selectedSpaceID
+        // The new Space's page slides in after the last Space and back out.
+        let isCreatingSpace = model.spaceCreationDraft != nil
+        let creationChanged = isCreatingSpace != wasCreatingSpace
+        wasCreatingSpace = isCreatingSpace
+        sidebar.refresh(animated: creationChanged || previous.selectedSpaceID != snapshot.selectedSpaceID
             || previous.allTabs.map(\.id) != snapshot.allTabs.map(\.id) || previous.pinnedTabFolders != snapshot
             .pinnedTabFolders
             // A Space's pinned rows folding away or back.

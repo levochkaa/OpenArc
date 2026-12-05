@@ -73,6 +73,7 @@ final class BrowserNativeSidebarNSView: NSView {
     private var isProjectingAppGrid = false
     private let pagerClip = BrowserNativeSurface()
     private let creationPage = BrowserSpaceCreationView()
+    private let creationPull = BrowserSpaceCreationPullIndicator()
     private let pagesContainer = BrowserNativeSurface()
     private let bottomDivider = BrowserNativeSurface()
     private let dragIndicator = BrowserSidebarInsertionIndicator()
@@ -167,6 +168,8 @@ final class BrowserNativeSidebarNSView: NSView {
         emptyAppGuide.addSubview(emptyAppGuideLabel)
         frameTransitions.onFrameChange = { [weak self] in self?.needsLayout = true }
         pagerClip.addSubview(pagesContainer)
+        pagerClip.addSubview(creationPull)
+        creationPull.alphaValue = 0
         pagesContainer.addSubview(creationPage)
         creationPage.isHidden = true
         creationPage.onTitleChange = { [weak state] title in
@@ -436,9 +439,10 @@ final class BrowserNativeSidebarNSView: NSView {
         }
         hasRenderedAppTiles = true
         let draft = state.model.spaceCreationDraft
+        // A swipe back from the new Space's page returns to the last Space.
         scrollObserver.isEnabled = !snapshot.spaces.isEmpty && !state.isSidebarResizing
             && state.model.librarySection == nil
-            && !state.isDraggingSidebarItem && draft == nil
+            && !state.isDraggingSidebarItem
         let wasCreating = !creationPage.isHidden
         if let draft {
             creationPage.update(draft: draft)
@@ -1043,6 +1047,7 @@ final class BrowserNativeSidebarNSView: NSView {
             creationPage.isHidden = true
         }
         reportSpacePagerProgress(selectedIndex: selectedIndex, pageStride: pageStride)
+        layoutCreationPull(pageWidth: width, inset: inset)
         for page in pages.values {
             page.frame = NSRect(
                 x: leavingPageX[ObjectIdentifier(page)] ?? CGFloat(page.index) * pageStride + inset,
@@ -1054,11 +1059,42 @@ final class BrowserNativeSidebarNSView: NSView {
         }
     }
 
+    /// The circle with a plus sits in the middle of the gap a swipe past the last Space opens,
+    /// and fades as the pager slides on to the new Space or back.
+    private func layoutCreationPull(pageWidth: CGFloat, inset: CGFloat) {
+        guard let pull = state.spaceCreationPull else {
+            if creationPull.alphaValue > 0 {
+                NSAnimationContext.runAnimationGroup { context in
+                    context.duration = 0.15
+                    creationPull.animator().alphaValue = 0
+                }
+            }
+            return
+        }
+        let gap = max(-state.spacePagerDragTranslation, 0)
+        let size = BrowserSpaceCreationPullIndicator.diameter
+        let gapStart = inset + pageWidth - gap
+        let gapEnd = pageWidth + inset * 2
+        creationPull.frame = NSRect(
+            x: (gapStart + gapEnd) / 2 - size / 2,
+            y: (pagerClip.bounds.height - size) / 2,
+            width: size,
+            height: size,
+        )
+        creationPull.layer?.removeAllAnimations()
+        creationPull.alphaValue = min(gap / size, 1)
+        creationPull.update(progress: pull)
+    }
+
     /// Tells the window how far a swipe has gone toward the neighboring Space,
     /// so the theme follows the finger.
     private func reportSpacePagerProgress(selectedIndex: Int, pageStride: CGFloat) {
         let translation = state.isSpacePagerDragging ? state.spacePagerDragTranslation : 0
-        let neighbor = selectedIndex + (translation > 0 ? -1 : 1)
+        // From the new Space's page, the neighbor is the selected Space itself.
+        let isCreating = state.model.spaceCreationDraft != nil
+        let neighbor = isCreating
+            ? (translation > 0 ? selectedIndex : -1)
+            : selectedIndex + (translation > 0 ? -1 : 1)
         guard translation != 0, pageStride > 0, state.snapshot.spaces.indices.contains(neighbor) else {
             onSpacePagerProgress(nil, 0)
             return
@@ -3749,6 +3785,115 @@ private final class BrowserDownloadsTrayProgressRing: NSView {
                 width: arrow.size.width,
                 height: arrow.size.height,
             ))
+        }
+    }
+}
+
+// MARK: - BrowserSpaceCreationPullIndicator
+
+/// A circle with a plus past the last Space. Its ring fills as the swipe goes on, and the
+/// whole circle fills once letting go makes a new Space.
+final class BrowserSpaceCreationPullIndicator: NSView {
+    static let diameter: CGFloat = 30
+
+    private let track = CAShapeLayer()
+    private let ring = CAShapeLayer()
+    private let disc = CAShapeLayer()
+    private let plus = CAShapeLayer()
+    private var isReady = false
+
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        wantsLayer = true
+        for shape in [track, disc, ring, plus] {
+            shape.actions = ["path": NSNull(), "strokeEnd": NSNull(), "position": NSNull(), "bounds": NSNull()]
+            layer?.addSublayer(shape)
+        }
+        for shape in [track, ring] {
+            shape.fillColor = nil
+            shape.lineWidth = 2
+            shape.lineCap = .round
+        }
+        plus.fillColor = nil
+        plus.lineWidth = 2
+        plus.lineCap = .round
+        ring.strokeEnd = 0
+        disc.opacity = 0
+        updateColors()
+        setAccessibilityElement(false)
+    }
+
+    @available(*, unavailable) required init?(coder _: NSCoder) { fatalError() }
+
+    override func hitTest(_: NSPoint) -> NSView? { nil }
+
+    override func layout() {
+        super.layout()
+        let inset: CGFloat = 1
+        let circle = CGPath(ellipseIn: bounds.insetBy(dx: inset, dy: inset), transform: nil)
+        // The ring starts at the top and runs clockwise.
+        var flip = CGAffineTransform(translationX: bounds.midX, y: bounds.midY)
+            .rotated(by: -.pi / 2)
+            .scaledBy(x: -1, y: 1)
+            .translatedBy(x: -bounds.midX, y: -bounds.midY)
+        for shape in [track, ring, disc, plus] {
+            shape.frame = bounds
+        }
+        track.path = circle
+        ring.path = circle.copy(using: &flip)
+        disc.path = circle
+        let arm: CGFloat = 6
+        let path = CGMutablePath()
+        path.move(to: CGPoint(x: bounds.midX - arm, y: bounds.midY))
+        path.addLine(to: CGPoint(x: bounds.midX + arm, y: bounds.midY))
+        path.move(to: CGPoint(x: bounds.midX, y: bounds.midY - arm))
+        path.addLine(to: CGPoint(x: bounds.midX, y: bounds.midY + arm))
+        plus.path = path
+    }
+
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        updateColors()
+    }
+
+    /// How far the pull has gone, from 0 to 1.
+    func update(progress: CGFloat) {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        ring.strokeEnd = max(min(progress, 1), 0)
+        CATransaction.commit()
+        let ready = progress >= 1
+        guard ready != isReady else { return }
+        isReady = ready
+        updateColors()
+        CATransaction.begin()
+        CATransaction.setAnimationDuration(0.12)
+        disc.opacity = ready ? 1 : 0
+        CATransaction.commit()
+        guard ready, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion, let layer else { return }
+        let pop = CAKeyframeAnimation(keyPath: "transform.scale")
+        pop.values = [1, 1.14, 1]
+        pop.keyTimes = [0, 0.4, 1]
+        pop.duration = 0.24
+        pop.timingFunctions = [
+            CAMediaTimingFunction(name: .easeOut),
+            CAMediaTimingFunction(name: .easeInEaseOut),
+        ]
+        for sublayer in layer.sublayers ?? [] {
+            sublayer.add(pop, forKey: "pop")
+        }
+    }
+
+    private func updateColors() {
+        effectiveAppearance.performAsCurrentDrawingAppearance {
+            let foreground = BrowserChromeColors.sidebarRowText
+            track.strokeColor = BrowserChromeColors.sidebarDimText.withAlphaComponent(0.25).cgColor
+            ring.strokeColor = foreground.cgColor
+            disc.fillColor = foreground.cgColor
+            // A ready circle is filled, and the plus shows cut into it.
+            plus.strokeColor = isReady
+                ? BrowserChromeColors.solidBackground.cgColor
+                : foreground.cgColor
         }
     }
 }
