@@ -1,0 +1,11 @@
+[package]
+name = "openarc-webkit"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "WebKit (WKWebView) as a page engine of the GPUI shell on macOS."
+links = "openarc_webkit"
+
+[build-dependencies]
+cc = "1.2"

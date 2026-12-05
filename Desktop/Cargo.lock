@@ -3555,6 +3555,7 @@ dependencies = [
  "openarc-chrome",
  "openarc-core",
  "openarc-native",
+ "openarc-webkit",
  "raw-window-handle",
  "unicode-segmentation",
 ]
@@ -3562,6 +3563,13 @@ dependencies = [
 [[package]]
 name = "openarc-sync-protocol"
 version = "0.1.0"
+
+[[package]]
+name = "openarc-webkit"
+version = "0.1.0"
+dependencies = [
+ "cc",
+]
 
 [[package]]
 name = "option-ext"

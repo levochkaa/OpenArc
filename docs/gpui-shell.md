@@ -51,6 +51,8 @@ when the app starts with `--openarc-ui=gpui` (or `OPENARC_UI=gpui`), and is the 
   CEF's own `views_widget` patch (BSD) gives widgets that native parent. Calls into the shell's library are exempt
   from control-flow integrity's indirect-call check, which Linux's official build enables. Pages hold no Chrome
   `Browser`, so Chrome's tab helpers (extensions, password manager, permission bubbles) are not attached yet.
+- **WebKit on macOS** (`--openarc-engine=webkit`, `Desktop/openarc-webkit`): a `WKWebView` in each page's container;
+  with no engine loop to attach to, GPUI runs its own, and no Chromium is loaded.
 - **A page is the engine's own view in a slot of GPUI's layout.** On macOS that is GPUI's `NativeView`: an `NSView`
   composited beneath GPUI's content, which GPUI cuts a hole in, so anything GPUI paints after the page (the command
   bar, popovers) shows above it. Each page sits in a container view (`OpenArcPageContainerView`, `openarc-native`)
@@ -190,6 +192,7 @@ message hook, since CEF's loop has no call for GPUI. Nothing of Helium's or unde
 | CEF | OpenArc's own build | OpenArc's own build (cross-built on the Linux host; in progress) | OpenArc's own build |
 | IME in GPUI fields | marked text checked (a dead key); a full composition needs the app active | — | done (XIM; ibus pinyin checked) |
 | Chrome engine (`ChromeMain`) under the shell | done | built from the layer (in progress) | done (pages, keys, quit; no tab helpers) |
+| WebKit (`--openarc-engine=webkit`, GPUI's own loop) | done (WKWebView) | — | — |
 | Quit: pages close, the engine's loop ends, no helper left | done (both engines) | done (closing the window) | done |
 
 Checked live on the Mac (cua-driver, isolated copy): the window opens with the saved session; ⌘T opens the command

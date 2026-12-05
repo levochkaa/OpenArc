@@ -144,6 +144,10 @@ pub fn run(options: LaunchOptions) -> i32 {
         });
         return 0;
     }
+    #[cfg(target_os = "macos")]
+    if options.args.iter().any(|arg| arg == "--openarc-engine=webkit") {
+        return run_on_webkit(options);
+    }
     log::info!("starting the GPUI shell on {:?}", options.engine);
     match options.engine.clone() {
         #[cfg(feature = "cef")]
@@ -308,6 +312,29 @@ pub fn attach_to_chrome(args: Vec<String>) -> i32 {
     }
     // GPUI's app lives for the rest of the process, which Chrome ends.
     std::mem::forget(handle);
+    0
+}
+
+/// macOS: WebKit pages on GPUI's own loop; no Chromium is loaded.
+#[cfg(target_os = "macos")]
+fn run_on_webkit(options: LaunchOptions) -> i32 {
+    use crate::engine::WebKitEngine;
+
+    log::info!("starting the GPUI shell on WebKit");
+    let startup = Startup::new(&options);
+    let (sender, receiver) = async_channel::unbounded();
+    openarc_webkit::set_events(move |event| {
+        sender.try_send(WebKitEngine::event(event)).ok();
+    });
+    gpui_platform::application().with_assets(ui::assets::Assets).run(move |cx| {
+        ui::install(cx);
+        let session = Session::new(startup.snapshot);
+        let engine: Rc<dyn PageEngine> = Rc::new(WebKitEngine);
+        if let Err(error) = ui::open_window(session, startup.storage, engine, receiver, startup.activate, cx) {
+            log::error!("cannot open a window: {error:#}");
+            cx.quit();
+        }
+    });
     0
 }
 
