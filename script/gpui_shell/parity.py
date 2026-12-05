@@ -483,6 +483,9 @@ SCENARIO: list[dict] = [
     {"name": "find-closed", "keys": ["escape"], "settle": 0.6},
     # `edge_y`: the page's leading edge on that line (points) carries the progress, rather than the whole window.
     {"name": "sidebar-hide", "keys": ["cmd", "s"], "record": 0.9, "edge_y": 650},
+    # With the sidebar hidden, the pointer resting on the window's leading edge brings it out over the page.
+    {"name": "hover-sidebar", "hover": "", "at": [0, 400, 8, 20], "inside": 3, "wait": 0.8, "whole_window": True,
+     "pointer": True},
     {"name": "sidebar-show", "keys": ["cmd", "s"], "record": 0.9, "edge_y": 650},
     {"name": "next-space", "keys": ["cmd", "alt", "right"], "record": 1.0},
     {"name": "previous-space", "keys": ["cmd", "alt", "left"], "record": 1.0},
@@ -651,7 +654,11 @@ def move_pointer(x: float, y: float) -> None:
 
 
 def hover_frame(step: dict, copies: tuple[Copy, Copy]) -> list | None:
-    """Where the element is: both windows lay out alike, and AppKit lists no header button over accessibility."""
+    """Where the element is: both windows lay out alike, and AppKit lists no header button over accessibility.
+    `at` gives a place in the window instead, in points from its top left corner, for what has no element."""
+    if "at" in step:
+        x, y, width, height = step["at"]
+        return [WINDOW_FRAME[0] + x, WINDOW_FRAME[1] + y, width, height]
     for copy in reversed(copies):
         elements = [e for e in copy.elements(step["hover"]) if e["label"].startswith(step.get("label", ""))]
         if elements:
@@ -673,7 +680,10 @@ def hover_capture(step: dict, copy: Copy, frame: list, path: Path) -> str | None
     time.sleep(0.1)
     move_pointer(x + inside, y + height / 2)
     time.sleep(step.get("wait", 2.0))
-    run(["/usr/sbin/screencapture", "-x", "-R", f"{x - 60},{y - 60},{width + 300},{height + 120}", str(path)])
+    if step.get("whole_window"):
+        copy.capture(path)
+    else:
+        run(["/usr/sbin/screencapture", "-x", "-R", f"{x - 60},{y - 60},{width + 300},{height + 120}", str(path)])
     move_pointer(x + 900, y + 300)
     time.sleep(0.8)
     return None

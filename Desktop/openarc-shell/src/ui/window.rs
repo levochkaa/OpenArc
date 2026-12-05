@@ -43,6 +43,12 @@ const SAVE_DELAY: Duration = Duration::from_millis(800);
 const MAX_TAB_SUGGESTIONS: usize = 6;
 /// The pinned sidebar starts sliding in this long after it is asked to show.
 const SIDEBAR_SHOW_DELAY: std::time::Duration = std::time::Duration::from_millis(75);
+/// How long the pointer rests on the leading edge before the hidden sidebar floats out.
+const HOVER_SIDEBAR_DELAY: std::time::Duration = std::time::Duration::from_millis(70);
+/// The floating sidebar's gap to the window's edges.
+const HOVER_SIDEBAR_INSET: Pixels = px(5.);
+/// How far past the floating sidebar the pointer may stray before it goes.
+const HOVER_SIDEBAR_SAFE_ZONE: Pixels = px(16.);
 
 /// The window's shortcuts; `primary` is "cmd" on macOS and "ctrl" elsewhere.
 pub fn key_bindings(primary: &str) -> Vec<KeyBinding> {
@@ -232,6 +238,11 @@ pub struct BrowserWindow {
     sidebar_visible: bool,
     /// 0 with the sidebar beside the page, 1 with it gone; moves between them.
     sidebar_hidden: Animated,
+    /// The hidden sidebar floating out over the page while the pointer is at the window's leading edge, as AppKit's
+    /// hover sidebar: 0 away, 1 out.
+    hover_sidebar: Animated,
+    /// The pointer rests on the leading edge; the sidebar comes out after `HOVER_SIDEBAR_DELAY`.
+    hover_sidebar_task: Option<Task<()>>,
     /// The Space pages' position, in pages: the selected Space's index at rest.
     space_pager: Animated,
     /// The theme of the Space selected before, fading out under the selected one's.
@@ -315,6 +326,8 @@ impl BrowserWindow {
             muted: Default::default(),
             sidebar_visible: true,
             sidebar_hidden: Animated::new(0.),
+            hover_sidebar: Animated::new(0.),
+            hover_sidebar_task: None,
             space_pager: Animated::new(0.),
             theme_from: None,
             theme_fade: Animated::new(1.),
@@ -684,6 +697,9 @@ impl BrowserWindow {
 
     fn toggle_sidebar(&mut self, _: &ToggleSidebar, window: &mut Window, cx: &mut Context<Self>) {
         self.sidebar_visible = !self.sidebar_visible;
+        // The floating sidebar gives way to the pinned one.
+        self.hover_sidebar_task = None;
+        self.hover_sidebar.jump(0.);
         if self.sidebar_visible {
             // The pinned sidebar starts sliding in a moment after it is asked to show.
             self.sidebar_hidden.set_after(0., Curve::SIDEBAR, SIDEBAR_SHOW_DELAY);
@@ -1245,6 +1261,111 @@ impl BrowserWindow {
             )
     }
 
+    /// The hidden sidebar's leading edge, and the sidebar floating out over the page from it, as AppKit's hover
+    /// sidebar: the pointer resting on the edge 0.07 s brings it out on a spring (0.17 s, 0.8), 5 pt from the window's
+    /// edges with rounded corners and a border, and it goes once the pointer is 16 pt past it.
+    fn render_hover_sidebar(
+        &mut self,
+        theme: &Theme,
+        sidebar_theme: &Theme,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let progress = self.hover_sidebar.value();
+        if self.hover_sidebar.is_running() {
+            window.request_animation_frame();
+        }
+        let width = self.sidebar_width;
+        let edge = div()
+            .id("browser.sidebar.reveal-edge")
+            .absolute()
+            .left(px(0.))
+            .top(px(0.))
+            .bottom(px(0.))
+            .w(theme::CONTENT_EDGE_INSET)
+            .on_hover(cx.listener(|this, hovered: &bool, window, cx| {
+                if !*hovered || !window.is_window_active() {
+                    this.hover_sidebar_task = None;
+                    return;
+                }
+                if this.hover_sidebar.target() == 1. {
+                    return;
+                }
+                this.hover_sidebar_task = Some(cx.spawn(async move |this, cx| {
+                    cx.background_executor().timer(HOVER_SIDEBAR_DELAY).await;
+                    this.update(cx, |this, cx| {
+                        this.hover_sidebar_task = None;
+                        this.hover_sidebar.set(1., Curve::FLOATING_SIDEBAR);
+                        cx.notify();
+                    })
+                    .ok();
+                }));
+            }));
+        if progress <= 0. && self.hover_sidebar.target() == 0. {
+            return edge.into_any_element();
+        }
+        let left = -width + (HOVER_SIDEBAR_INSET + width) * progress;
+        let height = window.viewport_size().height - HOVER_SIDEBAR_INSET * 2.;
+        let background = self.render_theme_background(theme, window);
+        let sidebar = self.render_sidebar(sidebar_theme, window, cx);
+        // The pointer going past the sidebar and the strip beyond it sends it away, as AppKit's
+        // `pointerLeftHoverSidebar` decides: wherever it moves in the window, over the page too.
+        let limit = HOVER_SIDEBAR_INSET + width + HOVER_SIDEBAR_SAFE_ZONE;
+        let view = cx.entity().downgrade();
+        let watcher = gpui::canvas(
+            |_, _, _| {},
+            move |_, _, window, _| {
+                let view = view.clone();
+                window.on_mouse_event(move |event: &MouseMoveEvent, phase, _, cx| {
+                    if phase != gpui::DispatchPhase::Capture || event.position.x <= limit {
+                        return;
+                    }
+                    view.update(cx, |this, cx| {
+                        if this.hover_sidebar.target() == 1. && !this.resizing_sidebar {
+                            this.hover_sidebar.set(0., Curve::FLOATING_SIDEBAR);
+                            cx.notify();
+                        }
+                    })
+                    .ok();
+                });
+            },
+        )
+        .absolute()
+        .size(px(1.));
+        div()
+            .absolute()
+            .left(px(0.))
+            .top(px(0.))
+            .bottom(px(0.))
+            .w(px(0.))
+            .child(watcher)
+            .child(edge)
+            .child(
+                div()
+                    .id("browser.sidebar.floating")
+                    .occlude()
+                    .absolute()
+                    .left(left)
+                    .top(HOVER_SIDEBAR_INSET)
+                    .w(width)
+                    .h(height)
+                    .rounded(px(12.))
+                    .overflow_hidden()
+                    .bg(theme.solid_background)
+                    .child(background)
+                    .child(div().absolute().inset_0().child(sidebar))
+                    .child(
+                        div()
+                            .absolute()
+                            .inset_0()
+                            .rounded(px(12.))
+                            .border_1()
+                            .border_color(theme.sidebar_overlay_border),
+                    ),
+            )
+            .into_any_element()
+    }
+
     /// The command bar over the page, where the window draws it itself (macOS).
     fn render_command_bar(&self, window: &Window, cx: &mut Context<Self>) -> Option<AnyElement> {
         let open = self.command_bar.as_ref().filter(|open| open.popup.is_none())?;
@@ -1297,6 +1418,8 @@ impl Render for BrowserWindow {
         let sidebar_theme = selected_theme.as_ref().map_or(theme, space_theme::sidebar_theme);
         let background = self.render_theme_background(&theme, window);
         let sidebar = if sidebar_shown { Some(self.render_sidebar(&sidebar_theme, window, cx)) } else { None };
+        let hover_sidebar = (!self.sidebar_visible && hidden == 1.)
+            .then(|| self.render_hover_sidebar(&theme, &sidebar_theme, window, cx));
         let sidebar = sidebar.unwrap_or_else(|| div().into_any_element());
         // The bar above the page while it loads, in the theme's title color or the window's text color.
         let loading = self.session.shown_tab().is_some_and(|tab| tab.loading);
@@ -1413,6 +1536,7 @@ impl Render for BrowserWindow {
                 )
             })
             .child(self.render_content(&theme, content_left, content_width, page_frame_left, cx))
+            .children(hover_sidebar)
             .children(indicator)
             .children(self.find_bar.as_ref().map(|(bar, _)| {
                 // 10 pt inside the page's top trailing corner.
