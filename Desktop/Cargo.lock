@@ -3522,6 +3522,7 @@ dependencies = [
 name = "openarc-desktop"
 version = "0.1.0"
 dependencies = [
+ "openarc-chrome",
  "openarc-shell",
 ]
 

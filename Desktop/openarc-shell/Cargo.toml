@@ -12,15 +12,19 @@ async-channel.workspace = true
 gpui.workspace = true
 gpui_platform.workspace = true
 log.workspace = true
-openarc-cef.workspace = true
+openarc-cef = { workspace = true, optional = true }
+openarc-chrome.workspace = true
 openarc-core.workspace = true
 openarc-native.workspace = true
 getrandom = "0.3.4"
 unicode-segmentation = "1.12.0"
 raw-window-handle = "0.6"
 
-[target.'cfg(target_os = "macos")'.dependencies]
-openarc-chrome.workspace = true
+[features]
+# CEF, the default engine. The shell library Chrome loads on Windows and Linux (the Chrome engine) leaves it out:
+# CEF's library must not load into Chrome's process.
+default = ["cef"]
+cef = ["dep:openarc-cef"]
 
 # Windows and Linux have no system SQLite to share; the core builds its own.
 [target.'cfg(not(target_vendor = "apple"))'.dependencies]

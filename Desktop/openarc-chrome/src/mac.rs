@@ -1,42 +1,9 @@
-//! OpenArc's Chrome engine for the GPUI shell (docs/chrome-engine.md, docs/gpui-shell.md): Chrome's own
-//! framework with OpenArc's layer, driven through the contract in `Sources/Browser/ChromeEngine`.
-//! macOS only for now; every function runs on the main thread.
-
-#![cfg(target_os = "macos")]
+//! macOS: Chrome's framework, loaded into the shell's process, driven through the contract in
+//! `Sources/Browser/ChromeEngine` (docs/chrome-engine.md). Every function runs on the main thread.
 
 use std::ffi::{CStr, CString, c_char, c_int, c_void};
 
-pub type PageId = u64;
-
-/// What a page reports.
-#[derive(Clone, Debug, PartialEq)]
-pub enum PageEvent {
-    Created(PageId),
-    AddressChanged(PageId, String),
-    TitleChanged(PageId, String),
-    FaviconChanged(PageId, String),
-    LoadingChanged {
-        page: PageId,
-        loading: bool,
-        can_go_back: bool,
-        can_go_forward: bool,
-    },
-    OpenRequested {
-        opener: PageId,
-        url: String,
-        foreground: bool,
-    },
-    /// Chrome opened a page with its contents (a link with `target`, `window.open`); it waits for a place.
-    Opened {
-        opener: PageId,
-        page: PageId,
-        url: String,
-        foreground: bool,
-    },
-    Focused(PageId),
-    Closed(PageId),
-    AllClosed,
-}
+use crate::{PageEvent, PageId};
 
 type Sink = Box<dyn Fn(PageEvent)>;
 

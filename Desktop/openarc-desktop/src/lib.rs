@@ -1,6 +1,8 @@
-//! The GPUI shell's entry for the Mac app. `main()` in `Sources/Browser/BrowserMain.mm` loads this
-//! library from the bundle's Frameworks folder when the app starts with `--openarc-ui=gpui` and hands
-//! the process to [`openarc_desktop_main`].
+//! The GPUI shell's library entries.
+//!
+//! - macOS: `main()` in `Sources/Browser/BrowserMain.mm` loads this library from the bundle's Frameworks folder
+//!   when the app starts with `--openarc-ui=gpui` and hands the process to [`openarc_desktop_main`].
+//! - Windows and Linux: OpenArc's Chrome engine loads it (`--openarc-shell`) and calls `openarc_shell_attach`.
 
 use std::ffi::{CStr, c_char, c_int};
 
@@ -24,6 +26,30 @@ pub struct OpenArcDesktopPaths {
 fn text(value: *const c_char) -> Option<String> {
     // SAFETY: the app passes NUL-terminated strings or null.
     (!value.is_null()).then(|| unsafe { CStr::from_ptr(value) }.to_string_lossy().into_owned())
+}
+
+/// Windows and Linux: starts the shell inside Chrome's process, on its UI thread, with the engine's page table
+/// (`Chromium/engine/openarc/openarc_embed.h`). Returns 0 when the shell runs.
+///
+/// # Safety
+///
+/// `api` is the engine's table, alive for the process; `argv` holds `argc` NUL-terminated strings.
+#[cfg(not(target_os = "macos"))]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn openarc_shell_attach(
+    api: *const openarc_chrome::embed::Api,
+    argc: c_int,
+    argv: *const *const c_char,
+) -> c_int {
+    // SAFETY: the engine passes its live table.
+    if !unsafe { openarc_chrome::embed::install(api) } {
+        return 2;
+    }
+    let args = (0..argc.max(0) as usize)
+        // SAFETY: the caller passes `argc` strings.
+        .filter_map(|index| text(unsafe { *argv.add(index) }))
+        .collect();
+    openarc_shell::attach_to_chrome(args)
 }
 
 /// Runs the GPUI shell in this process until it quits and returns the exit code.

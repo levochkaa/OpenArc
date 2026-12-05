@@ -85,8 +85,10 @@ pub trait PageEngine {
 }
 
 /// Chromium Embedded Framework.
+#[cfg(feature = "cef")]
 pub struct CefEngine;
 
+#[cfg(feature = "cef")]
 impl CefEngine {
     pub fn event(event: openarc_cef::PageEvent) -> PageEvent {
         use openarc_cef::PageEvent as Cef;
@@ -107,7 +109,20 @@ impl CefEngine {
     }
 }
 
-/// The Windows virtual-key code CEF reports for a GPUI key name, on every platform.
+/// The Windows virtual-key code and modifier flags (shift 1, control 2, alt 4, command 8, as CEF's and OpenArc's
+/// Chrome layer number them) engines report a GPUI keystroke with, on every platform.
+#[cfg_attr(not(any(feature = "cef", not(target_os = "macos"))), allow(dead_code))]
+fn reserved_key(keystroke: &gpui::Keystroke) -> Option<(i32, u32)> {
+    let code = windows_key_code(&keystroke.key)?;
+    let modifiers = &keystroke.modifiers;
+    let flags = [(modifiers.shift, 1), (modifiers.control, 2), (modifiers.alt, 4), (modifiers.platform, 8)]
+        .into_iter()
+        .filter(|(down, _)| *down)
+        .fold(0, |flags, (_, flag)| flags | flag);
+    Some((code, flags))
+}
+
+/// The Windows virtual-key code Chromium reports for a GPUI key name, on every platform.
 fn windows_key_code(key: &str) -> Option<i32> {
     let code = match key {
         "left" => 0x25,
@@ -141,6 +156,7 @@ fn windows_key_code(key: &str) -> Option<i32> {
     Some(code)
 }
 
+#[cfg(feature = "cef")]
 impl PageEngine for CefEngine {
     fn name(&self) -> &'static str {
         "cef"
@@ -184,20 +200,9 @@ impl PageEngine for CefEngine {
     }
 
     fn reserve_key(&self, keystroke: &gpui::Keystroke, id: u32) -> bool {
-        use openarc_cef::key_modifiers as cef;
-        let Some(code) = windows_key_code(&keystroke.key) else {
+        let Some((code, flags)) = reserved_key(keystroke) else {
             return false;
         };
-        let modifiers = &keystroke.modifiers;
-        let flags = [
-            (modifiers.shift, cef::SHIFT),
-            (modifiers.control, cef::CONTROL),
-            (modifiers.alt, cef::ALT),
-            (modifiers.platform, cef::COMMAND),
-        ]
-        .into_iter()
-        .filter(|(down, _)| *down)
-        .fold(0, |flags, (_, flag)| flags | flag);
         openarc_cef::reserve_key(code, flags, id);
         true
     }
@@ -228,6 +233,7 @@ impl ChromeEngine {
             Chrome::Focused(page) => PageEvent::Focused(page),
             Chrome::Closed(page) => PageEvent::Closed(page),
             Chrome::AllClosed => PageEvent::AllClosed,
+            Chrome::ReservedKey(page, id) => PageEvent::ReservedKey(page, id),
         }
     }
 }
@@ -280,6 +286,88 @@ impl PageEngine for ChromeEngine {
 
     fn quit(&self) {
         openarc_chrome::quit();
+    }
+}
+
+/// OpenArc's Chrome engine on Windows and Linux: the shell runs inside Chrome's process, which loaded it, and drives
+/// pages through the engine's table (openarc_chrome::embed, Chromium/engine/openarc/openarc_embed.h).
+#[cfg(not(target_os = "macos"))]
+pub struct EmbeddedChromeEngine;
+
+#[cfg(not(target_os = "macos"))]
+impl EmbeddedChromeEngine {
+    pub fn event(event: openarc_chrome::PageEvent) -> PageEvent {
+        use openarc_chrome::PageEvent as Chrome;
+        match event {
+            Chrome::Created(page) => PageEvent::Created(page),
+            Chrome::AddressChanged(page, url) => PageEvent::AddressChanged(page, url),
+            Chrome::TitleChanged(page, title) => PageEvent::TitleChanged(page, title),
+            Chrome::FaviconChanged(page, url) => PageEvent::FaviconChanged(page, url),
+            Chrome::LoadingChanged { page, loading, can_go_back, can_go_forward } => {
+                PageEvent::LoadingChanged { page, loading, can_go_back, can_go_forward }
+            }
+            Chrome::OpenRequested { opener, url, foreground } => PageEvent::OpenRequested { opener, url, foreground },
+            Chrome::Opened { opener, page, url, foreground } => PageEvent::Opened { opener, page, url, foreground },
+            Chrome::Focused(page) => PageEvent::Focused(page),
+            Chrome::Closed(page) => PageEvent::Closed(page),
+            Chrome::AllClosed => PageEvent::AllClosed,
+            Chrome::ReservedKey(page, id) => PageEvent::ReservedKey(page, id),
+        }
+    }
+}
+
+#[cfg(not(target_os = "macos"))]
+impl PageEngine for EmbeddedChromeEngine {
+    fn name(&self) -> &'static str {
+        "chrome"
+    }
+
+    unsafe fn create_page(&self, parent: *mut c_void, size: (i32, i32), url: &str, hidden: bool) -> Option<PageId> {
+        openarc_chrome::embed::create_page(parent as usize as u64, size, url, hidden)
+    }
+
+    fn load(&self, page: PageId, url: &str) {
+        openarc_chrome::embed::load(page, url);
+    }
+
+    fn command(&self, page: PageId, command: PageCommand) {
+        openarc_chrome::embed::command(
+            page,
+            match command {
+                PageCommand::Back => 0,
+                PageCommand::Forward => 1,
+                PageCommand::Reload => 2,
+                PageCommand::Stop => 3,
+            },
+        );
+    }
+
+    fn set_hidden(&self, page: PageId, hidden: bool) {
+        openarc_chrome::embed::set_hidden(page, hidden);
+    }
+
+    fn set_focus(&self, page: PageId, focus: bool) {
+        openarc_chrome::embed::set_focus(page, focus);
+    }
+
+    fn set_bounds(&self, page: PageId, bounds: (i32, i32, i32, i32)) {
+        openarc_chrome::embed::set_bounds(page, bounds);
+    }
+
+    fn close(&self, page: PageId) {
+        openarc_chrome::embed::close(page);
+    }
+
+    fn reserve_key(&self, keystroke: &gpui::Keystroke, id: u32) -> bool {
+        let Some((code, flags)) = reserved_key(keystroke) else {
+            return false;
+        };
+        openarc_chrome::embed::reserve_key(code, flags, id);
+        true
+    }
+
+    fn quit(&self) {
+        openarc_chrome::embed::quit();
     }
 }
 

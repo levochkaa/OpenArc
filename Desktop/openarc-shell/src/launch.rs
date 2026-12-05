@@ -3,8 +3,10 @@
 
 use std::{path::PathBuf, rc::Rc};
 
+#[cfg(feature = "cef")]
+use crate::engine::CefEngine;
 use crate::{
-    engine::{CefEngine, PageEngine, PageEvent},
+    engine::{PageEngine, PageEvent},
     session::{ProfileStorage, Session, SessionStorage},
     ui,
 };
@@ -14,8 +16,55 @@ use crate::{
 pub enum EngineChoice {
     #[default]
     Cef,
-    /// OpenArc's Chrome engine (macOS): Chrome's framework binary and the arguments `ChromeMain` gets.
+    /// OpenArc's Chrome engine. macOS: Chrome's framework binary and the arguments `ChromeMain` gets. Windows and
+    /// Linux: Chrome's executable, which then loads the shell's library (`arguments` go to it too).
     Chrome { framework_binary: String, arguments: Vec<String> },
+}
+
+/// Where CEF finds itself and keeps the profile.
+#[derive(Clone, Debug, Default)]
+pub struct CefSettings {
+    /// macOS: Chromium Embedded Framework.framework.
+    pub framework_dir: Option<String>,
+    /// macOS: the app bundle whose Frameworks folder holds the helpers.
+    pub main_bundle: Option<String>,
+    /// Windows and Linux: the executable that runs CEF's other processes.
+    pub browser_subprocess: Option<String>,
+    pub root_cache: String,
+    pub cache: String,
+    pub locale: Option<String>,
+}
+
+#[cfg(feature = "cef")]
+impl From<&CefSettings> for openarc_cef::Settings {
+    fn from(settings: &CefSettings) -> Self {
+        Self {
+            framework_dir: settings.framework_dir.clone(),
+            main_bundle: settings.main_bundle.clone(),
+            browser_subprocess: settings.browser_subprocess.clone(),
+            root_cache: settings.root_cache.clone(),
+            cache: settings.cache.clone(),
+            locale: settings.locale.clone(),
+        }
+    }
+}
+
+/// OpenArc's data folder on Windows and Linux: `%LOCALAPPDATA%\OpenArc` on Windows, `$XDG_DATA_HOME/openarc`
+/// elsewhere. `OPENARC_DATA_DIR` replaces it, as an isolated copy for checks does.
+pub fn data_directory() -> PathBuf {
+    if let Some(directory) = std::env::var_os("OPENARC_DATA_DIR") {
+        return PathBuf::from(directory);
+    }
+    if cfg!(windows)
+        && let Some(local) = std::env::var_os("LOCALAPPDATA")
+    {
+        return PathBuf::from(local).join("OpenArc");
+    }
+    if let Some(data) = std::env::var_os("XDG_DATA_HOME") {
+        return PathBuf::from(data).join("openarc");
+    }
+    let home = std::env::var_os("HOME").map(PathBuf::from).unwrap_or_default();
+    home.join(".local/share/openarc")
 }
 
 /// Where the shell finds its engine and the profile.
@@ -24,7 +73,7 @@ pub struct LaunchOptions {
     /// The process's arguments, the program's path first.
     pub args: Vec<String>,
     pub engine: EngineChoice,
-    pub cef: openarc_cef::Settings,
+    pub cef: CefSettings,
     /// The folder of the profile's session database; `None` keeps the session in memory.
     pub session_directory: Option<PathBuf>,
 }
@@ -73,6 +122,7 @@ impl Startup {
 /// Runs the shell until it quits and returns the process's exit code.
 pub fn run(options: LaunchOptions) -> i32 {
     // Windows and Linux start CEF's other processes from this executable.
+    #[cfg(feature = "cef")]
     if matches!(options.engine, EngineChoice::Cef)
         && let Some(code) = openarc_cef::execute_process(&options.args)
     {
@@ -96,11 +146,18 @@ pub fn run(options: LaunchOptions) -> i32 {
     }
     log::info!("starting the GPUI shell on {:?}", options.engine);
     match options.engine.clone() {
+        #[cfg(feature = "cef")]
         EngineChoice::Cef => run_on_cef(options),
+        #[cfg(not(feature = "cef"))]
+        EngineChoice::Cef => {
+            log::error!("this build of the shell has no CEF");
+            1
+        }
         EngineChoice::Chrome { framework_binary, arguments } => run_on_chrome(options, &framework_binary, &arguments),
     }
 }
 
+#[cfg(feature = "cef")]
 fn run_on_cef(options: LaunchOptions) -> i32 {
     if !openarc_cef::load_library() {
         log::error!("cannot load the Chromium Embedded Framework");
@@ -128,7 +185,7 @@ fn run_on_cef(options: LaunchOptions) -> i32 {
     }
 
     let (sender, receiver) = async_channel::unbounded();
-    let initialized = openarc_cef::initialize(&options.args, &options.cef, move |event| {
+    let initialized = openarc_cef::initialize(&options.args, &(&options.cef).into(), move |event| {
         // The window reads the channel on the main thread, outside CEF's callback.
         sender.try_send(CefEngine::event(event)).ok();
     });
@@ -177,10 +234,81 @@ fn run_on_chrome(options: LaunchOptions, framework_binary: &str, arguments: &[St
     )
 }
 
+/// Windows and Linux: Chrome owns the process, so the shell hands it over: Chrome's executable starts with the
+/// shell's library (`--openarc-shell`), which it loads once its browser runs ([`attach_to_chrome`]).
 #[cfg(not(target_os = "macos"))]
-fn run_on_chrome(_options: LaunchOptions, _framework_binary: &str, _arguments: &[String]) -> i32 {
-    log::error!("the Chrome engine runs the GPUI shell only on macOS so far");
-    1
+fn run_on_chrome(options: LaunchOptions, executable: &str, arguments: &[String]) -> i32 {
+    let directory = std::path::Path::new(executable).parent().map(PathBuf::from).unwrap_or_default();
+    let library = directory.join(if cfg!(windows) { "openarc_chrome_shell.dll" } else { "libopenarc_chrome_shell.so" });
+    let data = data_directory();
+    let mut command = std::process::Command::new(executable);
+    command
+        .arg(format!("--openarc-shell={}", library.display()))
+        .arg(format!("--user-data-dir={}", data.join("Chrome").display()))
+        .args(["--no-startup-window", "--no-first-run", "--no-default-browser-check"])
+        .args(arguments)
+        // The shell's own switches (logging, --no-activate) reach it through Chrome's command line.
+        .args(options.args.iter().skip(1).filter(|arg| arg.starts_with("--openarc-shell-") || *arg == "--no-activate"));
+    log::info!("handing the process to Chrome: {command:?}");
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::CommandExt;
+        let error = command.exec();
+        log::error!("cannot start Chrome's engine {executable}: {error}");
+        1
+    }
+    #[cfg(windows)]
+    match command.status() {
+        Ok(status) => status.code().unwrap_or(1),
+        Err(error) => {
+            log::error!("cannot start Chrome's engine {executable}: {error}");
+            1
+        }
+    }
+}
+
+/// Windows and Linux: the shell in Chrome's process, which loaded its library and calls this on its UI thread once
+/// the browser has started. The engine's table is installed (`openarc_chrome::embed::install`). Returns 0 when the
+/// window is open; Chrome's loop runs it from here on.
+#[cfg(not(target_os = "macos"))]
+pub fn attach_to_chrome(args: Vec<String>) -> i32 {
+    use crate::engine::EmbeddedChromeEngine;
+
+    init_logging();
+    let data = data_directory();
+    let options = LaunchOptions {
+        args,
+        engine: EngineChoice::Chrome { framework_binary: String::new(), arguments: Vec::new() },
+        cef: CefSettings::default(),
+        session_directory: Some(data.join("Session")),
+    };
+    log::info!("starting the GPUI shell in Chrome's process");
+    let quit = || openarc_chrome::embed::quit();
+    #[cfg(target_os = "windows")]
+    let application = match gpui_platform::attached_windows_application(quit) {
+        Ok(application) => application,
+        Err(error) => {
+            log::error!("GPUI did not start: {error:#}");
+            return 1;
+        }
+    };
+    #[cfg(target_os = "linux")]
+    let application = gpui_platform::attached_linux_application(quit);
+    let (sender, receiver) = async_channel::unbounded();
+    openarc_chrome::embed::set_events(move |event| {
+        sender.try_send(EmbeddedChromeEngine::event(event)).ok();
+    });
+    let handle = Startup::new(&options).open(application, Rc::new(EmbeddedChromeEngine), receiver);
+    #[cfg(target_os = "linux")]
+    match gpui_platform::attached_event_loop_fd() {
+        Some(fd) => openarc_chrome::embed::watch_fd(fd, 16, || {
+            gpui_platform::dispatch_attached();
+        }),
+        None => log::error!("GPUI's event loop is not running"),
+    }
+    // GPUI's app lives for the rest of the process, which Chrome ends.
+    std::mem::forget(handle);
+    0
 }
 
 /// Writes the shell's log to stderr, or to the file `--openarc-shell-log-file=PATH` names (Windows and Linux

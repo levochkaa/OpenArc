@@ -1,0 +1,48 @@
+//! OpenArc's Chrome engine for the GPUI shell (docs/chrome-engine.md, docs/gpui-shell.md).
+//!
+//! - macOS ([`mac`]): the shell owns the process and loads Chrome's framework with OpenArc's layer, driven through
+//!   the contract in `Sources/Browser/ChromeEngine`.
+//! - Windows and Linux ([`embed`]): Chrome owns the process and loads the shell's library, which drives pages
+//!   through the table in `Chromium/engine/openarc/openarc_embed.h`.
+
+pub type PageId = u64;
+
+/// What a page reports.
+#[derive(Clone, Debug, PartialEq)]
+pub enum PageEvent {
+    Created(PageId),
+    AddressChanged(PageId, String),
+    TitleChanged(PageId, String),
+    FaviconChanged(PageId, String),
+    LoadingChanged {
+        page: PageId,
+        loading: bool,
+        can_go_back: bool,
+        can_go_forward: bool,
+    },
+    OpenRequested {
+        opener: PageId,
+        url: String,
+        foreground: bool,
+    },
+    /// Chrome opened a page with its contents (a link with `target`, `window.open`); it waits for a place.
+    Opened {
+        opener: PageId,
+        page: PageId,
+        url: String,
+        foreground: bool,
+    },
+    Focused(PageId),
+    Closed(PageId),
+    AllClosed,
+    /// A key kept from pages (Windows and Linux, `embed::reserve_key`) was pressed in this page, which never saw it.
+    ReservedKey(PageId, u32),
+}
+
+#[cfg(target_os = "macos")]
+mod mac;
+#[cfg(target_os = "macos")]
+pub use mac::*;
+
+#[cfg(not(target_os = "macos"))]
+pub mod embed;

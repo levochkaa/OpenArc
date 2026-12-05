@@ -15,4 +15,13 @@ name = "openarc"
 path = "src/main.rs"
 
 [dependencies]
-openarc-shell.workspace = true
+openarc-shell = { workspace = true, default-features = false }
+
+[target.'cfg(not(target_os = "macos"))'.dependencies]
+openarc-chrome.workspace = true
+
+[features]
+# CEF, the default engine. Windows and Linux build the library Chrome's engine loads without it
+# (`--no-default-features`, script/gpui_shell.sh), as openarc_chrome_shell.
+default = ["cef"]
+cef = ["openarc-shell/cef"]

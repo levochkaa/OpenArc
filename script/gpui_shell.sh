@@ -219,7 +219,18 @@ windows_build() {
     mkdir -p '$WINDOWS_DIR'
     cp -u \$OPENARC_CEF_DIR/Release/*.dll \$OPENARC_CEF_DIR/Release/*.bin '$WINDOWS_DIR/'
     cp -ru \$OPENARC_CEF_DIR/Resources/* '$WINDOWS_DIR/'
-    cp target/x86_64-pc-windows-msvc/$profile/openarc.exe '$WINDOWS_DIR/'"
+    cp target/x86_64-pc-windows-msvc/$profile/openarc.exe '$WINDOWS_DIR/'
+    # OpenArc's Chrome engine (script/chrome_engine.sh with OPENARC_CHROME_ENGINE_TARGET=win) and the shell library
+    # it loads, built without CEF, once the engine is built.
+    engine=\$HOME/chrome-engine-win/artifacts/dist
+    if [ -f \$engine/chrome.dll ]; then
+      nice cargo xwin build -p openarc-desktop --lib --no-default-features --target x86_64-pc-windows-msvc \
+        --target-dir target/chrome-shell ${cargo_profile[*]:-}
+      mkdir -p '$WINDOWS_DIR/chrome-engine'
+      cp -ru \$engine/* '$WINDOWS_DIR/chrome-engine/'
+      cp target/chrome-shell/x86_64-pc-windows-msvc/$profile/openarc_desktop.dll \
+        '$WINDOWS_DIR/chrome-engine/openarc_chrome_shell.dll'
+    fi"
   scp -q "$ROOT_DIR/script/gpui_shell/windows_check.ps1" "win:C:/Users/lev/OpenArcGPUI/windows_check.ps1"
 }
 
@@ -241,12 +252,26 @@ linux_build() {
     mkdir -p $LINUX_DIR
     cp -u \$OPENARC_CEF_DIR/Release/*.so \$OPENARC_CEF_DIR/Release/*.bin $LINUX_DIR/
     cp -ru \$OPENARC_CEF_DIR/Resources/* $LINUX_DIR/
-    cp --remove-destination target/$profile/openarc $LINUX_DIR/"
+    cp --remove-destination target/$profile/openarc $LINUX_DIR/
+    # OpenArc's Chrome engine (script/chrome_engine.sh with OPENARC_CHROME_ENGINE_TARGET=linux) and the shell library
+    # it loads, built without CEF, once the engine is built.
+    engine=\$HOME/chrome-engine-linux/artifacts/dist
+    if [ -f \$engine/chrome ]; then
+      nice cargo build -p openarc-desktop --lib --no-default-features --target-dir target/chrome-shell ${cargo_profile[*]:-}
+      mkdir -p $LINUX_DIR/chrome-engine
+      cp -ru \$engine/* $LINUX_DIR/chrome-engine/
+      cp --remove-destination target/chrome-shell/$profile/libopenarc_desktop.so \
+        $LINUX_DIR/chrome-engine/libopenarc_chrome_shell.so
+    fi"
 }
 
 linux_run() {
-  local display="$LINUX_DISPLAY"
+  local display="$LINUX_DISPLAY" forwarded="" argument
   [[ " ${app_arguments[*]:-} " != *" --wslg "* ]] || display=":0"
+  # Everything after -- but --wslg goes to the shell, such as --openarc-engine=chrome.
+  for argument in ${app_arguments[@]+"${app_arguments[@]}"}; do
+    [[ "$argument" == --wslg ]] || forwarded+=" $argument"
+  done
   ssh "$DESKTOP_HOST" "pkill -x openarc || true
     if [ '$display' != ':0' ] && ! pgrep -f 'Xvfb $display' >/dev/null; then
       # WSL mounts /tmp/.X11-unix read-only; Xvfb still listens on the abstract socket.
@@ -255,7 +280,7 @@ linux_run() {
     fi
     cd $LINUX_DIR && rm -f openarc-shell.log
     env DISPLAY=$display OPENARC_DATA_DIR=\$HOME/$REMOTE_ROOT/data setsid -f ./openarc --no-activate \
-      --openarc-shell-log=debug --openarc-shell-log-file=$LINUX_DIR/openarc-shell.log >/dev/null 2>&1
+      --openarc-shell-log=debug --openarc-shell-log-file=$LINUX_DIR/openarc-shell.log $forwarded >/dev/null 2>&1
     echo started"
 }
 

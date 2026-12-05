@@ -7,5 +7,6 @@ pub mod platform;
 pub mod session;
 pub mod ui;
 
-pub use launch::{EngineChoice, LaunchOptions, run};
-pub use openarc_cef::Settings as CefSettings;
+#[cfg(not(target_os = "macos"))]
+pub use launch::attach_to_chrome;
+pub use launch::{CefSettings, EngineChoice, LaunchOptions, data_directory, run};
