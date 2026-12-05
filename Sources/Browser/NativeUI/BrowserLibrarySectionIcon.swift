@@ -74,7 +74,7 @@ enum BrowserLibrarySectionIcon {
         case .spaces: spaces
         case .boosts: boosts
         case .archive: archive
-        case .mobile: mobile(mobileMotion)
+        case .mobile: mobile
         }
     }
 
@@ -578,124 +578,59 @@ private extension BrowserLibrarySectionIcon {
         ])
     }
 
-    /// The ways the phone can move; one of them is shown.
-    enum MobileMotion: CaseIterable {
-        /// It buzzes, shaking side to side between two pairs of ripples.
-        case buzz
-        /// It tips onto its side and comes back upright.
-        case turn
-        /// It leaps while its island swells and a notice drops onto the screen.
-        case island
-    }
-
-    static let mobileMotion = MobileMotion.buzz
-
-    static func mobile(_ motion: MobileMotion) -> Icon {
+    /// A phone that buzzes: it shakes side to side between two pairs of ripples.
+    static var mobile: Icon {
         let phone = CGRect(x: 0, y: 0, width: 56, height: 92)
-        let body = { (y: Track, rotation: Track) in
-            Part(anchor: CGPoint(x: 28, y: 46), x: Track(64), y: y, rotation: rotation) { _ in
-                [Self.fill(phone.insetBy(dx: 3.5, dy: 3.5), 12), frame(phone, 15)]
-            }
-        }
-        let island = { (scale: Track, scaleX: Track) in
+        let ripple = { (side: CGFloat) in
             Part(
-                parent: 0,
-                anchor: CGPoint(x: 8, y: 2.6),
-                x: Track(28),
-                y: Track(13),
-                scale: scale,
-                scaleX: scaleX,
+                anchor: .zero,
+                x: Track(64 + side * 42),
+                y: Track([key(1, 66), key(8, 69), key(14, 60), key(26, 62), key(35, 64)]),
+                scale: Track([key(8, 0.6), key(14, 1.1), key(28, 1)]),
+                opacity: Track([key(8, 0), key(11, 1), key(25, 1), key(32, 0)]),
             ) { _ in
-                [Mark(path: roundedRect(CGRect(x: 0, y: 0, width: 16, height: 5.2), 2.6))]
-            }
-        }
-        switch motion {
-        case .buzz:
-            let ripple = { (side: CGFloat) in
-                Part(
-                    anchor: .zero,
-                    x: Track(64 + side * 42),
-                    y: Track([key(1, 66), key(8, 69), key(14, 60), key(26, 62), key(35, 64)]),
-                    scale: Track([key(8, 0.6), key(14, 1.1), key(28, 1)]),
-                    opacity: Track([key(8, 0), key(11, 1), key(25, 1), key(32, 0)]),
-                ) { _ in
-                    let path = CGMutablePath()
-                    for radius: CGFloat in [9, 17] {
-                        let start: CGFloat = side > 0 ? -0.75 : .pi - 0.75
-                        path.move(to: CGPoint(x: cos(start) * radius - side * 14, y: sin(start) * radius))
-                        path.addArc(
-                            center: CGPoint(x: -side * 14, y: 0),
-                            radius: radius,
-                            startAngle: start,
-                            endAngle: start + 1.5,
-                            clockwise: false,
-                        )
-                    }
-                    return [Mark(path: path, width: 6.5)]
+                let path = CGMutablePath()
+                for radius: CGFloat in [9, 17] {
+                    let start: CGFloat = side > 0 ? -0.75 : .pi - 0.75
+                    path.move(to: CGPoint(x: cos(start) * radius - side * 14, y: sin(start) * radius))
+                    path.addArc(
+                        center: CGPoint(x: -side * 14, y: 0),
+                        radius: radius,
+                        startAngle: start,
+                        endAngle: start + 1.5,
+                        clockwise: false,
+                    )
                 }
+                return [Mark(path: path, width: 6.5)]
             }
-            return Icon(parts: [
-                body(
-                    Track([key(1, 64), key(8, 69), key(14, 58), key(24, 62), key(35, 64)]),
-                    Track([
-                        key(1, 0),
-                        key(8, 0, [0.3, 0, 0.7, 1]),
-                        key(11, -12),
-                        key(14, 11),
-                        key(17, -9),
-                        key(20, 7),
-                        key(23, -4),
-                        key(26, 2),
-                        key(30, 0),
-                    ]),
-                ),
-                island(Track(1), Track(1)),
-                ripple(1),
-                ripple(-1),
-            ])
-        case .turn:
-            return Icon(parts: [
-                body(
-                    Track([key(1, 64), key(8, 69), key(17, 60), key(31, 62), key(38, 64)]),
-                    Track([
-                        key(1, 0),
-                        key(8, 6),
-                        key(17, -100),
-                        key(21, -88),
-                        key(24, -90),
-                        key(31, 5),
-                        key(35, -2),
-                        key(38, 0),
-                    ]),
-                ),
-                island(Track(1), Track(1)),
-            ], lastFrame: 38)
-        case .island:
-            return Icon(parts: [
-                body(
-                    Track([
-                        key(1, 64, [0.333, 0, 0.713, 2.314]),
-                        key(11, 66.5, [0.227, 0.149, 0.359, 0.965]),
-                        key(19, 52.5, [0.481, -0.04, 0.833, 0.893]),
-                        key(30, 64.85, [0.167, -0.703, 0.833, 0.833]),
-                        key(35, 64),
-                    ]),
-                    Track(0),
-                ),
-                island(
-                    Track([key(11, 1), key(19, 1.35, [0.2, 0, 0.3, 1.3]), key(27, 1.25), key(35, 1)]),
-                    Track([key(1, 1), key(11, 0.8), key(19, 2.6, [0.2, 0, 0.3, 1.3]), key(27, 2.4), key(35, 1)]),
-                ),
-                // A notice drops from the island onto the screen and fades.
-                Part(
-                    parent: 0,
-                    anchor: CGPoint(x: 18, y: 6),
-                    x: Track(28),
-                    y: Track([key(15, 16), key(21, 36, [0.2, 0, 0.3, 1.4]), key(35, 34)]),
-                    opacity: Track([key(15, 0), key(19, 1), key(29, 1), key(34, 0)]),
-                ) { _ in [Mark(path: roundedRect(CGRect(x: 0, y: 0, width: 36, height: 12), 5))] },
-            ])
         }
+        return Icon(parts: [
+            Part(
+                anchor: CGPoint(x: 28, y: 46),
+                x: Track(64),
+                y: Track([key(1, 64), key(8, 69), key(14, 58), key(24, 62), key(35, 64)]),
+                rotation: Track([
+                    key(1, 0),
+                    key(8, 0, [0.3, 0, 0.7, 1]),
+                    key(11, -12),
+                    key(14, 11),
+                    key(17, -9),
+                    key(20, 7),
+                    key(23, -4),
+                    key(26, 2),
+                    key(30, 0),
+                ]),
+            ) { _ in
+                [
+                    Self.fill(phone.insetBy(dx: 3.5, dy: 3.5), 12),
+                    frame(phone, 15),
+                    // The island at the top of the screen.
+                    Mark(path: roundedRect(CGRect(x: 20, y: 10.4, width: 16, height: 5.2), 2.6)),
+                ]
+            },
+            ripple(1),
+            ripple(-1),
+        ])
     }
 
     /// A brush over a tilted card: the card sways, the brush swings a stroke, and the two
