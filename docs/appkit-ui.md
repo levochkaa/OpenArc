@@ -40,6 +40,8 @@ Use `BrowserChromeColors` for adaptive colors and `BrowserChromeLayout` for dime
 
 Native settings remain separate from Chromium's `openarc://settings` page. General → Import also brings in Arc's Spaces, pinned tabs, folders and Favorites from its `StorableSidebar.json` as dormant tabs (`BrowserImportedSidebar`, `importSidebar`). The welcome's import reads the same model from Cra's `sidebar.json`, Crest's `session.sqlite`, and the JSON files of the WebKit browsers Yab, Vane and Search (`BrowserWebKitAppImport`); a Space bound to a Chromium profile follows the OpenArc profile made for it. Vane is sandboxed, so only its container folder is checked until an import starts. General → Downloads holds the download location: the engine saves into the chosen folder through `BrowserDownloadLocation` while it exists and falls back to the user's Downloads folder; OpenArc keeps one location for the app. The Settings package hosts AppKit pane controllers. About, downloads, extension popovers, find, command input, bookmarks, and the tab switcher are native views/controllers.
 
+Reader, Summarize, dark mode per site, highlights, Notify Me, Describe a Boost, Handoff and Siri are in [page-tools.md](page-tools.md).
+
 Animation timing and state triggers are documented in [appkit-animations.md](appkit-animations.md).
 
 ## Verification

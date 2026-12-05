@@ -24,6 +24,7 @@ What the core does today:
 - `web::navigation`: what the address bar does with typed text, an address or a search (`BrowserNavigationResolver`).
 - `web::internal_urls`: `openarc://` pages and their `chrome://`, `arc://`, `dia://` aliases, and the addresses the
   Chrome engine loads and shows (`BrowserInternalURLNormalizer`, `BrowserChromeEngineInternalURLs`).
+- `instant_answers`: what the command bar's instant answers make of typed text: sums, unit conversions, currency, weather, flights and lookups, with the sums and conversions worked out ([page-tools.md](page-tools.md)).
 - `web::search_engine`: the engines of Settings ▸ Search and their results pages (`BrowserSearchEngine`).
 - `web::display`: the short and full forms of an address in the toolbar and the sidebar (`BrowserURLDisplayFormatter`).
 - `web::tracking`: tracking parameters Copy URL leaves out (`BrowserTrackingParameters`).

@@ -29,6 +29,8 @@ The model's context window is 4,096 tokens, so `BrowserMaxText.trimmed` cuts pag
 - **Tidy Tab Titles.** Moving a tab from Today to pinned tabs or Favorites gives it a shorter title as an undoable rename, unless it already has one. The row sweeps once and shows "Double-click to rename" for 3 s. Restores and synced changes are left alone.
 - **Tidy Downloads.** A finished download is renamed on disk to a clearer name, keeping its extension; collisions append " (1)". A card above the sidebar footer shows the new name and the struck-through old name for 8 s (extended while hovered), with Undo and Close.
 
+- **Page tools.** Summarize Page, Reader's summary, Notify Me's checks and New Boost from Description run on the same model, outside the Settings › Max switches: each is a command the person asks for. See [page-tools.md](page-tools.md).
+
 ## Ask AI in the Command Bar
 
 Settings › Max also holds "Ask AI in the Command Bar" (`showsAISearchSuggestion`, off by default), in its own card below the features. It needs no Apple Intelligence and stays out of Turn On All: the command bar's Ask row opens the typed text on the assistant's site, which is chosen per profile in Settings › Profiles › Search (`aiSearchProvider`). The row's picture and description name that assistant; the picture is drawn in its colors (`commandBarColor`, a light tint for the tile).
