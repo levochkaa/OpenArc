@@ -22428,6 +22428,68 @@ public func FfiConverterTypeCoreThemePalette_lift(_ buf: RustBuffer) throws -> C
 
 
 /**
+ * Premultiplied pixels in extended sRGB, four little-endian `f32` each (red, green, blue, alpha), row by row
+ * from the top.
+ */
+public struct CoreThemePixels: Equatable, Hashable {
+    public var values: Data
+    public var width: UInt32
+    public var height: UInt32
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(values: Data, width: UInt32, height: UInt32) {
+        self.values = values
+        self.width = width
+        self.height = height
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreThemePixels: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreThemePixels: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreThemePixels {
+        return
+            try CoreThemePixels(
+                values: FfiConverterData.read(from: &buf), 
+                width: FfiConverterUInt32.read(from: &buf), 
+                height: FfiConverterUInt32.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreThemePixels, into buf: inout [UInt8]) {
+        FfiConverterData.write(value.values, into: &buf)
+        FfiConverterUInt32.write(value.width, into: &buf)
+        FfiConverterUInt32.write(value.height, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreThemePixels_lift(_ buf: RustBuffer) throws -> CoreThemePixels {
+    return try FfiConverterTypeCoreThemePixels.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreThemePixels_lower(_ value: CoreThemePixels) -> RustBuffer {
+    return FfiConverterTypeCoreThemePixels.lower(value)
+}
+
+
+/**
  * An editor swatch: a key color and how many colors the wheel derives from it.
  */
 public struct CoreThemeSwatch: Equatable, Hashable {
@@ -33797,6 +33859,30 @@ fileprivate struct FfiConverterOptionTypeCoreTabSplitGroup: FfiConverterRustBuff
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeCoreThemePixels: FfiConverterRustBuffer {
+    typealias SwiftType = CoreThemePixels?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeCoreThemePixels.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeCoreThemePixels.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypeCoreTodayFolderPlan: FfiConverterRustBuffer {
     typealias SwiftType = CoreTodayFolderPlan?
 
@@ -42431,6 +42517,46 @@ public func coreThemeColorOklab(color: CoreThemeColor) -> [Float]  {
     )
 })
 }
+/**
+ * The theme for a window `aspect` times as wide as it is tall, `width` pixels across. The first color runs
+ * into the second along the window's diagonal; a third lies over them, stronger toward the bottom. In dark mode
+ * a little black backs the colors, in light mode white.
+ */
+public func coreSpaceThemePixels(theme: CoreSpaceTheme, aspect: Double, isDark: Bool, width: UInt32) -> CoreThemePixels?  {
+    return try!  FfiConverterOptionTypeCoreThemePixels.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_space_theme_pixels(
+        FfiConverterTypeCoreSpaceTheme_lower(theme),
+        FfiConverterDouble.lower(aspect),
+        FfiConverterBool.lower(isDark),
+        FfiConverterUInt32.lower(width),uniffiCallStatus
+    )
+})
+}
+/**
+ * How much each pixel of a texture tile darkens the theme, row by row, for a tile twice
+ * [`TEXTURE_TILE_POINTS`] wide.
+ */
+public func coreSpaceThemeTextureDarkness(texture: CoreThemeTexture) -> [Float]  {
+    return try!  FfiConverterSequenceFloat.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_space_theme_texture_darkness(
+        FfiConverterTypeCoreThemeTexture_lower(texture),uniffiCallStatus
+    )
+})
+}
+/**
+ * A texture tile as RGBA bytes, row by row from the top, twice [`TEXTURE_TILE_POINTS`] across: black darkening
+ * by the texture's amount, the grain with a faint color in each speck.
+ */
+public func coreSpaceThemeTextureTile(texture: CoreThemeTexture) -> Data  {
+    return try!  FfiConverterData.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_space_theme_texture_tile(
+        FfiConverterTypeCoreThemeTexture_lower(texture),uniffiCallStatus
+    )
+})
+}
 public func coreSplitMaximumPanes() -> UInt32  {
     return try!  FfiConverterUInt32.lift(try! rustCall() {
         uniffiCallStatus in
@@ -45124,6 +45250,15 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_theme_color_oklab() != 10681) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_space_theme_pixels() != 28080) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_space_theme_texture_darkness() != 28235) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_space_theme_texture_tile() != 40004) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_split_maximum_panes() != 64049) {

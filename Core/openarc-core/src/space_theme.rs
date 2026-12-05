@@ -596,5 +596,8 @@ pub fn presets() -> Vec<Vec<CoreThemeSwatch>> {
     ]
 }
 
+mod render;
+pub use render::{CoreThemePixels, TEXTURE_TILE_POINTS, pixels, texture_darkness, texture_tile};
+
 #[cfg(test)]
 mod fixture_tests;
