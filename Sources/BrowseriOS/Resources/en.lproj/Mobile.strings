@@ -353,3 +353,15 @@
 "Maps" = "Maps";
 "Hi! How can I help?" = "Hi! How can I help?";
 "Sorry, I can’t answer that." = "Sorry, I can’t answer that.";
+"Swipe the bar to switch tabs" = "Swipe the bar to switch tabs";
+"Swipe the %@ sideways for your last tab" = "Swipe the %@ sideways for your last tab";
+"Search from anywhere" = "Search from anywhere";
+"Swipe up on the bar or tap the %@" = "Swipe up on the bar or tap the %@";
+"Pin your favorite sites for quick access" = "Pin your favorite sites for quick access";
+"Tap the %@ to create a shortcut" = "Tap the %@ to create a shortcut";
+"Ask about the page out loud" = "Ask about the page out loud";
+"Hold the %@ and speak" = "Hold the %@ and speak";
+"Close a tab with a swipe" = "Close a tab with a swipe";
+"Swipe %@ in from the left edge of the screen" = "Swipe %@ in from the left edge of the screen";
+"Switch between your Spaces" = "Switch between your Spaces";
+"Hold the %@ to see every Space" = "Hold the %@ to see every Space";

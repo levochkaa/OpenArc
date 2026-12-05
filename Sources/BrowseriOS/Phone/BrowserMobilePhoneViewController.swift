@@ -102,6 +102,8 @@ final class BrowserMobilePhoneViewController: UIViewController {
 
     private(set) var mode = Mode.browsing {
         didSet {
+            // A tip goes away once anything opens over the page.
+            if mode != .browsing { closeTip() }
             // The mark sinks behind search and the panels, and comes back with the backdrop.
             if (mode == .browsing) != (oldValue == .browsing) {
                 let visible = mode == .browsing
@@ -271,6 +273,13 @@ final class BrowserMobilePhoneViewController: UIViewController {
     /// The spoken conversation that holding New Tab starts, and its screen.
     private var voiceAssistant: BrowserMobileVoiceAssistant?
     private var voiceAssistantView: BrowserMobileVoiceAssistantView?
+    /// The tip over the page, and pages loaded since the last one closed.
+    private var tipView: BrowserMobileTipView?
+    private var tipTarget: BrowserMobileTips.Target?
+    private var pagesSinceTip = BrowserMobileTips.pagesBetweenTips
+    #if DEBUG
+        private var didForceTip = false
+    #endif
     /// Tabs a swipe in from the left edge closed, the last one last: the
     /// right edge brings one back while its neighbor is still showing.
     private var edgeClosedTabs = [EdgeClosedTab]()
@@ -538,6 +547,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
             observeScrolling()
             removeLoadingCover()
             setBarCollapsed(false, animated: false)
+            closeTip()
         }
         if let tab, loadingCover?.tabID == tab.id, !tab.state.isLoading {
             removeLoadingCover()
@@ -548,6 +558,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
                 guard let self, workspace.selectedTabID == tab.id, mode == .browsing else { return }
                 thumbnails.capture(tab.id, workspace: workspace, width: thumbnailWidth)
             }
+            pageFinishedLoading(tab)
         }
         if let tab { wasLoading[tab.id] = tab.state.isLoading }
         bar.loadingLine.update(
@@ -674,6 +685,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
     private func layoutBar() {
         bar.frame = barFrame
         layoutDownloadToasts()
+        layoutTip()
     }
 
     /// The toasts sit 20 points above the bar's top edge and ride it.
@@ -2791,6 +2803,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
     /// the page on screen.
     private func startVoiceAssistant() {
         guard voiceAssistant == nil else { return }
+        closeTip()
         let assistant = BrowserMobileVoiceAssistant()
         let overlay = BrowserMobileVoiceAssistantView(frame: view.bounds)
         overlay.autoresizingMask = [.flexibleWidth, .flexibleHeight]
@@ -2833,6 +2846,76 @@ final class BrowserMobilePhoneViewController: UIViewController {
         voiceAssistantView?.dismiss()
         voiceAssistantView = nil
         UIView.animate(withDuration: 0.2) { self.bar.alpha = 1 }
+    }
+
+    // MARK: Tips
+
+    /// A loaded page may bring the next tip.
+    private func pageFinishedLoading(_ tab: BrowserMobileTab) {
+        guard tipView == nil else { return }
+        pagesSinceTip += 1
+        let tips = BrowserMobileTips.all
+        var index = BrowserMobileTips.nextTip(
+            shown: BrowserMobileTips.shownCount(), pagesSinceTip: pagesSinceTip, count: tips.count,
+        )
+        var isForced = false
+        #if DEBUG
+            // Checks show one tip at once, OPENARC_TIP=3 the third, and
+            // leave the row where it was.
+            if let forced = ProcessInfo.processInfo.environment["OPENARC_TIP"].flatMap(Int.init),
+               tips.indices.contains(forced - 1), !didForceTip
+            {
+                index = forced - 1
+                isForced = true
+            }
+        #endif
+        guard let index, mode == .browsing, voiceAssistant == nil, swipe == nil, presentedViewController == nil,
+              barHidden == 0, !showsHome, !workspace.isFindInPageVisible,
+              ["http", "https"].contains(tab.state.url?.scheme?.lowercased() ?? "")
+        else { return }
+        #if DEBUG
+            didForceTip = didForceTip || isForced
+        #endif
+        if !isForced { BrowserMobileTips.setShownCount(index + 1) }
+        let tip = BrowserMobileTipView(tip: tips[index], index: index, count: tips.count)
+        tip.onClose = { [weak self] in self?.closeTip() }
+        tip.frame = view.bounds
+        view.insertSubview(tip.glow, belowSubview: bar)
+        view.insertSubview(tip, aboveSubview: bar)
+        tipView = tip
+        tipTarget = tips[index].target
+        layoutTip()
+        tip.layoutIfNeeded()
+        tip.present()
+    }
+
+    private func layoutTip() {
+        guard let tipView else { return }
+        // A bar that starts to collapse takes the tip with it.
+        guard barHidden == 0 else {
+            closeTip()
+            return
+        }
+        tipView.frame = view.bounds
+        tipView.controlsMiddle = bar.convert(CGPoint(x: 0, y: bar.plusButton.center.y), to: view).y
+        tipView.targetFrame =
+            switch tipTarget {
+            case .plus: bar.convert(bar.plusButton.frame, to: view)
+            case .more: bar.convert(bar.moreButton.frame, to: view)
+            case .tabStack:
+                // A circle around the stack's cards.
+                CGRect(origin: bar.convert(bar.tabStack.center, to: view), size: .zero)
+                    .insetBy(dx: -Self.tipStackRingRadius, dy: -Self.tipStackRingRadius)
+            case .leftEdge, nil: nil
+            }
+    }
+
+    private func closeTip() {
+        guard let tipView else { return }
+        self.tipView = nil
+        tipTarget = nil
+        pagesSinceTip = 0
+        tipView.dismiss()
     }
 
     @objc private func stackHeld(_ gesture: UILongPressGestureRecognizer) {
@@ -3227,6 +3310,8 @@ extension BrowserMobilePhoneViewController: UIGestureRecognizerDelegate {
     private static let pullCardBottomGap: CGFloat = 23
     /// The pulled card at its full size, as a share of the screen's width;
     /// the point of it the finger holds; how long it takes to catch up.
+    /// The tip's ring around the tab stack's cards.
+    private static let tipStackRingRadius: CGFloat = 26
     private static let pullCardScale: CGFloat = 0.4
     private static let pullGrip = CGPoint(x: 0.65, y: 0.28)
     private static let pullLag: CFTimeInterval = 0.12
@@ -3480,6 +3565,7 @@ extension BrowserMobilePhoneViewController: UIGestureRecognizerDelegate {
 
     private func beginTabSwipe(_ kind: BarSwipe.Kind, toPrevious: Bool, edge: BarSwipe.EdgeAction? = nil) {
         guard mode == .browsing, swipe == nil, let current = workspace.selectedTabID else { return }
+        closeTip()
         let tabs = workspace.switcherTabs
         let index = tabs.firstIndex { $0.id == current }
         // Right and up go back in time, left forward; past either end the

@@ -842,3 +842,30 @@ import UIKit
     }
     #expect(BrowserMobileDictation.level(of: buffer) == 1)
 }
+
+@Test func tipsShowOnceInOrderAFewPagesApart() {
+    typealias Tips = BrowserMobileTips
+    let between = Tips.pagesBetweenTips
+    #expect(Tips.nextTip(shown: 0, pagesSinceTip: between, count: 6) == 0)
+    #expect(Tips.nextTip(shown: 2, pagesSinceTip: between + 3, count: 6) == 2)
+    #expect(Tips.nextTip(shown: 2, pagesSinceTip: between - 1, count: 6) == nil, "Too soon after the last one")
+    #expect(Tips.nextTip(shown: 6, pagesSinceTip: between, count: 6) == nil, "Every tip has shown")
+    #expect(Tips.counter(index: 2, count: 6) == "TIP 3/6")
+}
+
+@MainActor @Test func tipsStoreTheirProgressAndPutTheGlyphInTheLine() throws {
+    let defaults = try #require(UserDefaults(suiteName: "BrowserMobileTipsTests"))
+    defaults.removePersistentDomain(forName: "BrowserMobileTipsTests")
+    #expect(BrowserMobileTips.shownCount(defaults) == 0)
+    BrowserMobileTips.setShownCount(3, defaults: defaults)
+    #expect(BrowserMobileTips.shownCount(defaults) == 3)
+    defaults.removePersistentDomain(forName: "BrowserMobileTipsTests")
+
+    let tips = BrowserMobileTips.all
+    #expect(tips.count == 6)
+    #expect(tips.allSatisfy { $0.subtitle.components(separatedBy: "%@").count == 2 }, "One glyph in each line")
+    let line = BrowserMobileTipView.subtitle("Tap the %@ to create a shortcut", symbol: "pin")
+    #expect(line.string.hasPrefix("Tap the "))
+    #expect(line.string.hasSuffix(" to create a shortcut"))
+    #expect(line.attribute(.attachment, at: 8, effectiveRange: nil) is NSTextAttachment)
+}
