@@ -25,8 +25,8 @@
       font: 19px/1.5 -apple-system, system-ui, sans-serif; overflow-wrap: break-word; }
     .oa-reader { padding: 33px 28px 48px; max-width: 680px; margin: 0 auto; }
     .oa-normal { display: block; width: 100%; height: 43px; border: 0; border-radius: 10px;
-      background: var(--button); color: var(--text); font: 17px -apple-system, system-ui, sans-serif;
-      margin: 0 0 33px; -webkit-tap-highlight-color: transparent; }
+      background: var(--button); color: var(--text); font: 19px -apple-system, system-ui, sans-serif;
+      margin: 0 0 42px; -webkit-tap-highlight-color: transparent; }
     .oa-normal:active { opacity: 0.6; }
     .oa-title { font: 700 28px/1.2 -apple-system, system-ui, sans-serif; margin: 0 0 18px; }
     .oa-byline { font: 600 13px/1.3 -apple-system, system-ui, sans-serif; color: var(--muted);

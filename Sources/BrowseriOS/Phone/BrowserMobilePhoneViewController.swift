@@ -1554,7 +1554,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
                 ? String(localized: "Hide Reader Mode", table: "Mobile")
                 : String(localized: "Reader Mode", table: "Mobile"),
             symbol: isReading ? "doc.plaintext.fill" : "doc.plaintext", identifier: "browser.readerModeTile",
-            isEnabled: tab?.state.canRead == true || isReading,
+            isEnabled: isWebPage,
         ) { [weak self] in
             guard let self else { return }
             workspace.isReading.toggle()
@@ -1593,7 +1593,8 @@ final class BrowserMobilePhoneViewController: UIViewController {
                     canZoomIn: zoom < Self.zoomSteps[Self.zoomSteps.count - 1] - 0.001,
                     prefersDesktop: workspace.prefersDesktopSite,
                     isTranslated: tab?.state.isTranslated == true || (tab != nil && translationRun?.tabID == tab?.id),
-                    canRead: tab?.state.canRead == true,
+                    // Reader Mode tries any page; one it cannot read stays as it is.
+                    canRead: true,
                     isReading: tab?.state.isReading == true,
                 )
                 : nil,

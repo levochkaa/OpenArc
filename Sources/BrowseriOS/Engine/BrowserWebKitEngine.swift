@@ -535,7 +535,7 @@ import WebKit
 
     func setReading(id: String, _ reading: Bool) {
         guard !isShutDown, let record = records[id], let webView = record.webView,
-              record.state.isReading != reading, !reading || record.state.canRead else { return }
+              record.state.isReading != reading else { return }
         let generation = record.generation
         let finish: @MainActor (Result<Any, Error>) -> Void = { [weak self, weak record] result in
             guard let self, let record, records[record.id] === record, record.generation == generation else { return }
