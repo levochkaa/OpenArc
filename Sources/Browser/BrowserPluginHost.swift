@@ -10,7 +10,7 @@ import Foundation
 /// calls are matched on the reading thread, so a decide hook can be waited for without the main thread; the
 /// plugin's requests and logs go to the main thread.
 final class BrowserPluginHost: @unchecked Sendable {
-    enum HostError: Error, CustomStringConvertible {
+    enum HostError: LocalizedError, CustomStringConvertible {
         case start(String)
         case stopped
         case timeout
@@ -24,6 +24,8 @@ final class BrowserPluginHost: @unchecked Sendable {
             case .plugin(let message): message
             }
         }
+
+        var errorDescription: String? { description }
     }
 
     let name: String

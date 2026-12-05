@@ -67,6 +67,8 @@ struct BrowserPlugin: Equatable {
         }
 
     var refreshView: (_ plugin: String, _ view: String) -> Void = { _, _ in }
+    /// Closes a plugin's views when it stops: they can't answer without it.
+    var closeViews: (_ plugin: String) -> Void = { _ in }
 
     private(set) var dataURL = FileManager.default.temporaryDirectory.appendingPathComponent("OpenArc Plugins")
 
@@ -396,6 +398,7 @@ struct BrowserPlugin: Equatable {
     }
 
     private func stopHost(_ name: String) {
+        if hosts[name] != nil { closeViews(name) }
         hosts.removeValue(forKey: name)?.stop()
         subscriptions[name] = nil
     }

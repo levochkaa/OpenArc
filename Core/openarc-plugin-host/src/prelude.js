@@ -14,7 +14,7 @@
 
   const show = (value) => {
     if (typeof value === "string") return value;
-    if (value instanceof Error) return String(value.stack || value);
+    if (value instanceof Error) return String(value) + (value.stack ? "\n" + value.stack : "");
     try { return JSON.stringify(value); } catch (error) { return String(value); }
   };
   const logger = (level) => (...values) => send({ log: values.map(show).join(" "), level });
@@ -152,7 +152,7 @@
     if (message.call !== undefined) {
       answer(message).then(
         (result) => send({ reply: message.call, result: result === undefined ? null : result }),
-        (error) => send({ reply: message.call, error: String((error && error.stack) || error) }),
+        (error) => send({ reply: message.call, error: String(error) + (error && error.stack ? "\n" + error.stack : "") }),
       );
       return;
     }

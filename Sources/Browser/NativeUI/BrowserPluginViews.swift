@@ -9,6 +9,8 @@ import AppKit
 @MainActor final class BrowserPluginViewPanel: NSPanel {
     private static var open = [String: BrowserPluginViewPanel]()
 
+    override var canBecomeMain: Bool { false }
+
     let plugin: String
     let view: String
 
@@ -27,6 +29,8 @@ import AppKit
         self.title = title
         isReleasedWhenClosed = false
         hidesOnDeactivate = false
+        // The browser window stays the main one, with its menus; the panel takes keys only for its fields.
+        becomesKeyOnlyIfNeeded = true
         setAccessibilityIdentifier("browser.plugin.view.\(plugin).\(view)")
         stack.orientation = .vertical
         stack.alignment = .leading
@@ -244,47 +248,112 @@ final class BrowserPluginButton: NSButton {
 
 // MARK: - BrowserPluginToast
 
-/// A plugin's short message: a small panel at the bottom of the window that fades after a few seconds.
+/// A plugin's short message: a small overlay at the bottom of the browser window that fades after a few seconds.
+/// It lives in the window's own view tree, so showing it never orders, keys or activates a window.
 @MainActor enum BrowserPluginToast {
-    private static var panel: NSPanel?
+    private weak static var view: NSView?
 
     static func show(title: String, text: String, near window: NSWindow?) {
-        self.panel?.orderOut(nil)
+        view?.removeFromSuperview()
+        guard let content = window?.contentView else { return }
         let label = BrowserNativeControls.label("\(title): \(text)", size: 13, color: .white)
-        label.setAccessibilityIdentifier("browser.plugin.toast")
         let background = NSVisualEffectView()
         background.material = .hudWindow
+        background.blendingMode = .withinWindow
         background.state = .active
         background.wantsLayer = true
         background.layer?.cornerRadius = 10
+        background.setAccessibilityElement(true)
+        background.setAccessibilityRole(.staticText)
+        background.setAccessibilityLabel("\(title): \(text)")
+        background.setAccessibilityIdentifier("browser.plugin.toast")
         background.addSubview(label)
-        label.translatesAutoresizingMaskIntoConstraints = false
+        content.addSubview(background, positioned: .above, relativeTo: nil)
+        for view in [label, background] {
+            view.translatesAutoresizingMaskIntoConstraints = false
+        }
         NSLayoutConstraint.activate([
             label.leadingAnchor.constraint(equalTo: background.leadingAnchor, constant: 14),
             label.trailingAnchor.constraint(equalTo: background.trailingAnchor, constant: -14),
             label.centerYAnchor.constraint(equalTo: background.centerYAnchor),
+            background.heightAnchor.constraint(equalToConstant: 36),
+            background.widthAnchor.constraint(lessThanOrEqualToConstant: 520),
+            background.centerXAnchor.constraint(equalTo: content.centerXAnchor),
+            background.bottomAnchor.constraint(equalTo: content.bottomAnchor, constant: -40),
         ])
-        let width = min(label.intrinsicContentSize.width + 28, 520)
-        let panel = NSPanel(
-            contentRect: NSRect(x: 0, y: 0, width: width, height: 36),
-            styleMask: [.borderless, .nonactivatingPanel],
+        view = background
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak background] in
+            background?.removeFromSuperview()
+        }
+    }
+}
+
+// MARK: - BrowserPluginConsentPanel
+
+/// Asks the person to approve what a plugin may do before it first runs. A panel over the browser window rather
+/// than a sheet: it neither activates OpenArc nor makes the window key, so a request from the `openarc` tool
+/// leaves the front app alone until the person answers.
+@MainActor final class BrowserPluginConsentPanel: NSPanel {
+    override var canBecomeMain: Bool { false }
+
+    private var answer: ((Bool) -> Void)?
+
+    private init(title: String, lines: [String]) {
+        super.init(
+            contentRect: NSRect(x: 0, y: 0, width: 380, height: 10),
+            styleMask: [.titled, .nonactivatingPanel],
             backing: .buffered,
             defer: true,
         )
-        panel.isOpaque = false
-        panel.backgroundColor = .clear
-        panel.hasShadow = true
-        panel.contentView = background
-        if let frame = window?.frame {
-            panel.setFrameOrigin(NSPoint(x: frame.midX - width / 2, y: frame.minY + 40))
+        self.title = title
+        isReleasedWhenClosed = false
+        becomesKeyOnlyIfNeeded = true
+        hidesOnDeactivate = false
+        setAccessibilityIdentifier("browser.plugin.consent")
+        let heading = BrowserNativeControls.label(title, size: 13, weight: .semibold)
+        let body = BrowserNativeControls.label(lines.map { "• \($0)" }.joined(separator: "\n"), size: 12, wraps: true)
+        body.preferredMaxLayoutWidth = 340
+        let leave = BrowserPluginButton(title: BrowserStrings.pluginConsentCancel) { [weak self] in
+            self?.finish(false)
         }
-        panel.orderFront(nil)
-        self.panel = panel
-        DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
-            if self.panel === panel {
+        let allow = BrowserPluginButton(title: BrowserStrings.pluginConsentAllow) { [weak self] in self?.finish(true) }
+        leave.bezelStyle = .rounded
+        allow.bezelStyle = .rounded
+        allow.keyEquivalent = "\r"
+        leave.keyEquivalent = "\u{1b}"
+        let buttons = BrowserNativeControls.stack([leave, allow], orientation: .horizontal, spacing: 8)
+        let stack = BrowserNativeControls.stack([heading, body, buttons], orientation: .vertical, spacing: 12)
+        stack.alignment = .leading
+        stack.edgeInsets = NSEdgeInsets(top: 16, left: 20, bottom: 16, right: 20)
+        contentView = stack
+        setContentSize(stack.fittingSize)
+    }
+
+    static func ask(title: String, lines: [String], over window: NSWindow?) async -> Bool {
+        await withCheckedContinuation { continuation in
+            let panel = BrowserPluginConsentPanel(title: title, lines: lines)
+            panel.answer = { approved in
+                panel.parent?.removeChildWindow(panel)
                 panel.orderOut(nil)
-                self.panel = nil
+                continuation.resume(returning: approved)
+            }
+            if let window {
+                let frame = window.frame
+                panel.setFrameOrigin(NSPoint(
+                    x: frame.midX - panel.frame.width / 2,
+                    y: frame.midY - panel.frame.height / 2,
+                ))
+                window.addChildWindow(panel, ordered: .above)
+            } else {
+                panel.center()
+                panel.orderFront(nil)
             }
         }
+    }
+
+    private func finish(_ approved: Bool) {
+        let answer = answer
+        self.answer = nil
+        answer?(approved)
     }
 }

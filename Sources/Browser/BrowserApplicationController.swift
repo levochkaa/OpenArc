@@ -4637,16 +4637,11 @@ NSMenuDelegate, NSUserInterfaceValidations {
         let plugins = BrowserPlugins.shared
         plugins.models = { [weak self] in self?.profileWindowSessions.map(\.chromeModel) ?? [] }
         plugins.askConsent = { [weak self] manifest, lines in
-            let alert = NSAlert()
-            alert.messageText = String(format: BrowserStrings.pluginConsentTitle, manifest.title)
-            alert.informativeText = lines.map { "• \($0)" }.joined(separator: "\n")
-            alert.addButton(withTitle: BrowserStrings.pluginConsentAllow)
-            alert.addButton(withTitle: BrowserStrings.pluginConsentCancel)
-            guard let window = self?.activeProfileWindowSession?.window ?? self?.profileWindowSessions.first?.window
-            else { return alert.runModal() == .alertFirstButtonReturn }
-            return await withCheckedContinuation { continuation in
-                alert.beginSheetModal(for: window) { continuation.resume(returning: $0 == .alertFirstButtonReturn) }
-            }
+            await BrowserPluginConsentPanel.ask(
+                title: String(format: BrowserStrings.pluginConsentTitle, manifest.title),
+                lines: lines,
+                over: self?.activeProfileWindowSession?.window ?? self?.profileWindowSessions.first?.window,
+            )
         }
         plugins.showToast = { [weak self] title, text in
             BrowserPluginToast.show(title: title, text: text, near: self?.activeProfileWindowSession?.window)
@@ -4661,6 +4656,7 @@ NSMenuDelegate, NSUserInterfaceValidations {
             )
         }
         plugins.refreshView = { plugin, view in BrowserPluginViewPanel.refresh(plugin: plugin, view: view) }
+        plugins.closeViews = { BrowserPluginViewPanel.close(plugin: $0) }
         // `Plugins` beside `CEF`, `Plugins-<suffix>` beside `CEF-<suffix>`.
         let root = BrowserRuntimeConfiguration.currentConfiguration().map {
             URL(fileURLWithPath: $0.rootCachePath, isDirectory: true)
