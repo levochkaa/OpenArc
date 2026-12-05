@@ -202,7 +202,6 @@ extension BrowserMobileUITests {
     let store: BrowserSQLiteSessionStore
     let document: BrowserMobileProfileDocument
     let workspace: BrowserMobileWorkspace
-    let root: BrowserMobileViewController
     let engine = SharedSidebarEngine()
     let directory: URL
     let preferences: UserDefaults
@@ -267,11 +266,9 @@ extension BrowserMobileUITests {
         self.workspace = BrowserMobileWorkspace(
             engine: engine, sceneID: "sidebar", profileLoader: { document }, preferences: preferences,
         )
-        self.root = BrowserMobileViewController(workspace: workspace, contentView: engine.hostView)
     }
 
     func loadSidebar() {
-        root.loadViewIfNeeded()
         workspace.onChange = { [weak sidebar] in sidebar?.render() }
         sidebar.loadViewIfNeeded()
         sidebar.render()

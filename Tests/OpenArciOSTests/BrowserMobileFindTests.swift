@@ -7,7 +7,7 @@ import UIKit
 import WebKit
 
 extension BrowserMobileUITests {
-    @Test func nativeFindButtonSearchesActualWebKitMatchesWithoutWritingSession() async throws {
+    @Test func findSearchesActualWebKitMatchesWithoutWritingSession() async throws {
         try await withMobileFindFixture { f in
             try await f.start()
             let webView = try await f.load()
@@ -15,7 +15,7 @@ extension BrowserMobileUITests {
             let navigationDelegate = webView.navigationDelegate
             let uiDelegate = webView.uiDelegate
             let runtimeID = f.workspace.selectedTab?.runtimeID
-            let interaction = try await f.openUsingButton()
+            let interaction = try await f.openFind()
             let session = try #require(interaction.activeFindSession)
 
             interaction.searchText = "needle"
@@ -50,73 +50,31 @@ extension BrowserMobileUITests {
         }
     }
 
-    @Test func findKeyboardActionsAndNarrowToolbarUseSelectedPageWithoutSubmittingAddressDraft() async throws {
+    @Test func findAndEscapeKeyCommandsUseTheSelectedPage() async throws {
         try await withMobileFindFixture { f in
             try await f.start()
             let webView = try await f.load()
-            f.resize(width: 320, height: 700)
-            let page = f.root.pageController
-            let chrome = try #require(mobileFindView("browser.chrome", in: page.view))
-            let toolbarIDs = [
-                "browser.back", "browser.forward", "browser.share", "browser.findInPage",
-                "browser.showTabs", "browser.newTab",
-            ]
-            let buttons = try toolbarIDs.map { try #require(mobileFindView($0, in: page.view) as? UIButton) }
-            let frames = buttons.map { $0.convert($0.bounds, to: chrome) }
-            for frame in frames {
-                #expect(frame.width >= 43.5 && frame.height >= 43.5)
-                #expect(chrome.bounds.insetBy(dx: -0.5, dy: -0.5).contains(frame))
-            }
-            for pair in zip(
-                frames.sorted(by: { $0.minX < $1.minX }),
-                frames.sorted(by: { $0.minX < $1.minX }).dropFirst(),
-            ) {
-                #expect(pair.0.maxX <= pair.1.minX + 0.5)
-            }
-
             let saved = try f.durableState()
-            page.focusAddress()
-            try #require(page.addressField.isFirstResponder)
-            page.addressField.text = "https://must-not-submit.example/draft"
-            let pageCommands: [UIKeyCommand] = page.keyCommands ?? []
-            let commandFlags = UIKeyModifierFlags.command
-            let findCommand: UIKeyCommand? = pageCommands.first {
-                $0.input == "f" && $0.modifierFlags == commandFlags
+            let commands: [UIKeyCommand] = f.root.keyCommands ?? []
+            let findCommand: UIKeyCommand? = commands.first {
+                $0.input == "f" && $0.modifierFlags == .command
             }
             let command = try #require(findCommand)
-            let findAction = try #require(command.action)
             #expect(command.wantsPriorityOverSystemBehavior)
-            #expect(UIApplication.shared.sendAction(findAction, to: nil, from: command, for: nil))
-            try #require(await mobileFindEventually { webView.findInteraction?.isFindNavigatorVisible == true })
-            #expect(!page.addressField.isFirstResponder)
-            #expect(try f.durableState() == saved)
-            let interaction = try #require(webView.findInteraction)
-            let escapeCommand: UIKeyCommand? = pageCommands.first { $0.input == UIKeyCommand.inputEscape }
-            let escape = try #require(escapeCommand)
-            let escapeAction = try #require(escape.action)
-            #expect(UIApplication.shared.sendAction(escapeAction, to: nil, from: escape, for: nil))
-            try #require(await mobileFindEventually { !interaction.isFindNavigatorVisible })
-            #expect(!webView.isFindInteractionEnabled)
-            #expect(try f.durableState() == saved)
-
-            // After a sidebar drag, focus can remain in the split's primary
-            // sibling. The root command must reach the selected page through
-            // UIKit's responder chain, without targeting the page explicitly.
-            f.resize(width: 1024, height: 768, horizontal: .regular)
-            try #require(f.root.tabsController.becomeFirstResponder())
-            try #require(f.root.tabsController.isFirstResponder)
-            let rootCommands: [UIKeyCommand] = f.root.keyCommands ?? []
-            let rootFindCommand: UIKeyCommand? = rootCommands.first {
-                $0.input == "f" && $0.modifierFlags == commandFlags
-            }
-            let rootCommand = try #require(rootFindCommand)
-            let rootFindAction = try #require(rootCommand.action)
-            #expect(UIApplication.shared.sendAction(rootFindAction, to: nil, from: rootCommand, for: nil))
+            #expect(try UIApplication.shared.sendAction(#require(command.action), to: f.root, from: command, for: nil))
             try #require(await mobileFindEventually { webView.findInteraction?.isFindNavigatorVisible == true })
             try #require(await mobileFindEventually { webView.findInteraction?.activeFindSession != nil })
-            let siblingSession = try #require(webView.findInteraction?.activeFindSession)
-            siblingSession.performSearch(query: "needle", options: nil)
-            try #require(await mobileFindEventually { siblingSession.resultCount == 3 })
+            let interaction = try #require(webView.findInteraction)
+            let session = try #require(interaction.activeFindSession)
+            session.performSearch(query: "needle", options: nil)
+            try #require(await mobileFindEventually { session.resultCount == 3 })
+            #expect(try f.durableState() == saved)
+
+            let escapeCommand: UIKeyCommand? = commands.first { $0.input == UIKeyCommand.inputEscape }
+            let escape = try #require(escapeCommand)
+            #expect(try UIApplication.shared.sendAction(#require(escape.action), to: f.root, from: escape, for: nil))
+            try #require(await mobileFindEventually { !interaction.isFindNavigatorVisible })
+            #expect(!webView.isFindInteractionEnabled)
             #expect(try f.durableState() == saved)
         }
     }
@@ -136,7 +94,7 @@ extension BrowserMobileUITests {
                 f.window.makeKeyAndVisible()
 
                 let saved = try f.durableState()
-                let interaction = try await f.openUsingButton()
+                let interaction = try await f.openFind()
                 #expect(independent.findInteraction?.isFindNavigatorVisible != true)
                 f.workspace.selectTab(id: "b")
                 try #require(await mobileFindEventually { !interaction.isFindNavigatorVisible })
@@ -147,7 +105,7 @@ extension BrowserMobileUITests {
                 #expect(try other.durableState() == otherSaved)
 
                 f.workspace.selectTab(id: "a")
-                let reopened = try await f.openUsingButton()
+                let reopened = try await f.openFind()
                 let runtimeID = try #require(f.workspace.selectedTab?.runtimeID)
                 f.engine.loadHTMLString(
                     "<title>Replacement</title><p>new document</p>",
@@ -176,30 +134,22 @@ extension BrowserMobileUITests {
             #expect(!f.workspace.canFindInPage)
             #expect(!f.workspace.presentFindInPage())
             let webView = try await f.load()
-            let interaction = try await f.openUsingButton()
+            let interaction = try await f.openFind()
             let saved = try f.durableState()
             f.workspace.setJavaScriptDialogPresentationActive(false)
             try #require(await mobileFindEventually { !interaction.isFindNavigatorVisible })
             #expect(!webView.isFindInteractionEnabled && webView.findInteraction == nil)
             #expect(!f.workspace.presentFindInPage())
-            let inactiveButton = try #require(mobileFindView(
-                "browser.findInPage",
-                in: f.root.pageController.view,
-            ) as? UIButton)
-            #expect(!inactiveButton.isEnabled)
+            #expect(!f.workspace.canFindInPage)
             #expect(try f.durableState() == saved)
             f.workspace.setJavaScriptDialogPresentationActive(true)
-            let restoredButton = try #require(mobileFindView(
-                "browser.findInPage",
-                in: f.root.pageController.view,
-            ) as? UIButton)
-            #expect(restoredButton.isEnabled)
+            #expect(f.workspace.canFindInPage)
 
             let selectedRuntime = try #require(f.workspace.selectedTab?.runtimeID)
             f.engine.selectTab(id: nil)
             #expect(!f.workspace.presentFindInPage())
             f.engine.selectTab(id: selectedRuntime)
-            let beforeFailure = try await f.openUsingButton()
+            let beforeFailure = try await f.openFind()
             f.engine.webViewWebContentProcessDidTerminate(webView)
             try #require(await mobileFindEventually { !beforeFailure.isFindNavigatorVisible })
             #expect(!webView.isFindInteractionEnabled && webView.findInteraction == nil)
@@ -207,7 +157,7 @@ extension BrowserMobileUITests {
             #expect(try f.durableState() == saved)
 
             _ = try await f.load()
-            let beforeClose = try await f.openUsingButton()
+            let beforeClose = try await f.openFind()
             f.document.closeMobileTab(id: "a", archives: false)
             #expect(f.document.mobileTab(id: "a") == nil)
             try #require(await mobileFindEventually { !beforeClose.isFindNavigatorVisible })
@@ -215,8 +165,7 @@ extension BrowserMobileUITests {
             #expect(f.document.mobileTab(id: "b") == nil)
             #expect(f.workspace.selectedTab == nil)
             #expect(!f.workspace.presentFindInPage())
-            let button = try #require(mobileFindView("browser.findInPage", in: f.root.pageController.view) as? UIButton)
-            #expect(!button.isEnabled)
+            #expect(!f.workspace.canFindInPage)
         }
     }
 
@@ -225,7 +174,7 @@ extension BrowserMobileUITests {
             try await f.start()
             let webView = try await f.load()
             let saved = try f.durableState()
-            let interaction = try await f.openUsingButton()
+            let interaction = try await f.openFind()
             let result = MobileFindScriptResult()
             let evaluation = Task { @MainActor in
                 do {
@@ -269,7 +218,7 @@ extension BrowserMobileUITests {
     let preferences: UserDefaults
     let engine = BrowserWebKitEngine(dataStore: .nonPersistent())
     let workspace: BrowserMobileWorkspace
-    let root: BrowserMobileViewController
+    let root: BrowserMobilePhoneViewController
     let window: UIWindow
 
     init(directory: URL) throws {
@@ -292,7 +241,7 @@ extension BrowserMobileUITests {
         self.workspace = BrowserMobileWorkspace(
             engine: engine, sceneID: UUID().uuidString, profileLoader: { document }, preferences: preferences,
         )
-        self.root = BrowserMobileViewController(workspace: workspace, contentView: engine.hostView)
+        self.root = BrowserMobilePhoneViewController(workspace: workspace, contentView: engine.hostView)
         self.window = try UIWindow(windowScene: #require(BrowserMobileTestScene.windowScene))
     }
 
@@ -307,16 +256,11 @@ extension BrowserMobileUITests {
         workspace.selectTab(id: "a")
     }
 
-    func resize(width: CGFloat, height: CGFloat, horizontal: UIUserInterfaceSizeClass = .compact) {
-        root.traitOverrides.horizontalSizeClass = horizontal
-        root.traitOverrides.verticalSizeClass = .regular
-        root.pageController.traitOverrides.horizontalSizeClass = horizontal
-        root.pageController.traitOverrides.verticalSizeClass = .regular
+    func resize(width: CGFloat, height: CGFloat) {
         window.frame.size = CGSize(width: width, height: height)
         root.view.frame = window.bounds
         root.view.setNeedsLayout()
         root.view.layoutIfNeeded()
-        root.pageController.view.layoutIfNeeded()
     }
 
     func load(
@@ -334,18 +278,17 @@ extension BrowserMobileUITests {
         })
         root.render()
         root.view.layoutIfNeeded()
-        root.pageController.view.layoutIfNeeded()
         let view = try #require(engine.webView(for: runtimeID))
         try #require(view.window === window && !engine.hostView.isHidden)
         return view
     }
 
-    func openUsingButton() async throws -> UIFindInteraction {
+    /// Find on Page, as the page menu's tile and Command-F start it.
+    func openFind() async throws -> UIFindInteraction {
         let runtimeID = try #require(workspace.selectedTab?.runtimeID)
         let view = try #require(engine.webView(for: runtimeID))
-        let button = try #require(mobileFindView("browser.findInPage", in: root.pageController.view) as? UIButton)
-        try #require(button.isEnabled)
-        button.sendActions(for: .touchUpInside)
+        try #require(workspace.canFindInPage)
+        try #require(workspace.presentFindInPage())
         try #require(await mobileFindEventually { view.findInteraction?.isFindNavigatorVisible == true })
         let interaction = try #require(view.findInteraction)
         try #require(await mobileFindEventually { interaction.activeFindSession != nil })
@@ -399,17 +342,10 @@ extension BrowserMobileUITests {
     return condition()
 }
 
-@MainActor private func mobileFindView(_ id: String, in view: UIView) -> UIView? {
-    if view.accessibilityIdentifier == id {
-        return view
-    }
-    return view.subviews.lazy.compactMap { mobileFindView(id, in: $0) }.first
-}
-
 @MainActor @Test func thePhoneAddressFieldShowsTheSiteAndEditsTheWholeAddress() {
-    #expect(BrowserMobilePageViewController.displayAddress("https://www.example.com/a?b=1") == "example.com")
-    #expect(BrowserMobilePageViewController.displayAddress("http://example.org/") == "example.org")
-    #expect(BrowserMobilePageViewController.displayAddress("about:blank") == "")
-    #expect(BrowserMobilePageViewController.displayAddress(nil) == "")
-    #expect(BrowserMobilePageViewController.displayAddress("file:///tmp/a.html") == "file:///tmp/a.html")
+    #expect(BrowserMobilePhoneViewController.displayAddress("https://www.example.com/a?b=1") == "example.com")
+    #expect(BrowserMobilePhoneViewController.displayAddress("http://example.org/") == "example.org")
+    #expect(BrowserMobilePhoneViewController.displayAddress("about:blank") == "")
+    #expect(BrowserMobilePhoneViewController.displayAddress(nil) == "")
+    #expect(BrowserMobilePhoneViewController.displayAddress("file:///tmp/a.html") == "file:///tmp/a.html")
 }

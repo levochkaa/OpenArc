@@ -63,66 +63,6 @@ extension BrowserMobileUITests {
             #expect(try Data(contentsOf: blockedDirectory) == original)
         }
     }
-
-    @Test func downloadsToolbarAndShortcutPresentForTheirPageWithoutChangingTabs() async throws {
-        try await withDownloadCompositionDirectory { directory in
-            let registry = BrowserMobileProfileRegistry(directory: directory)
-            let engine = DownloadCompositionEngine()
-            let workspace = BrowserMobileWorkspace(
-                engine: engine, sceneID: UUID().uuidString, profileLoader: { try await registry.document() },
-            )
-            await workspace.restore()
-            let page = BrowserMobilePageViewController(workspace: workspace, contentView: engine.hostView)
-            workspace.onChange = { [weak page] in page?.render() }
-            let window = try UIWindow(windowScene: #require(BrowserMobileTestScene.windowScene))
-            window.rootViewController = page
-            window.makeKeyAndVisible()
-            defer {
-                window.isHidden = true
-                window.rootViewController = nil
-            }
-            page.loadViewIfNeeded()
-            let snapshot = try #require(workspace.profileDocument).snapshot
-            let tabs = workspace.tabs
-            let creations = engine.createdWithDownloads
-            let button = try #require(downloadCompositionView("browser.downloads", in: page.view) as? UIButton)
-            #expect(button.isEnabled)
-            for width in [320.0, 390.0, 768.0] {
-                window.frame.size = CGSize(width: width, height: 844)
-                page.view.frame = window.bounds
-                page.view.setNeedsLayout()
-                page.view.layoutIfNeeded()
-                let rect = button.convert(button.bounds, to: page.view)
-                #expect(rect.width >= 44 && rect.height >= 44)
-                #expect(page.view.safeAreaLayoutGuide.layoutFrame.insetBy(dx: -0.5, dy: -0.5).contains(rect))
-                #expect(page.addressField.bounds.width >= 120)
-            }
-            button.sendActions(for: .touchUpInside)
-            try #require(await downloadCompositionEventually { page.presentedViewController is UINavigationController })
-            let presented = try #require(page.presentedViewController as? UINavigationController)
-            #expect(presented.topViewController is BrowserMobileDownloadsViewController)
-            #expect(presented.modalPresentationStyle == .formSheet)
-            page.showDownloads()
-            #expect(page.presentedViewController === presented)
-            page.dismiss(animated: false)
-            try #require(await downloadCompositionEventually { page.presentedViewController == nil })
-            let command = try #require(page.keyCommands?.first { $0.input == "l" && $0.modifierFlags == [
-                .command,
-                .alternate,
-            ] })
-            let action = try #require(command.action)
-            #expect(UIApplication.shared.sendAction(action, to: page, from: command, for: nil))
-            try #require(await downloadCompositionEventually { page.presentedViewController is UINavigationController })
-            page.dismiss(animated: false)
-            try #require(await downloadCompositionEventually { page.presentedViewController == nil })
-            window.isHidden = true
-            page.showDownloads()
-            #expect(page.presentedViewController == nil)
-            #expect(workspace.tabs == tabs && engine.createdWithDownloads == creations)
-            #expect(workspace.profileDocument?.snapshot == snapshot)
-            #expect(await workspace.shutdown())
-        }
-    }
 }
 
 @MainActor private func withDownloadCompositionDirectory(_ body: @MainActor (URL) async throws -> Void) async throws {
@@ -158,21 +98,4 @@ extension BrowserMobileUITests {
     func setJavaScriptDialogPresentationActive(_: Bool) {}
     func resolveJavaScriptDialog(id _: UUID, response _: BrowserMobileJavaScriptDialogResponse) {}
     func shutdown() { downloads = nil }
-}
-
-@MainActor private func downloadCompositionView(_ id: String, in view: UIView) -> UIView? {
-    if view.accessibilityIdentifier == id {
-        return view
-    }
-    return view.subviews.lazy.compactMap { downloadCompositionView(id, in: $0) }.first
-}
-
-@MainActor private func downloadCompositionEventually(_ predicate: () -> Bool) async -> Bool {
-    for _ in 0..<200 {
-        if predicate() {
-            return true
-        }
-        try? await Task.sleep(for: .milliseconds(10))
-    }
-    return false
 }

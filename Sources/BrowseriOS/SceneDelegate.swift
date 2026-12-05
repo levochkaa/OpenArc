@@ -38,14 +38,10 @@ final class BrowserSceneDelegate: UIResponder, UIWindowSceneDelegate {
             }
             self.connection = connection
             let window = UIWindow(windowScene: windowScene)
-            // A phone gets the bottom-bar browser; iPad keeps the sidebar.
-            window.rootViewController = windowScene.traitCollection.userInterfaceIdiom == .phone
-                ? BrowserMobilePhoneViewController(
-                    workspace: connection.workspace, contentView: connection.contentView,
-                )
-                : BrowserMobileViewController(
-                    workspace: connection.workspace, contentView: connection.contentView,
-                )
+            // iPhone, iPhone Duo and iPad share one browser that takes its geometry from the window.
+            window.rootViewController = BrowserMobilePhoneViewController(
+                workspace: connection.workspace, contentView: connection.contentView,
+            )
             self.window = window
             window.makeKeyAndVisible()
             BrowserMobileSceneSessions.shared.setActive(
@@ -124,11 +120,7 @@ final class BrowserSceneDelegate: UIResponder, UIWindowSceneDelegate {
     private func open(_ links: [URL], in connection: BrowserMobileSceneSessions.Connection) {
         for url in links {
             if let link = BrowserMobileAppLink(url: url) {
-                switch window?.rootViewController {
-                case let phone as BrowserMobilePhoneViewController: phone.open(link)
-                case let pad as BrowserMobileViewController: pad.open(link)
-                default: break
-                }
+                (window?.rootViewController as? BrowserMobilePhoneViewController)?.open(link)
             } else {
                 connection.workspace.openLinkFromAnotherApp(url)
             }

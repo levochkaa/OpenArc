@@ -342,7 +342,6 @@ extension BrowserMobileUITests {
             #expect(archive.tableView
                 .cellForRow(at: path)?
                 .accessibilityIdentifier == "browser.archive.entry." + remaining.id)
-            try sendMobileArchiveBar(archive.navigationItem.rightBarButtonItem)
         }
     }
 
@@ -434,37 +433,26 @@ extension BrowserMobileUITests {
             let repeated = await second.clearArchive(through: boundary)
             #expect(repeated && workspace.archiveRevision == revision + 2)
             #expect(try f.store.loadArchivePage().entries == [later] && f.queue() == before)
-            try sendMobileArchiveBar(archive.navigationItem.rightBarButtonItem)
         }
     }
 
-    @Test(arguments: [false, true])
-    func realWebKitCloseNativeArchiveRestoreAndSQLiteReopenLoadFreshTab(compact: Bool) async throws {
+    @Test func realWebKitCloseNativeArchiveRestoreAndSQLiteReopenLoadFreshTab() async throws {
         let server = try MobileArchiveHTTPFixture()
         try await server.start()
         defer { server.stop() }
         try await withMobileArchiveFixture { f in
             let engine = BrowserWebKitEngine(dataStore: .nonPersistent())
             let workspace = await f.workspace(engine: engine, scene: "web")
-            let root = BrowserMobileViewController(workspace: workspace, contentView: engine.hostView)
-            let window = try UIWindow(windowScene: #require(BrowserMobileTestScene.windowScene))
-            window.rootViewController = root
-            window.frame.size = compact ? CGSize(width: 320, height: 700) : CGSize(width: 1024, height: 768)
-            root.traitOverrides.horizontalSizeClass = compact ? .compact : .regular
-            root.traitOverrides.verticalSizeClass = .regular
-            window.makeKeyAndVisible()
+            let host = try MobileArchivePresentation(workspace: workspace, contentView: engine.hostView)
+            let root = host.root
+            let window = host.window
             defer {
                 engine.shutdown()
-                window.isHidden = true
-                window.rootViewController = nil
+                host.close()
             }
-            root.loadViewIfNeeded()
-            root.view.frame = window.bounds
-            root.view.layoutIfNeeded()
             workspace.selectTab(id: "a")
             let url = try server.url()
-            root.pageController.addressField.text = url.absoluteString
-            #expect(root.pageController.textFieldShouldReturn(root.pageController.addressField))
+            workspace.submit(url.absoluteString)
             try #require(await mobileArchiveEventually {
                 workspace.selectedTab?.title == "Archive document" && workspace.selectedTab?.state.isLoading == false
             })
@@ -472,52 +460,17 @@ extension BrowserMobileUITests {
             let oldView = try #require(engine.webView(for: oldRuntime))
             root.render()
             root.view.layoutIfNeeded()
-            try #require(await mobileArchiveEventually { root.isCollapsed == compact })
-            let sidebar: BrowserMobileOpenTabsViewController
-            if compact {
-                let tabsButton = try #require(mobileArchiveView(
-                    "browser.showTabs",
-                    in: root.pageController.view,
-                ) as? UIButton)
-                tabsButton.sendActions(for: .touchUpInside)
-                try #require(await mobileArchiveEventually {
-                    (root.presentedViewController as? UINavigationController)?
-                        .topViewController is BrowserMobileOpenTabsViewController
-                })
-                let navigation = try #require(root.presentedViewController as? UINavigationController)
-                try #require(await mobileArchiveEventually {
-                    navigation.view.window === window && !navigation.isBeingPresented
-                })
-                navigation.sheetPresentationController?.selectedDetentIdentifier = .large
-                sidebar = try #require(navigation.topViewController as? BrowserMobileOpenTabsViewController)
-            } else {
-                sidebar = root.tabsController
-            }
-            let table = sidebar.tableView!
-            table.layoutIfNeeded()
-            table.scrollToRow(at: .init(row: 0, section: 0), at: .middle, animated: false)
-            table.layoutIfNeeded()
-            let path = try #require(table.indexPathsForVisibleRows?.first {
-                table.cellForRow(at: $0)?.accessibilityIdentifier == "browser.tab.a"
-            })
-            let action = try #require(sidebar.tableView(table, trailingSwipeActionsConfigurationForRowAt: path)?
-                .actions
-                .first)
-            let cell = try #require(table.cellForRow(at: path))
-            var closed = false
-            action.handler(action, cell) { closed = $0 }
-            #expect(closed && !workspace.tabs.contains { $0.id == "a" })
+            // Command-W closes the page, as the switcher's cross does.
+            let closeCommand = try #require(root.keyCommands?.first { $0.input == "w" && $0.modifierFlags == .command })
+            #expect(try UIApplication.shared.sendAction(
+                #require(closeCommand.action), to: root, from: closeCommand, for: nil,
+            ))
+            #expect(!workspace.tabs.contains { $0.id == "a" })
             #expect(engine.webView(for: oldRuntime) == nil && oldView.navigationDelegate == nil)
             let entry = try #require(try f.store.loadArchivePage().entries.first)
             #expect(entry.tab.urlString == url.absoluteString && entry.title == "Archive document")
 
-            let bars = (sidebar.navigationItem.leftBarButtonItems ?? []) +
-                (sidebar.navigationItem.rightBarButtonItems ?? []) + (sidebar.toolbarItems ?? [])
-            let archiveButton = try #require(bars.first { $0.accessibilityIdentifier == "browser.archive" })
-            let archiveAction = try #require(archiveButton.primaryAction)
-            archiveAction.performWithSender(archiveButton, target: nil)
-            // Keep the Archive controller in a separate frame, so the test does
-            // not retain it through dismissal of the compact outer tabs sheet.
+            _ = try await host.open()
             try await selectMobileArchiveEntry(in: root, window: window, entryID: entry.id)
             try #require(await mobileArchiveEventually {
                 workspace.selectedTab?.id != "a" && workspace.selectedTab?.urlString == url.absoluteString &&
@@ -526,7 +479,7 @@ extension BrowserMobileUITests {
             })
             let fresh = try #require(workspace.selectedTab)
             try #require(await mobileArchiveEventually { root.presentedViewController == nil })
-            #expect(root.pageController.view.window === window && engine.hostView.window === window)
+            #expect(engine.hostView.window === window)
             #expect(fresh.id != "a" && fresh.runtimeID != oldRuntime)
             #expect(engine.webView(for: fresh.runtimeID) !== oldView)
             #expect(try f.store.loadArchivePage().entries.isEmpty)
@@ -557,7 +510,7 @@ extension BrowserMobileUITests {
 }
 
 @MainActor private func selectMobileArchiveEntry(
-    in root: BrowserMobileViewController, window: UIWindow, entryID: String,
+    in root: BrowserMobilePhoneViewController, window: UIWindow, entryID: String,
 ) async throws {
     try #require(await mobileArchiveEventually { mobileArchiveController(in: root) != nil })
     let archive = try #require(mobileArchiveController(in: root))
@@ -585,32 +538,43 @@ extension BrowserMobileUITests {
 @MainActor private final class MobileArchivePresentation {
     // MARK: Internal
 
-    let root: BrowserMobileViewController
+    let root: BrowserMobilePhoneViewController
     let window: UIWindow
 
     init(workspace: BrowserMobileWorkspace, contentView: UIView) throws {
-        self.root = BrowserMobileViewController(workspace: workspace, contentView: contentView)
+        self.root = BrowserMobilePhoneViewController(workspace: workspace, contentView: contentView)
         self.window = try UIWindow(windowScene: #require(BrowserMobileTestScene.windowScene))
         window.rootViewController = root
-        window.frame.size = CGSize(width: 1024, height: 768)
-        root.traitOverrides.horizontalSizeClass = .regular
-        root.traitOverrides.verticalSizeClass = .regular
+        window.frame.size = CGSize(width: 390, height: 844)
         window.makeKeyAndVisible()
         root.loadViewIfNeeded()
         root.view.frame = window.bounds
         root.view.layoutIfNeeded()
     }
 
+    /// Settings' Archive shortcut, under the switcher's gear.
     func open(expectingRows: Bool = true) async throws -> BrowserMobileArchiveViewController {
-        let sidebar = root.tabsController
-        let bars = (sidebar.navigationItem.leftBarButtonItems ?? []) +
-            (sidebar.navigationItem.rightBarButtonItems ?? []) + (sidebar.toolbarItems ?? [])
-        let button = try #require(bars.first { $0.accessibilityIdentifier == "browser.archive" })
-        let action = try #require(button.primaryAction)
-        action.performWithSender(button, target: nil)
-        try #require(await mobileArchiveEventually { mobileArchiveController(in: root) != nil })
+        let gear = try #require(mobileArchiveView("browser.settings", in: root.view) as? UIButton)
+        gear.sendActions(for: .touchUpInside)
+        try #require(await mobileArchiveEventually {
+            (self.root.presentedViewController as? UINavigationController)?
+                .topViewController is BrowserMobilePhoneSettingsViewController
+        })
+        let navigation = try #require(root.presentedViewController as? UINavigationController)
+        try #require(await mobileArchiveEventually {
+            navigation.view.window === self.window && !navigation.isBeingPresented
+        })
+        let settings = try #require(navigation.topViewController)
+        settings.view.layoutIfNeeded()
+        let shortcut = try #require(mobileArchiveView("browser.settings.archive", in: settings.view) as? UIButton)
+        try #require(shortcut.isEnabled)
+        shortcut.sendActions(for: .primaryActionTriggered)
+        try #require(await mobileArchiveEventually {
+            navigation.topViewController is BrowserMobileArchiveViewController && navigation
+                .transitionCoordinator == nil
+        })
         let archive = try #require(mobileArchiveController(in: root))
-        try #require(await mobileArchiveEventually { archive.view.window === self.window && !archive.isBeingPresented })
+        try #require(await mobileArchiveEventually { archive.view.window === self.window })
         if expectingRows {
             try #require(await mobileArchiveEventually { archive.tableView.numberOfRows(inSection: 0) > 0 })
         }
@@ -621,7 +585,7 @@ extension BrowserMobileUITests {
     func present(_ archive: BrowserMobileArchiveViewController) async throws {
         let navigation = UINavigationController(rootViewController: archive)
         navigation.modalPresentationStyle = .formSheet
-        root.tabsController.present(navigation, animated: true)
+        root.present(navigation, animated: true)
         try #require(await mobileArchiveEventually {
             archive.view.window === self.window && !navigation.isBeingPresented
         })
@@ -629,6 +593,7 @@ extension BrowserMobileUITests {
     }
 
     func close() {
+        root.dismiss(animated: false)
         window.isHidden = true
         window.rootViewController = nil
     }

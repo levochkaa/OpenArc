@@ -491,6 +491,18 @@ final class BrowserMobilePhoneViewController: UIViewController {
         updateObscuredInsets()
     }
 
+    /// The address as the page menu shows it outside editing: the site's host
+    /// without `www.`, or the whole address for pages without a web host.
+    static func displayAddress(_ urlString: String?) -> String {
+        guard let urlString, urlString != "about:blank" else { return "" }
+        guard let components = URLComponents(string: urlString),
+              let scheme = components.scheme?.lowercased(), ["http", "https"].contains(scheme),
+              var host = components.host, !host.isEmpty
+        else { return urlString }
+        if host.lowercased().hasPrefix("www.") { host.removeFirst(4) }
+        return host
+    }
+
     static func nextZoom(from zoom: CGFloat, larger: Bool) -> CGFloat {
         larger
             ? zoomSteps.first { $0 > zoom + 0.001 } ?? zoomSteps[zoomSteps.count - 1]
@@ -1558,7 +1570,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
         let components = (tab?.urlString).flatMap { URLComponents(string: $0) }
         let port = components?.host == nil ? nil : components?.port
         pagePanel.update(
-            host: BrowserMobilePageViewController.displayAddress(tab?.urlString) + (port.map { ":\($0)" } ?? ""),
+            host: Self.displayAddress(tab?.urlString) + (port.map { ":\($0)" } ?? ""),
             isInsecure: components?.scheme?.lowercased() == "http",
             canGoBack: tab?.state.canGoBack == true, canGoForward: tab?.state.canGoForward == true,
             isLoading: tab?.state.isLoading == true, canCopy: isWebPage,

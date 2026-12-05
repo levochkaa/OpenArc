@@ -47,7 +47,7 @@ The coordinator climbs one version at a time, from v6 to v7 as from v5 to v6, re
 - Closing a tab queues its delete in the same transaction as the list and a local Archive entry; `window.close()` closes without an entry. Restoring an Archive entry opens a new mobile tab with a fresh ID.
 - Remote changes replace each known tab's record, keeping the later activity, drop tabs deleted elsewhere and append new ones. A remote URL change navigates a page loaded here. A window left without tabs opens a blank one.
 
-The Space snapshot still syncs on v4 and feeds the Spaces picker: the iPhone's Spaces sheet and the iPad's Spaces popover. Tapping a Space tab opens its address as a mobile tab, or selects the mobile tab already showing it; the Space keeps its tab. Pin in the page menu adds the page to a Space as a pinned tab or Favorite and leaves the mobile tab. A fresh mobile profile creates no Space. Updating from a version that showed Space tabs starts the mobile list empty, with one blank tab.
+The Space snapshot still syncs on v4 and feeds the Spaces sheet. Tapping a Space tab opens its address as a mobile tab, or selects the mobile tab already showing it; the Space keeps its tab. Pin in the page menu adds the page to a Space as a pinned tab or Favorite and leaves the mobile tab. A fresh mobile profile creates no Space. Updating from a version that showed Space tabs starts the mobile list empty, with one blank tab.
 
 ### Computers
 

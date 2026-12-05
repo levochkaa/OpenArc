@@ -52,16 +52,15 @@ import WebKit
         )
         await first.restore()
         try #require(first.isReady)
-        let page = BrowserMobilePageViewController(workspace: first, contentView: firstEngine.hostView)
-        first.onChange = { [weak page] in page?.render() }
+        // The window's browser, so its page is mounted as in the app.
+        let page = BrowserMobilePhoneViewController(workspace: first, contentView: firstEngine.hostView)
         page.loadViewIfNeeded()
         page.view.frame = CGRect(x: 0, y: 0, width: 390, height: 844)
         page.view.layoutIfNeeded()
         first.selectTab(id: "browsing")
         let firstURL = try fixture.url(path: "first")
         let secondURL = try fixture.url(path: "second")
-        page.addressField.text = firstURL.absoluteString
-        #expect(page.textFieldShouldReturn(page.addressField))
+        first.submit(firstURL.absoluteString)
         try #require(await eventually {
             first.selectedTab?.title == "First" && first.selectedTab?.state.isLoading == false
         })
@@ -160,16 +159,15 @@ import WebKit
         do {
             await workspace.restore()
             try #require(workspace.isReady)
-            let page = BrowserMobilePageViewController(workspace: workspace, contentView: engine.hostView)
-            workspace.onChange = { [weak page] in page?.render() }
+            // The window's browser, so its page is mounted as in the app.
+            let page = BrowserMobilePhoneViewController(workspace: workspace, contentView: engine.hostView)
             page.loadViewIfNeeded()
             page.view.frame = CGRect(x: 0, y: 0, width: 390, height: 844)
             page.view.layoutIfNeeded()
             let originalID = try #require(workspace.selectedTabID)
             let firstURL = try fixture.url(path: "first")
             let secondURL = try fixture.url(path: "second")
-            page.addressField.text = firstURL.absoluteString
-            #expect(page.textFieldShouldReturn(page.addressField))
+            workspace.submit(firstURL.absoluteString)
             try #require(await eventually {
                 workspace.selectedTab?.title == "First" && workspace.selectedTab?.state.isLoading == false
             })
@@ -197,8 +195,7 @@ import WebKit
 
             workspace.newTab()
             let retainedID = try #require(workspace.selectedTabID)
-            page.addressField.text = firstURL.absoluteString
-            #expect(page.textFieldShouldReturn(page.addressField))
+            workspace.submit(firstURL.absoluteString)
             try #require(await eventually {
                 workspace.selectedTab?.title == "First" && workspace.selectedTab?.state.isLoading == false
             })

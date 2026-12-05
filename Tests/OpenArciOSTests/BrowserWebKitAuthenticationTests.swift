@@ -169,7 +169,7 @@ extension BrowserMobileUITests {
     let preferences: UserDefaults
     let engine = BrowserWebKitEngine(dataStore: .nonPersistent())
     let workspace: BrowserMobileWorkspace
-    let root: BrowserMobileViewController
+    let root: BrowserMobilePhoneViewController
     let window: UIWindow
 
     init(directory: URL) throws {
@@ -203,7 +203,7 @@ extension BrowserMobileUITests {
         self.workspace = BrowserMobileWorkspace(
             engine: engine, sceneID: UUID().uuidString, profileLoader: { document }, preferences: preferences,
         )
-        self.root = BrowserMobileViewController(workspace: workspace, contentView: engine.hostView)
+        self.root = BrowserMobilePhoneViewController(workspace: workspace, contentView: engine.hostView)
         self.window = try UIWindow(windowScene: #require(BrowserMobileTestScene.windowScene))
     }
 
@@ -230,7 +230,6 @@ extension BrowserMobileUITests {
         }
         root.render()
         root.view.layoutIfNeeded()
-        root.pageController.view.layoutIfNeeded()
         let runtime = try #require(workspace.selectedTab?.runtimeID)
         let view = try #require(engine.webView(for: runtime))
         try #require(view.window === window && !engine.hostView.isHidden)

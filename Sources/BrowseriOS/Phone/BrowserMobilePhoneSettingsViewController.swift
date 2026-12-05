@@ -59,7 +59,7 @@ enum BrowserMobileAppLinksSetting {
     }
 }
 
-/// Settings from the switcher's gear on iPhone and the sidebar's on iPad:
+/// Settings from the bar's gear on every device:
 /// Downloads and Archive, the blocker, the search engine and website data,
 /// then the account and the licenses.
 // MARK: - BrowserMobileDefaultBrowser

@@ -138,26 +138,6 @@ import UIKit
         #expect(scene.workspace.selectedTabID == id, "The mobile tab stays selected")
         #expect(await scene.workspace.shutdown())
     }
-
-    @Test func theTabletSidebarListsTheMobileTabsOnly() async throws {
-        let f = try MobileTabsFixture()
-        defer { f.cleanup() }
-        let scene = f.workspace("scene")
-        await scene.workspace.restore()
-        let second = try #require(f.document.createMobileTab(urlString: "https://example.com/second"))
-        let controller = BrowserMobileOpenTabsViewController(workspace: scene.workspace)
-        controller.loadViewIfNeeded()
-        controller.render()
-        let rows = controller.tableView.numberOfRows(inSection: 0)
-        #expect(rows == scene.workspace.tabs.count)
-        #expect(scene.workspace.tabs.contains { $0.id == second })
-        var selected = false
-        controller.didSelectTab = { selected = true }
-        let index = try #require(scene.workspace.tabs.firstIndex { $0.id == second })
-        controller.tableView(controller.tableView, didSelectRowAt: IndexPath(row: index, section: 0))
-        #expect(selected && scene.workspace.selectedTabID == second)
-        #expect(await scene.workspace.shutdown())
-    }
 }
 
 // MARK: - MobileTabsFixture

@@ -4,6 +4,8 @@
 
 Native UIKit drag/drop operates within the current mobile Space, through a [cross-Space destination palette](mobile-cross-space-drag.md), and between [open windows sharing one document](mobile-interwindow-drag.md). The source is a tab, folder root or selected group. Tabs can move between Favorites, Pinned and Today; a group containing folders stays in Pinned. A folder move carries its current subtree through the existing v4 operation. The existing Move To menus continue to support explicit moves.
 
+The Spaces sheet drags single rows. Select/Done and the two-finger Space paging below belong to `BrowserMobileTabsViewController`'s sidebar mode (`isPhoneSheet` false), which no window shows since iPad runs the phone shell; the tests still drive it.
+
 Select/Done enters native multiple selection without changing the active page or expanding folders. Group order follows the rendered sidebar, independent of selection order or callback order. Selecting both a folder and its descendants contributes only that folder root. Dragging an unselected row replaces the selection with that row. A single move accepts at most 1000 normalized roots, matching the v4 operation limit.
 
 [Hover expansion](mobile-hover-expand.md) temporarily reveals collapsed folder descendants during a drag. [Adding another row](mobile-drag-adding.md) extends the active group from its originating sidebar while preserving captured containers and sidebar order. Unsupported sessions are rejected without copying records or synthesizing IDs. Native auto-scroll and physical touch/pointer smoothness require separate runtime observation; delegate tests alone do not prove them.

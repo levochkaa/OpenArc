@@ -46,7 +46,7 @@ its completion runs and settles exactly once.
 `BrowserMobileWorkspace` mirrors the transient request for its window and
 revalidates edit access, active presentation and the selected runtime before
 forwarding a response. `BrowserMobileHTTPAuthenticationPresenter`, owned by
-`BrowserMobileViewController` next to the JavaScript dialog presenter, presents
+`BrowserMobilePhoneViewController` next to the JavaScript dialog presenter, presents
 one `UIAlertController` with username, secure password, Cancel and Sign In. It
 responds only after dismissal finishes and only if the same window is still
 active and uncovered; otherwise it answers Cancel.

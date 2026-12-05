@@ -34,12 +34,10 @@ import WebKit
         // Space tabs have no page on a phone; the window shows its own tab.
         #expect(!first.workspace.tabs.contains { $0.id == "unsupported" || $0.id == "browsing" })
         #expect(first.document.snapshot.tabs.first { $0.id == "unsupported" }?.urlString == "openarc://settings")
-        let page = BrowserMobilePageViewController(workspace: first.workspace, contentView: first.engine.hostView)
-        first.workspace.onChange = { [weak page] in page?.render() }
+        let page = BrowserMobilePhoneViewController(workspace: first.workspace, contentView: first.engine.hostView)
         page.loadViewIfNeeded()
         let url = fixture.baseURL.appendingPathComponent("mobile-test-page")
-        page.addressField.text = url.absoluteString
-        #expect(page.textFieldShouldReturn(page.addressField))
+        first.workspace.submit(url.absoluteString)
         try #require(await mobileHTTPEventually {
             first.workspace.selectedTab?.title == "Mobile sync fixture"
                 && first.workspace.selectedTab?.state.isLoading == false

@@ -174,7 +174,7 @@ extension BrowserMobileUITests {
 
     let engine: BrowserWebKitEngine
     let workspace: BrowserMobileWorkspace
-    let root: BrowserMobileViewController
+    let root: BrowserMobilePhoneViewController
     let window: UIWindow
     let webView: WKWebView
 
@@ -184,7 +184,7 @@ extension BrowserMobileUITests {
         let scene = try #require(BrowserMobileTestScene.windowScene)
         let engine = BrowserWebKitEngine(dataStore: .nonPersistent())
         let workspace = BrowserMobileWorkspace(engine: engine, store: MobileDialogMemoryStore())
-        let root = BrowserMobileViewController(workspace: workspace, contentView: engine.hostView)
+        let root = BrowserMobilePhoneViewController(workspace: workspace, contentView: engine.hostView)
         let window = UIWindow(windowScene: scene)
         do {
             await workspace.restore()
