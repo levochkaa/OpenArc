@@ -1,0 +1,335 @@
+//! Change Icon: the picker the AppKit interface shows in a popover (`BrowserIconPickerViewController`), 272 pt
+//! square: an Emoji tab with a search field, a grid and a bar of categories, and an Icon tab of symbols. The icons
+//! come from the Rust core's `icon_catalog`, as the AppKit picker's do.
+
+use std::ops::Range;
+
+use gpui::{
+    AnyElement, App, Context, Entity, EventEmitter, FocusHandle, Focusable, Hsla, Pixels, Rgba, ScrollStrategy,
+    Subscription, UniformListScrollHandle, Window, div, prelude::*, px, svg, uniform_list,
+};
+use openarc_core::icon_catalog;
+
+gpui::actions!(icon_picker, [DismissPicker]);
+
+const KEY_CONTEXT: &str = "IconPicker";
+
+pub fn key_bindings() -> Vec<gpui::KeyBinding> {
+    vec![gpui::KeyBinding::new("escape", DismissPicker, Some(KEY_CONTEXT))]
+}
+
+use crate::ui::{
+    symbols::{Weight, symbol},
+    text_input::{TextInput, TextInputEvent},
+    theme,
+};
+
+pub const SIZE: Pixels = px(272.);
+/// The popover's arrow above the picker, pointing at where the menu was.
+pub const ARROW: Pixels = px(13.);
+const ARROW_HALF_WIDTH: f32 = 13.;
+const COLUMNS: usize = 8;
+const ROW_HEIGHT: Pixels = px(31.);
+const COLUMN_WIDTH: Pixels = px(31.);
+const LEADING: Pixels = px(12.5);
+const CELL: Pixels = px(30.);
+const SEARCH_TOP: Pixels = px(76.);
+const CATEGORY_BAR: Pixels = px(36.);
+const TABS_TOP: Pixels = px(44.);
+
+/// An icon name for a tab, folder or Space: a symbol, or an emoji with `icon_catalog::EMOJI_PREFIX`.
+pub fn icon(name: &str, point_size: f32, weight: Weight, color: Rgba) -> AnyElement {
+    if let Some(emoji) = icon_catalog::emoji_of(name.to_owned()) {
+        // An emoji draws as text of the icon's size, as the AppKit interface draws it into an image.
+        return div()
+            .flex()
+            .items_center()
+            .justify_center()
+            .size(px(point_size + 4.))
+            .text_size(px(point_size))
+            .line_height(px(point_size + 4.))
+            .child(emoji)
+            .into_any_element();
+    }
+    let symbol = symbol(name, point_size, weight);
+    svg().path(symbol.path).w(symbol.size.width).h(symbol.size.height).text_color(color).into_any_element()
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum IconPickerEvent {
+    Picked(String),
+    Dismissed,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Tab {
+    Emoji,
+    Icon,
+}
+
+pub struct IconPicker {
+    tab: Tab,
+    search: Entity<TextInput>,
+    /// The icon names the grid shows, and the first item of each category.
+    items: Vec<String>,
+    category_starts: Vec<usize>,
+    categories: Vec<String>,
+    hovered: Option<usize>,
+    scroll: UniformListScrollHandle,
+    _subscription: Subscription,
+}
+
+impl EventEmitter<IconPickerEvent> for IconPicker {}
+
+impl IconPicker {
+    pub fn new(cx: &mut Context<Self>) -> Self {
+        let search = cx.new(|cx| {
+            let mut input = TextInput::new("Search", cx);
+            input.text_color = gpui::hsla(0., 0., 1., 0.85).into();
+            input.placeholder_color = gpui::hsla(0., 0., 1., 0.25);
+            input
+        });
+        let subscription = cx.subscribe(&search, |this, _, event: &TextInputEvent, cx| {
+            if *event == TextInputEvent::Changed {
+                this.reload(cx);
+            }
+        });
+        let categories = icon_catalog::emoji_categories().into_iter().map(|category| category.symbol).collect();
+        let mut picker = Self {
+            tab: Tab::Emoji,
+            search,
+            items: Vec::new(),
+            category_starts: Vec::new(),
+            categories,
+            hovered: None,
+            scroll: UniformListScrollHandle::new(),
+            _subscription: subscription,
+        };
+        picker.reload(cx);
+        picker
+    }
+
+    fn reload(&mut self, cx: &mut Context<Self>) {
+        self.hovered = None;
+        self.category_starts.clear();
+        self.items = match self.tab {
+            Tab::Icon => icon_catalog::system_image_names(),
+            Tab::Emoji => {
+                let query = self.search.read(cx).text().to_owned();
+                let mut items = Vec::new();
+                for category in icon_catalog::emoji_matching(query) {
+                    self.category_starts.push(items.len());
+                    items.extend(category.emoji.into_iter().map(icon_catalog::emoji_name));
+                }
+                items
+            }
+        };
+        self.scroll.scroll_to_item(0, ScrollStrategy::Top);
+        cx.notify();
+    }
+
+    fn select_tab(&mut self, tab: Tab, window: &mut Window, cx: &mut Context<Self>) {
+        if self.tab == tab {
+            return;
+        }
+        self.tab = tab;
+        self.reload(cx);
+        if tab == Tab::Emoji {
+            window.focus(&self.search.focus_handle(cx), cx);
+        }
+    }
+
+    fn row(&self, row: usize, cx: &mut Context<Self>) -> AnyElement {
+        let start = row * COLUMNS;
+        let end = (start + COLUMNS).min(self.items.len());
+        let mut cells = div().relative().w(SIZE).h(ROW_HEIGHT);
+        for index in start..end {
+            let name = self.items[index].clone();
+            let is_emoji = icon_catalog::emoji_of(name.clone()).is_some();
+            let column = index % COLUMNS;
+            let hovered = self.hovered == Some(index);
+            let picked = name.clone();
+            cells = cells.child(
+                div()
+                    .id(("icon-picker-item", index))
+                    .absolute()
+                    .left(LEADING + COLUMN_WIDTH * column as f32)
+                    .top(px(4.))
+                    .size(CELL)
+                    .rounded(px(4.))
+                    .when(hovered, |cell| cell.bg(Hsla::from(gpui::hsla(0., 0., 1., 0.11))))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .on_hover(cx.listener(move |this, hovered: &bool, _, cx| {
+                        if *hovered {
+                            this.hovered = Some(index);
+                        } else if this.hovered == Some(index) {
+                            this.hovered = None;
+                        }
+                        cx.notify();
+                    }))
+                    .on_click(cx.listener(move |_, _, _, cx| cx.emit(IconPickerEvent::Picked(picked.clone()))))
+                    .child(icon(&name, if is_emoji { 22. } else { 14. }, Weight::Regular, gpui::white().into())),
+            );
+        }
+        cells.into_any_element()
+    }
+}
+
+impl Focusable for IconPicker {
+    fn focus_handle(&self, cx: &App) -> FocusHandle {
+        self.search.focus_handle(cx)
+    }
+}
+
+impl Render for IconPicker {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let emoji = self.tab == Tab::Emoji;
+        // The popover's dark material, without the blur of what lies behind it.
+        let fill = gpui::hsla(0., 0., 0.13, 0.94);
+        let search_focused = self.search.focus_handle(cx).is_focused(window);
+        let rows = self.items.len().div_ceil(COLUMNS);
+        let grid_top = if emoji { SEARCH_TOP } else { TABS_TOP };
+        let grid_height = SIZE - grid_top - if emoji { CATEGORY_BAR } else { px(0.) };
+        let tab_cell = |title: &'static str, tab: Tab, selected: bool, cx: &mut Context<Self>| {
+            div()
+                .id(title)
+                .flex_1()
+                .h_full()
+                .flex()
+                .items_center()
+                .justify_center()
+                .rounded(px(6.))
+                .when(selected, |cell| cell.bg(theme::accent_color()))
+                .text_size(px(13.))
+                .text_color(gpui::hsla(0., 0., 1., if selected { 1. } else { 0.85 }))
+                .on_mouse_down(gpui::MouseButton::Left, cx.listener(move |this, _, window, cx| {
+                    this.select_tab(tab, window, cx)
+                }))
+                .child(title)
+        };
+        let mut root = div()
+            .id("browser.icon-picker.body")
+            .absolute()
+            .left(px(0.))
+            .top(ARROW)
+            .size(SIZE)
+            .bg(fill)
+            .rounded(px(10.))
+            .overflow_hidden()
+            .child(
+                div()
+                    .absolute()
+                    .left(px(83.))
+                    .top(px(14.))
+                    .w(px(106.))
+                    .h(px(24.))
+                    .flex()
+                    .rounded(px(6.))
+                    .bg(gpui::hsla(0., 0., 1., 0.11))
+                    .child(tab_cell("Emoji", Tab::Emoji, emoji, cx))
+                    .child(tab_cell("Icon", Tab::Icon, !emoji, cx)),
+            )
+            .child(
+                uniform_list("browser.icon-picker.grid", rows, cx.processor(|this, range: Range<usize>, _, cx| {
+                    range.map(|row| this.row(row, cx)).collect::<Vec<_>>()
+                }))
+                .track_scroll(&self.scroll)
+                .absolute()
+                .left(px(0.))
+                .top(grid_top)
+                .w(SIZE)
+                .h(grid_height),
+            );
+        if emoji {
+            let magnifier = symbol("magnifyingglass", 12., Weight::Regular);
+            root = root.child(
+                div()
+                    .id("browser.icon-picker.search")
+                    .absolute()
+                    .left(px(8.))
+                    .top(px(46.))
+                    .w(SIZE - px(16.))
+                    .h(px(26.))
+                    .rounded(px(7.))
+                    .bg(gpui::hsla(0., 0., 1., 0.06))
+                    .border_1()
+                    // The focus ring AppKit draws around the field the picker opens in.
+                    .border_color(if search_focused { theme::accent_color().opacity(0.75) } else { gpui::hsla(0., 0., 1., 0.1) })
+                    .flex()
+                    .items_center()
+                    .gap(px(5.))
+                    .px(px(7.))
+                    .text_size(px(13.))
+                    .child(
+                        svg()
+                            .path(magnifier.path)
+                            .w(magnifier.size.width)
+                            .h(magnifier.size.height)
+                            .text_color(gpui::hsla(0., 0., 1., 0.55)),
+                    )
+                    .child(div().flex_1().child(self.search.clone())),
+            );
+            let mut bar = div().absolute().left(px(8.)).top(SIZE - CATEGORY_BAR).w(SIZE - px(16.)).h(CATEGORY_BAR);
+            let width = (SIZE - px(16.)) / COLUMNS as f32;
+            for (index, name) in self.categories.clone().into_iter().enumerate() {
+                let start = self.category_starts.get(index).copied().unwrap_or(0);
+                let button = symbol(&name, 13., Weight::Regular);
+                bar = bar.child(
+                    div()
+                        .id(("icon-picker-category", index))
+                        .absolute()
+                        .left(width * index as f32)
+                        .top(px(4.))
+                        .w(px(31.))
+                        .h(px(28.))
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.scroll.scroll_to_item(start / COLUMNS, ScrollStrategy::Top);
+                            cx.notify();
+                        }))
+                        .child(
+                            svg()
+                                .path(button.path)
+                                .w(button.size.width)
+                                .h(button.size.height)
+                                .text_color(gpui::hsla(0., 0., 1., 0.7)),
+                        ),
+                );
+            }
+            root = root.child(bar);
+        }
+        let arrow = gpui::canvas(
+            |_, _, _| {},
+            move |bounds, _, window, _| {
+                let middle = bounds.origin.x + SIZE / 2.;
+                let mut path = gpui::PathBuilder::fill();
+                path.move_to(gpui::point(middle - px(ARROW_HALF_WIDTH), bounds.origin.y + ARROW + px(1.)));
+                path.line_to(gpui::point(middle, bounds.origin.y));
+                path.line_to(gpui::point(middle + px(ARROW_HALF_WIDTH), bounds.origin.y + ARROW + px(1.)));
+                path.close();
+                if let Ok(path) = path.build() {
+                    window.paint_path(path, fill);
+                }
+            },
+        )
+        .absolute()
+        .left(px(0.))
+        .top(px(0.))
+        .w(SIZE)
+        .h(ARROW + px(1.));
+        div()
+            .id("browser.icon-picker")
+            .key_context(KEY_CONTEXT)
+            .on_action(cx.listener(|_, _: &DismissPicker, _, cx| cx.emit(IconPickerEvent::Dismissed)))
+            .relative()
+            .w(SIZE)
+            .h(SIZE + ARROW)
+            .font_family(theme::ui_font_family())
+            .child(arrow)
+            .child(root)
+    }
+}

@@ -23,6 +23,7 @@ pub mod extensions;
 pub mod fairplay;
 mod fasthash;
 pub mod favicons;
+pub mod icon_catalog;
 use openarc_foundation_json as foundation_json;
 pub mod import;
 pub mod instant_answers;

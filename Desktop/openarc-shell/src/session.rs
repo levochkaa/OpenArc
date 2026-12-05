@@ -586,6 +586,17 @@ impl Session {
         true
     }
 
+    /// Change Icon: a symbol or emoji in place of the tab's site icon; `None` gives the site's icon back.
+    pub fn set_tab_icon(&mut self, id: &str, icon: Option<String>) -> bool {
+        match self.tab_mut(id) {
+            Some(tab) if tab.record.system_image_name != icon => {
+                tab.record.system_image_name = icon;
+                true
+            }
+            _ => false,
+        }
+    }
+
     /// The title the person gave a tab, trimmed; an empty one gives the row the page's title back.
     pub fn set_user_title(&mut self, id: &str, title: &str) -> bool {
         let title = openarc_core::tab_selection::trimmed_title(Some(title.to_owned()));

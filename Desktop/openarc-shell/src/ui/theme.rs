@@ -372,6 +372,11 @@ pub fn choose_ui_font(_cx: &gpui::App) {
     }
 }
 
+/// The system's accent color, as the AppKit controls take it (`NSColor.controlAccentColor`): macOS's default blue.
+pub fn accent_color() -> gpui::Hsla {
+    gpui::rgb(0x0a84ff).into()
+}
+
 /// The interface font: the system's own on each platform.
 pub fn ui_font_family() -> &'static str {
     #[cfg(target_os = "macos")]

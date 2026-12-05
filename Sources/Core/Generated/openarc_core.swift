@@ -1212,9 +1212,9 @@ public func FfiConverterTypeCoreBookmarkStore_lift(_ handle: UInt64) throws -> C
 public protocol CoreBoostCatalogProtocol: AnyObject, Sendable {
     
     /**
-     * The places of the boosts a page applies: the closest domain's boosts that are on and add something.
+     * The place of the boost a page applies: the closest domain's boost that is on and adds something.
      */
-    func applicable(url: String)  -> [UInt32]
+    func applicable(url: String)  -> UInt32?
     
     /**
      * The scripts a new document of the address runs, stylesheet first.
@@ -1222,14 +1222,14 @@ public protocol CoreBoostCatalogProtocol: AnyObject, Sendable {
     func documentScripts(url: String)  -> [String]
     
     /**
-     * The host whose boosts a page edits: the closest one that has any, else the page's own site.
+     * The host whose boost a page edits: the closest existing one, else the page's own site.
      */
     func editableHost(url: String)  -> String?
     
     /**
-     * The places of the boosts of the closest domain that has any, on or off.
+     * The place of the boost of the closest domain that has one, on or off.
      */
-    func matching(url: String)  -> [UInt32]
+    func matching(url: String)  -> UInt32?
     
     /**
      * What each open page needs when these boosts become `updated`.
@@ -1305,10 +1305,10 @@ public convenience init() {
 
     
     /**
-     * The places of the boosts a page applies: the closest domain's boosts that are on and add something.
+     * The place of the boost a page applies: the closest domain's boost that is on and adds something.
      */
-open func applicable(url: String) -> [UInt32]  {
-    return try!  FfiConverterSequenceUInt32.lift(try! rustCall() {
+open func applicable(url: String) -> UInt32?  {
+    return try!  FfiConverterOptionUInt32.lift(try! rustCall() {
         uniffiCallStatus in
     uniffi_openarc_core_fn_method_coreboostcatalog_applicable(
             self.uniffiCloneHandle(),
@@ -1331,7 +1331,7 @@ open func documentScripts(url: String) -> [String]  {
 }
     
     /**
-     * The host whose boosts a page edits: the closest one that has any, else the page's own site.
+     * The host whose boost a page edits: the closest existing one, else the page's own site.
      */
 open func editableHost(url: String) -> String?  {
     return try!  FfiConverterOptionString.lift(try! rustCall() {
@@ -1344,10 +1344,10 @@ open func editableHost(url: String) -> String?  {
 }
     
     /**
-     * The places of the boosts of the closest domain that has any, on or off.
+     * The place of the boost of the closest domain that has one, on or off.
      */
-open func matching(url: String) -> [UInt32]  {
-    return try!  FfiConverterSequenceUInt32.lift(try! rustCall() {
+open func matching(url: String) -> UInt32?  {
+    return try!  FfiConverterOptionUInt32.lift(try! rustCall() {
         uniffiCallStatus in
     uniffi_openarc_core_fn_method_coreboostcatalog_matching(
             self.uniffiCloneHandle(),
@@ -7388,85 +7388,6 @@ public func FfiConverterTypeCoreTabList_lift(_ handle: UInt64) throws -> CoreTab
 
 
 /**
- * What the person reads: the agent, the app it runs in, or both.
- */
-public struct CoreAgentCaller: Equatable, Hashable {
-    /**
-     * "Claude Code", or `None` when no known agent is among the programs.
-     */
-    public var agent: String?
-    /**
-     * The path of the outermost app bundle among the programs, for its name and icon.
-     */
-    public var appPath: String?
-    /**
-     * The first program that is not the `openarc` tool or a shell, which names a caller with neither.
-     */
-    public var program: String?
-
-    // Default memberwise initializers are never public by default, so we
-    // declare one manually.
-    public init(
-        /**
-         * "Claude Code", or `None` when no known agent is among the programs.
-         */agent: String?, 
-        /**
-         * The path of the outermost app bundle among the programs, for its name and icon.
-         */appPath: String?, 
-        /**
-         * The first program that is not the `openarc` tool or a shell, which names a caller with neither.
-         */program: String?) {
-        self.agent = agent
-        self.appPath = appPath
-        self.program = program
-    }
-
-    
-
-    
-}
-
-#if compiler(>=6)
-extension CoreAgentCaller: Sendable {}
-#endif
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public struct FfiConverterTypeCoreAgentCaller: FfiConverterRustBuffer {
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreAgentCaller {
-        return
-            try CoreAgentCaller(
-                agent: FfiConverterOptionString.read(from: &buf), 
-                appPath: FfiConverterOptionString.read(from: &buf), 
-                program: FfiConverterOptionString.read(from: &buf)
-        )
-    }
-
-    public static func write(_ value: CoreAgentCaller, into buf: inout [UInt8]) {
-        FfiConverterOptionString.write(value.agent, into: &buf)
-        FfiConverterOptionString.write(value.appPath, into: &buf)
-        FfiConverterOptionString.write(value.program, into: &buf)
-    }
-}
-
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypeCoreAgentCaller_lift(_ buf: RustBuffer) throws -> CoreAgentCaller {
-    return try FfiConverterTypeCoreAgentCaller.lift(buf)
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-@Sendable public func FfiConverterTypeCoreAgentCaller_lower(_ value: CoreAgentCaller) -> RustBuffer {
-    return FfiConverterTypeCoreAgentCaller.lower(value)
-}
-
-
-/**
  * A Space color from `#rrggbb`, as red, green and blue from 0 to 1.
  */
 public struct CoreAgentColor: Equatable, Hashable {
@@ -7763,67 +7684,6 @@ public func FfiConverterTypeCoreAgentRef_lift(_ buf: RustBuffer) throws -> CoreA
 #endif
 @Sendable public func FfiConverterTypeCoreAgentRef_lower(_ value: CoreAgentRef) -> RustBuffer {
     return FfiConverterTypeCoreAgentRef.lower(value)
-}
-
-
-/**
- * What a snapshot showed for a ref, to tell later whether the element it names is still the same control.
- */
-public struct CoreAgentRefLabel: Equatable, Hashable {
-    public var reference: String
-    public var role: String
-    public var name: String
-
-    // Default memberwise initializers are never public by default, so we
-    // declare one manually.
-    public init(reference: String, role: String, name: String) {
-        self.reference = reference
-        self.role = role
-        self.name = name
-    }
-
-    
-
-    
-}
-
-#if compiler(>=6)
-extension CoreAgentRefLabel: Sendable {}
-#endif
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public struct FfiConverterTypeCoreAgentRefLabel: FfiConverterRustBuffer {
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreAgentRefLabel {
-        return
-            try CoreAgentRefLabel(
-                reference: FfiConverterString.read(from: &buf), 
-                role: FfiConverterString.read(from: &buf), 
-                name: FfiConverterString.read(from: &buf)
-        )
-    }
-
-    public static func write(_ value: CoreAgentRefLabel, into buf: inout [UInt8]) {
-        FfiConverterString.write(value.reference, into: &buf)
-        FfiConverterString.write(value.role, into: &buf)
-        FfiConverterString.write(value.name, into: &buf)
-    }
-}
-
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypeCoreAgentRefLabel_lift(_ buf: RustBuffer) throws -> CoreAgentRefLabel {
-    return try FfiConverterTypeCoreAgentRefLabel.lift(buf)
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-@Sendable public func FfiConverterTypeCoreAgentRefLabel_lower(_ value: CoreAgentRefLabel) -> RustBuffer {
-    return FfiConverterTypeCoreAgentRefLabel.lower(value)
 }
 
 
@@ -8452,15 +8312,13 @@ public struct CoreBoostElementIds: Equatable, Hashable {
     public var style: String
     public var filter: String
     public var tint: String
-    public var colors: String
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(style: String, filter: String, tint: String, colors: String) {
+    public init(style: String, filter: String, tint: String) {
         self.style = style
         self.filter = filter
         self.tint = tint
-        self.colors = colors
     }
 
     
@@ -8481,8 +8339,7 @@ public struct FfiConverterTypeCoreBoostElementIds: FfiConverterRustBuffer {
             try CoreBoostElementIds(
                 style: FfiConverterString.read(from: &buf), 
                 filter: FfiConverterString.read(from: &buf), 
-                tint: FfiConverterString.read(from: &buf), 
-                colors: FfiConverterString.read(from: &buf)
+                tint: FfiConverterString.read(from: &buf)
         )
     }
 
@@ -8490,7 +8347,6 @@ public struct FfiConverterTypeCoreBoostElementIds: FfiConverterRustBuffer {
         FfiConverterString.write(value.style, into: &buf)
         FfiConverterString.write(value.filter, into: &buf)
         FfiConverterString.write(value.tint, into: &buf)
-        FfiConverterString.write(value.colors, into: &buf)
     }
 }
 
@@ -8649,24 +8505,18 @@ public func FfiConverterTypeCoreBoostFont_lift(_ buf: RustBuffer) throws -> Core
 
 
 /**
- * What a page's style element, colors meta element and SVG filter hold for a boost. The top document takes
- * the page's size and its colors: painted by the engine when it can (`colors`), else as CSS filters
- * (`color_stylesheet`, with the tint's SVG filter).
+ * What a page's style element and SVG filter hold for a boost.
  */
 public struct CoreBoostStyle: Equatable, Hashable {
     public var stylesheet: String
     public var pageStylesheet: String
-    public var colorStylesheet: String
-    public var colors: String
     public var tint: CoreBoostTintFilter?
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(stylesheet: String, pageStylesheet: String, colorStylesheet: String, colors: String, tint: CoreBoostTintFilter?) {
+    public init(stylesheet: String, pageStylesheet: String, tint: CoreBoostTintFilter?) {
         self.stylesheet = stylesheet
         self.pageStylesheet = pageStylesheet
-        self.colorStylesheet = colorStylesheet
-        self.colors = colors
         self.tint = tint
     }
 
@@ -8688,8 +8538,6 @@ public struct FfiConverterTypeCoreBoostStyle: FfiConverterRustBuffer {
             try CoreBoostStyle(
                 stylesheet: FfiConverterString.read(from: &buf), 
                 pageStylesheet: FfiConverterString.read(from: &buf), 
-                colorStylesheet: FfiConverterString.read(from: &buf), 
-                colors: FfiConverterString.read(from: &buf), 
                 tint: FfiConverterOptionTypeCoreBoostTintFilter.read(from: &buf)
         )
     }
@@ -8697,8 +8545,6 @@ public struct FfiConverterTypeCoreBoostStyle: FfiConverterRustBuffer {
     public static func write(_ value: CoreBoostStyle, into buf: inout [UInt8]) {
         FfiConverterString.write(value.stylesheet, into: &buf)
         FfiConverterString.write(value.pageStylesheet, into: &buf)
-        FfiConverterString.write(value.colorStylesheet, into: &buf)
-        FfiConverterString.write(value.colors, into: &buf)
         FfiConverterOptionTypeCoreBoostTintFilter.write(value.tint, into: &buf)
     }
 }
@@ -11277,97 +11123,6 @@ public func FfiConverterTypeCoreEaselImage_lift(_ buf: RustBuffer) throws -> Cor
 }
 
 
-/**
- * A pasted address shown as a card: the page's title, summary and picture.
- */
-public struct CoreEaselLink: Equatable, Hashable {
-    public var urlString: String
-    public var title: String
-    public var summary: String?
-    /**
-     * The page's picture in the Easel's folder, once fetched.
-     */
-    public var fileName: String?
-    /**
-     * The page's video to embed (`og:video`), when it has one.
-     */
-    public var videoUrlString: String?
-    /**
-     * Shown as the live page, or its video, instead of the card.
-     */
-    public var isLive: Bool
-
-    // Default memberwise initializers are never public by default, so we
-    // declare one manually.
-    public init(urlString: String, title: String, summary: String?, 
-        /**
-         * The page's picture in the Easel's folder, once fetched.
-         */fileName: String?, 
-        /**
-         * The page's video to embed (`og:video`), when it has one.
-         */videoUrlString: String?, 
-        /**
-         * Shown as the live page, or its video, instead of the card.
-         */isLive: Bool) {
-        self.urlString = urlString
-        self.title = title
-        self.summary = summary
-        self.fileName = fileName
-        self.videoUrlString = videoUrlString
-        self.isLive = isLive
-    }
-
-    
-
-    
-}
-
-#if compiler(>=6)
-extension CoreEaselLink: Sendable {}
-#endif
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public struct FfiConverterTypeCoreEaselLink: FfiConverterRustBuffer {
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreEaselLink {
-        return
-            try CoreEaselLink(
-                urlString: FfiConverterString.read(from: &buf), 
-                title: FfiConverterString.read(from: &buf), 
-                summary: FfiConverterOptionString.read(from: &buf), 
-                fileName: FfiConverterOptionString.read(from: &buf), 
-                videoUrlString: FfiConverterOptionString.read(from: &buf), 
-                isLive: FfiConverterBool.read(from: &buf)
-        )
-    }
-
-    public static func write(_ value: CoreEaselLink, into buf: inout [UInt8]) {
-        FfiConverterString.write(value.urlString, into: &buf)
-        FfiConverterString.write(value.title, into: &buf)
-        FfiConverterOptionString.write(value.summary, into: &buf)
-        FfiConverterOptionString.write(value.fileName, into: &buf)
-        FfiConverterOptionString.write(value.videoUrlString, into: &buf)
-        FfiConverterBool.write(value.isLive, into: &buf)
-    }
-}
-
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypeCoreEaselLink_lift(_ buf: RustBuffer) throws -> CoreEaselLink {
-    return try FfiConverterTypeCoreEaselLink.lift(buf)
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-@Sendable public func FfiConverterTypeCoreEaselLink_lower(_ value: CoreEaselLink) -> RustBuffer {
-    return FfiConverterTypeCoreEaselLink.lower(value)
-}
-
-
 public struct CoreEaselObject: Equatable, Hashable {
     public var id: String
     /**
@@ -11634,25 +11389,17 @@ public struct CoreEaselText: Equatable, Hashable {
      * The text that names the Easel.
      */
     public var isTitle: Bool
-    /**
-     * Bold, italic, underlined, struck-through and linked parts, in order.
-     */
-    public var formats: [CoreEaselTextFormat]
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
     public init(string: String, style: CoreEaselTextStyle, font: CoreEaselFont, 
         /**
          * The text that names the Easel.
-         */isTitle: Bool, 
-        /**
-         * Bold, italic, underlined, struck-through and linked parts, in order.
-         */formats: [CoreEaselTextFormat]) {
+         */isTitle: Bool) {
         self.string = string
         self.style = style
         self.font = font
         self.isTitle = isTitle
-        self.formats = formats
     }
 
     
@@ -11674,8 +11421,7 @@ public struct FfiConverterTypeCoreEaselText: FfiConverterRustBuffer {
                 string: FfiConverterString.read(from: &buf), 
                 style: FfiConverterTypeCoreEaselTextStyle.read(from: &buf), 
                 font: FfiConverterTypeCoreEaselFont.read(from: &buf), 
-                isTitle: FfiConverterBool.read(from: &buf), 
-                formats: FfiConverterSequenceTypeCoreEaselTextFormat.read(from: &buf)
+                isTitle: FfiConverterBool.read(from: &buf)
         )
     }
 
@@ -11684,7 +11430,6 @@ public struct FfiConverterTypeCoreEaselText: FfiConverterRustBuffer {
         FfiConverterTypeCoreEaselTextStyle.write(value.style, into: &buf)
         FfiConverterTypeCoreEaselFont.write(value.font, into: &buf)
         FfiConverterBool.write(value.isTitle, into: &buf)
-        FfiConverterSequenceTypeCoreEaselTextFormat.write(value.formats, into: &buf)
     }
 }
 
@@ -11705,27 +11450,17 @@ public func FfiConverterTypeCoreEaselText_lift(_ buf: RustBuffer) throws -> Core
 
 
 /**
- * Formatting over part of a text, in UTF-16 code units.
+ * A category of the picker's Emoji tab: the symbol of its button and its emoji.
  */
-public struct CoreEaselTextFormat: Equatable, Hashable {
-    public var location: UInt32
-    public var length: UInt32
-    public var bold: Bool
-    public var italic: Bool
-    public var underline: Bool
-    public var strikethrough: Bool
-    public var link: String?
+public struct CoreEmojiCategory: Equatable, Hashable {
+    public var symbol: String
+    public var emoji: [String]
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(location: UInt32, length: UInt32, bold: Bool, italic: Bool, underline: Bool, strikethrough: Bool, link: String?) {
-        self.location = location
-        self.length = length
-        self.bold = bold
-        self.italic = italic
-        self.underline = underline
-        self.strikethrough = strikethrough
-        self.link = link
+    public init(symbol: String, emoji: [String]) {
+        self.symbol = symbol
+        self.emoji = emoji
     }
 
     
@@ -11734,34 +11469,24 @@ public struct CoreEaselTextFormat: Equatable, Hashable {
 }
 
 #if compiler(>=6)
-extension CoreEaselTextFormat: Sendable {}
+extension CoreEmojiCategory: Sendable {}
 #endif
 
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public struct FfiConverterTypeCoreEaselTextFormat: FfiConverterRustBuffer {
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreEaselTextFormat {
+public struct FfiConverterTypeCoreEmojiCategory: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreEmojiCategory {
         return
-            try CoreEaselTextFormat(
-                location: FfiConverterUInt32.read(from: &buf), 
-                length: FfiConverterUInt32.read(from: &buf), 
-                bold: FfiConverterBool.read(from: &buf), 
-                italic: FfiConverterBool.read(from: &buf), 
-                underline: FfiConverterBool.read(from: &buf), 
-                strikethrough: FfiConverterBool.read(from: &buf), 
-                link: FfiConverterOptionString.read(from: &buf)
+            try CoreEmojiCategory(
+                symbol: FfiConverterString.read(from: &buf), 
+                emoji: FfiConverterSequenceString.read(from: &buf)
         )
     }
 
-    public static func write(_ value: CoreEaselTextFormat, into buf: inout [UInt8]) {
-        FfiConverterUInt32.write(value.location, into: &buf)
-        FfiConverterUInt32.write(value.length, into: &buf)
-        FfiConverterBool.write(value.bold, into: &buf)
-        FfiConverterBool.write(value.italic, into: &buf)
-        FfiConverterBool.write(value.underline, into: &buf)
-        FfiConverterBool.write(value.strikethrough, into: &buf)
-        FfiConverterOptionString.write(value.link, into: &buf)
+    public static func write(_ value: CoreEmojiCategory, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.symbol, into: &buf)
+        FfiConverterSequenceString.write(value.emoji, into: &buf)
     }
 }
 
@@ -11769,15 +11494,15 @@ public struct FfiConverterTypeCoreEaselTextFormat: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeCoreEaselTextFormat_lift(_ buf: RustBuffer) throws -> CoreEaselTextFormat {
-    return try FfiConverterTypeCoreEaselTextFormat.lift(buf)
+public func FfiConverterTypeCoreEmojiCategory_lift(_ buf: RustBuffer) throws -> CoreEmojiCategory {
+    return try FfiConverterTypeCoreEmojiCategory.lift(buf)
 }
 
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-@Sendable public func FfiConverterTypeCoreEaselTextFormat_lower(_ value: CoreEaselTextFormat) -> RustBuffer {
-    return FfiConverterTypeCoreEaselTextFormat.lower(value)
+@Sendable public func FfiConverterTypeCoreEmojiCategory_lower(_ value: CoreEmojiCategory) -> RustBuffer {
+    return FfiConverterTypeCoreEmojiCategory.lower(value)
 }
 
 
@@ -13373,10 +13098,6 @@ public struct CoreMaxPageContent: Equatable, Hashable {
      * An http or https address.
      */
     public var imageUrl: String?
-    /**
-     * The page's video for embedding (`og:video`), an http or https address.
-     */
-    public var videoUrl: String?
     public var text: String
 
     // Default memberwise initializers are never public by default, so we
@@ -13384,15 +13105,11 @@ public struct CoreMaxPageContent: Equatable, Hashable {
     public init(title: String?, description: String?, siteName: String?, 
         /**
          * An http or https address.
-         */imageUrl: String?, 
-        /**
-         * The page's video for embedding (`og:video`), an http or https address.
-         */videoUrl: String?, text: String) {
+         */imageUrl: String?, text: String) {
         self.title = title
         self.description = description
         self.siteName = siteName
         self.imageUrl = imageUrl
-        self.videoUrl = videoUrl
         self.text = text
     }
 
@@ -13416,7 +13133,6 @@ public struct FfiConverterTypeCoreMaxPageContent: FfiConverterRustBuffer {
                 description: FfiConverterOptionString.read(from: &buf), 
                 siteName: FfiConverterOptionString.read(from: &buf), 
                 imageUrl: FfiConverterOptionString.read(from: &buf), 
-                videoUrl: FfiConverterOptionString.read(from: &buf), 
                 text: FfiConverterString.read(from: &buf)
         )
     }
@@ -13426,7 +13142,6 @@ public struct FfiConverterTypeCoreMaxPageContent: FfiConverterRustBuffer {
         FfiConverterOptionString.write(value.description, into: &buf)
         FfiConverterOptionString.write(value.siteName, into: &buf)
         FfiConverterOptionString.write(value.imageUrl, into: &buf)
-        FfiConverterOptionString.write(value.videoUrl, into: &buf)
         FfiConverterString.write(value.text, into: &buf)
     }
 }
@@ -24840,8 +24555,6 @@ public enum CoreEaselContent: Equatable, Hashable {
     )
     case capture(capture: CoreEaselCapture
     )
-    case link(link: CoreEaselLink
-    )
 
 
 
@@ -24875,9 +24588,6 @@ public struct FfiConverterTypeCoreEaselContent: FfiConverterRustBuffer {
         case 4: return .capture(capture: try FfiConverterTypeCoreEaselCapture.read(from: &buf)
         )
         
-        case 5: return .link(link: try FfiConverterTypeCoreEaselLink.read(from: &buf)
-        )
-        
         default: throw UniffiInternalError.unexpectedEnumCase
         }
     }
@@ -24904,11 +24614,6 @@ public struct FfiConverterTypeCoreEaselContent: FfiConverterRustBuffer {
         case let .capture(capture):
             writeInt(&buf, Int32(4))
             FfiConverterTypeCoreEaselCapture.write(capture, into: &buf)
-            
-        
-        case let .link(link):
-            writeInt(&buf, Int32(5))
-            FfiConverterTypeCoreEaselLink.write(link, into: &buf)
             
         }
     }
@@ -25922,7 +25627,11 @@ public enum CoreImportEngine: Equatable, Hashable {
     case chromium
     case firefox
     case safari
-    case orion
+    /**
+     * A WebKit browser with its own sidebar files. Its cookies and keychain items belong to it and cannot be
+     * read, so only its files come across.
+     */
+    case webkitApp
 
 
 
@@ -25950,7 +25659,7 @@ public struct FfiConverterTypeCoreImportEngine: FfiConverterRustBuffer {
         
         case 3: return .safari
         
-        case 4: return .orion
+        case 4: return .webkitApp
         
         default: throw UniffiInternalError.unexpectedEnumCase
         }
@@ -25972,7 +25681,7 @@ public struct FfiConverterTypeCoreImportEngine: FfiConverterRustBuffer {
             writeInt(&buf, Int32(3))
         
         
-        case .orion:
+        case .webkitApp:
             writeInt(&buf, Int32(4))
         
         }
@@ -26112,9 +25821,7 @@ public enum CoreImportSource: Equatable, Hashable {
     case brave
     case edge
     case opera
-    case operaGx
     case vivaldi
-    case yandex
     case helium
     case comet
     case atlas
@@ -26129,7 +25836,9 @@ public enum CoreImportSource: Equatable, Hashable {
     case floorp
     case waterfox
     case safari
-    case orion
+    case yab
+    case vane
+    case search
 
 
 
@@ -26163,41 +25872,41 @@ public struct FfiConverterTypeCoreImportSource: FfiConverterRustBuffer {
         
         case 6: return .opera
         
-        case 7: return .operaGx
+        case 7: return .vivaldi
         
-        case 8: return .vivaldi
+        case 8: return .helium
         
-        case 9: return .yandex
+        case 9: return .comet
         
-        case 10: return .helium
+        case 10: return .atlas
         
-        case 11: return .comet
+        case 11: return .ardia
         
-        case 12: return .atlas
+        case 12: return .aside
         
-        case 13: return .ardia
+        case 13: return .cra
         
-        case 14: return .aside
+        case 14: return .crest
         
-        case 15: return .cra
+        case 15: return .chromium
         
-        case 16: return .crest
+        case 16: return .firefox
         
-        case 17: return .chromium
+        case 17: return .zen
         
-        case 18: return .firefox
+        case 18: return .librewolf
         
-        case 19: return .zen
+        case 19: return .floorp
         
-        case 20: return .librewolf
+        case 20: return .waterfox
         
-        case 21: return .floorp
+        case 21: return .safari
         
-        case 22: return .waterfox
+        case 22: return .yab
         
-        case 23: return .safari
+        case 23: return .vane
         
-        case 24: return .orion
+        case 24: return .search
         
         default: throw UniffiInternalError.unexpectedEnumCase
         }
@@ -26231,75 +25940,75 @@ public struct FfiConverterTypeCoreImportSource: FfiConverterRustBuffer {
             writeInt(&buf, Int32(6))
         
         
-        case .operaGx:
+        case .vivaldi:
             writeInt(&buf, Int32(7))
         
         
-        case .vivaldi:
+        case .helium:
             writeInt(&buf, Int32(8))
         
         
-        case .yandex:
+        case .comet:
             writeInt(&buf, Int32(9))
         
         
-        case .helium:
+        case .atlas:
             writeInt(&buf, Int32(10))
         
         
-        case .comet:
+        case .ardia:
             writeInt(&buf, Int32(11))
         
         
-        case .atlas:
+        case .aside:
             writeInt(&buf, Int32(12))
         
         
-        case .ardia:
+        case .cra:
             writeInt(&buf, Int32(13))
         
         
-        case .aside:
+        case .crest:
             writeInt(&buf, Int32(14))
         
         
-        case .cra:
+        case .chromium:
             writeInt(&buf, Int32(15))
         
         
-        case .crest:
+        case .firefox:
             writeInt(&buf, Int32(16))
         
         
-        case .chromium:
+        case .zen:
             writeInt(&buf, Int32(17))
         
         
-        case .firefox:
+        case .librewolf:
             writeInt(&buf, Int32(18))
         
         
-        case .zen:
+        case .floorp:
             writeInt(&buf, Int32(19))
         
         
-        case .librewolf:
+        case .waterfox:
             writeInt(&buf, Int32(20))
         
         
-        case .floorp:
+        case .safari:
             writeInt(&buf, Int32(21))
         
         
-        case .waterfox:
+        case .yab:
             writeInt(&buf, Int32(22))
         
         
-        case .safari:
+        case .vane:
             writeInt(&buf, Int32(23))
         
         
-        case .orion:
+        case .search:
             writeInt(&buf, Int32(24))
         
         }
@@ -26398,145 +26107,6 @@ public func FfiConverterTypeCoreImportedSidebarNode_lift(_ buf: RustBuffer) thro
 #endif
 @Sendable public func FfiConverterTypeCoreImportedSidebarNode_lower(_ value: CoreImportedSidebarNode) -> RustBuffer {
     return FfiConverterTypeCoreImportedSidebarNode.lower(value)
-}
-
-
-
-/**
- * What the typed text asks the command bar to answer.
- */
-
-public enum CoreInstantAnswerQuery: Equatable, Hashable {
-    
-    /**
-     * A sum such as `12*(3+4)` and its value.
-     */
-    case calculation(expression: String, value: Double
-    )
-    /**
-     * `10 km in miles`: the amount in both units.
-     */
-    case conversion(amount: Double, value: Double, fromUnit: String, toUnit: String
-    )
-    /**
-     * `120 dollars in euros`: ISO 4217 codes; the platform fetches the rate.
-     */
-    case currency(amount: Double, fromCode: String, toCode: String
-    )
-    /**
-     * `weather`, `weather in Paris`: no place means where the person is.
-     */
-    case weather(place: String?
-    )
-    /**
-     * A flight number such as `BA185`, without the space.
-     */
-    case flight(code: String
-    )
-    /**
-     * Words that may name an encyclopedia entry.
-     */
-    case lookup(text: String
-    )
-
-
-
-
-
-}
-
-#if compiler(>=6)
-extension CoreInstantAnswerQuery: Sendable {}
-#endif
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public struct FfiConverterTypeCoreInstantAnswerQuery: FfiConverterRustBuffer {
-    typealias SwiftType = CoreInstantAnswerQuery
-
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreInstantAnswerQuery {
-        let variant: Int32 = try readInt(&buf)
-        switch variant {
-        
-        case 1: return .calculation(expression: try FfiConverterString.read(from: &buf), value: try FfiConverterDouble.read(from: &buf)
-        )
-        
-        case 2: return .conversion(amount: try FfiConverterDouble.read(from: &buf), value: try FfiConverterDouble.read(from: &buf), fromUnit: try FfiConverterString.read(from: &buf), toUnit: try FfiConverterString.read(from: &buf)
-        )
-        
-        case 3: return .currency(amount: try FfiConverterDouble.read(from: &buf), fromCode: try FfiConverterString.read(from: &buf), toCode: try FfiConverterString.read(from: &buf)
-        )
-        
-        case 4: return .weather(place: try FfiConverterOptionString.read(from: &buf)
-        )
-        
-        case 5: return .flight(code: try FfiConverterString.read(from: &buf)
-        )
-        
-        case 6: return .lookup(text: try FfiConverterString.read(from: &buf)
-        )
-        
-        default: throw UniffiInternalError.unexpectedEnumCase
-        }
-    }
-
-    public static func write(_ value: CoreInstantAnswerQuery, into buf: inout [UInt8]) {
-        switch value {
-        
-        
-        case let .calculation(expression,value):
-            writeInt(&buf, Int32(1))
-            FfiConverterString.write(expression, into: &buf)
-            FfiConverterDouble.write(value, into: &buf)
-            
-        
-        case let .conversion(amount,value,fromUnit,toUnit):
-            writeInt(&buf, Int32(2))
-            FfiConverterDouble.write(amount, into: &buf)
-            FfiConverterDouble.write(value, into: &buf)
-            FfiConverterString.write(fromUnit, into: &buf)
-            FfiConverterString.write(toUnit, into: &buf)
-            
-        
-        case let .currency(amount,fromCode,toCode):
-            writeInt(&buf, Int32(3))
-            FfiConverterDouble.write(amount, into: &buf)
-            FfiConverterString.write(fromCode, into: &buf)
-            FfiConverterString.write(toCode, into: &buf)
-            
-        
-        case let .weather(place):
-            writeInt(&buf, Int32(4))
-            FfiConverterOptionString.write(place, into: &buf)
-            
-        
-        case let .flight(code):
-            writeInt(&buf, Int32(5))
-            FfiConverterString.write(code, into: &buf)
-            
-        
-        case let .lookup(text):
-            writeInt(&buf, Int32(6))
-            FfiConverterString.write(text, into: &buf)
-            
-        }
-    }
-}
-
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypeCoreInstantAnswerQuery_lift(_ buf: RustBuffer) throws -> CoreInstantAnswerQuery {
-    return try FfiConverterTypeCoreInstantAnswerQuery.lift(buf)
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-@Sendable public func FfiConverterTypeCoreInstantAnswerQuery_lower(_ value: CoreInstantAnswerQuery) -> RustBuffer {
-    return FfiConverterTypeCoreInstantAnswerQuery.lower(value)
 }
 
 
@@ -34051,30 +33621,6 @@ fileprivate struct FfiConverterOptionTypeCoreImportSource: FfiConverterRustBuffe
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-fileprivate struct FfiConverterOptionTypeCoreInstantAnswerQuery: FfiConverterRustBuffer {
-    typealias SwiftType = CoreInstantAnswerQuery?
-
-    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
-        guard let value = value else {
-            writeInt(&buf, Int8(0))
-            return
-        }
-        writeInt(&buf, Int8(1))
-        FfiConverterTypeCoreInstantAnswerQuery.write(value, into: &buf)
-    }
-
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
-        switch try readInt(&buf) as Int8 {
-        case 0: return nil
-        case 1: return try FfiConverterTypeCoreInstantAnswerQuery.read(from: &buf)
-        default: throw UniffiInternalError.unexpectedOptionalTag
-        }
-    }
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
 fileprivate struct FfiConverterOptionTypeCoreNoteBlock: FfiConverterRustBuffer {
     typealias SwiftType = CoreNoteBlock?
 
@@ -34875,31 +34421,6 @@ fileprivate struct FfiConverterSequenceTypeCoreAgentRef: FfiConverterRustBuffer 
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-fileprivate struct FfiConverterSequenceTypeCoreAgentRefLabel: FfiConverterRustBuffer {
-    typealias SwiftType = [CoreAgentRefLabel]
-
-    public static func write(_ value: [CoreAgentRefLabel], into buf: inout [UInt8]) {
-        let len = Int32(value.count)
-        writeInt(&buf, len)
-        for item in value {
-            FfiConverterTypeCoreAgentRefLabel.write(item, into: &buf)
-        }
-    }
-
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [CoreAgentRefLabel] {
-        let len: Int32 = try readInt(&buf)
-        var seq = [CoreAgentRefLabel]()
-        seq.reserveCapacity(Int(len))
-        for _ in 0 ..< len {
-            seq.append(try FfiConverterTypeCoreAgentRefLabel.read(from: &buf))
-        }
-        return seq
-    }
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
 fileprivate struct FfiConverterSequenceTypeCoreAllowedSites: FfiConverterRustBuffer {
     typealias SwiftType = [CoreAllowedSites]
 
@@ -35525,23 +35046,23 @@ fileprivate struct FfiConverterSequenceTypeCoreEaselPoint: FfiConverterRustBuffe
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-fileprivate struct FfiConverterSequenceTypeCoreEaselTextFormat: FfiConverterRustBuffer {
-    typealias SwiftType = [CoreEaselTextFormat]
+fileprivate struct FfiConverterSequenceTypeCoreEmojiCategory: FfiConverterRustBuffer {
+    typealias SwiftType = [CoreEmojiCategory]
 
-    public static func write(_ value: [CoreEaselTextFormat], into buf: inout [UInt8]) {
+    public static func write(_ value: [CoreEmojiCategory], into buf: inout [UInt8]) {
         let len = Int32(value.count)
         writeInt(&buf, len)
         for item in value {
-            FfiConverterTypeCoreEaselTextFormat.write(item, into: &buf)
+            FfiConverterTypeCoreEmojiCategory.write(item, into: &buf)
         }
     }
 
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [CoreEaselTextFormat] {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [CoreEmojiCategory] {
         let len: Int32 = try readInt(&buf)
-        var seq = [CoreEaselTextFormat]()
+        var seq = [CoreEmojiCategory]()
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
-            seq.append(try FfiConverterTypeCoreEaselTextFormat.read(from: &buf))
+            seq.append(try FfiConverterTypeCoreEmojiCategory.read(from: &buf))
         }
         return seq
     }
@@ -38617,252 +38138,6 @@ public func coreAgentTree(json: String) -> CoreAgentTree?  {
     )
 })
 }
-/**
- * The caller from the executable paths from the socket's client outward to the first process without a parent;
- * a program inside an app bundle stops the walk at that app.
- */
-public func coreAgentCaller(executables: [String]) -> CoreAgentCaller  {
-    return try!  FfiConverterTypeCoreAgentCaller_lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_openarc_core_fn_func_core_agent_caller(
-        FfiConverterSequenceString.lower(executables),uniffiCallStatus
-    )
-})
-}
-/**
- * An outline cut to `limit` characters: runs of disabled controls fold into one line, then what can be acted on
- * stays first, then headings and other landmarks, then text, each kept in page order. A last line says how much
- * was left out and how to see it.
- */
-public func coreAgentBudget(text: String, limit: UInt32) -> String  {
-    return try!  FfiConverterString.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_openarc_core_fn_func_core_agent_budget(
-        FfiConverterString.lower(text),
-        FfiConverterUInt32.lower(limit),uniffiCallStatus
-    )
-})
-}
-/**
- * The controls an action added, changed and removed, from the `-i` outlines before and after it:
- *
- * ```text
- * + textbox "Title" [ref=e21] [required]
- * ~ textbox "Date" [ref=e27] value="2026-11-09" (was value="2026-11-06")
- * + 48 options ("12:00 AM" … "11:30 PM"; e8…e55)
- * - 11 removed: e11 e12 e13 …
- * ```
- *
- * A ref names one DOM node for as long as its page lives, so a ref on both sides is the same control.
- */
-public func coreAgentChanges(before: String, after: String, limit: UInt32) -> String  {
-    return try!  FfiConverterString.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_openarc_core_fn_func_core_agent_changes(
-        FfiConverterString.lower(before),
-        FfiConverterString.lower(after),
-        FfiConverterUInt32.lower(limit),uniffiCallStatus
-    )
-})
-}
-public func coreAgentChangesBudget() -> UInt32  {
-    return try!  FfiConverterUInt32.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_openarc_core_fn_func_core_agent_changes_budget(uniffiCallStatus
-    )
-})
-}
-/**
- * Called on an element with the point a click will land on, in its frame's viewport: `null` when the click would
- * reach it, else `{disabled: true}` or `{covered: "dialog \"Cookies\""}` naming what is on top.
- */
-public func coreAgentClickCheckFunction() -> String  {
-    return try!  FfiConverterString.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_openarc_core_fn_func_core_agent_click_check_function(uniffiCallStatus
-    )
-})
-}
-/**
- * Arms the answer to the page's next `confirm` or `prompt`: accept, with `text` for a prompt, or dismiss.
- */
-public func coreAgentDialogArmScript(key: String, accept: Bool, text: String?) -> String  {
-    return try!  FfiConverterString.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_openarc_core_fn_func_core_agent_dialog_arm_script(
-        FfiConverterString.lower(key),
-        FfiConverterBool.lower(accept),
-        FfiConverterOptionString.lower(text),uniffiCallStatus
-    )
-})
-}
-/**
- * One line per dialog the page showed while an action ran, saying how it was answered and how to answer it
- * otherwise.
- */
-public func coreAgentDialogReport(dialogsJson: String) -> String  {
-    return try!  FfiConverterString.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_openarc_core_fn_func_core_agent_dialog_report(
-        FfiConverterString.lower(dialogsJson),uniffiCallStatus
-    )
-})
-}
-/**
- * Answers the page's `alert`, `confirm` and `prompt` itself while an agent acts, under `window[key]`, so the page
- * never stops on a dialog nobody sees: an alert is accepted, a confirm or prompt gets the answer the agent armed
- * with `openarc dialog`, else is dismissed. A `print()` waits for the action to answer: Chromium's print preview
- * holds the page until it closes, so the action would never hear back. Each dialog is logged for the action's
- * report. `restore()` puts the page's own functions back.
- */
-public func coreAgentDialogShimScript(key: String) -> String  {
-    return try!  FfiConverterString.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_openarc_core_fn_func_core_agent_dialog_shim_script(
-        FfiConverterString.lower(key),uniffiCallStatus
-    )
-})
-}
-/**
- * The dialogs the shim answered since the last call, as `[{kind, message, answer, armed}]`, emptied; `[]` when
- * the shim isn't in the page. With `restore`, it also takes the shim out and opens the print dialog the page
- * asked for, once this script has answered; without, as in an agent's own tab, the print is dropped, as its
- * preview would hold the page from the agent's next action.
- */
-public func coreAgentDialogTakeScript(key: String, restore: Bool) -> String  {
-    return try!  FfiConverterString.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_openarc_core_fn_func_core_agent_dialog_take_script(
-        FfiConverterString.lower(key),
-        FfiConverterBool.lower(restore),uniffiCallStatus
-    )
-})
-}
-/**
- * Catches the file field a button or a drop zone opens when it is clicked, instead of letting the page open the
- * file picker: `HTMLInputElement`'s `click` and `showPicker` on a file field keep it as `window[key].input`.
- * `window[key].restore()` puts them back.
- */
-public func coreAgentFileChooserWatchScript(key: String) -> String  {
-    return try!  FfiConverterString.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_openarc_core_fn_func_core_agent_file_chooser_watch_script(
-        FfiConverterString.lower(key),uniffiCallStatus
-    )
-})
-}
-/**
- * Called on an upload's target: finds the file field it stands for (itself, one inside it, or the one its label
- * names) and keeps it as `window[key].input`. Answers whether it found one.
- */
-public func coreAgentFileFieldFunction(key: String) -> String  {
-    return try!  FfiConverterString.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_openarc_core_fn_func_core_agent_file_field_function(
-        FfiConverterString.lower(key),uniffiCallStatus
-    )
-})
-}
-/**
- * Puts files into the field `window[key].input` from their names, types and base64 bytes, as a person's pick
- * does: `input`, then `change`. For an engine without DevTools' `DOM.setFileInputFiles`.
- */
-public func coreAgentFileFillScript(key: String, filesJson: String) -> String  {
-    return try!  FfiConverterString.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_openarc_core_fn_func_core_agent_file_fill_script(
-        FfiConverterString.lower(key),
-        FfiConverterString.lower(filesJson),uniffiCallStatus
-    )
-})
-}
-public func coreAgentPageChangeBudget() -> UInt32  {
-    return try!  FfiConverterUInt32.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_openarc_core_fn_func_core_agent_page_change_budget(uniffiCallStatus
-    )
-})
-}
-/**
- * `{quiet, pending}`: how long the page watched by `quiet_watch_script` has had no DOM change or finished request,
- * in ms, and how many requests are still out; `null` once the page has gone. With `stop`, it stops watching.
- */
-public func coreAgentQuietPollScript(key: String, stop: Bool) -> String  {
-    return try!  FfiConverterString.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_openarc_core_fn_func_core_agent_quiet_poll_script(
-        FfiConverterString.lower(key),
-        FfiConverterBool.lower(stop),uniffiCallStatus
-    )
-})
-}
-/**
- * Starts watching the page under `window[key]`: DOM changes, and requests sent through `fetch` and
- * `XMLHttpRequest` until they finish. Run before an action, so the requests it sends count. The platform polls
- * `quiet_poll_script` from outside, as a hidden tab's own timers run late.
- */
-public func coreAgentQuietWatchScript(key: String) -> String  {
-    return try!  FfiConverterString.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_openarc_core_fn_func_core_agent_quiet_watch_script(
-        FfiConverterString.lower(key),uniffiCallStatus
-    )
-})
-}
-public func coreAgentReadBudget() -> UInt32  {
-    return try!  FfiConverterUInt32.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_openarc_core_fn_func_core_agent_read_budget(uniffiCallStatus
-    )
-})
-}
-/**
- * A page's text as an agent reads it: the main content, headings marked with `#`, list items with `-`, a table
- * row per line, each menu as one line naming how many links it hides, links as `[text](url)` with `with_links`,
- * and a `scope:` line when the page says what part of a longer list it shows.
- */
-public func coreAgentReadScript(withLinks: Bool, maximum: UInt32) -> String  {
-    return try!  FfiConverterString.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_openarc_core_fn_func_core_agent_read_script(
-        FfiConverterBool.lower(withLinks),
-        FfiConverterUInt32.lower(maximum),uniffiCallStatus
-    )
-})
-}
-/**
- * Whether the element a ref names has become another control since the snapshot: its role changed, or its name
- * changed beyond one containing the other ("Follow" to "Following" stays the same button).
- */
-public func coreAgentRefDrifted(roleWas: String, nameWas: String, roleNow: String, nameNow: String) -> Bool  {
-    return try!  FfiConverterBool.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_openarc_core_fn_func_core_agent_ref_drifted(
-        FfiConverterString.lower(roleWas),
-        FfiConverterString.lower(nameWas),
-        FfiConverterString.lower(roleNow),
-        FfiConverterString.lower(nameNow),uniffiCallStatus
-    )
-})
-}
-/**
- * Every ref in an outline with the role and name it showed.
- */
-public func coreAgentRefLabels(outline: String) -> [CoreAgentRefLabel]  {
-    return try!  FfiConverterSequenceTypeCoreAgentRefLabel.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_openarc_core_fn_func_core_agent_ref_labels(
-        FfiConverterString.lower(outline),uniffiCallStatus
-    )
-})
-}
-public func coreAgentSnapshotBudget() -> UInt32  {
-    return try!  FfiConverterUInt32.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_openarc_core_fn_func_core_agent_snapshot_budget(uniffiCallStatus
-    )
-})
-}
 public func coreArrangementLongestIncreasingSubsequence(values: [Int64]) -> [UInt32]  {
     return try!  FfiConverterSequenceUInt32.lift(try! rustCall() {
         uniffiCallStatus in
@@ -39173,9 +38448,8 @@ public func coreBoostRgb(hue: Double, saturation: Double, lightness: Double) -> 
 }
 /**
  * Puts the stylesheet last in the document, replacing an earlier one, and moves it last again once the
- * page is parsed, so its rules win ties. The top document also takes the page rules and the colors: a meta
- * element an engine that paints them marks, else the CSS filters and the tint's SVG filter. An empty style
- * removes them all.
+ * page is parsed, so its rules win ties. The top document also takes the page rules and the tint's SVG
+ * filter. An empty style removes both.
  */
 public func coreBoostStyleScript(style: CoreBoostStyle) -> String  {
     return try!  FfiConverterString.lift(try! rustCall() {
@@ -39186,8 +38460,8 @@ public func coreBoostStyleScript(style: CoreBoostStyle) -> String  {
 })
 }
 /**
- * The boosts to show: the synced version of each local boost in this device's order, then synced boosts that
- * are new here. A local boost sync does not know yet stays; one deleted elsewhere goes.
+ * The boosts to show: each host's synced boost in this device's order, then hosts that are new here. A
+ * local boost sync does not know yet stays.
  */
 public func coreBoostSyncMerged(local: [CoreBoost], state: CoreSyncBoostState) -> [CoreBoost]  {
     return try!  FfiConverterSequenceTypeCoreBoost.lift(try! rustCall() {
@@ -39199,9 +38473,9 @@ public func coreBoostSyncMerged(local: [CoreBoost], state: CoreSyncBoostState) -
 })
 }
 /**
- * Writes for local edits. A changed boost replaces its synced record and a removed boost is deleted; a site
- * may keep several boosts, each with its own identity. A boost deleted elsewhere stays deleted: the edit does
- * not bring it back.
+ * Writes for local edits. A changed boost replaces its synced record and retires the host's other synced
+ * boosts; a removed boost is deleted with the host's others, unless another local boost now holds the host.
+ * A boost deleted elsewhere stays deleted: the edit does not bring it back.
  */
 public func coreBoostSyncOperations(changedIds: [String], removed: [CoreRemovedBoost], local: [CoreBoost], state: CoreSyncBoostState) -> [CoreSyncBoostOperation]  {
     return try!  FfiConverterSequenceTypeCoreSyncBoostOperation.lift(try! rustCall() {
@@ -39301,9 +38575,8 @@ public func coreBoostZapScripts() -> CoreBoostZapScripts  {
 })
 }
 /**
- * The boosts with `boost`, just changed, kept under `host` in the place of the boost with its identity: zapped
- * selectors once each and none blank, colors and size that change nothing and a blank name left out. A boost
- * left with nothing to add and no name goes. A site may have several boosts.
+ * The boosts with `boost`, just changed, kept under `host`: zapped selectors once each and none blank, colors
+ * and size that change nothing and a blank name left out. A boost left with nothing to add and no name goes.
  */
 public func coreBoostsPutting(boosts: [CoreBoost], boost: CoreBoost, host: String) -> [CoreBoost]  {
     return try!  FfiConverterSequenceTypeCoreBoost.lift(try! rustCall() {
@@ -40369,6 +39642,71 @@ public func coreFaviconRankedUrls(rows: [[String]], pageUrlString: String?) -> [
 })
 }
 /**
+ * The emoji of an icon name, or `None` for a symbol's.
+ */
+public func coreIconEmoji(name: String) -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_icon_emoji(
+        FfiConverterString.lower(name),uniffiCallStatus
+    )
+})
+}
+/**
+ * The emoji of each Emoji tab category, in order.
+ */
+public func coreIconEmojiCategories() -> [CoreEmojiCategory]  {
+    return try!  FfiConverterSequenceTypeCoreEmojiCategory.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_icon_emoji_categories(uniffiCallStatus
+    )
+})
+}
+/**
+ * The emoji whose names hold `query`, by category, as the picker lists them while searching.
+ */
+public func coreIconEmojiMatching(query: String) -> [CoreEmojiCategory]  {
+    return try!  FfiConverterSequenceTypeCoreEmojiCategory.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_icon_emoji_matching(
+        FfiConverterString.lower(query),uniffiCallStatus
+    )
+})
+}
+/**
+ * The icon name of an emoji.
+ */
+public func coreIconEmojiName(emoji: String) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_icon_emoji_name(
+        FfiConverterString.lower(emoji),uniffiCallStatus
+    )
+})
+}
+/**
+ * The words a picker search matches an emoji against: the Unicode names of its characters, lowercased, each set
+ * off by spaces.
+ */
+public func coreIconEmojiSearchName(emoji: String) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_icon_emoji_search_name(
+        FfiConverterString.lower(emoji),uniffiCallStatus
+    )
+})
+}
+/**
+ * The symbols of the picker's Icon tab, in order.
+ */
+public func coreIconSystemImageNames() -> [String]  {
+    return try!  FfiConverterSequenceString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_icon_system_image_names(uniffiCallStatus
+    )
+})
+}
+/**
  * The bar, Other and Mobile bookmarks of a Chromium `Bookmarks` file.
  */
 public func coreImportChromiumBookmarks(file: String) -> [CoreBookmarkImportItem]  {
@@ -40437,17 +39775,6 @@ public func coreImportFirefoxProfiles(root: String) -> [CoreImportProfile]  {
 })
 }
 /**
- * Orion profiles in a data folder.
- */
-public func coreImportOrionProfiles(root: String) -> [CoreImportProfile]  {
-    return try!  FfiConverterSequenceTypeCoreImportProfile.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_openarc_core_fn_func_core_import_orion_profiles(
-        FfiConverterString.lower(root),uniffiCallStatus
-    )
-})
-}
-/**
  * Bookmarks of a profile; `None` when there are none to read. Safari's come from `core_import_safari_archive_bookmarks`.
  */
 public func coreImportProfileBookmarks(source: CoreImportSource, directory: String) -> [CoreBookmarkImportItem]?  {
@@ -40484,6 +39811,22 @@ public func coreImportProfileHistory(source: CoreImportSource, directory: String
         FfiConverterTypeCoreImportSource_lower(source),
         FfiConverterString.lower(directory),
         FfiConverterInt64.lower(limit),uniffiCallStatus
+    )
+})
+}
+public func coreImportSearchProfileNames(directory: String) -> [String: String]  {
+    return try!  FfiConverterDictionaryStringString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_import_search_profile_names(
+        FfiConverterString.lower(directory),uniffiCallStatus
+    )
+})
+}
+public func coreImportVaneProfileNames(directory: String) -> [String: String]  {
+    return try!  FfiConverterDictionaryStringString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_import_vane_profile_names(
+        FfiConverterString.lower(directory),uniffiCallStatus
     )
 })
 }
@@ -40626,12 +39969,12 @@ public func coreImportSidebar(source: CoreImportSource, locations: CoreImportLoc
     )
 })
 }
-public func coreImportZenSession(data: Data, symbols: CoreImportSymbols)throws  -> CoreImportedSidebar  {
+public func coreImportWebKitAppSidebar(source: CoreImportSource, directory: String)throws  -> CoreImportedSidebar  {
     return try  FfiConverterTypeCoreImportedSidebar_lift(try rustCallWithError(FfiConverterTypeCoreSidebarImportError_lift) {
         uniffiCallStatus in
-    uniffi_openarc_core_fn_func_core_import_zen_session(
-        FfiConverterData.lower(data),
-        FfiConverterTypeCoreImportSymbols_lower(symbols),uniffiCallStatus
+    uniffi_openarc_core_fn_func_core_import_web_kit_app_sidebar(
+        FfiConverterTypeCoreImportSource_lower(source),
+        FfiConverterString.lower(directory),uniffiCallStatus
     )
 })
 }
@@ -40754,6 +40097,15 @@ public func coreImportSourceSupportedItems(source: CoreImportSource) -> [CoreImp
     )
 })
 }
+public func coreImportSourceWebKitAppDirectory(source: CoreImportSource, locations: CoreImportLocations) -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_import_source_web_kit_app_directory(
+        FfiConverterTypeCoreImportSource_lower(source),
+        FfiConverterTypeCoreImportLocations_lower(locations),uniffiCallStatus
+    )
+})
+}
 public func coreImportSources() -> [CoreImportSource]  {
     return try!  FfiConverterSequenceTypeCoreImportSource.lift(try! rustCall() {
         uniffiCallStatus in
@@ -40761,11 +40113,11 @@ public func coreImportSources() -> [CoreImportSource]  {
     )
 })
 }
-public func coreInstantAnswerQuery(text: String) -> CoreInstantAnswerQuery?  {
-    return try!  FfiConverterOptionTypeCoreInstantAnswerQuery.lift(try! rustCall() {
+public func coreImportVaneContainer(locations: CoreImportLocations) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
         uniffiCallStatus in
-    uniffi_openarc_core_fn_func_core_instant_answer_query(
-        FfiConverterString.lower(text),uniffiCallStatus
+    uniffi_openarc_core_fn_func_core_import_vane_container(
+        FfiConverterTypeCoreImportLocations_lower(locations),uniffiCallStatus
     )
 })
 }
@@ -42974,14 +42326,6 @@ public func coreSyncBoostBaselineApply(baseline: CoreSyncBoostBaseline, events: 
     )
 })
 }
-public func coreSyncBoostEntries(state: CoreSyncBoostState) -> [CoreSyncBoostEntry]  {
-    return try!  FfiConverterSequenceTypeCoreSyncBoostEntry.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_openarc_core_fn_func_core_sync_boost_entries(
-        FfiConverterTypeCoreSyncBoostState_lower(state),uniffiCallStatus
-    )
-})
-}
 public func coreSyncBoostEventRecord(data: CoreSyncEventBoostData) -> CoreSyncBoostRecord?  {
     return try!  FfiConverterOptionTypeCoreSyncBoostRecord.lift(try! rustCall() {
         uniffiCallStatus in
@@ -43041,6 +42385,14 @@ public func coreSyncBoostStyleIsSyncable(style: CoreSyncBoostStyle) -> Bool  {
         uniffiCallStatus in
     uniffi_openarc_core_fn_func_core_sync_boost_style_is_syncable(
         FfiConverterTypeCoreSyncBoostStyle_lower(style),uniffiCallStatus
+    )
+})
+}
+public func coreSyncBoostWinners(state: CoreSyncBoostState) -> [CoreSyncBoostEntry]  {
+    return try!  FfiConverterSequenceTypeCoreSyncBoostEntry.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_sync_boost_winners(
+        FfiConverterTypeCoreSyncBoostState_lower(state),uniffiCallStatus
     )
 })
 }
@@ -44154,66 +43506,6 @@ private let initializationResult: InitializationResult = {
     if (uniffi_openarc_core_checksum_func_core_agent_tree() != 3641) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_openarc_core_checksum_func_core_agent_caller() != 62196) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_openarc_core_checksum_func_core_agent_budget() != 39550) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_openarc_core_checksum_func_core_agent_changes() != 64523) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_openarc_core_checksum_func_core_agent_changes_budget() != 59007) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_openarc_core_checksum_func_core_agent_click_check_function() != 50280) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_openarc_core_checksum_func_core_agent_dialog_arm_script() != 19371) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_openarc_core_checksum_func_core_agent_dialog_report() != 47754) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_openarc_core_checksum_func_core_agent_dialog_shim_script() != 9270) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_openarc_core_checksum_func_core_agent_dialog_take_script() != 42744) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_openarc_core_checksum_func_core_agent_file_chooser_watch_script() != 54003) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_openarc_core_checksum_func_core_agent_file_field_function() != 41697) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_openarc_core_checksum_func_core_agent_file_fill_script() != 56595) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_openarc_core_checksum_func_core_agent_page_change_budget() != 5211) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_openarc_core_checksum_func_core_agent_quiet_poll_script() != 18604) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_openarc_core_checksum_func_core_agent_quiet_watch_script() != 7331) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_openarc_core_checksum_func_core_agent_read_budget() != 27226) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_openarc_core_checksum_func_core_agent_read_script() != 56804) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_openarc_core_checksum_func_core_agent_ref_drifted() != 6627) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_openarc_core_checksum_func_core_agent_ref_labels() != 30589) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_openarc_core_checksum_func_core_agent_snapshot_budget() != 4133) {
-        return InitializationResult.apiChecksumMismatch
-    }
     if (uniffi_openarc_core_checksum_func_core_arrangement_longest_increasing_subsequence() != 33021) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -44301,13 +43593,13 @@ private let initializationResult: InitializationResult = {
     if (uniffi_openarc_core_checksum_func_core_boost_rgb() != 53427) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_openarc_core_checksum_func_core_boost_style_script() != 53386) {
+    if (uniffi_openarc_core_checksum_func_core_boost_style_script() != 45016) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_openarc_core_checksum_func_core_boost_sync_merged() != 1443) {
+    if (uniffi_openarc_core_checksum_func_core_boost_sync_merged() != 45726) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_openarc_core_checksum_func_core_boost_sync_operations() != 22215) {
+    if (uniffi_openarc_core_checksum_func_core_boost_sync_operations() != 50212) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_boost_sync_record() != 59099) {
@@ -44334,7 +43626,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_openarc_core_checksum_func_core_boost_zap_scripts() != 65446) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_openarc_core_checksum_func_core_boosts_putting() != 30194) {
+    if (uniffi_openarc_core_checksum_func_core_boosts_putting() != 21749) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_capture_full_page_screenshot_params() != 41806) {
@@ -44634,6 +43926,24 @@ private let initializationResult: InitializationResult = {
     if (uniffi_openarc_core_checksum_func_core_favicon_ranked_urls() != 35463) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_openarc_core_checksum_func_core_icon_emoji() != 34699) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_icon_emoji_categories() != 56293) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_icon_emoji_matching() != 29286) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_icon_emoji_name() != 6633) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_icon_emoji_search_name() != 19915) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_icon_system_image_names() != 16797) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_openarc_core_checksum_func_core_import_chromium_bookmarks() != 47984) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -44652,9 +43962,6 @@ private let initializationResult: InitializationResult = {
     if (uniffi_openarc_core_checksum_func_core_import_firefox_profiles() != 56374) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_openarc_core_checksum_func_core_import_orion_profiles() != 29420) {
-        return InitializationResult.apiChecksumMismatch
-    }
     if (uniffi_openarc_core_checksum_func_core_import_profile_bookmarks() != 30054) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -44662,6 +43969,12 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_import_profile_history() != 1477) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_import_search_profile_names() != 7524) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_import_vane_profile_names() != 3209) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_password_origin() != 53421) {
@@ -44712,7 +44025,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_openarc_core_checksum_func_core_import_sidebar() != 48822) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_openarc_core_checksum_func_core_import_zen_session() != 54773) {
+    if (uniffi_openarc_core_checksum_func_core_import_web_kit_app_sidebar() != 49773) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_import_chromium_profile_directories() != 55548) {
@@ -44757,10 +44070,13 @@ private let initializationResult: InitializationResult = {
     if (uniffi_openarc_core_checksum_func_core_import_source_supported_items() != 8674) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_openarc_core_checksum_func_core_import_source_web_kit_app_directory() != 25903) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_openarc_core_checksum_func_core_import_sources() != 7639) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_openarc_core_checksum_func_core_instant_answer_query() != 47456) {
+    if (uniffi_openarc_core_checksum_func_core_import_vane_container() != 9017) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_is_same_site() != 5035) {
@@ -45372,9 +44688,6 @@ private let initializationResult: InitializationResult = {
     if (uniffi_openarc_core_checksum_func_core_sync_boost_baseline_apply() != 16200) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_openarc_core_checksum_func_core_sync_boost_entries() != 4495) {
-        return InitializationResult.apiChecksumMismatch
-    }
     if (uniffi_openarc_core_checksum_func_core_sync_boost_event_record() != 22373) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -45394,6 +44707,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_sync_boost_style_is_syncable() != 59417) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_sync_boost_winners() != 56992) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_sync_format_activity() != 33788) {
@@ -45717,16 +45033,16 @@ private let initializationResult: InitializationResult = {
     if (uniffi_openarc_core_checksum_method_corebookmarkstore_update_bookmark_address() != 40347) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_openarc_core_checksum_method_coreboostcatalog_applicable() != 54456) {
+    if (uniffi_openarc_core_checksum_method_coreboostcatalog_applicable() != 11856) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_method_coreboostcatalog_document_scripts() != 41022) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_openarc_core_checksum_method_coreboostcatalog_editable_host() != 30143) {
+    if (uniffi_openarc_core_checksum_method_coreboostcatalog_editable_host() != 27736) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_openarc_core_checksum_method_coreboostcatalog_matching() != 63353) {
+    if (uniffi_openarc_core_checksum_method_coreboostcatalog_matching() != 45161) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_method_coreboostcatalog_refreshes() != 42072) {

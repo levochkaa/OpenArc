@@ -173,6 +173,10 @@ pub struct BrowserWindow {
     closing: HashMap<PageId, PageSurface>,
     shown_page: Option<PageId>,
     command_bar: Option<OpenCommandBar>,
+    /// Change Icon's picker while it shows, and the tab it picks for.
+    icon_picker: Option<(gpui::WindowHandle<crate::ui::icon_picker::IconPicker>, String)>,
+    /// This window, for what a pop-up of its own does to it.
+    window_handle: Option<gpui::AnyWindowHandle>,
     sidebar_visible: bool,
     /// 0 with the sidebar beside the page, 1 with it gone; moves between them.
     sidebar_hidden: Animated,
@@ -236,6 +240,8 @@ impl BrowserWindow {
             closing: HashMap::new(),
             shown_page: None,
             command_bar: None,
+            icon_picker: None,
+            window_handle: None,
             sidebar_visible: true,
             sidebar_hidden: Animated::new(0.),
             space_pager: Animated::new(0.),

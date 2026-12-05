@@ -7,6 +7,7 @@ pub mod command_bar;
 pub mod favicons;
 pub mod find_bar;
 pub mod folder_icon;
+pub mod icon_picker;
 pub mod loading_indicator;
 pub mod motion;
 pub mod space_theme;
@@ -50,6 +51,7 @@ pub fn install(cx: &mut App) {
     cx.bind_keys(text_input::key_bindings(primary));
     cx.bind_keys(command_bar::key_bindings());
     cx.bind_keys(find_bar::key_bindings());
+    cx.bind_keys(icon_picker::key_bindings());
     cx.on_action(|_: &Quit, cx| cx.quit());
     cx.set_menus(vec![
         Menu::new("OpenArc").items([MenuItem::action("Quit OpenArc", Quit)]),

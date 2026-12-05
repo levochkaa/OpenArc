@@ -109,7 +109,7 @@ remains):
 | Window at rest, rows selected | 0.2 % | Back stays dimmed after a restore, since the GPUI shell keeps no page history across launches |
 | ⌘T, typing, ⌘L | 1.0–1.9 % | History, bookmarks, notes, phones' tabs, commands and internal pages among the typed suggestions (open tabs, the typed text's page and the search engine's suggestions are there, ordered by `core_command_bar_assemble`) |
 | ⌘S hide and show | 0.1–0.3 % | Show matches AppKit's curve within a frame. Hide can stall about 50 ms in its middle while Chromium resizes the page on the main thread, which AppKit's render-server animation does not wait for |
-| Tab menu, Duplicate, rename in place | menus: all items but Change Icon… and Split View alike; 0.3 % after | Change Icon… (the icon picker) and Split View are unavailable in GPUI |
+| Tab menu, Duplicate, rename in place | menus: all items but Split View alike; 0.3 % after | Split View is unavailable in GPUI. The AppKit icon picker opens only in the active app at the real pointer, so the check compares it by hand |
 | ⌥⌘→ ⌥⌘← (Space pager, theme) | 0.3–1.1 % | The address row's fade on a theme samples the gradient at one point |
 | ⌘W | 0.2 % | A closed row fades out in AppKit while the rows below close up (they move, 0.12 s, in GPUI too, and a new row fades in). Right after launch AppKit shows another tab after the close: its selection history already holds a tab it chose while restoring, which GPUI's does not; to find in AppKit's restore |
 
@@ -194,8 +194,11 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
 - Tooltips: 0.43 s on buttons, 1.48 s on rows, the 0.3 s grace and the fade-out (`BrowserNativeTooltipPresenter`).
 - Row context menus. GPUI: a tab row shows AppKit's menu, item for item, as the system menu on the Mac (Copy Link
   with its shortcut, Share, New Folder, Rename…, Replace Pinned URL with Current, Duplicate, Move to with the Spaces'
-  icons, Remove Pin, the Archive items with their shortcut). Left: Change Icon… (the icon picker), Mute (nothing
-  reports sound yet), Edit Pinned URL…, the Split View items; the menus of folders, Spaces, Favorites and Easels;
+  icons, Remove Pin, the Archive items with their shortcut), and Change Icon…: the picker (Emoji with search and
+  categories, Icon of symbols, from the core's `icon_catalog` as the AppKit picker's are) under an arrow at the
+  pointer, the chosen symbol or emoji in place of the site icon, Site Icon to go back. The picker's material is a
+  dark fill without the popover's blur, and symbols with a second layer draw it dimmer than AppKit's white. Left:
+  Mute (nothing reports sound yet), Edit Pinned URL…, the Split View items; the menus of folders, Spaces, Favorites and Easels;
   the menu on Windows and Linux.
 
 ### Pinned section, Favorites, folders

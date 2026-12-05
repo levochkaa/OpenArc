@@ -474,7 +474,13 @@ impl BrowserWindow {
                 } else {
                     indent + theme::ROW_TITLE_X + px(2.)
                 },
-                icon: Some(page_icon(tab.url(), theme)),
+                // Change Icon's symbol or emoji in place of the site's icon, as the AppKit row shows it.
+                icon: Some(match tab.record.system_image_name.as_deref() {
+                    Some(name) => {
+                        crate::ui::icon_picker::icon(name, f32::from(theme::FAVICON_SIZE), Weight::Semibold, theme.primary_text)
+                    }
+                    None => page_icon(tab.url(), theme),
+                }),
                 icon_size: gpui::size(theme::FAVICON_SIZE, theme::FAVICON_SIZE),
                 fill: if selected { Some(theme.row_selected) } else { hovered.then_some(theme.row_hover) },
                 indent,
@@ -751,6 +757,8 @@ enum TabMenuAction {
     CopyLink,
     NewFolder(Vec<String>),
     Rename,
+    ChangeIcon,
+    SiteIcon,
     ReplacePinnedUrl,
     RemovePin,
     Duplicate,
@@ -785,8 +793,10 @@ impl BrowserWindow {
         share.share = Some((tab.url().to_owned(), tab.display_title()));
         items.push((share, TabMenuAction::None));
         items.push((MenuItem::separator(), TabMenuAction::None));
-        // The icon picker is not in the shell yet.
-        items.push((MenuItem::new("Change Icon…", false), TabMenuAction::None));
+        items.push((MenuItem::new("Change Icon…", true), TabMenuAction::ChangeIcon));
+        if tab.record.system_image_name.is_some() {
+            items.push((MenuItem::new("Site Icon", true), TabMenuAction::SiteIcon));
+        }
         let folder_tabs = self.session.folder_creation_tabs(tab_id);
         if !folder_tabs.is_empty() {
             items.push((MenuItem::new("New Folder", true), TabMenuAction::NewFolder(folder_tabs)));
@@ -854,7 +864,14 @@ impl BrowserWindow {
             let menu: Vec<MenuItem> = items.iter().map(|(item, _)| item.clone()).collect();
             let Some(chosen) = anchor.show(position, &menu) else { return };
             let action = items[chosen].1.clone();
-            this.update_in(cx, |this, window, cx| this.apply_tab_menu(&tab_id, action, window, cx)).ok();
+            this.update_in(cx, |this, window, cx| {
+                if matches!(action, TabMenuAction::ChangeIcon) {
+                    this.open_icon_picker(&tab_id, position, window, cx);
+                } else {
+                    this.apply_tab_menu(&tab_id, action, window, cx);
+                }
+            })
+            .ok();
         })
         .detach();
     }
@@ -882,6 +899,14 @@ impl BrowserWindow {
                 self.schedule_save(cx);
                 return;
             }
+            TabMenuAction::SiteIcon => {
+                if self.session.set_tab_icon(tab_id, None) {
+                    self.schedule_save(cx);
+                    cx.notify();
+                }
+                return;
+            }
+            TabMenuAction::ChangeIcon => return,
             TabMenuAction::Rename => {
                 self.begin_rename(tab_id, window, cx);
                 return;
@@ -959,5 +984,87 @@ impl BrowserWindow {
             self.schedule_save(cx);
         }
         cx.notify();
+    }
+}
+
+impl BrowserWindow {
+    /// Change Icon: the picker opens under the pointer, where the menu was, as the AppKit interface's popover does;
+    /// an icon picked goes in place of the tab's site icon, and the picker closes.
+    fn open_icon_picker(&mut self, tab_id: &str, position: gpui::Point<Pixels>, window: &mut Window, cx: &mut Context<Self>) {
+        use crate::ui::icon_picker::{ARROW, IconPicker, IconPickerEvent, SIZE};
+        self.close_icon_picker(cx);
+        self.window_handle = Some(window.window_handle());
+        // The arrow's tip at the pointer, the picker centered under it.
+        let origin = window.bounds().origin + gpui::point(position.x - SIZE / 2., position.y);
+        let options = gpui::WindowOptions {
+            window_bounds: Some(gpui::WindowBounds::Windowed(gpui::Bounds::new(origin, gpui::size(SIZE, SIZE + ARROW)))),
+            titlebar: None,
+            kind: gpui::WindowKind::PopUp,
+            focus: true,
+            show: true,
+            is_movable: false,
+            is_resizable: false,
+            is_minimizable: false,
+            window_background: gpui::WindowBackgroundAppearance::Transparent,
+            ..gpui::WindowOptions::default()
+        };
+        let browser = cx.entity().downgrade();
+        let tab = tab_id.to_owned();
+        let opened = cx.open_window(options, move |popup, cx| {
+            let picker = cx.new(IconPicker::new);
+            popup.focus(&picker.focus_handle(cx), cx);
+            let picked_for = tab.clone();
+            let browser_for_events = browser.clone();
+            cx.subscribe(&picker, move |_, event: &IconPickerEvent, cx| {
+                let event = event.clone();
+                let tab = picked_for.clone();
+                browser_for_events
+                    .update(cx, |this, cx| {
+                        if let IconPickerEvent::Picked(name) = event
+                            && this.session.set_tab_icon(&tab, Some(name))
+                        {
+                            this.schedule_save(cx);
+                        }
+                        this.close_icon_picker(cx);
+                        cx.notify();
+                    })
+                    .ok();
+            })
+            .detach();
+            // A click elsewhere dismisses it, as a transient popover goes.
+            let browser_for_focus = browser.clone();
+            picker.update(cx, |_, cx| {
+                let was_active = std::cell::Cell::new(false);
+                cx.observe_window_activation(popup, move |_, popup, cx| {
+                    if popup.is_window_active() {
+                        was_active.set(true);
+                    } else if was_active.get() {
+                        browser_for_focus.update(cx, |this, cx| this.close_icon_picker(cx)).ok();
+                    }
+                })
+                .detach();
+            });
+            picker
+        });
+        match opened {
+            Ok(handle) => self.icon_picker = Some((handle, tab_id.to_owned())),
+            Err(error) => log::error!("cannot open the icon picker: {error:#}"),
+        }
+    }
+
+    fn close_icon_picker(&mut self, cx: &mut Context<Self>) {
+        if let Some((handle, _)) = self.icon_picker.take() {
+            // The browser window takes the keys back first, and the picker goes a moment later: AppKit keeps
+            // walking the key window's responders for the Touch Bar until its display cycle ends, and a key window
+            // closed under it throws.
+            if let Some(browser) = self.window_handle {
+                browser.update(cx, |_, window, _| window.activate_window()).ok();
+            }
+            cx.spawn(async move |_, cx| {
+                cx.background_executor().timer(std::time::Duration::from_millis(100)).await;
+                handle.update(cx, |_, popup, _| popup.remove_window()).ok();
+            })
+            .detach();
+        }
     }
 }
