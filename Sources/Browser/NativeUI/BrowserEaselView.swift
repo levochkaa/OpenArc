@@ -252,6 +252,10 @@ import UniformTypeIdentifiers
 
     private enum Drag {
         case move(id: String, start: CGRect, from: CGPoint)
+        /// Several selected objects, each from its own frame.
+        case moveGroup(starts: [String: CGRect], from: CGPoint)
+        /// A rectangle drawn over the canvas selects what it touches, added to `base`.
+        case marquee(from: CGPoint, to: CGPoint, base: [String])
         case resize(id: String, handle: BrowserEaselHandle, start: BrowserEaselObject)
         case create(kind: BrowserEaselShapeKind, from: CGPoint, to: CGPoint)
         case draw(points: [CGPoint])
@@ -298,6 +302,13 @@ import UniformTypeIdentifiers
         let pasteboard = NSPasteboard.general
         return pasteboard.availableType(from: [Self.pasteboardType, .png, .tiff, .string]) != nil
             || pasteboard.canReadObject(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true])
+    }
+
+    /// The selected objects in the document's order.
+    private var selectedObjects: [BrowserEaselObject] {
+        guard let editor else { return [] }
+        let ids = Set(editor.selectedObjectIDs)
+        return editor.document.objects.filter { ids.contains($0.id) }
     }
 
     init(store: BrowserEaselStore) {
@@ -354,7 +365,13 @@ import UniformTypeIdentifiers
         drawPending(document: document, isDark: isDark)
         if let id = editor.selectedObjectID, let object = document.object(id) {
             drawSelection(object)
+        } else {
+            // Several selected objects show their outlines, without handles.
+            for id in editor.selectedObjectIDs {
+                if let object = document.object(id) { drawSelection(object, handles: false) }
+            }
         }
+        drawMarquee()
     }
 
     // MARK: Mouse
@@ -368,23 +385,38 @@ import UniformTypeIdentifiers
         }
         switch editor.tool {
         case .pointer:
-            if event.clickCount == 2, let id = hitObject(at: point), editor.document.object(id)?.content.text != nil {
+            // Shift or Command adds to the selection or takes out of it.
+            let extends = !event.modifierFlags.intersection([.shift, .command]).isEmpty
+            if !extends, event.clickCount == 2, let id = hitObject(at: point),
+               editor.document.object(id)?.content.text != nil
+            {
                 beginEditingText(id, selectsAll: false)
                 return
             }
-            if let selected = editor.selectedObject, let handle = handle(at: point, of: selected) {
+            if !extends, let selected = editor.selectedObject, let handle = handle(at: point, of: selected) {
                 drag = .resize(id: selected.id, handle: handle, start: selected)
                 return
             }
             if let id = hitObject(at: point), let object = editor.document.object(id) {
-                editor.selectedObjectID = id
-                if event.clickCount == 1, object.content.capture != nil, captureOpenRect(object.frame).contains(point) {
-                    if let capture = object.content.capture { onOpenCapture?(capture) }
-                    return
+                if extends {
+                    editor.toggleSelection(id)
+                    if editor.selectedObjectIDs.contains(id) { beginGroupMove(from: point) }
+                } else if editor.selectedObjectIDs.count > 1, editor.selectedObjectIDs.contains(id) {
+                    beginGroupMove(from: point)
+                } else {
+                    editor.selectedObjectID = id
+                    if event.clickCount == 1, object.content.capture != nil,
+                       captureOpenRect(object.frame).contains(point)
+                    {
+                        if let capture = object.content.capture { onOpenCapture?(capture) }
+                        return
+                    }
+                    drag = .move(id: id, start: object.frame, from: point)
                 }
-                drag = .move(id: id, start: object.frame, from: point)
             } else {
-                editor.selectedObjectID = nil
+                let base = extends ? editor.selectedObjectIDs : []
+                editor.select(base)
+                drag = .marquee(from: point, to: point, base: base)
             }
         case .text:
             let id = editor.insertText(at: point)
@@ -414,6 +446,25 @@ import UniformTypeIdentifiers
                 guides = (snap.verticals, snap.horizontals)
             }
             setLiveFrame(frame, of: id)
+        case .moveGroup(let starts, let from):
+            var offset = CGPoint(x: point.x - from.x, y: point.y - from.y)
+            guides = ([], [])
+            if editor.document.usesAlignmentGuides, !event.modifierFlags.contains(.command),
+               let union = starts.values.reduce(nil, { ($0 as CGRect?)?.union($1) ?? $1 })
+            {
+                let others = editor.document.objects.filter { starts[$0.id] == nil }.map(\.frame)
+                let moved = union.offsetBy(dx: offset.x, dy: offset.y)
+                let snap = BrowserEaselEditor.snapOffset(for: moved, among: others, distance: 6 / scale)
+                offset.x += snap.offset.x
+                offset.y += snap.offset.y
+                guides = (snap.verticals, snap.horizontals)
+            }
+            for (id, start) in starts {
+                setLiveFrame(start.offsetBy(dx: offset.x, dy: offset.y), of: id)
+            }
+        case .marquee(let from, _, let base):
+            self.drag = .marquee(from: from, to: point, base: base)
+            editor.select(base + editor.objectIDs(intersecting: Self.rect(from, point)))
         case .resize(let id, let handle, let start):
             if case .shape(let shape) = start.content, shape.kind == .arrow,
                handle == .arrowStart || handle == .arrowEnd
@@ -460,6 +511,12 @@ import UniformTypeIdentifiers
             if let frame = liveDocument?.object(id)?.frame, frame != start {
                 editor.setFrame(frame, of: id)
             }
+        case .moveGroup(let starts, _):
+            if let (id, start) = starts.first, let frame = liveDocument?.object(id)?.frame {
+                editor.moveSelection(by: CGPoint(x: frame.minX - start.minX, y: frame.minY - start.minY))
+            }
+        case .marquee:
+            break
         case .resize(let id, _, _):
             if let object = liveDocument?.object(id) {
                 editor.change(BrowserStrings.easelUndoResize) { document in
@@ -549,7 +606,7 @@ import UniformTypeIdentifiers
                 return
             }
         case 123, 124, 125, 126:
-            if let object = editor.selectedObject {
+            if !editor.selectedObjectIDs.isEmpty {
                 let step: CGFloat = event.modifierFlags.contains(.shift) ? 10 : 1
                 let delta =
                     switch event.keyCode {
@@ -558,7 +615,7 @@ import UniformTypeIdentifiers
                     case 125: CGPoint(x: 0, y: step)
                     default: CGPoint(x: 0, y: -step)
                     }
-                editor.setFrame(object.frame.offsetBy(dx: delta.x, dy: delta.y), of: object.id)
+                editor.moveSelection(by: delta)
                 return
             }
         default:
@@ -582,6 +639,17 @@ import UniformTypeIdentifiers
     override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
         let point = documentPoint(convert(sender.draggingLocation, from: nil))
         return insertImages(from: sender.draggingPasteboard, at: point)
+    }
+
+    @objc override func selectAll(_: Any?) {
+        endEditingText(commit: true)
+        setTool(.pointer)
+        editor?.selectAll()
+        needsDisplay = true
+    }
+
+    private static func rect(_ from: CGPoint, _ to: CGPoint) -> CGRect {
+        CGRect(x: min(from.x, to.x), y: min(from.y, to.y), width: abs(to.x - from.x), height: abs(to.y - from.y))
     }
 
     func layoutForWidth(_ width: CGFloat, visibleHeight: CGFloat) {
@@ -636,13 +704,15 @@ import UniformTypeIdentifiers
     }
 
     @objc func copy(_: Any?) {
-        guard let object = editor?.selectedObject else { return }
-        write([object])
+        let objects = selectedObjects
+        guard !objects.isEmpty else { return }
+        write(objects)
     }
 
     @objc func cut(_: Any?) {
-        guard let editor, let object = editor.selectedObject else { return }
-        write([object])
+        let objects = selectedObjects
+        guard let editor, !objects.isEmpty else { return }
+        write(objects)
         editor.deleteSelection()
     }
 
@@ -663,8 +733,12 @@ import UniformTypeIdentifiers
         switch item.action {
         case #selector(undo(_:)): return editor.undoManager.canUndo
         case #selector(redo(_:)): return editor.undoManager.canRedo
-        case #selector(copy(_:)), #selector(cut(_:)), #selector(delete(_:)), #selector(duplicate(_:)):
+        case #selector(copy(_:)), #selector(cut(_:)), #selector(delete(_:)):
+            return !editor.selectedObjectIDs.isEmpty
+        case #selector(duplicate(_:)):
             return editor.selectedObjectID != nil
+        case #selector(selectAll(_:)):
+            return !editor.document.objects.isEmpty
         case #selector(paste(_:)): return canPaste
         default: return true
         }
@@ -841,14 +915,43 @@ import UniformTypeIdentifiers
         return handlePoints(of: object).first { hypot($0.1.x - point.x, $0.1.y - point.y) <= reach }?.0
     }
 
-    private func drawSelection(_ object: BrowserEaselObject) {
+    private func beginGroupMove(from point: CGPoint) {
+        guard let editor else { return }
+        var starts = [String: CGRect]()
+        for id in editor.selectedObjectIDs {
+            if let object = editor.document.object(id) { starts[id] = object.frame }
+        }
+        drag = .moveGroup(starts: starts, from: point)
+    }
+
+    private func drawMarquee() {
+        guard case .marquee(let from, let to, _) = drag else { return }
+        let rect = viewRect(Self.rect(from, to))
+        guard rect.width > 0 || rect.height > 0 else { return }
+        Self.selectionColor.withAlphaComponent(0.12).setFill()
+        rect.fill()
+        let outline = NSBezierPath(rect: rect.insetBy(dx: 0.5, dy: 0.5))
+        outline.lineWidth = 1
         Self.selectionColor.setStroke()
+        outline.stroke()
+    }
+
+    private func drawSelection(_ object: BrowserEaselObject, handles: Bool = true) {
+        Self.selectionColor.setStroke()
+        if !handles, object.content.shape?.kind == .arrow {
+            let box = viewRect(object.frame).insetBy(dx: -4, dy: -4)
+            let outline = NSBezierPath(roundedRect: box, xRadius: 6, yRadius: 6)
+            outline.lineWidth = 2
+            outline.stroke()
+            return
+        }
         if object.content.shape?.kind != .arrow {
             let box = viewRect(object.frame).insetBy(dx: -4, dy: -4)
             let outline = NSBezierPath(roundedRect: box, xRadius: 6, yRadius: 6)
             outline.lineWidth = 2
             outline.stroke()
         }
+        guard handles else { return }
         for (_, point) in handlePoints(of: object) {
             let center = CGPoint(x: point.x * scale, y: point.y * scale)
             let dot = NSBezierPath(ovalIn: CGRect(x: center.x - 3.5, y: center.y - 3.5, width: 7, height: 7))

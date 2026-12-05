@@ -346,6 +346,42 @@ import Testing
         #expect(far.offset == .zero && far.verticals.isEmpty && far.horizontals.isEmpty)
     }
 
+    @Test func severalObjectsSelectMoveAndDeleteTogether() throws {
+        let editor = makeEditor()
+        let first = editor.insertShape(.rectangle, from: CGPoint(x: 100, y: 200), to: CGPoint(x: 200, y: 300))
+        let second = editor.insertShape(.circle, from: CGPoint(x: 400, y: 200), to: CGPoint(x: 500, y: 300))
+        let third = editor.insertShape(.rectangle, from: CGPoint(x: 100, y: 600), to: CGPoint(x: 200, y: 700))
+        #expect(editor.selectedObjectIDs == [third])
+
+        editor.select(editor.objectIDs(intersecting: CGRect(x: 50, y: 150, width: 400, height: 100)))
+        #expect(editor.selectedObjectIDs == [first, second])
+        #expect(editor.selectedObjectID == nil, "Handles and colors are for one object")
+        editor.toggleSelection(third)
+        editor.toggleSelection(first)
+        #expect(editor.selectedObjectIDs == [second, third])
+        editor.select([second, "missing", second])
+        #expect(editor.selectedObjectID == second)
+
+        editor.select([first, second])
+        editor.moveSelection(by: CGPoint(x: 10, y: -20))
+        let movedFirst = try #require(editor.document.object(first)).frame.origin
+        let movedSecond = try #require(editor.document.object(second)).frame.origin
+        #expect(movedFirst == CGPoint(x: 110, y: 180) && movedSecond == CGPoint(x: 410, y: 180))
+        #expect(try #require(editor.document.object(third)).frame.origin == CGPoint(x: 100, y: 600))
+        editor.undoManager.undo()
+        #expect(try #require(editor.document.object(first)).frame.origin == CGPoint(x: 100, y: 200))
+        #expect(try #require(editor.document.object(second)).frame.origin == CGPoint(x: 400, y: 200))
+
+        editor.selectAll()
+        #expect(editor.selectedObjectIDs.count == editor.document.objects.count)
+        editor.select([first, third])
+        editor.deleteSelection()
+        #expect(editor.document.object(first) == nil && editor.document.object(third) == nil)
+        #expect(editor.document.object(second) != nil && editor.selectedObjectIDs.isEmpty)
+        editor.undoManager.undo()
+        #expect(editor.document.object(first) != nil && editor.document.object(third) != nil)
+    }
+
     private func makeEditor() -> BrowserEaselEditor {
         BrowserEaselEditor(document: .new(id: "e", title: "Title", now: Date(timeIntervalSince1970: 0))) {
             Date(timeIntervalSince1970: 50)

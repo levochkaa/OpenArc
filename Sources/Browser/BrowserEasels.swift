@@ -587,8 +587,9 @@ enum BrowserEaselHandle: Equatable {
     static let snapDistance: CGFloat = 5
 
     private(set) var document: BrowserEaselDocument
-    var selectedObjectID: String? {
-        didSet { if oldValue != selectedObjectID { onSelectionChange?() } }
+    /// The selected objects, in the order they were picked.
+    private(set) var selectedObjectIDs = [String]() {
+        didSet { if oldValue != selectedObjectIDs { onSelectionChange?() } }
     }
 
     var tool = BrowserEaselTool.pointer
@@ -602,6 +603,12 @@ enum BrowserEaselHandle: Equatable {
     // MARK: Private
 
     private let now: () -> Date
+
+    /// The selected object while only one is; its handles, colors and text keys act on it.
+    var selectedObjectID: String? {
+        get { selectedObjectIDs.count == 1 ? selectedObjectIDs[0] : nil }
+        set { selectedObjectIDs = newValue.map { [$0] } ?? [] }
+    }
 
     var selectedObject: BrowserEaselObject? {
         selectedObjectID.flatMap(document.object)
@@ -769,13 +776,47 @@ enum BrowserEaselHandle: Equatable {
         )
     }
 
+    /// Selects these objects, the ones the document still has.
+    func select(_ ids: [String]) {
+        var seen = Set<String>()
+        selectedObjectIDs = ids.filter { seen.insert($0).inserted && document.object($0) != nil }
+    }
+
+    /// Adds the object to the selection, or takes it out when it is in.
+    func toggleSelection(_ id: String) {
+        if selectedObjectIDs.contains(id) {
+            selectedObjectIDs.removeAll { $0 == id }
+        } else {
+            select(selectedObjectIDs + [id])
+        }
+    }
+
+    func selectAll() {
+        select(document.objects.map(\.id))
+    }
+
+    /// The objects a rectangle touches, in the document's order.
+    func objectIDs(intersecting rect: CGRect) -> [String] {
+        document.objects.filter { $0.frame.intersects(rect) }.map(\.id)
+    }
+
+    /// Moves every selected object by `offset` in one undo step.
+    func moveSelection(by offset: CGPoint) {
+        let ids = Set(selectedObjectIDs)
+        guard !ids.isEmpty, offset != .zero else { return }
+        change(BrowserStrings.easelUndoMove) { document in
+            for index in document.objects.indices where ids.contains(document.objects[index].id) {
+                let frame = document.objects[index].frame.offsetBy(dx: offset.x, dy: offset.y)
+                document.objects[index].frame = Self.normalizedFrame(frame)
+            }
+        }
+    }
+
     /// Takes a newer copy saved elsewhere, such as another window, without an undo step.
     func replaceDocument(_ newer: BrowserEaselDocument) {
         guard newer != document else { return }
         document = newer
-        if let selectedObjectID, document.object(selectedObjectID) == nil {
-            self.selectedObjectID = nil
-        }
+        pruneSelection()
     }
 
     /// One undoable change; nothing is recorded when it changes nothing.
@@ -887,9 +928,10 @@ enum BrowserEaselHandle: Equatable {
     }
 
     func deleteSelection() {
-        guard let id = selectedObjectID else { return }
-        change(BrowserStrings.easelUndoDelete) { $0.objects.removeAll { $0.id == id } }
-        selectedObjectID = nil
+        let ids = Set(selectedObjectIDs)
+        guard !ids.isEmpty else { return }
+        change(BrowserStrings.easelUndoDelete) { $0.objects.removeAll { ids.contains($0.id) } }
+        selectedObjectIDs = []
     }
 
     @discardableResult func duplicateSelection() -> String? {
@@ -1010,6 +1052,13 @@ enum BrowserEaselHandle: Equatable {
         replaceWithoutUndo(id: id, frame: frame)
     }
 
+    /// Drops selected objects the document no longer has.
+    private func pruneSelection() {
+        if selectedObjectIDs.contains(where: { document.object($0) == nil }) {
+            select(selectedObjectIDs)
+        }
+    }
+
     private func replaceWithoutUndo(id: String, frame: CGRect) {
         guard let index = document.index(of: id) else { return }
         document.objects[index].frame = frame
@@ -1031,9 +1080,7 @@ enum BrowserEaselHandle: Equatable {
     private func restore(_ previous: BrowserEaselDocument, actionName: String) {
         let current = document
         document = previous
-        if let selectedObjectID, previous.object(selectedObjectID) == nil {
-            self.selectedObjectID = nil
-        }
+        pruneSelection()
         undoManager.registerUndo(withTarget: self) { editor in
             MainActor.assumeIsolated { editor.restore(current, actionName: actionName) }
         }
