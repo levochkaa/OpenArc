@@ -150,10 +150,11 @@ impl CommandBar {
             Suggestion::Open { .. } => None,
         };
         let (symbol_name, title, detail, switches) = match suggestion {
-            Suggestion::Open { url, title, search } => (
+            Suggestion::Open { title, search, .. } => (
                 if *search { "magnifyingglass" } else { "globe" },
                 title.clone(),
-                if *search { String::new() } else { format!("— {url}") },
+                // The typed text's own page shows only its address.
+                String::new(),
                 false,
             ),
             // An open tab shows only its title, with Switch to Tab.
@@ -306,7 +307,13 @@ impl Focusable for CommandBar {
 impl Render for CommandBar {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = self.theme;
-        let magnifier = symbol("magnifyingglass", 18., Weight::Regular);
+        // The field shows the selected row's symbol once something is typed.
+        let field_symbol = match self.suggestions.get(self.selected) {
+            _ if self.query(cx).is_empty() => "magnifyingglass",
+            Some(Suggestion::Open { search: true, .. }) | None => "magnifyingglass",
+            Some(_) => "globe",
+        };
+        let magnifier = symbol(field_symbol, 18., Weight::Semibold);
         let rows_empty = self.suggestions.is_empty();
         let rows: Vec<_> = self
             .suggestions
@@ -330,11 +337,19 @@ impl Render for CommandBar {
                 if self.in_popup {
                     panel.size_full()
                 } else {
+                    // The border is drawn over the panel, as AppKit strokes it, and takes no room.
                     panel
+                        .relative()
                         .w(self.width)
                         .rounded(CORNER_RADIUS)
-                        .border_1()
-                        .border_color(theme.command_bar_panel_border)
+                        .child(
+                            div()
+                                .absolute()
+                                .inset_0()
+                                .rounded(CORNER_RADIUS)
+                                .border_1()
+                                .border_color(theme.command_bar_panel_border),
+                        )
                         // The AppKit panel's shadow: 38 % black, a Gaussian of 40 pt, offset 18 pt, which a layer of an
                         // unflipped view takes upward.
                         .shadow(vec![gpui::BoxShadow {

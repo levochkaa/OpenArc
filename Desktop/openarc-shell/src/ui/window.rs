@@ -170,6 +170,9 @@ pub struct BrowserWindow {
     sidebar_width: Pixels,
     /// When each loading tab started loading: Stop replaces Reload after a moment.
     loading_since: HashMap<TabId, std::time::Instant>,
+    /// The search engine's suggestions and the text they answer.
+    remote_suggestions: Option<(String, Vec<String>)>,
+    remote_task: Option<Task<()>>,
     /// The sidebar row under the pointer, by its accessibility id.
     hovered_row: Option<String>,
     resizing_sidebar: bool,
@@ -215,6 +218,8 @@ impl BrowserWindow {
             sidebar_width: theme::SIDEBAR_WIDTH,
             loading_since: HashMap::new(),
             hovered_row: None,
+            remote_suggestions: None,
+            remote_task: None,
             resizing_sidebar: false,
             focus_handle: cx.focus_handle(),
             save_task: None,
@@ -593,6 +598,7 @@ impl BrowserWindow {
                 let suggestions = this.suggestions(&mode, query);
                 bar.update(cx, |bar, cx| bar.set_suggestions(suggestions, cx));
                 this.fit_command_bar_popup(cx);
+                this.load_remote_suggestions(query.clone(), cx);
             }
             CommandBarEvent::Confirmed(suggestion) => this.confirm_suggestion(suggestion.clone(), window, cx),
             CommandBarEvent::Dismissed => this.dismiss_command_bar(window, cx),
@@ -696,7 +702,6 @@ impl BrowserWindow {
 
     /// What typed text would open: its address or a search, then open tabs that match it.
     fn suggestions(&self, mode: &CommandBarMode, query: &str) -> Vec<Suggestion> {
-        let mut suggestions = Vec::new();
         // Before anything is typed, the latest pages are one key away.
         if query.is_empty() {
             return self
@@ -710,42 +715,153 @@ impl BrowserWindow {
                 })
                 .collect();
         }
-        if let Some(resolution) = self.session.resolve(query) {
-            let search = resolution.kind == openarc_core::web::navigation::CoreNavigationKind::Search;
-            suggestions.push(Suggestion::Open {
-                title: if search {
-                    format!("Search for “{}”", resolution.display_text)
-                } else {
-                    resolution.display_text.clone()
-                },
-                url: resolution.resolved_url,
-                search,
-            });
-        }
-        let needle = query.to_lowercase();
-        if !needle.is_empty() {
-            let current = match mode {
-                CommandBarMode::Location(tab) => Some(tab.as_str()),
-                CommandBarMode::NewTab => None,
+        self.typed_suggestions(mode, query)
+    }
+
+    /// The list for typed text, as the AppKit interface makes it: the text's own page or search, open tabs that
+    /// match it, and the search engine's suggestions, put in order by the Rust core (`core_command_bar_assemble`).
+    fn typed_suggestions(&self, mode: &CommandBarMode, query: &str) -> Vec<Suggestion> {
+        use openarc_core::{
+            command_bar::{
+                CoreCommandBarInput, CoreCommandSuggestion, CoreCommandSuggestionKind, CoreCommandSuggestionSource,
+                command_bar_assemble,
+            },
+            import::CoreSearchDocument,
+            search::CoreSearchIndex,
+            web::navigation::CoreNavigationKind,
+        };
+        let suggestion =
+            |kind, display_text: String, resolved_url: String, tab_ids: Vec<String>| CoreCommandSuggestion {
+                kind,
+                display_text,
+                resolved_url,
+                command_id: None,
+                tab_ids,
+                is_action: false,
+                completion_text: None,
             };
-            suggestions.extend(
-                self.session
-                    .tabs()
-                    .iter()
-                    .filter(|tab| current != Some(tab.id()))
-                    .filter(|tab| {
-                        tab.display_title().to_lowercase().contains(&needle)
-                            || tab.url().to_lowercase().contains(&needle)
-                    })
-                    .take(MAX_TAB_SUGGESTIONS)
-                    .map(|tab| Suggestion::SwitchToTab {
-                        tab: tab.id().to_owned(),
-                        title: tab.display_title(),
-                        url: tab.url().to_owned(),
-                    }),
-            );
+        let primary = self.session.resolve(query).map(|resolution| {
+            let kind = if resolution.kind == CoreNavigationKind::Search {
+                CoreCommandSuggestionKind::Search
+            } else {
+                CoreCommandSuggestionKind::Url
+            };
+            suggestion(kind, resolution.display_text, resolution.resolved_url, Vec::new())
+        });
+        // Open tabs, this Space's first, the one on screen left out; tabs leave room for history.
+        let shown = match mode {
+            CommandBarMode::Location(tab) => Some(tab.clone()),
+            CommandBarMode::NewTab => self.session.shown_tab().map(|tab| tab.id().to_owned()),
+        };
+        let space = self.session.selected_space().id.clone();
+        let mut candidates: Vec<&crate::session::Tab> = self
+            .session
+            .tabs()
+            .iter()
+            .filter(|tab| Some(tab.id()) != shown.as_deref() && !tab.url().is_empty())
+            .collect();
+        candidates.sort_by_key(|tab| tab.space_id() != space);
+        let index = CoreSearchIndex::build(
+            candidates
+                .iter()
+                .map(|tab| CoreSearchDocument {
+                    title: tab.display_title(),
+                    url_string: tab.url().to_owned(),
+                    visit_count: 0,
+                    typed_count: 0,
+                    last_visit: 0.,
+                })
+                .collect(),
+        );
+        let local: Vec<CoreCommandSuggestion> = index
+            .search(query.to_owned(), MAX_TAB_SUGGESTIONS as u32, 0., None)
+            .into_iter()
+            .filter_map(|position| candidates.get(position as usize))
+            .map(|tab| {
+                suggestion(
+                    CoreCommandSuggestionKind::OpenTab,
+                    tab.display_title(),
+                    tab.url().to_owned(),
+                    vec![tab.id().to_owned()],
+                )
+            })
+            .collect();
+        let remote: Vec<CoreCommandSuggestion> = self
+            .remote_suggestions
+            .iter()
+            .filter(|(for_query, _)| query.starts_with(for_query.as_str()))
+            .flat_map(|(_, texts)| texts.iter())
+            .filter_map(|text| {
+                let resolution = self.session.resolve(text)?;
+                let kind = if resolution.kind == CoreNavigationKind::Url {
+                    CoreCommandSuggestionKind::Url
+                } else {
+                    CoreCommandSuggestionKind::GoogleSuggestion
+                };
+                Some(suggestion(kind, text.clone(), resolution.resolved_url, Vec::new()))
+            })
+            .collect();
+        let rows = command_bar_assemble(CoreCommandBarInput {
+            query: query.to_owned(),
+            field: query.to_owned(),
+            completion_removed: false,
+            local: local.clone(),
+            primary: primary.clone(),
+            ai_search: None,
+            remote: remote.clone(),
+        });
+        rows.into_iter()
+            .filter_map(|row| {
+                let chosen = match row.source {
+                    CoreCommandSuggestionSource::Local { index } => local.get(index as usize)?,
+                    CoreCommandSuggestionSource::Primary => primary.as_ref()?,
+                    CoreCommandSuggestionSource::Remote { index } => remote.get(index as usize)?,
+                    CoreCommandSuggestionSource::AiSearch => return None,
+                };
+                Some(match chosen.kind {
+                    CoreCommandSuggestionKind::OpenTab => Suggestion::SwitchToTab {
+                        tab: row.tab_ids.first().cloned().or_else(|| chosen.tab_ids.first().cloned())?,
+                        title: chosen.display_text.clone(),
+                        url: chosen.resolved_url.clone(),
+                    },
+                    kind => Suggestion::Open {
+                        url: chosen.resolved_url.clone(),
+                        title: chosen.display_text.clone(),
+                        search: kind != CoreCommandSuggestionKind::Url,
+                    },
+                })
+            })
+            .collect()
+    }
+
+    /// Asks the search engine for suggestions for typed text, and lists them when they arrive.
+    fn load_remote_suggestions(&mut self, query: String, cx: &mut Context<Self>) {
+        if query.is_empty() || self.remote_suggestions.as_ref().is_some_and(|(asked, _)| *asked == query) {
+            return;
         }
-        suggestions
+        let Some(url) = openarc_core::web::links::search_suggestions_url(query.clone()) else { return };
+        let executor = cx.background_executor().clone();
+        self.remote_task = Some(cx.spawn(async move |this, cx| {
+            // The AppKit interface waits a moment after the last key.
+            cx.background_executor().timer(std::time::Duration::from_millis(120)).await;
+            let body = executor.spawn(async move { openarc_native::fetch(&url) }).await;
+            let texts = body.map(|data| openarc_core::web::links::search_suggestions(data.into())).unwrap_or_default();
+            this.update(cx, |this, cx| {
+                this.remote_suggestions = Some((query, texts));
+                this.refresh_command_bar_suggestions(cx);
+            })
+            .ok();
+        }));
+    }
+
+    fn refresh_command_bar_suggestions(&mut self, cx: &mut Context<Self>) {
+        let Some(open) = &self.command_bar else { return };
+        let bar = open.bar.clone();
+        let mode = bar.read(cx).mode.clone();
+        let query = bar.read(cx).query(cx);
+        let suggestions = self.suggestions(&mode, &query);
+        bar.update(cx, |bar, cx| bar.set_suggestions(suggestions, cx));
+        self.fit_command_bar_popup(cx);
     }
 
     fn close_command_bar(&mut self, cx: &mut Context<Self>) -> Option<OpenCommandBar> {
