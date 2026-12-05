@@ -66,6 +66,20 @@ enum BrowserLibraryLayout {
     static let searchCornerRadius: CGFloat = 12
     static let filterWidth: CGFloat = 73
     static let spaceCardWidth: CGFloat = 240
+    /// Space cards start this far after the column, this far apart, and this far from the
+    /// top and bottom; the new Space button follows the last one.
+    static let spaceCardLeading: CGFloat = 28
+    static let spaceCardGap: CGFloat = 24
+    static let spaceCardVerticalInset: CGFloat = 48
+    static let newSpaceButtonSize: CGFloat = 32
+    static let newSpaceButtonLeading: CGFloat = 31.5
+    static let newSpaceButtonTrailing: CGFloat = 36.5
+    /// The lists start under the search field.
+    static let listTop: CGFloat = 56
+    static let rowHeight: CGFloat = 56
+    static let headerHeight: CGFloat = 26
+    static let mediaTileSize: CGFloat = 132
+    static let mediaTileGap: CGFloat = 16
 
     /// The first window control's corner: lower and further in than on the sidebar.
     static let windowControlsOrigin = CGPoint(x: 16, y: 21)
@@ -73,7 +87,8 @@ enum BrowserLibraryLayout {
     /// Spaces show only as wide as their cards and the new Space button, after the
     /// column of sections.
     static func spacesWidth(spaceCount: Int) -> CGFloat {
-        columnWidth + 20 + CGFloat(spaceCount) * (spaceCardWidth + 20) + 4 + 28 + 28
+        columnWidth + spaceCardLeading + CGFloat(spaceCount) * (spaceCardWidth + spaceCardGap) - spaceCardGap
+            + newSpaceButtonLeading + newSpaceButtonSize + newSpaceButtonTrailing
     }
 }
 
@@ -203,7 +218,7 @@ final class BrowserLibraryNSView: NSView, NSTextFieldDelegate {
             addSubview(pill)
         }
         searchIcon.image = NSImage(systemSymbolName: "magnifyingglass", accessibilityDescription: nil)?
-            .withSymbolConfiguration(.init(pointSize: 14, weight: .regular))
+            .withSymbolConfiguration(.init(pointSize: 17, weight: .regular))
         searchIcon.contentTintColor = BrowserChromeColors.currentURLText
         searchPill.addSubview(searchIcon)
         searchField.font = .systemFont(ofSize: 14)
@@ -316,7 +331,7 @@ final class BrowserLibraryNSView: NSView, NSTextFieldDelegate {
         let trailing = BrowserLibraryLayout.width - 8
         let searchWidth = trailing - searchX - (showsFilter ? BrowserLibraryLayout.filterWidth + 3 : 0)
         searchPill.frame = NSRect(x: searchX, y: 10, width: searchWidth, height: BrowserLibraryLayout.searchHeight)
-        searchIcon.frame = NSRect(x: 14, y: (BrowserLibraryLayout.searchHeight - 15) / 2, width: 15, height: 15)
+        searchIcon.frame = NSRect(x: 13.5, y: (BrowserLibraryLayout.searchHeight - 17) / 2, width: 17, height: 17)
         searchField.frame = NSRect(
             x: 44,
             y: (BrowserLibraryLayout.searchHeight - 18) / 2,
@@ -330,7 +345,13 @@ final class BrowserLibraryNSView: NSView, NSTextFieldDelegate {
             height: BrowserLibraryLayout.searchHeight,
         )
         filterButton.frame = filterPill.bounds
-        scroll.frame = NSRect(x: listX, y: 52, width: BrowserLibraryLayout.width - listX, height: max(height - 52, 0))
+        let listTop = BrowserLibraryLayout.listTop
+        scroll.frame = NSRect(
+            x: listX,
+            y: listTop,
+            width: BrowserLibraryLayout.width - listX,
+            height: max(height - listTop, 0),
+        )
         spacesScroll.frame = NSRect(x: listX, y: 0, width: max(bounds.width - listX, 0), height: height)
         emptyState.frame = NSRect(x: listX, y: 0, width: BrowserLibraryLayout.width - listX, height: height)
         searchPill.isHidden = showsSpaces
@@ -881,37 +902,39 @@ final class BrowserLibraryNSView: NSView, NSTextFieldDelegate {
         rowViews.removeAll()
         var y: CGFloat = 0
         var tileColumn = 0
-        let tileSize = (width - 24) / 2
+        let tileGap = BrowserLibraryLayout.mediaTileGap
+        let tileSize = min(BrowserLibraryLayout.mediaTileSize, (width - 25 - tileGap) / 2)
         for row in rows {
             switch row {
             case .header(let title):
+                // A day's label over its rows, in a band of its own.
                 let label = NSTextField(labelWithString: title)
-                label.font = .systemFont(ofSize: 11, weight: .semibold)
-                label.textColor = BrowserChromeColors.sidebarDimText
-                label.frame = NSRect(x: 12, y: y + 10, width: width - 24, height: 14)
+                label.font = .systemFont(ofSize: 12, weight: .semibold)
+                label.textColor = BrowserChromeColors.librarySectionText
+                label.frame = NSRect(x: 10, y: y + 8, width: width - 24, height: 15)
                 document.addSubview(label)
                 rowViews.append(label)
-                y += 30
+                y += BrowserLibraryLayout.headerHeight
             case .item(let content):
                 let view = BrowserLibraryRow(content: content)
-                view.frame = NSRect(x: 4, y: y, width: width - 8, height: 42)
+                view.frame = NSRect(x: 8, y: y, width: width - 12, height: BrowserLibraryLayout.rowHeight)
                 document.addSubview(view)
                 rowViews.append(view)
-                y += 42
+                y += BrowserLibraryLayout.rowHeight
             case .tile(let url):
                 let view = BrowserLibraryMediaTile(url: url, model: model)
-                let x = 8 + CGFloat(tileColumn) * (tileSize + 8)
-                view.frame = NSRect(x: x, y: y, width: tileSize, height: tileSize)
+                let x = 12 + CGFloat(tileColumn) * (tileSize + tileGap)
+                view.frame = NSRect(x: x, y: y + 5.5, width: tileSize, height: tileSize - 2)
                 document.addSubview(view)
                 rowViews.append(view)
                 tileColumn += 1
                 if tileColumn == 2 {
                     tileColumn = 0
-                    y += tileSize + 8
+                    y += tileSize + tileGap
                 }
             }
         }
-        if tileColumn != 0 { y += tileSize + 8 }
+        if tileColumn != 0 { y += tileSize + tileGap }
         document.frame = NSRect(x: 0, y: 0, width: width, height: max(y + 12, scroll.contentSize.height))
     }
 
@@ -923,7 +946,9 @@ final class BrowserLibraryNSView: NSView, NSTextFieldDelegate {
         for id in Set(spaceCards.keys).subtracting(ids) {
             spaceCards.removeValue(forKey: id)?.removeFromSuperview()
         }
-        var x: CGFloat = 20
+        let leading = BrowserLibraryLayout.spaceCardLeading
+        let step = BrowserLibraryLayout.spaceCardWidth + BrowserLibraryLayout.spaceCardGap
+        var x = leading
         let model = model
         let snapshot = model.sidebarSnapshot
         for space in model.spaces {
@@ -953,8 +978,7 @@ final class BrowserLibraryNSView: NSView, NSTextFieldDelegate {
                 card.frame.origin.x = restingX + value.translation.width
             }
             card.onDragEnded = { [weak self, weak model] value in
-                let step = BrowserLibraryLayout.spaceCardWidth + 20
-                let index = Int(((restingX - 20 + value.translation.width) / step).rounded())
+                let index = Int(((restingX - leading + value.translation.width) / step).rounded())
                 model?.moveSpace(id: space.id, toIndex: index)
                 self?.layoutSpaces()
             }
@@ -962,8 +986,14 @@ final class BrowserLibraryNSView: NSView, NSTextFieldDelegate {
                 guard let model else { return NSMenu() }
                 return Self.spaceMenu(space, model: model)
             }
-            card.frame = NSRect(x: x, y: 50, width: BrowserLibraryLayout.spaceCardWidth, height: max(height - 100, 0))
-            x += BrowserLibraryLayout.spaceCardWidth + 20
+            let inset = BrowserLibraryLayout.spaceCardVerticalInset
+            card.frame = NSRect(
+                x: x,
+                y: inset,
+                width: BrowserLibraryLayout.spaceCardWidth,
+                height: max(height - inset * 2, 0),
+            )
+            x += step
         }
         // A new Space starts from the button after the last one, halfway down.
         if newSpaceButton.superview == nil {
@@ -973,9 +1003,10 @@ final class BrowserLibraryNSView: NSView, NSTextFieldDelegate {
             }
             spacesDocument.addSubview(newSpaceButton)
         }
-        let buttonSize: CGFloat = 28
-        newSpaceButton.frame = NSRect(x: x + 4, y: (height - buttonSize) / 2, width: buttonSize, height: buttonSize)
-        x += buttonSize + 28
+        let buttonSize = BrowserLibraryLayout.newSpaceButtonSize
+        let buttonX = x - BrowserLibraryLayout.spaceCardGap + BrowserLibraryLayout.newSpaceButtonLeading
+        newSpaceButton.frame = NSRect(x: buttonX, y: (height - buttonSize) / 2, width: buttonSize, height: buttonSize)
+        x = buttonX + buttonSize + BrowserLibraryLayout.newSpaceButtonTrailing
         spacesDocument.frame = NSRect(x: 0, y: 0, width: max(x, spacesScroll.contentSize.width), height: height)
     }
 }
@@ -1354,8 +1385,12 @@ final class BrowserLibraryRow: BrowserNativePressableView {
     private let title = NSTextField(labelWithString: "")
     private let detail = NSTextField(labelWithString: "")
     private let toggle = BrowserActionToggle()
+    /// A Boost's site sits on a white-framed tile instead of beside a bare icon.
+    private let tile = BrowserNativeSurface()
 
     var isMoreButtonShown: Bool { !moreButton.isHidden }
+
+    private var isTiled: Bool { content.isOn != nil }
 
     // MARK: Internal
 
@@ -1366,6 +1401,13 @@ final class BrowserLibraryRow: BrowserNativePressableView {
         onClick = { [content] _ in content.onOpen() }
         menuProvider = { [content] in content.menu() }
         pressedScale = 1
+        if isTiled {
+            tile.fillColor = NSColor(white: 0.9, alpha: 1)
+            tile.strokeColor = .white
+            tile.strokeWidth = 2.5
+            tile.cornerRadius = 9
+            addSubview(tile)
+        }
         if let image = content.faviconImage {
             pageIcon.image = image
             pageIcon.imageScaling = .scaleProportionallyUpOrDown
@@ -1378,16 +1420,16 @@ final class BrowserLibraryRow: BrowserNativePressableView {
         } else if let icon = content.fileIcon {
             let image = NSImageView(image: icon)
             image.imageScaling = .scaleProportionallyUpOrDown
-            image.frame = NSRect(x: 10, y: 11, width: 20, height: 20)
+            image.frame = NSRect(x: 12, y: 18, width: 20, height: 20)
             addSubview(image)
         }
         title.stringValue = content.title
-        title.font = .systemFont(ofSize: 13, weight: .medium)
-        title.textColor = BrowserChromeColors.sidebarRowText
+        title.font = .systemFont(ofSize: 14)
+        title.textColor = BrowserChromeColors.libraryRowTitle
         title.lineBreakMode = .byTruncatingTail
         detail.stringValue = content.detail
-        detail.font = .systemFont(ofSize: 11)
-        detail.textColor = BrowserChromeColors.sidebarDimText
+        detail.font = .systemFont(ofSize: 12)
+        detail.textColor = BrowserChromeColors.libraryRowDetail
         detail.lineBreakMode = .byTruncatingTail
         addSubview(title)
         addSubview(detail)
@@ -1418,7 +1460,11 @@ final class BrowserLibraryRow: BrowserNativePressableView {
 
     override func layout() {
         super.layout()
-        favicon.frame = NSRect(x: 12, y: 13, width: 16, height: 16)
+        // A site's icon at 16 pt, or 22 pt on a Boost's 44 pt tile.
+        tile.frame = NSRect(x: 6, y: 6, width: 44, height: 44)
+        favicon.frame = isTiled
+            ? NSRect(x: 17, y: 17, width: 22, height: 22)
+            : NSRect(x: 14, y: (bounds.height - 16) / 2, width: 16, height: 16)
         pageIcon.frame = favicon.frame
         let moreSize = BrowserNativeChromeButtonStyle.libraryRowMore.size
         moreButton.frame = NSRect(
@@ -1427,15 +1473,18 @@ final class BrowserLibraryRow: BrowserNativePressableView {
             width: moreSize,
             height: moreSize,
         )
-        var trailing: CGFloat = content.isOn == nil ? 8 : 8 + 26 + 8
+        // Text stops short of the trailing edge, where the row's controls sit.
+        var trailing: CGFloat = content.isOn == nil ? 33 : 8 + 26 + 8
         if content.isOn != nil {
             toggle.frame = NSRect(x: bounds.width - 8 - 26, y: (bounds.height - 16) / 2, width: 26, height: 16)
         }
         if content.isDownload {
             trailing += moreSize + 4
         }
-        title.frame = NSRect(x: 38, y: 6, width: max(bounds.width - 38 - trailing, 0), height: 16)
-        detail.frame = NSRect(x: 38, y: 22, width: max(bounds.width - 38 - trailing, 0), height: 14)
+        // A label draws 2 pt in from its frame.
+        let textX: CGFloat = isTiled ? 56 : 42
+        title.frame = NSRect(x: textX, y: 11.25, width: max(bounds.width - textX - trailing, 0), height: 17)
+        detail.frame = NSRect(x: textX, y: 30.25, width: max(bounds.width - textX - trailing, 0), height: 15)
     }
 
     override func interactionChanged() {
@@ -1453,9 +1502,9 @@ final class BrowserLibraryRow: BrowserNativePressableView {
         }
         if let progress = content.progress {
             BrowserChromeColors.rowHover.setFill()
-            NSRect(x: 38, y: bounds.height - 4, width: bounds.width - 46, height: 2).fill()
+            NSRect(x: 44, y: bounds.height - 6, width: bounds.width - 52, height: 2).fill()
             NSColor.controlAccentColor.setFill()
-            NSRect(x: 38, y: bounds.height - 4, width: (bounds.width - 46) * progress, height: 2).fill()
+            NSRect(x: 44, y: bounds.height - 6, width: (bounds.width - 52) * progress, height: 2).fill()
         }
     }
 
@@ -1473,18 +1522,22 @@ final class BrowserLibraryRow: BrowserNativePressableView {
 /// also reaches its page and sends or deletes it.
 private final class BrowserLibraryMediaTile: BrowserNativePressableView {
     private let url: URL
+    /// The picture fits inside the card with a white frame around it.
     private let image = NSImageView()
 
     init(url: URL, model: BrowserChromeModel) {
         self.url = url
         super.init(frame: .zero)
         wantsLayer = true
-        layer?.cornerRadius = 10
+        layer?.cornerRadius = 12
         layer?.cornerCurve = .continuous
         layer?.masksToBounds = true
-        layer?.backgroundColor = BrowserChromeColors.rowHover.cgColor
+        layer?.backgroundColor = BrowserChromeColors.libraryCardFill.cgColor
         setAccessibilityLabel(url.lastPathComponent)
-        image.imageScaling = .scaleProportionallyUpOrDown
+        image.imageScaling = .scaleAxesIndependently
+        image.wantsLayer = true
+        image.layer?.borderColor = NSColor.white.cgColor
+        image.layer?.borderWidth = 2
         addSubview(image)
         onClick = { _ in NSWorkspace.shared.open(url) }
         menuProvider = { [weak self, weak model] in
@@ -1501,7 +1554,10 @@ private final class BrowserLibraryMediaTile: BrowserNativePressableView {
         Task.detached { [weak self] in
             let data = try? Data(contentsOf: url, options: .mappedIfSafe)
             let thumbnail = data.flatMap { BrowserImageThumbnailer.image(data: $0, maximumPixelSize: 400) }
-            await MainActor.run { self?.image.image = thumbnail }
+            await MainActor.run {
+                self?.image.image = thumbnail
+                self?.needsLayout = true
+            }
         }
     }
 
@@ -1509,7 +1565,19 @@ private final class BrowserLibraryMediaTile: BrowserNativePressableView {
 
     override func layout() {
         super.layout()
-        image.frame = bounds
+        let area = bounds.insetBy(dx: 8, dy: 8)
+        guard let size = image.image?.size, size.width > 0, size.height > 0, area.width > 0, area.height > 0 else {
+            image.frame = area
+            return
+        }
+        let scale = min(area.width / size.width, area.height / size.height)
+        let fitted = NSSize(width: (size.width * scale).rounded(), height: (size.height * scale).rounded())
+        image.frame = NSRect(
+            x: area.midX - fitted.width / 2,
+            y: area.midY - fitted.height / 2,
+            width: fitted.width,
+            height: fitted.height,
+        )
     }
 
     private func addCaptureItems(
@@ -1612,7 +1680,10 @@ private final class BrowserLibraryEmptyState: NSView {
 private final class BrowserLibrarySpaceCard: BrowserNativePressableView {
     // MARK: Private
 
-    private static let rowStep: CGFloat = 31
+    private static let rowStep: CGFloat = 41
+    /// The header line's middle, and the first row's, below the card's top.
+    private static let headerCenter: CGFloat = 33
+    private static let firstRowCenter: CGFloat = 72
 
     override var isFlipped: Bool { true }
 
@@ -1668,18 +1739,25 @@ private final class BrowserLibrarySpaceCard: BrowserNativePressableView {
     override func layout() {
         super.layout()
         background.frame = bounds
-        icon.frame = NSRect(x: 14, y: 15, width: 16, height: 16)
-        editButton.frame = NSRect(x: bounds.width - 34, y: 9, width: 24, height: 24)
-        moreButton.frame = NSRect(x: bounds.width - 34, y: bounds.height - 34, width: 24, height: 24)
-        handle.frame = NSRect(x: 14, y: bounds.height - 30, width: 16, height: 16)
-        let titleX: CGFloat = icon.image == nil ? 14 : 36
-        title.frame = NSRect(x: titleX, y: 14, width: max(editButton.frame.minX - 6 - titleX, 0), height: 18)
-        var y: CGFloat = 44
+        let header = Self.headerCenter
+        icon.frame = NSRect(x: 16, y: header - 8, width: 16, height: 16)
+        editButton.frame = NSRect(x: bounds.width - 34, y: header - 12, width: 24, height: 24)
+        // The handle and "…" sit 22 pt in from the bottom corners.
+        moreButton.frame = NSRect(x: bounds.width - 34.5, y: bounds.height - 34, width: 24, height: 24)
+        handle.frame = NSRect(x: 13.5, y: bounds.height - 30, width: 16, height: 16)
+        let titleX: CGFloat = icon.image == nil ? 16 : 44
+        title.frame = NSRect(
+            x: titleX,
+            y: header - 9,
+            width: max(editButton.frame.minX - 6 - titleX, 0),
+            height: 18,
+        )
+        var y = Self.firstRowCenter - 10
         for (view, row) in zip(rowViews, rows) {
             let isDivider = row == .divider
-            let height: CGFloat = isDivider ? 1 : 17
+            let height: CGFloat = isDivider ? 1 : 20
             let top = isDivider ? y + 6 : y
-            view.frame = NSRect(x: 14, y: top, width: bounds.width - 28, height: height)
+            view.frame = NSRect(x: 16, y: top, width: bounds.width - 32, height: height)
             view.isHidden = top + height > bounds.height - 44
             y += isDivider ? 14 : Self.rowStep
         }
@@ -1693,6 +1771,9 @@ private final class BrowserLibrarySpaceCard: BrowserNativePressableView {
     ) {
         background.setTheme(theme, animated: false)
         background.mode = .black
+        // A Space without a color is a faint card over the list; a colored one shows its theme.
+        background.isHidden = theme == nil
+        layer?.backgroundColor = BrowserChromeColors.libraryCardFill.cgColor
         let palette = theme?.palette
         appearance = palette.flatMap { NSAppearance(named: $0.isLightContent ? .aqua : .darkAqua) }
         title.stringValue = space.title
@@ -1701,7 +1782,7 @@ private final class BrowserLibrarySpaceCard: BrowserNativePressableView {
         icon.contentTintColor = BrowserChromeColors.sidebarDimText
         handle.contentTintColor = BrowserChromeColors.sidebarDimText
         setAccessibilityLabel(space.title)
-        layer?.borderColor = (isSelected ? NSColor.controlAccentColor : BrowserChromeColors.sidebarDivider).cgColor
+        layer?.borderColor = (isSelected ? NSColor.controlAccentColor : .clear).cgColor
         guard rows != self.rows else { return }
         self.rows = rows
         rowViews.forEach { $0.removeFromSuperview() }
@@ -1774,7 +1855,7 @@ private final class BrowserLibrarySpaceRowView: NSView {
     init(title: String, color: NSColor, folder: Bool = false, configure: (BrowserFaviconNSView) -> Void = { _ in }) {
         super.init(frame: .zero)
         label.stringValue = title
-        label.font = .systemFont(ofSize: 14, weight: folder ? .semibold : .regular)
+        label.font = .systemFont(ofSize: 14, weight: folder ? .medium : .regular)
         label.textColor = color
         label.lineBreakMode = .byTruncatingTail
         addSubview(label)
@@ -1796,7 +1877,7 @@ private final class BrowserLibrarySpaceRowView: NSView {
         super.layout()
         favicon.frame = NSRect(x: 0, y: (bounds.height - 16) / 2, width: 16, height: 16)
         symbol.frame = favicon.frame
-        label.frame = NSRect(x: 26, y: 0, width: max(bounds.width - 26, 0), height: bounds.height)
+        label.frame = NSRect(x: 28, y: (bounds.height - 18) / 2, width: max(bounds.width - 28, 0), height: 18)
     }
 }
 
