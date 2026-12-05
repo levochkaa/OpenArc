@@ -8,12 +8,12 @@
 #include <vector>
 
 #include "base/command_line.h"
+#include "base/compiler_specific.h"
 #include "base/files/file_path.h"
 #include "base/functional/bind.h"
 #include "base/logging.h"
 #include "base/native_library.h"
 #include "base/no_destructor.h"
-#include "base/threading/thread_restrictions.h"
 #include "base/time/time.h"
 #include "base/timer/timer.h"
 #include "build/build_config.h"
@@ -57,9 +57,21 @@ std::vector<std::unique_ptr<FdWatch>>& FdWatches() {
   return *watches;
 }
 
+// The shell's functions live in its library, outside Chrome, so control-flow integrity's indirect-call check would
+// stop calls to them.
+DISABLE_CFI_ICALL void RunShellCallback(void (*ready)(void*), void* context) {
+  ready(context);
+}
+
+DISABLE_CFI_ICALL int RunShellAttach(oa_chrome_shell_attach_fn attach,
+                                     const oa_chrome_api* api,
+                                     int argc,
+                                     const char* const* argv) {
+  return attach(api, argc, argv);
+}
+
 void WatchFd(int fd, uint32_t interval_ms, void (*ready)(void*), void* context) {
-  auto run = base::BindRepeating([](void (*ready)(void*), void* context) { ready(context); }, ready,
-                                 base::Unretained(context));
+  auto run = base::BindRepeating(&RunShellCallback, ready, base::Unretained(context));
   auto watch = std::make_unique<FdWatch>();
 #if BUILDFLAG(IS_POSIX)
   watch->controller = base::FileDescriptorWatcher::WatchReadable(fd, run);
@@ -87,10 +99,12 @@ class EmbedParts : public ChromeBrowserMainExtraParts {
  public:
   void PostBrowserStart() override {
     g_keep_alive = new ScopedKeepAlive(KeepAliveOrigin::APP_CONTROLLER, KeepAliveRestartOption::DISABLED);
+    // The browser loaded the start-up profile before it started.
     Profile* profile = ProfileManager::GetLastUsedProfileIfLoaded();
     if (!profile) {
-      base::ScopedAllowBlocking allow_blocking;
-      profile = ProfileManager::GetLastUsedProfile();
+      LOG(ERROR) << "OpenArc: no profile loaded";
+      Quit();
+      return;
     }
     embed::SetProfile(profile);
 
@@ -122,7 +136,7 @@ class EmbedParts : public ChromeBrowserMainExtraParts {
     for (const std::string& argument : arguments) {
       pointers.push_back(argument.c_str());
     }
-    if (attach(&kApi, static_cast<int>(pointers.size()), pointers.data()) != 0) {
+    if (RunShellAttach(attach, &kApi, static_cast<int>(pointers.size()), pointers.data()) != 0) {
       LOG(ERROR) << "OpenArc: the shell did not start";
       Quit();
     }
