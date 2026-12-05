@@ -209,6 +209,9 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
 
 - Favorites grid as app tiles with press animation (spring 0.23 s / 0.72), their editing and order.
 - Pinned section header with disclosure chevron (spring 0.3 s / 0.6), collapse and expand animation (0.12 s).
+  GPUI: a press on the Space's title row hides its pinned rows (the divider stays) and shows them again, the rows
+  moving and fading as AppKit's (`pinned-collapse` and `pinned-expand`, 0.2–0.3 %); over it the pointer shows the
+  chevron turning with the section.
 - Folders: icon with swinging panels (0.25 s), collapse 0.2 s / expand 0.25 s row motion, folder preview on hover
   (0.5 s, `BrowserFolderPreview`), rename, New Folder, nesting. GPUI: folders toggle at once with a rotated chevron.
 - Today groups and their headers (`BrowserSidebarTodayGroupHeader`); Clear with its two steps, divider and fade

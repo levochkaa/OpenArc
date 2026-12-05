@@ -201,6 +201,8 @@ pub struct BrowserWindow {
     remote_task: Option<Task<()>>,
     /// Each sidebar row's place in its Space's list, by Space and row.
     row_places: HashMap<String, sidebar::RowPlace>,
+    /// How far each Space's pinned-section chevron has turned (1 open).
+    pinned_disclosure: HashMap<String, Animated>,
     /// How far each folder's icon is open.
     folder_openness: HashMap<String, Animated>,
     /// The Spaces whose rows have been laid out once.
@@ -259,6 +261,7 @@ impl BrowserWindow {
             renaming: None,
             row_places: HashMap::new(),
             folder_openness: HashMap::new(),
+            pinned_disclosure: HashMap::new(),
             laid_out_spaces: Default::default(),
             remote_suggestions: None,
             find_bar: None,

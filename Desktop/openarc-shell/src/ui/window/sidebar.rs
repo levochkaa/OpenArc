@@ -13,7 +13,7 @@ use crate::{
     ui::{
         chrome_button::{ButtonStyle, PressEffect, chrome_button},
         favicons, folder_icon,
-        motion::{Animated, Curve},
+        motion::{self, Animated, Curve},
         symbols::{Weight, symbol},
         text_input::{TextInput, TextInputEvent},
         theme::{self, Theme},
@@ -298,9 +298,26 @@ impl BrowserWindow {
         let rows = self.session.rows(&space.id);
         let space_id: SharedString = format!("browser.sidebar.space-header.{}", space.id).into();
         let hovered_space = self.row_hovered(&space_id, window);
+        let has_pinned = !rows.pinned.is_empty();
+        let collapsed = space.is_pinned_section_collapsed && has_pinned;
+        // The chevron turns down as the pinned rows open (spring 0.3 s / 0.6), as AppKit's header does.
+        let disclosure = self.pinned_disclosure.entry(space.id.clone()).or_insert_with(|| {
+            motion::Animated::new(if collapsed { 0. } else { 1. })
+        });
+        disclosure.set(if collapsed { 0. } else { 1. }, Curve::DISCLOSURE);
+        let turn = disclosure.value();
+        if disclosure.is_running() {
+            window.request_animation_frame();
+        }
+        // Over a Space with pinned rows, the pointer shows the chevron in place of its icon.
+        let shows_chevron = hovered_space && has_pinned;
         // A Space with an icon of its own shows it before its name.
-        let space_icon = (space.system_image_name != openarc_core::sync::model::default_space_icon())
-            .then(|| symbol(&space.system_image_name, theme::SPACE_SYMBOL_SIZE, Weight::Regular));
+        let space_icon = if shows_chevron {
+            Some(symbol("chevron.right", theme::SPACE_SYMBOL_SIZE, Weight::Regular))
+        } else {
+            (space.system_image_name != openarc_core::sync::model::default_space_icon())
+                .then(|| symbol(&space.system_image_name, theme::SPACE_SYMBOL_SIZE, Weight::Regular))
+        };
         let title_row = row_frame(
             RowLook {
                 id: space_id.clone(),
@@ -321,7 +338,12 @@ impl BrowserWindow {
                                 .path(glyph.path.clone())
                                 .w(glyph.size.width)
                                 .h(glyph.size.height)
-                                .text_color(theme.primary_text),
+                                .when(shows_chevron, |chevron| {
+                                    chevron.with_transformation(gpui::Transformation::rotate(gpui::radians(
+                                        std::f32::consts::FRAC_PI_2 * turn,
+                                    )))
+                                })
+                                .text_color(if shows_chevron { theme.secondary_text } else { theme.primary_text }),
                         )
                         .into_any_element()
                 }),
@@ -342,12 +364,26 @@ impl BrowserWindow {
         .role(Role::Button)
         .accessibility_id(space_id.clone())
         .aria_label(space.title.clone())
-        .on_hover(cx.listener(move |this, hovered: &bool, _, cx| this.set_hovered_row(&space_id, *hovered, cx)));
+        .on_hover({
+            let space_id = space_id.clone();
+            cx.listener(move |this, hovered: &bool, _, cx| this.set_hovered_row(&space_id, *hovered, cx))
+        })
+        .on_click({
+            let toggled = space.id.clone();
+            cx.listener(move |this, _, _, cx| {
+                if has_pinned {
+                    this.session.toggle_pinned_section(&toggled);
+                    this.schedule_save(cx);
+                    cx.notify();
+                }
+            })
+        });
 
         // The rows in order with their heights; each sits at its own place, which moves when rows come or go
         // (0.12 s), and a row that comes fades in.
         let mut entries: Vec<(String, Pixels, AnyElement)> = Vec::new();
-        for row in &rows.pinned {
+        // A collapsed pinned section shows none of its rows; the divider stays.
+        for row in rows.pinned.iter().filter(|_| !collapsed) {
             entries.push(match row {
                 SidebarRow::Tab { id, depth } => {
                     (format!("tab:{id}"), theme::ROW_HEIGHT, self.render_tab_row(id, *depth, width, theme, window, cx))

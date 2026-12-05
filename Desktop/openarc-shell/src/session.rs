@@ -435,6 +435,13 @@ impl Session {
         SpaceRows { pinned, temporary: tab_items(tree.items(container)) }
     }
 
+    /// A click on a Space's title row with pinned rows: they hide, or show again, as the Mac app's does.
+    pub fn toggle_pinned_section(&mut self, space_id: &str) {
+        if let Some(space) = self.spaces.iter_mut().find(|space| space.id == space_id) {
+            space.is_pinned_section_collapsed = !space.is_pinned_section_collapsed;
+        }
+    }
+
     pub fn toggle_folder(&mut self, id: &str) {
         if let Some(folder) = self.folders.iter_mut().find(|folder| folder.id == id) {
             folder.is_expanded = !folder.is_expanded;

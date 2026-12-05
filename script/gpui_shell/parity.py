@@ -423,6 +423,9 @@ SCENARIO: list[dict] = [
     {"name": "pinned-away-loaded", "type": "openarc-parity.localhost:47731/violet.html\n", "settle": 2.0},
     {"name": "folder-collapse", "press": "browser.sidebar.folder.", "record": 0.6},
     {"name": "folder-expand", "press": "browser.sidebar.folder.", "record": 0.6},
+    # A press on the Space's title row hides its pinned rows, and another shows them.
+    {"name": "pinned-collapse", "press": "browser.sidebar.space-header.", "record": 0.6},
+    {"name": "pinned-expand", "press": "browser.sidebar.space-header.", "record": 0.6},
     {"name": "select-article", "press": "browser.sidebar.tab.", "label": "A Long Article", "settle": 1.5},
     {"name": "reload", "keys": ["cmd", "r"], "record": 0.8},
     {"name": "slow-open", "keys": ["cmd", "l"], "settle": 0.5},
