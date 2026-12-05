@@ -132,7 +132,7 @@ fn fallback_icon(theme: &Theme) -> AnyElement {
 impl BrowserWindow {
     pub(super) fn render_sidebar(&mut self, theme: &Theme, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let header = self.render_header(theme, window, cx);
-        let page = self.render_space_page(theme, window, cx);
+        let pager = self.render_pager(theme, window, cx);
         let footer = self.render_footer(theme, window, cx);
         div()
             .id("browser.sidebar")
@@ -143,16 +143,46 @@ impl BrowserWindow {
             .flex_col()
             .p(theme::SIDEBAR_OUTER_PADDING)
             .child(header)
-            .child(div().flex_1().min_h_0().pt(theme::SIDEBAR_LIST_TOP_SPACING).child(page))
+            .child(div().flex_1().min_h_0().pt(theme::SIDEBAR_LIST_TOP_SPACING).child(pager))
             .child(footer)
             .into_any_element()
     }
 
-    /// The selected Space: its title row, then its rows in a list that scrolls.
-    fn render_space_page(&mut self, theme: &Theme, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+    /// The Spaces' pages side by side, one sidebar width apart, sliding to the selected one. They slide across the
+    /// sidebar's padding, clipped only by its edges.
+    fn render_pager(&mut self, theme: &Theme, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        let inset = theme::SIDEBAR_OUTER_PADDING;
+        let width = self.sidebar_width - inset * 2.;
+        let stride = width + inset * 2.;
+        let position = self.space_pager.value();
+        if self.space_pager.is_running() {
+            window.request_animation_frame();
+        }
+        let spaces = self.session.spaces.clone();
+        let mut pager = div().relative().h_full().mx(-inset).overflow_hidden();
+        for (index, space) in spaces.into_iter().enumerate() {
+            let distance = index as f32 - position;
+            if distance.abs() >= 1. {
+                continue;
+            }
+            let page = self.render_space_page(space, theme, window, cx);
+            pager = pager.child(
+                div().absolute().top(px(0.)).bottom(px(0.)).left(inset + stride * distance).w(width).child(page),
+            );
+        }
+        pager.into_any_element()
+    }
+
+    /// A Space: its title row, then its rows in a list that scrolls.
+    fn render_space_page(
+        &mut self,
+        space: openarc_core::sync::model::CoreSpaceSnapshot,
+        theme: &Theme,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let width = self.sidebar_width - theme::SIDEBAR_OUTER_PADDING * 2.;
-        let rows = self.session.selected_rows();
-        let space = self.session.selected_space().clone();
+        let rows = self.session.rows(&space.id);
         let space_id: SharedString = format!("browser.sidebar.space-header.{}", space.id).into();
         let hovered_space = self.hovered_row.as_deref() == Some(space_id.as_ref());
         let title_row = row_frame(
@@ -195,17 +225,19 @@ impl BrowserWindow {
                 }
             });
         }
-        list = list.child(
-            // The divider between the pinned rows and the others.
-            div()
-                .h(theme::DIVIDER_HEIGHT)
-                .flex_none()
-                .flex()
-                .items_center()
-                .px(theme::DIVIDER_INSET)
-                .child(div().w_full().h(theme::DIVIDER_THICKNESS).bg(theme.sidebar_divider)),
-        );
-        list = list.child(self.render_new_tab_row(width, theme, window, cx));
+        list = list.when(!rows.pinned.is_empty(), |list| {
+            list.child(
+                // The divider between the pinned rows and the others.
+                div()
+                    .h(theme::DIVIDER_HEIGHT)
+                    .flex_none()
+                    .flex()
+                    .items_center()
+                    .px(theme::DIVIDER_INSET)
+                    .child(div().w_full().h(theme::DIVIDER_THICKNESS).bg(theme.sidebar_divider)),
+            )
+        });
+        list = list.child(self.render_new_tab_row(&space.id, width, theme, window, cx));
         for tab in &rows.temporary {
             list = list.child(self.render_tab_row(tab, 0, width, theme, window, cx));
         }
@@ -362,19 +394,22 @@ impl BrowserWindow {
 
     fn render_new_tab_row(
         &self,
+        space_id: &str,
         width: Pixels,
         theme: &Theme,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
+        // Each Space's page has its own New Tab row, under the same accessibility id.
         let id: SharedString = "browser.sidebar.new-tab".into();
-        let hovered = self.hovered_row.as_deref() == Some(id.as_ref());
+        let key: SharedString = format!("{space_id}/new-tab").into();
+        let hovered = self.hovered_row.as_deref() == Some(key.as_ref());
         let glyph = symbol("plus", theme::NEW_TAB_SYMBOL_SIZE, Weight::Regular);
-        let (motion, scale) = row_press(&id, window, cx);
-        let hover_id = id.clone();
+        let (motion, scale) = row_press(&key, window, cx);
+        let hover_id = key.clone();
         row_frame(
             RowLook {
-                id: id.clone(),
+                id: key.clone(),
                 title: "New Tab".into(),
                 title_size: theme::ROW_FONT_SIZE,
                 semibold: false,
@@ -460,9 +495,7 @@ impl BrowserWindow {
                     .role(Role::Button)
                     .accessibility_id(format!("browser.sidebar.select-space.{id}"))
                     .on_click(cx.listener(move |this, _, window, cx| {
-                        this.session.select_space(&select);
-                        this.show_current_tab(window, cx);
-                        this.schedule_save(cx);
+                        this.select_space(&select, window, cx);
                     })),
                 ),
             );

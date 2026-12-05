@@ -384,6 +384,7 @@ SCENARIO: list[dict] = [
     {"name": "command-bar", "keys": ["cmd", "t"], "settle": 0.8},
     {"name": "command-bar-typed", "type": "47731", "settle": 1.0},
     {"name": "command-bar-closed", "keys": ["escape"], "settle": 0.6},
+    {"name": "select-article", "press": "browser.sidebar.tab.", "label": "A Long Article", "settle": 1.5},
     # `edge_y`: the page's leading edge on that line (points) carries the progress, rather than the whole window.
     {"name": "sidebar-hide", "keys": ["cmd", "s"], "record": 0.9, "edge_y": 650},
     {"name": "sidebar-show", "keys": ["cmd", "s"], "record": 0.9, "edge_y": 650},
@@ -437,7 +438,7 @@ def act(step: dict, copy: Copy, sent: dict | None = None) -> str | None:
         sent[copy.kind] = moment
     if "press" in step:
         # Rows match by title: each interface gives a restored tab an id of its own.
-        elements = [e for e in copy.elements(step["press"]) if e["label"] == step.get("label", e["label"])]
+        elements = [e for e in copy.elements(step["press"]) if e["label"].startswith(step.get("label", ""))]
         if not elements:
             return f"no element {step['press']}* labelled {step.get('label')!r}"
         if not copy.press(elements[0]["id"]):
@@ -567,6 +568,7 @@ def analyse_motion(name: str, frames_dir: Path, copies: tuple[Copy, Copy], sent:
                 picks.append(Image.open(f).convert("RGB").resize((256, 164), Image.LANCZOS))
                 next_time = t + 33
         strips[copy.kind] = picks
+    curves = {kind: curve for kind, curve in curves.items() if curve}
     if curves:
         plot_curves(curves, out / f"{name}.curve.png", name)
         summary["curve"] = f"{name}.curve.png"

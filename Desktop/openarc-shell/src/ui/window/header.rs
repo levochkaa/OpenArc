@@ -155,16 +155,26 @@ impl BrowserWindow {
             .flex_none()
             .gap(theme::SIDEBAR_SECTION_SPACING)
             .child(buttons)
-            .child(self.render_address_row(theme))
+            .child(self.render_address_row(theme, window))
             .into_any_element()
     }
 
     /// The current page's address, or the search prompt with no page; a click opens the command bar on it.
-    fn render_address_row(&self, theme: &Theme) -> AnyElement {
+    fn render_address_row(&self, theme: &Theme, window: &Window) -> AnyElement {
         let url = self.session.shown_tab().map(|tab| tab.display_url()).unwrap_or_default();
         let placeholder = url.is_empty();
-        let background = over(theme.current_url_row, theme.solid_background);
-        let hovered_background = over(theme.current_url_row_hover, theme.solid_background);
+        // The fade at the row's end covers the address with what lies behind it: the row's fill over the window's
+        // background there.
+        let behind = self.background_at(
+            theme::SIDEBAR_OUTER_PADDING + self.sidebar_width - theme::SIDEBAR_OUTER_PADDING * 3.,
+            theme::SIDEBAR_OUTER_PADDING
+                + theme::CHROME_BUTTON_SIZE
+                + theme::SIDEBAR_SECTION_SPACING
+                + theme::ROW_HEIGHT / 2.,
+            window,
+        );
+        let background = over(theme.current_url_row, behind);
+        let hovered_background = over(theme.current_url_row_hover, behind);
         // A label draws its text 2 pt inside its frame.
         let leading = if placeholder { px(32.) } else { theme::CURRENT_URL_TEXT_LEADING } + px(2.);
         let magnifier = symbol("magnifyingglass", 12.5, Weight::Regular);
@@ -188,8 +198,8 @@ impl BrowserWindow {
             .w_full()
             .rounded(theme::ROW_RADIUS)
             .overflow_hidden()
-            .bg(background)
-            .hover(|style| style.bg(hovered_background))
+            .bg(theme.current_url_row)
+            .hover(|style| style.bg(theme.current_url_row_hover))
             .on_click(|_, window, cx| window.dispatch_action(Box::new(OpenLocation), cx))
             .when(placeholder, |row| {
                 row.child(

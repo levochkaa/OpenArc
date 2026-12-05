@@ -16,6 +16,7 @@ use crate::{
     ui::{
         command_bar::{CommandBar, CommandBarEvent, CommandBarMode, Suggestion},
         motion::{Animated, Curve},
+        space_theme,
         theme::{self, Theme},
     },
 };
@@ -160,6 +161,11 @@ pub struct BrowserWindow {
     sidebar_visible: bool,
     /// 0 with the sidebar beside the page, 1 with it gone; moves between them.
     sidebar_hidden: Animated,
+    /// The Space pages' position, in pages: the selected Space's index at rest.
+    space_pager: Animated,
+    /// The theme of the Space selected before, fading out under the selected one's.
+    theme_from: Option<String>,
+    theme_fade: Animated,
     /// The page has its width for the sidebar's motion before that motion starts.
     page_widened: bool,
     sidebar_width: Pixels,
@@ -203,6 +209,9 @@ impl BrowserWindow {
             command_bar: None,
             sidebar_visible: true,
             sidebar_hidden: Animated::new(0.),
+            space_pager: Animated::new(0.),
+            theme_from: None,
+            theme_fade: Animated::new(1.),
             page_widened: false,
             sidebar_width: theme::SIDEBAR_WIDTH,
             loading_since: HashMap::new(),
@@ -215,7 +224,11 @@ impl BrowserWindow {
             _events: events,
         };
         this.reserved_actions = reserve_engine_shortcuts(this.engine.as_ref());
+        let selected = this.session.selected_space().id.clone();
+        let index = this.session.spaces.iter().position(|space| space.id == selected).unwrap_or(0);
+        this.space_pager.jump(index as f32);
         this.show_current_tab(window, cx);
+        this.load_restored_pages(window, cx);
         if this.session.shown_tab().is_none() {
             this.open_command_bar(CommandBarMode::NewTab, window, cx);
         }
@@ -262,30 +275,7 @@ impl BrowserWindow {
             return;
         };
         let tab_id = tab.id().to_owned();
-        if !self.pages.contains_key(&tab_id) {
-            match PageSurface::new(window, cx, reserve_shortcuts) {
-                Ok(surface) => {
-                    surface.set_background(gpui::Hsla::from(Theme::for_window(window).content_background), cx);
-                    let size = window.viewport_size();
-                    let url = if tab.url().is_empty() { "about:blank" } else { tab.url() };
-                    // SAFETY: the surface's handle is live while the surface is.
-                    let page = unsafe {
-                        self.engine.create_page(
-                            surface.parent(),
-                            (f32::from(size.width) as i32, f32::from(size.height) as i32),
-                            url,
-                            false,
-                        )
-                    };
-                    if let Some(page) = page {
-                        surface.set_page(page, self.engine.clone());
-                        self.tabs_by_page.insert(page, tab_id.clone());
-                        self.pages.insert(tab_id.clone(), LivePage::new(page, surface, window, cx));
-                    }
-                }
-                Err(error) => log::error!("no page surface: {error:#}"),
-            }
-        }
+        self.load_page(&tab_id, false, window, cx);
         let page = self.pages.get(&tab_id).map(|live| live.page);
         if self.shown_page != page {
             if let Some(previous) = self.shown_page {
@@ -303,6 +293,53 @@ impl BrowserWindow {
             self.focus_page(window, cx);
         }
         cx.notify();
+    }
+
+    /// Makes the tab's page if it has none yet, shown or hidden.
+    fn load_page(&mut self, tab_id: &str, hidden: bool, window: &mut Window, cx: &mut Context<Self>) {
+        if self.pages.contains_key(tab_id) {
+            return;
+        }
+        let Some(tab) = self.session.tab(tab_id).cloned() else { return };
+        match PageSurface::new(window, cx, reserve_shortcuts) {
+            Ok(surface) => {
+                surface.set_background(gpui::Hsla::from(Theme::for_window(window).content_background), cx);
+                let size = window.viewport_size();
+                let url = if tab.url().is_empty() { "about:blank" } else { tab.url() };
+                // SAFETY: the surface's handle is live while the surface is.
+                let page = unsafe {
+                    self.engine.create_page(
+                        surface.parent(),
+                        (f32::from(size.width) as i32, f32::from(size.height) as i32),
+                        url,
+                        hidden,
+                    )
+                };
+                if let Some(page) = page {
+                    surface.set_page(page, self.engine.clone());
+                    self.tabs_by_page.insert(page, tab_id.to_owned());
+                    self.pages.insert(tab_id.to_owned(), LivePage::new(page, surface, window, cx));
+                }
+            }
+            Err(error) => log::error!("no page surface: {error:#}"),
+        }
+    }
+
+    /// Loads what a restored session loads at launch: the tabs that are not pinned, and Favorites, which often
+    /// notify. Pinned tabs come back unloaded and load when first shown.
+    fn load_restored_pages(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let shown = self.session.shown_tab().map(|tab| tab.id().to_owned());
+        let restored: Vec<String> = self
+            .session
+            .tabs()
+            .iter()
+            .filter(|tab| !tab.is_pinned() || tab.is_favorite())
+            .map(|tab| tab.id().to_owned())
+            .filter(|id| Some(id) != shown.as_ref())
+            .collect();
+        for tab in restored {
+            self.load_page(&tab, true, window, cx);
+        }
     }
 
     fn focus_page(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -451,13 +488,33 @@ impl BrowserWindow {
     }
 
     fn next_space(&mut self, _: &NextSpace, window: &mut Window, cx: &mut Context<Self>) {
+        let previous = self.session.selected_space().id.clone();
         self.session.select_space_offset(1);
-        self.show_current_tab(window, cx);
-        self.schedule_save(cx);
+        self.space_selected(previous, window, cx);
     }
 
     fn previous_space(&mut self, _: &PreviousSpace, window: &mut Window, cx: &mut Context<Self>) {
+        let previous = self.session.selected_space().id.clone();
         self.session.select_space_offset(-1);
+        self.space_selected(previous, window, cx);
+    }
+
+    pub(super) fn select_space(&mut self, id: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let previous = self.session.selected_space().id.clone();
+        self.session.select_space(id);
+        self.space_selected(previous, window, cx);
+    }
+
+    /// The pages slide to the selected Space and its theme fades in a moment after.
+    fn space_selected(&mut self, previous: String, window: &mut Window, cx: &mut Context<Self>) {
+        let selected = self.session.selected_space().id.clone();
+        if selected != previous {
+            let index = self.session.spaces.iter().position(|space| space.id == selected).unwrap_or(0);
+            self.space_pager.set(index as f32, Curve::SPACE_SELECT);
+            self.theme_from = Some(previous);
+            self.theme_fade.jump(0.);
+            self.theme_fade.set_after(1., Curve::SPACE_THEME, std::time::Duration::from_millis(20));
+        }
         self.show_current_tab(window, cx);
         self.schedule_save(cx);
     }
@@ -700,6 +757,76 @@ impl BrowserWindow {
     }
 
     /// The page at `left`, `width` wide, 10 pt from the window's top, bottom and trailing edges.
+    /// The window's background at a point: its solid color, under the selected Space's theme.
+    pub(super) fn background_at(&self, x: Pixels, y: Pixels, window: &Window) -> gpui::Rgba {
+        let window_theme = Theme::for_window(window);
+        let base = window_theme.solid_background;
+        let Some(theme) = space_theme::theme(self.session.selected_space()) else { return base };
+        let size = window.viewport_size();
+        let aspect = f32::from(size.width) / f32::from(size.height).max(1.);
+        let dark = space_theme::draws_dark(&theme, window_theme.dark);
+        space_theme::color_at(
+            &theme,
+            aspect,
+            dark,
+            f32::from(x) / f32::from(size.width).max(1.),
+            f32::from(y) / f32::from(size.height).max(1.),
+            base,
+        )
+    }
+
+    /// The selected Space's theme behind the window, cross-fading from the Space selected before.
+    fn render_theme_background(&self, theme: &Theme, window: &mut Window) -> AnyElement {
+        let size = window.viewport_size();
+        let aspect = f32::from(size.width) / f32::from(size.height).max(1.);
+        let fade = self.theme_fade.value();
+        if self.theme_fade.is_running() {
+            window.request_animation_frame();
+        }
+        let layer = |space: Option<&openarc_core::sync::model::CoreSpaceSnapshot>, opacity: f32| {
+            let space_theme = space.and_then(space_theme::theme)?;
+            let dark = space_theme::draws_dark(&space_theme, theme.dark);
+            let gradient = space_theme::gradient(&space_theme, aspect, dark)?;
+            let mut layer = div()
+                .absolute()
+                .inset_0()
+                .opacity(opacity)
+                .child(gpui::img(gradient).size_full().object_fit(gpui::ObjectFit::Fill));
+            if let Some((tile, strength)) = space_theme::texture(&space_theme) {
+                // The tile repeats over the window, 100 pt a side.
+                let side = px(space_theme::TEXTURE_TILE);
+                let columns = (f32::from(size.width) / space_theme::TEXTURE_TILE).ceil() as usize;
+                let rows = (f32::from(size.height) / space_theme::TEXTURE_TILE).ceil() as usize;
+                let mut tiles = div().absolute().inset_0().opacity(strength);
+                for row in 0..rows {
+                    for column in 0..columns {
+                        tiles = tiles.child(
+                            gpui::img(tile.clone())
+                                .absolute()
+                                .left(side * column as f32)
+                                .top(side * row as f32)
+                                .size(side),
+                        );
+                    }
+                }
+                layer = layer.child(tiles);
+            }
+            Some(layer)
+        };
+        let selected = self.session.selected_space();
+        let previous = self
+            .theme_from
+            .as_ref()
+            .filter(|_| fade < 1.)
+            .and_then(|id| self.session.spaces.iter().find(|space| &space.id == id));
+        div()
+            .absolute()
+            .inset_0()
+            .children(previous.and_then(|space| layer(Some(space), 1. - fade)))
+            .children(layer(Some(selected), if previous.is_some() { fade } else { 1. }))
+            .into_any_element()
+    }
+
     /// The page at `left`, `width` wide. A page whose frame stands at `frame_left` while it shows at `left` keeps
     /// its view there and moves only on screen (`PageSurface::set_offset`), as it does while the sidebar slides.
     fn render_content(
@@ -806,7 +933,11 @@ impl Render for BrowserWindow {
         let page_frame_left = if moving || self.page_widened { inset } else { content_left };
         let content_width =
             if moving || self.page_widened { window_width - inset * 2. } else { window_width - content_left - inset };
-        let sidebar = if sidebar_shown { Some(self.render_sidebar(&theme, window, cx)) } else { None };
+        let selected_theme = space_theme::theme(self.session.selected_space());
+        // The sidebar's text and fills follow the selected Space's theme.
+        let sidebar_theme = selected_theme.as_ref().map_or(theme, space_theme::sidebar_theme);
+        let background = self.render_theme_background(&theme, window);
+        let sidebar = if sidebar_shown { Some(self.render_sidebar(&sidebar_theme, window, cx)) } else { None };
         let sidebar = sidebar.unwrap_or_else(|| div().into_any_element());
         div()
             .id("browser-window")
@@ -816,6 +947,7 @@ impl Render for BrowserWindow {
             .relative()
             .overflow_hidden()
             .bg(theme.solid_background)
+            .child(background)
             .font_family(theme::ui_font_family())
             .text_color(theme.primary_text)
             .on_action(cx.listener(Self::new_tab))
