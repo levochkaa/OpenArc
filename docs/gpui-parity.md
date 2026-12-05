@@ -339,21 +339,33 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
 
 ## Chrome engine on Windows and Linux
 
-On macOS the Chrome engine holds each profile's pages as tabs of one hidden Chrome `Browser`, so Chrome's tab
-helpers attach (extensions, password manager, permissions, autofill, find, zoom). On Windows and Linux each page is
-a bare `WebContents` in a views widget for now. To do there, in this order:
+Every platform now holds a profile's pages as tabs of one hidden Chrome `Browser`, so Chrome's tab helpers attach.
+On Windows and Linux `Chromium/engine/openarc/embed_page.cc` makes it with `CreateBrowserWindow` and never shows its
+window (`page-dialogs.patch` keeps `BrowserView::Show`, `ShowInactive` and `Activate` from it, as a link opening a
+tab would show it); each page's contents sit in a views widget that is a child window of the shell's page holder
+(`hosted-pages.patch`), and Chrome's active tab follows the page shown or focused, as permission prompts need.
+Embedding table version 3 (`openarc_embed.h`).
 
-1. **A hidden `Browser` per profile** with a window that never shows, holding the pages as tabs, the pages' views
-   reparented into the shell's page holders; the macOS layer (`Chromium/engine/openarc`, `hosted-pages.patch`) is
-   the model, done with views widgets instead of `NSView`s. Ardia's ArdiaCore does the same with a `BrowserWindow`
-   of its own per window (Apache-2.0 for its own files; its engine patches from Helium are GPL and stay out).
-2. With that: extensions and their buttons, the password manager (through `password-prompts.patch`, into the
-   shell's prompt), permission requests into the shell's own prompt (`permission-prompts.patch`), downloads,
-   find in page, zoom.
-3. **Pages a page opens** (`window.open`, a link in a new tab, an extension's tab) arrive as tabs with their
-   contents, so `window.opener` stays; they open by address now.
-4. **The Linux sandbox:** package Chrome's sandbox helper (`chrome_sandbox` as `chrome-sandbox`, setuid root) or
-   rely on user namespaces, and stop starting without a sandbox.
+Checked live on Linux (WSL, Xvfb, `script/gpui_shell.sh linux-run -- --openarc-engine=chrome`, 2026-12-06):
 
-On macOS under GPUI the Chrome engine already holds its pages in that `Browser`; the shell still lacks its own
-permission prompt, downloads and find in page there.
+- **Sandbox:** renderers run in their own user and PID namespaces with seccomp-bpf (`/proc/<pid>/status`
+  `Seccomp: 2`), no `--no-sandbox`. Without passwordless sudo the setuid helper stays unprivileged and Chrome uses
+  unprivileged user namespaces.
+- **Pages a page opens:** `window.open` gives a tab whose `window.opener` is set; a `target=_blank` link gives one
+  without, as Chrome's implied `noopener` does. Both become shell tabs with their contents.
+- **Find in page:** Chrome's `FindTabHelper` finds and highlights; the shell's find bar shows in a pop-up window
+  over the page (a page's X11 window covers anything the GPUI window draws there).
+- **Downloads:** Chrome saves them (to `~/Downloads`); the shell shows no downloads yet.
+- **Permissions:** Chrome's requests come to the shell's own prompt (`permission_prompt.rs`, a pop-up over the page
+  on Windows and Linux): Allow and Block reach the page (location allowed, notifications denied), and Chrome keeps
+  the site's answer. The Mac's GPUI shell takes the same prompt from the macOS layer.
+- **Extensions:** an unpacked extension's content script runs in the pages (`--load-extension`). Their toolbar
+  buttons and the `chrome://extensions` page are not in the shell: `openarc://` pages show blank on Linux.
+
+Left: the password manager into the shell's prompt and store (`password-prompts.patch` hooks are set only on macOS),
+extension buttons and WebUI pages, the downloads list, and all of it on Windows (its engine predates the hidden
+`Browser`; a new Windows tree needs about 100 GB on a disk with 101 GB free).
+
+Also seen on Linux under Xvfb: Mesa's device-select Vulkan layer waits forever on WSLg's Wayland socket while GPUI
+picks its GPU (`linux-run` sets `NODEVICE_SELECT=1`); without a compositor, tooltips and rounded pop-ups show black
+corners.

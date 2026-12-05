@@ -51,8 +51,9 @@ The goal is to match the AppKit interface on the Mac first, then on Windows and 
   has started and calls its `openarc_shell_attach` with a page table (`openarc_embed.h`). Each page is a
   `WebContents` in a views widget that is a child window of the shell's page holder, as CEF hosts a windowed browser;
   CEF's own `views_widget` patch (BSD) gives widgets that native parent. Calls into the shell's library are exempt
-  from control-flow integrity's indirect-call check, which Linux's official build enables. Pages hold no Chrome
-  `Browser`, so Chrome's tab helpers (extensions, password manager, permission bubbles) are not attached yet.
+  from control-flow integrity's indirect-call check, which Linux's official build enables. The pages are tabs of a
+  hidden Chrome `Browser` per profile, so Chrome's tab helpers attach; see the Chrome engine section of
+  [gpui-parity.md](gpui-parity.md) for what is checked live.
 - **WebKit on macOS** (`--openarc-engine=webkit`, `Desktop/openarc-webkit`): a `WKWebView` in each page's container;
   with no engine loop to attach to, GPUI runs its own, and no Chromium is loaded.
 - **A page is the engine's own view in a slot of GPUI's layout.** On macOS that is GPUI's `NativeView`: an `NSView`
@@ -232,9 +233,8 @@ slot.
 - Windows: the CEF sandbox, IME into pages, and the `RefCell already borrowed` errors logged while the
   pop-up closes (Windows sends activation messages during GPUI's update; nothing is lost but those events).
 - Linux: the CEF sandbox, native Wayland, IME into pages, and fonts beyond the first installed of a short list of desktop faces (`theme::choose_ui_font`).
-- On the Chrome engine: the shell's own permission prompts (Chrome shows its bubble), downloads, find in page; on
-  Windows and Linux also Chrome's tab helpers (no `Browser` holds the pages), `window.opener` for pages a page opens
-  (they open as new tabs by address) and Chrome's sandbox helper on Linux.
+- On the Chrome engine: the password manager in the shell, the downloads list, extensions' buttons and WebUI pages
+  on Windows and Linux, and the Windows engine rebuilt with the hidden `Browser`.
 - Site icons (rows show the site's first letter), the Space's colors, Favorites editing, folder editing,
   Split View, downloads, extensions' buttons, permission prompts, find in page, context menus beyond the page's own,
   settings, history and the rest of the AppKit interface.
