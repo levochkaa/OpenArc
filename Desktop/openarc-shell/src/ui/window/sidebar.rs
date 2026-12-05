@@ -79,6 +79,8 @@ struct RowLook {
     fill: Option<gpui::Rgba>,
     indent: Pixels,
     trailing: Pixels,
+    /// A pinned tab away from its pinned page: a slash after its icon.
+    slash: Option<gpui::Rgba>,
 }
 
 /// Lays out one row, scaled by `scale` about its middle as a press scales the AppKit row's layer.
@@ -120,6 +122,21 @@ fn row_frame(look: RowLook, scale: f32, width: Pixels) -> gpui::Stateful<gpui::D
                     .w(icon_width)
                     .h(icon_height)
                     .child(icon),
+            )
+        })
+        .when_some(look.slash, |row, color| {
+            // The slash sits 6 pt after the icon.
+            let slash = symbol("drawn.slash", 15., Weight::Regular);
+            let x = icon_x + look.icon_size.width + px(6.) - px(2.);
+            row.child(
+                svg()
+                    .path(slash.path)
+                    .absolute()
+                    .left(scaled(x))
+                    .top((height - px(15.) * scale) / 2.)
+                    .w(px(4.) * scale)
+                    .h(px(15.) * scale)
+                    .text_color(color),
             )
         })
         .child(
@@ -249,6 +266,7 @@ impl BrowserWindow {
                 fill: hovered_space.then_some(theme.row_hover),
                 indent: px(0.),
                 trailing: width - theme::ROW_TRAILING_PADDING,
+                slash: None,
             },
             1.,
             width,
@@ -365,6 +383,8 @@ impl BrowserWindow {
         let hovered = self.hovered_row.as_deref() == Some(id.as_ref());
         let title: SharedString = tab.display_title().into();
         let indent = theme::FOLDER_INDENT * depth as f32;
+        let away = tab.is_pinned()
+            && tab.record.pinned_url_string.as_deref().is_some_and(|pinned| !pinned.is_empty() && pinned != tab.url());
         let close_x = width - theme::CLOSE_BUTTON_TRAILING_PADDING - theme::CLOSE_BUTTON_SIZE;
         let (motion, scale) = row_press(&id, window, cx);
         let close = hovered.then(|| {
@@ -403,12 +423,18 @@ impl BrowserWindow {
                 title_size: theme::ROW_FONT_SIZE,
                 semibold: false,
                 title_color: theme.sidebar_row_text,
-                title_x: indent + theme::ROW_TITLE_X + px(2.),
+                // Away from its pinned page, the title moves past the slash: 10 pt after the icon.
+                title_x: if away {
+                    indent + (theme::ROW_LEADING_COLUMN + theme::FAVICON_SIZE) / 2. + px(10.) + px(2.)
+                } else {
+                    indent + theme::ROW_TITLE_X + px(2.)
+                },
                 icon: Some(page_icon(tab.url(), theme)),
                 icon_size: gpui::size(theme::FAVICON_SIZE, theme::FAVICON_SIZE),
                 fill: if selected { Some(theme.row_selected) } else { hovered.then_some(theme.row_hover) },
                 indent,
                 trailing: if close.is_some() { close_x } else { width - theme::ROW_TRAILING_PADDING },
+                slash: away.then_some(theme.sidebar_pinned_slash),
             },
             scale,
             width,
@@ -495,6 +521,7 @@ impl BrowserWindow {
                 fill: hovered.then_some(theme.row_hover),
                 indent,
                 trailing: width - theme::ROW_TRAILING_PADDING,
+                slash: None,
             },
             1.,
             width,
@@ -539,6 +566,7 @@ impl BrowserWindow {
                 fill: if self.opens_new_tab() { Some(theme.row_selected) } else { hovered.then_some(theme.row_hover) },
                 indent: px(0.),
                 trailing: width - theme::ROW_TRAILING_PADDING,
+                slash: None,
             },
             scale,
             width,

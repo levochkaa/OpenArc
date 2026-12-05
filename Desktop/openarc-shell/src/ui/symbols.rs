@@ -76,13 +76,20 @@ fn drawn(name: &str) -> Option<Entry> {
         "drawn.minus" => {
             r#"<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 14 14"><rect x="0" y="6" width="14" height="2" rx="1"/></svg>"#
         }
+        "drawn.slash" => {
+            r#"<svg xmlns="http://www.w3.org/2000/svg" width="4" height="15" viewBox="0 0 4 15"><line x1="1" y1="14" x2="3" y2="1" stroke="black" stroke-width="2" stroke-linecap="round"/></svg>"#
+        }
         "space.dot" => {
             r#"<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8" viewBox="0 0 8 8"><circle cx="4" cy="4" r="4"/></svg>"#
         }
         _ => return None,
     };
-    let side = if name == "space.dot" { 8. } else { 14. };
-    Some(Entry { svg: svg.as_bytes().to_vec(), size: size(px(side), px(side)) })
+    let (width, height) = match name {
+        "space.dot" => (8., 8.),
+        "drawn.slash" => (4., 15.),
+        _ => (14., 14.),
+    };
+    Some(Entry { svg: svg.as_bytes().to_vec(), size: size(px(width), px(height)) })
 }
 
 /// The symbol `name` at `point_size` and `weight`.
