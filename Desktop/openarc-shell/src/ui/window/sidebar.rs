@@ -612,7 +612,9 @@ impl BrowserWindow {
             window.request_animation_frame();
         }
         let close_tip_id: SharedString = format!("browser.sidebar.close-tab.{tab_id}").into();
-        let close = hovered.then(|| {
+        // A row being renamed shows no close button, as AppKit's.
+        let renaming_this = self.renaming.as_ref().is_some_and(|renaming| renaming.tab == tab_id);
+        let close = (hovered && !renaming_this).then(|| {
             let close_id = tab_id.to_owned();
             let mut tip = TooltipContent::new("Archive this tab");
             if selected {
@@ -621,8 +623,9 @@ impl BrowserWindow {
             let tip = self.button_tooltip(close_tip_id.clone(), tip, cx);
             chrome_button_hovered(
                 SharedString::from(format!("browser.sidebar.close-tab.{tab_id}")),
-                // Pinned rows show a minus: closing one leaves it pinned.
-                if tab.is_pinned() { "drawn.minus" } else { "drawn.xmark" },
+                // The shown pinned tab with a page of its own shows a minus: closing it leaves it pinned; every other
+                // row a cross, as AppKit's rows.
+                if selected && tab.is_pinned() && tab.record.pinned_url_string.is_some() { "drawn.minus" } else { "drawn.xmark" },
                 ButtonStyle::sidebar_close(theme),
                 PressEffect::None,
                 true,

@@ -138,6 +138,17 @@ pub struct ButtonMotion {
     symbol: String,
     previous_symbol: Option<String>,
     dissolve: Animated,
+    /// The close glyph's bars' turn: a quarter turn apart for the cross, level for the minus.
+    close_turn: Animated,
+}
+
+fn is_close_glyph(name: &str) -> bool {
+    matches!(name, "drawn.xmark" | "drawn.minus")
+}
+
+/// The angle of the close glyph's first bar: 45° for the cross, level for the minus.
+fn close_turn(name: &str) -> f32 {
+    if name == "drawn.xmark" { std::f32::consts::FRAC_PI_4 } else { 0. }
 }
 
 /// Reload and Stop dissolve into each other in place; Copy Link's link and check do too, on curves of their own.
@@ -214,8 +225,13 @@ pub fn chrome_button_hovered(
         symbol: symbol_name.to_owned(),
         previous_symbol: None,
         dissolve: Animated::new(1.),
+        close_turn: Animated::new(close_turn(symbol_name)),
     });
     motion.update(cx, |motion, _| {
+        // The close glyph's bars turn between the cross and the minus (spring 0.3 s / 0.6), as AppKit's do.
+        if is_close_glyph(symbol_name) {
+            motion.close_turn.set(close_turn(symbol_name), Curve::CLOSE_GLYPH);
+        }
         if motion.symbol != symbol_name {
             let previous = std::mem::replace(&mut motion.symbol, symbol_name.to_owned());
             if dissolves(&previous, symbol_name) {
@@ -240,7 +256,10 @@ pub fn chrome_button_hovered(
             motion.press.value(),
             dissolve,
             motion.previous_symbol.clone().filter(|_| dissolve < 1.),
-            motion.hover.is_running() || motion.press.is_running() || motion.dissolve.is_running(),
+            motion.hover.is_running()
+                || motion.press.is_running()
+                || motion.dissolve.is_running()
+                || motion.close_turn.is_running(),
         )
     };
     if running {
@@ -340,17 +359,35 @@ pub fn chrome_button_hovered(
                     .with_transformation(transformation.clone().with_alpha(1. - gone)),
             )
         })
-        .child(
-            svg()
-                .path(glyph.path)
-                .absolute()
-                .left((style.size - glyph.size.width) / 2.)
-                .top((style.size - glyph.size.height) / 2.)
-                .w(glyph.size.width)
-                .h(glyph.size.height)
-                .text_color(tint)
-                .with_transformation(transformation.with_alpha(dissolve_amounts(symbol_name, dissolve).1)),
-        )
+        .map(|button| {
+            if is_close_glyph(symbol_name) {
+                // Two bars, turned apart for the cross and level for the minus.
+                let turn = motion.read(cx).close_turn.value();
+                let bar = symbol("drawn.minus", style.symbol_size, style.symbol_weight);
+                return button.children([turn, -turn].map(|angle| {
+                    svg()
+                        .path(bar.path.clone())
+                        .absolute()
+                        .left((style.size - bar.size.width) / 2.)
+                        .top((style.size - bar.size.height) / 2.)
+                        .w(bar.size.width)
+                        .h(bar.size.height)
+                        .text_color(tint)
+                        .with_transformation(transformation.clone().with_rotation(gpui::radians(angle)))
+                }));
+            }
+            button.child(
+                svg()
+                    .path(glyph.path)
+                    .absolute()
+                    .left((style.size - glyph.size.width) / 2.)
+                    .top((style.size - glyph.size.height) / 2.)
+                    .w(glyph.size.width)
+                    .h(glyph.size.height)
+                    .text_color(tint)
+                    .with_transformation(transformation.with_alpha(dissolve_amounts(symbol_name, dissolve).1)),
+            )
+        })
         .on_hover(on_hover)
         .when(enabled, |button| {
             button

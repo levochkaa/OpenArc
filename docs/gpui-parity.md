@@ -189,7 +189,9 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   custom icons (Change Icon); renamed titles; muted and crashed states; selection color.
 - Press scale to 0.985 with a bounce (spring 0.2 s / 0.5); hover and selection backgrounds at once.
 - Close button: cross on temporary rows, minus on pinned ones; the cross-to-minus turn (spring 0.3 s / 0.6);
-  title truncation beside it.
+  title truncation beside it. GPUI: two bars turning between the cross and the minus on AppKit's spring; the minus
+  on the pinned tab shown with a page of its own, the cross on every other row; none while the row is renamed
+  (`pinned-close-hover`, 0.6 %).
 - Pinned rows away from their pinned URL: the slash and the URL caption (ease-in-out 0.1 s). GPUI: the slash, and the
   split hover: over the icon its column lights, the title rises for "Back to Pinned URL" (0.1 s) and a press goes
   back to the pinned page; over the title of a tab not shown, the row lights after the icon; the slash goes while

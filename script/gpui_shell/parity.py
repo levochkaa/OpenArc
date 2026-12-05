@@ -405,6 +405,9 @@ def agent_ready(agent) -> bool:
 SCENARIO: list[dict] = [
     {"name": "window", "settle": 0},
     {"name": "select-pinned", "press": "browser.sidebar.tab.", "label": "Green", "settle": 1.5},
+    # Over the pinned tab shown, its close button is a minus; over any other row, a cross.
+    {"name": "pinned-close-hover", "hover": "browser.sidebar.tab.", "label": "Green", "inside": 120, "wait": 0.6,
+     "pointer": True},
     {"name": "select-temporary", "press": "browser.sidebar.tab.", "label": "Orange", "settle": 1.5},
     {"name": "tab-menu", "menu": "browser.sidebar.tab.", "label": "Orange", "pointer": True},
     {"name": "pinned-tab-menu", "menu": "browser.sidebar.tab.", "label": "Blue", "pointer": True},
