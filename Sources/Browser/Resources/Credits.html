@@ -139,7 +139,10 @@ limitations under the License.</pre>
   <p>Several of OpenArc's fixes to Chromium are adapted from Ardia's Chromium patches (commit a059b39, <a href="https://github.com/ardia-browser/ardia">github.com/ardia-browser/ardia</a>): renderer and browser crash fixes, a page's last frame kept across same-site navigations and while its window is occluded, erased password plaintexts, Web Store installs without the listing's icon, the TPM benchmark turned off, a Safe Storage key never replaced under existing data, protected preferences kept on a new Mac or after a key change, the passkey check cached while a profile loads and no default browser changes from automated copies. OpenArc changed them: comments, no Ardia hooks, the Safe Storage key kept readable instead of replaced. Copyright 2026 Mantra Patel. Licensed under the <a href="https://www.apache.org/licenses/LICENSE-2.0">Apache License, Version 2.0</a>: you may not use these files except in compliance with the License. Unless required by applicable law or agreed to in writing, software distributed under the License is distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied. See the License for the specific language governing permissions and limitations under the License.</p>
   <p>
     The GPUI desktop interface follows Ardia's design: the engine owns the process and its message loop, GPUI is
-    attached to that loop, and each page is the engine's own view placed in a slot of GPUI's layout.
+    attached to that loop, and each page is the engine's own view placed in a slot of GPUI's layout. GPUI's
+    Windows native views (<code>native_views.rs</code>) and the scripts that pack Microsoft's Windows toolchain for
+    a cross build of Chromium on Linux (<code>script/cef_cross/win_toolchain.sh</code>,
+    <code>win_package_toolchain.py</code>) are Ardia's own code.
     Homepage: <a href="https://github.com/ardia-browser/ardia">github.com/ardia-browser/ardia</a>.
   </p>
   <pre>Apache License

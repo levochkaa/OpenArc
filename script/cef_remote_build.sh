@@ -227,7 +227,7 @@ case "$COMMAND" in
   xcode)
     push_xcode
     ;;
-  fetch|prepare|apply-overrides|build|package|all)
+  fetch|win-toolchain|prepare|apply-overrides|build|package|all)
     resolve_versions
     push_tools
     run_remote "$COMMAND"
@@ -280,9 +280,11 @@ in tmux; set WAIT=1 to wait for them.
 
 Environment:
   OPENARC_CEF_REMOTE_HOST   ssh host (default wsl)
-  OPENARC_CEF_TARGET        mac (default) or linux: the GPUI shell's x64 Linux CEF, built natively in
-                            ~/cef-linux with tmux session openarc-cef-linux; its distribution stays in
-                            artifacts/dist there, where script/gpui_shell.sh linux-build takes it
+  OPENARC_CEF_TARGET        mac (default), linux or win: the GPUI shell's x64 Linux CEF (built natively) or
+                            x64 Windows CEF (cross-built with Microsoft's toolchain, which fetch downloads
+                            and win-toolchain refreshes), in ~/cef-<target> with tmux session
+                            openarc-cef-<target>; the distribution stays in artifacts/dist there, where
+                            script/gpui_shell.sh linux-build and windows-build take it
   OPENARC_CEF_REMOTE_ROOT   build root on the host (default ~/cef-mac, ~/cef-linux)
   OPENARC_CEF_XCODE         Xcode with the SDK (default Xcode 26.6)
   CEF_BRANCH, CEF_COMMIT, CHROMIUM_TAG

@@ -21,23 +21,6 @@ cef_dir = os.path.abspath(sys.argv[1])
 tools = os.path.join(cef_dir, "tools")
 script = os.path.join(tools, sys.argv[2])
 if target == "win":
-    # depot_tools' subprocess2 runs commands through a shell on "win32", which on Linux starts a bare Python
-    # instead of the script: processes start with the real platform, the tool's own logic sees Windows.
-    sys.path.insert(0, tools)
-    import gclient_util  # noqa: F401  (puts depot_tools on the path)
-    import subprocess2
-
-    real_platform = sys.platform
-    popen_init = subprocess2.Popen.__init__
-
-    def init_on_real_platform(self, *args, **kwargs):
-        spoofed, sys.platform = sys.platform, real_platform
-        try:
-            popen_init(self, *args, **kwargs)
-        finally:
-            sys.platform = spoofed
-
-    subprocess2.Popen.__init__ = init_on_real_platform
     sys.platform = "win32"
     platform.machine = lambda: "AMD64"
 else:
