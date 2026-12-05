@@ -9,7 +9,21 @@ diff --git a/chrome/browser/devtools/devtools_window.cc b/chrome/browser/devtool
  #include "chrome/browser/policy/chrome_policy_blocklist_service_factory.h"
  #include "chrome/browser/policy/developer_tools_policy_checker.h"
  #include "chrome/browser/policy/developer_tools_policy_checker_factory.h"
-@@ -1421,6 +1422,11 @@
+@@ -1116,7 +1117,12 @@ void DevToolsWindow::Show(const DevToolsToggleAction& action) {
+   MaybeShowSharedProcessInfobar();
+ 
+   if (should_show_window) {
+-    browser_->GetWindow()->Show();
++    // A copy of OpenArc started with --no-activate never comes to the front.
++    if (base::CommandLine::ForCurrentProcess()->HasSwitch("no-activate")) {
++      browser_->GetWindow()->ShowInactive();
++    } else {
++      browser_->GetWindow()->Show();
++    }
+     main_web_contents_->SetInitialFocus();
+   }
+   if (toolbox_web_contents_) {
+@@ -1421,6 +1427,11 @@ DevToolsWindow* DevToolsWindow::Create(
      if (!devtools_ui_controller || !devtools_ui_controller->CanDockDevtools()) {
        can_dock = false;
      }
