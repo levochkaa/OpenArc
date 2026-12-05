@@ -35,9 +35,7 @@ ARTIFACTS="$ROOT/artifacts"
 TARGET="${CHROME_ENGINE_TARGET:-mac}"
 case "$TARGET" in
   mac) OUT="out/OpenArc_arm64" ;;
-  linux) OUT="out/OpenArc_x64" ;;
-  # Its own name, so the Windows engine can build in the Linux engine's checkout (target_os linux and win).
-  win) OUT="out/OpenArc_win_x64" ;;
+  linux | win) OUT="out/OpenArc_x64" ;;
   *) echo "error: CHROME_ENGINE_TARGET is mac, linux or win, not $TARGET" >&2; exit 1 ;;
 esac
 FRAMEWORK="OpenArc Framework.framework"
@@ -68,8 +66,7 @@ revert_tree() {
   while IFS= read -r repo; do
     if [[ -n "$(git -C "$repo" status --porcelain 2>/dev/null)" ]]; then
       git -C "$repo" checkout -q -- .
-      # CIPD installs packages (gperf, toolchains) into some dependencies' folders, untracked there.
-      git -C "$repo" clean -fdq -e cipd/
+      git -C "$repo" clean -fdq
       echo "reverted ${repo#"$ROOT/chromium/"}"
       reverted=$((reverted + 1))
     fi
@@ -92,9 +89,7 @@ copy_tree() {
   step "copy Chromium $CHROMIUM_TAG from $CEF_ROOT/chromium"
   mkdir -p "$ROOT/chromium"
   # The engine's out dir is excluded, so --delete keeps it.
-  # Windows: the toolchain's case-insensitive view is a mount in the CEF tree; this tree mounts its own.
-  rsync -a --delete --exclude /src/out/ --exclude /src/cef/ \
-    --exclude /src/third_party/depot_tools/win_toolchain/vs_files/ "$CEF_ROOT/chromium/" "$ROOT/chromium/"
+  rsync -a --delete --exclude /src/out/ --exclude /src/cef/ "$CEF_ROOT/chromium/" "$ROOT/chromium/"
   step "revert CEF's changes"
   revert_tree
   printf '%s\n' "$CHROMIUM_TAG" > "$BASE_MARKER"
@@ -117,16 +112,11 @@ win_env() {
   source "$CEF_ROOT/win-toolchain/env.sh"
   export DEPOT_TOOLS_WIN_TOOLCHAIN=1
   ulimit -n "$(ulimit -Hn)"
-  # The copied toolchain data names the CEF tree's view, so both are mounted (a reboot unmounts them).
-  local tree toolchain
-  for tree in "$SRC" "$CEF_ROOT/chromium/src"; do
-    toolchain="$tree/third_party/depot_tools/win_toolchain"
-    if [[ -d "$toolchain/vs_files.ciopfs" ]] && ! mountpoint -q "$toolchain/vs_files"; then
-      mkdir -p "$toolchain/vs_files"
-      "$SRC/build/ciopfs" -o use_ino "$toolchain/vs_files.ciopfs" "$toolchain/vs_files" ||
-        die "cannot mount the toolchain in $tree"
-    fi
-  done
+  local toolchain="$SRC/third_party/depot_tools/win_toolchain"
+  if [[ -d "$toolchain/vs_files.ciopfs" ]] && ! mountpoint -q "$toolchain/vs_files"; then
+    mkdir -p "$toolchain/vs_files"
+    "$SRC/build/ciopfs" -o use_ino "$toolchain/vs_files.ciopfs" "$toolchain/vs_files" || die "cannot mount the toolchain"
+  fi
 }
 
 # Windows and Linux: CEF's own views_widget patch (BSD), which lets a widget be a child window of a native parent,
@@ -197,8 +187,6 @@ prepare() {
   copy_tree
   if [[ "$TARGET" == mac ]]; then
     link_xcode
-  fi
-  if [[ "$TARGET" != linux ]]; then
     step "cross-build fixes"
     python3 "$TOOLS_DIR/crossfix.py" "$SRC"
   fi
@@ -211,12 +199,9 @@ build() {
   [[ -f "$SRC/$OUT/args.gn" ]] || die "no $OUT; run prepare"
   apply_layer
   win_env
-  local -a targets=(chrome_framework)
-  [[ "$TARGET" == mac ]] || targets=(chrome)
-  # Linux: Chrome's setuid sandbox helper, for systems that keep unprivileged user namespaces from Chrome's own
-  # sandbox (docs/gpui-shell.md).
-  [[ "$TARGET" == linux ]] && targets+=(chrome_sandbox)
-  step "build ${targets[*]}"
+  local target=chrome_framework
+  [[ "$TARGET" == mac ]] || target=chrome
+  step "build $target"
   # -k 0 builds everything it can past a failure, so a layer error shows up at
   # the end of a first build together with the rest, and the next run only
   # rebuilds what failed.
@@ -225,7 +210,7 @@ build() {
   local idle=(nice -n 19) jobs=()
   command -v ionice >/dev/null && idle=(ionice -c3 nice -n 19)
   [[ -n "${NINJA_JOBS:-}" ]] && jobs=(-j "$NINJA_JOBS")
-  (cd "$SRC" && "${idle[@]}" autoninja -C "$OUT" -k 0 "${jobs[@]}" "${targets[@]}") || die "build"
+  (cd "$SRC" && "${idle[@]}" autoninja -C "$OUT" -k 0 "${jobs[@]}" "$target") || die "build"
   echo "build exit 0"
 }
 
@@ -251,11 +236,7 @@ package_files() {
   for file in "${files[@]}"; do
     [[ -e "$out/$file" ]] && cp -L "$out/$file" "$ARTIFACTS/dist/"
   done
-  # Chrome looks for its sandbox helper as chrome-sandbox beside its executable.
-  [[ -f "$ARTIFACTS/dist/chrome_sandbox" ]] && mv "$ARTIFACTS/dist/chrome_sandbox" "$ARTIFACTS/dist/chrome-sandbox"
   cp -L "$out"/*.pak "$ARTIFACTS/dist/"
-  # Windows: chrome.exe's side-by-side manifest names the version's assembly (<version>.manifest).
-  [[ "$TARGET" == win ]] && cp -L "$out"/*.manifest "$ARTIFACTS/dist/"
   rsync -a --copy-links "$out/locales" "$ARTIFACTS/dist/"
   [[ -d "$out/MEIPreload" ]] && rsync -a --copy-links "$out/MEIPreload" "$ARTIFACTS/dist/"
   printf '%s\n' "$CHROMIUM_TAG" > "$ARTIFACTS/dist/.chromium-version"
