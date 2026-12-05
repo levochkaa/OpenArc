@@ -166,7 +166,14 @@ OPENARC_CHROME_ENGINE_TARGET=win script/chrome_engine.sh all     # ~/chrome-engi
 The distributions stay on the host (`artifacts/dist`), where `linux-build` and `windows-build` take them (CEF's
 prebuilt distribution of the same version before). Linux builds natively; Windows cross-builds with Visual Studio's
 C++ tools and the Windows SDK that `script/cef_cross/win_toolchain.sh` downloads from Microsoft and packs for
-depot_tools (the owner accepted Microsoft's licence for it; Ardia's recipe, Apache-2.0). CEF's tools run as if on
+depot_tools (the owner accepted Microsoft's licence for it; Ardia's recipe, Apache-2.0). The Chrome engine for
+Windows carries chrome.exe's side-by-side `<version>.manifest`.
+
+The trees are large: each target's CEF tree and engine tree take 50–80 GB, and the host's disk is a VHDX on the
+laptop's C: drive, which grows with them. When C: filled, WSL's disk returned I/O errors and the host stopped. Keep
+only `artifacts/dist` of a tree no longer built (delete the rest), and give the space back to Windows: shut WSL down
+and run `diskpart`'s `compact vdisk` on the distribution's `ext4.vhdx` (`fstrim` first; a sparse VHDX cannot be
+compacted). CEF's tools run as if on
 Windows (`run_as_mac.py --platform win`), with processes still started the Linux way. Chromium's toolchain is read
 through its case-insensitive `ciopfs` mount, which needs `libfuse2` and `/dev/fuse` on the host.
 
@@ -189,9 +196,9 @@ message hook, since CEF's loop has no call for GPUI. Nothing of Helium's or unde
 | Window: sidebar, Spaces, tabs, folders, address row, command bar | done | done | done |
 | Session from and to the profile database | done | done | done |
 | Keyboard between page and UI, scrolling, resizing | done | done (scrolling not checked) | done |
-| CEF | OpenArc's own build | OpenArc's own build (cross-built on the Linux host; in progress) | OpenArc's own build |
+| CEF | OpenArc's own build | OpenArc's own build (cross-built on the Linux host) | OpenArc's own build |
 | IME in GPUI fields | marked text checked (a dead key); a full composition needs the app active | — | done (XIM; ibus pinyin checked) |
-| Chrome engine (`ChromeMain`) under the shell | done | built from the layer (in progress) | done (pages, keys, quit; no tab helpers) |
+| Chrome engine (`ChromeMain`) under the shell | done | done (pages, keys, quit; no tab helpers) | done (pages, keys, quit; no tab helpers) |
 | WebKit (`--openarc-engine=webkit`, GPUI's own loop) | done (WKWebView) | — | — |
 | Quit: pages close, the engine's loop ends, no helper left | done (both engines) | done (closing the window) | done |
 

@@ -11,7 +11,13 @@
 #   powershell -File windows_check.ps1 stop                end the shell
 param([string]$Action, [string]$A1, [string]$A2, [string]$A3)
 $ErrorActionPreference = "Stop"
-$ProcessName = "openarc"
+# The shell's processes: openarc.exe, and on the Chrome engine chrome.exe from this folder's chrome-engine (never
+# another Chrome on the machine).
+function Shell-Processes {
+  $folder = Split-Path $PSCommandPath
+  Get-Process -Name openarc, chrome -ErrorAction SilentlyContinue |
+    Where-Object { $_.Path -and $_.Path.StartsWith($folder, [StringComparison]::OrdinalIgnoreCase) }
+}
 
 Add-Type -ReferencedAssemblies System.Drawing @"
 using System;
@@ -208,7 +214,7 @@ if ($Action -in @("shot", "windows", "click", "text", "key", "close", "wheel") -
 [ShellWindow]::SetProcessDpiAwarenessContext([IntPtr](-4)) | Out-Null
 
 function Shell-Window {
-  $process = Get-Process -Name $ProcessName -ErrorAction SilentlyContinue |
+  $process = Shell-Processes |
     Where-Object { $_.MainWindowHandle -ne 0 } | Select-Object -First 1
   if (-not $process) { throw "the shell has no window" }
   return $process.MainWindowHandle
@@ -218,7 +224,9 @@ switch ($Action) {
   "start" {
     # Started in the background, logging beside the executable; one more argument may follow.
     $log = Join-Path (Split-Path $A1) "openarc-shell.log"
-    $arguments = "--no-activate --openarc-shell-log=debug --openarc-shell-log-file=$log $A2"
+    # One more argument may follow as arg:<argument>: PowerShell would take a bare --switch for a parameter.
+    $extra = $A2 -replace '^arg:', ''
+    $arguments = "--no-activate --openarc-shell-log=debug --openarc-shell-log-file=$log $extra"
     # A task that runs only in the signed-in user's session shows its windows on that desktop.
     $command = '"' + $A1 + '" ' + $arguments
     schtasks.exe /Create /TN OpenArcGPUIShellCheck /TR $command /SC ONCE /ST 23:59 /IT /RL LIMITED /F /RU $env:USERNAME | Out-Null
@@ -233,7 +241,7 @@ switch ($Action) {
   "wheel" { [ShellWindow]::Wheel((Shell-Window), [int]$A1, [int]$A2, [int]$A3); "scrolled" }
   "close" { [ShellWindow]::Close((Shell-Window)); "closing" }
   "stop" {
-    Get-Process -Name $ProcessName -ErrorAction SilentlyContinue | Stop-Process -Force
+    Shell-Processes | Stop-Process -Force
     schtasks.exe /Delete /TN OpenArcGPUIShellCheck /F 2>$null | Out-Null
     "stopped"
   }

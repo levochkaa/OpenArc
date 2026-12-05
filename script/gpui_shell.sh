@@ -311,7 +311,7 @@ case "$action" in
   windows-build) windows_build ;;
   windows-run)
     windows_check stop >/dev/null 2>&1 || true
-    windows_check start "$WINDOWS_DIR_NATIVE\\openarc.exe" ${app_arguments[@]+"${app_arguments[@]}"}
+    windows_check start "$WINDOWS_DIR_NATIVE\\openarc.exe" ${app_arguments[@]+"arg:${app_arguments[0]}"}
     ;;
   windows-shot)
     windows_check shot "$WINDOWS_DIR_NATIVE\\shot.png"

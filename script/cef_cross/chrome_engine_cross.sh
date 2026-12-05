@@ -247,6 +247,8 @@ package_files() {
     [[ -e "$out/$file" ]] && cp -L "$out/$file" "$ARTIFACTS/dist/"
   done
   cp -L "$out"/*.pak "$ARTIFACTS/dist/"
+  # Windows: chrome.exe's side-by-side manifest names the version's assembly (<version>.manifest).
+  [[ "$TARGET" == win ]] && cp -L "$out"/*.manifest "$ARTIFACTS/dist/"
   rsync -a --copy-links "$out/locales" "$ARTIFACTS/dist/"
   [[ -d "$out/MEIPreload" ]] && rsync -a --copy-links "$out/MEIPreload" "$ARTIFACTS/dist/"
   printf '%s\n' "$CHROMIUM_TAG" > "$ARTIFACTS/dist/.chromium-version"
