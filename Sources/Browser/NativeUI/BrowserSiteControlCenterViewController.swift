@@ -41,6 +41,8 @@ final class BrowserSiteControlCenterViewController: NSViewController {
     var menuForExtension: (BrowserExtension) -> NSMenu = { _ in NSMenu() }
     /// Page actions that close the popover first.
     var onAction: (Action) -> Void = { _ in }
+    /// The content grew or shrank, with a Boost or a site setting that came or went.
+    var onContentSizeChange: (NSSize) -> Void = { _ in }
 
     private let model: BrowserChromeModel
     private let root = BrowserNativeSurface()
@@ -307,9 +309,14 @@ final class BrowserSiteControlCenterViewController: NSViewController {
         more.isInteractionEnabled = tab != nil
         y += itemHeight + padding - 1
 
-        preferredContentSize = NSSize(width: width, height: y)
+        let size = NSSize(width: width, height: y)
+        let didResize = size != preferredContentSize
+        preferredContentSize = size
         // The popover offsets its content past the arrow; only the size is ours.
-        view.setFrameSize(preferredContentSize)
+        view.setFrameSize(size)
+        if didResize {
+            onContentSizeChange(size)
+        }
     }
 
     @objc private func showCertificate() {

@@ -199,3 +199,19 @@ import Testing
     #expect(controller.view.frame.origin == NSPoint(x: 13, y: 0))
     #expect(controller.view.frame.size == controller.preferredContentSize)
 }
+
+@MainActor @Test func boostRowArrowTakesItsOwnClicks() throws {
+    let row = BrowserSiteBoostRowView(frame: NSRect(x: 0, y: 0, width: 244, height: 48))
+    var toggles = 0
+    var edits = 0
+    row.onClick = { _ in toggles += 1 }
+    row.onEdit = { edits += 1 }
+    row.update(BrowserBoost(host: "example.com"))
+    row.layoutSubtreeIfNeeded()
+    let arrow = try #require(siteControlView("browser.site-control.boost-row.edit", in: row))
+    let arrowCenter = row.convert(NSPoint(x: arrow.bounds.midX, y: arrow.bounds.midY), from: arrow)
+    // hitTest takes a point in the superview's coordinates; the row's frame starts at zero.
+    #expect(row.hitTest(arrowCenter) === arrow)
+    #expect(row.hitTest(NSPoint(x: 60, y: 24)) === row)
+    #expect(toggles == 0 && edits == 0)
+}

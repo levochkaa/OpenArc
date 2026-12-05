@@ -91,7 +91,10 @@ class BrowserNativePressableView: BrowserNativeSurface {
         guard let hit = super.hitTest(point) else { return nil }
         var candidate: NSView? = hit
         while let view = candidate, view !== self {
-            if view is NSButton || (view as? NSTextField)?.isEditable == true {
+            // A control inside the row, such as a row's edit arrow, takes its own clicks.
+            if view is NSButton || (view as? NSTextField)?.isEditable == true
+                || (view as? BrowserNativePressableView)?.isInteractionEnabled == true
+            {
                 return view
             }
             candidate = view.superview

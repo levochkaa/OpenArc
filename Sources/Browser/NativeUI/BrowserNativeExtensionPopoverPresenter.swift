@@ -43,6 +43,7 @@ import SecurityInterface
             openExtension(id: id, relativeTo: anchor, preferredEdge: preferredEdge)
         }
         centerController.menuForExtension = { [weak self] in self?.menu(for: $0) ?? NSMenu() }
+        centerController.onContentSizeChange = { [weak self] size in self?.resizeCenter(to: size) }
         centerController.onAction = { [weak self] action in
             self?.close()
             let urlString = model.currentTab?.urlString ?? ""
@@ -104,8 +105,13 @@ import SecurityInterface
         model.refreshBrowserExtensions()
         _ = centerController.view
         centerController.reloadSiteSettings()
-        center.contentSize = centerController.preferredContentSize
+        // A popover keeps the size it had when last shown and drops size changes made while
+        // it was closed, so a Boost or setting added since would push the top of the content
+        // out of it. Attached again, it takes the content's size anew once shown.
+        center.contentViewController = nil
+        center.contentViewController = centerController
         center.show(relativeTo: anchor.bounds, of: anchor, preferredEdge: preferredEdge)
+        resizeCenter(to: centerController.preferredContentSize)
         onPresentationChanged()
     }
 
@@ -204,5 +210,15 @@ import SecurityInterface
             onTogglePinned: { model.toggleExtensionPinned(id: browserExtension.id)
             },
         )
+    }
+
+    private func resizeCenter(to size: NSSize) {
+        guard center.isShown, center.contentSize != size else { return }
+        let animates = center.animates
+        center.animates = false
+        // The popover follows its content's preferred size only when that changes.
+        centerController.preferredContentSize = .zero
+        centerController.preferredContentSize = size
+        center.animates = animates
     }
 }
