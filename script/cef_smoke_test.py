@@ -529,6 +529,16 @@ class Instance:
 # MARK: - System state readers
 
 
+def frontmost_bundle_id() -> str | None:
+    """The front app's bundle id, to give the front back after a step that took it on purpose."""
+    asn = run(["/usr/bin/lsappinfo", "front"], check=False, timeout=5).stdout.strip()
+    if not asn:
+        return None
+    info = run(["/usr/bin/lsappinfo", "info", "-only", "bundleid", asn], check=False, timeout=5).stdout
+    match = re.search(r'"([^"]+)"\s*$', info.strip())
+    return match.group(1) if match else None
+
+
 def frontmost_pid() -> int | None:
     result = run(["/usr/bin/lsappinfo", "front"], check=False, timeout=5)
     asn = result.stdout.strip()
@@ -726,6 +736,9 @@ class SmokeTest:
         self.webkit_server = FixtureServer(FIXTURES)
         self.instance = Instance(options.app, self.out_dir, options.identity, FIXTURES / "extension", options.engine)
         self.tabs: dict[str, str] = {}
+        # Steps that bring the copy forward by design (Settings activates OpenArc, a context menu shows in front):
+        # (start, end, why). background-launch lists their samples apart and fails only on the rest.
+        self.foreground_steps: list[tuple[float, float, str]] = []
         self.focus = FocusWatch(lambda: self.instance.pid)
         self.banners = BannerWatch(self.cua, self.out_dir)
         self.system_log = LogWatch(self.out_dir)
@@ -1888,11 +1901,21 @@ class SmokeTest:
             raise CheckFailed("the link.opening hook didn't redirect one link from another app and drop the other",
                               details)
 
-        # Steps that bring the copy forward run only with OPENARC_SMOKE_FOREGROUND=1, as background-launch would
-        # count them: a context menu shows in front (NSMenu tracks it there), and Settings activates OpenArc.
-        foreground = os.environ.get("OPENARC_SMOKE_FOREGROUND") == "1"
+        # The tab menu and Settings steps may bring the copy forward (a context menu shows in front, Settings
+        # activates OpenArc); background-launch sets their samples apart. OPENARC_SMOKE_FOREGROUND=0 leaves them out.
+        foreground = os.environ.get("OPENARC_SMOKE_FOREGROUND", "1") != "0"
+        front_before = frontmost_bundle_id() if foreground else None
+
+        def give_front_back(started: float, why: str) -> None:
+            """Hands the front back to the app that had it, then records the step as one that took it."""
+            if front_before and front_before != COPY_BUNDLE_ID and frontmost_pid() == self.instance.pid:
+                run(["/usr/bin/open", "-b", front_before], check=False, timeout=15)
+                wait_until(lambda: frontmost_pid() != self.instance.pid, 5, 0.25)
+            self.foreground_steps.append((started, time.time() + 1, why))
+
         # The tab's context menu lists the plugin's command; pressing it runs the command.
         if foreground:
+            menu_started = time.time()
             self.select(self.start_tab())
             tree = self.cua.state(pid, window_id)
             title = self.instance.eval("document.title", self.start_tab()) or "Smoke One"
@@ -1916,14 +1939,16 @@ class SmokeTest:
                 else:
                     self.cua.call("press_key", {"pid": pid, "window_id": window_id, "key": "escape"})
             after_menu = run("hello").get("count")
+            give_front_back(menu_started, "plugins: the tab's context menu")
             details["count_after_menu"] = [count, after_menu]
             if not menu_item or after_menu != count + 2:
                 raise CheckFailed("the tab menu didn't run the plugin's command", details)
         else:
-            details["tab_menu_item"] = "skipped: set OPENARC_SMOKE_FOREGROUND=1"
+            details["tab_menu_item"] = "skipped: OPENARC_SMOKE_FOREGROUND=0"
 
         # Settings › Plugins shows the plugin's text setting; what is typed there reaches the plugin.
         if foreground:
+            settings_started = time.time()
             before_settings = set(self.copy_windows())
             self.instance.cli("command", "openSettings")
             settings = self.wait_new_window(before_settings, 10)
@@ -1952,13 +1977,14 @@ class SmokeTest:
                     except RuntimeError:
                         pass
             greeting = run("hello").get("greeting")
+            give_front_back(settings_started, "plugins: Settings")
             details["settings_greeting"] = greeting
             if not field or greeting != "Ahoy from Settings":
                 details["screenshots"] = screenshots
                 raise CheckFailed(f"the Greeting setting didn't reach the plugin (field {bool(field)}, got {greeting!r})",
                                   details)
         else:
-            details["settings_greeting"] = "skipped: set OPENARC_SMOKE_FOREGROUND=1"
+            details["settings_greeting"] = "skipped: OPENARC_SMOKE_FOREGROUND=0"
 
         try:
             blocked = self.instance.cli("open", "--background", self.server.url("two.html?plugin-blocked"))
@@ -2294,18 +2320,27 @@ class SmokeTest:
     def check_background(self) -> dict:
         details = {"samples": self.focus.samples, "frontmost_hits": len(self.focus.hits),
                    "method": "lsappinfo front every 0.5 s while the copy ran"}
+        # Samples during steps that bring the copy forward on purpose are listed apart.
+        expected = [hit for hit in self.focus.hits
+                    if any(start <= hit <= end for start, end, _ in self.foreground_steps)]
+        hits = [hit for hit in self.focus.hits if hit not in expected]
+        if expected:
+            details["expected_frontmost"] = {"samples": len(expected),
+                                             "steps": sorted({why for _, _, why in self.foreground_steps})}
         # Which checks were running when the copy was in front, to find the one that took focus.
         during: dict[str, int] = {}
-        for hit in self.focus.hits:
+        for hit in hits:
             name = next((r["name"] for r in self.results if r.get("_wall") and r["_wall"][0] <= hit
                          <= (r["_wall"][1] or hit)), "between checks")
             during[name] = during.get(name, 0) + 1
         if during:
             details["hits_during"] = during
-        if self.focus.hits:
-            raise CheckFailed(f"the copy was the frontmost app in {len(self.focus.hits)} of "
+        if hits:
+            raise CheckFailed(f"the copy was the frontmost app in {len(hits)} of "
                               f"{self.focus.samples} samples, during {during}", details)
-        return {"evidence": f"the copy was never frontmost ({self.focus.samples} samples)", **details}
+        apart = (f"; {len(expected)} more during steps that bring it forward on purpose "
+                 f"({', '.join(details['expected_frontmost']['steps'])})") if expected else ""
+        return {"evidence": f"the copy was never frontmost unasked ({self.focus.samples} samples){apart}", **details}
 
     def check_stability(self) -> dict:
         alive = self.instance.alive()
