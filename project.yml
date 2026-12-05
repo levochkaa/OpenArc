@@ -275,7 +275,10 @@ targets:
         PRODUCT_NAME: OpenArc
         PRODUCT_BUNDLE_IDENTIFIER: com.levochkaa.OpenArc
         INFOPLIST_FILE: Support/OpenArc-Info.plist
-        ENABLE_APP_INTENTS_METADATA_GENERATION: NO
+        # Siri and Shortcuts read the app's intents from this metadata.
+        ENABLE_APP_INTENTS_METADATA_GENERATION: YES
+        LM_ENABLE_LINK_GENERATION: YES
+        SWIFT_EMIT_CONST_VALUE_PROTOCOLS: AppIntent EntityQuery AppEntity TransientEntity AppEnum AppShortcutProviding AppShortcutsProvider AnyResolverProviding AppIntentsPackage DynamicOptionsProvider
         SWIFT_OBJC_BRIDGING_HEADER: Sources/Browser/OpenArc-Bridging-Header.h
         # OpenArc-Swift.h imports the bridging header by name. Compile caching would otherwise
         # write its prefix-mapped /^root path, which the Objective-C++ sources cannot open.

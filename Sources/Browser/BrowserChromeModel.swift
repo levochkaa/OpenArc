@@ -699,6 +699,8 @@ enum BrowserWindowMode: Equatable {
     private let extensionActionPopupDriver: (any BrowserExtensionActionPopupDriving)?
     private let syncCoordinator: BrowserSyncCoordinating?
     private let windowTitleHandler: (String) -> Void
+    /// Offers the shown page to the person's other devices.
+    var handoffHandler: ((String, URL?, String?) -> Void)?
     private let allTabsClosedHandler: () -> Void
     private let dateProvider: () -> Date
     private let spaceIDProvider: () -> String
@@ -5165,10 +5167,16 @@ enum BrowserWindowMode: Equatable {
 
     /// The window is named after its shown tab, or its Space without one.
     func updateWindowTitle() {
-        let title = tabs.first(where: { $0.id == selectedTabID })?.displayTitle
+        let selectedTab = tabs.first(where: { $0.id == selectedTabID })
+        let title = selectedTab?.displayTitle
             ?? spaces.first(where: { $0.id == selectedSpaceID })?.title
             ?? BrowserStrings.applicationName
         windowTitleHandler(title)
+        handoffHandler?(
+            title,
+            BrowserHandoff.offeredURL(urlString: selectedTab?.urlString, isIncognito: isIncognito),
+            selectedTab?.id,
+        )
     }
 
     /// New Tab in a small window: the same results as its bar, going to `navigate`.

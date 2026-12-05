@@ -344,6 +344,7 @@ NSMenuDelegate, NSUserInterfaceValidations {
         observePlugins()
         observeContentBlocking()
         startPageWatches()
+        connectAppIntents()
         if let session = BrowserRuntimeConfiguration.currentConfiguration()?.sessionStoragePath {
             BrowserEaselStore.shared = BrowserEaselStore(
                 directory: URL(fileURLWithPath: session, isDirectory: true)
@@ -427,6 +428,20 @@ NSMenuDelegate, NSUserInterfaceValidations {
         }
     }
 
+    public func application(
+        _: NSApplication,
+        continue userActivity: NSUserActivity,
+        restorationHandler _: @escaping ([any NSUserActivityRestoring]) -> Void,
+    ) -> Bool {
+        guard let url = BrowserHandoff.handedOverURL(userActivity) else { return false }
+        openAboutLink(url)
+        return true
+    }
+
+    public func application(_: NSApplication, willContinueUserActivityWithType userActivityType: String) -> Bool {
+        userActivityType == NSUserActivityTypeBrowsingWeb
+    }
+
     public func application(_: NSApplication, open urls: [URL]) {
         for url in urls {
             if let shareID = BrowserShareLink.id(from: url) {
@@ -457,6 +472,7 @@ NSMenuDelegate, NSUserInterfaceValidations {
               profileWindowSessions.contains(where: { $0.window === window })
         else { return }
         lastKeyProfileWindow = window
+        window.userActivity?.becomeCurrent()
     }
 
     public func windowWillClose(_ notification: Notification) {
@@ -4507,6 +4523,9 @@ NSMenuDelegate, NSUserInterfaceValidations {
             defer: false,
         )
         windowReference = window
+        chromeModel.handoffHandler = { [weak window] title, url, tabID in
+            window.map { BrowserHandoff.update($0, title: title, url: url, tabID: tabID) }
+        }
         // A window without a title bar joins the Window menu by hand.
         NSApp.addWindowsItem(window, title: windowTitle(for: profile), filename: false)
         window.title = windowTitle(for: profile)
@@ -4728,6 +4747,42 @@ NSMenuDelegate, NSUserInterfaceValidations {
         }
         BrowserPageWatchChecker.shared.installNotificationDelegate()
         BrowserPageWatchChecker.shared.start()
+    }
+
+    /// Siri and Shortcuts see the pages of the profile windows, the front
+    /// window's shown page first, and open addresses as the Dock does.
+    private func connectAppIntents() {
+        guard webAppConfiguration == nil else { return }
+        let bridge = BrowserAppIntentsBridge.shared
+        bridge.pages = { [weak self] in
+            guard let self else { return [] }
+            let front = activeProfileWindowSession?.chromeModel
+            let models = (front.map { [$0] } ?? []) + profileWindowSessions.map(\.chromeModel).filter { $0 !== front }
+            var shown = [BrowserAppIntentsBridge.Page]()
+            var others = [BrowserAppIntentsBridge.Page]()
+            var seen = Set<String>()
+            for model in models where !model.isIncognito {
+                for tab in model.tabs where !seen.contains(tab.id) && !model.hasNoPage(tab.id) {
+                    guard let url = BrowserHandoff.offeredURL(urlString: tab.urlString, isIncognito: false) else {
+                        continue
+                    }
+                    seen.insert(tab.id)
+                    let page = BrowserAppIntentsBridge.Page(tabID: tab.id, title: tab.displayTitle, url: url)
+                    if tab.id == model.selectedTabID { shown.append(page) } else { others.append(page) }
+                }
+            }
+            return shown + others
+        }
+        bridge.readText = { [weak self] tabID, completion in
+            let model = self?.profileWindowSessions.map(\.chromeModel).first {
+                !$0.isIncognito && $0.tabs.contains { $0.id == tabID } && !$0.hasNoPage(tabID)
+            }
+            guard let model else { return completion(nil) }
+            model.evaluateJavaScript("(document.body && document.body.innerText) || ''", inTabWithID: tabID) {
+                completion($0)
+            }
+        }
+        bridge.open = { [weak self] url in self?.openAboutLink(url) }
     }
 
     /// Both page engines read the boosts from the catalog, which follows the preferences.

@@ -36,6 +36,10 @@
   <string>Websites you allow can know your location.</string>
   <key>NSLocationWhenInUseUsageDescription</key>
   <string>Websites you allow can know your location.</string>
+  <key>NSUserActivityTypes</key>
+  <array>
+    <string>NSUserActivityTypeBrowsingWeb</string>
+  </array>
   <key>CFBundleURLTypes</key>
   <array>
     <dict>
