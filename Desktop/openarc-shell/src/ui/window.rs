@@ -259,6 +259,8 @@ pub struct BrowserWindow {
     /// The tab whose title is being renamed in its row.
     renaming: Option<sidebar::Renaming>,
     resizing_sidebar: bool,
+    /// The resize sits at the default width it snapped to.
+    sidebar_snapped: bool,
     focus_handle: FocusHandle,
     save_task: Option<Task<()>>,
     renders: u64,
@@ -324,6 +326,7 @@ impl BrowserWindow {
             loading_indicator: Default::default(),
             remote_task: None,
             resizing_sidebar: false,
+            sidebar_snapped: false,
             focus_handle: cx.focus_handle(),
             save_task: None,
             renders: 0,
@@ -1393,10 +1396,16 @@ impl Render for BrowserWindow {
                                 if this.sidebar_visible {
                                     this.toggle_sidebar(&ToggleSidebar, window, cx);
                                 }
-                            } else if (x - theme::SIDEBAR_WIDTH).abs() < theme::SIDEBAR_SNAP_THRESHOLD {
+                            } else if (x - theme::SIDEBAR_WIDTH).abs() <= theme::SIDEBAR_SNAP_THRESHOLD {
                                 this.sidebar_width = theme::SIDEBAR_WIDTH;
+                                // The trackpad taps as the width snaps, as AppKit's resize handle does.
+                                if !this.sidebar_snapped {
+                                    openarc_native::haptic_alignment();
+                                }
+                                this.sidebar_snapped = true;
                             } else {
                                 this.sidebar_width = x.clamp(theme::SIDEBAR_WIDTH, theme::SIDEBAR_MAX_WIDTH);
+                                this.sidebar_snapped = false;
                             }
                             cx.notify();
                         }))

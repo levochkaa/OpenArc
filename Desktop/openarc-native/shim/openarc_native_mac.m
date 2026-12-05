@@ -338,3 +338,9 @@ void oa_native_ignore_mouse(void* view) {
   host.window.hasShadow = NO;
   [host.window orderFront:nil];
 }
+
+/// The trackpad's alignment tap, as a resize snapping to a width gives.
+void oa_native_haptic_alignment(void) {
+  [NSHapticFeedbackManager.defaultPerformer performFeedbackPattern:NSHapticFeedbackPatternAlignment
+                                                   performanceTime:NSHapticFeedbackPerformanceTimeNow];
+}

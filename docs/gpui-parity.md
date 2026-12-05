@@ -165,7 +165,8 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
 - Pinned sidebar show and hide, 0.08 s (spec); the hover sidebar (reveal delay 0.07 s, spring 0.17 s / 0.8) with
   pointer dismissal; sidebar on the right (View → Move Sidebar).
 - Sidebar resizing: snap to the default within 14 pt, double click restores it, below 82 pt hides it, at most
-  500 pt, haptics (`BrowserNativeResizeHandle`). GPUI: free drag between 180 and 480 pt only.
+  500 pt, haptics (`BrowserNativeResizeHandle`). GPUI: all of it, the trackpad's alignment tap as the width snaps
+  included. Left: the handle's line while the pointer is over the edge.
 - Fullscreen keeping the hover sidebar; web-app windows (`BrowserWebAppRootView`); incognito windows; several
   windows; small window and Peek (`BrowserPeekPanel`).
 

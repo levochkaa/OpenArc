@@ -35,6 +35,7 @@ mod ffi {
         pub fn oa_native_popup_menu(view: *mut c_void, x: f64, y: f64, items: *const super::MenuEntry, count: i32) -> i32;
         pub fn oa_native_perform_close(view: *mut c_void);
         pub fn oa_native_ignore_mouse(view: *mut c_void);
+        pub fn oa_native_haptic_alignment();
     }
 }
 
@@ -309,4 +310,13 @@ pub unsafe fn popup_menu(view: *mut std::ffi::c_void, x: f64, y: f64, items: &[M
 pub unsafe fn ignore_mouse(view: *mut std::ffi::c_void) {
     // SAFETY: the caller vouches for the view.
     unsafe { ffi::oa_native_ignore_mouse(view) }
+}
+
+/// macOS: the trackpad's alignment tap, as a resize snapping to a width gives; nothing elsewhere.
+pub fn haptic_alignment() {
+    #[cfg(target_os = "macos")]
+    // SAFETY: no arguments; AppKit's shared performer.
+    unsafe {
+        ffi::oa_native_haptic_alignment()
+    }
 }
