@@ -39,11 +39,20 @@ struct BrowserAgentError: Error {
     /// Each agent session's tabs: the ones it opened, and the one its commands go to.
     var sessions = [String: BrowserAgentSession]()
 
-    var refsByTab = [String: (urlString: String, refs: [Int: String])]()
+    /// Refs by DOM node, for the document (`documentID`) the snapshot read; a new document drops them.
+    var refsByTab = [String: (document: String, refs: [Int: String])]()
+    /// What each ref showed in its tab's snapshots, to tell a gone or changed element from the one the agent saw.
+    var refLabels = [String: [String: CoreAgentRefLabel]]()
+    /// The highest ref number a tab handed out, over all its documents: a new document's refs go on from it, so a
+    /// ref from an earlier page never names an element of the new one.
+    var refFloor = [String: Int]()
+    /// Refs of a tab's earlier documents, to say so when an agent uses one.
+    var retiredRefs = [String: Set<String>]()
     var sealedTabs = [String: String]()
     /// Each tab's last outline per scope, so the next snapshot can say what changed.
     var outlinesByTab = [String: (urlString: String, outlines: [String: String])]()
-    /// Tabs whose last snapshot came from the page's own DOM: their refs live in the page, in `window[scriptRefsKey]`.
+    /// Tabs whose last snapshot came from the page's own DOM, by document: their refs live in the page, in
+    /// `window[scriptRefsKey]`.
     var scriptRefTabs = [String: String]()
     let scriptRefsKey = "__openArcAgentRefs" + UUID().uuidString.prefix(8)
 
@@ -117,62 +126,6 @@ struct BrowserAgentError: Error {
     func handle(method: String, params: [String: Any]) async throws -> Any {
         touchSession(params)
         return try await answer(method: method, params: params)
-    }
-
-    private func answer(method: String, params: [String: Any]) async throws -> Any {
-        switch method {
-        case "status": status()
-        case "tabs": try tabList(params)
-        case "profiles": profileList()
-        case "open": try await open(params)
-        case "select": try select(params)
-        case "close": try close(params)
-        case "navigate": try await navigate(params)
-        case "back": try await history(params, forward: false)
-        case "forward": try await history(params, forward: true)
-        case "reload": try await reload(params)
-        case "read": try await read(params)
-        case "snapshot": try await snapshot(params)
-        case "click": try await reportingChanges(params) { try await self.click(params) }
-        case "fill": try await reportingChanges(params) { try await self.fill(params) }
-        case "type": try await reportingChanges(params) { try await self.type(params) }
-        case "press": try await reportingChanges(params) { try await self.press(params) }
-        case "scroll": try await reportingChanges(params) { try await self.scroll(params) }
-        case "screenshot": try await screenshot(params)
-        case "eval": try await evaluate(params)
-        case "wait": try await wait(params)
-        case "hover": try await reportingChanges(params) { try await self.hover(params) }
-        case "dblclick": try await reportingChanges(params) { try await self.click(params, count: 2) }
-        case "choose": try await reportingChanges(params) { try await self.choose(params) }
-        case "check": try await reportingChanges(params) { try await self.check(params, on: true) }
-        case "uncheck": try await reportingChanges(params) { try await self.check(params, on: false) }
-        case "upload": try await reportingChanges(params) { try await self.upload(params) }
-        case "pdf": try await pdf(params)
-        case "viewport": try await viewport(params)
-        case "history": try history(params)
-        case "notes": try notes(params)
-        case "note": try note(params)
-        case "downloads": try downloads(params)
-        case "download": try await download(params)
-        case "logins": logins(params)
-        case "signin": try await signIn(params)
-        case "bookmarks": try bookmarks(params)
-        case "spaces": try spaceList(params)
-        case "space.new": try newSpace(params)
-        case "space.select": try selectSpace(params)
-        case "space.update": try updateSpace(params)
-        case "pin": try pin(params)
-        case "split": try split(params)
-        case "commandbar": try commandBar(params)
-        case "batch": try await batch(params)
-        case "here": try await here(params)
-        case "commands": try commands(params)
-        case "command": try command(params)
-        case let method where method.hasPrefix("scripts."): try await scripts(method, params)
-        case let method where method.hasPrefix("themes."): try themes(method, params)
-        case let method where method.hasPrefix("plugins."): try await plugins(method, params)
-        default: throw BrowserAgentError("Unknown command \(method). Run `openarc help`.")
-        }
     }
 
     /// The windows of the profile `params` names by id or name, key window first; every window without one.
@@ -334,18 +287,29 @@ struct BrowserAgentError: Error {
         _ tab: BrowserChromeModel.Tab,
     ) async throws -> (outline: String, previous: String?) {
         let interactive = params["interactive"] as? Bool ?? false
+        let document = await documentID(model, tab)
         let outline: String
         if await (try? devTools(model, tab.id, "Accessibility.enable")) != nil {
-            outline = try await accessibilityOutline(params, interactive: interactive, model, tab)
+            outline = try await accessibilityOutline(params, interactive: interactive, document: document, model, tab)
             scriptRefTabs[tab.id] = nil
         } else {
             // An engine without DevTools: the page outlines its own DOM.
             let root: String? =
                 if params["ref"] != nil || params["selector"] != nil {
-                    try await node(params, model, tab)[Self.scriptNodeKey] as? String
+                    try await node(params, model, tab, reading: true)[Self.scriptNodeKey] as? String
                 } else {
                     nil
                 }
+            if scriptRefTabs[tab.id] != document {
+                retire(tab.id)
+                // The page's store numbers refs on from the tab's earlier documents.
+                if let store = Self.javaScriptLiteral(scriptRefsKey) {
+                    _ = try? await run(model, tab.id, script: """
+                    window[\(store)] ??= {byRef: new Map(), refOf: new WeakMap(), next: \(refFloor[tab.id, default: 0] +
+                        1)}
+                    """)
+                }
+            }
             let script = BrowserAgentSnapshot.pageOutlineScript(
                 storeKey: scriptRefsKey,
                 interactiveOnly: interactive,
@@ -356,8 +320,16 @@ struct BrowserAgentError: Error {
             }
             outline = pageOutline
             refsByTab[tab.id] = nil
-            scriptRefTabs[tab.id] = tab.urlString
+            scriptRefTabs[tab.id] = document
         }
+        var labels = refLabels[tab.id] ?? [:]
+        for label in coreAgentRefLabels(outline: outline) {
+            labels[label.reference] = label
+            if let number = Int(label.reference.dropFirst()) {
+                refFloor[tab.id] = max(refFloor[tab.id, default: 0], number)
+            }
+        }
+        refLabels[tab.id] = labels
         // The diff compares with the last outline of the same page, scope and filter.
         let key = "\(interactive) \(params["ref"] ?? "") \(params["selector"] ?? "")"
         var outlines = outlinesByTab[tab.id]
@@ -374,24 +346,17 @@ struct BrowserAgentError: Error {
 
     /// A DOM node from a snapshot ref or a CSS selector, in DevTools' terms; on an engine without DevTools' DOM, a
     /// script node (`scriptNodeKey`) that finds the element in the page.
+    /// A ref names the element the agent saw: one from an earlier document, gone from the page or turned into
+    /// another control is refused with what happened, and nothing acts on it. `reading` lets a read find the same
+    /// control again when the page redrew it, if exactly one has its role and name.
     func node(
         _ params: [String: Any],
         _ model: BrowserChromeModel,
         _ tab: BrowserChromeModel.Tab,
+        reading: Bool = false,
     ) async throws -> [String: Any] {
         if let ref = params["ref"] as? String {
-            let name = ref.hasPrefix("@") ? String(ref.dropFirst()) : ref
-            let missing = "No \(ref) on this page. Take a fresh snapshot."
-            if let known = refsByTab[tab.id], known.urlString == tab.urlString,
-               let backendID = known.refs.first(where: { $0.value == name })?.key
-            {
-                _ = try await devTools(model, tab.id, "DOM.enable")
-                return ["backendNodeId": backendID]
-            }
-            guard scriptRefTabs[tab.id] == tab.urlString, let literal = Self.javaScriptLiteral(name),
-                  let store = Self.javaScriptLiteral(scriptRefsKey)
-            else { throw BrowserAgentError(missing) }
-            return [Self.scriptNodeKey: "window[\(store)]?.byRef.get(\(literal))", Self.scriptNodeMissingKey: missing]
+            return try await refNode(ref, model, tab, reading: reading)
         }
         let selector = try requiredString(params, "selector")
         guard await (try? devTools(model, tab.id, "DOM.enable")) != nil else {
@@ -478,6 +443,62 @@ struct BrowserAgentError: Error {
         return nil
     }
 
+    private func answer(method: String, params: [String: Any]) async throws -> Any {
+        switch method {
+        case "status": status()
+        case "tabs": try tabList(params)
+        case "profiles": profileList()
+        case "open": try await open(params)
+        case "select": try select(params)
+        case "close": try close(params)
+        case "navigate": try await navigate(params)
+        case "back": try await history(params, forward: false)
+        case "forward": try await history(params, forward: true)
+        case "reload": try await reload(params)
+        case "read": try await read(params)
+        case "snapshot": try await snapshot(params)
+        case "click": try await reportingChanges(params) { try await self.click(params) }
+        case "fill": try await reportingChanges(params) { try await self.fill(params) }
+        case "type": try await reportingChanges(params) { try await self.type(params) }
+        case "press": try await reportingChanges(params) { try await self.press(params) }
+        case "scroll": try await reportingChanges(params) { try await self.scroll(params) }
+        case "screenshot": try await screenshot(params)
+        case "eval": try await evaluate(params)
+        case "wait": try await wait(params)
+        case "hover": try await reportingChanges(params) { try await self.hover(params) }
+        case "dblclick": try await reportingChanges(params) { try await self.click(params, count: 2) }
+        case "choose": try await reportingChanges(params) { try await self.choose(params) }
+        case "check": try await reportingChanges(params) { try await self.check(params, on: true) }
+        case "uncheck": try await reportingChanges(params) { try await self.check(params, on: false) }
+        case "upload": try await reportingChanges(params) { try await self.upload(params) }
+        case "pdf": try await pdf(params)
+        case "viewport": try await viewport(params)
+        case "history": try history(params)
+        case "notes": try notes(params)
+        case "note": try note(params)
+        case "downloads": try downloads(params)
+        case "download": try await download(params)
+        case "logins": logins(params)
+        case "signin": try await signIn(params)
+        case "bookmarks": try bookmarks(params)
+        case "spaces": try spaceList(params)
+        case "space.new": try newSpace(params)
+        case "space.select": try selectSpace(params)
+        case "space.update": try updateSpace(params)
+        case "pin": try pin(params)
+        case "split": try split(params)
+        case "commandbar": try commandBar(params)
+        case "batch": try await batch(params)
+        case "here": try await here(params)
+        case "commands": try commands(params)
+        case "command": try command(params)
+        case let method where method.hasPrefix("scripts."): try await scripts(method, params)
+        case let method where method.hasPrefix("themes."): try themes(method, params)
+        case let method where method.hasPrefix("plugins."): try await plugins(method, params)
+        default: throw BrowserAgentError("Unknown command \(method). Run `openarc help`.")
+        }
+    }
+
     /// DevTools' answer as JSON text.
     private func devToolsAnswer(
         _ model: BrowserChromeModel,
@@ -515,17 +536,21 @@ struct BrowserAgentError: Error {
     private func accessibilityOutline(
         _ params: [String: Any],
         interactive: Bool,
+        document: String,
         _ model: BrowserChromeModel,
         _ tab: BrowserChromeModel.Tab,
     ) async throws -> String {
         let tree = try await devToolsTree(model, tab.id)
         var known = refsByTab[tab.id]
-        if known?.urlString != tab.urlString {
-            known = (tab.urlString, [:])
+        if known?.document != document {
+            retire(tab.id)
+            // A placeholder ref on no node carries the numbering on from the tab's earlier documents.
+            let floor = refFloor[tab.id, default: 0]
+            known = (document, floor > 0 ? [Self.numberingNode: "e\(floor)"] : [:])
         }
         let scope: Int? =
             if params["ref"] != nil || params["selector"] != nil {
-                try await backendID(of: node(params, model, tab), model, tab.id)
+                try await backendID(of: node(params, model, tab, reading: true), model, tab.id)
             } else {
                 nil
             }
@@ -538,7 +563,7 @@ struct BrowserAgentError: Error {
             refs: &refs,
             scope: scope,
         ) else { throw BrowserAgentError("That element is not in the page's accessibility tree.") }
-        refsByTab[tab.id] = (tab.urlString, refs)
+        refsByTab[tab.id] = (document, refs)
         return outline
     }
 
@@ -627,6 +652,7 @@ struct BrowserAgentError: Error {
         }
         model.closeTab(id: tab.id)
         refsByTab[tab.id] = nil
+        refLabels[tab.id] = nil
         scriptRefTabs[tab.id] = nil
         sealedTabs[tab.id] = nil
         return ["closed": tab.id]
@@ -674,7 +700,7 @@ struct BrowserAgentError: Error {
             "captureBeyondViewport": params["fullPage"] as? Bool ?? false,
         ]
         if params["ref"] != nil || params["selector"] != nil {
-            capture["clip"] = try await clip(of: node(params, model, tab), model, tab.id)
+            capture["clip"] = try await clip(of: node(params, model, tab, reading: true), model, tab.id)
             capture["captureBeyondViewport"] = true
         }
         let annotated = params["annotate"] as? Bool == true

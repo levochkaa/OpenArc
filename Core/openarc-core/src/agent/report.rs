@@ -368,6 +368,38 @@ pub fn click_check_function() -> String {
     .to_owned()
 }
 
+/// What a snapshot showed for a ref, to tell later whether the element it names is still the same control.
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct CoreAgentRefLabel {
+    pub reference: String,
+    pub role: String,
+    pub name: String,
+}
+
+/// Every ref in an outline with the role and name it showed.
+#[uniffi::export(name = "core_agent_ref_labels")]
+pub fn ref_labels(outline: String) -> Vec<CoreAgentRefLabel> {
+    outline
+        .split('\n')
+        .map(Line::read)
+        .filter_map(|line| {
+            Some(CoreAgentRefLabel {
+                reference: line.reference?.to_owned(),
+                role: line.role.to_owned(),
+                name: line.name.unwrap_or("").to_owned(),
+            })
+        })
+        .collect()
+}
+
+/// Whether the element a ref names has become another control since the snapshot: its role changed, or its name
+/// changed beyond one containing the other ("Follow" to "Following" stays the same button).
+#[uniffi::export(name = "core_agent_ref_drifted")]
+pub fn ref_drifted(role_was: String, name_was: String, role_now: String, name_now: String) -> bool {
+    let (was, now) = (name_was.trim().to_lowercase(), name_now.trim().to_lowercase());
+    role_was != role_now || !(was == now || was.is_empty() || now.is_empty() || was.contains(&now) || now.contains(&was))
+}
+
 #[uniffi::export(name = "core_agent_snapshot_budget")]
 pub fn snapshot_budget() -> u32 {
     SNAPSHOT_BUDGET as u32
@@ -517,5 +549,24 @@ mod tests {
             attributes("textbox \"Name\" [ref=e1] value=\"a b [c]\" [required]"),
             ["[ref=e1]", "value=\"a b [c]\"", "[required]"]
         );
+    }
+    #[test]
+    fn refs_keep_their_labels() {
+        let labels = ref_labels("- heading \"Form\"\n  - button \"Save\" [ref=e2] [disabled]\n  - textbox [ref=e3]".into());
+        assert_eq!(
+            labels,
+            [
+                CoreAgentRefLabel { reference: "e2".into(), role: "button".into(), name: "Save".into() },
+                CoreAgentRefLabel { reference: "e3".into(), role: "textbox".into(), name: String::new() },
+            ]
+        );
+    }
+
+    #[test]
+    fn drift_is_another_control() {
+        assert!(!ref_drifted("button".into(), "Follow".into(), "button".into(), "Following".into()));
+        assert!(ref_drifted("button".into(), "Save".into(), "link".into(), "Save".into()));
+        assert!(ref_drifted("button".into(), "Save".into(), "button".into(), "Delete".into()));
+        assert!(!ref_drifted("textbox".into(), String::new(), "textbox".into(), "Email".into()));
     }
 }

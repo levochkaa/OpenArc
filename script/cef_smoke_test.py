@@ -1412,6 +1412,14 @@ class SmokeTest:
             wrong["batch"] = (batch.stdout + batch.stderr).strip()[:600]
         if "- button \"Accept\"" not in batch.stdout and "removed" not in batch.stdout:
             wrong["batch-accept"] = "accepting the banner did not report it gone"
+        # The banner is gone: its button's ref says so instead of acting on a detached element.
+        try:
+            self.instance.cli("click", "--tab", tab, refs["Accept"])
+            wrong["gone"] = "a click on the removed Accept button went through"
+        except RuntimeError as error:
+            steps["gone"] = str(error)
+            if "gone from the page" not in str(error) or "Accept" not in str(error):
+                wrong["gone"] = str(error)
         page = self.instance.eval("window.smoke", tab) or {}
         steps["page"] = page
         if (page.get("saved") or {}).get("title") != "Smoke title":
@@ -1421,6 +1429,14 @@ class SmokeTest:
         steps["navigate"] = moved.get("changes")
         if "two.html" not in (steps["navigate"] or "").split("\n")[0]:
             wrong["navigate"] = steps["navigate"]
+        # A ref from the page before the navigation names nothing on the new one.
+        try:
+            self.instance.cli("click", "--tab", tab, refs["Title"])
+            wrong["earlier"] = "a ref from the previous page acted on the new one"
+        except RuntimeError as error:
+            steps["earlier"] = str(error)
+            if "earlier page" not in str(error):
+                wrong["earlier"] = str(error)
         self.instance.cli("close", tab)
         details = {"method": "agent-changes.html: results from a 700 ms request after a click, a Save button enabled "
                              "400 ms after typing, a fixed cookie banner over a button, a link to two.html",

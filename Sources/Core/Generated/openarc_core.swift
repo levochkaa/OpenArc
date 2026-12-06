@@ -7767,6 +7767,67 @@ public func FfiConverterTypeCoreAgentRef_lift(_ buf: RustBuffer) throws -> CoreA
 
 
 /**
+ * What a snapshot showed for a ref, to tell later whether the element it names is still the same control.
+ */
+public struct CoreAgentRefLabel: Equatable, Hashable {
+    public var reference: String
+    public var role: String
+    public var name: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(reference: String, role: String, name: String) {
+        self.reference = reference
+        self.role = role
+        self.name = name
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreAgentRefLabel: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreAgentRefLabel: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreAgentRefLabel {
+        return
+            try CoreAgentRefLabel(
+                reference: FfiConverterString.read(from: &buf), 
+                role: FfiConverterString.read(from: &buf), 
+                name: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreAgentRefLabel, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.reference, into: &buf)
+        FfiConverterString.write(value.role, into: &buf)
+        FfiConverterString.write(value.name, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreAgentRefLabel_lift(_ buf: RustBuffer) throws -> CoreAgentRefLabel {
+    return try FfiConverterTypeCoreAgentRefLabel.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreAgentRefLabel_lower(_ value: CoreAgentRefLabel) -> RustBuffer {
+    return FfiConverterTypeCoreAgentRefLabel.lower(value)
+}
+
+
+/**
  * The sites where one list stays out, under the list's name.
  */
 public struct CoreAllowedSites: Equatable, Hashable {
@@ -34357,6 +34418,31 @@ fileprivate struct FfiConverterSequenceTypeCoreAgentRef: FfiConverterRustBuffer 
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeCoreAgentRefLabel: FfiConverterRustBuffer {
+    typealias SwiftType = [CoreAgentRefLabel]
+
+    public static func write(_ value: [CoreAgentRefLabel], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeCoreAgentRefLabel.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [CoreAgentRefLabel] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [CoreAgentRefLabel]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeCoreAgentRefLabel.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeCoreAllowedSites: FfiConverterRustBuffer {
     typealias SwiftType = [CoreAllowedSites]
 
@@ -38145,6 +38231,32 @@ public func coreAgentQuietWatchScript(key: String) -> String  {
         uniffiCallStatus in
     uniffi_openarc_core_fn_func_core_agent_quiet_watch_script(
         FfiConverterString.lower(key),uniffiCallStatus
+    )
+})
+}
+/**
+ * Whether the element a ref names has become another control since the snapshot: its role changed, or its name
+ * changed beyond one containing the other ("Follow" to "Following" stays the same button).
+ */
+public func coreAgentRefDrifted(roleWas: String, nameWas: String, roleNow: String, nameNow: String) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_agent_ref_drifted(
+        FfiConverterString.lower(roleWas),
+        FfiConverterString.lower(nameWas),
+        FfiConverterString.lower(roleNow),
+        FfiConverterString.lower(nameNow),uniffiCallStatus
+    )
+})
+}
+/**
+ * Every ref in an outline with the role and name it showed.
+ */
+public func coreAgentRefLabels(outline: String) -> [CoreAgentRefLabel]  {
+    return try!  FfiConverterSequenceTypeCoreAgentRefLabel.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_agent_ref_labels(
+        FfiConverterString.lower(outline),uniffiCallStatus
     )
 })
 }
@@ -43416,6 +43528,12 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_agent_quiet_watch_script() != 7331) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_agent_ref_drifted() != 6627) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_agent_ref_labels() != 30589) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_agent_snapshot_budget() != 4133) {

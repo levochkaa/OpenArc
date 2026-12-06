@@ -78,7 +78,7 @@ extension BrowserAgentService {
         guard let refs = refsByTab[tab.id]?.refs else { return [] }
         var boxes = [[String: Any]]()
         for (backendID, ref) in refs.sorted(by: { $0.value.localizedStandardCompare($1.value) == .orderedAscending }) {
-            guard boxes.count < Self.maximumLabels,
+            guard backendID != Self.numberingNode, boxes.count < Self.maximumLabels,
                   let quads = try? await devTools(model, tab.id, "DOM.getContentQuads", ["backendNodeId": backendID]),
                   let quad = (quads["quads"] as? [[Double]])?.first, quad.count == 8
             else { continue }
