@@ -780,22 +780,54 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   `en.lproj/Localizable.strings` (`settings/strings.rs`), the command list from `BrowserKeyboardShortcuts.swift`
   (`script/gpui_shell/shortcut_catalog.py` writes `settings/shortcut_catalog.rs`). Steps `settings-<pane>`:
   Accounts 0.9 %, General 1.7 %, Profiles 1.5 %, Max 5.2 %, Links 1.4 %, Shortcuts 3.2 %, Icon 0.8 %, Advanced 1.5 %
-  (the first screen of each pane; text rendering makes most of what remains). What the shell acts on at once: the
-  search engine, Appearance (`set_app_appearance`), Adaptive Dark Mode, the content blocker and its allowed sites,
-  Picture in Picture, haptics, Ask before moving to another profile, Restore windows, the download folder, the
-  temporary tabs' lifetime (kept with the session), the Dock icon. Kept but not acted on by the shell yet: updates and the edition,
-  Theme, sidebar position, the previews, Warn Before Quitting, the blurred background (the shell draws it solid),
-  the split focus ring, Battery Saver, plugins (their switches show off and stay unchangeable: the shell runs no
-  plugins), small-window and Peek options, link rules, sound effects, window dragging, the bookmarks bar and the
-  toolbar, theme sharing, agents, protected video and the engine switches (the shell runs the Chrome engine), Boosts
-  on or off (read at launch), new-document app, recorded shortcuts (the shell's keys stay its own), Max (no Apple
-  Intelligence features yet). Left: Accounts shows the
-  signed-out panel only (no sign-in in the shell); Export Data is unavailable (the recovery export is the AppKit
-  session model's); a profile's Open is unavailable (profiles belong to Spaces in the shell); Update Now reloads the
-  lists the AppKit interface downloaded instead of downloading; Max's banner and feature pictures are drawn by the
-  shim from `BrowserMaxSettingsViewController`'s and `BrowserMaxFeaturePicture`'s code, and its rows sit 3–4 pt
-  lower from the second one on; text fields keep their whole text where AppKit's
-  borderless ones truncate with an ellipsis; light mode is unchecked against AppKit.
+  (the first screen of each pane; text rendering makes most of what remains; Max 3.1 % since its rows keep AppKit's
+  heights). What the shell acts on at once: the search engine, Appearance (`set_app_appearance`), Adaptive Dark Mode,
+  the content blocker and its allowed sites, Picture in Picture, haptics, Ask before moving to another profile,
+  Restore windows, the download folder, the temporary tabs' lifetime (kept with the session), the Dock icon, agent
+  access (the shell serves the agent socket), and:
+  - **Sidebar Position** and View ▸ Move Sidebar to the Right or Left (`ToggleSidebarPosition`), also the welcome's
+    choice: every window mirrors its layout from the sidebar's edge (`from_sidebar_edge`: the sidebar, its resize
+    edge, the page, the Library, the hover sidebar, the loading bar, the prompts, the theme editor) and the header
+    mirrors its row as AppKit's does. Steps `sidebar-right` 0.1 %, `sidebar-right-hidden` 0.0 %,
+    `sidebar-right-shown` 0.1 %, `sidebar-left` 0.1 %. The Library keeps its inner layout on the right, as AppKit's.
+  - **Theme**: `<config>/themes/<name>.json` read through the core (`ui/interface_theme.rs`), its colors over the
+    chrome's for each appearance, role by role; Settings applies it at once, and the choice and the file are read
+    again at most once a second as windows draw. Step `interface-theme` 0.4 % (run by name: it writes a theme into
+    both copies' config folders). Not applied yet: its metrics, type, hidden parts and icons (the shell's sizes are
+    constants), and themes from plugins.
+  - **Boosts** on or off: every window's open pages restyle or reload at once, as an edit brings them along.
+  - **Recorded shortcuts** (`ui/shortcut_overrides.rs`): the overrides bind over the shell's keys at launch and after
+    each change, an overridden command losing its default keys, and the menus list the new ones; commands the shell
+    does not do yet keep no keys. Steps `shortcut-old-key` 0.1 %, `shortcut-recorded` 0.0 %,
+    `shortcut-recorded-back` 0.1 % (run by name, ⌃⌘S recorded for the sidebar in both copies). Found on the way: a
+    shortcut taken by an item outside the shortcut list, such as Format ▸ Bold's ⌘B, can be recorded in both
+    interfaces, and the key then reaches that item first.
+  - **The engine switches**: turning the Chrome engine on or off for an engine the shell does not run asks to
+    relaunch in a sheet with AppKit's text and buttons, and Relaunch Now starts the app again with the same
+    arguments (`settings-engine-relaunch` 11.5 %: Relaunch Now is not tinted as the default button in the GPUI copy
+    in the background). WebKit and Ladybird for every page are kept for the AppKit interface: the shell runs on CEF
+    or the Chrome engine only and has no WebKit or Ladybird pages beside them (`--openarc-engine=webkit` is a launch of
+    its own).
+  - **Userscripts** (`userscripts.rs`): Chrome engine pages run `<config>/scripts/*.user.js` as each document
+    starts, with the Boosts, as the Mac app's Chrome engine tabs do (`@noframes` in the main frame only, none in
+    private pages; the folder is read again when a file changes). Step `userscript` 0.4 % (run by name).
+
+  Kept but not acted on by the shell yet: updates and the edition (the shell has no updater: as with automatic
+  updates off in the AppKit interface it never checks, and Sparkle stays the Mac app's), the link previews (Recent
+  Pages, Mail and Folder previews: the shell has no hover previews of pinned tabs and folders yet), plugins (their
+  switches show off and stay unchangeable: the shell starts no plugin host, so their commands, views, toolbar and
+  menu items and hooks wait for it, and on Linux and Windows the core has no sandbox for one), protected video (the
+  shell has no WebKit pages to move streaming sites to, and FairPlay in Chromium is the engine's), Max (every
+  feature needs Apple Intelligence, which the shell does not call; the pane keeps the choices), Warn Before Quitting,
+  the blurred background (the shell draws it solid), the split focus ring, Battery Saver, small-window and Peek
+  options, link rules, sound effects, window dragging, the bookmarks bar and the toolbar, theme sharing,
+  new-document app. Left: Accounts shows the signed-out panel only (no sign-in in the shell); Export Data is
+  unavailable (the recovery export is the AppKit session model's); a profile's Open is unavailable (profiles belong
+  to Spaces in the shell); Update Now reloads the lists the AppKit interface downloaded instead of downloading;
+  Max's banner and feature pictures are drawn by the shim from `BrowserMaxSettingsViewController`'s and
+  `BrowserMaxFeaturePicture`'s code; light mode is unchecked against AppKit. A field's text too long for it ends with
+  an ellipsis while it is not being edited, as AppKit's borderless fields do (no step scrolls to one yet). A switch
+  answers a press from assistive technology even scrolled out of view.
 - About (`BrowserAboutView`): `ui/about.rs`, 440 × 420 pt under a transparent 32 pt title bar, a quarter of the free
   height down the screen as `NSWindow.center` places it, the engine's version from the framework's Info.plist, the
   credits' links opening in a tab. Step `about` 4.1 % (the copies' names differ: "OpenArc Parity AppKit", "… GPUI").
@@ -806,7 +838,8 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   and the shortcuts. Steps `onboarding-welcome` 1.1 %, `-import` 2.2 %, `-look` 2.2 %, `-default` 0.6 %, `-done`
   0.8 %. Left: the import brings site searches only; Spaces, bookmarks, passwords, history, sign-ins and extensions
   stay with the AppKit interface's importer (the shell has no bookmarks store, and Spaces need the session to take an
-  imported sidebar); Safari's export archive cannot be chosen yet; the steps cut over without the 0.25 s fade.
+  imported sidebar); Safari's export archive cannot be chosen yet. A new step fades in over the one left in
+  0.25 s, as AppKit's do (none with reduced motion).
 - The task manager (`BrowserTaskManagerWindow`): Help ▸ Troubleshooting ▸ Open Task Manager opens
   `ui/task_manager.rs` with the app's processes (`openarc-native`'s `processes`: the kernel on macOS, `/proc` on
   Linux), refreshed every 1.5 s, and End Process. Step `task-manager` 7.3 %, nearly all of it the rows, which list
