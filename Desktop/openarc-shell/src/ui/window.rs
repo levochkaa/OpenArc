@@ -2431,19 +2431,8 @@ impl BrowserWindow {
                             .relative()
                             .child(div().absolute().top(px(0.)).bottom(px(0.)).left(-shift).w(width).child(page))
                             .child(rounded_corners(corners)),
-                        (None, None) => frame.child(
-                            div()
-                                .size_full()
-                                .flex()
-                                .items_center()
-                                .justify_center()
-                                .text_color(theme.sidebar_dim_text)
-                                .child(if cfg!(target_os = "macos") {
-                                    "Press ⌘T to open a page"
-                                } else {
-                                    "Press Ctrl+T to open a page"
-                                }),
-                        ),
+                        // No tab shown: the page's frame stays empty, as the AppKit window's does.
+                        (None, None) => frame,
                     }),
             )
     }
