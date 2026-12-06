@@ -51,8 +51,7 @@ script/gpui_shell/parity.py stop
   without NSPopover's shadow margin (13 pt), and where it sits from the window's origin (`popup` in `results.json`).
   `popup_arrow` cuts the arrow a GPUI popover draws inside its window off its picture. A `record_popup` step records
   each copy's window region with all of the copy's windows in it (`frames app:PID:…`), so a popover's open or close
-  curve shows; a `press` with `fallback_menubar` presses that menu item in the AppKit copy when its popover lists
-  no accessibility, as a site control center opened again does now and then.
+  curve shows.
 - **Pictures.** For each step: both windows and a third pane with the pixels that differ (more than 24 levels of
   gray), and the share of such pixels (`<step>.compare.png`).
 - **Motion.** A step with `record` captures both windows with ScreenCaptureKit (`parity/frames.swift`, up to
@@ -288,8 +287,8 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   Summarize needs Apple Intelligence, which the shell can't reach, so Reader's summary says so (Notify Me and New
   Boost from Description open their sheets from `ui/window/page_extras.rs`); on Windows and Linux the panel shows without the Chrome engine's site
   settings, DevTools or the native popover motion. AppKit's own popover fix from the comparison: its connection
-  chip cut the last letter of "Not Secure". Still open there: a control center opened a second time is at times
-  missing from accessibility (the parity steps then press the View menu's item).
+  chip cut the last letter of "Not Secure", and a popover shown again while it was still closing came back
+  without its place in the accessibility tree (`BrowserNativePopover` now waits for the close to end).
 - The built-in blocker (`BrowserContentBlocking.swift`). GPUI: `content_blocking.rs` keeps the core's blocker with
   the Mac app's settings and lists (its last download in Application Support, else the app's copy) and hands it to
   the Chrome engine through the shim's `setRequestFilter:` before the engine starts; every frame's new document runs

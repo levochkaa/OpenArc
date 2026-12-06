@@ -914,12 +914,10 @@ SCENARIO: list[dict] = [
      "settle": 1.0, "popup_arrow": 11},
     {"name": "site-controls-reader-open", "menubar_press": "View > Open Extensions",
      "gpui_action": "openarc::OpenExtensions", "settle": 1.0, "keep_open": True, "popup_arrow": 11},
-    {"name": "site-controls-reader", "press": "browser.site-control.reader", "fallback_menubar": "View > Show Reader",
-     "settle": 2.0},
+    {"name": "site-controls-reader", "press": "browser.site-control.reader", "settle": 2.0},
     {"name": "site-controls-dark-open", "menubar_press": "View > Open Extensions",
      "gpui_action": "openarc::OpenExtensions", "settle": 1.0, "keep_open": True, "popup_arrow": 11},
-    {"name": "site-controls-dark", "press": "browser.site-control.dark-mode",
-     "fallback_menubar": "View > Dark Mode for This Site", "settle": 2.0},
+    {"name": "site-controls-dark", "press": "browser.site-control.dark-mode", "settle": 2.0},
     {"name": "site-controls-lit", "menubar_press": "View > Open Extensions", "gpui_action": "openarc::OpenExtensions",
      "settle": 1.0, "popup_arrow": 11},
 ]
@@ -1081,13 +1079,6 @@ def act(step: dict, copy: Copy, sent: dict | None = None) -> str | None:
             # GPUI fills a new popover's accessibility tree over a moment after the first client asks.
             wait_until(lambda: bool(matching()), 4, 0.5)
             elements = matching()
-        if not elements and "fallback_menubar" in step and not copy.gpui:
-            # AppKit lists a site control center opened again over accessibility only now and then: the step's
-            # command goes through its menu item instead.
-            if run([str(BIN / "ax"), "menubarpress", str(copy.pid), step["fallback_menubar"]], check=False).returncode:
-                return f"no element {step['press']}* and no menu item {step['fallback_menubar']!r}"
-            copy.keys(["escape"])
-            return None
         if not elements:
             return f"no element {step['press']}* labelled {step.get('label')!r}"
         if not copy.press(elements[0]["id"]):

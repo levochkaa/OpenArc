@@ -197,6 +197,12 @@ import SecurityInterface
         onPresentationChanged()
     }
 
+    /// Also a show that waited for a close to end (`BrowserNativePopover`), which takes the content's size then.
+    func popoverDidShow(_: Notification) {
+        resizeCenter(to: centerController.preferredContentSize)
+        onPresentationChanged()
+    }
+
     func menu(for browserExtension: BrowserExtension) -> NSMenu {
         let model = model
         let host = (model.currentTab?.urlString)
