@@ -212,9 +212,12 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   the point, its top 20 pt above, at its window's size). Steps `tab-move-out` 0.1 % (the new window at the same frame,
   the first window 0.1 %) and `tab-move-to-window` 0.1 %, real pointer drags; in that run the window behind lay under
   another app's window at the drop, so both copies opened a Blank Window there too, and a drop onto another window of
-  the app (`ax raiseall` now lifts the copy's windows first) is still unchecked live. Left: the drop line in the
-  other window's sidebar (the tab keeps its place there; AppKit puts it at the line), several tabs at once, a Today tab's live page
-  into a Blank Window (it loads anew); a new window's Favorites show their icons where AppKit's show placeholders
+  the app (`ax raiseall` now lifts the copy's windows first) is still unchecked live. A tab let go on another window's
+  sidebar goes before the row under the point, and a Today tab's live page moves into a Blank Window without loading
+  again (the engine's page handed over; `tab-move-out`: neither copy's page reloaded, by its document's start through
+  DevTools). In the 2026-12-06 pointer run the AppKit copy left the tab where it was on a drop onto its other window,
+  which GPUI moved to the drop line and showed, so the drop onto another window is checked live in GPUI only. Left:
+  several tabs at once; a new window's Favorites show their icons where AppKit's show placeholders
   until loaded; ⌘` is the system's and stays unchecked (it needs the copy in front).
 - Blank windows (`BrowserWindowMode.blank`). GPUI: File ▸ Blank Window (⌃⌘N), and a tab dragged out of every
   window, open a window of the profile outside its Spaces with a session of its own that nothing saves, its tabs
@@ -243,11 +246,13 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   (779.82, 49.99): Escape, ⌘W, Close or a click beside it. The page behind steps back (0.9881) and dims (0.3) as a
   picture the engine takes of it (`capture_preview`), on the other spring; the window shows the live page again once
   the card has gone. Steps `peek-open` 0.3 %, `peek-closed` 0.1 %, through the copies' DevTools ports
-  (`parity/cdp.mjs`: a Shift-click in the background). Curves: the card starts with AppKit's (186 ms against 180 ms
-  after the click) but its page shows only once it is in place, its body the page background until then, where
-  AppKit scales the live page (in place 474 ms against 363 ms); the page behind steps back once its picture comes,
-  about 0.1 s later; closing waits for the card's picture (about 30 ms). Left: the card put away and brought back
-  with its tab (AppKit's `hideForOtherTab`; the shell closes it), find, zoom and Open In's Spaces in the card, links
+  (`parity/cdp.mjs`: a Shift-click in the background). The card's page shows scaled by the compositor while it
+  springs (`NativeView::set_scale`, `patches/0015`: the view's layer and its hole scale together, so the page lays
+  nothing out anew), and the page behind steps back and dims as itself at once. Curves: in place 167 ms after its
+  first frame in both (it was 474 against 363 ms after the click); the card's new page paints about two frames later
+  than AppKit's, dark until then. Another tab takes the card off the screen with its page, as AppKit's
+  `hideForOtherTab`, and its tab shown again brings it back in place without the motion (`peek-other-tab` 0.4 %,
+  `peek-tab-back` 0.5 %, the card hidden and back in both). Left: find, zoom and Open In's Spaces in the card, links
   from pinned tabs to other sites (link rules), Undo for a closed card.
 - Incognito windows. GPUI: File ▸ New Incognito Window (⇧⌘N) opens a window of its own session beside the front
   one, which nothing saves and the profile's windows do not share; its pages keep no data (the engine's ephemeral
@@ -768,8 +773,12 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   ⌘-scroll resize it, two fingers move it; a double click goes back to the tab. The button that closed the window
   decides whether the tab shows (`media::PictureInPictureExit`). Steps `pip-open` 1.4 % (the video window with its
   controls, a muted still video stopped at 0:05; title glyphs drift by AppKit's 0.1 pt kerning), `pip-back` 0.1 %.
-  Left: a press does not shrink a key to 0.95; the gestures and the idle fade are unchecked against AppKit with the
-  real pointer.
+  A pressed key shrinks to 0.95 about its middle (CSS ease, 0.3 s) while the pointer stays on it. With the real
+  pointer, each copy in front in turn (`--pointer`): a drag, a throw into a corner and an edge resize leave the video
+  window at the same frame in both, the idle fade hides the controls in both (`pip-idle` 0.0 %), a held key 3.5 %.
+  `pip-open` and `pip-dragged` differ where AppKit has hidden the controls after the pointer left a window the other
+  copy's covered (both video windows share one place on screen). Left: faded controls leave GPUI's accessibility
+  tree, so `pip-back` after `pip-idle` finds no Back to Tab there, where AppKit's stay listed.
 - Settings (`BrowserSettingsViewController`, `BrowserMaxSettingsViewController`): OpenArc ▸ Settings… (⌘,) opens
   `ui/settings/` over the browser window, its child, 684 × 650 pt with the title and the row of panes drawn by the
   shell (symbols at the large symbol scale, dimmed in a window in the background) and each pane's sections in cards.
