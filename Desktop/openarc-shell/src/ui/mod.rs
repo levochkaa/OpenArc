@@ -6,6 +6,7 @@ pub mod assets;
 pub mod chrome_button;
 pub mod command_bar;
 pub mod downloads;
+pub mod easel_editor;
 pub mod favicons;
 pub mod find_bar;
 pub mod floating_menu;
@@ -53,6 +54,8 @@ pub fn install(cx: &mut App) {
     cx.bind_keys(window::key_bindings(primary));
     cx.bind_keys(text_input::key_bindings(primary));
     cx.bind_keys(note_editor::key_bindings(primary));
+    cx.bind_keys(easel_editor::key_bindings(primary));
+    easel_editor::load_fonts(cx);
     cx.bind_keys(command_bar::key_bindings());
     cx.bind_keys(find_bar::key_bindings());
     cx.bind_keys(icon_picker::key_bindings());
@@ -100,6 +103,7 @@ pub fn open_window(
         window.on_window_should_close(cx, move |_, cx| {
             view.update(cx, |view, cx| {
                 view.save_notes(cx);
+                view.save_easels(cx);
                 view.save_now();
                 view.release_pages();
             });
@@ -121,6 +125,7 @@ pub fn open_window(
         window
             .update(cx, |view, _, cx| {
                 view.save_notes(cx);
+                view.save_easels(cx);
                 view.save_now();
                 view.release_pages();
             })

@@ -73,6 +73,8 @@ actions!(
         ExpandCurrentSplit,
         NewNote,
         NewNoteInSplitView,
+        NewEasel,
+        ViewEasels,
     ]
 );
 
@@ -252,6 +254,7 @@ impl Render for DraggedTab {
 
 mod control;
 mod create;
+mod easels;
 mod extensions;
 mod header;
 mod library;
@@ -407,6 +410,9 @@ pub struct BrowserWindow {
     /// The profile's notes, and the editors of the note tabs on screen (`window/notes.rs`).
     notes: crate::notes::NotesStore,
     notes_state: notes::NotesState,
+    /// The app's Easels, and the editors of the Easel tabs on screen (`window/easels.rs`).
+    easels: std::rc::Rc<std::cell::RefCell<crate::easels::EaselStore>>,
+    easels_state: easels::EaselsState,
     /// Reads the control file of checks (`control.rs`).
     control_task: Option<Task<()>>,
     /// What the app menus were last set for.
@@ -479,6 +485,10 @@ impl BrowserWindow {
         let mut this = Self {
             notes,
             notes_state: Default::default(),
+            easels: std::rc::Rc::new(std::cell::RefCell::new(crate::easels::EaselStore::new(
+                crate::easels::directory(),
+            ))),
+            easels_state: Default::default(),
             session,
             storage,
             engine,
@@ -683,6 +693,7 @@ impl BrowserWindow {
         }
         self.pane_pages = pane_pages;
         self.sync_note_editors(window, cx);
+        self.sync_easel_editors(window, cx);
         if self.command_bar.is_none() {
             self.focus_page(window, cx);
         }
@@ -1044,8 +1055,8 @@ impl BrowserWindow {
             return;
         }
         let Some(tab) = self.session.tab(tab_id).cloned() else { return };
-        // A note shows its editor in the page's place: no page loads for it.
-        if crate::notes::note_id(tab.url()).is_some() {
+        // A note or an Easel shows its editor in the page's place: no page loads for it.
+        if crate::notes::note_id(tab.url()).is_some() || self.easel_of_tab(tab_id).is_some() {
             return;
         }
         match PageSurface::new(window, cx, reserve_shortcuts) {
@@ -1095,7 +1106,7 @@ impl BrowserWindow {
     }
 
     fn focus_page(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.focus_shown_note(window, cx) {
+        if self.focus_shown_note(window, cx) || self.focus_shown_easel(window, cx) {
             return;
         }
         let focus = self
@@ -1786,6 +1797,7 @@ impl BrowserWindow {
 
     fn quit(&mut self, _: &Quit, _: &mut Window, cx: &mut Context<Self>) {
         self.save_notes(cx);
+        self.save_easels(cx);
         self.save_now();
         cx.quit();
     }
@@ -2303,6 +2315,17 @@ impl BrowserWindow {
                 .and_then(|tab| self.note_element(&tab, gpui::size(width, height), cx)),
             Some(_) => None,
         };
+        // An Easel's canvas fills it too, cut to its corners as a page is.
+        let easel = match (&page, &note) {
+            (None, None) => self
+                .session
+                .shown_tab()
+                .map(|tab| tab.id().to_owned())
+                .and_then(|tab| self.easel_element(&tab, gpui::size(width, height), cx)),
+            _ => None,
+        };
+        let note = note.or(easel
+            .map(|easel| div().relative().size_full().child(easel).child(rounded_corners(corners)).into_any_element()));
         div()
             .id("content")
             .absolute()
@@ -2617,6 +2640,8 @@ impl Render for BrowserWindow {
             .on_action(cx.listener(Self::new_tab))
             .on_action(cx.listener(Self::new_note))
             .on_action(cx.listener(Self::new_note_in_split_view))
+            .on_action(cx.listener(Self::new_easel))
+            .on_action(cx.listener(Self::view_easels))
             .on_action(cx.listener(Self::open_location))
             .on_action(cx.listener(Self::close_tab))
             .on_action(cx.listener(Self::reload))

@@ -260,7 +260,7 @@ impl BrowserWindow {
                 symbol: "scribble.variable",
                 title: "New Easel",
                 keys: Some("⌃⇧E"),
-                enabled: false,
+                enabled: true,
                 id: "browser.sidebar.create-menu.easel",
             },
             FloatingMenuItem::Action {
@@ -386,6 +386,7 @@ impl BrowserWindow {
                 window.dispatch_action(Box::new(super::NewTab), cx);
             }
             "browser.sidebar.create-menu.note" => self.new_note(&super::NewNote, window, cx),
+            "browser.sidebar.create-menu.easel" => self.new_easel(&super::NewEasel, window, cx),
             _ => {}
         }
     }

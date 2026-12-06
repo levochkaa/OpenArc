@@ -286,6 +286,25 @@ fn ghost_row(ghost: &RowGhost, key: &str, width: Pixels, theme: &Theme) -> AnyEl
 
 /// A page's recorded site icon, or the sidebar's plain rounded square without one.
 pub(super) fn page_icon(url: &str, theme: &Theme) -> AnyElement {
+    // An Easel shows the Easel symbol as a tab's chosen icon shows: drawn at the icon's size, fitted to its square.
+    if crate::easels::easel_id(url).is_some() {
+        let side = f32::from(theme::FAVICON_SIZE);
+        let glyph = crate::ui::symbols::symbol("scribble.variable", side, crate::ui::symbols::Weight::Semibold);
+        let scale = (side / f32::from(glyph.size.width)).min(side / f32::from(glyph.size.height));
+        return div()
+            .size_full()
+            .flex()
+            .items_center()
+            .justify_center()
+            .child(
+                gpui::svg()
+                    .path(glyph.path)
+                    .w(glyph.size.width * scale)
+                    .h(glyph.size.height * scale)
+                    .text_color(theme.primary_text),
+            )
+            .into_any_element();
+    }
     // A note shows the note symbol in the internal pages' blue, fitted to the icon's square.
     if crate::notes::note_id(url).is_some() {
         let glyph = crate::ui::symbols::symbol("note.text", 13., crate::ui::symbols::Weight::Semibold);
@@ -1707,6 +1726,9 @@ enum TabMenuAction {
     ArchiveOthers,
     ArchiveBelow,
     ArchiveAbove,
+    /// An Easel's row: the tab goes, the Easel stays in the Library.
+    RemoveEasel,
+    DeleteEasel(String),
     /// A separator, a submenu, a sharing service the menu handles itself, or what AppKit shows that the shell does
     /// not do yet.
     None,
@@ -1730,6 +1752,10 @@ impl BrowserWindow {
         let temporary = self.session.rows(tab.space_id()).temporary;
         let index = temporary.iter().position(|id| id == tab_id);
         let mut items: Vec<(MenuItem, TabMenuAction)> = Vec::new();
+        if let Some(easel) = self.easel_of_tab(tab_id) {
+            self.show_easel_tab_menu(tab_id, &easel, position, anchor, window, cx);
+            return;
+        }
         let mut copy = MenuItem::new("Copy Link", true);
         if selected {
             copy = copy.shortcut("c", modifiers::COMMAND | modifiers::SHIFT);
@@ -1864,6 +1890,80 @@ impl BrowserWindow {
         .detach();
     }
 
+    /// An Easel's row, as the AppKit sidebar's `easelMenu`: its icon, rename, split and move, then remove or delete.
+    fn show_easel_tab_menu(
+        &mut self,
+        tab_id: &str,
+        easel: &str,
+        position: gpui::Point<Pixels>,
+        anchor: crate::platform::MenuAnchor,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        use openarc_native::MenuItem;
+        let Some(tab) = self.session.tab(tab_id).cloned() else { return };
+        let shown = self.session.shown_tab().map(|shown| shown.id().to_owned());
+        let mut items: Vec<(MenuItem, TabMenuAction)> =
+            vec![(MenuItem::new("Change Icon…", true), TabMenuAction::ChangeIcon)];
+        if tab.record.system_image_name.is_some() {
+            items.push((MenuItem::new("Site Icon", true), TabMenuAction::SiteIcon));
+        }
+        items.push((MenuItem::new("Rename…", true), TabMenuAction::Rename));
+        let split_item = match shown.as_deref() {
+            Some(shown) if shown == tab_id => {
+                let room = self.session.split_panes(tab_id).len() < openarc_core::split_view::MAXIMUM_PANES;
+                Some((MenuItem::new("Add Split View", room), TabMenuAction::AddSplitView))
+            }
+            Some(shown) => Some((
+                MenuItem::new("Open in Split View", self.session.can_open_in_split(tab_id, shown)),
+                TabMenuAction::OpenInSplitView(shown.to_owned()),
+            )),
+            None => None,
+        };
+        if let Some(item) = split_item.clone() {
+            items.push((MenuItem::separator(), TabMenuAction::None));
+            items.push(item);
+        }
+        let spaces = self.session.spaces_for_moving(tab_id);
+        let can_duplicate = self.session.can_duplicate(tab_id);
+        if can_duplicate || !spaces.is_empty() {
+            if split_item.is_none() {
+                items.push((MenuItem::separator(), TabMenuAction::None));
+            }
+            if can_duplicate {
+                items.push((MenuItem::new("Duplicate", true), TabMenuAction::Duplicate));
+            }
+            if !spaces.is_empty() {
+                items.push((MenuItem::new("Move to", true), TabMenuAction::None));
+                for space in spaces {
+                    let title = if space.title.is_empty() { "Space".to_owned() } else { space.title.clone() };
+                    items.push((
+                        MenuItem::new(title, true).nested(1).symbol(&space.system_image_name),
+                        TabMenuAction::MoveTo(space.id.clone()),
+                    ));
+                }
+            }
+        }
+        items.push((MenuItem::separator(), TabMenuAction::None));
+        items.push((MenuItem::new("Remove Easel from Sidebar", true), TabMenuAction::RemoveEasel));
+        items.push((MenuItem::new("Delete Easel", true), TabMenuAction::DeleteEasel(easel.to_owned())));
+        let tab_id = tab_id.to_owned();
+        cx.spawn_in(window, async move |this, cx| {
+            let menu: Vec<MenuItem> = items.iter().map(|(item, _)| item.clone()).collect();
+            let Some(chosen) = anchor.show(position, &menu) else { return };
+            let action = items[chosen].1.clone();
+            this.update_in(cx, |this, window, cx| {
+                if matches!(action, TabMenuAction::ChangeIcon) {
+                    this.open_icon_picker(&tab_id, position, window, cx);
+                } else {
+                    this.apply_tab_menu(&tab_id, action, window, cx);
+                }
+            })
+            .ok();
+        })
+        .detach();
+    }
+
     fn apply_tab_menu(&mut self, tab_id: &str, action: TabMenuAction, window: &mut Window, cx: &mut Context<Self>) {
         let Some(tab) = self.session.tab(tab_id).cloned() else { return };
         let temporary = self.session.rows(tab.space_id()).temporary;
@@ -1966,6 +2066,14 @@ impl BrowserWindow {
             TabMenuAction::ArchiveOthers => temporary.iter().filter(|id| *id != tab_id).cloned().collect(),
             TabMenuAction::ArchiveBelow => index.map_or(Vec::new(), |index| temporary[index + 1..].to_vec()),
             TabMenuAction::ArchiveAbove => index.map_or(Vec::new(), |index| temporary[..index].to_vec()),
+            TabMenuAction::RemoveEasel => {
+                self.remove_easel_tab(tab_id, window, cx);
+                return;
+            }
+            TabMenuAction::DeleteEasel(easel) => {
+                self.confirm_delete_easel(&easel, window, cx);
+                return;
+            }
             TabMenuAction::None => return,
         };
         for id in closing {

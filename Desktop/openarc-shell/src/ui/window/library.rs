@@ -309,6 +309,8 @@ enum Row {
     Pictures(Vec<std::path::PathBuf>),
     Download(Download),
     Archived(CoreTabArchiveEntry),
+    /// Two Easels' cards, or one at the end: each one's id and title.
+    Easels(Vec<(String, String)>),
 }
 
 /// The archived page's address without `https://` and `www.`, its path and query kept; other schemes stay whole.
@@ -463,6 +465,9 @@ impl BrowserWindow {
         if section == LibrarySection::Media {
             let found = super::media::files(&super::media::folders(), &query);
             rows.extend(found.chunks(2).map(|pair| Row::Pictures(pair.to_vec())));
+        }
+        if section == LibrarySection::Easels {
+            rows.extend(self.library_easels(&query).chunks(2).map(|pair| Row::Easels(pair.to_vec())));
         }
         if section == LibrarySection::Downloads {
             let mut last: Option<String> = None;
@@ -678,6 +683,7 @@ impl BrowserWindow {
                     )
                     .into_any_element(),
                 Row::Pictures(pair) => self.render_media_row(&pair, list_width, theme, cx),
+                Row::Easels(pair) => self.render_easel_row(&pair, list_width, theme, window, cx),
                 Row::Download(download) => self.render_download_row(&download, list_width, theme, window, cx),
                 Row::Archived(entry) => self.render_archived_row(entry, list_width, theme, window, cx),
             });
@@ -773,6 +779,128 @@ impl BrowserWindow {
             );
         }
         row.into_any_element()
+    }
+
+    /// A row of Easel cards: a framed panel with the Easel mark over its name; a click opens it, its menu opens or
+    /// deletes it.
+    fn render_easel_row(
+        &mut self,
+        pair: &[(String, String)],
+        list_width: f32,
+        theme: &Theme,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        use super::media::{TILE_GAP, TILE_SIZE};
+        let side = TILE_SIZE.min((list_width - 25. - TILE_GAP) / 2.);
+        let mut row = div().flex_none().relative().w(px(list_width)).h(px(side + TILE_GAP));
+        let mark = symbol("scribble.variable", 18., Weight::Bold);
+        for (column, (easel_id, title)) in pair.iter().enumerate() {
+            let id: SharedString = format!("browser.library.easel.{easel_id}").into();
+            let hovered = self.hovered_row.as_deref() == Some(id.as_ref()) && window.is_window_active();
+            let hover_id = id.clone();
+            let (open, menu) = (easel_id.clone(), easel_id.clone());
+            // The panel inside the card, 8 pt in; the name sits on its bottom left, the mark just above it.
+            let panel = side - 16.;
+            let text_width = panel - 17.;
+            let lines = text_lines(title, 14., FontWeight::BOLD, text_width, window).clamp(1, 3);
+            let text_height = (line(14.) * lines as f32).ceil();
+            let title_top = 8. + panel - 10. - f32::from(text_height);
+            row = row.child(
+                div()
+                    .id(id.clone())
+                    .role(Role::Button)
+                    .accessibility_id(id.clone())
+                    .aria_label(SharedString::from(title.clone()))
+                    .absolute()
+                    .left(px(12. + column as f32 * (side + TILE_GAP)))
+                    .top(px(5.5))
+                    .size(px(side))
+                    .rounded(px(12.))
+                    .bg(theme.library_card_fill)
+                    .child(
+                        div()
+                            .absolute()
+                            .left(px(8.))
+                            .top(px(8.))
+                            .size(px(panel))
+                            .rounded(px(8.))
+                            .bg(theme.library_easel_panel)
+                            .border_1()
+                            .border_color(theme.library_easel_panel_edge)
+                            .when(hovered, |panel| {
+                                panel.child(div().absolute().inset_0().rounded(px(8.)).bg(theme.library_row_hover))
+                            }),
+                    )
+                    .child(
+                        div()
+                            .absolute()
+                            .left(px(16.5))
+                            .top(px(title_top - 19.))
+                            .size(px(22.))
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .child(
+                                svg()
+                                    .path(mark.path.clone())
+                                    .w(mark.size.width)
+                                    .h(mark.size.height)
+                                    .text_color(theme.library_easel_mark),
+                            ),
+                    )
+                    .child(
+                        div()
+                            .absolute()
+                            .left(px(16.5))
+                            .top(px(title_top))
+                            .w(px(text_width))
+                            .h(text_height)
+                            .overflow_hidden()
+                            .text_size(px(14.))
+                            .line_height(line(14.))
+                            .font_weight(FontWeight::BOLD)
+                            .text_color(theme.library_easel_title)
+                            .line_clamp(3)
+                            .text_ellipsis()
+                            .child(title.clone()),
+                    )
+                    .on_hover(
+                        cx.listener(move |this, hovered: &bool, _, cx| this.set_hovered_row(&hover_id, *hovered, cx)),
+                    )
+                    .on_mouse_down(
+                        MouseButton::Right,
+                        cx.listener(move |this, event: &gpui::MouseDownEvent, window, cx| {
+                            cx.stop_propagation();
+                            this.show_easel_menu(menu.clone(), event.position, window, cx);
+                        }),
+                    )
+                    .on_click(cx.listener(move |this, _, window, cx| this.open_easel(&open, window, cx))),
+            );
+        }
+        row.into_any_element()
+    }
+
+    fn show_easel_menu(
+        &mut self,
+        easel_id: String,
+        position: gpui::Point<Pixels>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        use openarc_native::MenuItem;
+        let Some(anchor) = crate::platform::MenuAnchor::of(window) else { return };
+        cx.spawn_in(window, async move |this, cx| {
+            let menu = vec![MenuItem::new("Open", true), MenuItem::separator(), MenuItem::new("Delete Easel", true)];
+            let Some(chosen) = anchor.show(position, &menu) else { return };
+            this.update_in(cx, |this, window, cx| match chosen {
+                0 => this.open_easel(&easel_id, window, cx),
+                2 => this.confirm_delete_easel(&easel_id, window, cx),
+                _ => {}
+            })
+            .ok();
+        })
+        .detach();
     }
 
     fn render_library_section_button(
@@ -1635,6 +1763,24 @@ fn card_button(
 }
 
 /// The width of a line of the interface font.
+/// How many lines `text` wraps to at `width`, in the system font of this size and weight.
+fn text_lines(text: &str, size: f32, weight: FontWeight, width: f32, window: &mut Window) -> usize {
+    let font = gpui::Font { weight, ..gpui::font(theme::ui_font_family()) };
+    let run = gpui::TextRun {
+        len: text.len(),
+        font,
+        color: gpui::black(),
+        background_color: None,
+        underline: None,
+        strikethrough: None,
+    };
+    window
+        .text_system()
+        .shape_text(SharedString::from(text.to_owned()), px(size), &[run], Some(px(width)), None)
+        .map(|lines| lines.iter().map(|line| line.wrap_boundaries().len() + 1).sum())
+        .unwrap_or(1)
+}
+
 fn text_width(text: &str, size: f32, weight: FontWeight, window: &mut Window) -> f32 {
     let text: SharedString = text.to_owned().into();
     let font = gpui::Font { weight, ..gpui::font(theme::ui_font_family()) };

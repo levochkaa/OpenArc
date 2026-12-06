@@ -10,10 +10,10 @@ use super::{
         AddSplitView, BringAllToFront, ChangeSpaceProfile, ClearToday, CloseSplitPane, CloseTab, CloseWindow,
         CollapseAllFolders, CopyUrl, CopyUrlAsMarkdown, DuplicateTab, EditSpaceTheme, EnterFullScreen,
         ExpandAllFolders, ExpandCurrentSplit, FindInPage, GoBack, GoForward, HideApp, HideOtherApps, ManageSpaces,
-        MinimizeWindow, NewFolder, NewNote, NewNoteInSplitView, NewSpace, NewTab, NextSpace, NextTab, OpenLocation,
-        PreviousSpace, PreviousTab, Quit, Reload, RenameSpace, RenameTab, ResetTab, SelectSpace, SeparateFromSplit,
-        SeparateSplit, ShowAllApps, StopLoading, ToggleOpenPinnedTabs, ToggleSidebar, ToggleSplitOrientation, UnpinTab,
-        ViewDownloads, ViewLibrary, ViewMedia, ZoomWindow,
+        MinimizeWindow, NewEasel, NewFolder, NewNote, NewNoteInSplitView, NewSpace, NewTab, NextSpace, NextTab,
+        OpenLocation, PreviousSpace, PreviousTab, Quit, Reload, RenameSpace, RenameTab, ResetTab, SelectSpace,
+        SeparateFromSplit, SeparateSplit, ShowAllApps, StopLoading, ToggleOpenPinnedTabs, ToggleSidebar,
+        ToggleSplitOrientation, UnpinTab, ViewDownloads, ViewEasels, ViewLibrary, ViewMedia, ZoomWindow,
     },
 };
 
@@ -64,6 +64,7 @@ pub fn key_bindings(primary: &str) -> Vec<KeyBinding> {
         KeyBinding::new(key(format!("{p}-shift-l")), ViewLibrary, None),
         KeyBinding::new("ctrl-shift-=", AddSplitView, None),
         KeyBinding::new("ctrl-shift--", CloseSplitPane, None),
+        KeyBinding::new("ctrl-shift-e", NewEasel, None),
     ];
     if cfg!(target_os = "macos") {
         bindings.extend([
@@ -92,7 +93,6 @@ pub fn key_bindings(primary: &str) -> Vec<KeyBinding> {
         ("ctrl-cmd-n", "Blank Window"),
         ("cmd-shift-n", "New Incognito Window"),
         ("cmd-alt-n", "New Small Window"),
-        ("ctrl-shift-e", "New Easel"),
         ("cmd-shift-t", "Restore Last Closed Tab"),
         ("cmd-shift-2", "Capture…"),
         ("cmd-shift-s", "Save Page As"),
@@ -160,7 +160,7 @@ pub fn menus(state: &MenuState) -> Vec<Menu> {
             unavailable("Blank Window"),
             unavailable("New Incognito Window"),
             unavailable("New Small Window"),
-            unavailable("New Easel"),
+            MenuItem::action("New Easel", NewEasel),
             unavailable("Restore Last Closed Tab"),
             MenuItem::separator(),
             MenuItem::action("Open Command Bar", OpenLocation),
@@ -366,7 +366,7 @@ pub fn menus(state: &MenuState) -> Vec<Menu> {
             MenuItem::os_action("Minimize Window", MinimizeWindow, OsAction::Minimize),
             MenuItem::os_action("Zoom", ZoomWindow, OsAction::Zoom),
             MenuItem::separator(),
-            unavailable("View Easels…"),
+            MenuItem::action("View Easels…", ViewEasels),
             MenuItem::separator(),
             MenuItem::action("Open Library…", ViewLibrary),
             MenuItem::action("View Downloads…", ViewDownloads),
