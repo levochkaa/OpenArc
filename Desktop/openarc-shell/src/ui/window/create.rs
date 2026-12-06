@@ -58,6 +58,10 @@ impl BrowserWindow {
             return;
         }
         let Some(button) = self.tooltips.anchors.borrow().get("browser.sidebar.create-space").copied() else { return };
+        // New Split is Add Split View: a shown tab with room for another pane.
+        let can_split = self.session.shown_tab().is_some_and(|tab| {
+            self.session.split_panes(tab.id()).len() < openarc_core::split_view::MAXIMUM_PANES
+        });
         let items = vec![
             FloatingMenuItem::Action {
                 symbol: "rectangle.stack.badge.plus",
@@ -99,7 +103,7 @@ impl BrowserWindow {
                 symbol: "rectangle.split.2x1",
                 title: "New Split",
                 keys: Some("⌃⇧="),
-                enabled: false,
+                enabled: can_split,
                 id: "browser.sidebar.create-menu.split",
             },
             FloatingMenuItem::Action {
@@ -195,6 +199,9 @@ impl BrowserWindow {
             "browser.sidebar.create-menu.folder" => {
                 let space = self.session.selected_space().id.clone();
                 self.new_empty_folder(&space, window, cx);
+            }
+            "browser.sidebar.create-menu.split" => {
+                window.dispatch_action(Box::new(super::AddSplitView), cx);
             }
             "browser.sidebar.create-menu.tab" => {
                 window.dispatch_action(Box::new(super::NewTab), cx);

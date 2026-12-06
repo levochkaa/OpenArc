@@ -558,8 +558,9 @@ SCENARIO: list[dict] = [
      "capture": "window", "settle": 1.2},
     {"name": "manage-spaces-closed", "press": "browser.library.back", "settle": 1.0},
     # A Today tab closed goes to the Archive; the Library lists it under Today, and a click brings it back.
-    # In the first Space, whichever the steps before left shown.
-    {"name": "archive-space", "press": "browser.sidebar.select-space.", "settle": 1.2},
+    # In the first Space (renamed Reading above), by its identifier: a card drag reorders the Spaces, and the
+    # dock's buttons carry no names.
+    {"name": "archive-space", "press": "browser.sidebar.select-space.default-space", "settle": 1.2},
     {"name": "archive-select", "press": "browser.sidebar.tab.", "label": "Orange", "settle": 1.0},
     {"name": "archive-closed", "keys": ["cmd", "w"], "settle": 1.2},
     {"name": "archive-library", "menubar_press": "Window > Open Library…", "gpui_action": "openarc::ViewLibrary",

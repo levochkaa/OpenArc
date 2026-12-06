@@ -310,7 +310,8 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   0.25 s); Space creation (`BrowserSpaceCreationView`), icons (`BrowserSpaceIconCatalog`), profiles per Space. GPUI:
   dots that switch Spaces at once. The + over the dock opens the floating menu (`window/create.rs`,
   `ui/floating_menu.rs`) where AppKit's opens, its tail on the button and its plus turned into a cross (`create-menu`
-  7 %: New Easel, New Boost, New Note and New Split show unavailable, as the shell has none of them). New Space (that
+  6.8 %: New Easel, New Boost and New Note show unavailable, as the shell has none of them; New Split is Add Split
+  View). New Space (that
   menu and Spaces ▸ New Space…) slides in the page after the last Space with the Favorites and the address row
   hidden: the picture the system draws, the name with its icon (the icon picker), Profile, Choose a Theme (the
   theme editor), Create Space and Cancel (`new-space` 0.7 %, `new-space-named` 0.6 %, `new-space-created` 0.1 %).
