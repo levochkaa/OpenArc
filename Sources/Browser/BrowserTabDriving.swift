@@ -185,6 +185,8 @@ enum BrowserPageTranslationState: Int {
     func captureActiveTabPicture(completion: @escaping @MainActor (Data?) -> Void)
     /// Part of a tab's visible page as PNG data; nil without a page.
     func captureTabRegion(tabID: String, fraction: CGRect, completion: @escaping @MainActor (Data?) -> Void)
+    /// A tab's whole page at most `maximumPixelWidth` pixels wide as PNG data; nil without a page.
+    func captureTabPreview(tabID: String, maximumPixelWidth: CGFloat, completion: @escaping @MainActor (Data?) -> Void)
     func cancelDownload(id: String)
     /// A Cocoa action for the active page's own view; false without one.
     @discardableResult func sendActionToActivePage(_ action: Selector) -> Bool
@@ -285,6 +287,14 @@ enum BrowserPageTranslationState: Int {
 extension BrowserTabDriving {
     /// Part of a tab's visible page as PNG data; nil without a page.
     func captureTabRegion(tabID _: String, fraction _: CGRect, completion: @escaping @MainActor (Data?) -> Void) {
+        completion(nil)
+    }
+
+    func captureTabPreview(
+        tabID _: String,
+        maximumPixelWidth _: CGFloat,
+        completion: @escaping @MainActor (Data?) -> Void,
+    ) {
         completion(nil)
     }
 

@@ -552,6 +552,9 @@ enum BrowserWindowMode: Equatable {
     var notesCancellables = Set<AnyCancellable>()
     /// Set by the content view: puts the keyboard in a note's editor, its title when true.
     var onFocusNote: ((String, Bool) -> Bool)?
+    /// A picture of the view the window shows for a tab without a web page, such as an
+    /// Easel's canvas or a note's editor, at most this many pixels wide; nil for a web page.
+    var drawNativePage: ((String, CGFloat) -> NSImage?)?
     /// The outline being drawn goes straight to the clipboard, as with Shift-Command drag.
     private(set) var areaCaptureCopiesToClipboard = false
     /// Shows the card that offers what to do with a capture.
@@ -753,6 +756,8 @@ enum BrowserWindowMode: Equatable {
     private var isViewingActivityActive = true
     private var recentlySelectedTabIDs = [String]()
     private var tabPreviewImagesByID = [String: NSImage]()
+    /// The latest engine capture asked for each tab; an older one that answers late is dropped.
+    private var tabPreviewRequestsByID = [String: UUID]()
     private var tabSwitcherPresentationTask: Task<Void, Never>?
     private var tabSwitcherSessionID = UUID()
     private var webAppManifestLoadTask: Task<Void, Never>?
@@ -8957,6 +8962,7 @@ extension BrowserChromeModel: BrowserSyncExpiryScheduling {
 
         for tabID in Array(tabPreviewImagesByID.keys) where !openTabIDs.contains(tabID) {
             tabPreviewImagesByID.removeValue(forKey: tabID)
+            tabPreviewRequestsByID.removeValue(forKey: tabID)
         }
         let rowIDs = Set(tabs.map(\.id))
         if !movedPageTabIDs.isSubset(of: rowIDs) {
@@ -8966,17 +8972,50 @@ extension BrowserChromeModel: BrowserSyncExpiryScheduling {
     }
 
     func captureSelectedTabPreviewIfNeeded() {
-        guard
-            let selectedTabID,
-            !blocksTabInteraction(selectedTabID),
-            !closedAppTabIDs.contains(selectedTabID),
-            !closedPinnedTabIDs.contains(selectedTabID),
-            let previewImage = BrowserTabPreviewCapture.image(for: hostView)
-        else {
-            return
+        guard let selectedTabID else { return }
+        // A drawn snapshot misses what an engine composites itself (CEF draws black, Chrome
+        // only its background), so the engine's picture comes first; the drawn one is for
+        // views without a page, such as an Easel. Every pane of a Split View is shown, so
+        // each gets its picture.
+        let pixelWidth = BrowserTabPreviewCapture.maximumPreviewPixelWidth
+        let drawn = BrowserTabPreviewCapture.image(for: hostView)
+        for tabID in splitPaneTabIDs(forTabID: selectedTabID) where !blocksTabInteraction(tabID)
+            && !closedAppTabIDs.contains(tabID) && !closedPinnedTabIDs.contains(tabID)
+        {
+            if let native = drawNativePage?(tabID, pixelWidth) {
+                tabPreviewRequestsByID[tabID] = nil
+                tabPreviewImagesByID[tabID] = native
+            } else {
+                capturePagePreview(ofTabWithID: tabID, drawn: tabID == selectedTabID ? drawn : nil)
+            }
         }
+    }
 
-        tabPreviewImagesByID[selectedTabID] = previewImage
+    private func capturePagePreview(ofTabWithID tabID: String, drawn: NSImage?) {
+        let request = UUID()
+        tabPreviewRequestsByID[tabID] = request
+        let pixelWidth = BrowserTabPreviewCapture.maximumPreviewPixelWidth
+        tabDriver.captureTabPreview(tabID: tabID, maximumPixelWidth: pixelWidth) { [weak self] png in
+            guard let self, tabPreviewRequestsByID[tabID] == request else { return }
+            tabPreviewRequestsByID[tabID] = nil
+            guard tabs.contains(where: { $0.id == tabID }),
+                  let image = png.flatMap({ BrowserImageThumbnailer.image(data: $0, maximumPixelSize: pixelWidth) })
+                  ?? drawn
+            else { return }
+            tabPreviewImagesByID[tabID] = image
+            refreshTabSwitcherPreviews()
+        }
+    }
+
+    /// An open switcher shows a picture that arrives after it opened.
+    private func refreshTabSwitcherPreviews() {
+        guard var state = tabSwitcherState else { return }
+        state.entries = state.entries.map { entry in
+            var updated = TabSwitcherEntry(tab: entry.tab, previewImage: tabPreviewImagesByID[entry.tab.id])
+            updated.splitPanes = entry.splitPanes.map { pane in (pane.tab, tabPreviewImagesByID[pane.tab.id]) }
+            return updated
+        }
+        tabSwitcherState = state
     }
 
     func tabCount(for placement: BrowserTabPlacement) -> Int {
@@ -9628,7 +9667,8 @@ private enum BrowserTabPreviewCapture {
     // MARK: Private
 
     /// Twice the switcher's widest preview.
-    private static let maximumPreviewPixelWidth: CGFloat = 480
+    static let maximumPreviewPixelWidth: CGFloat = 480
+
     private static let minimumCaptureDimension: CGFloat = 24
 
     // MARK: Internal

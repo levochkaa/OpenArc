@@ -11,6 +11,7 @@
 
 #include <objc/runtime.h>
 
+#include <algorithm>
 #include <map>
 #include <memory>
 #include <optional>
@@ -2117,6 +2118,25 @@ void CancelDownload(NSString* downloadID) {
     return;
   }
   view->CopyFromSurface(source, gfx::Size(), base::Seconds(5),
+                        base::BindOnce(^(const content::CopyFromSurfaceResult& result) {
+                          done(result.has_value() ? PNGData(result->bitmap) : nil);
+                        }));
+}
+
+- (void)capturePreviewWithMaximumPixelWidth:(CGFloat)pixelWidth completion:(void (^)(NSData*))completion {
+  void (^done)(NSData*) = [completion copy];
+  content::RenderWidgetHostView* view = _contents ? _contents->GetRenderWidgetHostView() : nullptr;
+  gfx::Size size = view ? view->GetViewBounds().size() : gfx::Size();
+  if (size.IsEmpty() || pixelWidth < 1) {
+    done(nil);
+    return;
+  }
+  // The compositor scales the copy, so only a small bitmap reaches PNG encoding.
+  const float scale = view->GetDeviceScaleFactor();
+  const double width = std::min<double>(pixelWidth, size.width() * scale);
+  gfx::Size output(static_cast<int>(width),
+                   std::max(1, static_cast<int>(width * size.height() / size.width())));
+  view->CopyFromSurface(gfx::Rect(size), output, base::Seconds(5),
                         base::BindOnce(^(const content::CopyFromSurfaceResult& result) {
                           done(result.has_value() ? PNGData(result->bitmap) : nil);
                         }));

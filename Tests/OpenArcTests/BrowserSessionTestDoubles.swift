@@ -192,6 +192,8 @@ import Foundation
     private(set) var capturedTabRegions = [(tabID: String, fraction: CGRect)]()
     /// What a live Easel capture's page returns.
     var tabRegionPNG: Data?
+    /// Tab switcher pictures asked of the engine, answered when a test calls them.
+    var pendingTabPreviews = [(tabID: String, completion: @MainActor (Data?) -> Void)]()
 
     /// What a picture of the shown page returns.
     var pagePicturePNG: Data?
@@ -304,6 +306,14 @@ import Foundation
     func captureTabRegion(tabID: String, fraction: CGRect, completion: @escaping @MainActor (Data?) -> Void) {
         capturedTabRegions.append((tabID, fraction))
         completion(tabRegionPNG)
+    }
+
+    func captureTabPreview(
+        tabID: String,
+        maximumPixelWidth _: CGFloat,
+        completion: @escaping @MainActor (Data?) -> Void,
+    ) {
+        pendingTabPreviews.append((tabID, completion))
     }
 
     func flushPendingCreateEvents() {

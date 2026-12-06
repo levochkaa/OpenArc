@@ -250,6 +250,10 @@ final class BrowserContentNSView: NSView {
         refreshCrashPages()
         refreshEasels()
         refreshNotePages()
+        model.drawNativePage = { [weak self] tabID, pixelWidth in
+            guard let self, let view = easelViews[tabID] as NSView? ?? notePages[tabID], !view.isHidden else { return nil }
+            return BrowserImageThumbnailer.viewSnapshot(of: view, maximumPixelWidth: pixelWidth)
+        }
         model.onFocusNote = { [weak self] noteID, title in
             guard let page = self?.notePages.values.first(where: { $0.noteID == noteID && !$0.isHidden }) else {
                 return false

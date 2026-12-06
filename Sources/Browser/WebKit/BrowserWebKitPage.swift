@@ -639,6 +639,16 @@ import WebKit
         }
     }
 
+    /// The whole page at most `maximumPixelWidth` pixels wide, scaled by WebKit, for the tab switcher.
+    @objc func capturePreview(maximumPixelWidth: CGFloat, completion: @escaping @MainActor (Data?) -> Void) {
+        let configuration = WKSnapshotConfiguration()
+        let scale = webView.window?.backingScaleFactor ?? 2
+        configuration.snapshotWidth = NSNumber(value: Double(min(webView.bounds.width, maximumPixelWidth / scale)))
+        webView.takeSnapshot(with: configuration) { image, _ in
+            completion(image.flatMap(Self.pngData))
+        }
+    }
+
     /// The part of the page in `fraction` of its view, y downward.
     @objc func capturePicture(fraction: CGRect, completion: @escaping @MainActor (Data?) -> Void) {
         let bounds = webView.bounds

@@ -396,6 +396,12 @@ typedef NS_ENUM(NSInteger, BrowserTabCloseRequestOutcome) {
                   region:(CGRect)fraction
               completion:(void (^)(NSData *_Nullable png))completion
     NS_SWIFT_NAME(captureTab(withID:region:completion:));
+/// A tab's page at most `pixelWidth` pixels wide, as PNG data, for the tab switcher;
+/// nil when the tab has no page.
+- (void)captureTabPreviewWithID:(NSString *)tabID
+              maximumPixelWidth:(CGFloat)pixelWidth
+                     completion:(void (^)(NSData *_Nullable png))completion
+    NS_SWIFT_NAME(captureTabPreview(withID:maximumPixelWidth:completion:));
 // Stops a running download; the engine then reports it canceled.
 - (void)cancelDownloadWithID:(NSString *)downloadID;
 /// Sends a Cocoa action such as `copyToFindPboard:` to the active page's

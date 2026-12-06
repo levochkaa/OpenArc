@@ -199,6 +199,16 @@ import Foundation
         }
     }
 
+    func captureTabPreview(
+        tabID: String,
+        maximumPixelWidth: CGFloat,
+        completion: @escaping @MainActor (Data?) -> Void,
+    ) {
+        controller.captureTabPreview(withID: tabID, maximumPixelWidth: maximumPixelWidth) { data in
+            MainActor.assumeIsolated { completion(data) }
+        }
+    }
+
     func captureFullPageActiveTabToPasteboard() {
         controller.captureFullPageActiveTabToPasteboard()
     }

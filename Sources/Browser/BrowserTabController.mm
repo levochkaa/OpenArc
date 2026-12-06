@@ -1577,6 +1577,9 @@ class FullPageScreenshotObserver final : public CefDevToolsMessageObserver {
 class RegionScreenshotObserver final : public CefDevToolsMessageObserver {
  public:
   explicit RegionScreenshotObserver(CGRect fraction) : fraction_(fraction) {}
+  /// The whole page at most `pixel_width` pixels wide, scaled while it is captured.
+  RegionScreenshotObserver(double pixel_width, double backing_scale)
+      : fraction_(CGRectMake(0, 0, 1, 1)), pixel_width_(pixel_width), backing_scale_(backing_scale) {}
 
   void Start(CefRefPtr<CefBrowserHost> host) {
     if (!host) {
@@ -1660,7 +1663,9 @@ class RegionScreenshotObserver final : public CefDevToolsMessageObserver {
     clip->SetDouble("y", (DevToolsNumber(viewport, "pageY") + fraction_.origin.y * height) * zoom);
     clip->SetDouble("width", std::max(fraction_.size.width * width * zoom, 1.0));
     clip->SetDouble("height", std::max(fraction_.size.height * height * zoom, 1.0));
-    clip->SetDouble("scale", 1);
+    // Output pixels are the clip's width times its scale times the backing scale.
+    const double pixels = clip->GetDouble("width") * backing_scale_;
+    clip->SetDouble("scale", pixel_width_ > 0 && pixels > pixel_width_ ? pixel_width_ / pixels : 1);
 
     CefRefPtr<CefDictionaryValue> params = CefDictionaryValue::Create();
     params->SetString("format", "png");
@@ -1675,6 +1680,8 @@ class RegionScreenshotObserver final : public CefDevToolsMessageObserver {
   }
 
   const CGRect fraction_;
+  const double pixel_width_ = 0;
+  const double backing_scale_ = 1;
   bool captured_ = false;
   int message_id_ = 0;
   CefRefPtr<CefRegistration> registration_;
@@ -8027,6 +8034,32 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
   }
   CefRefPtr<RegionScreenshotObserver> observer =
       new RegionScreenshotObserver(fraction);
+  observer->completion_ = [completion copy];
+  observer->Start(it->second.browser->GetHost());
+}
+
+- (void)captureTabPreviewWithID:(NSString *)tabID
+              maximumPixelWidth:(CGFloat)pixelWidth
+                     completion:(void (^)(NSData *))completion {
+  auto it = _tabRecords.find(ToStdString(tabID));
+  if (it != _tabRecords.end() && it->second.peerPage != nil) {
+    id<BrowserPeerPage> page = it->second.peerPage;
+    if ([page respondsToSelector:@selector(capturePreviewWithMaximumPixelWidth:completion:)]) {
+      [page capturePreviewWithMaximumPixelWidth:pixelWidth completion:completion];
+    } else {
+      [page capturePictureWithCompletion:completion];
+    }
+    return;
+  }
+  if (it == _tabRecords.end() || !it->second.browser ||
+      !it->second.closeRequestID.empty()) {
+    completion(nil);
+    return;
+  }
+  NSView *browserView = BrowserViewForBrowser(it->second.browser);
+  const CGFloat backingScale = browserView.window.backingScaleFactor ?: NSScreen.mainScreen.backingScaleFactor ?: 2;
+  CefRefPtr<RegionScreenshotObserver> observer =
+      new RegionScreenshotObserver(pixelWidth, backingScale);
   observer->completion_ = [completion copy];
   observer->Start(it->second.browser->GetHost());
 }

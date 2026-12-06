@@ -3072,6 +3072,60 @@ import Testing
 }
 
 @Test
+@MainActor func tabSwitcherShowsTheEnginesPictureOfAPageItLeft() throws {
+    let driver = FakeBrowserTabDriver()
+    let model = makeModel(
+        driver: driver,
+        snapshotStore: InMemorySessionSnapshotStore(),
+        preferencesStore: InMemorySessionPreferencesStore(),
+    )
+
+    model.handleContextReady()
+    driver.flushPendingCreateEvents()
+    let firstTabID = try #require(model.tabs.first?.id)
+    model.createNewTab()
+    driver.flushPendingCreateEvents()
+    let leftPicture = try #require(driver.pendingTabPreviews.last)
+    #expect(leftPicture.tabID == firstTabID)
+
+    // The switcher opens before the engine answers and shows the picture once it does.
+    #expect(model.advanceTabSwitcher())
+    #expect(model.tabSwitcherState?.entries.first { $0.id == firstTabID }?.previewImage == nil)
+    leftPicture.completion(BrowserEaselStoreTests.png(size: CGSize(width: 960, height: 600)))
+    let image = try #require(model.tabSwitcherState?.entries.first { $0.id == firstTabID }?.previewImage)
+    #expect(image.size.width <= 480)
+    #expect(image.size.width == image.size.height * 1.6)
+}
+
+@Test
+@MainActor func aLatePictureOfATabDoesNotReplaceANewerOne() throws {
+    let driver = FakeBrowserTabDriver()
+    let model = makeModel(
+        driver: driver,
+        snapshotStore: InMemorySessionSnapshotStore(),
+        preferencesStore: InMemorySessionPreferencesStore(),
+    )
+
+    model.handleContextReady()
+    driver.flushPendingCreateEvents()
+    let firstTabID = try #require(model.tabs.first?.id)
+    model.createNewTab()
+    driver.flushPendingCreateEvents()
+    let secondTabID = try #require(model.selectedTabID)
+    // Leaving the first tab twice asks for its picture twice.
+    model.selectTab(id: firstTabID)
+    model.selectTab(id: secondTabID)
+    let requests = driver.pendingTabPreviews.filter { $0.tabID == firstTabID }
+    try #require(requests.count == 2)
+    requests[1].completion(BrowserEaselStoreTests.png(size: CGSize(width: 300, height: 300)))
+    requests[0].completion(BrowserEaselStoreTests.png(size: CGSize(width: 960, height: 600)))
+
+    #expect(model.advanceTabSwitcher())
+    let image = try #require(model.tabSwitcherState?.entries.first { $0.id == firstTabID }?.previewImage)
+    #expect(image.size.width == image.size.height)
+}
+
+@Test
 @MainActor func tabSwitcherCyclesThroughRecentTabsWhileHeld() throws {
     let driver = FakeBrowserTabDriver()
     let model = makeModel(

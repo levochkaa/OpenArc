@@ -69,6 +69,10 @@ NS_ASSUME_NONNULL_BEGIN
 - (void)capturePictureWithFraction:(CGRect)fraction completion:(void (^)(NSData *_Nullable))completion;
 - (void)print;
 - (void)close;
+@optional
+/// The whole page at most `pixelWidth` pixels wide, scaled while it is captured: the tab switcher's
+/// picture. Without it the controller captures the page at full size.
+- (void)capturePreviewWithMaximumPixelWidth:(CGFloat)pixelWidth completion:(void (^)(NSData *_Nullable))completion;
 @end
 
 /// The tab controller's side of a Chrome engine page, beyond what a WebKit page reports.
