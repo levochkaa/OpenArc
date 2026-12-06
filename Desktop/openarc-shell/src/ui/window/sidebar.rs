@@ -504,8 +504,17 @@ impl BrowserWindow {
         let draft_distance = spaces.len() as f32 - position;
         if self.space_draft.is_some() && draft_distance.abs() < 1. {
             let page = self.render_creation_page(width, theme, window, cx);
+            // AppKit's pager ends at the line over the footer, half a section's spacing and the line above the dock:
+            // the page's buttons stand from there.
+            let above_footer = theme::SIDEBAR_SECTION_SPACING / 2. + px(1.);
             pager = pager.child(
-                div().absolute().top(px(0.)).bottom(px(0.)).left(inset + stride * draft_distance).w(width).child(page),
+                div()
+                    .absolute()
+                    .top(px(0.))
+                    .bottom(above_footer)
+                    .left(inset + stride * draft_distance)
+                    .w(width)
+                    .child(page),
             );
         }
         for (index, space) in spaces.into_iter().enumerate() {
