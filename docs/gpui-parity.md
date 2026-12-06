@@ -218,10 +218,20 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   in a launcher bar at the screen's top right first (`BrowserLittleWindowLauncher`), the shell in the window's own
   field; Open in's Space menu, find, zoom and the closing of small windows unused for a while; links from other
   apps, which go through link rules.
-- Peek (`BrowserPeekPanel` over a window, Shift-click). Left: the card springs out from the pointer while the page
-  behind steps back (scale 0.988) and dims, a transform GPUI cannot give the page's native view, which only moves;
-  it needs a decision on how the shell shows it (a separate panel window as AppKit's, or a scaled picture of the
-  page during the motion).
+- Peek (`BrowserPeekPanel` over a window, Shift-click). GPUI (`ui/peek.rs`, `window/peek.rs`): the shim takes a
+  Shift-click's new-window link (`browser.settings.peekEnabled`) to the window whose page it is; the card is a clear
+  window of its own over the page's column, the window's child, 0.804 of the page wide and 4 pt shorter, with its
+  host, Close, Open in Split View and Open as Tab (⌘O) in a 36 pt bar. It springs out of a 133.5 pt strip of its top,
+  as wide as the page, around the pointer (stiffness 657.7, damping 44.37) and back into it, fading, on close
+  (779.82, 49.99): Escape, ⌘W, Close or a click beside it. The page behind steps back (0.9881) and dims (0.3) as a
+  picture the engine takes of it (`capture_preview`), on the other spring; the window shows the live page again once
+  the card has gone. Steps `peek-open` 0.3 %, `peek-closed` 0.1 %, through the copies' DevTools ports
+  (`parity/cdp.mjs`: a Shift-click in the background). Curves: the card starts with AppKit's (186 ms against 180 ms
+  after the click) but its page shows only once it is in place, its body the page background until then, where
+  AppKit scales the live page (in place 474 ms against 363 ms); the page behind steps back once its picture comes,
+  about 0.1 s later; closing waits for the card's picture (about 30 ms). Left: the card put away and brought back
+  with its tab (AppKit's `hideForOtherTab`; the shell closes it), find, zoom and Open In's Spaces in the card, links
+  from pinned tabs to other sites (link rules), Undo for a closed card.
 - Incognito windows. GPUI: File ▸ New Incognito Window (⇧⌘N) opens a window of its own session beside the front
   one, which nothing saves and the profile's windows do not share; its pages keep no data (the engine's ephemeral
   pages, through the shim). It is a dark slate without Spaces: Incognito Tabs heads its tabs, the dock has no

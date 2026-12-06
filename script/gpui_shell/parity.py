@@ -173,10 +173,15 @@ class Copy:
         if (FIXTURE / "Session").exists():
             shutil.copytree(FIXTURE / "Session", SUPPORT / f"Session-{self.suffix}")
 
+    def debugging_port(self) -> int:
+        return 47741 if self.gpui else 47740
+
     def launch(self, suffix: str | None = None, extra: list[str] | None = None) -> int:
         # The audio steps' page plays without a click first.
         arguments = [f"--runtime-suffix={suffix or self.suffix}", "--no-activate", "--use-mock-keychain",
-                     f"--openarc-engine={ENGINE}", "--autoplay-policy=no-user-gesture-required", *(extra or [])]
+                     f"--openarc-engine={ENGINE}", "--autoplay-policy=no-user-gesture-required",
+                     # Page input with modifier keys, in the background (`parity/cdp.mjs`).
+                     f"--remote-debugging-port={self.debugging_port()}", *(extra or [])]
         if self.gpui:
             arguments.insert(0, "--openarc-ui=gpui")
         log_path = WORK / f"{self.kind}.log"
@@ -1391,6 +1396,8 @@ def play_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
         return windows_step(step, copies, out)
     if "pip" in step:
         return pip_step(step, copies, out)
+    if "peek" in step:
+        return peek_step(step, copies, out)
     if step.get("popup") and ("press" in step or "press_label_only" in step):
         # A press that opens a panel of its own, as the + over the dock does.
         for copy in copies:
@@ -1598,6 +1605,57 @@ def windows_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
         # The first window, whose tab's page went to the new one.
         first = {copy.kind: copy.capture(out / f"{name}-first.{copy.kind}.png") for copy in copies}
         result["first_window"] = compare(f"{name}-first", first["appkit"], first["gpui"], out)
+    return result
+
+
+# MARK: - Peek
+
+# A Shift-click on a link (peek.html is a link all over) opens it in Peek: the card springs out of a strip around the
+# pointer while the page behind steps back and dims; Escape springs it back. The click goes in through each copy's
+# DevTools port, so the pointer stays where it is and both cards grow from there. The window and the card's window over
+# it are recorded together.
+PEEK_STEPS: list[dict] = [
+    {"name": "peek-page-open", "keys": ["cmd", "l"], "settle": 0.5},
+    {"name": "peek-page", "type": "openarc-parity.localhost:47731/peek.html\n", "settle": 2.0},
+    {"name": "peek-open", "peek": "shift_click", "page": "peek.html", "at": [400, 300], "record": 1.0, "settle": 1.5},
+    {"name": "peek-closed", "peek": "keys", "keys": ["escape"], "record": 1.0, "settle": 1.0},
+    {"name": "peek-page-back", "keys": ["cmd", "["], "settle": 1.5},
+]
+SCENARIO.extend(PEEK_STEPS)
+
+
+def peek_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
+    name = step["name"]
+    result: dict = {"name": name}
+    frames_dir = out / "frames" / name
+    shutil.rmtree(frames_dir, ignore_errors=True)
+    regions = []
+    for copy in copies:
+        x, y, width, height = copy.bounds()
+        regions.append(f"app:{copy.pid}:{copy.window}:{x},{y},{width},{height}")
+    recorder = subprocess.Popen([str(BIN / "frames"), str(step["record"] + 0.3), str(frames_dir), *regions],
+                                stdout=subprocess.PIPE, text=True)
+    if recorder.stdout.readline().strip() != "START":
+        recorder.kill()
+        raise RuntimeError("the frame recorder did not start")
+    sent: dict = {}
+    for copy in copies:
+        if step["peek"] == "shift_click":
+            # Through the engine's DevTools port: a posted click never reaches a page in the background.
+            moment = time.clock_gettime_ns(time.CLOCK_UPTIME_RAW) / 1e6
+            answer = run(["node", str(HERE / "cdp.mjs"), str(copy.debugging_port()), step["page"], "click",
+                          *[str(value) for value in step["at"]], "shift"], check=False)
+            if answer.returncode:
+                result[f"{copy.kind}_problem"] = answer.stderr.strip()
+            sent[copy.kind] = moment
+        else:
+            sent[copy.kind] = copy.keys(step["keys"])
+    recorder.wait(timeout=step["record"] + 60)
+    result["motion"] = analyse_motion(name, frames_dir, copies, sent, out)
+    result["sent_ms"] = sent
+    time.sleep(step.get("settle", 1.0))
+    shots = {copy.kind: copy.capture(out / f"{name}.{copy.kind}.png") for copy in copies}
+    result.update(compare(name, shots["appkit"], shots["gpui"], out))
     return result
 
 
