@@ -169,6 +169,54 @@ pub(super) fn render(
     ]
 }
 
+/// CEF and the Chrome engine load only at launch: a switch to the one this process did not start with asks to
+/// relaunch now, in a sheet over Settings, as AppKit's `offerRelaunchForEngineChange` does.
+fn offer_relaunch(chosen: &'static str, window: &mut Window, cx: &mut gpui::App) {
+    let running = crate::ui::window::windows::engine(cx).map(|(engine, _)| engine.name());
+    if running.is_none_or(|running| running == chosen) {
+        return;
+    }
+    let answer = window.prompt(
+        gpui::PromptLevel::Info,
+        &t("browser.settings.engine.relaunch.title"),
+        Some(&t("browser.settings.engine.relaunch.message")),
+        // Relaunch Now keeps Return, as NSAlert's first button does; Later takes Escape.
+        &[
+            gpui::PromptButton::ok(t("browser.settings.engine.relaunch")),
+            gpui::PromptButton::cancel(t("browser.settings.engine.later")),
+        ],
+        cx,
+    );
+    cx.spawn(async move |cx| {
+        if answer.await == Ok(0) {
+            cx.update(relaunch);
+        }
+    })
+    .detach();
+}
+
+/// Starts the app again once this process has quit, with the same arguments, and quits: `relaunchApplication`.
+fn relaunch(cx: &mut gpui::App) {
+    let Ok(program) = std::env::current_exe() else { return };
+    // A Mac app opens again through LaunchServices; elsewhere the program starts itself.
+    let bundle = program.ancestors().find(|folder| folder.extension().is_some_and(|extension| extension == "app"));
+    let (target, start) = match bundle {
+        Some(bundle) => (bundle.to_path_buf(), r#"exec /usr/bin/open -n "$target" --args "$@""#),
+        None => (program.clone(), r#"exec "$target" "$@""#),
+    };
+    let script =
+        format!(r#"pid=$1; target=$2; shift 2; while kill -0 "$pid" 2>/dev/null; do sleep 0.2; done; {start}"#);
+    let started = std::process::Command::new("/bin/sh")
+        .args(["-c", &script, "sh", &std::process::id().to_string()])
+        .arg(target)
+        .args(std::env::args_os().skip(1))
+        .spawn();
+    match started {
+        Ok(_) => cx.quit(),
+        Err(error) => log::error!("cannot relaunch: {error}"),
+    }
+}
+
 /// `BrowserUserPreferencesStore.linkedAgentTool`: agent access starts on once `~/.local/bin/openarc` links to the
 /// app's own command.
 fn linked_agent_tool() -> bool {
@@ -275,9 +323,10 @@ fn engine_rows(colors: &Colors) -> Vec<AnyElement> {
         engines.chrome && !other_engine && chrome_picked,
         engines.chrome && engines.cef && !other_engine,
         colors,
-        |on, _, cx| {
+        |on, window, cx| {
             prefs::set_text(key::CHROMIUM_ENGINE, on.then_some("chrome"));
             refresh(cx);
+            offer_relaunch(if on { "chrome" } else { "cef" }, window, cx);
         },
     );
     let others = engines.cef || engines.chrome || engines.ladybird;

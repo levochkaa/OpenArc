@@ -2013,6 +2013,10 @@ SETTINGS_STEPS: list[dict] = [
     {"name": f"settings-{pane.lower()}", "settings": pane, "settle": 1.5} for pane in SETTINGS_PANES
 ]
 SCENARIO.extend(SETTINGS_STEPS)
+# The copies run the Chrome engine from their arguments: the switch turns it on as the choice without asking, then
+# turning it off asks to relaunch, as CEF loads only at launch; Later keeps the engine running.
+SCENARIO.append({"name": "settings-engine-relaunch", "settings": "Advanced", "settings_press":
+                 "browser.settings.chrome-engine", "presses": 2, "answer": "Later", "settle": 1.0})
 # About OpenArc: a window of its own, centered on the screen. The copies' names differ ("OpenArc Parity AppKit",
 # "… GPUI"), which the name line shows.
 SCENARIO.append({"name": "about", "about": True, "settle": 1.5})
@@ -2168,6 +2172,8 @@ def settings_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
         if not press_toolbar_item(copy, window, step["settings"]):
             result[f"{copy.kind}_problem"] = f"no toolbar item {step['settings']}"
     time.sleep(step.get("settle", 1.0))
+    if "settings_press" in step:
+        return settings_sheet_step(step, copies, out, result)
     for copy in copies:
         window = settings_window(copy)
         if window:
@@ -2175,6 +2181,44 @@ def settings_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
             capture_settings(copy, window, path)
             shots[copy.kind] = path
             result[f"{copy.kind}_frame"] = [round(window["bounds"][key]) for key in ("x", "y", "width", "height")]
+    if len(shots) == 2:
+        result.update(compare(name, shots["appkit"], shots["gpui"], out))
+    else:
+        result["differs"] = 1.0
+    return result
+
+
+def settings_sheet_step(step: dict, copies: tuple[Copy, Copy], out: Path, result: dict) -> dict:
+    """Presses a control of the shown pane (`presses` times) and captures the alert sheet it opens over Settings (a
+    window of its own), then answers it with `answer`."""
+    name = step["name"]
+    shots = {}
+    for copy in copies:
+        for _ in range(step.get("presses", 1) - 1):
+            copy.press(step["settings_press"])
+            time.sleep(0.8)
+        known = {w["window_id"] for w in cua("list_windows", {"pid": copy.pid}).get("windows", [])}
+        if not copy.press(step["settings_press"]):
+            result[f"{copy.kind}_problem"] = f"no control {step['settings_press']}"
+            continue
+
+        def sheet() -> dict | None:
+            found = cua("list_windows", {"pid": copy.pid}).get("windows", [])
+            return next((w for w in found if w["window_id"] not in known and w.get("is_on_screen")
+                         and w["bounds"]["width"] < 600), None)
+        window = wait_until(sheet, 5, 0.3)
+        if window is None:
+            result[f"{copy.kind}_problem"] = "no sheet"
+            continue
+        time.sleep(step.get("settle", 1.0))
+        path = out / f"{name}.{copy.kind}.png"
+        # A sheet's capture holds its parents too: its own rect is cut out of it.
+        capture_settings(copy, window, path)
+        shots[copy.kind] = path
+        if step.get("answer") and run([str(BIN / "ax"), "presslabel", str(copy.pid), step["answer"]],
+                                      check=False).returncode:
+            result[f"{copy.kind}_problem"] = f"no button {step['answer']!r}"
+        note_own_input()
     if len(shots) == 2:
         result.update(compare(name, shots["appkit"], shots["gpui"], out))
     else:

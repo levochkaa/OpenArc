@@ -386,9 +386,15 @@ pub fn switch(
         .bg(track)
         .when(!enabled, |switch| switch.opacity(0.5))
         .when(enabled, |switch| {
-            switch.on_click(move |_: &ClickEvent, window, cx| {
-                toggle(!on, window, cx);
-            })
+            let toggle = std::rc::Rc::new(toggle);
+            let pressed = toggle.clone();
+            switch
+                .on_click(move |_: &ClickEvent, window, cx| {
+                    toggle(!on, window, cx);
+                })
+                // A press from assistive technology switches it even scrolled out of view, as AppKit's switches
+                // answer it, where a click at its center would land elsewhere.
+                .on_a11y_action(gpui::accesskit::Action::Click, move |_, window, cx| pressed(!on, window, cx))
         })
         .child(
             div()
