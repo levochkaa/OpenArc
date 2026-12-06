@@ -418,6 +418,14 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   Folder works too (the Space becomes a closed folder atop the other Space's pinned rows).
 - Folders: icon with swinging panels (0.25 s), collapse 0.2 s / expand 0.25 s row motion, folder preview on hover
   (0.5 s, `BrowserFolderPreview`), rename, New Folder, nesting. GPUI: folders toggle at once with a rotated chevron.
+  Link previews (`ui/window/folder_preview.rs`): resting on a closed folder for 0.5 s lists its tabs, each with when
+  it was last used, beside the sidebar on the page's side, and on a pinned tab or Favorite of linear.app, Notion or
+  Figma the latest pages visited there; the search field takes the keys, Up/Down pick, Return or a click opens,
+  Escape closes, and leaving with nothing typed closes it after 0.25 s. Settings' Folder and Recent Pages previews
+  switch them off. Step `folder-preview` 11.6 % (pointer, after `import-sidebar`, on the imported folder Papers): the
+  card matches but for its rows' page icons (AppKit shows the pages' own, the shell the plain square, as in
+  `import-sidebar`); the rest is the screen around each copy's window, which the welcome's relaunch leaves at
+  different places.
 - Clear: GPUI shows it at the divider's end while the pointer is over the sidebar, the line stopping short of it
   (`clear-shown`, 0.6 %); the first press archives the other tabs and keeps the one shown, an arrow then drops in
   before the word, and the second press archives that one too.
@@ -827,9 +835,10 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   - **Recorded shortcuts** (`ui/shortcut_overrides.rs`): the overrides bind over the shell's keys at launch and after
     each change, an overridden command losing its default keys, and the menus list the new ones; commands the shell
     does not do yet keep no keys. Steps `shortcut-old-key` 0.1 %, `shortcut-recorded` 0.0 %,
-    `shortcut-recorded-back` 0.1 % (run by name, ⌃⌘S recorded for the sidebar in both copies). Found on the way: a
-    shortcut taken by an item outside the shortcut list, such as Format ▸ Bold's ⌘B, can be recorded in both
-    interfaces, and the key then reaches that item first.
+    `shortcut-recorded-back` 0.1 % (run by name, ⌃⌘S recorded for the sidebar in both copies). A key a menu item
+    outside the shortcut list keeps is refused in both interfaces with that item's name, as the system's keys are:
+    Format ▸ Font's ⌘B, ⌘I and ⌘U, the spelling items' ⌘: and ⌘;, Enter Full Screen's ⌃⌘F and ⌃1–⌃4 for the first
+    Spaces (the shell binds those four only, as AppKit does).
   - **The engine switches**: turning the Chrome engine on or off for an engine the shell does not run asks to
     relaunch in a sheet with AppKit's text and buttons, and Relaunch Now starts the app again with the same
     arguments (`settings-engine-relaunch` 11.5 %: Relaunch Now is not tinted as the default button in the GPUI copy
@@ -839,17 +848,27 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   - **Userscripts** (`userscripts.rs`): Chrome engine pages run `<config>/scripts/*.user.js` as each document
     starts, with the Boosts, as the Mac app's Chrome engine tabs do (`@noframes` in the main frame only, none in
     private pages; the folder is read again when a file changes). Step `userscript` 0.4 % (run by name).
+  - **Accounts** (`ui/settings/accounts.rs`, `account.rs`): the server's sign-in methods, an emailed code's steps
+    (Email Me a Code, the code, Send Again after the server's wait, Use a Different Email), the session in the app's
+    `<bundle id>.sync` keychain item as `BrowserAuthSessionStore` keeps it, and the signed-in account: Sign Out, the
+    Sync switch (pause, resume) with its status, Delete Account… with AppKit's alerts, and the shared links. The
+    binding comes from the core's `CoreSyncService` over the profile's database; the panel reaches the server through
+    `AccountServer` and the binding through `SyncBinding`, so the sync port plugs its transport and appliers in
+    there. Step `accounts-signed-in` 1.6 %: both copies start again with a loopback stand-in for the account API
+    (`AccountServer` in `parity.py`, email only, sync answering 503), sign in, pause sync, and sign out after.
 
   Kept but not acted on by the shell yet: updates and the edition (the shell has no updater: as with automatic
-  updates off in the AppKit interface it never checks, and Sparkle stays the Mac app's), the link previews (Recent
-  Pages, Mail and Folder previews: the shell has no hover previews of pinned tabs and folders yet), plugins (their
+  updates off in the AppKit interface it never checks, and Sparkle stays the Mac app's), Mail previews (the shell
+  reads no mail feed for pinned mail tabs yet), plugins (their
   switches show off and stay unchangeable: the shell starts no plugin host, so their commands, views, toolbar and
   menu items and hooks wait for it, and on Linux and Windows the core has no sandbox for one), protected video (the
   shell has no WebKit pages to move streaming sites to, and FairPlay in Chromium is the engine's), Max (every
   feature needs Apple Intelligence, which the shell does not call; the pane keeps the choices), Warn Before Quitting,
   the blurred background (the shell draws it solid), the split focus ring, Battery Saver, small-window and Peek
   options, link rules, sound effects, window dragging, the bookmarks bar and the toolbar, theme sharing,
-  new-document app. Left: Accounts shows the signed-out panel only (no sign-in in the shell); Export Data is
+  new-document app. Left: Accounts signs in with an emailed code only (web sign-in buttons show unavailable: the
+  shell has no authentication session for a provider's page yet) and runs no pull or push, so the Sync switch says
+  Syncing… without a last sync (see **Accounts** below); Export Data is
   unavailable (the recovery export is the AppKit session model's); a profile's Open is unavailable (profiles belong
   to Spaces in the shell); Update Now reloads the lists the AppKit interface downloaded instead of downloading;
   Max's banner and feature pictures are drawn by the shim from `BrowserMaxSettingsViewController`'s and
@@ -864,9 +883,17 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   blue bookends (grain, the arch mark rasterized from its path, headlines set by AppKit in the rounded heavy face),
   the import step with the core's detected browsers, their icons and items, the sidebar's side, the default browser
   and the shortcuts. Steps `onboarding-welcome` 1.1 %, `-import` 2.2 %, `-look` 2.2 %, `-default` 0.6 %, `-done`
-  0.8 %. Left: the import brings site searches only; Spaces, bookmarks, passwords, history, sign-ins and extensions
-  stay with the AppKit interface's importer (the shell has no bookmarks store, and Spaces need the session to take an
-  imported sidebar); Safari's export archive cannot be chosen yet. A new step fades in over the one left in
+  0.8 %. The import (`ui/settings/import.rs`) brings what the AppKit interface's `importProfiles` does: Spaces
+  with their pinned tabs, folders, themes and Favorites into the front window (`session/import.rs`, each other
+  profile's into an OpenArc profile of its name), bookmarks into the engine's `Bookmarks` file, history beside the
+  profile's own, passwords into this copy's keychain service, sign-ins through a page of their profile
+  (`Network.setCookies`), extensions' store pages as tabs, and site searches. The step shows its progress line, a Try
+  Again when nothing came, and grows for the result line. The parity copies read other browsers from a fixture home
+  (`OPENARC_IMPORT_HOME`, written by `import_home`: Cra's sidebar and a profile with bookmarks, history and a site
+  search). Steps `onboarding-import-run` 2.4 % (the same result line in both; `onboarding-import` is 2.8 % already)
+  and `import-sidebar` 0.1 % (the imported Space; AppKit's Long read shows its page's icon, the shell's the plain
+  square). Left: Safari's export archive cannot be chosen yet; passwords and sign-ins are checked with unit tests
+  only, as reading another browser's key asks the person (the parity step unticks them). A new step fades in over the one left in
   0.25 s, as AppKit's do (none with reduced motion).
 - The task manager (`BrowserTaskManagerWindow`): Help ▸ Troubleshooting ▸ Open Task Manager opens
   `ui/task_manager.rs` with the app's processes (`openarc-native`'s `processes`: the kernel on macOS, `/proc` on
