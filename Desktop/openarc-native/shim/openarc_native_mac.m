@@ -471,6 +471,12 @@ void oa_native_haptic_alignment(void) {
                                                    performanceTime:NSHapticFeedbackPerformanceTimeNow];
 }
 
+/// The trackpad's level-change tap, as a swipe past the last Space gives once a new one is ready.
+void oa_native_haptic_level_change(void) {
+  [NSHapticFeedbackManager.defaultPerformer performFeedbackPattern:NSHapticFeedbackPatternLevelChange
+                                                   performanceTime:NSHapticFeedbackPerformanceTimeNow];
+}
+
 static void oa_native_apply_full_screen_shortcut(NSMenu *menu) {
   for (NSMenuItem *item in menu.itemArray) {
     if (item.action == @selector(toggleFullScreen:)) {

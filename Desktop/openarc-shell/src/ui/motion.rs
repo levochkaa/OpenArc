@@ -74,6 +74,10 @@ impl Curve {
     pub const FLOATING_SIDEBAR: Curve = spring(0.17, 0.8);
     /// The address row's search prompt and its magnifier sliding in, or the address sliding back.
     pub const ADDRESS_PLACEHOLDER: Curve = bezier(0.2, 0.2, 0.8, 0.2, 1.);
+    /// The circle past the last Space filling once a swipe has pulled far enough.
+    pub const SPACE_PULL_READY: Curve = bezier(0.12, 0.25, 0.1, 0.25, 1.);
+    /// The circle fading as the pages slide on to the new Space or back.
+    pub const SPACE_PULL_FADE: Curve = bezier(0.15, 0., 0., 1., 1.);
     /// The address of the link under the pointer appearing.
     pub const LINK_STATUS: Curve = Curve::EaseOut(0.2);
     /// Reload and Stop dissolving into each other.

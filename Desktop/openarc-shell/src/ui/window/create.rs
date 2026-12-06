@@ -3,18 +3,21 @@
 //! the last Space where a new one is set up (`BrowserSpaceCreationView`): a picture, a name with its icon, the
 //! profile, the theme, Create Space and Cancel.
 
-use std::sync::{Arc, OnceLock};
+use std::{
+    sync::{Arc, OnceLock},
+    time::Instant,
+};
 
 use gpui::{
-    AnyElement, Context, Entity, Focusable, FontWeight, Pixels, RenderImage, Role, Window, canvas, div, point,
-    prelude::*, px, svg,
+    AnyElement, Context, Entity, Focusable, FontWeight, LineCap, PathBuilder, PathStyle, Pixels, RenderImage, Rgba,
+    Role, StrokeOptions, Window, canvas, div, point, prelude::*, px, svg,
 };
 use openarc_core::space_theme::CoreSpaceTheme;
 
 use super::BrowserWindow;
 use crate::ui::{
     floating_menu::{self, FloatingMenu, FloatingMenuEvent, FloatingMenuItem},
-    motion::Curve,
+    motion::{Animated, Curve},
     symbols::{Weight, symbol},
     text_input::{TextInput, TextInputEvent},
     theme::{self, Theme},
@@ -28,6 +31,172 @@ pub struct SpaceDraft {
     pub name: Entity<TextInput>,
     pub icon: Option<String>,
     pub theme: Option<CoreSpaceTheme>,
+}
+
+/// A swipe past the last Space pulls in a new one: how far, in swipe points, until it is ready.
+pub const PULL_DISTANCE: f32 = 150.;
+/// The pull resists less than the bounce at the ends, so the circle has room.
+pub const PULL_RESISTANCE: f32 = 110.;
+/// The circle's width.
+const PULL_DIAMETER: f32 = 30.;
+
+/// The circle with a plus past the last Space (`BrowserSpaceCreationPullIndicator`). Its ring fills as the swipe
+/// goes on, and the whole circle fills once letting go makes a new Space; it stays where the swipe left it and
+/// fades as the pages slide on to the new Space or back.
+pub struct SpacePull {
+    /// How far the swipe has pulled, 0 to 1, and the circle's middle across the pager.
+    progress: f32,
+    center: Pixels,
+    opacity: Animated,
+    ready: bool,
+    disc: Animated,
+    /// When the circle last popped (1 → 1.14 → 1 over 0.24 s) as it became ready.
+    popped: Option<Instant>,
+}
+
+impl Default for SpacePull {
+    fn default() -> Self {
+        Self {
+            progress: 0.,
+            center: px(0.),
+            opacity: Animated::new(0.),
+            ready: false,
+            disc: Animated::new(0.),
+            popped: None,
+        }
+    }
+}
+
+impl SpacePull {
+    /// Follows the swipe: `gap` is how far the last Space's page has moved off the pager's end, its pages `page`
+    /// wide inside `inset`. The circle sits in the middle of that gap.
+    pub fn follow(&mut self, progress: f32, gap: f32, page: Pixels, inset: Pixels) {
+        let gap_start = inset + page - px(gap);
+        let gap_end = page + inset * 2.;
+        self.center = (gap_start + gap_end) / 2.;
+        self.progress = progress.clamp(0., 1.);
+        self.opacity.jump((gap / PULL_DIAMETER).min(1.));
+        let ready = progress >= 1.;
+        if ready == self.ready {
+            return;
+        }
+        self.ready = ready;
+        self.disc.set(if ready { 1. } else { 0. }, Curve::SPACE_PULL_READY);
+        if ready {
+            // The trackpad taps, unless the person turned that off in Settings.
+            if openarc_native::defaults_bool("browser.settings.hapticFeedbackEnabled", true) {
+                openarc_native::haptic_level_change();
+            }
+            self.popped = (!crate::ui::motion::reduce_motion()).then(Instant::now);
+        }
+    }
+
+    /// The swipe let go: the circle fades where it is.
+    pub fn release(&mut self) {
+        self.opacity.set(0., Curve::SPACE_PULL_FADE);
+    }
+
+    /// The pop's scale now.
+    fn scale(&self) -> f32 {
+        let Some(popped) = self.popped else { return 1. };
+        let elapsed = popped.elapsed().as_secs_f64() / 0.24;
+        if elapsed >= 1. {
+            return 1.;
+        }
+        if elapsed < 0.4 {
+            1. + 0.14 * Curve::EaseOut(1.).value(elapsed / 0.4) as f32
+        } else {
+            1.14 - 0.14 * Curve::EaseInOut(1.).value((elapsed - 0.4) / 0.6) as f32
+        }
+    }
+
+    /// The circle over the pager, in the middle of its height, while it shows.
+    pub fn render(&mut self, theme: &Theme, window: &mut Window) -> Option<AnyElement> {
+        let opacity = self.opacity.value();
+        if self.opacity.is_running() || self.disc.is_running() || self.scale() != 1. {
+            window.request_animation_frame();
+        }
+        if opacity <= 0. {
+            self.popped = None;
+            return None;
+        }
+        let (progress, disc, scale) = (self.progress, self.disc.value(), self.scale());
+        let foreground = theme.sidebar_row_text;
+        let track = Rgba { a: theme.sidebar_dim_text.a * 0.25, ..theme.sidebar_dim_text };
+        // A ready circle is filled, and the plus shows cut into it.
+        let plus_color = if self.ready { theme.solid_background } else { foreground };
+        let size = px(PULL_DIAMETER);
+        Some(
+            div()
+                .absolute()
+                .top(px(0.))
+                .bottom(px(0.))
+                .left(self.center - size / 2.)
+                .w(size)
+                .flex()
+                .items_center()
+                .child(
+                    canvas(
+                        |_, _, _| {},
+                        move |bounds: gpui::Bounds<Pixels>, _, window, _| {
+                            let center = bounds.center();
+                            let line = 2. * scale;
+                            let radius = (PULL_DIAMETER / 2. - 1.) * scale;
+                            let stroke = || {
+                                PathBuilder::stroke(px(line)).with_style(PathStyle::Stroke(StrokeOptions {
+                                    line_width: line,
+                                    line_cap: LineCap::Round,
+                                    ..StrokeOptions::default()
+                                }))
+                            };
+                            let at = |angle: f32| center + point(px(radius * angle.cos()), px(radius * angle.sin()));
+                            // The ring starts at the top and runs clockwise.
+                            let arc = |to: f32| {
+                                let start = -std::f32::consts::FRAC_PI_2;
+                                let end = start + std::f32::consts::TAU * to;
+                                let steps = ((to * 64.).ceil() as usize).max(2);
+                                let mut path = stroke();
+                                path.move_to(at(start));
+                                for step in 1..=steps {
+                                    path.line_to(at(start + (end - start) * step as f32 / steps as f32));
+                                }
+                                path.build().ok()
+                            };
+                            if let Some(path) = arc(1.) {
+                                window.paint_path(path, track);
+                            }
+                            if disc > 0. {
+                                let side = px(radius * 2.);
+                                window.paint_quad(
+                                    gpui::fill(
+                                        gpui::Bounds::new(center - point(side / 2., side / 2.), gpui::size(side, side)),
+                                        Rgba { a: foreground.a * disc, ..foreground },
+                                    )
+                                    .corner_radii(side / 2.),
+                                );
+                            }
+                            if progress > 0.
+                                && let Some(path) = arc(progress)
+                            {
+                                window.paint_path(path, foreground);
+                            }
+                            let arm = px(6. * scale);
+                            let mut plus = stroke();
+                            plus.move_to(center - point(arm, px(0.)));
+                            plus.line_to(center + point(arm, px(0.)));
+                            plus.move_to(center - point(px(0.), arm));
+                            plus.line_to(center + point(px(0.), arm));
+                            if let Ok(path) = plus.build() {
+                                window.paint_path(path, plus_color);
+                            }
+                        },
+                    )
+                    .size(size)
+                    .opacity(opacity),
+                )
+                .into_any_element(),
+        )
+    }
 }
 
 /// The picture over the page, drawn once by the system on the Mac.
@@ -59,9 +228,10 @@ impl BrowserWindow {
         }
         let Some(button) = self.tooltips.anchors.borrow().get("browser.sidebar.create-space").copied() else { return };
         // New Split is Add Split View: a shown tab with room for another pane.
-        let can_split = self.session.shown_tab().is_some_and(|tab| {
-            self.session.split_panes(tab.id()).len() < openarc_core::split_view::MAXIMUM_PANES
-        });
+        let can_split = self
+            .session
+            .shown_tab()
+            .is_some_and(|tab| self.session.split_panes(tab.id()).len() < openarc_core::split_view::MAXIMUM_PANES);
         let items = vec![
             FloatingMenuItem::Action {
                 symbol: "rectangle.stack.badge.plus",

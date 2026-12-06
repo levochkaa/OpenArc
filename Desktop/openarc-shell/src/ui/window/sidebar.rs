@@ -495,6 +495,11 @@ impl BrowserWindow {
         }
         let spaces = self.session.spaces.clone();
         let mut pager = div().relative().h_full().mx(-inset).overflow_hidden();
+        // Past the last Space a swipe pulls the circle with a plus into the gap it opens.
+        match self.pager_swipe.as_ref().and_then(|swipe| swipe.pull.map(|pull| (pull, swipe.shown))) {
+            Some((pull, shown)) => self.space_pull.follow(pull, (-shown).max(0.), width, inset),
+            None => self.space_pull.release(),
+        }
         // A Space being set up is a page after the last one.
         let draft_distance = spaces.len() as f32 - position;
         if self.space_draft.is_some() && draft_distance.abs() < 1. {
@@ -512,6 +517,9 @@ impl BrowserWindow {
             pager = pager.child(
                 div().absolute().top(px(0.)).bottom(px(0.)).left(inset + stride * distance).w(width).child(page),
             );
+        }
+        if let Some(circle) = self.space_pull.render(theme, window) {
+            pager = pager.child(circle);
         }
         // Sideways swipes over the pages are the pager's, before the lists under them take them as scrolls.
         let browser = cx.entity().downgrade();
@@ -542,7 +550,8 @@ impl BrowserWindow {
     /// A trackpad's scroll over the pages: whether the pager takes it. A gesture gets its axis from its first point
     /// that moves, leaning sideways (`BrowserSwipeAxisLock`); the pages follow at half the fingers' distance, held
     /// back past the first and last Space; a quick swipe turns the page, a slow one has to pass the middle. On the
-    /// first Space a swipe to the right pulls the Library in instead, as AppKit's sidebar does.
+    /// first Space a swipe to the right pulls the Library in instead, as AppKit's sidebar does; past the last one a
+    /// swipe to the left pulls in a new Space, whose page comes after the last one.
     fn pager_scroll(
         &mut self,
         event: &gpui::ScrollEvent,
@@ -555,11 +564,8 @@ impl BrowserWindow {
         let (dx, dy) = (f32::from(delta.x), f32::from(delta.y));
         match event.touch_phase {
             gpui::TouchPhase::Started => {
-                if !bounds.contains(&event.position)
-                    || self.space_draft.is_some()
-                    || self.resizing_sidebar
-                    || self.library.section.is_some()
-                {
+                // A swipe back from the new Space's page returns to the last Space.
+                if !bounds.contains(&event.position) || self.resizing_sidebar || self.library.section.is_some() {
                     self.pager_swipe = None;
                     return false;
                 }
@@ -567,8 +573,10 @@ impl BrowserWindow {
                 false
             }
             gpui::TouchPhase::Moved => {
-                let index = self.selected_space_index();
-                let count = self.session.spaces.len();
+                // The page that sets up a new Space comes after the last one.
+                let creating = self.space_draft.is_some();
+                let index = if creating { self.session.spaces.len() } else { self.selected_space_index() };
+                let count = self.session.spaces.len() + usize::from(creating);
                 let Some(swipe) = &mut self.pager_swipe else { return false };
                 if swipe.released {
                     return true;
@@ -585,9 +593,10 @@ impl BrowserWindow {
                 swipe.raw += moved;
                 swipe.last = Some(now);
                 let _ = started;
-                let pulls_library = index == 0 && swipe.raw > 0.;
-                swipe.shown = if pulls_library { 0. } else { constrained_translation(swipe.raw, index, count, stride) };
                 let raw = swipe.raw;
+                let pulls_library = index == 0 && raw > 0.;
+                (swipe.shown, swipe.pull) =
+                    if pulls_library { (0., None) } else { pager_translation(raw, index, count, creating, stride) };
                 if pulls_library || self.library_swipe {
                     self.library_swipe = true;
                     let progress = if pulls_library { (raw / super::library::WIDTH).min(1.) } else { 0. };
@@ -634,9 +643,32 @@ impl BrowserWindow {
             return;
         }
         let index = self.selected_space_index();
+        let count = self.session.spaces.len();
+        let creating = self.space_draft.is_some();
         // The pages go on from where the fingers left them.
-        self.space_pager.jump(index as f32 - swipe.shown / stride);
+        self.space_pager.jump(if creating { count } else { index } as f32 - swipe.shown / stride);
+        // A pull past the last Space that filled the circle slides on to the new Space's page; one let go before
+        // that springs back.
+        if let Some(pull) = swipe.pull {
+            if pull >= 1. {
+                self.begin_creating_space(window, cx);
+            } else {
+                self.space_pager.set(index as f32, Curve::SPACE_SELECT);
+            }
+            cx.notify();
+            return;
+        }
         let turns = released && raw != 0. && (quick || raw.abs() >= stride / 2.);
+        // Back from the new Space's page to the last Space leaves the new one unmade.
+        if creating {
+            if turns && raw > 0. {
+                self.cancel_creating_space(window, cx);
+            } else {
+                self.space_pager.set(count as f32, Curve::SPACE_SELECT);
+            }
+            cx.notify();
+            return;
+        }
         let projected = if turns { if raw < 0. { -stride } else { stride } } else { 0. };
         let threshold = (stride * 0.28).min(140.).max(48.);
         let target = if projected <= -threshold {
@@ -2511,6 +2543,8 @@ pub(super) struct PagerSwipe {
     started: Option<std::time::Instant>,
     last: Option<std::time::Instant>,
     released: bool,
+    /// Past the last Space: how far the swipe has pulled a new one in, 0 to 1 (ready).
+    pull: Option<f32>,
 }
 
 /// How far the pages show moved for a swipe of `translation`: freely to a neighbor, then held back by a rubber band
@@ -2526,9 +2560,27 @@ fn constrained_translation(translation: f32, index: usize, count: usize, page: f
     if magnitude <= limit {
         return translation;
     }
-    const OVERSCROLL: f32 = 255.;
-    let overflow = magnitude - limit;
-    direction * (limit + OVERSCROLL * (1. - 1. / (overflow * 0.15 / OVERSCROLL + 1.)))
+    direction * (limit + rubber_band(magnitude - limit, 255., 0.15))
+}
+
+/// How far the pages show moved for a swipe of `translation` from page `index` of `count`, and past the last Space
+/// how far it has pulled a new one in, 0 to 1 (ready). The page that sets up a new Space, while `creating`, is the
+/// last; from there no pull starts.
+fn pager_translation(translation: f32, index: usize, count: usize, creating: bool, page: f32) -> (f32, Option<f32>) {
+    if !creating && index + 1 == count && translation < 0. {
+        let shown = -rubber_band(-translation, super::create::PULL_RESISTANCE, 1.);
+        (shown, Some((-translation / super::create::PULL_DISTANCE).min(1.)))
+    } else {
+        (constrained_translation(translation, index, count, page), None)
+    }
+}
+
+/// How far a pull of `distance` past an end shows, held back toward `limit` (`rubberBandDistance`).
+fn rubber_band(distance: f32, limit: f32, stiffness: f32) -> f32 {
+    if distance <= 0. || limit <= 0. {
+        return 0.;
+    }
+    limit * (1. - 1. / (distance * stiffness / limit + 1.))
 }
 
 /// What Change Icon's picker picks for.
@@ -2915,7 +2967,7 @@ impl BrowserWindow {
 
 #[cfg(test)]
 mod pager_tests {
-    use super::constrained_translation;
+    use super::{constrained_translation, pager_translation};
 
     #[test]
     fn the_pages_follow_to_a_neighbor_and_resist_past_the_ends() {
@@ -2929,6 +2981,26 @@ mod pager_tests {
         // Past a neighbor, the band starts there.
         let beyond = constrained_translation(-400., 1, 3, 228.);
         assert!(beyond < -228. && beyond > -400., "{beyond}");
+    }
+
+    #[test]
+    fn a_swipe_past_the_last_space_pulls_a_new_one_against_less_resistance() {
+        // On the second of two Spaces: the page gives way, resisting, and the ring fills over 150 points.
+        let (shown, pull) = pager_translation(-100., 1, 2, false, 240.);
+        assert!(shown < 0. && shown > -100.);
+        assert!((pull.unwrap() - 100. / 150.).abs() < 0.001);
+        assert_eq!(pager_translation(-160., 1, 2, false, 240.).1, Some(1.));
+        // A Space before the last turns the page as before.
+        assert_eq!(pager_translation(-100., 0, 2, false, 240.), (-100., None));
+    }
+
+    #[test]
+    fn the_new_space_page_swipes_back_and_pulls_nothing() {
+        // The new Space's page is the third of three: back toward the last Space moves freely, on past it resists.
+        assert_eq!(pager_translation(130., 2, 3, true, 240.), (130., None));
+        let (shown, pull) = pager_translation(-100., 2, 3, true, 240.);
+        assert!(shown < 0. && shown > -100. * 0.15);
+        assert_eq!(pull, None);
     }
 }
 

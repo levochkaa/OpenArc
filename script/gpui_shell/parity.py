@@ -551,6 +551,10 @@ SCENARIO: list[dict] = [
     {"name": "previous-space", "keys": ["cmd", "alt", "left"], "record": 1.0},
     # Two fingers sideways over the pages: the next Space, then back.
     {"name": "swipe-next", "swipe": [110, 400, -160], "settle": 1.0, "pointer": True},
+    # On past the last Space: the swipe fills the circle with a plus (150 swipe points, 300 of scroll), and letting
+    # go slides on to the new Space's page; a swipe back returns to the last Space and makes nothing.
+    {"name": "swipe-new-space", "swipe": [110, 400, -360], "settle": 1.2, "pointer": True},
+    {"name": "swipe-new-space-back", "swipe": [110, 400, 160], "settle": 1.0, "pointer": True},
     {"name": "swipe-back", "swipe": [110, 400, 160], "settle": 1.0, "pointer": True},
     {"name": "next-tab", "keys": ["cmd", "alt", "down"], "settle": 1.0},
     {"name": "previous-tab", "keys": ["cmd", "alt", "up"], "settle": 1.0},

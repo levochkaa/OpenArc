@@ -49,6 +49,7 @@ mod ffi {
         pub fn oa_native_defaults_data(key: *const std::ffi::c_char, length: *mut usize) -> *mut u8;
         pub fn oa_native_set_defaults_data(key: *const std::ffi::c_char, bytes: *const u8, length: usize);
         pub fn oa_native_haptic_alignment();
+        pub fn oa_native_haptic_level_change();
         pub fn oa_native_full_screen_shortcut();
         pub fn oa_native_prompt(
             title: *const std::ffi::c_char,
@@ -682,5 +683,15 @@ pub fn haptic_alignment() {
     // SAFETY: no arguments; AppKit's shared performer.
     unsafe {
         ffi::oa_native_haptic_alignment()
+    }
+}
+
+/// macOS: the trackpad's level-change tap, as a swipe past the last Space gives once a new one is ready; nothing
+/// elsewhere.
+pub fn haptic_level_change() {
+    #[cfg(target_os = "macos")]
+    // SAFETY: no arguments; AppKit's shared performer.
+    unsafe {
+        ffi::oa_native_haptic_level_change()
     }
 }
