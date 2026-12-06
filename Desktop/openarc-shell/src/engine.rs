@@ -151,6 +151,21 @@ pub trait PageEngine {
         let _ = page;
     }
     /// Silences the page's sound, or lets it play.
+    /// The profile's extensions as JSON, as the engine lists them for the Mac app; `None` where it lists none.
+    fn installed_extensions(&self, profile_path: &str) -> Option<String> {
+        let _ = profile_path;
+        None
+    }
+    /// Remove from OpenArc: whether the extension went.
+    fn remove_extension(&self, profile_path: &str, extension_id: &str) -> bool {
+        let _ = (profile_path, extension_id);
+        false
+    }
+    /// Runs an extension's toolbar action: what it did, as JSON.
+    fn run_extension_action(&self, profile_path: &str, extension_id: &str) -> Option<String> {
+        let _ = (profile_path, extension_id);
+        None
+    }
     /// Runs `script` in the page; `done` gets its value as text, `None` where the engine cannot run scripts.
     fn evaluate(&self, page: PageId, script: &str, done: Box<dyn FnOnce(Option<String>)>) {
         let _ = (page, script);
@@ -412,6 +427,15 @@ impl PageEngine for ChromeEngine {
 
     fn evaluate(&self, page: PageId, script: &str, done: Box<dyn FnOnce(Option<String>)>) {
         openarc_chrome::evaluate(page, script, done);
+    }
+    fn installed_extensions(&self, profile_path: &str) -> Option<String> {
+        openarc_chrome::installed_extensions(profile_path)
+    }
+    fn run_extension_action(&self, profile_path: &str, extension_id: &str) -> Option<String> {
+        openarc_chrome::run_extension_action(profile_path, extension_id)
+    }
+    fn remove_extension(&self, profile_path: &str, extension_id: &str) -> bool {
+        openarc_chrome::remove_extension(profile_path, extension_id)
     }
     fn set_muted(&self, page: PageId, muted: bool) {
         openarc_chrome::set_muted(page, muted);

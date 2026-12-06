@@ -251,6 +251,7 @@ impl Render for DraggedTab {
 mod control;
 mod create;
 mod header;
+mod extensions;
 mod library;
 mod live;
 mod sidebar;
@@ -298,6 +299,11 @@ pub struct BrowserWindow {
     tabs_by_page: HashMap<PageId, TabId>,
     /// Surfaces of closed tabs, kept until their pages finish closing.
     closing: HashMap<PageId, PageSurface>,
+    /// The window profile's extensions and the ones pinned beside Copy Link, read again as the window comes forward.
+    extensions: Vec<crate::extensions::Extension>,
+    pinned_extensions: Vec<crate::extensions::Extension>,
+    /// The open extension action's panel.
+    extension_popup: Option<gpui::AnyWindowHandle>,
     /// Live folders: the round under way, and when the last one began.
     live_fetch: Option<gpui::Task<()>>,
     live_refreshed: Option<std::time::Instant>,
@@ -448,6 +454,9 @@ impl BrowserWindow {
             pages: HashMap::new(),
             tabs_by_page: HashMap::new(),
             closing: HashMap::new(),
+            extensions: Vec::new(),
+            pinned_extensions: Vec::new(),
+            extension_popup: None,
             live_fetch: None,
             live_refreshed: None,
             shown_page: None,
@@ -529,6 +538,7 @@ impl BrowserWindow {
             this.schedule_save(cx);
             if window.is_window_active() {
                 this.refresh_live_folders_if_due(window, cx);
+                this.refresh_extensions(cx);
             }
         }));
         let selected = this.session.selected_space().id.clone();
@@ -536,6 +546,7 @@ impl BrowserWindow {
         this.space_pager.jump(index as f32);
         this.show_current_tab(window, cx);
         this.load_restored_pages(window, cx);
+        this.refresh_extensions(cx);
         if this.session.shown_tab().is_none() {
             this.open_command_bar(CommandBarMode::NewTab, window, cx);
         }

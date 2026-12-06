@@ -7,7 +7,7 @@ pub mod account;
 pub mod agent;
 pub mod arrangement;
 pub mod autofill;
-mod base64;
+pub mod base64;
 pub mod bookmarks;
 pub mod boosts;
 pub mod bytes;

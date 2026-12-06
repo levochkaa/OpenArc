@@ -2,6 +2,7 @@
 //! Windows and Linux (docs/gpui-shell.md).
 
 pub mod engine;
+mod extensions;
 mod launch;
 pub mod platform;
 mod profiles;

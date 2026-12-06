@@ -9,6 +9,9 @@
 //!   action <name>              an action by its name, such as `openarc::NewTab`
 //!   open-in-split <title>      Open in Split View on the tab whose title starts with this, beside the shown one
 //!   github-live-folder         Live Folders ▸ GitHub on the selected Space
+//!   extensions                 the profile's extensions, `id name pinned` a line, read again
+//!   open-extension <id>        the extension's action, as its pinned button runs it
+//!   extension-action <id>      what the engine says the extension's action did, as its JSON
 //!   space-profile <folder>     Set Profile on the selected Space, asking first as the menu does
 //!   state                      what the window shows, as one line of JSON (the Space's theme as stored)
 
@@ -85,6 +88,24 @@ impl BrowserWindow {
                 self.schedule_save(cx);
                 cx.notify();
                 "ok".to_owned()
+            }
+            "extensions" => {
+                self.refresh_extensions(cx);
+                self.extensions
+                    .iter()
+                    .map(|extension| {
+                        let pinned = self.pinned_extensions.iter().any(|pinned| pinned.id == extension.id);
+                        format!("{} {} {}", extension.id, extension.name, pinned)
+                    })
+                    .collect::<Vec<_>>()
+                    .join("\n")
+            }
+            "extension-action" => crate::profiles::directory(crate::profiles::WINDOW_PROFILE)
+                .and_then(|profile| self.engine.run_extension_action(&profile, argument))
+                .unwrap_or_else(|| "error: no answer".to_owned()),
+            "open-extension" => {
+                self.open_extension(argument, window, cx);
+                if self.extension_popup.is_some() { "ok".to_owned() } else { "error: no popup".to_owned() }
             }
             "github-live-folder" => {
                 let space = self.session.selected_space().id.clone();

@@ -55,6 +55,7 @@ unsafe extern "C" {
     fn oa_chrome_installed_extensions(profile_path: *const c_char) -> *mut c_char;
     fn oa_chrome_run_extension_action(profile_path: *const c_char, extension_id: *const c_char) -> *mut c_char;
     fn oa_chrome_free_string(value: *mut c_char);
+    fn oa_chrome_remove_extension(profile_path: *const c_char, extension_id: *const c_char) -> bool;
     fn oa_chrome_page_evaluate(
         page: PageId,
         script: *const c_char,
@@ -327,6 +328,13 @@ pub fn run_extension_action(profile_path: &str, extension_id: &str) -> Option<St
     let (path, id) = (CString::new(profile_path).ok()?, CString::new(extension_id).ok()?);
     // SAFETY: valid C strings; the answer is the framework's to free.
     framework_text(unsafe { oa_chrome_run_extension_action(path.as_ptr(), id.as_ptr()) })
+}
+
+/// Remove from OpenArc: whether the extension went.
+pub fn remove_extension(profile_path: &str, extension_id: &str) -> bool {
+    let (Ok(path), Ok(id)) = (CString::new(profile_path), CString::new(extension_id)) else { return false };
+    // SAFETY: valid C strings.
+    unsafe { oa_chrome_remove_extension(path.as_ptr(), id.as_ptr()) }
 }
 
 /// Runs `script` in the page's main frame; `done` gets its value as text, `None` for none or an error.

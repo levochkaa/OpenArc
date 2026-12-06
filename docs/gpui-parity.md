@@ -197,11 +197,16 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
 
 - `BrowserSiteControlsNSView`: back, forward, reload/stop (stop after 0.5 s of loading, 0.1 s dissolve), the URL
   button, copy URL with its check animation (0.4 s in, 1.2 s held, 0.3 s back), the site control center, Split
-  View, toolbar customization (`BrowserToolbarCustomization`), extension buttons. GPUI so far: `openarc-chrome`
-  reads the profile's extensions and runs an extension's action through the engine framework's
-  `OpenArcCopyInstalledExtensionsJSON` and `OpenArcRunExtensionAction`, the calls the Mac app makes, with no engine
-  rebuild. Left: the pinned buttons left of Copy Link (`browser.extensions.pinnedExtensionIDs`), their menu, and the
-  action's popup, which the Mac app shows through the engine's popup host (`extensionActionPopupDriver`).
+  View, toolbar customization (`BrowserToolbarCustomization`), extension buttons. GPUI: `openarc-chrome` reads
+  the profile's extensions and runs an action through the engine framework's `OpenArcCopyInstalledExtensionsJSON`
+  and `OpenArcRunExtensionAction`, the calls the Mac app makes; the pinned ones (`pinnedExtensionIDs`, the Mac
+  app's setting) stand before Copy Link with their icons as the row's actions show, their menu is the Mac app's
+  (Site Access shown, Remove from OpenArc, Pin/Unpin, Manage Extension), and an action's popup opens in a titled
+  panel 40 pt in and 10 pt down from the window's corner, sized to its page (25–800 by 25–600 pt) with the active
+  tab answered to `chrome.tabs`. Checked live with an unpacked extension (`--load-extension`): listed, pinned,
+  its button and menu show, and after a click into a page its action opens the popup, which reads the page shown
+  through `chrome.tabs`. The Chrome engine runs an action on the page the person was last in
+  (`extension_bridge.mm` on main), so before any page has had focus an action does nothing.
 - The site toolbar over the page (⇧⌘D) and the bookmarks bar (`BrowserBookmarksBarNSView`).
 - Current-URL action visibility (0.15 s in, 0.12 s out), the trailing URL mask. GPUI: while the pointer is over the
   sidebar of the key window, Copy Link (⇧⌘C) and the site's controls (AppKit's drawn glyph) fade in at the address

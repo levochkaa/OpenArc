@@ -43,6 +43,11 @@ pub fn create(name: &str) -> Option<String> {
     Some(profile.directory_name)
 }
 
+/// The folder of a profile, the window's own included: where its extensions live.
+pub fn directory(directory: &str) -> Option<String> {
+    ROOT.get().map(|root| root.join(directory).to_string_lossy().into_owned())
+}
+
 /// The name a profile shows.
 pub fn name(profile: &CoreProfile) -> String {
     display_name(&profile.directory_name, &profile.name)

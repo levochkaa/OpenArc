@@ -210,7 +210,9 @@ impl BrowserWindow {
         }
         // The address makes room for the actions at once and takes it back once they have faded out.
         let action_size = px(28.);
-        let actions_width = action_size * 2. + px(5.);
+        // The pinned extensions' buttons stand before Copy Link, one action's width each.
+        let pinned = self.pinned_extensions.clone();
+        let actions_width = action_size * (2 + pinned.len()) as f32 + px(5.);
         let masked = if shows_actions || actions_opacity > 0. { actions_width } else { px(3.) };
         let url = self.session.shown_tab().map(|tab| tab.display_url()).unwrap_or_default();
         let placeholder = url.is_empty();
@@ -290,6 +292,59 @@ impl BrowserWindow {
                     cx.notify();
                 }
             }));
+        let count = pinned.len();
+        let extension_buttons: Vec<gpui::AnyElement> = pinned
+            .into_iter()
+            .enumerate()
+            .map(|(index, extension)| {
+                let id: gpui::SharedString = format!("browser.extensions.pinned.{}", extension.id).into();
+                let tip = self.button_tooltip(id.clone(), TooltipContent::new(extension.name.clone()), cx);
+                let open = extension.id.clone();
+                let icon: gpui::AnyElement = match extension.icon.clone() {
+                    Some(image) => gpui::img(image).size(px(16.)).into_any_element(),
+                    None => {
+                        let glyph = symbol("puzzlepiece.extension", 14., Weight::Regular);
+                        gpui::svg()
+                            .path(glyph.path)
+                            .w(glyph.size.width)
+                            .h(glyph.size.height)
+                            .text_color(theme.current_url_text)
+                            .into_any_element()
+                    }
+                };
+                div()
+                    .id(id.clone())
+                    .role(Role::Button)
+                    .accessibility_id(id.clone())
+                    .aria_label(extension.name.clone())
+                    .absolute()
+                    .right(px(5.) + action_size * (1 + count - index) as f32)
+                    .top((theme::ROW_HEIGHT - action_size) / 2.)
+                    .size(action_size)
+                    .rounded(px(9.))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .opacity(actions_opacity)
+                    .hover(|button| button.bg(theme.current_url_button_hover))
+                    .child(icon)
+                    .child(tooltip::anchor(&self.tooltips.anchors, id))
+                    .on_hover(move |hovered, window, cx| tip(hovered, window, cx))
+                    .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                    .on_mouse_down(gpui::MouseButton::Right, {
+                        let menu = open.clone();
+                        cx.listener(move |this, event: &gpui::MouseDownEvent, window, cx| {
+                            cx.stop_propagation();
+                            this.show_extension_menu(&menu, event.position, window, cx);
+                        })
+                    })
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        cx.stop_propagation();
+                        this.open_extension(&open, window, cx);
+                    }))
+                    .into_any_element()
+            })
+            .collect();
         // The site's controls are not in the shell yet: the button shows, as AppKit's does, and does nothing.
         let site = action("browser.site.controls", "drawn.site-controls", px(5.), self, window, cx, site_tip)
             .aria_label("Site Control Center");
@@ -347,7 +402,9 @@ impl BrowserWindow {
                     ))
                 }))
             })
-            .when(has_page && (shows_actions || actions_opacity > 0.), |row| row.child(copy).child(site))
+            .when(has_page && (shows_actions || actions_opacity > 0.), |row| {
+                row.children(extension_buttons).child(copy).child(site)
+            })
             .into_any_element()
     }
 

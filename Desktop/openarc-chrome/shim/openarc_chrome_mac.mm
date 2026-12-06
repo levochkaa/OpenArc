@@ -304,6 +304,13 @@ char* oa_chrome_run_extension_action(const char* profile_path, const char* exten
   return run && profile_path && extension_id ? run(profile_path, extension_id) : nullptr;
 }
 
+/// Remove from OpenArc (`OpenArcRemoveExtension`): whether it went.
+bool oa_chrome_remove_extension(const char* profile_path, const char* extension_id) {
+  using Remove = int (*)(const char*, const char*);
+  auto remove = g_framework ? reinterpret_cast<Remove>(dlsym(g_framework, "OpenArcRemoveExtension")) : nullptr;
+  return remove && profile_path && extension_id && remove(profile_path, extension_id) != 0;
+}
+
 void oa_chrome_free_string(char* value) {
   using Free = void (*)(char*);
   auto free_string = g_framework ? reinterpret_cast<Free>(dlsym(g_framework, "OpenArcFreeString")) : nullptr;

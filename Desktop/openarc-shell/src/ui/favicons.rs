@@ -57,7 +57,7 @@ pub fn forget(page_url: &str) {
     ICONS.with(|icons| icons.borrow_mut().remove(page_url));
 }
 
-fn decode(data: &[u8]) -> Option<Arc<RenderImage>> {
+pub(crate) fn decode(data: &[u8]) -> Option<Arc<RenderImage>> {
     let mut image = match image::load_from_memory(data) {
         Ok(image) => image.into_rgba8(),
         Err(_) => rasterize_svg(data)?,
