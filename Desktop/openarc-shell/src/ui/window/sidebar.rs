@@ -915,6 +915,10 @@ impl BrowserWindow {
         // A Split View is one row, at the place of whichever of its panes comes first in the sidebar; its other
         // panes show in it.
         let mut placed_splits = std::collections::HashSet::new();
+        // An incognito window has no Spaces: its tabs go under a heading of their own.
+        if self.is_incognito() {
+            entries.push(("incognito".into(), INCOGNITO_HEADING_HEIGHT, incognito_heading(theme)));
+        }
         // A collapsed pinned section shows none of its rows; the divider stays.
         for row in rows.pinned.iter().filter(|_| !collapsed) {
             entries.push(match row {
@@ -1068,7 +1072,9 @@ impl BrowserWindow {
             .min_h_0()
             .overflow_y_scroll()
             .child(div().relative().w(width).h(total).children(placed));
-        div().size_full().flex().flex_col().child(title_row).child(list).into_any_element()
+        // An incognito window shows no Space's title above its tabs.
+        let title_row = (!self.is_incognito()).then_some(title_row);
+        div().size_full().flex().flex_col().children(title_row).child(list).into_any_element()
     }
 
     /// Whether the row with this id shows the pointer over it: only in the key window, as the AppKit rows track the
@@ -1655,10 +1661,12 @@ impl BrowserWindow {
         let selected = self.session.selected_space().id.clone();
         let default_icon = openarc_core::sync::model::default_space_icon();
         // A Space without its own icon shows as a dot.
+        // An incognito window has no Spaces to pick.
         let spaces: Vec<(String, bool, String, String)> = self
             .session
             .spaces
             .iter()
+            .filter(|_| !self.is_incognito())
             .map(|space| {
                 let icon = if space.system_image_name == default_icon {
                     "space.dot".to_owned()
@@ -3389,4 +3397,22 @@ impl BrowserWindow {
         }
         cx.notify();
     }
+}
+
+/// The heading over an incognito window's tabs, in place of a Space's title.
+const INCOGNITO_HEADING_HEIGHT: Pixels = px(18.);
+
+fn incognito_heading(theme: &Theme) -> AnyElement {
+    div()
+        .size_full()
+        .px(theme::ROW_PADDING)
+        // A label's text sits a little above its frame's middle.
+        .pb(px(2.5))
+        .flex()
+        .items_center()
+        .text_size(px(11.5))
+        .font_weight(gpui::FontWeight::SEMIBOLD)
+        .text_color(theme.secondary_text)
+        .child("Incognito Tabs")
+        .into_any_element()
 }

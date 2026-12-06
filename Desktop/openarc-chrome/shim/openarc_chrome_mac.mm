@@ -422,15 +422,19 @@ void oa_chrome_free_string(char* value) {
   }
 }
 
-/// A page in `parent` loading `url`, with the data of the profile in `profile_path` (NULL: the window's own).
-oa_page_id oa_chrome_page_create_in_profile(void* parent, const char* url, bool hidden, const char* profile_path) {
+/// A page in `parent` loading `url`, with the data of the profile in `profile_path` (NULL: the window's own), or with
+/// none kept (`ephemeral`, an incognito window's).
+static oa_page_id CreatePage(void* parent, const char* url, bool hidden, const char* profile_path, bool ephemeral) {
   NSString* address = [NSString stringWithUTF8String:url ?: ""];
   NSString* profile = profile_path ? [NSString stringWithUTF8String:profile_path] : nil;
   const oa_page_id page_id = g_next_page++;
   OpenArcShellChromePageDelegate* delegate = NewDelegate(page_id);
   // As the Mac app's tabs do: the page starts blank, and the address loads as the page's own, so its title and
   // address are reported (the layer takes the address it starts on for the blank page every page has first).
-  id<BrowserChromePage> page = [Engine() pageWithURLString:@"" profilePath:profile ephemeral:NO delegate:delegate];
+  id<BrowserChromePage> page = [Engine() pageWithURLString:@""
+                                               profilePath:profile
+                                                 ephemeral:ephemeral
+                                                  delegate:delegate];
   if (!page) {
     [g_delegates removeObjectForKey:@(page_id)];
     return 0;
@@ -445,6 +449,16 @@ oa_page_id oa_chrome_page_create_in_profile(void* parent, const char* url, bool 
     g_callbacks.page_created(g_callbacks.context, page_id);
   }
   return page_id;
+}
+
+/// A page in `parent` loading `url`, with the data of the profile in `profile_path` (NULL: the window's own).
+oa_page_id oa_chrome_page_create_in_profile(void* parent, const char* url, bool hidden, const char* profile_path) {
+  return CreatePage(parent, url, hidden, profile_path, false);
+}
+
+/// A page that keeps no data, for an incognito window.
+oa_page_id oa_chrome_page_create_ephemeral(void* parent, const char* url, bool hidden) {
+  return CreatePage(parent, url, hidden, nullptr, true);
 }
 
 bool oa_chrome_page_attach(oa_page_id page, void* parent) {

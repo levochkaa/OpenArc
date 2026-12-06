@@ -1140,13 +1140,18 @@ impl BrowserWindow {
                 let profile_path = crate::profiles::path(profile.as_deref());
                 // SAFETY: the surface's handle is live while the surface is.
                 let page = unsafe {
-                    self.engine.create_page_in_profile(
-                        surface.parent(),
-                        (f32::from(size.width) as i32, f32::from(size.height) as i32),
-                        url,
-                        hidden,
-                        profile_path.as_deref(),
-                    )
+                    if self.windows.incognito {
+                        // An incognito window's pages keep nothing.
+                        self.engine.create_private_page(surface.parent(), url, hidden)
+                    } else {
+                        self.engine.create_page_in_profile(
+                            surface.parent(),
+                            (f32::from(size.width) as i32, f32::from(size.height) as i32),
+                            url,
+                            hidden,
+                            profile_path.as_deref(),
+                        )
+                    }
                 };
                 if let Some(page) = page {
                     surface.set_page(page, self.engine.clone());
@@ -2592,13 +2597,11 @@ impl Render for BrowserWindow {
         if self.renders % 100 == 1 {
             log::debug!("rendering the window ({} times)", self.renders);
         }
-        let theme = Theme::for_window(window);
+        // An incognito window is a dark slate, set apart from the profile's windows.
+        let theme = self.window_theme(Theme::for_window(window));
         // The window takes the shown page's title, or the Space's without one, as the AppKit window does (the Window
         // menu lists it so).
-        let title = self
-            .session
-            .shown_tab()
-            .map_or_else(|| self.session.selected_space().title.clone(), |tab| tab.display_title());
+        let title = self.session.shown_tab().map_or_else(|| self.title_without_tab(), |tab| tab.display_title());
         if self.window_title != title {
             window.set_window_title(&title);
             self.window_title = title;

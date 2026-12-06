@@ -19,7 +19,7 @@ use crate::{
     ui::theme::Theme,
 };
 
-actions!(openarc, [NewWindow]);
+actions!(openarc, [NewWindow, NewIncognitoWindow]);
 
 /// The Mac app's record of the windows besides the first (`BrowserAdditionalWindowRecord`), in its defaults.
 const ADDITIONAL_WINDOWS_KEY: &str = "browser.windows.additional";
@@ -39,6 +39,8 @@ pub struct Opening {
     pub space: Option<String>,
     pub tab: Option<TabId>,
     pub sidebar_width: Option<Pixels>,
+    /// An incognito window: a session of its own that no one saves, and pages that keep nothing.
+    pub incognito: bool,
 }
 
 /// What a window knows of its place among the others.
@@ -46,6 +48,8 @@ pub struct Opening {
 pub(super) struct WindowRole {
     /// A window besides the first: it hands its session to the others instead of saving it.
     pub(super) additional: bool,
+    /// An incognito window: outside the profile's windows, which share their session.
+    pub(super) incognito: bool,
 }
 
 /// The Mac app's record of one window besides the first, as JSON in its defaults.
@@ -103,6 +107,7 @@ struct Entry {
     handle: WindowHandle<BrowserWindow>,
     view: WeakEntity<BrowserWindow>,
     events: async_channel::Sender<PageEvent>,
+    incognito: bool,
     /// When the window last came forward: the largest is the front window.
     forward: u64,
 }
@@ -157,7 +162,7 @@ pub(crate) fn open_first(
         _router: router,
     });
     let bounds = Bounds::centered(None, size(px(FIRST_WINDOW_SIZE.0), px(FIRST_WINDOW_SIZE.1)), cx);
-    open(session, WindowBounds::Windowed(bounds), Opening::default(), cx)?;
+    open(session, None, WindowBounds::Windowed(bounds), Opening::default(), cx)?;
     cx.on_window_closed(|cx, closed| {
         // A window gone without its close handler leaves the list too.
         if cx.has_global::<Windows>() {
@@ -213,14 +218,18 @@ fn window_options(bounds: WindowBounds) -> WindowOptions {
 /// Opens a browser window on `session`, in front of the app's others.
 fn open(
     session: Session,
+    storage: Option<Rc<dyn SessionStorage>>,
     bounds: WindowBounds,
     opening: Opening,
     cx: &mut App,
 ) -> anyhow::Result<WindowHandle<BrowserWindow>> {
-    let (engine, storage, activate) = {
+    let incognito = opening.incognito;
+    let (engine, profile_storage, activate) = {
         let windows = cx.global::<Windows>();
         (windows.engine.clone(), windows.storage.clone(), windows.activate)
     };
+    // An incognito window keeps nothing; the profile's windows share its storage.
+    let storage = if incognito { None } else { storage.or(profile_storage) };
     let (sender, receiver) = async_channel::unbounded();
     let handle = cx.open_window(window_options(bounds), |window, cx| {
         cx.new(|cx| BrowserWindow::new(session, storage, engine, receiver, opening, window, cx))
@@ -229,7 +238,7 @@ fn open(
     let windows = cx.global_mut::<Windows>();
     windows.forward += 1;
     let forward = windows.forward;
-    windows.entries.push(Entry { handle, view, events: sender, forward });
+    windows.entries.push(Entry { handle, view, events: sender, incognito, forward });
     handle.update(cx, |_, window, cx| {
         let view = cx.entity();
         window.on_window_should_close(cx, move |_, cx| {
@@ -268,9 +277,37 @@ pub(crate) fn new_window(cx: &mut App) {
     };
     let mut session = Session::new(Some(snapshot));
     session.set_today_groups(today);
-    let opening = Opening { additional: true, space: Some(space), tab: None, sidebar_width: Some(sidebar_width) };
-    if let Err(error) = open(session, bounds, opening, cx) {
+    let opening = Opening {
+        additional: true,
+        space: Some(space),
+        tab: None,
+        sidebar_width: Some(sidebar_width),
+        incognito: false,
+    };
+    if let Err(error) = open(session, None, bounds, opening, cx) {
         log::error!("cannot open a window: {error:#}");
+    }
+}
+
+/// File ▸ New Incognito Window: a window of its own session, beside the front one as a new window opens, whose pages
+/// keep no data; the command bar asks where to go. Engines without such pages open none.
+pub(crate) fn new_incognito_window(cx: &mut App) {
+    let Some((engine, _)) = engine(cx) else { return };
+    if !engine.has_private_pages() {
+        return;
+    }
+    let bounds = match front(cx).and_then(|source| source.update(cx, |_, window, _| window.window_bounds()).ok()) {
+        Some(WindowBounds::Fullscreen(bounds)) => WindowBounds::Fullscreen(bounds),
+        Some(WindowBounds::Windowed(bounds) | WindowBounds::Maximized(bounds)) => {
+            WindowBounds::Windowed(constrained(offset(bounds), cx))
+        }
+        None => {
+            WindowBounds::Windowed(Bounds::centered(None, size(px(FIRST_WINDOW_SIZE.0), px(FIRST_WINDOW_SIZE.1)), cx))
+        }
+    };
+    let opening = Opening { incognito: true, ..Opening::default() };
+    if let Err(error) = open(Session::new(None), None, bounds, opening, cx) {
+        log::error!("cannot open an incognito window: {error:#}");
     }
 }
 
@@ -310,13 +347,19 @@ fn front_entry(cx: &App) -> Option<&Entry> {
     cx.try_global::<Windows>()?.entries.iter().max_by_key(|entry| entry.forward)
 }
 
-/// The other windows than `this`, in the order they opened.
+/// The profile's other windows than `this`, in the order they opened: none for an incognito window, which shares
+/// nothing with them.
 fn peers(this: EntityId, cx: &App) -> Vec<WindowHandle<BrowserWindow>> {
-    cx.try_global::<Windows>()
-        .map(|windows| {
-            windows.entries.iter().filter(|entry| entry.view.entity_id() != this).map(|entry| entry.handle).collect()
-        })
-        .unwrap_or_default()
+    let Some(windows) = cx.try_global::<Windows>() else { return Vec::new() };
+    if windows.entries.iter().any(|entry| entry.view.entity_id() == this && entry.incognito) {
+        return Vec::new();
+    }
+    windows
+        .entries
+        .iter()
+        .filter(|entry| entry.view.entity_id() != this && !entry.incognito)
+        .map(|entry| entry.handle)
+        .collect()
 }
 
 /// The page an event is about, or that asked for it.
@@ -542,8 +585,9 @@ fn restore_additional(cx: &mut App) {
             space: record.space_id,
             tab: record.selected_tab_sync_id,
             sidebar_width: Some(sidebar_width),
+            incognito: false,
         };
-        if let Err(error) = open(session, WindowBounds::Windowed(bounds), opening, cx) {
+        if let Err(error) = open(session, None, WindowBounds::Windowed(bounds), opening, cx) {
             log::error!("cannot restore a window: {error:#}");
         }
     }
@@ -552,6 +596,7 @@ fn restore_additional(cx: &mut App) {
 impl BrowserWindow {
     /// Sets the window up as `opening` says, as it is made.
     pub(super) fn apply_opening(&mut self, opening: &Opening) {
+        self.windows.incognito = opening.incognito;
         if !opening.additional {
             return;
         }
@@ -568,6 +613,31 @@ impl BrowserWindow {
     /// Whether this is the app's first window: it reads the checks' control file.
     pub(super) fn is_first_window(cx: &App) -> bool {
         cx.try_global::<Windows>().is_none_or(|windows| windows.entries.is_empty())
+    }
+
+    /// An incognito window: its session stays its own.
+    pub(super) fn is_incognito(&self) -> bool {
+        self.windows.incognito
+    }
+
+    /// The window's colors: an incognito window's background is a dark slate, and its empty page too.
+    pub(super) fn window_theme(&self, theme: crate::ui::theme::Theme) -> crate::ui::theme::Theme {
+        if !self.windows.incognito {
+            return theme;
+        }
+        crate::ui::theme::Theme {
+            solid_background: theme.incognito_background,
+            content_background: theme.incognito_empty_page,
+            ..theme
+        }
+    }
+
+    /// The window's title while it shows no tab: the Space's, or an incognito window's own.
+    pub(super) fn title_without_tab(&self) -> String {
+        if self.windows.incognito {
+            return "New Incognito Window".to_owned();
+        }
+        self.session.selected_space().title.clone()
     }
 
     /// Whether an engine event about `page` is this window's.
@@ -759,7 +829,10 @@ impl BrowserWindow {
         self.save_easels(cx);
         let this = cx.entity_id();
         let others = peers(this, cx);
-        if others.is_empty() {
+        let last = cx
+            .try_global::<Windows>()
+            .is_none_or(|windows| windows.entries.iter().all(|entry| entry.view.entity_id() == this));
+        if last {
             self.save_now();
             self.release_pages();
             return;

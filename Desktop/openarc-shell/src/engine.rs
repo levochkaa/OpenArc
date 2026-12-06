@@ -166,6 +166,19 @@ pub trait PageEngine {
         // SAFETY: the caller vouches for `parent`.
         unsafe { self.create_page(parent, size, url, hidden) }
     }
+    /// A page that keeps no data, for an incognito window; `None` where the engine has no such pages.
+    ///
+    /// # Safety
+    ///
+    /// As [`Self::create_page`].
+    unsafe fn create_private_page(&self, parent: *mut c_void, url: &str, hidden: bool) -> Option<PageId> {
+        let _ = (parent, url, hidden);
+        None
+    }
+    /// Whether the engine makes pages that keep no data ([`Self::create_private_page`]).
+    fn has_private_pages(&self) -> bool {
+        false
+    }
     fn load(&self, page: PageId, url: &str);
     fn command(&self, page: PageId, command: PageCommand);
     fn set_hidden(&self, page: PageId, hidden: bool);
@@ -492,6 +505,15 @@ impl PageEngine for ChromeEngine {
     ) -> Option<PageId> {
         // SAFETY: the caller vouches for `parent`.
         unsafe { openarc_chrome::create_page(parent, &chrome_load_url(url), hidden, profile_path) }
+    }
+
+    unsafe fn create_private_page(&self, parent: *mut c_void, url: &str, hidden: bool) -> Option<PageId> {
+        // SAFETY: the caller vouches for `parent`.
+        unsafe { openarc_chrome::create_ephemeral_page(parent, &chrome_load_url(url), hidden) }
+    }
+
+    fn has_private_pages(&self) -> bool {
+        true
     }
 
     fn load(&self, page: PageId, url: &str) {

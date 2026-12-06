@@ -70,6 +70,7 @@ pub fn install(cx: &mut App) {
     cx.bind_keys(tab_switcher::key_bindings());
     cx.bind_keys(small_window::key_bindings(primary));
     cx.on_action(|_: &small_window::NewSmallWindow, cx| cx.defer(|cx| small_window::open(None, cx)));
+    cx.on_action(|_: &window::windows::NewIncognitoWindow, cx| cx.defer(window::windows::new_incognito_window));
     cx.on_action(|_: &Quit, cx| cx.quit());
     cx.bind_keys(app_menu::key_bindings(primary));
     cx.on_action(|_: &window::HideApp, cx| cx.hide());

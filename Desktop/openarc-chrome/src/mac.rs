@@ -62,6 +62,7 @@ type DownloadUpdated =
     extern "C" fn(*mut c_void, PageId, u32, *const c_char, *const c_char, *const c_char, i64, i64, i64, c_int);
 
 unsafe extern "C" {
+    fn oa_chrome_page_create_ephemeral(parent: *mut c_void, url: *const c_char, hidden: bool) -> PageId;
     fn oa_chrome_set_small_window_link(handler: extern "C" fn(*mut c_void, *const c_char), context: *mut c_void);
     fn oa_chrome_load(framework_binary: *const c_char) -> bool;
     fn oa_chrome_main(
@@ -361,6 +362,18 @@ pub unsafe fn create_page(parent: *mut c_void, url: &str, hidden: bool, profile_
             profile.as_ref().map_or(std::ptr::null(), |path| path.as_ptr()),
         )
     };
+    (page != 0).then_some(page)
+}
+
+/// Makes a page that keeps no data, for an incognito window, inside `parent`, an NSView it fills.
+///
+/// # Safety
+///
+/// `parent` must be a live NSView.
+pub unsafe fn create_ephemeral_page(parent: *mut c_void, url: &str, hidden: bool) -> Option<PageId> {
+    let url = CString::new(url).unwrap_or_default();
+    // SAFETY: the caller vouches for `parent`; the string lives through the call.
+    let page = unsafe { oa_chrome_page_create_ephemeral(parent, url.as_ptr(), hidden) };
     (page != 0).then_some(page)
 }
 
