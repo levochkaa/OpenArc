@@ -1175,7 +1175,7 @@ pub fn boost_from_sync(entry: CoreSyncBoostEntry) -> CoreBoost {
 }
 
 /// A removed boost's identity and host.
-#[derive(Clone, Debug, uniffi::Record)]
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
 pub struct CoreRemovedBoost {
     pub id: String,
     pub host: String,
@@ -1219,6 +1219,41 @@ pub fn boost_sync_operations(
     operations
 }
 
+/// Boost edits made on this device that have not gone to sync yet.
+#[derive(Clone, Debug, Default, PartialEq, Eq, uniffi::Record)]
+pub struct CoreBoostSyncEdits {
+    /// Boosts made or changed, in the order they were first changed.
+    pub changed_ids: Vec<String>,
+    /// Boosts removed, with the host each had.
+    pub removed: Vec<CoreRemovedBoost>,
+}
+
+/// Adds the change of the boost list from `previous` to `current` to `edits`: a boost that went is removed and no
+/// longer changed; one that is new or differs is changed and no longer removed.
+#[uniffi::export(name = "core_boost_sync_edits")]
+pub fn boost_sync_edits(
+    previous: Vec<CoreBoost>,
+    current: Vec<CoreBoost>,
+    mut edits: CoreBoostSyncEdits,
+) -> CoreBoostSyncEdits {
+    for boost in &previous {
+        if !current.iter().any(|kept| kept.sync_id == boost.sync_id) {
+            edits.changed_ids.retain(|id| *id != boost.sync_id);
+            edits.removed.retain(|removed| removed.id != boost.sync_id);
+            edits.removed.push(CoreRemovedBoost { id: boost.sync_id.clone(), host: boost.host.clone() });
+        }
+    }
+    for boost in &current {
+        if previous.iter().find(|known| known.sync_id == boost.sync_id) != Some(boost) {
+            edits.removed.retain(|removed| removed.id != boost.sync_id);
+            if !edits.changed_ids.contains(&boost.sync_id) {
+                edits.changed_ids.push(boost.sync_id.clone());
+            }
+        }
+    }
+    edits
+}
+
 /// The boosts to show: the synced version of each local boost in this device's order, then synced boosts that
 /// are new here. A local boost sync does not know yet stays; one deleted elsewhere goes.
 #[uniffi::export(name = "core_boost_sync_merged")]
@@ -1253,6 +1288,35 @@ mod tests {
 
     use super::*;
     use crate::sync::boosts::CoreSyncBoostLive;
+
+    #[test]
+    fn edits_keep_the_last_word_on_each_boost() {
+        let boost = |id: &str, css: &str| CoreBoost {
+            sync_id: id.into(),
+            host: format!("{id}.test"),
+            is_enabled: true,
+            css: css.into(),
+            java_script: String::new(),
+            zapped_selectors: Vec::new(),
+            title: None,
+            colors: None,
+            font_family: None,
+            text_case: None,
+            text_zoom: None,
+        };
+        let edits = boost_sync_edits(
+            vec![boost("a", ""), boost("b", "")],
+            vec![boost("a", "p {}"), boost("c", "")],
+            CoreBoostSyncEdits::default(),
+        );
+        assert_eq!(edits.changed_ids, ["a", "c"]);
+        assert_eq!(edits.removed, [CoreRemovedBoost { id: "b".into(), host: "b.test".into() }]);
+        // A removed boost that comes back is changed again; one changed then removed goes as removed.
+        let edits = boost_sync_edits(vec![boost("a", "p {}"), boost("c", "")], vec![boost("b", "")], edits);
+        assert_eq!(edits.changed_ids, ["b"]);
+        let removed = |id: &str| CoreRemovedBoost { id: id.into(), host: format!("{id}.test") };
+        assert_eq!(edits.removed, [removed("a"), removed("c")]);
+    }
 
     /// Equal JSON, numbers compared by value.
     fn same_json(left: &Value, right: &Value) -> bool {

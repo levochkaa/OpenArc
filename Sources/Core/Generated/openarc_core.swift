@@ -8719,6 +8719,75 @@ public func FfiConverterTypeCoreBoostStyle_lift(_ buf: RustBuffer) throws -> Cor
 }
 
 
+/**
+ * Boost edits made on this device that have not gone to sync yet.
+ */
+public struct CoreBoostSyncEdits: Equatable, Hashable {
+    /**
+     * Boosts made or changed, in the order they were first changed.
+     */
+    public var changedIds: [String]
+    /**
+     * Boosts removed, with the host each had.
+     */
+    public var removed: [CoreRemovedBoost]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * Boosts made or changed, in the order they were first changed.
+         */changedIds: [String], 
+        /**
+         * Boosts removed, with the host each had.
+         */removed: [CoreRemovedBoost]) {
+        self.changedIds = changedIds
+        self.removed = removed
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreBoostSyncEdits: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreBoostSyncEdits: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreBoostSyncEdits {
+        return
+            try CoreBoostSyncEdits(
+                changedIds: FfiConverterSequenceString.read(from: &buf), 
+                removed: FfiConverterSequenceTypeCoreRemovedBoost.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreBoostSyncEdits, into buf: inout [UInt8]) {
+        FfiConverterSequenceString.write(value.changedIds, into: &buf)
+        FfiConverterSequenceTypeCoreRemovedBoost.write(value.removed, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreBoostSyncEdits_lift(_ buf: RustBuffer) throws -> CoreBoostSyncEdits {
+    return try FfiConverterTypeCoreBoostSyncEdits.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreBoostSyncEdits_lower(_ value: CoreBoostSyncEdits) -> RustBuffer {
+    return FfiConverterTypeCoreBoostSyncEdits.lower(value)
+}
+
+
 public struct CoreBoostTint: Equatable, Hashable {
     public var hue: Double
     public var saturation: Double
@@ -39957,6 +40026,20 @@ public func coreBoostStyleScript(style: CoreBoostStyle) -> String  {
 })
 }
 /**
+ * Adds the change of the boost list from `previous` to `current` to `edits`: a boost that went is removed and no
+ * longer changed; one that is new or differs is changed and no longer removed.
+ */
+public func coreBoostSyncEdits(previous: [CoreBoost], current: [CoreBoost], edits: CoreBoostSyncEdits) -> CoreBoostSyncEdits  {
+    return try!  FfiConverterTypeCoreBoostSyncEdits_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_boost_sync_edits(
+        FfiConverterSequenceTypeCoreBoost.lower(previous),
+        FfiConverterSequenceTypeCoreBoost.lower(current),
+        FfiConverterTypeCoreBoostSyncEdits_lower(edits),uniffiCallStatus
+    )
+})
+}
+/**
  * The boosts to show: the synced version of each local boost in this device's order, then synced boosts that
  * are new here. A local boost sync does not know yet stays; one deleted elsewhere goes.
  */
@@ -45519,6 +45602,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_boost_style_script() != 53386) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_boost_sync_edits() != 64451) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_boost_sync_merged() != 1443) {

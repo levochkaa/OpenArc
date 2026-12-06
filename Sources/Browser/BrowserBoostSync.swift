@@ -157,16 +157,17 @@ enum BrowserBoostSyncMerge {
     private func boostsWillChange(to boosts: [BrowserBoost]) {
         defer { shown = boosts }
         guard !isApplying else { return }
-        let previous = Dictionary(shown.map { ($0.syncID, $0) }, uniquingKeysWith: { first, _ in first })
-        let currentIDs = Set(boosts.map(\.syncID))
-        for boost in shown where !currentIDs.contains(boost.syncID) {
-            removed[boost.syncID] = boost.host
-            changedIDs.remove(boost.syncID)
-        }
-        for boost in boosts where previous[boost.syncID] != boost {
-            changedIDs.insert(boost.syncID)
-            removed[boost.syncID] = nil
-        }
+        // The core keeps the rules: a boost that went is removed, a new or changed one is changed.
+        let edits = coreBoostSyncEdits(
+            previous: shown.map(\.core),
+            current: boosts.map(\.core),
+            edits: CoreBoostSyncEdits(
+                changedIds: Array(changedIDs),
+                removed: removed.map { CoreRemovedBoost(id: $0.key, host: $0.value) },
+            ),
+        )
+        changedIDs = Set(edits.changedIds)
+        removed = Dictionary(edits.removed.map { ($0.id, $0.host) }, uniquingKeysWith: { _, last in last })
         if !removed.isEmpty {
             // Queue a delete at once: a quit before the pause must not bring the boost back.
             DispatchQueue.main.async { [weak self] in self?.flush() }

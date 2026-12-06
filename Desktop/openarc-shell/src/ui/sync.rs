@@ -6,7 +6,6 @@
 //! reached the server. Boost edits go up as the Mac app's `BrowserBoostSyncBridge` sends them.
 
 use std::{
-    collections::{BTreeMap, BTreeSet},
     rc::Rc,
     sync::Arc,
     time::{Duration, Instant, SystemTime},
@@ -14,7 +13,9 @@ use std::{
 
 use gpui::{App, AsyncApp, Global};
 use openarc_core::{
-    boosts::{CoreBoost, CoreRemovedBoost, boost_sync_merged, boost_sync_operations, boost_sync_record},
+    boosts::{
+        CoreBoost, CoreBoostSyncEdits, boost_sync_edits, boost_sync_merged, boost_sync_operations, boost_sync_record,
+    },
     store::CoreSessionStore,
     sync::{
         model::CoreSyncBoostEntry,
@@ -42,9 +43,7 @@ const INPUT_PAUSE_LIMIT: Duration = Duration::from_secs(2);
 /// The Boost edits waiting to go up (`BrowserBoostSyncBridge`).
 #[derive(Default)]
 struct BoostEdits {
-    changed: BTreeSet<String>,
-    /// Removed Boosts' identities and hosts.
-    removed: BTreeMap<String, String>,
+    edits: CoreBoostSyncEdits,
     flush_generation: u64,
 }
 
@@ -499,22 +498,10 @@ fn perform(event: HostEvent, cx: &mut App) {
 fn boosts_edited(previous: Vec<CoreBoost>, current: Vec<CoreBoost>, cx: &mut App) {
     let Some(runtime) = sync_runtime(cx) else { return };
     let edits = &mut runtime.boosts;
-    let current_ids: BTreeSet<&str> = current.iter().map(|boost| boost.sync_id.as_str()).collect();
-    for boost in &previous {
-        if !current_ids.contains(boost.sync_id.as_str()) {
-            edits.removed.insert(boost.sync_id.clone(), boost.host.clone());
-            edits.changed.remove(&boost.sync_id);
-        }
-    }
-    for boost in &current {
-        if previous.iter().find(|known| known.sync_id == boost.sync_id) != Some(boost) {
-            edits.changed.insert(boost.sync_id.clone());
-            edits.removed.remove(&boost.sync_id);
-        }
-    }
-    if !edits.removed.is_empty() {
+    edits.edits = boost_sync_edits(previous, current, std::mem::take(&mut edits.edits));
+    if !edits.edits.removed.is_empty() {
         flush_boosts(cx);
-    } else if !edits.changed.is_empty() {
+    } else if !edits.edits.changed_ids.is_empty() {
         edits.flush_generation += 1;
         let generation = edits.flush_generation;
         cx.spawn(async move |cx| {
@@ -534,12 +521,10 @@ fn flush_boosts(cx: &mut App) {
     let Some(runtime) = sync_runtime(cx) else { return };
     let edits = &mut runtime.boosts;
     edits.flush_generation += 1;
-    if edits.changed.is_empty() && edits.removed.is_empty() {
+    if edits.edits == CoreBoostSyncEdits::default() {
         return;
     }
-    let changed: Vec<String> = std::mem::take(&mut edits.changed).into_iter().collect();
-    let removed: Vec<CoreRemovedBoost> =
-        std::mem::take(&mut edits.removed).into_iter().map(|(id, host)| CoreRemovedBoost { id, host }).collect();
+    let CoreBoostSyncEdits { changed_ids: changed, removed } = std::mem::take(&mut edits.edits);
     // Before boost sync starts, its first upload takes every local Boost.
     let state = match runtime.store.load_sync_boost_state() {
         Ok(Some(state)) => state,

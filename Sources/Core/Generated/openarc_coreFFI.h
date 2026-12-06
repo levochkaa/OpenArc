@@ -2118,6 +2118,11 @@ RustBuffer uniffi_openarc_core_fn_func_core_boost_rgb(double hue, double saturat
 RustBuffer uniffi_openarc_core_fn_func_core_boost_style_script(RustBuffer style, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_BOOST_SYNC_EDITS
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_BOOST_SYNC_EDITS
+RustBuffer uniffi_openarc_core_fn_func_core_boost_sync_edits(RustBuffer previous, RustBuffer current, RustBuffer edits, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_BOOST_SYNC_MERGED
 #define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_BOOST_SYNC_MERGED
 RustBuffer uniffi_openarc_core_fn_func_core_boost_sync_merged(RustBuffer local, RustBuffer state, RustCallStatus *_Nonnull out_status
@@ -5266,6 +5271,12 @@ uint16_t uniffi_openarc_core_checksum_func_core_boost_rgb(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_BOOST_STYLE_SCRIPT
 #define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_BOOST_STYLE_SCRIPT
 uint16_t uniffi_openarc_core_checksum_func_core_boost_style_script(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_BOOST_SYNC_EDITS
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_BOOST_SYNC_EDITS
+uint16_t uniffi_openarc_core_checksum_func_core_boost_sync_edits(void
     
 );
 #endif
