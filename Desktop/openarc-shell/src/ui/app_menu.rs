@@ -153,7 +153,7 @@ pub fn menus(state: &MenuState) -> Vec<Menu> {
     });
     vec![
         Menu::new("OpenArc").items([
-            unavailable("About OpenArc"),
+            MenuItem::action("About OpenArc", super::about::OpenAbout),
             MenuItem::separator(),
             MenuItem::action("Settings…", super::settings::OpenSettings),
             unavailable("Set as Default Browser"),

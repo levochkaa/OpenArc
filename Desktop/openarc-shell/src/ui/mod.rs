@@ -1,6 +1,7 @@
 //! The shell's views. Each holds only what it shows; the session and its rules live in
 //! [`crate::session`] and the Rust core.
 
+pub mod about;
 pub mod app_menu;
 pub mod assets;
 pub mod boost_editor;
@@ -78,6 +79,7 @@ pub fn install(cx: &mut App) {
     cx.bind_keys(peek::key_bindings(primary));
     cx.on_action(|_: &small_window::NewSmallWindow, cx| cx.defer(|cx| small_window::open(None, cx)));
     settings::install(cx);
+    about::install(cx);
     cx.on_action(|_: &window::windows::NewIncognitoWindow, cx| cx.defer(window::windows::new_incognito_window));
     cx.on_action(|_: &Quit, cx| cx.quit());
     cx.bind_keys(app_menu::key_bindings(primary));
