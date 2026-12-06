@@ -1537,6 +1537,51 @@ enum BrowserStrings {
         comment: "Button on the pill shown while an agent acts in a page; turns agent access off.",
     )
 
+    static let agentConsentDetail = NSLocalizedString(
+        "browser.agent.consent_detail",
+        comment: "Explains what an agent can do once allowed to control the browser.",
+    )
+
+    static let agentConsentAllow = NSLocalizedString(
+        "browser.agent.consent_allow",
+        comment: "Button letting an agent control the browser from now on.",
+    )
+
+    static let agentConsentAllowOnce = NSLocalizedString(
+        "browser.agent.consent_allow_once",
+        comment: "Button letting an agent control the browser while this run of it lasts.",
+    )
+
+    static let agentConsentDeny = NSLocalizedString(
+        "browser.agent.consent_deny",
+        comment: "Button refusing an agent control of the browser.",
+    )
+
+    static let settingsAgentsSection = NSLocalizedString(
+        "browser.settings.agents_section",
+        comment: "Settings section listing the agents allowed to control the browser.",
+    )
+
+    static let settingsAgentAutoApprove = NSLocalizedString(
+        "browser.settings.agent_auto_approve",
+        comment: "Settings switch letting every local program control the browser without asking.",
+    )
+
+    static let settingsAgentApprovalsDetail = NSLocalizedString(
+        "browser.settings.agent_approvals_detail",
+        comment: "Explains the list of agents allowed to control the browser.",
+    )
+
+    static let settingsAgentApprovalsEmpty = NSLocalizedString(
+        "browser.settings.agent_approvals_empty",
+        comment: "Shown when no agent has been allowed yet.",
+    )
+
+    static let settingsAgentApprovalsForget = NSLocalizedString(
+        "browser.settings.agent_approvals_forget",
+        comment: "Button taking back an agent's permission to control the browser.",
+    )
+
     static let agentCallerUnknown = NSLocalizedString(
         "browser.agent.caller_unknown",
         comment: "Names a program driving the browser when neither the agent nor its app is known.",
@@ -4535,6 +4580,26 @@ enum BrowserStrings {
         "browser.library.download_kind.audio",
         comment: "Library download row: the file's kind, before \"from\" and the site.",
     )
+
+    static func agentConsentTitle(_ caller: String) -> String {
+        String(
+            format: NSLocalizedString(
+                "browser.agent.consent_title",
+                comment: "Asks whether an agent may control the browser. Value: who, such as Codex in Terminal.",
+            ),
+            caller,
+        )
+    }
+
+    static func agentConsentRefused(_ caller: String) -> String {
+        String(
+            format: NSLocalizedString(
+                "browser.agent.consent_refused",
+                comment: "Error an agent gets when the person did not let it control the browser. Value: who.",
+            ),
+            caller,
+        )
+    }
 
     static func agentPresenceTitle(_ caller: String) -> String {
         String(

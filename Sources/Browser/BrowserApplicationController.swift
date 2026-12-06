@@ -99,6 +99,11 @@ NSMenuDelegate, NSUserInterfaceValidations {
     private var onboardingController: BrowserOnboardingWindowController?
     private var agentAccessObservation: AnyCancellable?
     private var agentStopObserver: NSObjectProtocol?
+    /// Asks the person about each new agent; it outlives the server, so a turned-off switch keeps the answers.
+    private lazy var agentGate = BrowserAgentGate(
+        preferences: userPreferencesStore,
+        ask: BrowserAgentGate.askWithAlert,
+    )
 
     private var smallWindowExtensionPresenters = [ObjectIdentifier: BrowserNativeExtensionPopoverPresenter]()
     private var downloadHistories = [String: BrowserDownloadHistory]()
@@ -1683,6 +1688,8 @@ NSMenuDelegate, NSUserInterfaceValidations {
                 return alert.runModal() == .alertFirstButtonReturn
             },
         )
+        let gate = agentGate
+        service.admit = { caller, pid in await gate.admits(caller, pid: pid) }
         let socketArgument = ProcessInfo.processInfo.arguments.first { $0.hasPrefix("--agent-socket=") }
         let path = socketArgument.map { String($0.dropFirst("--agent-socket=".count)) } ?? BrowserAgentServer
             .defaultSocketPath

@@ -7399,6 +7399,10 @@ public struct CoreAgentCaller: Equatable, Hashable {
      * The path of the outermost app bundle among the programs, for its name and icon.
      */
     public var appPath: String?
+    /**
+     * The first program that is not the `openarc` tool or a shell, which names a caller with neither.
+     */
+    public var program: String?
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
@@ -7408,9 +7412,13 @@ public struct CoreAgentCaller: Equatable, Hashable {
          */agent: String?, 
         /**
          * The path of the outermost app bundle among the programs, for its name and icon.
-         */appPath: String?) {
+         */appPath: String?, 
+        /**
+         * The first program that is not the `openarc` tool or a shell, which names a caller with neither.
+         */program: String?) {
         self.agent = agent
         self.appPath = appPath
+        self.program = program
     }
 
     
@@ -7430,13 +7438,15 @@ public struct FfiConverterTypeCoreAgentCaller: FfiConverterRustBuffer {
         return
             try CoreAgentCaller(
                 agent: FfiConverterOptionString.read(from: &buf), 
-                appPath: FfiConverterOptionString.read(from: &buf)
+                appPath: FfiConverterOptionString.read(from: &buf), 
+                program: FfiConverterOptionString.read(from: &buf)
         )
     }
 
     public static func write(_ value: CoreAgentCaller, into buf: inout [UInt8]) {
         FfiConverterOptionString.write(value.agent, into: &buf)
         FfiConverterOptionString.write(value.appPath, into: &buf)
+        FfiConverterOptionString.write(value.program, into: &buf)
     }
 }
 

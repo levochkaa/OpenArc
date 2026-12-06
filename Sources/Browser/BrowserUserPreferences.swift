@@ -168,6 +168,8 @@ final class BrowserUserPreferencesStore: ObservableObject {
         static let siteURLToolbarEnabled = "browser.settings.siteURLToolbarEnabled"
         static let toolbarConfiguration = "browser.settings.toolbarConfiguration"
         static let agentAccessEnabled = "browser.settings.agentAccessEnabled"
+        static let agentApprovals = "browser.settings.agentApprovals"
+        static let agentAutoApprove = "browser.settings.agentAutoApprove"
         static let onboardingCompleted = "browser.settings.onboardingCompleted"
         static let siteToolbarShowsFullURL = "browser.settings.siteToolbarShowsFullURL"
         static let blurredChromeBackgroundEnabled = "browser.settings.blurredChromeBackgroundEnabled"
@@ -208,6 +210,13 @@ final class BrowserUserPreferencesStore: ObservableObject {
     static let littleWindowOptionCommandClickKey = "browser.settings.littleWindowOptionCommandClick"
     /// Read by the engine through `BrowserPeekSettings`.
     static let smallWindowLifetimeKey = "browser.settings.smallWindowLifetime"
+
+    /// Whether `~/.local/bin/openarc` is the link an OpenArc with agent access on made.
+    private static var linkedAgentTool: Bool {
+        let link = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".local/bin/openarc").path
+        return (try? FileManager.default.destinationOfSymbolicLink(atPath: link))?
+            .hasSuffix("Contents/Resources/bin/openarc") == true
+    }
 
     @Published var automaticUpdatesEnabled: Bool {
         didSet { userDefaults.set(automaticUpdatesEnabled, forKey: Key.automaticUpdatesEnabled) }
@@ -278,9 +287,22 @@ final class BrowserUserPreferencesStore: ObservableObject {
         didSet { userDefaults.set(onboardingCompleted, forKey: Key.onboardingCompleted) }
     }
 
-    /// Off until the person turns it on: it lets local programs drive the browser.
+    /// Off until the person turns it on: it lets local programs drive the browser. A Mac where OpenArc already
+    /// linked the `openarc` tool had it on, when it was on by default, and keeps it.
     @Published var agentAccessEnabled: Bool {
         didSet { userDefaults.set(agentAccessEnabled, forKey: Key.agentAccessEnabled) }
+    }
+
+    /// The agents the person let drive the browser for good, by `BrowserAgentCaller.key`.
+    @Published var agentApprovals: [BrowserAgentApproval] {
+        didSet {
+            userDefaults.set(try? JSONEncoder().encode(agentApprovals), forKey: Key.agentApprovals)
+        }
+    }
+
+    /// Lets every local program in without asking; for automated checks and people who want it.
+    @Published var agentAutoApprove: Bool {
+        didSet { userDefaults.set(agentAutoApprove, forKey: Key.agentAutoApprove) }
     }
 
     @Published var toolbarConfiguration: BrowserToolbarConfiguration {
@@ -499,7 +521,14 @@ final class BrowserUserPreferencesStore: ObservableObject {
         )
         self.bookmarksBarVisible = Self.loadBool(userDefaults, key: Key.bookmarksBarVisible, defaultValue: false)
         self.onboardingCompleted = Self.loadBool(userDefaults, key: Key.onboardingCompleted, defaultValue: false)
-        self.agentAccessEnabled = Self.loadBool(userDefaults, key: Key.agentAccessEnabled, defaultValue: true)
+        self.agentAccessEnabled = Self.loadBool(
+            userDefaults,
+            key: Key.agentAccessEnabled,
+            defaultValue: Self.linkedAgentTool,
+        )
+        self.agentApprovals = userDefaults.data(forKey: Key.agentApprovals)
+            .flatMap { try? JSONDecoder().decode([BrowserAgentApproval].self, from: $0) } ?? []
+        self.agentAutoApprove = Self.loadBool(userDefaults, key: Key.agentAutoApprove, defaultValue: false)
         self.toolbarConfiguration = userDefaults.stringArray(forKey: Key.toolbarConfiguration)
             .map(BrowserToolbarConfiguration.init(storedValues:)) ?? .standard
         self.siteURLToolbarEnabled = Self.loadBool(

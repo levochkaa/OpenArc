@@ -44,6 +44,9 @@ struct BrowserAgentError: Error {
     var scriptRefTabs = [String: String]()
     let scriptRefsKey = "__openArcAgentRefs" + UUID().uuidString.prefix(8)
 
+    /// Whether the person lets this caller in; asked before its first request is answered.
+    var admit: (BrowserAgentCaller, pid_t) async -> Bool = { _, _ in true }
+
     /// Callers by the process on the other end of the socket.
     private var callers = [pid_t: BrowserAgentCaller]()
 
@@ -71,12 +74,20 @@ struct BrowserAgentError: Error {
         coreAgentColor(hex: hex).map { BrowserSpaceTheme.Color($0.red, $0.green, $0.blue) }
     }
 
-    /// Answers one line from the client process `peer`.
+    /// Answers one line from the client process `peer`, once the person has let it in.
     func respond(toLine line: String, peer: pid_t) async -> String {
-        var caller: BrowserAgentCaller?
-        if peer > 0 {
-            caller = callers[peer] ?? BrowserAgentCaller.of(pid: peer)
-            callers[peer] = caller
+        let caller = callers[peer] ?? (peer > 0
+            ? BrowserAgentCaller.of(pid: peer)
+            : BrowserAgentCaller(
+                agent: nil,
+                appPath: nil,
+            ))
+        callers[peer] = caller
+        guard await admit(caller, peer) else {
+            let request = line.data(using: .utf8).flatMap { try? JSONSerialization.jsonObject(with: $0) }
+            var response: [String: Any] = ["error": BrowserStrings.agentConsentRefused(caller.title)]
+            if let id = (request as? [String: Any])?["id"] { response["id"] = id }
+            return Self.encode(response)
         }
         return await Self.$caller.withValue(caller) { await respond(toLine: line) }
     }

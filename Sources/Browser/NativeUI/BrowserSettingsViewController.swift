@@ -102,6 +102,7 @@ struct BrowserSettingsIcon {
         "ladybird-engine": .init("ladybug.fill", .systemRed),
         "share-theme-with-websites": .init("paintpalette.fill", .systemPurple),
         "agent-access": .init("terminal.fill", .systemGray),
+        "agent-auto-approve": .init("checkmark.shield.fill", .systemGray),
         // Accounts
         "account.sync": .init("arrow.triangle.2.circlepath", .systemBlue),
         "default-browser": .init("globe", .systemBlue),
@@ -453,6 +454,8 @@ final class BrowserSettingsViewController: NSViewController, @MainActor Settings
     private var linkRouteFields = [UUID: NSTextField]()
     private let siteSearchesBody = NSStackView()
     private let sitePermissionsBody = NSStackView()
+    private let agentApprovalsBody = BrowserNativeControls.stack([])
+    private var shownAgentApprovals: [BrowserAgentApproval]?
     private var shownSitePermissions = [BrowserSitePermissionDecision]()
     private let allowedSitesBody = NSStackView()
     private var shownAllowedSites: [String]?
@@ -646,6 +649,7 @@ final class BrowserSettingsViewController: NSViewController, @MainActor Settings
     private func syncControls() {
         updateBindings.forEach { $0() }
         refreshSitePermissions()
+        refreshAgentApprovals()
         refreshAllowedSites()
         for (profile, button) in profileDeleteButtons {
             let isClosed = canDeleteProfile(profile)
@@ -940,6 +944,40 @@ final class BrowserSettingsViewController: NSViewController, @MainActor Settings
             [BrowserNativeControls.padded(detail, vertical: 8)]
                 + (rows.isEmpty ? [BrowserNativeControls.padded(empty, vertical: 8)] : rows),
             in: sitePermissionsBody,
+        )
+    }
+
+    // MARK: Agents
+
+    /// The agents the person allowed, one row each with Forget. Rebuilt only when the list changes.
+    private func refreshAgentApprovals() {
+        guard pane == .advanced else { return }
+        let approvals = preferences.agentApprovals
+        guard approvals != shownAgentApprovals else { return }
+        shownAgentApprovals = approvals
+        let detail = BrowserNativeControls.label(
+            BrowserStrings.settingsAgentApprovalsDetail,
+            size: 12,
+            color: .secondaryLabelColor,
+            wraps: true,
+        )
+        let rows = approvals.map { approval -> NSView in
+            let forget = BrowserActionButton(BrowserStrings.settingsAgentApprovalsForget) { [weak self] in
+                self?.preferences.agentApprovals.removeAll { $0.key == approval.key }
+            }
+            forget.setAccessibilityIdentifier("browser.settings.agent-approvals.forget")
+            let date = approval.date.formatted(date: .abbreviated, time: .omitted)
+            return row(label: titleDetail(approval.title, detail: date), control: forget)
+        }
+        let empty = BrowserNativeControls.label(
+            BrowserStrings.settingsAgentApprovalsEmpty,
+            size: 12,
+            color: .secondaryLabelColor,
+        )
+        replaceRows(
+            [BrowserNativeControls.padded(detail, vertical: 8)]
+                + (rows.isEmpty ? [BrowserNativeControls.padded(empty, vertical: 8)] : rows),
+            in: agentApprovalsBody,
         )
     }
 
@@ -1756,13 +1794,6 @@ final class BrowserSettingsViewController: NSViewController, @MainActor Settings
                     set: { preferences.pictureInPictureEnabled = $0 },
                 ),
                 toggle(
-                    "agent-access",
-                    BrowserStrings.settingsAgentAccess,
-                    detail: BrowserStrings.settingsAgentAccessDetail,
-                    get: { preferences.agentAccessEnabled },
-                    set: { preferences.agentAccessEnabled = $0 },
-                ),
-                toggle(
                     "window-dragging-from-page-top",
                     BrowserStrings.settingsWindowDraggingFromPageTop,
                     get: { preferences.windowDraggingFromPageTopEnabled },
@@ -1786,6 +1817,22 @@ final class BrowserSettingsViewController: NSViewController, @MainActor Settings
                     get: { preferences.sharesThemeWithWebsites },
                     set: { preferences.sharesThemeWithWebsites = $0 },
                 ),
+            ]),
+            section(BrowserStrings.settingsAgentsSection, rows: [
+                toggle(
+                    "agent-access",
+                    BrowserStrings.settingsAgentAccess,
+                    detail: BrowserStrings.settingsAgentAccessDetail,
+                    get: { preferences.agentAccessEnabled },
+                    set: { preferences.agentAccessEnabled = $0 },
+                ),
+                toggle(
+                    "agent-auto-approve",
+                    BrowserStrings.settingsAgentAutoApprove,
+                    get: { preferences.agentAutoApprove },
+                    set: { preferences.agentAutoApprove = $0 },
+                ),
+                agentApprovalsBody,
             ]),
             section(BrowserStrings.settingsProtectedVideoSection, rows: [
                 toggle(

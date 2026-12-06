@@ -12,6 +12,14 @@ struct BrowserAgentCaller: Equatable {
     let agent: String?
     /// The app the agent runs in, such as Terminal or T3 Code.
     let appPath: String?
+    /// The first program in the chain that is not `openarc` or a shell, for a caller with neither.
+    var program: String?
+
+    /// What an approval is remembered by: the agent and its app's bundle id, else its program.
+    var key: String {
+        let place = appPath.flatMap { Bundle(path: $0)?.bundleIdentifier } ?? appPath ?? program ?? "?"
+        return "\(agent ?? "-")@\(place)"
+    }
 
     /// "Claude Code in Terminal", "Codex", or "A program" when nothing is known.
     var title: String {
@@ -20,7 +28,7 @@ struct BrowserAgentCaller: Equatable {
             BrowserStrings.agentCallerInApp(agent: agent, app: app)
         case (let agent?, _): agent
         case (nil, let app?): app
-        case (nil, nil): BrowserStrings.agentCallerUnknown
+        case (nil, nil): program.map { ($0 as NSString).lastPathComponent } ?? BrowserStrings.agentCallerUnknown
         }
     }
 
@@ -45,7 +53,7 @@ struct BrowserAgentCaller: Equatable {
             current = parent
         }
         let caller = coreAgentCaller(executables: executables)
-        return BrowserAgentCaller(agent: caller.agent, appPath: caller.appPath)
+        return BrowserAgentCaller(agent: caller.agent, appPath: caller.appPath, program: caller.program)
     }
 
     private static func executablePath(_ pid: pid_t) -> String? {

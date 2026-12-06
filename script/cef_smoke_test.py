@@ -377,6 +377,8 @@ class Instance:
         self._reset_defaults()
         self._write_default("browser.settings.onboardingCompleted", "-bool", "YES")
         self._write_default("browser.settings.agentAccessEnabled", "-bool", "YES")
+        # No consent prompt for the checks' own calls.
+        self._write_default("browser.settings.agentAutoApprove", "-bool", "YES")
         self._write_default("SUEnableAutomaticChecks", "-bool", "NO")
         self._write_default("SUAutomaticallyUpdate", "-bool", "NO")
         # A copy that crashed while AppKit reopened its windows makes the next launch wait on macOS's modal

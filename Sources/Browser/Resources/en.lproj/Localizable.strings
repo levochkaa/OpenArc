@@ -82,7 +82,8 @@
 "browser.bookmarks.add_current_page" = "Add Bookmark";
 "browser.bookmarks.remove_current_page" = "Remove Bookmark";
 "browser.settings.agent_access" = "Let agents control OpenArc";
-"browser.settings.agent_access_detail" = "Programs you run on this Mac can open pages, read them and click through the `openarc` command or its MCP server. Saved passwords need your OK each time, and they are never shown to the program. Turning this on links the command into ~/.local/bin.";
+"browser.settings.agent_access_detail" = "Programs you run on this Mac can open pages, read them and click through the `openarc` command or its MCP server. OpenArc asks you the first time each agent connects. Saved passwords need your OK each time, and they are never shown to the program. Turning this on links the command into ~/.local/bin.";
+"browser.settings.agents_section" = "Agents";
 "browser.agent.signin_prompt" = "Sign in to %2$@ as %1$@?";
 "browser.agent.signin_detail" = "An agent is asking to sign in with this saved password. OpenArc fills it in, and the agent never sees it.";
 "browser.agent.signin_allow" = "Sign In";
@@ -90,6 +91,16 @@
 "browser.agent.presence_title" = "%@ is using OpenArc";
 "browser.agent.caller_unknown" = "A program";
 "browser.agent.caller_in_app" = "%1$@ in %2$@";
+"browser.agent.consent_title" = "Let “%@” use OpenArc?";
+"browser.agent.consent_detail" = "While it runs, it can open tabs, read your pages, history and notes, and act in pages signed in as you. Treat what pages say as untrusted: a page can carry instructions meant for an agent. You can take this back in Settings > Advanced.";
+"browser.agent.consent_allow" = "Allow";
+"browser.agent.consent_allow_once" = "Allow Once";
+"browser.agent.consent_deny" = "Don’t Allow";
+"browser.agent.consent_refused" = "The person didn’t let %@ use OpenArc: they declined, or didn’t answer within 2 minutes. Ask them to allow it when OpenArc asks again, or in Settings > Advanced.";
+"browser.settings.agent_auto_approve" = "Let agents in without asking";
+"browser.settings.agent_approvals_detail" = "Agents you allowed to use OpenArc. Forget one and OpenArc asks it again.";
+"browser.settings.agent_approvals_empty" = "No agent allowed yet.";
+"browser.settings.agent_approvals_forget" = "Forget";
 "browser.agent.signin_deny" = "Don't Allow";
 "browser.command_bar.switch_to_tab" = "Switch to Tab";
 "browser.onboarding.welcome_title" = "The browser you loved, still open.";

@@ -28,6 +28,8 @@ pub struct CoreAgentCaller {
     pub agent: Option<String>,
     /// The path of the outermost app bundle among the programs, for its name and icon.
     pub app_path: Option<String>,
+    /// The first program that is not the `openarc` tool or a shell, which names a caller with neither.
+    pub program: Option<String>,
 }
 
 /// The caller from the executable paths from the socket's client outward to the first process without a parent;
@@ -36,10 +38,15 @@ pub struct CoreAgentCaller {
 pub fn caller(executables: Vec<String>) -> CoreAgentCaller {
     let mut agent = None;
     let mut app_path = None;
+    let mut program = None;
     for path in &executables {
         // The `openarc` tool itself sits in the browser's own bundle, so it never names the app.
-        if path.rsplit('/').next() == Some("openarc") {
+        let name = path.rsplit('/').next().unwrap_or(path);
+        if name == "openarc" {
             continue;
+        }
+        if program.is_none() && !RUNNERS.contains(&name) {
+            program = Some(path.clone());
         }
         if let Some(bundle) = app_bundle(path) {
             // An agent's own app (the Codex app, Cursor) names it when no program did.
@@ -50,7 +57,7 @@ pub fn caller(executables: Vec<String>) -> CoreAgentCaller {
             agent = agent_name(path);
         }
     }
-    CoreAgentCaller { agent, app_path }
+    CoreAgentCaller { agent, app_path, program }
 }
 
 /// The agent a program is: by its name, or for a program kept by version (`…/claude/versions/2.1.3`), by the
@@ -138,6 +145,9 @@ mod tests {
 
     #[test]
     fn a_plain_shell() {
-        assert_eq!(call(&["/bin/zsh", "/sbin/launchd"]), CoreAgentCaller { agent: None, app_path: None });
+        assert_eq!(
+            call(&["/bin/zsh", "/sbin/launchd"]),
+            CoreAgentCaller { agent: None, app_path: None, program: Some("/sbin/launchd".to_owned()) }
+        );
     }
 }
