@@ -369,6 +369,7 @@ fn style_field(field: &mut TextInput, colors: &Colors) {
     field.text_color = colors.label.into();
     field.placeholder_color = colors.tertiary.into();
     field.cursor_color = theme::accent_color();
+    field.truncates = true;
 }
 
 impl Render for SettingsWindow {

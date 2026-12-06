@@ -39,6 +39,9 @@ pub struct TextInput {
     pub placeholder_color: Hsla,
     pub selection_color: Hsla,
     pub cursor_color: Hsla,
+    /// Text too long for the field ends with an ellipsis while the field is not being edited, as AppKit's borderless
+    /// fields truncate their tail.
+    pub truncates: bool,
 }
 
 impl EventEmitter<TextInputEvent> for TextInput {}
@@ -59,6 +62,7 @@ impl TextInput {
             placeholder_color: gpui::hsla(0., 0., 0., 0.35),
             selection_color: gpui::hsla(0.6, 0.8, 0.6, 0.35),
             cursor_color: gpui::hsla(0.6, 0.8, 0.55, 1.),
+            truncates: false,
         }
     }
 
@@ -451,6 +455,7 @@ impl Element for TextElement {
         let selected_range = input.selected_range.clone();
         let cursor = input.cursor_offset();
         let style = window.text_style();
+        let content_empty = content.is_empty();
         let (display_text, text_color) = if content.is_empty() {
             (input.placeholder.clone(), input.placeholder_color)
         } else {
@@ -481,6 +486,14 @@ impl Element for TextElement {
             vec![run]
         };
         let font_size = style.font_size.to_pixels(window.rem_size());
+        let editing = input.focus_handle.is_focused(window);
+        if input.truncates && !editing && !content_empty && input.marked_range.is_none() {
+            let mut wrapper = window.text_system().line_wrapper(style.font(), font_size);
+            let (text, runs) =
+                wrapper.truncate_line(display_text, bounds.size.width, "…", &runs, gpui::TruncateFrom::End);
+            let line = window.text_system().shape_line(text, font_size, &runs, None);
+            return PrepaintState { line: Some(line), cursor: None, selection: None };
+        }
         let line = window.text_system().shape_line(display_text, font_size, &runs, None);
         let cursor_x = line.x_for_index(cursor);
         let (selection, cursor) = if selected_range.is_empty() {
