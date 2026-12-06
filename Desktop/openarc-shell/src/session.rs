@@ -545,6 +545,40 @@ impl Session {
         id
     }
 
+    /// Opens a tab pinned after the selected Space's last top-level pinned tab, before any folder below it, and shows
+    /// it, as a new Easel opens.
+    pub fn open_pinned_tab_last(&mut self, url: &str) -> TabId {
+        let space = self.selected_space.clone();
+        let roots: Vec<SidebarRow> = self
+            .rows(&space)
+            .pinned
+            .into_iter()
+            .filter(|row| matches!(row, SidebarRow::Tab { depth: 0, .. } | SidebarRow::Folder { depth: 0, .. }))
+            .collect();
+        let after_last_tab =
+            roots.iter().rposition(|row| matches!(row, SidebarRow::Tab { .. })).map_or(0, |index| index + 1);
+        let before = roots.get(after_last_tab).map(|row| match row {
+            SidebarRow::Tab { id, .. } => CoreSidebarItem::Tab { id: id.clone() },
+            SidebarRow::Folder { id, .. } => CoreSidebarItem::Folder { id: id.clone() },
+        });
+        let id = self.open_tab(url);
+        let root = CoreSidebarContainer {
+            section: CoreSidebarSection::SpacePinned,
+            space_id: Some(space.clone()),
+            folder_id: None,
+        };
+        self.drop_tab(&id, root, before, space, CoreTabPlacement::SpacePinned, None);
+        if let Some(tab) = self.tab_mut(&id) {
+            tab.record.pinned_url_string = openarc_core::pinned_url::effective_pinned_url(
+                CoreTabPlacement::SpacePinned,
+                None,
+                tab.record.url_string.clone(),
+            );
+        }
+        self.select_tab(&id);
+        id
+    }
+
     /// The pinned tabs of a Space away from their pinned pages, which Reset all tabs in this Space brings back.
     pub fn resettable_tabs(&self, space_id: &str) -> Vec<TabId> {
         self.tabs
@@ -1519,6 +1553,17 @@ impl Session {
         true
     }
 
+    /// Closes a tab for good, pinned or a Favorite too, whose close otherwise keeps its row. Returns whether it was
+    /// there.
+    pub fn remove_tab(&mut self, id: &str) -> bool {
+        let Some(tab) = self.tab_mut(id) else { return false };
+        tab.record.placement = CoreTabPlacement::Temporary;
+        tab.record.pinned_url_string = None;
+        tab.record.pinned_folder_id = None;
+        tab.record.pinned_sibling_rank = None;
+        self.close_tab(id)
+    }
+
     /// Remove Favorite: the Favorite goes last among the selected Space's other tabs, as AppKit's
     /// `removeAppTabFavorite` moves it.
     pub fn remove_favorite(&mut self, id: &str) -> bool {
@@ -1820,6 +1865,34 @@ mod tests {
         assert_eq!(session.tab("f").map(Tab::url), Some("https://favorite.example/"));
         assert!(session.tab("t").is_none());
         assert_eq!(session.favorites(), vec!["f".to_owned()]);
+    }
+
+    #[test]
+    fn a_tab_pinned_last_follows_the_last_pinned_tab_before_folders() {
+        let pinned = tab("p", "s", CoreTabPlacement::SpacePinned, "https://home.example/");
+        let mut session = Session::new(Some(CoreSessionSnapshot {
+            spaces: Some(vec![space("s", None)]),
+            pinned_tab_folders: Some(Vec::new()),
+            tabs: vec![pinned, tab("t", "s", CoreTabPlacement::Temporary, "https://temporary.example/")],
+            split_groups: None,
+        }));
+        let folder = session.create_empty_folder("s");
+        let id = session.open_pinned_tab_last("openarc://easel/x");
+        let shown = session.shown_tab().expect("the new tab shows");
+        assert_eq!(shown.id(), id);
+        assert!(shown.is_pinned());
+        assert_eq!(shown.record.pinned_url_string.as_deref(), Some("openarc://easel/x"));
+        let roots: Vec<String> = session
+            .rows("s")
+            .pinned
+            .into_iter()
+            .map(|row| match row {
+                SidebarRow::Tab { id, .. } | SidebarRow::Folder { id, .. } => id,
+            })
+            .collect();
+        assert_eq!(roots, vec!["p".to_owned(), id.clone(), folder]);
+        assert!(session.remove_tab(&id));
+        assert!(session.tab(&id).is_none());
     }
 
     #[test]

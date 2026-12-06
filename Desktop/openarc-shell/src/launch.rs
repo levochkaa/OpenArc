@@ -97,6 +97,7 @@ impl Startup {
         crate::profiles::set_root(user_data.clone());
         if let Some(session) = &options.session_directory {
             ui::window::media::set_captures(session.join("Captures"));
+            crate::easels::set_directory(session.join("Easels"));
         }
         let storage: Option<Rc<dyn SessionStorage>> = options.session_directory.as_deref().and_then(|directory| {
             ProfileStorage::open(directory)
