@@ -147,6 +147,11 @@ class Copy:
             ("browser.settings.downloadDirectoryPath", "-string", str(WORK / "downloads")),
         ]:
             run(["/usr/bin/defaults", "write", self.bundle_id, key, kind, value])
+        # Media leaves out Documents, Desktop and screenshots, whose reading would ask the person for access; it
+        # lists the run's downloads folder and the captures, where two pictures wait.
+        run(["/usr/bin/defaults", "write", self.bundle_id, "browser.settings.hiddenMediaSources", "-array",
+             "documents", "desktop", "screenshots"])
+        media_pictures()
 
     def restore_profile(self) -> None:
         for name in (f"CEF-{self.suffix}", f"Session-{self.suffix}"):
@@ -303,6 +308,22 @@ def cua(tool: str, arguments: dict) -> dict:
 
 
 # MARK: - Fixture pages
+
+
+def media_pictures() -> None:
+    """Two pictures for Media in the run's downloads folder, a wide JPEG and a tall PNG, the PNG newer."""
+    folder = WORK / "downloads"
+    folder.mkdir(parents=True, exist_ok=True)
+    for name, size, color, age in (("wide-orange.jpg", "640x360", "#dc7828", 60), ("tall-blue.png", "300x500", "#3c96dc", 30)):
+        path = folder / name
+        if not path.exists():
+            # sips makes a picture from nothing but a size and a color, with what macOS ships.
+            run(["/usr/bin/sips", "-s", "format", "jpeg" if name.endswith(".jpg") else "png", "-z",
+                 size.split("x")[1], size.split("x")[0], "--padColor", color.lstrip("#"),
+                 "/System/Library/CoreServices/CoreTypes.bundle/Contents/Resources/GenericDocumentIcon.icns",
+                 "--out", str(path)], check=False)
+        moment = time.time() - age
+        os.utime(path, (moment, moment))
 
 
 class Pages:
@@ -545,7 +566,9 @@ SCENARIO: list[dict] = [
     {"name": "library-open", "menubar_press": "Window > Open Library…", "gpui_action": "openarc::ViewLibrary",
      "capture": "window", "settle": 1.2},
     {"name": "library-downloads", "press": "browser.library.section.downloads", "settle": 0.8},
-    # Not Media: it reads the Documents and Desktop folders, which stops a copy on a macOS permission prompt.
+    # Media, with Documents, Desktop and screenshots hidden (reset_defaults): their reading would stop a copy on a
+    # macOS permission prompt.
+    {"name": "library-media", "press": "browser.library.section.media", "settle": 1.5},
     {"name": "library-easels", "press": "browser.library.section.easels", "settle": 0.8},
     {"name": "library-spaces", "press": "browser.library.section.spaces", "settle": 1.0},
     # A Space card's menu is the Space's menu.

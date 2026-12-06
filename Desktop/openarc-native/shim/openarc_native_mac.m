@@ -1,6 +1,7 @@
 // The views a page sits in inside a GPUI window on macOS, for any engine.
 
 #import <Cocoa/Cocoa.h>
+#import <ImageIO/ImageIO.h>
 #import <objc/runtime.h>
 
 /// Holds one page's view in a GPUI window. GPUI makes it first responder when the page should have keyboard
@@ -571,5 +572,57 @@ char* oa_native_prompt(const char* title, const char* value) {
     }
     NSString* text = [field.stringValue stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
     return text.length ? strdup(text.UTF8String) : NULL;
+  }
+}
+
+/// A string the defaults hold under `key`, in `suite` (another app's domain, as com.apple.screencapture) or the
+/// app's own when NULL; NULL when there is none. The caller frees it with `oa_native_free`.
+char* oa_native_defaults_string(const char* suite, const char* key) {
+  @autoreleasepool {
+    NSUserDefaults* defaults =
+        suite ? [[NSUserDefaults alloc] initWithSuiteName:[NSString stringWithUTF8String:suite]]
+              : NSUserDefaults.standardUserDefaults;
+    NSString* value = [defaults stringForKey:[NSString stringWithUTF8String:key]];
+    return value.length ? strdup(value.UTF8String) : NULL;
+  }
+}
+
+/// A picture file made small, at most `max_pixels` a side, as the AppKit interface's `BrowserImageThumbnailer`
+/// makes it with ImageIO: PNG bytes, or NULL for a file that is no picture. The caller frees it with
+/// `oa_native_free`.
+uint8_t* oa_native_thumbnail_png(const char* path, int max_pixels, size_t* length) {
+  @autoreleasepool {
+    NSURL* url = [NSURL fileURLWithPath:[NSString stringWithUTF8String:path]];
+    CGImageSourceRef source = CGImageSourceCreateWithURL((__bridge CFURLRef)url, NULL);
+    if (!source) {
+      return NULL;
+    }
+    NSDictionary* options = @{
+      (id)kCGImageSourceCreateThumbnailFromImageAlways : @YES,
+      (id)kCGImageSourceCreateThumbnailWithTransform : @YES,
+      (id)kCGImageSourceShouldCacheImmediately : @YES,
+      (id)kCGImageSourceThumbnailMaxPixelSize : @(max_pixels),
+    };
+    CGImageRef image = CGImageSourceCreateThumbnailAtIndex(source, 0, (__bridge CFDictionaryRef)options);
+    CFRelease(source);
+    if (!image) {
+      return NULL;
+    }
+    NSMutableData* data = [NSMutableData data];
+    CGImageDestinationRef destination =
+        CGImageDestinationCreateWithData((__bridge CFMutableDataRef)data, CFSTR("public.png"), 1, NULL);
+    if (destination) {
+      CGImageDestinationAddImage(destination, image, NULL);
+      CGImageDestinationFinalize(destination);
+      CFRelease(destination);
+    }
+    CGImageRelease(image);
+    if (data.length == 0) {
+      return NULL;
+    }
+    uint8_t* bytes = malloc(data.length);
+    memcpy(bytes, data.bytes, data.length);
+    *length = data.length;
+    return bytes;
   }
 }

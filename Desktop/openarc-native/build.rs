@@ -10,5 +10,6 @@ fn main() {
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("macos") {
         cc::Build::new().file("shim/openarc_native_mac.m").flag("-fobjc-arc").compile("openarc_native_shim");
         println!("cargo:rustc-link-lib=framework=Cocoa");
+        println!("cargo:rustc-link-lib=framework=ImageIO");
     }
 }

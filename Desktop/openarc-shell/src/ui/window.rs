@@ -254,6 +254,7 @@ mod header;
 mod extensions;
 mod library;
 mod live;
+pub(crate) mod media;
 mod sidebar;
 mod split;
 

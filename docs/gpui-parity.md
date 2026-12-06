@@ -415,9 +415,13 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   List, Move to Trash; Cancel Download while it runs); a Space card's ✎ edits its theme and its "…" and right click
   show the Space's menu (`library-space-menu`); a card dragged sideways follows the pointer over the others and
   takes the place it is let go at, a card and its gap a place (`library-card-drag` 0.8 %, and the sidebar after it
-  shows the selected Space, `library-closed` 0.1 %). Not yet: Media's pictures; Easels, Boosts and Mobile show the empty state, as the shell has none of
-  them. The scenario leaves Media out: it reads the Documents and Desktop folders, which stops a copy on a macOS
-  permission prompt.
+  shows the selected Space, `library-closed` 0.1 %). Media lists the pictures in Documents, Desktop, the screenshots folder, the captures and the download
+  folder (Settings' hidden ones left out, `hiddenMediaSources`), newest first, at most 120, as 132 pt tiles two to
+  a row, each picture made small with ImageIO (`thumbnail_png`, as `BrowserImageThumbnailer`) and fitted in a
+  white frame; a click opens it, its menu shows it in Finder (`library-media` 1.4 %: the scenario hides
+  Documents, Desktop and screenshots, whose reading would stop a copy on a permission prompt, and puts two
+  pictures in the run's downloads). Easels, Boosts and Mobile show the empty state, as the shell has none of
+  them.
 - Notes, Easels and Boosts editors; Settings; About; onboarding; import; task manager; picture in picture.
 - The app menus and every shortcut of `BrowserKeyboardShortcuts` (the shortcut editor, non-Latin layouts through
   the physical-key monitor). GPUI: the menus list AppKit's items in its order with its shortcuts (`app-menus` reads

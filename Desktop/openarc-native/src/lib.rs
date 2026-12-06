@@ -56,6 +56,11 @@ mod ffi {
         ) -> *mut std::ffi::c_char;
         pub fn oa_native_defaults_bool(key: *const std::ffi::c_char, fallback: bool) -> bool;
         pub fn oa_native_defaults_strings(key: *const std::ffi::c_char) -> *mut std::ffi::c_char;
+        pub fn oa_native_thumbnail_png(path: *const std::ffi::c_char, max_pixels: i32, length: *mut usize) -> *mut u8;
+        pub fn oa_native_defaults_string(
+            suite: *const std::ffi::c_char,
+            key: *const std::ffi::c_char,
+        ) -> *mut std::ffi::c_char;
         pub fn oa_native_set_defaults_strings(key: *const std::ffi::c_char, lines: *const std::ffi::c_char);
         pub fn oa_native_set_defaults_bool(key: *const std::ffi::c_char, value: bool);
         pub fn oa_native_confirm_sheet(
@@ -486,6 +491,57 @@ pub fn defaults_strings(key: &str) -> Vec<String> {
     }
     let _ = key;
     Vec::new()
+}
+
+/// macOS: the string the defaults hold under `key`, in another app's `suite` or the app's own; none elsewhere.
+pub fn defaults_string(suite: Option<&str>, key: &str) -> Option<String> {
+    #[cfg(target_os = "macos")]
+    {
+        let key = std::ffi::CString::new(key).ok()?;
+        let suite = suite.map(std::ffi::CString::new).transpose().ok()?;
+        // SAFETY: valid C strings or NULL; the answer is a string the shim allocated, ours to free.
+        let value = unsafe {
+            ffi::oa_native_defaults_string(suite.as_ref().map_or(std::ptr::null(), |s| s.as_ptr()), key.as_ptr())
+        };
+        if value.is_null() {
+            return None;
+        }
+        // SAFETY: a NUL-terminated string the shim made.
+        let text = unsafe { std::ffi::CStr::from_ptr(value) }.to_string_lossy().into_owned();
+        // SAFETY: allocated by the shim with strdup.
+        unsafe { ffi::oa_native_free(value.cast()) };
+        Some(text)
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = (suite, key);
+        None
+    }
+}
+
+/// macOS: a picture file made small with ImageIO, at most `max_pixels` a side, as PNG; none for a file that is no
+/// picture, and none elsewhere.
+pub fn thumbnail_png(path: &str, max_pixels: i32) -> Option<Vec<u8>> {
+    #[cfg(target_os = "macos")]
+    {
+        let path = std::ffi::CString::new(path).ok()?;
+        let mut length = 0usize;
+        // SAFETY: a valid C string and an out-parameter; the bytes are ours to free.
+        let bytes = unsafe { ffi::oa_native_thumbnail_png(path.as_ptr(), max_pixels, &mut length) };
+        if bytes.is_null() {
+            return None;
+        }
+        // SAFETY: the shim returned `length` bytes it allocated.
+        let data = unsafe { std::slice::from_raw_parts(bytes, length) }.to_vec();
+        // SAFETY: allocated by the shim with malloc.
+        unsafe { ffi::oa_native_free(bytes.cast()) };
+        Some(data)
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = (path, max_pixels);
+        None
+    }
 }
 
 /// macOS: sets the app's defaults' list of strings under `key`.

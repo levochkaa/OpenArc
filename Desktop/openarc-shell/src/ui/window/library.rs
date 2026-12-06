@@ -146,6 +146,8 @@ pub struct LibraryState {
     card_drag: Option<(String, f32, f32, bool)>,
     /// The click that ends a drag opens nothing.
     card_dragged: bool,
+    /// Media's pictures as made small for their tiles.
+    thumbnails: super::media::Thumbnails,
 }
 
 impl Default for LibraryState {
@@ -161,6 +163,7 @@ impl Default for LibraryState {
             seen: HashMap::new(),
             card_drag: None,
             card_dragged: false,
+            thumbnails: Default::default(),
         }
     }
 }
@@ -241,6 +244,8 @@ fn download_detail(download: &Download) -> String {
 /// A row of a list section: a day's header, or an item.
 enum Row {
     Header(String),
+    /// Two of Media's pictures, or one at the end.
+    Pictures(Vec<std::path::PathBuf>),
     Download(Download),
     Archived(CoreTabArchiveEntry),
 }
@@ -375,6 +380,10 @@ impl BrowserWindow {
                 }
                 rows.push(Row::Archived(entry));
             }
+        }
+        if section == LibrarySection::Media {
+            let found = super::media::files(&super::media::folders(), &query);
+            rows.extend(found.chunks(2).map(|pair| Row::Pictures(pair.to_vec())));
         }
         if section == LibrarySection::Downloads {
             let mut last: Option<String> = None;
@@ -578,11 +587,102 @@ impl BrowserWindow {
                             .child(title),
                     )
                     .into_any_element(),
+                Row::Pictures(pair) => self.render_media_row(&pair, list_width, theme, cx),
                 Row::Download(download) => self.render_download_row(&download, list_width, theme, window, cx),
                 Row::Archived(entry) => self.render_archived_row(entry, list_width, theme, window, cx),
             });
         }
         root.child(list).into_any_element()
+    }
+
+    /// A row of Media's tiles: the picture fitted inside the card, framed in white; a click opens it, its menu shows
+    /// it in Finder.
+    fn render_media_row(
+        &mut self,
+        pair: &[std::path::PathBuf],
+        list_width: f32,
+        theme: &Theme,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        use super::media::{TILE_GAP, TILE_SIZE};
+        let side = TILE_SIZE.min((list_width - 25. - TILE_GAP) / 2.);
+        let fill = if theme.dark { gpui::hsla(0., 0., 1., 0.055) } else { gpui::hsla(0., 0., 0., 0.05) };
+        let mut row = div().flex_none().relative().w(px(list_width)).h(px(side + TILE_GAP));
+        for (column, path) in pair.iter().enumerate() {
+            let thumbnail = match self.library.thumbnails.get(path) {
+                Some(made) => made.clone(),
+                None => {
+                    // Made off the main thread, once, then the list draws again.
+                    self.library.thumbnails.insert(path.clone(), None);
+                    let made_for = path.clone();
+                    cx.spawn(async move |this, cx| {
+                        let source = made_for.clone();
+                        let image =
+                            cx.background_executor().spawn(async move { super::media::thumbnail(&source) }).await;
+                        this.update(cx, |this, cx| {
+                            this.library.thumbnails.insert(made_for, image);
+                            cx.notify();
+                        })
+                        .ok();
+                    })
+                    .detach();
+                    None
+                }
+            };
+            let name = path.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default();
+            let open = path.clone();
+            let reveal = path.clone();
+            let area = side - 16.;
+            let picture = thumbnail.map(|image| {
+                let size = image.size(0);
+                let (w, h) = (size.width.0 as f32, size.height.0 as f32);
+                let scale = (area / w.max(1.)).min((side - 2. - 16.) / h.max(1.));
+                let (fw, fh) = ((w * scale).round(), (h * scale).round());
+                div()
+                    .absolute()
+                    .left(px(8. + (area - fw) / 2.))
+                    .top(px(8. + (side - 2. - 16. - fh) / 2.))
+                    .w(px(fw))
+                    .h(px(fh))
+                    .border(px(2.))
+                    .border_color(gpui::white())
+                    .child(gpui::img(image).size_full())
+            });
+            row = row.child(
+                div()
+                    .id(SharedString::from(format!("browser.library.media.{}", path.display())))
+                    .role(Role::Button)
+                    .aria_label(name)
+                    .absolute()
+                    .left(px(12. + column as f32 * (side + TILE_GAP)))
+                    .top(px(5.5))
+                    .w(px(side))
+                    .h(px(side - 2.))
+                    .rounded(px(12.))
+                    .overflow_hidden()
+                    .bg(fill)
+                    .children(picture)
+                    .on_click(cx.listener(move |_, _, _, cx| cx.open_with_system(&open)))
+                    .on_mouse_down(
+                        MouseButton::Right,
+                        cx.listener(move |_, event: &gpui::MouseDownEvent, window, cx| {
+                            cx.stop_propagation();
+                            let Some(anchor) = crate::platform::MenuAnchor::of(window) else { return };
+                            let reveal = reveal.clone();
+                            let position = event.position;
+                            cx.spawn_in(window, async move |_, cx| {
+                                let label = if cfg!(target_os = "macos") { "Show in Finder" } else { "Show in Folder" };
+                                let menu = [openarc_native::MenuItem::new(label, true)];
+                                if anchor.show(position, &menu) == Some(0) {
+                                    cx.update(|_, cx| cx.reveal_path(&reveal)).ok();
+                                }
+                            })
+                            .detach();
+                        }),
+                    ),
+            );
+        }
+        row.into_any_element()
     }
 
     fn render_library_section_button(
