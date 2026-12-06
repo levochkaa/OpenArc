@@ -256,11 +256,12 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   icons, Remove Pin, the Archive items with their shortcut), and Change Icon…: the picker (Emoji with search and
   categories, Icon of symbols, from the core's `icon_catalog` as the AppKit picker's are) under an arrow at the
   pointer, the chosen symbol or emoji in place of the site icon, Site Icon to go back. The picker's material is a
-  dark fill without the popover's blur, and symbols with a second layer draw it dimmer than AppKit's white. Mute:
+  dark fill without the popover's blur. Symbols draw every layer in the one color, as AppKit's template symbols do
+  (`openarc-native` rasterizes them with a one-color palette; a hierarchical color dimmed second layers). Mute:
   a tab with sound shows AppKit's speaker between its icon and its title, which mutes it (a crossed-out one plays it
   again), and the menu's Mute or Unmute, through the engine's `setAudioMuted`. The `audio-*` steps play a tone just
-  above the level Chrome counts as sound (its page is `audio.html`); neither interface shows the speaker for it yet,
-  as the Chrome engine reports no sound for the page in either (`OnAudioStateChanged` to look into). Left: Edit Pinned URL…, the Split View items; the menu of Easels;
+  above the level Chrome counts as sound (its page is `audio.html`, muted in the next step); both interfaces show
+  the speaker for it. Left: Edit Pinned URL…, the Split View items; the menu of Easels;
   the menu on Windows and Linux.
 
 ### Pinned section, Favorites, folders
@@ -340,11 +341,12 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   dots that switch Spaces at once. The + over the dock opens the floating menu (`window/create.rs`,
   `ui/floating_menu.rs`) where AppKit's opens, its tail on the button and its plus turned into a cross (`create-menu`
   6.8 %: New Easel, New Boost and New Note show unavailable, as the shell has none of them; New Split is Add Split
-  View; 7.1 % in a whole run, where AppKit's mini player for the page with sound shows past the menu's corner). New Space (that
+  View; 7.3 % in a whole run: AppKit's card capture takes in the window under the card's transparent corners, there a
+  selected row and the mini player, where GPUI's panel is a window of its own and its capture shows none of it). New Space (that
   menu and Spaces ▸ New Space…) slides in the page after the last Space with the Favorites and the address row
   hidden at once and the pages' top following on the rows' curve (0.12 s), and back: the picture the system draws, the name with its icon (the icon picker), Profile, Choose a Theme (the
   theme editor), Create Space and Cancel (`new-space` 0.4 %, `new-space-named` 0.3 %, `new-space-created` 0.1 %;
-  2.3 % and 2.2 % in a whole run, where AppKit's mini player stands over the footer and the page ends above it). The
+  0.4 %, 0.4 % and 0.1 % in a whole run, with the mini player over the footer and the page ending above it). The
   window shows the new Space's theme while the page is up, none until one is chosen.
   The profile is the window's only one: the shell has no profiles yet.
 - Theme editor (`BrowserSpaceThemeEditor`). GPUI: `ui/theme_editor.rs`, from the Space menu and Spaces ▸ Edit Theme…:
@@ -454,8 +456,21 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   them.
 - Notes, Easels and Boosts editors; Settings; About; onboarding; import; task manager; picture in picture.
 - The mini players over the footer (`BrowserMiniPlayerNSView`): a page with sound in the background, a call or a
-  video gets a row with its controls above the dock, and the list ends above it. GPUI has none yet; once the
-  `audio-*` steps' page plays, AppKit shows one in every later step that sees the footer.
+  video gets a row with its controls above the dock, and the list ends above it. GPUI: `window/mini_player.rs` over
+  `media.rs` (the model's `BrowserTabMedia`: start order, Close until it plays again, two at most, calls first, no
+  player for a video in Picture in Picture), the same geometry, fill and symbols; the tab's icon or a globe, previous
+  and next track (disabled without the page's Media Session tracks), play or pause, the speaker; a call's microphone
+  and camera. Hover grows it by the title row with Close and, for a video, Picture in Picture (0.2 s ease-in-out,
+  0.17 s ease-out back), a long title scrolls 30 pt a second resting 1.5 s at each end, a 0.5 s press on the speaker
+  opens the volume row. Leaving a tab whose video plays moves it to Picture in Picture (Settings'
+  `pictureInPictureEnabled`), coming back takes it out, and the window's "back to tab" shows the tab. The Chrome
+  engine's shim reports what a page plays (`didChangeMediaAudible:playing:paused:video:title:`), Picture in Picture
+  and capture, and sends `controlMedia:`, `setMediaVolume:` and `setPictureInPicture:`; the engine itself is
+  unchanged. `mini-player` 0.1 % (the Orange tab shown, the audio tab muted behind it), `mini-player-hover` 0.7 %
+  (pointer: the title row grown; glyph edges of the title), `mini-player-back` 0.1 %. Left: the volume slider is
+  drawn by the shell (track, fill, round knob), unchecked against NSSlider, which only a long press with the real
+  pointer shows; the player's fill in the light appearance (white at 0.5 over the sidebar) is unmeasured; Windows
+  and Linux report no media beyond sound, so they show no players yet.
 - The app menus and every shortcut of `BrowserKeyboardShortcuts` (the shortcut editor, non-Latin layouts through
   the physical-key monitor). GPUI: the menus list AppKit's items in its order with its shortcuts (`app-menus` reads
   both menu bars over accessibility: 0.0 %). What the shell does works:

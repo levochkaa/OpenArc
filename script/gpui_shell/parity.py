@@ -563,6 +563,13 @@ SCENARIO: list[dict] = [
     {"name": "audio-open", "keys": ["cmd", "l"], "settle": 0.5},
     {"name": "audio-playing", "type": "openarc-parity.localhost:47731/audio.html\n", "settle": 3.0},
     {"name": "audio-muted", "press": "browser.sidebar.mute-tab.", "settle": 1.0},
+    # Off screen, the page with sound gets a mini player over the dock, the list ending above it; its icon brings the
+    # tab back. The tab stays muted: no control here plays sound.
+    {"name": "mini-player", "press": "browser.sidebar.tab.", "label": "Orange", "settle": 1.5},
+    # The pointer over the player grows it upward by the title row with Close (0.2 s).
+    {"name": "mini-player-hover", "hover": "browser.mini-player.", "label": "Audio running", "wait": 0.8,
+     "pointer": True},
+    {"name": "mini-player-back", "press": "browser.mini-player.tab", "settle": 1.5},
     # Last, as it changes the Spaces: the folder (renamed Projects above) becomes a Space of its own.
     {"name": "folder-into-space", "menu": "browser.sidebar.folder.", "right_click": True,
      "choose": "Turn “Projects” into Space", "settle": 1.5, "pointer": True},
