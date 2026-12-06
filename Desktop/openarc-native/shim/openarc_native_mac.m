@@ -601,6 +601,11 @@ long oa_native_utc_offset(void) {
   return (long)NSTimeZone.localTimeZone.secondsFromGMT;
 }
 
+/// Seconds since the last key, click, scroll or pointer move in the login session.
+double oa_native_seconds_since_input(void) {
+  return CGEventSourceSecondsSinceLastEventType(kCGEventSourceStateCombinedSessionState, kCGAnyInputEventType);
+}
+
 /// The data stored in the app's defaults under `key`, or NULL. The caller frees it with `oa_native_free`.
 uint8_t* oa_native_defaults_data(const char* key, size_t* length) {
   @autoreleasepool {

@@ -88,6 +88,7 @@ mod ffi {
             confirm: *const std::ffi::c_char,
         ) -> *mut std::ffi::c_char;
         pub fn oa_native_utc_offset() -> std::ffi::c_long;
+        pub fn oa_native_seconds_since_input() -> f64;
         pub fn oa_native_copy_file(path: *const std::ffi::c_char);
         pub fn oa_native_space_creation_hero_png(scale: f64, length: *mut usize) -> *mut u8;
         pub fn oa_native_move_to_trash(path: *const std::ffi::c_char);
@@ -437,6 +438,16 @@ pub fn request(method: &str, url: &str, headers: &[(&str, &str)], body: Option<&
         let _ = (method, url, headers, body);
         None
     }
+}
+
+/// Seconds since the last key, click, scroll or pointer move anywhere in the session (macOS); a long while elsewhere,
+/// where nothing tells.
+pub fn seconds_since_input() -> f64 {
+    #[cfg(target_os = "macos")]
+    // SAFETY: no arguments; reads the session's input clock.
+    return unsafe { ffi::oa_native_seconds_since_input() };
+    #[cfg(not(target_os = "macos"))]
+    f64::INFINITY
 }
 
 /// Fetches a page as a browser would ask for it (macOS): its body when the answer succeeds, its type contains `mime`

@@ -218,8 +218,24 @@ impl BoostStore {
         self.set(self.boosts.clone(), enabled, urls)
     }
 
-    /// The list as it is now, saved, and what each page needs for it.
+    /// Takes the Boosts as sync has them now: not an edit here, so nothing goes back up. Returns what each of `urls`
+    /// needs now, in order.
+    pub fn replace_synced(&mut self, boosts: Vec<CoreBoost>, urls: &[String]) -> Vec<CoreBoostRefresh> {
+        self.apply(boosts, self.enabled, urls)
+    }
+
+    /// The list as it is now, saved, and what each page needs for it. An edit of the list goes to sync.
     fn set(&mut self, boosts: Vec<CoreBoost>, enabled: bool, urls: &[String]) -> Vec<CoreBoostRefresh> {
+        if self.persists && boosts != self.boosts {
+            crate::sync::send(crate::sync::SyncCommand::BoostsEdited {
+                previous: self.boosts.clone(),
+                current: boosts.clone(),
+            });
+        }
+        self.apply(boosts, enabled, urls)
+    }
+
+    fn apply(&mut self, boosts: Vec<CoreBoost>, enabled: bool, urls: &[String]) -> Vec<CoreBoostRefresh> {
         if boosts == self.boosts && enabled == self.enabled {
             return vec![CoreBoostRefresh::None; urls.len()];
         }

@@ -655,6 +655,7 @@ impl BrowserWindow {
         this._activation = Some(cx.observe_window_activation(window, |this, window, cx| {
             this.session.set_viewing(window.is_window_active());
             this.schedule_save(cx);
+            crate::ui::sync::activation_changed(cx);
             if window.is_window_active() {
                 this.came_forward(cx);
                 this.refresh_live_folders_if_due(window, cx);
@@ -700,8 +701,10 @@ impl BrowserWindow {
         self.session.prune_today_groups();
         // A window besides the first hands its session to that one, which saves it.
         if let Some(storage) = self.storage.as_ref().filter(|_| !self.windows.additional) {
-            if let Err(error) = storage.save(self.session.snapshot()) {
-                log::error!("saving the session failed: {error:#}");
+            match storage.save(self.session.snapshot()) {
+                // The write queued what changed for sync, which sends it after a pause.
+                Ok(()) => crate::sync::send(crate::sync::SyncCommand::LocalSaved),
+                Err(error) => log::error!("saving the session failed: {error:#}"),
             }
             storage.save_today_groups(self.session.today_groups());
         }

@@ -111,6 +111,25 @@ impl BrowserWindow {
         }
     }
 
+    /// Sync brought the account's Boosts: every window's open pages follow them, as after an edit here.
+    pub(crate) fn set_synced_boosts(merged: Vec<CoreBoost>, cx: &mut App) {
+        let windows: Vec<_> = super::windows::handles(cx)
+            .into_iter()
+            .filter_map(|handle| handle.update(cx, |view, _, _| (handle, view.boost_pages())).ok())
+            .collect();
+        let urls: Vec<String> = windows.iter().flat_map(|(_, (_, urls))| urls.iter().cloned()).collect();
+        let mut refreshes = boosts::shared().borrow_mut().replace_synced(merged, &urls).into_iter();
+        for (handle, (pages, _)) in windows {
+            let theirs: Vec<CoreBoostRefresh> = refreshes.by_ref().take(pages.len()).collect();
+            handle
+                .update(cx, |view, _, cx| {
+                    view.apply_boost_refreshes(&pages, theirs);
+                    view.boost_store_changed(cx);
+                })
+                .ok();
+        }
+    }
+
     /// The window's live pages and their addresses.
     fn boost_pages(&self) -> (Vec<crate::engine::PageId>, Vec<String>) {
         self.pages.iter().filter_map(|(tab, live)| Some((live.page, self.session.tab(tab)?.url().to_owned()))).unzip()

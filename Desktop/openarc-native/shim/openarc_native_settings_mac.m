@@ -116,6 +116,17 @@ char* oa_settings_info_string(const char* key) {
   }
 }
 
+/// A moment as `Date.formatted(.dateTime.month(.abbreviated).day().hour().minute())` writes it in the locale.
+char* oa_settings_date_time(double seconds_since_1970) {
+  @autoreleasepool {
+    NSDateFormatter* formatter = [[NSDateFormatter alloc] init];
+    formatter.locale = NSLocale.autoupdatingCurrentLocale;
+    [formatter setLocalizedDateFormatFromTemplate:@"MMMdjmm"];
+    NSString* text = [formatter stringFromDate:[NSDate dateWithTimeIntervalSince1970:seconds_since_1970]];
+    return text.length ? strdup(text.UTF8String) : NULL;
+  }
+}
+
 /// Whether the app opens web links, as the system's default browser.
 bool oa_settings_is_default_browser(void) {
   @autoreleasepool {

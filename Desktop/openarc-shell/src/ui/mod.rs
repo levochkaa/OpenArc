@@ -31,6 +31,7 @@ mod shortcut_overrides;
 pub mod small_window;
 pub mod space_theme;
 pub mod symbols;
+pub(crate) mod sync;
 pub mod tab_switcher;
 pub mod task_manager;
 pub mod text_input;

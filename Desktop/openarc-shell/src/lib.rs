@@ -16,6 +16,7 @@ pub mod page_watches;
 pub mod platform;
 mod profiles;
 pub mod session;
+pub mod sync;
 pub mod ui;
 pub mod userscripts;
 

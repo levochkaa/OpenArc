@@ -181,10 +181,11 @@ pub(crate) fn open_first(
     activate: bool,
     cx: &mut App,
 ) -> anyhow::Result<()> {
-    start(engine, storage, events, activate, cx);
+    start(engine, storage.clone(), events, activate, cx);
     let bounds = Bounds::centered(None, size(px(FIRST_WINDOW_SIZE.0), px(FIRST_WINDOW_SIZE.1)), cx);
     open(session, None, WindowBounds::Windowed(bounds), Opening::default(), cx)?;
     restore_additional(cx);
+    crate::ui::sync::start(storage.as_ref(), cx);
     // An Option-Command-clicked link the person sends to a small window (macOS, the Chrome engine).
     #[cfg(target_os = "macos")]
     {
@@ -719,6 +720,56 @@ pub(crate) fn front_spaces(cx: &App) -> (Vec<openarc_core::sync::model::CoreSpac
 /// The front window's session storage, for the settings kept with the session.
 pub(crate) fn front_storage(cx: &App) -> Option<Rc<dyn crate::session::SessionStorage>> {
     front(cx).and_then(|front| front.read(cx).ok()).and_then(|view| view.storage.clone())
+}
+
+/// The profile's windows: every browser window but the incognito and blank ones, which keep sessions of their own.
+fn profile_windows(cx: &App) -> Vec<WindowHandle<BrowserWindow>> {
+    cx.try_global::<Windows>()
+        .map(|windows| windows.entries.iter().filter(|entry| !entry.incognito).map(|entry| entry.handle).collect())
+        .unwrap_or_default()
+}
+
+/// Saves at once the session a window was about to save, so what sync stores next cannot overwrite its changes.
+pub(crate) fn save_pending(cx: &mut App) {
+    for handle in profile_windows(cx) {
+        handle
+            .update(cx, |view, _, _| {
+                if view.save_task.is_some() {
+                    view.save_now();
+                }
+            })
+            .ok();
+    }
+}
+
+/// Shows the session as the account has it now in every window of the profile (`applyRemoteSyncSnapshot`). A tab
+/// whose page is open here keeps the address and title the page reports; what each window shows stays, unless it is
+/// gone.
+pub(crate) fn apply_synced_session(mut snapshot: openarc_core::sync::model::CoreSessionSnapshot, cx: &mut App) {
+    let handles = profile_windows(cx);
+    let mut live: std::collections::HashMap<TabId, (String, Option<String>)> = std::collections::HashMap::new();
+    for handle in &handles {
+        if let Ok(view) = handle.read(cx) {
+            for tab in view.pages.keys().filter_map(|tab| view.session.tab(tab)) {
+                live.insert(tab.id().to_owned(), (tab.url().to_owned(), tab.record.page_title.clone()));
+            }
+        }
+    }
+    for record in &mut snapshot.tabs {
+        if let Some((url, title)) = record.id.as_deref().and_then(|id| live.get(id)) {
+            record.url_string.clone_from(url);
+            record.page_title.clone_from(title);
+        }
+    }
+    for handle in handles {
+        let snapshot = snapshot.clone();
+        handle
+            .update(cx, |view, window, cx| {
+                let today = view.session.today_groups().to_vec();
+                view.follow_peer(snapshot, today, window, cx);
+            })
+            .ok();
+    }
 }
 
 /// What the front window's command bar suggests for `query` in a new tab, for the small window's launcher.

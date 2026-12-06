@@ -6,7 +6,7 @@
 //! interface shows in the other. What the shell does not act on yet still shows and is kept, as
 //! docs/gpui-parity.md lists.
 
-mod accounts;
+pub(crate) mod accounts;
 mod advanced;
 pub mod controls;
 mod general;

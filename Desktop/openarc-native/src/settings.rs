@@ -24,6 +24,7 @@ mod ffi {
         ) -> *mut u8;
         pub fn oa_settings_application_icon_png(points: f64, scale: f64, length: *mut usize) -> *mut u8;
         pub fn oa_settings_info_string(key: *const c_char) -> *mut c_char;
+        pub fn oa_settings_date_time(seconds_since_1970: f64) -> *mut c_char;
         pub fn oa_settings_is_default_browser() -> bool;
         pub fn oa_settings_set_default_browser();
         pub fn oa_settings_choose_directory(start: *const c_char, prompt: *const c_char) -> *mut c_char;
@@ -334,6 +335,34 @@ pub fn keychain_accounts(service: &str) -> Vec<String> {
         let _ = service;
         Vec::new()
     }
+}
+
+/// A moment as `Date.formatted(.dateTime.month(.abbreviated).day().hour().minute())` writes it in the user's locale,
+/// as "Dec 7 at 14:05" or "Dec 7, 2:05 PM"; English with a 12-hour clock outside macOS.
+pub fn date_time_text(seconds_since_1970: f64) -> String {
+    #[cfg(target_os = "macos")]
+    {
+        // SAFETY: no pointers in; the answer is ours to free.
+        if let Some(text) = take_string(unsafe { ffi::oa_settings_date_time(seconds_since_1970) }) {
+            return text;
+        }
+    }
+    let local = seconds_since_1970 + crate::utc_offset_seconds() as f64;
+    let days = local.div_euclid(86_400.) as i64;
+    let minute_of_day = (local.rem_euclid(86_400.) / 60.) as i64;
+    // Days since 1970 to a month and day (Howard Hinnant's algorithm).
+    let z = days + 719_468;
+    let day_of_era = z - z.div_euclid(146_097) * 146_097;
+    let year_of_era = (day_of_era - day_of_era / 1460 + day_of_era / 36_524 - day_of_era / 146_096) / 365;
+    let day_of_year = day_of_era - (365 * year_of_era + year_of_era / 4 - year_of_era / 100);
+    let month_index = (5 * day_of_year + 2) / 153;
+    let day = day_of_year - (153 * month_index + 2) / 5 + 1;
+    let month = if month_index < 10 { month_index + 3 } else { month_index - 9 };
+    const MONTHS: [&str; 12] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+    let (hour, minute) = (minute_of_day / 60, minute_of_day % 60);
+    let twelve = if hour % 12 == 0 { 12 } else { hour % 12 };
+    let half = if hour < 12 { "AM" } else { "PM" };
+    format!("{} {day}, {twelve}:{minute:02}\u{202f}{half}", MONTHS[(month - 1) as usize])
 }
 
 /// macOS: the secret of the generic keychain item `service`/`account`; an empty `account` takes any.

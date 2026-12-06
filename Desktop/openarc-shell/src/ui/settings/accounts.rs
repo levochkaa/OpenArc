@@ -12,9 +12,7 @@ use gpui::{
 use openarc_core::sync::service::CoreSyncBindingState;
 
 use super::{SettingsWindow, controls, controls::Colors, refresh, t, tf};
-use crate::account::{
-    self, AccountError, AccountServer, AuthSession, CoreSyncBinding, HttpAccountServer, SharedLink, SyncBinding,
-};
+use crate::account::{self, AccountError, AccountServer, AuthSession, HttpAccountServer, SharedLink, SyncBinding};
 
 /// `BrowserSettingsLayout`: the sign-in column's width, the app icon's and the account's initial's.
 const SIGN_IN_WIDTH: f32 = 280.;
@@ -66,6 +64,11 @@ fn message(error: &AccountError) -> String {
     }
 }
 
+/// Reads the saved session at launch and hands it to sync, as the Mac app's account store does when it is made.
+pub(crate) fn load_account(cx: &mut App) {
+    model(cx);
+}
+
 /// The model, set up the first time: the saved session, if it is still this server's, and its binding, with sync
 /// turned on for a profile that has not chosen yet (`BrowserAccountStore.init`, `enablesSyncOnSignIn`).
 fn model(cx: &mut App) -> &mut AccountModel {
@@ -74,12 +77,11 @@ fn model(cx: &mut App) -> &mut AccountModel {
     }
     if !cx.global::<AccountModel>().started {
         let base_url = account::base_url();
-        let store = crate::ui::window::windows::front_storage(cx).and_then(|storage| storage.core_store());
+        let binding = crate::ui::sync::binding(cx);
         let state = cx.global_mut::<AccountModel>();
         state.started = true;
-        if let (Some(base_url), Some(store)) = (base_url, store) {
+        if let (Some(base_url), Some(binding)) = (base_url, binding) {
             state.server = Some(Arc::new(HttpAccountServer { base_url: base_url.clone() }));
-            let binding: Rc<dyn SyncBinding> = Rc::new(CoreSyncBinding::new(store, base_url.clone()));
             state.binding = Some(binding.clone());
             if binding.requires_sign_in() {
                 state.last_error = Some(t("browser.sync.account.sign_in_again"));
@@ -472,7 +474,7 @@ fn signed_in_rows(colors: &Colors, cx: &mut Context<SettingsWindow>) -> Vec<AnyE
             rows.push(note(t("browser.sync.account.different_owner"), colors));
         }
         Some(state @ (CoreSyncBindingState::Enabled | CoreSyncBindingState::Paused)) => {
-            rows.push(sync_row(state == CoreSyncBindingState::Enabled, colors));
+            rows.push(sync_row(state == CoreSyncBindingState::Enabled, colors, cx));
         }
         None => {}
     }
@@ -502,9 +504,17 @@ fn signed_in_rows(colors: &Colors, cx: &mut Context<SettingsWindow>) -> Vec<AnyE
     rows
 }
 
-/// Sync Sidebar: the switch pauses and resumes the profile's sync, and the line under it says how it stands.
-fn sync_row(on: bool, colors: &Colors) -> AnyElement {
-    let status = if on { t("browser.sync.account.syncing") } else { t("browser.sync.account.paused") };
+/// Sync Sidebar: the switch pauses and resumes the profile's sync, and the line under it says when it last reached
+/// the server.
+fn sync_row(on: bool, colors: &Colors, cx: &App) -> AnyElement {
+    let status = match (on, crate::ui::sync::last_sync(cx)) {
+        (false, _) => t("browser.sync.account.paused"),
+        (true, Some(date)) => {
+            let seconds = date.duration_since(std::time::UNIX_EPOCH).map_or(0., |since| since.as_secs_f64());
+            tf("browser.sync.account.last_synced", &[&openarc_native::settings::date_time_text(seconds)])
+        }
+        (true, None) => t("browser.sync.account.syncing"),
+    };
     let dot_color = if on { controls::SystemColor::Green.rgba(colors.dark) } else { colors.tertiary };
     let detail = div()
         .flex()

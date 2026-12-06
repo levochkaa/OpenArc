@@ -3,20 +3,14 @@
 //! account, which the core's sync service decides from the profile's database. No GPUI here.
 //!
 //! Two traits keep the panel apart from where its answers come from: [`AccountServer`] for the server's account API
-//! and [`SyncBinding`] for the profile's sync state. The shell runs no pull or push yet: the transport, the timers and
-//! the appliers plug into [`CoreSyncBinding`]'s service once the sync port comes.
+//! and [`SyncBinding`] for the profile's sync state. The pulls and pushes themselves run in `ui::sync`, over the same
+//! service as [`CoreSyncBinding`].
 
 use std::sync::{Arc, Mutex};
 
 use openarc_core::{
-    store::{CoreSessionStore, records::CoreSyncExpirySchedulingState},
-    sync::{
-        model::{CoreSessionSnapshot, CoreSyncBoostEntry, CoreSyncMobileTabEntry},
-        service::{
-            CoreAuthSession, CoreSyncBindingState, CoreSyncContext, CoreSyncFailure, CoreSyncHost, CoreSyncPhase,
-            CoreSyncService, CoreSyncServiceError,
-        },
-    },
+    store::CoreSessionStore,
+    sync::service::{CoreAuthSession, CoreSyncBindingState, CoreSyncService, CoreSyncServiceError},
 };
 use serde_json::{Value, json};
 
@@ -97,19 +91,43 @@ fn keychain_service() -> String {
     format!("{bundle}.sync")
 }
 
+/// The session as last read from or written to the keychain: `None` until it is read, `Some(None)` when there is none.
+/// Sync checks the session before and after every request, so it is read once (`BrowserAuthSessionStore`).
+static SESSION: Mutex<Option<Option<AuthSession>>> = Mutex::new(None);
+
+fn cached_session() -> std::sync::MutexGuard<'static, Option<Option<AuthSession>>> {
+    SESSION.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
 /// The session saved in the keychain.
 pub fn load_session() -> Option<AuthSession> {
-    let data = openarc_native::settings::keychain_data(&keychain_service(), SESSION_ACCOUNT)?;
-    AuthSession::from_json(&serde_json::from_slice(&data).ok()?)
+    if let Some(session) = cached_session().clone() {
+        return session;
+    }
+    let session = openarc_native::settings::keychain_data(&keychain_service(), SESSION_ACCOUNT)
+        .and_then(|data| AuthSession::from_json(&serde_json::from_slice(&data).ok()?));
+    *cached_session() = Some(session.clone());
+    session
 }
 
 pub fn save_session(session: &AuthSession) -> bool {
     let data = session.json().to_string();
-    openarc_native::settings::set_keychain_data(&keychain_service(), SESSION_ACCOUNT, "", Some(data.as_bytes()))
+    *cached_session() = None;
+    let saved =
+        openarc_native::settings::set_keychain_data(&keychain_service(), SESSION_ACCOUNT, "", Some(data.as_bytes()));
+    if saved {
+        *cached_session() = Some(Some(session.clone()));
+    }
+    saved
 }
 
 pub fn clear_session() -> bool {
-    openarc_native::settings::set_keychain_data(&keychain_service(), SESSION_ACCOUNT, "", None)
+    *cached_session() = None;
+    let cleared = openarc_native::settings::set_keychain_data(&keychain_service(), SESSION_ACCOUNT, "", None);
+    if cleared {
+        *cached_session() = Some(None);
+    }
+    cleared
 }
 
 /// Why a sign-in step failed (`BrowserAccountSignInError`), as a localization key, or the server's own message.
@@ -182,17 +200,23 @@ impl HttpAccountServer {
     }
 }
 
-/// This Mac's name and platform, as the server lists the device (`BrowserSyncDeviceIdentity`).
+/// This computer's name and platform, as the server lists the device (`BrowserSyncDeviceIdentity`).
 fn device_identity() -> (String, String) {
-    let name = std::process::Command::new("/usr/sbin/scutil")
-        .args(["--get", "ComputerName"])
-        .output()
-        .ok()
-        .and_then(|output| String::from_utf8(output.stdout).ok())
-        .map(|name| name.trim().to_owned())
-        .filter(|name| !name.is_empty())
-        .unwrap_or_else(|| "Mac".to_owned());
-    (name, "macOS".to_owned())
+    let named = |name: Option<String>, fallback: &str| {
+        name.map(|name| name.trim().to_owned()).filter(|name| !name.is_empty()).unwrap_or_else(|| fallback.to_owned())
+    };
+    if cfg!(target_os = "macos") {
+        let name = std::process::Command::new("/usr/sbin/scutil")
+            .args(["--get", "ComputerName"])
+            .output()
+            .ok()
+            .and_then(|output| String::from_utf8(output.stdout).ok());
+        (named(name, "Mac"), "macOS".to_owned())
+    } else if cfg!(windows) {
+        (named(std::env::var("COMPUTERNAME").ok(), "Windows PC"), "Windows".to_owned())
+    } else {
+        (named(std::fs::read_to_string("/etc/hostname").ok(), "Linux PC"), "Linux".to_owned())
+    }
 }
 
 impl AccountServer for HttpAccountServer {
@@ -266,7 +290,7 @@ impl AccountServer for HttpAccountServer {
                             id: text("id")?,
                             kind: text("kind")?,
                             title: text("title").unwrap_or_default(),
-                            share_url: text("shareURL")?,
+                            share_url: text("url")?,
                             item_count: share.get("itemCount").and_then(Value::as_i64).unwrap_or(0),
                         })
                     })
@@ -292,16 +316,16 @@ pub trait SyncBinding {
     fn forget_account(&self, remove_credentials: &dyn Fn() -> bool) -> Result<(), AccountError>;
 }
 
-/// The profile's binding through the core's sync service (`BrowserSyncService`), over the profile's database.
+/// The profile's binding through the core's sync service (`BrowserSyncService`), over the profile's database: the
+/// service `ui::sync` runs the pulls and pushes of.
 pub struct CoreSyncBinding {
     service: Arc<CoreSyncService>,
     store: Arc<CoreSessionStore>,
 }
 
 impl CoreSyncBinding {
-    pub fn new(store: Arc<CoreSessionStore>, base_url: String) -> Self {
-        let host = Arc::new(ShellSyncHost { base_url, failure: Mutex::new(None) });
-        Self { service: CoreSyncService::new(store.clone(), host, true, 0., 0.), store }
+    pub fn new(service: Arc<CoreSyncService>, store: Arc<CoreSessionStore>) -> Self {
+        Self { service, store }
     }
 
     fn error(error: CoreSyncServiceError) -> AccountError {
@@ -363,61 +387,6 @@ impl SyncBinding for CoreSyncBinding {
         }
         Self::stored(|| self.store.allow_sync_sign_in())
     }
-}
-
-/// What the core's sync service asks of the shell. Its pulls and pushes wait for the sync port: no job runs, so the
-/// appliers and the retry timer are never called yet.
-struct ShellSyncHost {
-    base_url: String,
-    failure: Mutex<Option<String>>,
-}
-
-impl CoreSyncHost for ShellSyncHost {
-    fn base_url(&self) -> String {
-        self.base_url.clone()
-    }
-
-    fn load_session(&self) -> Option<CoreAuthSession> {
-        load_session().map(|session| session.core())
-    }
-
-    fn now(&self) -> f64 {
-        std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0., |now| now.as_secs_f64())
-    }
-
-    fn apply_snapshot(&self, _snapshot: CoreSessionSnapshot) {}
-
-    fn archive_did_change(&self) {}
-
-    fn boosts_did_change(&self) {}
-
-    fn mobile_tabs_did_change(&self) {}
-
-    fn local_boosts(&self) -> Vec<CoreSyncBoostEntry> {
-        Vec::new()
-    }
-
-    fn local_mobile_tabs(&self) -> Vec<CoreSyncMobileTabEntry> {
-        Vec::new()
-    }
-
-    fn expiry_scheduling_state(&self) -> Option<CoreSyncExpirySchedulingState> {
-        None
-    }
-
-    fn refresh_expiry_activity(&self) -> bool {
-        false
-    }
-
-    fn operation_did_succeed(&self, _phase: CoreSyncPhase) {}
-
-    fn report_failure(&self, _phase: CoreSyncPhase, failure: CoreSyncFailure) {
-        *self.failure.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(format!("{failure:?}"));
-    }
-
-    fn schedule_retry(&self, _context: CoreSyncContext) {}
-
-    fn clear_retry(&self) {}
 }
 
 #[cfg(test)]
