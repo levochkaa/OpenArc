@@ -1822,9 +1822,7 @@ NSMenuDelegate, NSUserInterfaceValidations {
         agentServer = nil
         guard enabled else { return }
         let service = agentService
-        let socketArgument = ProcessInfo.processInfo.arguments.first { $0.hasPrefix("--agent-socket=") }
-        let path = socketArgument.map { String($0.dropFirst("--agent-socket=".count)) } ?? BrowserAgentServer
-            .defaultSocketPath
+        let (path, chosen) = BrowserAgentServer.socketPath(arguments: ProcessInfo.processInfo.arguments)
         let server = BrowserAgentServer(path: path) { line, peer in
             await service.respond(toLine: line, peer: peer)
         }
@@ -1832,7 +1830,7 @@ NSMenuDelegate, NSUserInterfaceValidations {
             agentServer = server
             // A copy on a socket of its own, such as an automated check, leaves the
             // shell's `openarc` with the browser on the default socket.
-            if socketArgument == nil {
+            if !chosen {
                 installAgentCommandLineTool()
             }
         }

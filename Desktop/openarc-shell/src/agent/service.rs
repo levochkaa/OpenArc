@@ -173,15 +173,21 @@ pub(super) fn refresh_access(cx: &mut App) {
     }
 }
 
-/// `--agent-socket=<path>`, else the browser's own socket; whether the path was chosen.
+/// `--agent-socket=<path>`, else one of its own for a copy started with `--runtime-suffix`, so an isolated copy
+/// never goes near the person's, else the browser's own socket; whether the path was chosen.
 fn socket_path() -> (PathBuf, bool) {
-    if let Some(path) =
-        std::env::args().find_map(|argument| argument.strip_prefix("--agent-socket=").map(str::to_owned))
-    {
+    let home = std::env::var_os("HOME").map(PathBuf::from).unwrap_or_default();
+    socket_path_for(std::env::args().collect(), &home.join("Library/Application Support/OpenArc"))
+}
+
+fn socket_path_for(arguments: Vec<String>, directory: &std::path::Path) -> (PathBuf, bool) {
+    if let Some(path) = arguments.iter().find_map(|argument| argument.strip_prefix("--agent-socket=")) {
         return (PathBuf::from(path), true);
     }
-    let home = std::env::var_os("HOME").map(PathBuf::from).unwrap_or_default();
-    (home.join("Library/Application Support/OpenArc/agent.sock"), false)
+    if let Some(suffix) = crate::session::runtime_suffix(arguments) {
+        return (directory.join(format!("agent-{suffix}.sock")), true);
+    }
+    (directory.join("agent.sock"), false)
 }
 
 /// Links `openarc` where shells look. Never replaces a file it didn't make.
@@ -1781,4 +1787,24 @@ async fn settle(cx: &AsyncApp, tab: &str, page: PageId, url: &str) {
         sleep(cx, 40).await;
     }
     run(cx, page, &report::quiet_poll_script(quiet_key(), true)).await.ok();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_isolated_copy_serves_a_socket_of_its_own() {
+        let directory = std::path::Path::new("/Users/a/Library/Application Support/OpenArc");
+        let arguments = |list: &[&str]| list.iter().map(|argument| (*argument).to_owned()).collect::<Vec<_>>();
+        assert_eq!(
+            socket_path_for(arguments(&["openarc", "--runtime-suffix=gpui-shell"]), directory),
+            (directory.join("agent-gpui-shell.sock"), true)
+        );
+        assert_eq!(
+            socket_path_for(arguments(&["openarc", "--runtime-suffix=x", "--agent-socket=/tmp/a.sock"]), directory),
+            (PathBuf::from("/tmp/a.sock"), true)
+        );
+        assert_eq!(socket_path_for(arguments(&["openarc"]), directory), (directory.join("agent.sock"), false));
+    }
 }

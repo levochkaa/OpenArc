@@ -39,6 +39,23 @@ final class BrowserAgentServer: @unchecked Sendable {
 
     deinit { stop() }
 
+    /// The socket a launch serves: `--agent-socket=<path>`, else one of its own for a copy started with
+    /// `--runtime-suffix`, so an isolated copy never goes near the person's, else the browser's own. `chosen` says
+    /// it is not the browser's own, which leaves the shell's `openarc` with the browser.
+    static func socketPath(
+        arguments: [String],
+        defaultPath: String = BrowserAgentServer.defaultSocketPath,
+    ) -> (path: String, chosen: Bool) {
+        if let argument = arguments.first(where: { $0.hasPrefix("--agent-socket=") }) {
+            return (String(argument.dropFirst("--agent-socket=".count)), true)
+        }
+        if let suffix = BrowserRuntimeIdentity.suffix(arguments: arguments) {
+            let directory = (defaultPath as NSString).deletingLastPathComponent
+            return ((directory as NSString).appendingPathComponent("agent-\(suffix).sock"), true)
+        }
+        return (defaultPath, false)
+    }
+
     // MARK: Private
 
     private static func address(_ path: String) -> sockaddr_un? {

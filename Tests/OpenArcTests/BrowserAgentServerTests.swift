@@ -36,6 +36,24 @@ struct BrowserAgentServerTests {
         return answer.isEmpty ? nil : String(decoding: answer, as: UTF8.self)
     }
 
+    @Test func anIsolatedCopyServesASocketOfItsOwn() {
+        let defaultPath = "/Users/a/Library/Application Support/OpenArc/agent.sock"
+        let copy = BrowserAgentServer.socketPath(
+            arguments: ["OpenArc", "--runtime-suffix=parity-gpui"],
+            defaultPath: defaultPath,
+        )
+        #expect(copy.path == "/Users/a/Library/Application Support/OpenArc/agent-parity-gpui.sock")
+        #expect(copy.chosen)
+        let named = BrowserAgentServer.socketPath(
+            arguments: ["OpenArc", "--runtime-suffix=x", "--agent-socket=/tmp/a.sock"],
+            defaultPath: defaultPath,
+        )
+        #expect(named.path == "/tmp/a.sock")
+        let browser = BrowserAgentServer.socketPath(arguments: ["OpenArc"], defaultPath: defaultPath)
+        #expect(browser.path == defaultPath)
+        #expect(!browser.chosen)
+    }
+
     @Test func aSecondServerLeavesTheFirstOnesSocket() {
         let path = Self.socketPath()
         let first = BrowserAgentServer(path: path) { _, _ in "first" }

@@ -65,7 +65,7 @@ Limits: a program that can already read this user's files can also talk to the s
 
 ## The GPUI shell
 
-The GPUI shell ([gpui-shell.md](gpui-shell.md)) serves the same socket and protocol on macOS (`Desktop/openarc-shell/src/agent`), with the same consent question, remembered agents and pill; it never takes over a socket another app already answers on, and the AppKit interface doesn't either. Sign-ins, userscripts, themes, plugins, history, notes and downloads are not served there yet.
+The GPUI shell ([gpui-shell.md](gpui-shell.md)) serves the same socket and protocol on macOS (`Desktop/openarc-shell/src/agent`), with the same consent question, remembered agents and pill; it never takes over a socket another app already answers on, and the AppKit interface doesn't either. A copy started with `--runtime-suffix=<suffix>` and no `--agent-socket` serves `agent-<suffix>.sock` beside the browser's socket and links no `openarc`, in either interface, so an isolated copy never goes near the person's. Sign-ins, userscripts, themes, plugins, history, notes and downloads are not served there yet.
 
 ## Engines
 
