@@ -230,6 +230,7 @@ impl Render for DraggedTab {
     }
 }
 
+mod control;
 mod header;
 mod sidebar;
 
@@ -320,6 +321,8 @@ pub struct BrowserWindow {
     never_save_passwords: std::collections::HashSet<String>,
     /// Follows the window's activation: tabs count as viewed only while it is active.
     _activation: Option<Subscription>,
+    /// Reads the control file of checks (`control.rs`).
+    control_task: Option<Task<()>>,
     /// What the app menus were last set for.
     menu_state: Option<super::app_menu::MenuState>,
     window_title: String,
@@ -411,6 +414,7 @@ impl BrowserWindow {
             hover_sidebar_task: None,
             menu_state: None,
             _activation: None,
+            control_task: None,
             permission_requests: Vec::new(),
             permission_prompt: None,
             password_prompt: None,
@@ -446,6 +450,7 @@ impl BrowserWindow {
         };
         this.reserved_actions = reserve_engine_shortcuts(this.engine.as_ref());
         this.session.set_viewing(window.is_window_active());
+        this.start_control(window, cx);
         this._activation = Some(cx.observe_window_activation(window, |this, window, cx| {
             this.session.set_viewing(window.is_window_active());
             this.schedule_save(cx);

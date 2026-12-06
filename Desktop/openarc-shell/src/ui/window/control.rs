@@ -1,0 +1,150 @@
+//! A control file for checks (`script/gpui_shell/parity.py` on Windows and Linux, where no accessibility API reaches
+//! the shell from a script): with `OPENARC_SHELL_CONTROL=<file>`, the window reads one command a line as the file
+//! grows and appends each answer, numbered as its line, to `<file>.out`. Presses go through the same code as a
+//! click; keys and text come through the system as a person's do.
+//!
+//!   press-tab <title>          a tab row or Favorite whose title starts with this
+//!   press-folder <title>       a folder row
+//!   press-space-header         the selected Space's title row
+//!   action <name>              an action by its name, such as `openarc::NewTab`
+//!   state                      what the window shows, as one line of JSON
+
+use std::{fmt::Write as _, path::PathBuf, time::Duration};
+
+use gpui::{Context, Window};
+
+use super::BrowserWindow;
+
+impl BrowserWindow {
+    /// Starts reading the control file `OPENARC_SHELL_CONTROL` names, when it names one.
+    pub(super) fn start_control(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(path) = std::env::var_os("OPENARC_SHELL_CONTROL").map(PathBuf::from) else { return };
+        let answers = path.with_extension("out");
+        let _ = std::fs::write(&answers, "");
+        log::info!("reading commands from {}", path.display());
+        self.control_task = Some(cx.spawn_in(window, async move |this, cx| {
+            let mut done = 0usize;
+            loop {
+                cx.background_executor().timer(Duration::from_millis(150)).await;
+                let Ok(text) = std::fs::read_to_string(&path) else { continue };
+                // Only whole lines: a command being written waits for its newline.
+                let complete = text.rfind('\n').map_or("", |end| &text[..end]);
+                let lines: Vec<String> = complete.lines().skip(done).map(str::to_owned).collect();
+                for line in lines {
+                    done += 1;
+                    let answer = this
+                        .update_in(cx, |this, window, cx| this.control(line.trim(), window, cx))
+                        .unwrap_or_else(|_| "error: the window is gone".to_owned());
+                    let mut out = std::fs::read_to_string(&answers).unwrap_or_default();
+                    let _ = writeln!(out, "{done} {answer}");
+                    let _ = std::fs::write(&answers, out);
+                }
+            }
+        }));
+    }
+
+    fn control(&mut self, line: &str, window: &mut Window, cx: &mut Context<Self>) -> String {
+        let (command, argument) = line.split_once(' ').unwrap_or((line, ""));
+        match command {
+            "press-tab" => {
+                let Some(tab) = self
+                    .session
+                    .tabs()
+                    .iter()
+                    .find(|tab| tab.display_title().starts_with(argument))
+                    .map(|tab| tab.id().to_owned())
+                else {
+                    return format!("error: no tab {argument}");
+                };
+                // As a click on its row: the tab shown renames, any other shows.
+                if self.session.shown_tab().is_some_and(|shown| shown.id() == tab) && !self.opens_new_tab() {
+                    self.begin_rename(&tab, window, cx);
+                } else {
+                    self.select_tab(&tab, window, cx);
+                }
+                "ok".to_owned()
+            }
+            "press-folder" => {
+                let Some(folder) = self.session.selected_rows().pinned.into_iter().find_map(|row| match row {
+                    crate::session::SidebarRow::Folder { id, title, .. } if title.starts_with(argument) => Some(id),
+                    _ => None,
+                }) else {
+                    return format!("error: no folder {argument}");
+                };
+                self.session.toggle_folder(&folder);
+                self.schedule_save(cx);
+                cx.notify();
+                "ok".to_owned()
+            }
+            "press-space-header" => {
+                let space = self.session.selected_space().id.clone();
+                self.session.toggle_pinned_section(&space);
+                self.schedule_save(cx);
+                cx.notify();
+                "ok".to_owned()
+            }
+            "action" => match cx.build_action(argument, None) {
+                Ok(action) => {
+                    window.dispatch_action(action, cx);
+                    "ok".to_owned()
+                }
+                Err(error) => format!("error: {error}"),
+            },
+            "state" => self.control_state(),
+            _ => format!("error: unknown command {command}"),
+        }
+    }
+
+    /// What the window shows, as JSON.
+    fn control_state(&self) -> String {
+        let text = |value: &str| {
+            let mut quoted = String::from("\"");
+            for character in value.chars() {
+                match character {
+                    '"' => quoted.push_str("\\\""),
+                    '\\' => quoted.push_str("\\\\"),
+                    character if character < ' ' => {
+                        let _ = write!(quoted, "\\u{:04x}", character as u32);
+                    }
+                    character => quoted.push(character),
+                }
+            }
+            quoted.push('"');
+            quoted
+        };
+        let titles = |ids: &[String]| {
+            let names: Vec<String> =
+                ids.iter().filter_map(|id| self.session.tab(id)).map(|tab| text(&tab.display_title())).collect();
+            format!("[{}]", names.join(","))
+        };
+        let rows = self.session.selected_rows();
+        let pinned: Vec<String> = rows
+            .pinned
+            .iter()
+            .map(|row| match row {
+                crate::session::SidebarRow::Tab { id, .. } => {
+                    text(&self.session.tab(id).map(|tab| tab.display_title()).unwrap_or_default())
+                }
+                crate::session::SidebarRow::Folder { title, expanded, .. } => {
+                    text(&format!("{title} ({})", if *expanded { "open" } else { "closed" }))
+                }
+            })
+            .collect();
+        let shown = self.session.shown_tab();
+        let space = self.session.selected_space();
+        format!(
+            "{{\"space\":{},\"shown\":{},\"url\":{},\"sidebar\":{},\"pinned_collapsed\":{},\"command_bar\":{},\"find_bar\":{},\"favorites\":{},\"pinned\":[{}],\"tabs\":{},\"downloads\":{}}}",
+            text(&space.title),
+            text(&shown.map(|tab| tab.display_title()).unwrap_or_default()),
+            text(shown.map_or("", |tab| tab.url())),
+            self.sidebar_visible,
+            space.is_pinned_section_collapsed,
+            self.command_bar.is_some(),
+            self.find_bar.is_some(),
+            titles(&self.session.favorites()),
+            pinned.join(","),
+            titles(&rows.temporary),
+            self.downloads.len(),
+        )
+    }
+}

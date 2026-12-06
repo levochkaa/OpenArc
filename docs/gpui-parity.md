@@ -96,8 +96,15 @@ The whole scenario runs after each change to shared code, so a fix in one place 
   after its pause, until the picture stays the same for 0.75 s (at most 4 s more), which also waits out the
   search engine's suggestions arriving over the network. Steps that record motion are timed from each window's own
   first moving frame. `--mac-free` runs the pointer steps while the owner is away.
+- Linux: `script/gpui_shell/linux_check.py` plays the scenario's steps on the Linux build host (Xvfb, the Chrome
+  engine, `parity.py`'s fixture and pages): presses through the shell's control file (`OPENARC_SHELL_CONTROL`,
+  `ui/window/control.rs`, as no accessibility API reaches the shell from a script there), keys and text through
+  the X server, and after each step a check of what the window shows plus a screenshot
+  (`~/Library/Caches/OpenArcParity/linux`). All 27 steps pass (2026-12-06): Favorites, pinned and temporary tabs,
+  the command bar, a pinned tab away from its page, folders, the pinned section, reload, a slow load, find,
+  hiding and showing the sidebar, Spaces, Next Tab, closing a tab, a page with sound and the downloads.
 - Windows: the same scenario over UI Automation from `windows_check.ps1`, next to the Mac's AppKit captures as the
-  reference.
+  reference; the control file works there too.
 
 ## Where it stands
 
