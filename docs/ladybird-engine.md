@@ -25,10 +25,11 @@ carries no CEF either.
 - **The framework.** `Versions/A/OpenArc Ladybird` is OpenArc's layer linked with Ladybird's libraries;
   `Versions/A/Libraries` holds those libraries and the vcpkg ones they load (Skia, ICU, HarfBuzz, curl, FFmpeg …);
   `Versions/A/Helpers` holds Ladybird's helper processes (WebContent, RequestServer, Compositor, ImageDecoder,
-  MediaServer, AudioServer, VideoDecoderServer, WebRTCClient, SystemProbe and ProcessReaper), which find
+  MediaServer, AudioServer, CameraServer, VideoDecoderServer, WebRTCClient, SystemProbe and ProcessReaper, whose
+  executables Ladybird names `ladybird-render`, `ladybird-net`, `ladybird-gpu` and so on), which find
   `Versions/A/Resources` (fonts, themes, Ladybird's own pages) beside them. Each helper runs with the hardened runtime
-  and the entitlements Ladybird signs it with (`Resources/Entitlements/<helper>.entitlements`: the JIT for
-  WebContent), with library validation off, as the helpers load Ladybird's libraries from the framework.
+  and the entitlements Ladybird signs it with (`Resources/Entitlements/<executable>.entitlements`: the JIT for
+  WebContent, the camera for CameraServer), with library validation off, as the helpers load Ladybird's libraries from the framework.
 - **The contract** is `Sources/Browser/LadybirdEngine/BrowserLadybirdEngine.h`, which `Ladybird/engine/apply.sh`
   copies into the Ladybird tree with `BrowserChromeEngine.h`. A Ladybird page is a `BrowserChromePage`, so
   `BrowserTabController` keeps it in `TabRecord.peerPage` and shows, navigates, finds, mutes, captures, prints and
@@ -90,7 +91,7 @@ carries no CEF either.
   - **Developer Tools.** Ladybird speaks Firefox's DevTools protocol. The Developer Tools commands start Ladybird's
     DevTools server and say where to connect from Firefox's `about:debugging`.
 - **Ladybird's code.** The layer pins Ladybird to `Ladybird/engine/LADYBIRD_COMMIT`, the commit of its release
-  2026.48.1 (alpha). `patches/series` lists OpenArc's changes to Ladybird itself:
+  2026.49.1 (alpha). `patches/series` lists OpenArc's changes to Ladybird itself:
   - `openarc-subdirectory.patch` builds the layer in place of Ladybird's Qt UI: no Qt, and no Ladybird tests, which
     run that UI;
   - `window-print.patch` lets `window.print()` reach the UI: Ladybird fires `beforeprint` and `afterprint` but
@@ -134,7 +135,7 @@ sessions. OpenArc's own data (Spaces, tabs, notes, Easels, boosts, bookmarks, sy
 
 ## Not on Ladybird
 
-- Many sites still break or look wrong: Ladybird is in alpha, and this is its release 2026.48.1.
+- Many sites still break or look wrong: Ladybird is in alpha, and this is its release 2026.49.1.
 - Extensions, Peek cards and small windows (they open as tabs), web sign-in windows, translation, site settings,
   battery saver throttling and tracing.
 - Protected video (no EME/FairPlay) and picture in picture. Sites whose rule sends them to WebKit still open in

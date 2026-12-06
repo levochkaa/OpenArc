@@ -1174,8 +1174,8 @@ static __weak LadybirdWebView* s_color_panel_owner;
         case Web::ScreenWakeLockState::Acquired:
             if (self->m_screen_display_sleep_inhibitor.has_value())
                 break;
-            if (auto inhibitor = WakeLock::DisplaySleepInhibitor::create("Ladybird Content"sv); !inhibitor.is_error())
-                self->m_screen_display_sleep_inhibitor = inhibitor.release_value();
+            // Ladybird logs a failure to keep the display awake rather than reporting it.
+            self->m_screen_display_sleep_inhibitor = WakeLock::DisplaySleepInhibitor::create("Ladybird Content"sv);
             break;
         }
     };

@@ -89,10 +89,15 @@ copy_resources_to_build("${OPENARC_LADYBIRD_STAGE}/Resources" openarc_ladybird)
 set(APPLE "${openarc_ladybird_apple}")
 add_dependencies(openarc_ladybird openarc_ladybird_build_resource_files)
 
-# What package needs to know about the helpers: their names, and the entitlements each one is signed with.
+# What package needs to know about the helpers: their executables (ladybird-render for WebContent, and so on), and the
+# entitlements each one is signed with, which Ladybird names after the executable.
 set(helper_list "")
 foreach (helper IN LISTS OPENARC_LADYBIRD_HELPERS)
     get_target_property(helper_binary_dir ${helper} BINARY_DIR)
-    string(APPEND helper_list "${helper}\t${helper_binary_dir}/${helper}.release.entitlements\n")
+    get_target_property(helper_executable ${helper} OUTPUT_NAME)
+    if (NOT helper_executable)
+        set(helper_executable ${helper})
+    endif()
+    string(APPEND helper_list "${helper_executable}\t${helper_binary_dir}/${helper_executable}.release.entitlements\n")
 endforeach()
 file(WRITE "${OPENARC_LADYBIRD_STAGE}/helpers.tsv" "${helper_list}")

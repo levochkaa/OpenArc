@@ -56,7 +56,6 @@ ENGINE_GAPS = {
     "ladybird": {
         "chromium-extensions": "--load-extension loads a Chromium extension",
         "chromium-history": "Ladybird pages write no Chromium History database",
-        "webauthn": "Ladybird has no WebAuthn",
         "display-capture": "Ladybird has no getDisplayMedia",
         "translation": "translation is Chromium's",
         "built-in-blocker": "the built-in blocker filters Chromium's requests",
@@ -140,6 +139,16 @@ def expected_chrome_major() -> int | None:
     except OSError:
         return None
     return int(match.group(1)) if match else None
+
+
+def pid_alive(pid: int) -> bool:
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    return True
 
 
 def wait_until(predicate, timeout: float, interval: float = 0.25):
@@ -1123,11 +1132,12 @@ class SmokeTest:
                 **details}
 
     def check_ladybird_processes(self, frameworks: Path) -> dict:
-        """On Ladybird, pages run in WebContent helpers from Ladybird's framework, and no Chromium loads."""
+        """On Ladybird, pages run in WebContent helpers (ladybird-render) from Ladybird's framework, and no Chromium
+        loads."""
         helpers_dir = str(frameworks / LADYBIRD_ENGINE_FRAMEWORK) + "/"
 
         def web_content():
-            lines = run(["/usr/bin/pgrep", "-fl", "--", "WebContent"], check=False).stdout.splitlines()
+            lines = run(["/usr/bin/pgrep", "-fl", "--", "ladybird-render"], check=False).stdout.splitlines()
             ours = [line for line in lines if helpers_dir in line]
             return ours or None
 
@@ -1151,8 +1161,10 @@ class SmokeTest:
     def check_ladybird_sandbox(self, sandbox_check) -> dict:
         """Ladybird's helpers that handle pages, images, requests and drawing run inside the macOS sandbox."""
         helpers = str(self.instance.app / "Contents" / "Frameworks" / LADYBIRD_ENGINE_FRAMEWORK) + "/"
-        sandboxed_kinds = ("WebContent", "ImageDecoder", "RequestServer", "Compositor", "MediaServer", "AudioServer",
-                           "VideoDecoderServer", "WebRTCClient")
+        # The helpers' executables: WebContent, ImageDecoder, RequestServer, Compositor, MediaServer, AudioServer,
+        # VideoDecoderServer, WebRTCClient and CameraServer.
+        sandboxed_kinds = ("ladybird-render", "ladybird-image", "ladybird-net", "ladybird-gpu", "ladybird-media",
+                           "ladybird-audio", "ladybird-video", "ladybird-webrtc", "ladybird-camera")
         processes, unsandboxed = [], []
         for line in run(["/bin/ps", "-axww", "-o", "pid=,command="], check=False).stdout.splitlines():
             pid, _, command = line.strip().partition(" ")
@@ -1163,12 +1175,19 @@ class SmokeTest:
                 continue
             processes.append(name)
             if sandbox_check(int(pid), None, 0) != 1:
-                unsandboxed.append(f"{pid} {name}")
+                unsandboxed.append((int(pid), name))
+        # A helper enters its sandbox once it has started (WebContent after it loads FFmpeg), so one that has just
+        # launched, such as a spare WebContent, is asked again a moment later.
+        if unsandboxed:
+            time.sleep(2)
+            unsandboxed = [(pid, name) for pid, name in unsandboxed
+                           if pid_alive(pid) and sandbox_check(pid, None, 0) != 1]
+        unsandboxed = [f"{pid} {name}" for pid, name in unsandboxed]
         details = {"processes": sorted(processes), "unsandboxed": unsandboxed,
                    "method": "sandbox_check() on every page, image, request, media, audio, video, WebRTC and drawing helper of "
                              "the copy's Ladybird framework"}
-        if "WebContent" not in processes:
-            raise CheckFailed("no WebContent process of the copy was found", details)
+        if "ladybird-render" not in processes:
+            raise CheckFailed("no WebContent process (ladybird-render) of the copy was found", details)
         if unsandboxed:
             raise CheckFailed(f"{len(unsandboxed)} of {len(processes)} Ladybird helpers run without a sandbox",
                               details)

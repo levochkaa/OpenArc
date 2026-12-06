@@ -636,12 +636,15 @@ struct PendingEvaluation {
         [self.delegate chromePage:self renderProcessTerminatedWithErrorCode:2];
     };
 
-    // A site's location, microphone and notifications go through OpenArc's prompt, as on the other engines. OpenArc
+    // A site's camera, location, microphone and notifications go through OpenArc's prompt, as on the other engines. OpenArc
     // remembers the answer for the site until quit; Ladybird keeps no decision of its own, so it asks again next time.
     view.on_request_permission = [weak_self](WebView::PermissionPromptRequest const& request, WebView::PermissionPromptCallback on_outcome) {
         OpenArcLadybirdPage* self = weak_self;
         NSString* kind = nil;
         switch (request.name) {
+        case Web::Permissions::PermissionName::Camera:
+            kind = @"camera";
+            break;
         case Web::Permissions::PermissionName::Geolocation:
             kind = @"location";
             break;
