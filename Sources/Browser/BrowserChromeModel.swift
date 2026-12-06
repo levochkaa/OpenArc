@@ -663,9 +663,6 @@ enum BrowserWindowMode: Equatable {
 
     let sessionSnapshotStore: BrowserTabSessionSnapshotStoring
 
-    /// Offers the shown page to the person's other devices.
-    var handoffHandler: ((String, URL?, String?) -> Void)?
-
     /// The core's copy of `tabs`, and the tabs it was last brought up to date with.
     private let coreTabList = CoreTabList()
     private var coreTabListTabs = [Tab]()
@@ -702,6 +699,8 @@ enum BrowserWindowMode: Equatable {
     private let extensionActionPopupDriver: (any BrowserExtensionActionPopupDriving)?
     private let syncCoordinator: BrowserSyncCoordinating?
     private let windowTitleHandler: (String) -> Void
+    /// Offers the shown page to the person's other devices.
+    var handoffHandler: ((String, URL?, String?) -> Void)?
     private let allTabsClosedHandler: () -> Void
     private let dateProvider: () -> Date
     private let spaceIDProvider: () -> String
@@ -2232,58 +2231,6 @@ enum BrowserWindowMode: Equatable {
         applyPinnedTree(tree)
         persistCurrentSessionIfAllowed()
         return folder.rawID
-    }
-
-    /// A shared Space or folder the person added follows its link: pages the
-    /// owner added appear at the top as dormant tabs, and pages the owner
-    /// removed go, unless one is on screen. Returns whether anything changed.
-    @discardableResult func applySharedLinkChanges(
-        added: [(title: String?, urlString: String)],
-        removedURLStrings: Set<String>,
-        spaceID: String,
-        folderID: String?,
-    ) -> Bool {
-        guard canImportSidebar, spaces.contains(where: { $0.id == spaceID }),
-              folderID.map({ id in pinnedTabFolders.contains { $0.id == id } }) ?? true
-        else { return false }
-        let container = BrowserSidebarDropContainer.pinned(spaceID, folderID: folderID)
-        let inside = Set(BrowserSidebarTabTree(snapshot: sidebarPlanningSnapshot()).tabIDs(in: container))
-        let removing = tabs.filter {
-            inside.contains($0.id) && $0.id != selectedTabID
-                && removedURLStrings.contains($0.pinnedURLString ?? $0.urlString)
-        }
-        .map(\.id)
-        var folderChildren = [String: [BrowserSidebarItemID]]()
-        var result = BrowserSidebarImportResult()
-        let new = addDormantPinnedNodes(
-            added.map { BrowserImportedSidebar.Node.tab(title: nil, savedTitle: $0.title, urlString: $0.urlString) },
-            spaceID: spaceID,
-            folderID: folderID,
-            at: dateProvider(),
-            folderChildren: &folderChildren,
-            result: &result,
-        )
-        changingTabRowsTogether {
-            for tabID in removing {
-                closeTab(id: tabID, registersUndo: false, reason: .structuralRemoval)
-            }
-        }
-        guard !new.isEmpty || !removing.isEmpty else { return false }
-        var tree = BrowserSidebarTabTree(snapshot: sidebarPlanningSnapshot())
-        tree.children[container] = new + tree.items(in: container).filter { !new.contains($0) }
-        applyPinnedTree(tree)
-        persistCurrentSessionIfAllowed()
-        return true
-    }
-
-    /// The addresses of the tabs a shared Space or folder holds now, its subfolders' too.
-    func sharedContainerURLStrings(spaceID: String, folderID: String?) -> Set<String>? {
-        guard spaces.contains(where: { $0.id == spaceID }),
-              folderID.map({ id in pinnedTabFolders.contains { $0.id == id } }) ?? true
-        else { return nil }
-        let ids = Set(BrowserSidebarTabTree(snapshot: sidebarPlanningSnapshot())
-            .tabIDs(in: .pinned(spaceID, folderID: folderID)))
-        return Set(tabs.filter { ids.contains($0.id) }.map { $0.pinnedURLString ?? $0.urlString })
     }
 
     func createNewSpace() {

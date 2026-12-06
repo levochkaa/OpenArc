@@ -284,11 +284,6 @@ NSMenuDelegate, NSUserInterfaceValidations {
     }
 
     /// The window's name in the Window menu, Mission Control and scripts.
-    private static func followSharedLinks(model: BrowserChromeModel?, store: BrowserShareStore?) {
-        guard let model, let store else { return }
-        Task { await BrowserSharedLinkFollows.shared.update(model: model, store: store) }
-    }
-
     private static func showWindowTitle(_ title: String, of window: NSWindow) {
         window.title = title
         NSApp.changeWindowsItem(window, title: title, filename: false)
@@ -4582,24 +4577,13 @@ NSMenuDelegate, NSUserInterfaceValidations {
                 ? chromeModel?.shareCollection(forFolderID: link.sourceID)
                 : chromeModel?.shareCollection(forSpaceID: link.sourceID)
         }
-        shareStore.sourceObservation = chromeModel.$tabs
-            .map { _ in () }
+        shareStore.sourceObservation = chromeModel.$tabs.map { _ in () }
             .merge(with: chromeModel.$spaces.map { _ in () })
             .debounce(for: .seconds(20), scheduler: RunLoop.main)
             .sink { [weak shareStore] in
                 guard let shareStore, shareStore.canPublish else { return }
                 Task { await shareStore.publishChangedLinks() }
             }
-        // Added shared Spaces and folders follow their links: now and every 15 minutes.
-        shareStore.followTimer?.invalidate()
-        let followTimer = Timer(timeInterval: 900, repeats: true) { [weak chromeModel, weak shareStore] _ in
-            MainActor.assumeIsolated { Self.followSharedLinks(model: chromeModel, store: shareStore) }
-        }
-        RunLoop.main.add(followTimer, forMode: .common)
-        shareStore.followTimer = followTimer
-        DispatchQueue.main.asyncAfter(deadline: .now() + 10) { [weak chromeModel, weak shareStore] in
-            MainActor.assumeIsolated { Self.followSharedLinks(model: chromeModel, store: shareStore) }
-        }
         chromeModel.onShareSpace = { [weak self, weak session] spaceID in
             guard let self, let session else { return }
             shareFlow.share(
