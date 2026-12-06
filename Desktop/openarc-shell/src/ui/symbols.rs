@@ -122,6 +122,17 @@ pub fn symbol(name: &str, point_size: f32, weight: Weight) -> Symbol {
     }
 }
 
+/// Whether the shell can draw an icon name another browser gave: an emoji (`emoji:…`), or a symbol the system or
+/// the shell has (`BrowserIconImage.isValid`).
+pub fn exists(name: &str) -> bool {
+    if name.starts_with("emoji:") {
+        return name.len() > "emoji:".len();
+    }
+    let key = format!("{name}/14/{}", Weight::Regular.name());
+    let mut cache = cache().lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    cache.entry(key).or_insert_with(|| drawn(name).or_else(|| draw(name, 14., Weight::Regular))).is_some()
+}
+
 /// The SVG of a symbol `symbol` made, for the asset source.
 pub fn load(path: &str) -> Option<Vec<u8>> {
     let key = path.strip_prefix("symbols/")?.strip_suffix(".svg")?;

@@ -681,7 +681,7 @@ fn download_location_row(colors: &Colors) -> AnyElement {
 
 /// The keychain service of the window profile's saved items, as the Mac app names it (`BrowserKeychain*Store`), with
 /// a copy's runtime suffix (`BrowserRuntimeIdentity.keychainService`).
-fn keychain_service(kind: &str) -> String {
+pub(super) fn keychain_service(kind: &str) -> String {
     let service = format!("com.levochkaa.OpenArc.{kind}.{}", crate::profiles::WINDOW_PROFILE);
     match crate::session::runtime_suffix(std::env::args()) {
         Some(suffix) => format!("{service}.runtime-{suffix}"),

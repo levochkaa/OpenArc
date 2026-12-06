@@ -336,7 +336,7 @@ pub fn keychain_accounts(service: &str) -> Vec<String> {
     }
 }
 
-/// macOS: the secret of the generic keychain item `service`/`account`.
+/// macOS: the secret of the generic keychain item `service`/`account`; an empty `account` takes any.
 pub fn keychain_data(service: &str, account: &str) -> Option<Vec<u8>> {
     #[cfg(target_os = "macos")]
     {

@@ -266,6 +266,7 @@ mod create;
 mod easels;
 mod extensions;
 mod header;
+mod import;
 mod library;
 mod library_icon;
 mod library_tray;

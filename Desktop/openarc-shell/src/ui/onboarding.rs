@@ -23,6 +23,8 @@ gpui::actions!(openarc, [ImportFromBrowser]);
 
 const WIDTH: f32 = 820.;
 const MINIMUM_HEIGHT: f32 = 560.;
+/// The import's result line and the gap above it, which the import step grows by once it ran.
+const RESULT_ROW: f32 = 40.;
 
 fn rgb(hex: u32) -> Rgba {
     Rgba {
@@ -57,6 +59,7 @@ enum Step {
 #[derive(Clone, Debug, PartialEq)]
 enum ImportState {
     Choosing,
+    Running,
     Finished(String),
 }
 
@@ -243,7 +246,11 @@ impl Onboarding {
 
     /// The window keeps its width and its top edge, and takes the step's height.
     fn fit(&self, window: &mut Window) {
-        let height = Self::height_for(self.step(), &self.profiles, self.selected.map(|index| &self.profiles[index]));
+        let mut height =
+            Self::height_for(self.step(), &self.profiles, self.selected.map(|index| &self.profiles[index]));
+        if self.step() == Step::Import && matches!(self.import, ImportState::Finished(_)) {
+            height += RESULT_ROW;
+        }
         let mut bounds = window.bounds();
         if (f32::from(bounds.size.height) - height).abs() > 0.5 {
             bounds.size.height = px(height);
@@ -691,11 +698,19 @@ impl Onboarding {
                     tf("browser.onboarding.import_from", &[name]),
                     ButtonStyle::Primary,
                     selected.is_some(),
-                    cx.listener(|this, _, _, cx| this.run_import(cx)),
+                    cx.listener(|this, _, window, cx| this.run_import(window, cx)),
                 );
                 vec![skip.into_any_element(), import.into_any_element()]
             }
+            ImportState::Running => {
+                let name = selected.as_ref().map(|found| found.source.browser_name()).unwrap_or_default();
+                vec![
+                    label(tf("browser.onboarding.importing", &[name]), 13., FontWeight::NORMAL, palette::MUTED)
+                        .into_any_element(),
+                ]
+            }
             ImportState::Finished(result) => {
+                let nothing = *result == t("browser.onboarding.import_nothing_done");
                 body = body.child(div().max_w(px(680.)).child(label(
                     result.clone(),
                     13.,
@@ -708,7 +723,18 @@ impl Onboarding {
                     true,
                     cx.listener(|this, _, window, cx| this.advance(window, cx)),
                 );
-                vec![next.into_any_element()]
+                if nothing {
+                    // Nothing came: most often a keychain prompt was refused, which a retry asks again.
+                    let again = button(
+                        t("browser.onboarding.try_again"),
+                        ButtonStyle::Quiet,
+                        true,
+                        cx.listener(|this, _, window, cx| this.run_import(window, cx)),
+                    );
+                    vec![again.into_any_element(), next.into_any_element()]
+                } else {
+                    vec![next.into_any_element()]
+                }
             }
         };
         let note = selected
@@ -783,7 +809,7 @@ impl Onboarding {
                     }),
             )
             .on_click(cx.listener(move |this, _, window, cx| {
-                if this.selected != Some(index) {
+                if this.selected != Some(index) && !matches!(this.import, ImportState::Running) {
                     this.selected = Some(index);
                     this.import = ImportState::Choosing;
                     this.fit(window);
@@ -793,35 +819,33 @@ impl Onboarding {
             .into_any_element()
     }
 
-    /// Imports what the shell can bring over from the chosen browser: its site searches. The rest (Spaces,
-    /// bookmarks, passwords, history, sign-ins, extensions) stays with the AppKit interface's importer for now.
-    fn run_import(&mut self, cx: &mut Context<Self>) {
-        let Some(found) = self.selected.map(|index| self.profiles[index].clone()) else { return };
-        let mut parts = Vec::new();
-        if !self.unchecked.contains(&CoreImportItem::SiteSearches)
-            && found.source.supported_items().contains(&CoreImportItem::SiteSearches)
-        {
-            let directories: Vec<std::path::PathBuf> = if found.profiles.is_empty() {
-                vec![std::path::PathBuf::from(&found.profile_directory)]
-            } else {
-                found
-                    .profiles
-                    .iter()
-                    .filter(|profile| !self.skipped_profiles.contains(&profile.directory))
-                    .map(|profile| std::path::PathBuf::from(&profile.directory))
-                    .collect()
-            };
-            let count = super::settings::import_site_searches_from(&directories).unwrap_or(0);
-            if count > 0 {
-                parts.push(format!("{count} {}", t("browser.onboarding.item_site_searches").to_lowercase()));
-            }
+    /// Imports what the person ticked from the chosen browser (`ui::settings::import::run`), showing the progress
+    /// line meanwhile and the result after.
+    fn run_import(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if matches!(self.import, ImportState::Running) {
+            return;
         }
-        self.import = ImportState::Finished(if parts.is_empty() {
-            t("browser.onboarding.import_nothing_done")
-        } else {
-            parts.join(" · ")
-        });
+        let Some(found) = self.selected.map(|index| self.profiles[index].clone()) else { return };
+        let items: Vec<CoreImportItem> =
+            found.source.supported_items().into_iter().filter(|item| !self.unchecked.contains(item)).collect();
+        let request = super::settings::import::Request { found, skipped: self.skipped_profiles.clone(), items };
+        self.import = ImportState::Running;
+        self.fit(window);
         cx.notify();
+        let handle = window.window_handle();
+        cx.spawn(async move |this, cx| {
+            let result = super::settings::import::run(request, cx).await;
+            cx.update_window(handle, |_, window, cx| {
+                this.update(cx, |this, cx| {
+                    this.import = ImportState::Finished(result);
+                    // The result line takes a row of its own above the buttons.
+                    this.fit(window);
+                    cx.notify();
+                })
+            })
+            .ok();
+        })
+        .detach();
     }
 
     fn look(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
@@ -1033,9 +1057,14 @@ fn checkbox(
         .flex_row()
         .items_center()
         .gap(px(6.))
-        .when(!enabled, |check| check.opacity(0.5))
-        .child(box_)
-        .child(div().min_w_0().truncate().child(label(title, 13., FontWeight::NORMAL, palette::INK)))
+        // A disabled checkbox fades its box and, further, its title, as AppKit draws one.
+        .child(box_.when(!enabled, |box_| box_.opacity(0.5)))
+        .child(div().min_w_0().truncate().when(!enabled, |title| title.opacity(0.3)).child(label(
+            title,
+            13.,
+            FontWeight::NORMAL,
+            palette::INK,
+        )))
         .when(enabled, |check| check.on_click(toggle))
 }
 

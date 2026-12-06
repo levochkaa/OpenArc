@@ -256,16 +256,19 @@ char* oa_settings_keychain_accounts(const char* service) {
   }
 }
 
-/// The secret of the generic keychain item `service`/`account`, or NULL.
+/// The secret of the generic keychain item `service`/`account` (any account when empty), or NULL.
 uint8_t* oa_settings_keychain_data(const char* service, const char* account, size_t* length) {
   @autoreleasepool {
-    NSDictionary* query = @{
+    NSMutableDictionary* query = [@{
       (id)kSecClass : (id)kSecClassGenericPassword,
       (id)kSecAttrService : OpenArcString(service),
-      (id)kSecAttrAccount : OpenArcString(account),
       (id)kSecMatchLimit : (id)kSecMatchLimitOne,
       (id)kSecReturnData : @YES,
-    };
+    } mutableCopy];
+    // An empty account takes the service's item whatever its account, as another browser's key is found.
+    if (account && account[0]) {
+      query[(id)kSecAttrAccount] = OpenArcString(account);
+    }
     CFTypeRef result = NULL;
     if (SecItemCopyMatching((__bridge CFDictionaryRef)query, &result) != errSecSuccess || !result) {
       return NULL;

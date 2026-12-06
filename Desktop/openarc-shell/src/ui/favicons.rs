@@ -38,6 +38,13 @@ pub fn history_pages(query: &str, maximum: u32) -> Vec<openarc_core::import::Cor
     store.pages(query.to_owned(), maximum)
 }
 
+/// Keeps another browser's pages searchable beside the profile's own history, as an import brings them.
+pub fn import_history(documents: Vec<openarc_core::import::CoreSearchDocument>) {
+    if let Some(store) = STORE.get() {
+        store.import_documents(documents);
+    }
+}
+
 /// The page's recorded icon, if the engine has one.
 pub fn icon(page_url: &str) -> Option<Arc<RenderImage>> {
     if page_url.is_empty() {
