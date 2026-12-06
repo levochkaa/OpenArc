@@ -1176,16 +1176,13 @@ impl Render for PipOverlay {
             a: 0.33 * controls,
         }));
 
-        if top > 0.01 {
-            let bar = self.render_top_bar(width, window, cx);
-            root = root.child(div().absolute().left_0().top_0().size_full().opacity(top).children(bar));
-        }
-        if controls > 0.01 {
-            let mut layer = self.render_middle(width, height, window, cx);
-            layer.extend(self.render_bottom(width, height, window, cx));
-            root = root.child(div().absolute().left_0().top_0().size_full().opacity(controls).children(layer));
-        }
-        root
+        // Faded controls stay laid out and take presses, as AppKit's stay in their window at no opacity: assistive
+        // technology still lists and presses them.
+        let bar = self.render_top_bar(width, window, cx);
+        root = root.child(div().absolute().left_0().top_0().size_full().opacity(top).children(bar));
+        let mut layer = self.render_middle(width, height, window, cx);
+        layer.extend(self.render_bottom(width, height, window, cx));
+        root.child(div().absolute().left_0().top_0().size_full().opacity(controls).children(layer))
     }
 }
 
