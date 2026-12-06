@@ -612,10 +612,11 @@ impl BrowserWindow {
                     .and_then(|png| crate::ui::favicons::decode(&png))?
             }
         };
+        // Sized outright: a thumbnail not square, made for the tray, would take its own height in a smaller frame.
         Some(if picture {
-            gpui::img(image).size_full().rounded(px(6.)).into_any_element()
+            gpui::img(image).size(px(side)).rounded(px(6.)).into_any_element()
         } else {
-            gpui::img(image).size_full().object_fit(gpui::ObjectFit::Contain).into_any_element()
+            gpui::img(image).size(px(side)).object_fit(gpui::ObjectFit::Contain).into_any_element()
         })
     }
 
