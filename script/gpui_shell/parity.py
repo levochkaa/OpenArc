@@ -182,6 +182,9 @@ class Copy:
                      f"--openarc-engine={ENGINE}", "--autoplay-policy=no-user-gesture-required",
                      # Page input with modifier keys, in the background (`parity/cdp.mjs`).
                      f"--remote-debugging-port={self.debugging_port()}", *(extra or [])]
+        # A socket of the copy's own: the default one is the person's OpenArc's.
+        if not any(argument.startswith("--agent-socket=") for argument in arguments):
+            arguments.append(f"--agent-socket={self.agent_socket()}")
         if self.gpui:
             arguments.insert(0, "--openarc-ui=gpui")
         log_path = WORK / f"{self.kind}.log"
@@ -203,6 +206,10 @@ class Copy:
         if not self.pid:
             raise RuntimeError(f"the {self.kind} copy did not start; see {log_path}")
         return self.pid
+
+    def agent_socket(self) -> str:
+        """The copy's agent socket, short enough for a Unix socket's address."""
+        return f"/tmp/oa-parity-{self.kind}.sock"
 
     def control_path(self) -> Path:
         return WORK / f"{self.kind}.control"

@@ -11,6 +11,8 @@ import os
 final class BrowserAgentServer: @unchecked Sendable {
     // MARK: Internal
 
+    private static let log = Logger(subsystem: "com.levochkaa.OpenArc", category: "agent")
+
     static var defaultSocketPath: String {
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         return base.appendingPathComponent("OpenArc/agent.sock").path
@@ -21,6 +23,8 @@ final class BrowserAgentServer: @unchecked Sendable {
     private let handler: @Sendable (String, pid_t) async -> String
     private let queue = DispatchQueue(label: "com.levochkaa.OpenArc.agent-server")
     private var listener: Int32 = -1
+    /// The socket file this server made, so stopping removes no other app's.
+    private var socketInode: ino_t?
     private var source: DispatchSourceRead?
     /// Connected clients, so stopping ends their connections too.
     private let clients = OSAllocatedUnfairLock(initialState: Set<Int32>())
@@ -57,9 +61,33 @@ final class BrowserAgentServer: @unchecked Sendable {
         return pid
     }
 
+    /// Whether a process answers on the socket at `path` now.
+    private static func isServed(_ path: String) -> Bool {
+        let descriptor = socket(AF_UNIX, SOCK_STREAM, 0)
+        guard descriptor >= 0, var address = address(path) else { return false }
+        defer { close(descriptor) }
+        return withUnsafePointer(to: &address) {
+            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+                connect(descriptor, $0, socklen_t(MemoryLayout<sockaddr_un>.size))
+            }
+        } == 0
+    }
+
+    private static func inode(_ path: String) -> ino_t? {
+        var status = stat()
+        return stat(path, &status) == 0 ? status.st_ino : nil
+    }
+
+    /// Opens the socket. A path another app already serves stays that app's: taking it over would cut its agents
+    /// off, so the server does not start.
     @discardableResult func start() -> Bool {
         let directory = (path as NSString).deletingLastPathComponent
         try? FileManager.default.createDirectory(atPath: directory, withIntermediateDirectories: true)
+        if Self.isServed(path) {
+            let served = path
+            Self.log.error("Another app serves agents at \(served, privacy: .public); this one does not.")
+            return false
+        }
         unlink(path)
         let descriptor = socket(AF_UNIX, SOCK_STREAM, 0)
         guard descriptor >= 0, var address = Self.address(path) else { return false }
@@ -76,6 +104,7 @@ final class BrowserAgentServer: @unchecked Sendable {
             return false
         }
         listener = descriptor
+        socketInode = Self.inode(path)
         let source = DispatchSource.makeReadSource(fileDescriptor: descriptor, queue: queue)
         source.setEventHandler { [weak self] in self?.acceptClient() }
         source.setCancelHandler { close(descriptor) }
@@ -88,8 +117,12 @@ final class BrowserAgentServer: @unchecked Sendable {
         source?.cancel()
         source = nil
         if listener >= 0 {
-            unlink(path)
+            // Another server may have taken the path since; its socket stays.
+            if let socketInode, Self.inode(path) == socketInode {
+                unlink(path)
+            }
             listener = -1
+            socketInode = nil
         }
         // Each client's loop sees its read end and closes its socket.
         clients.withLock { clients in
