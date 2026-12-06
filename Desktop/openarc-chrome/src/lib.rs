@@ -137,6 +137,7 @@ pub enum PageEvent {
     ReservedKey(PageId, u32),
 }
 
+mod devtools;
 #[cfg(target_os = "macos")]
 mod mac;
 #[cfg(target_os = "macos")]

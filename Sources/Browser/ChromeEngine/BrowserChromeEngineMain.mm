@@ -39,6 +39,66 @@ void SendPageBridgeSettings(Class<BrowserChromeEngine> engine) {
 }
 // Chrome's framework, loaded for the whole process.
 void* gChromeEngineHandle = nullptr;
+// Chrome's user data folder for this launch.
+NSString* gChromeUserDataPath = nil;
+
+/// Started with remote debugging (an automated copy), Chrome keeps itself running for its DevTools client after its
+/// windows close, until the client sends Browser.close: quitting alone left the process with the engine's hidden
+/// window. OpenArc's quit is that close, sent once the engine has begun closing its windows. Chrome then ends as after
+/// any quit, writing out the profile first. An engine whose quit lets go itself (engine_main.mm) is gone by then and
+/// nothing answers.
+void SendBrowserClose(NSURL* url) {
+  NSURLSessionWebSocketTask* task = [NSURLSession.sharedSession webSocketTaskWithURL:url];
+  [task resume];
+  NSURLSessionWebSocketMessage* close =
+      [[NSURLSessionWebSocketMessage alloc] initWithString:@"{\"id\":1,\"method\":\"Browser.close\"}"];
+  [task sendMessage:close
+      completionHandler:^(NSError*){
+      }];
+}
+
+void SendDevToolsBrowserClose(void) {
+  NSString* port = nil;
+  for (NSString* argument in NSProcessInfo.processInfo.arguments) {
+    if ([argument hasPrefix:@"--remote-debugging-port="]) {
+      port = [argument substringFromIndex:@"--remote-debugging-port=".length];
+    }
+  }
+  if (port.length == 0) {
+    return;
+  }
+  if (port.integerValue == 0) {
+    // A port Chrome picked itself: Chrome wrote it and the browser's DevTools path there.
+    NSString* path = [gChromeUserDataPath stringByAppendingPathComponent:@"DevToolsActivePort"];
+    NSString* active = path ? [NSString stringWithContentsOfFile:path encoding:NSUTF8StringEncoding error:nil] : nil;
+    NSArray<NSString*>* lines = [active componentsSeparatedByCharactersInSet:NSCharacterSet.newlineCharacterSet];
+    if (lines.count >= 2 && lines[0].integerValue > 0 && [lines[1] hasPrefix:@"/devtools/browser"]) {
+      NSString* address = [NSString stringWithFormat:@"ws://127.0.0.1:%ld%@", (long)lines[0].integerValue, lines[1]];
+      if (NSURL* url = [NSURL URLWithString:address]) {
+        SendBrowserClose(url);
+      }
+    }
+    return;
+  }
+  NSString* version = [NSString stringWithFormat:@"http://127.0.0.1:%ld/json/version", (long)port.integerValue];
+  NSURL* versionURL = [NSURL URLWithString:version];
+  if (!versionURL) {
+    return;
+  }
+  [[NSURLSession.sharedSession dataTaskWithURL:versionURL
+                             completionHandler:^(NSData* data, NSURLResponse*, NSError*) {
+                               NSDictionary* info =
+                                   data ? [NSJSONSerialization JSONObjectWithData:data options:0 error:nil] : nil;
+                               NSString* address = [info isKindOfClass:NSDictionary.class]
+                                                       ? info[@"webSocketDebuggerUrl"]
+                                                       : nil;
+                               NSURL* url = [address isKindOfClass:NSString.class] ? [NSURL URLWithString:address]
+                                                                                   : nil;
+                               if (url) {
+                                 SendBrowserClose(url);
+                               }
+                             }] resume];
+}
 
 /// The Chrome engine's openarc:// pages (setSchemePageProvider:): a shared page's Add to OpenArc button goes to
 /// the app and stops the navigation, as CEF's tabs hand it over before loading; other addresses get the HTML CEF's
@@ -100,6 +160,7 @@ int BrowserRunChromeEngine(int argc, char* argv[], NSString* cache_root) {
   }
   gUsesChromeEngine = true;
   gChromeEngineHandle = handle;
+  gChromeUserDataPath = [cache_root copy];
   BrowserMarkLaunchEngine(BrowserEngineChrome);
   // An engine built before setSchemePageProvider: shows no openarc:// pages of the app's own.
   Class<BrowserChromeEngine> engine = BrowserChromeEngineClass();
@@ -208,4 +269,5 @@ void BrowserStopApplicationLoop(void) {
   // The app's windows and pages are put away by now; Chrome closes its own and quits in order.
   BrowserPrepareApplicationForCefShutdown();
   [BrowserChromeEngineClass() quit];
+  SendDevToolsBrowserClose();
 }

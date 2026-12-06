@@ -15,6 +15,7 @@ source_set("embed") {
   deps = [
     "//base",
     "//chrome/browser",
+    "//chrome/browser/devtools",
     "//chrome/browser/profiles:profile",
     "//chrome/browser/ui/browser_window",
     "//chrome/browser/ui/browser_window:create_browser_window",

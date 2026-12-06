@@ -18,6 +18,7 @@
 #include "base/timer/timer.h"
 #include "build/build_config.h"
 #include "chrome/browser/chrome_browser_main_extra_parts.h"
+#include "chrome/browser/devtools/chrome_devtools_manager_delegate.h"
 #include "chrome/browser/lifetime/application_lifetime.h"
 #include "chrome/browser/openarc_engine_hooks.h"
 #include "chrome/browser/profiles/profile_manager.h"
@@ -85,6 +86,9 @@ void Quit() {
     FdWatches().clear();
     delete g_keep_alive;
     g_keep_alive = nullptr;
+    // With --no-startup-window and remote debugging, Chrome waits for its DevTools client's Browser.close; the
+    // shell's quit is that close.
+    ChromeDevToolsManagerDelegate::AllowBrowserToClose();
     chrome::AttemptExit();
   });
 }

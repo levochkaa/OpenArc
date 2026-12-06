@@ -321,6 +321,8 @@ pub fn fill_password(page: PageId, frame: &str, url_prefix: &str, username: &str
 /// Closes every page ([`PageEvent::AllClosed`] follows) and ends the process.
 pub fn quit() {
     (api().quit)();
+    // The shell runs in Chrome's process, whose command line has Chrome's switches.
+    crate::devtools::release_client(std::env::args().collect());
 }
 
 /// Linux: calls `ready` on the UI thread whenever `fd` can be read, and at least every `interval_ms`, for the rest
