@@ -369,6 +369,42 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   site search (`browser.command.site-search`), answers (`BrowserCommandBarAnswerView`), compact current-page mode
   for ⌘L, selection scroll (0.05 s), icons per row. GPUI: typed text resolves to one open-or-search row and open
   tabs by title.
+- Instant answers (`BrowserInstantAnswerCardView`). GPUI: the same card above the list (`command_bar.rs`), 66 pt
+  under an 8 pt gap, its tile colored by kind, the answer, what it answers, the source and copy or open. Sums and
+  unit conversions come from the core as they are typed; rates (open.er-api.com), weather (Open-Meteo), flights
+  (adsbdb) and encyclopedia entries (Wikipedia, with its picture cut square) once typing pauses 250 ms
+  (`instant_answers.rs`); the core reads the services' answers and the Mac's locale writes the numbers and amounts
+  (`openarc-native` `page_tools`). A click copies a sum, saying Copied for 1.5 s, or opens the answer's page
+  (`answer-sum` 0.6 %, `answer-conversion` 1.0 %). Network answers need `openarc_native::fetch`, which is the Mac's
+  only for now. Not yet: the magnifier's menu of search engines and latest searches, and ⌘↓ ⌘↑ between groups.
+
+### Page tools and other devices
+
+- View's page tools (Reader … New Boost from Description…), Edit ▸ Highlight Selection (⌃⌘H), Archive ▸ Back to
+  Search Results (⌥⌘S) and Recently Closed, with their keys. GPUI (`window/page_extras.rs`): Archive ▸ Recently
+  Closed lists the latest twelve closed tabs from the Archive and reopens one where it was, shown; a right click on
+  New Tab, or a press held half a second, shows them under their heading (`recently-closed-menu`, pointer). Notify Me… and New Boost from Description… show the Mac app's sheets, drawn by AppKit through
+  `openarc-native` (`notify-me`, `describe-boost`: alike but for what Apple Intelligence changes, see below); the
+  watches are the Mac app's (`browser.pageWatches`, `page_watches.rs`), checked every five minutes while the shell
+  runs and told in a notification when the page's text changed. Hide Distracting Items starts or stops zapping for
+  the site's Boost. Reader, Summarize, the video viewer and Dark Mode for This Site are the site control center's
+  (`window/page_tools.rs`). Not yet: Highlight Selection and Back to Search Results (the engine gives
+  the shell no back list yet) and the hint the Mac app shows when zapping starts.
+- Apple Intelligence is out of the shell's reach. Notify Me tells any change of the page's text and its sheet says
+  so, as the Mac app does on a Mac without it; New Boost from Description shows its kinds and examples with Create
+  unavailable and says why. On a Mac with Apple Intelligence the AppKit sheets lack that note and offer Create, so
+  `notify-me` and `describe-boost` differ there by those lines.
+- Handoff. GPUI: the window offers its shown web page as an `NSUserActivityTypeBrowsingWeb` activity, current while
+  the window is key, and a page handed over from another device opens in a new tab (the app delegate, GPUI's or the
+  Chrome engine's, learns `application:continueUserActivity:restorationHandler:`). Siri and Shortcuts
+  (`BrowserAppIntents.swift`) cannot come from the shell: App Intents are Swift types the Mac app's target declares,
+  so the shell's pages are not entities and its activity names none.
+- Dragging the address out of the address row (`BrowserPageLinkDrag`). GPUI: past 4 pt the window starts an AppKit
+  dragging session with the page's link, title and recorded icon in the same capsule; a click still opens the
+  command bar.
+- Who is driving a window (`BrowserAgentPresenceView`, the stop button) is not in the shell: it does not serve the
+  agent socket (`openarc` CLI and MCP), so no agent can drive it yet.
+- Group Tabs by Topic, Max's Tidy Tabs without a click: the shell has no Max and no Tidy Tabs.
 
 ### Over the page
 
