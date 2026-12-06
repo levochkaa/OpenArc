@@ -346,6 +346,19 @@ import Testing
         #expect(far.offset == .zero && far.verticals.isEmpty && far.horizontals.isEmpty)
     }
 
+    @Test func textShrinksToItsFixedFrameInsteadOfGrowingIt() {
+        let short = BrowserEaselText(string: "Hi")
+        let long = BrowserEaselText(string: String(repeating: "A long line of words that wraps. ", count: 12))
+        let frame = CGSize(width: 300, height: BrowserEaselEditor.textHeight(short, width: 300))
+        #expect(BrowserEaselEditor.textFit(short, in: frame) == 1)
+        let fit = BrowserEaselEditor.textFit(long, in: frame)
+        #expect(fit < 1 && fit >= 0.25)
+        #expect(BrowserEaselEditor.textHeight(long, width: 300, fit: fit) <= frame.height + 0.5)
+        // A taller frame lets it grow back toward its style's size.
+        let taller = CGSize(width: 300, height: frame.height * 4)
+        #expect(BrowserEaselEditor.textFit(long, in: taller) > fit)
+    }
+
     @Test func aPastedAddressBecomesALinkCardThatFillsInWithinItsOwnUndoStep() throws {
         #expect(BrowserEaselLink.address(in: " https://www.example.com/a?b=1 \n")?
             .absoluteString == "https://www.example.com/a?b=1")

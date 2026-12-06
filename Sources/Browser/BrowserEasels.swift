@@ -842,8 +842,23 @@ enum BrowserEaselHandle: Equatable {
         return best
     }
 
-    static func textHeight(_ text: BrowserEaselText, width: CGFloat) -> CGFloat {
-        let font = text.font.font(style: text.style, scale: 1)
+    /// How much a text shrinks to fit its fixed frame, from 1 (its style's size) down to a quarter.
+    static func textFit(_ text: BrowserEaselText, in size: CGSize) -> CGFloat {
+        guard textHeight(text, width: size.width) > size.height + 0.5 else { return 1 }
+        var low: CGFloat = 0.25, high: CGFloat = 1
+        for _ in 0..<10 {
+            let middle = (low + high) / 2
+            if textHeight(text, width: size.width, fit: middle) <= size.height + 0.5 {
+                low = middle
+            } else {
+                high = middle
+            }
+        }
+        return low
+    }
+
+    static func textHeight(_ text: BrowserEaselText, width: CGFloat, fit: CGFloat = 1) -> CGFloat {
+        let font = text.font.font(style: text.style, scale: fit)
         let string = text.string.isEmpty ? BrowserStrings.easelTextPlaceholder : text.string
         let attributed = NSAttributedString(string: string, attributes: BrowserEaselRenderer.textAttributes(
             text,
@@ -1288,7 +1303,9 @@ enum BrowserEaselHandle: Equatable {
             let ink = BrowserEaselColor.black.color(palette: document.palette, isDark: isDark)
             let showsHint = text.string.isEmpty && showsPlaceholder
             guard !text.string.isEmpty || showsHint else { return }
-            let font = text.font.font(style: text.style, scale: scale)
+            // A frame keeps its size; text that would overflow it shrinks.
+            let fit = BrowserEaselEditor.textFit(text, in: object.frame.size)
+            let font = text.font.font(style: text.style, scale: scale * fit)
             let string = showsHint ? BrowserStrings.easelTextPlaceholder : text.string
             NSAttributedString(
                 string: string,

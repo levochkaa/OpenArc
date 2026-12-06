@@ -491,17 +491,18 @@ import UniformTypeIdentifiers
                 }
             } else {
                 let keepsAspect = event.modifierFlags.contains(.shift) || start.content.fileNames.isEmpty == false
-                var frame = BrowserEaselEditor.resizedFrame(
+                let frame = BrowserEaselEditor.resizedFrame(
                     start.frame,
                     handle: handle,
                     to: point,
                     keepsAspect: keepsAspect,
                 )
-                if let text = start.content.text {
-                    frame.size.height = BrowserEaselEditor.textHeight(text, width: frame.width)
-                    frame.origin.y = start.frame.minY
-                }
                 setLiveFrame(frame, of: id)
+                if editingTextID == id, let view = textView,
+                   let text = (liveDocument ?? editor.document)?.object(id)?.content.text
+                {
+                    applyTextStyle(text, to: view, frameSize: frame.size)
+                }
             }
         case .create(let kind, let from, _):
             self.drag = .create(kind: kind, from: from, to: point)
@@ -806,8 +807,9 @@ import UniformTypeIdentifiers
         else { return }
         text.string = view.string
         object.content = .text(text)
-        object.frame.size.height = BrowserEaselEditor.textHeight(text, width: object.frame.width)
         setLive(id) { $0 = object }
+        // The frame stays; what would overflow it shrinks as it is typed.
+        applyTextStyle(text, to: view, frameSize: object.frame.size)
         positionTextView(for: id)
         layoutAccessories()
     }
@@ -839,11 +841,9 @@ import UniformTypeIdentifiers
                 editor.selectedObjectID = nil
             } else if string != text.string {
                 text.string = string
-                let height = BrowserEaselEditor.textHeight(text, width: original.frame.width)
                 editor.change(BrowserStrings.easelUndoTyping) { document in
                     guard let index = document.index(of: id) else { return }
                     document.objects[index].content = .text(text)
-                    document.objects[index].frame.size.height = height
                 }
             }
         }
@@ -1153,12 +1153,14 @@ import UniformTypeIdentifiers
         if wasEditing { beginEditingText(id, selectsAll: false) }
     }
 
-    private func applyTextStyle(_ text: BrowserEaselText, to view: NSTextView) {
+    private func applyTextStyle(_ text: BrowserEaselText, to view: NSTextView, frameSize: CGSize? = nil) {
         let isDark = effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
         let palette = editor?.document.palette ?? .vibrant
+        let size = frameSize ?? editingTextID.flatMap { (liveDocument ?? editor?.document)?.object($0)?.frame.size }
+        let fit = size.map { BrowserEaselEditor.textFit(text, in: $0) } ?? 1
         let attributes = BrowserEaselRenderer.textAttributes(
             text,
-            font: text.font.font(style: text.style, scale: scale),
+            font: text.font.font(style: text.style, scale: scale * fit),
             color: BrowserEaselColor.black.color(palette: palette, isDark: isDark),
         )
         view.typingAttributes = attributes
