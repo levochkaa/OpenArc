@@ -467,6 +467,31 @@ void oa_native_make_popover_window(void* view) {
   [window invalidateShadow];
 }
 
+/// Places the window holding `view` at `x`, `y` (its top left, in points from the primary screen's top left, as GPUI
+/// counts) with `width` by `height`, at once: a panel that grows keeps its top where it was.
+void oa_native_place_window(void* view, double x, double y, double width, double height) {
+  NSWindow* window = ((__bridge NSView*)view).window;
+  NSScreen* primary = NSScreen.screens.firstObject;
+  if (!window || !primary) {
+    return;
+  }
+  const NSRect frame = NSMakeRect(x, NSMaxY(primary.frame) - y - height, width, height);
+  // After the caller's update: the window reports its new size to GPUI, which must not be busy then.
+  dispatch_async(dispatch_get_main_queue(), ^{
+    [window setFrame:frame display:YES];
+    [window invalidateShadow];
+  });
+}
+
+/// Keeps the window holding `child` over the window holding `parent`, moving with it, as AppKit's child windows do.
+void oa_native_attach_child_window(void* parent, void* child) {
+  NSWindow* parentWindow = ((__bridge NSView*)parent).window;
+  NSWindow* childWindow = ((__bridge NSView*)child).window;
+  if (parentWindow && childWindow && childWindow.parentWindow != parentWindow) {
+    [parentWindow addChildWindow:childWindow ordered:NSWindowAbove];
+  }
+}
+
 /// The trackpad's alignment tap, as a resize snapping to a width gives.
 void oa_native_haptic_alignment(void) {
   [NSHapticFeedbackManager.defaultPerformer performFeedbackPattern:NSHapticFeedbackPatternAlignment
@@ -581,6 +606,26 @@ char* oa_native_prompt(const char* title, const char* value) {
     }
     NSString* text = [field.stringValue stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
     return text.length ? strdup(text.UTF8String) : NULL;
+  }
+}
+
+/// Asks for a name in a modal alert with `confirm` and Cancel, the field showing `placeholder` while empty: the text as
+/// typed, "" when left empty, or NULL when cancelled. The caller frees it with `oa_native_free`.
+char* oa_native_name_prompt(const char* title, const char* value, const char* placeholder, const char* confirm) {
+  @autoreleasepool {
+    NSTextField* field = [[NSTextField alloc] initWithFrame:NSMakeRect(0, 0, 240, 22)];
+    field.stringValue = [NSString stringWithUTF8String:value];
+    field.placeholderString = [NSString stringWithUTF8String:placeholder];
+    NSAlert* alert = [[NSAlert alloc] init];
+    alert.messageText = [NSString stringWithUTF8String:title];
+    alert.accessoryView = field;
+    [alert addButtonWithTitle:[NSString stringWithUTF8String:confirm]];
+    [alert addButtonWithTitle:@"Cancel"];
+    alert.window.initialFirstResponder = field;
+    if ([alert runModal] != NSAlertFirstButtonReturn) {
+      return NULL;
+    }
+    return strdup(field.stringValue.UTF8String ?: "");
   }
 }
 

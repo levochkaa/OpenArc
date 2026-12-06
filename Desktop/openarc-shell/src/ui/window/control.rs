@@ -14,6 +14,11 @@
 //!   extension-action <id>      what the engine says the extension's action did, as its JSON
 //!   space-profile <folder>     Set Profile on the selected Space, asking first as the menu does
 //!   state                      what the window shows, as one line of JSON (the Space's theme as stored)
+//!   boosts                     the Boosts, `host on|off title css:<bytes> js:<bytes> zapped:<count>` a line, then the
+//!                              host whose editor shows
+//!   edit-boost                 New Boost for the shown page, as the + menu's
+//!   boost-css <css>            the open editor's Boost takes this CSS, as the code panel's
+//!   type-boost-code <text>     types into the code panel's editor (`\n` for a new line), as its keys do
 
 use std::{fmt::Write as _, path::PathBuf, time::Duration};
 
@@ -145,6 +150,24 @@ impl BrowserWindow {
                 Err(error) => format!("error: {error}"),
             },
             "state" => self.control_state(),
+            "boosts" => self.control_boosts(),
+            "edit-boost" => {
+                self.edit_current_site_boost(&super::EditBoost, window, cx);
+                "ok".to_owned()
+            }
+            "type-boost-code" => {
+                if self.type_boost_code(&argument.replace("\\n", "\n"), cx) {
+                    "ok".to_owned()
+                } else {
+                    "error: no code panel".to_owned()
+                }
+            }
+            "boost-css" => {
+                let Some(host) = self.boost_editor_host() else { return "error: no Boost editor".to_owned() };
+                let css = argument.to_owned();
+                self.boost_code_from_control(&host, css, cx);
+                "ok".to_owned()
+            }
             _ => format!("error: unknown command {command}"),
         }
     }

@@ -1,0 +1,828 @@
+//! Boosts in the window, as the Mac app's `BrowserChromeModel+Boosts` and `BrowserBoostEditorPanelController`: pages
+//! run their site's Boost as each document starts (the engine's document scripts), an edit restyles the site's open
+//! pages in place and a change of its JavaScript reloads them; New Boost opens the editor on the window's trailing
+//! edge for the shown page's site, with the code panel beside it; Zap lets the person click elements of the page to
+//! hide them; and the Library lists every Boost with its switch.
+
+use gpui::{
+    AnyElement, App, AppContext as _, Context, Entity, MouseButton, Pixels, Role, SharedString, Subscription, Window,
+    WindowHandle, div, prelude::*, px,
+};
+use openarc_core::boosts::{CoreBoost, CoreBoostRefresh};
+
+use super::BrowserWindow;
+use crate::{
+    boosts::{self, ZapSession},
+    ui::{
+        boost_editor::{self, BoostCode, BoostCodeEvent, BoostEditor, BoostEditorEvent},
+        theme::Theme,
+    },
+};
+
+/// The Boost editor while it shows, with its code panel.
+struct OpenEditor {
+    host: String,
+    view: Entity<BoostEditor>,
+    handle: WindowHandle<BoostEditor>,
+    code: Option<(WindowHandle<BoostCode>, Entity<BoostCode>)>,
+    /// Where the editor's panel is, in global points: its windows move after the update that places them.
+    bounds: gpui::Bounds<Pixels>,
+    _subscriptions: Vec<Subscription>,
+}
+
+/// The window's Boost editor and zapping.
+#[derive(Default)]
+pub(super) struct BoostsState {
+    editor: Option<OpenEditor>,
+    zap: Option<ZapSession>,
+    next_zap: u64,
+}
+
+impl BrowserWindow {
+    /// Pages run their site's Boost as each document starts, from the app's Boosts.
+    pub(super) fn install_boost_scripts(&self) {
+        let store = self.boosts.clone();
+        self.engine.set_document_scripts(Box::new(move |url| {
+            store.try_borrow().map(|store| store.document_scripts(url)).unwrap_or_default()
+        }));
+    }
+
+    /// The host whose Boost the shown page edits; none for pages that are not websites.
+    pub(super) fn current_boost_host(&self) -> Option<String> {
+        let tab = self.session.shown_tab()?;
+        self.boosts.borrow().editable_host(tab.url())
+    }
+
+    /// The shown page's site, or a domain above it, has a Boost: the menu offers Edit Boost.
+    pub(super) fn current_site_has_boost(&self) -> bool {
+        self.session.shown_tab().is_some_and(|tab| self.boosts.borrow().matching(tab.url()).is_some())
+    }
+
+    /// Changes the host's Boost and brings the open pages along: a changed stylesheet is replaced in place, changed
+    /// JavaScript reloads the page.
+    pub(super) fn set_boost(&mut self, host: &str, boost: Option<CoreBoost>, cx: &mut Context<Self>) {
+        let (pages, urls) = self.boost_pages();
+        let refreshes = self.boosts.borrow_mut().restore(host, boost, &urls);
+        self.apply_boost_refreshes(&pages, refreshes);
+        self.boost_store_changed(cx);
+    }
+
+    fn update_boost(&mut self, host: &str, cx: &mut Context<Self>, change: impl FnOnce(&mut CoreBoost)) {
+        let (pages, urls) = self.boost_pages();
+        let refreshes = self.boosts.borrow_mut().update(host, &urls, change);
+        self.apply_boost_refreshes(&pages, refreshes);
+        self.boost_store_changed(cx);
+    }
+
+    fn remove_boost(&mut self, host: &str, cx: &mut Context<Self>) {
+        if self.boosts_state.zap.as_ref().is_some_and(|zap| zap.host == host) {
+            self.stop_zapping(cx);
+        }
+        let (pages, urls) = self.boost_pages();
+        let refreshes = self.boosts.borrow_mut().remove(host, &urls);
+        self.apply_boost_refreshes(&pages, refreshes);
+        self.boost_store_changed(cx);
+    }
+
+    /// The window's live pages and their addresses.
+    fn boost_pages(&self) -> (Vec<crate::engine::PageId>, Vec<String>) {
+        self.pages.iter().filter_map(|(tab, live)| Some((live.page, self.session.tab(tab)?.url().to_owned()))).unzip()
+    }
+
+    fn apply_boost_refreshes(&self, pages: &[crate::engine::PageId], refreshes: Vec<CoreBoostRefresh>) {
+        for (page, refresh) in pages.iter().zip(refreshes) {
+            match refresh {
+                CoreBoostRefresh::None => {}
+                CoreBoostRefresh::Restyle { script } => self.engine.evaluate(*page, &script, Box::new(|_| {})),
+                CoreBoostRefresh::Reload => {
+                    self.engine.evaluate(*page, "location.reload(); undefined", Box::new(|_| {}));
+                }
+            }
+        }
+    }
+
+    fn boost_store_changed(&mut self, cx: &mut Context<Self>) {
+        if let Some(editor) = &self.boosts_state.editor {
+            editor.view.update(cx, |_, cx| cx.notify());
+        }
+        cx.notify();
+    }
+
+    /// New Boost or Edit Boost: the editor for the shown page's site.
+    pub(super) fn edit_current_site_boost(
+        &mut self,
+        _: &super::EditBoost,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(host) = self.current_boost_host() else { return };
+        self.open_boost_editor(&host, window, cx);
+    }
+
+    /// View ▸ View Boosts: the Library's Boosts.
+    pub(super) fn view_boosts(&mut self, _: &super::ViewBoosts, window: &mut Window, cx: &mut Context<Self>) {
+        self.open_library(super::library::LibrarySection::Boosts, window, cx);
+        cx.notify();
+    }
+
+    /// Opens the site of a Boost in a new tab with its editor.
+    pub(super) fn open_boosted_site(&mut self, host: &str, window: &mut Window, cx: &mut Context<Self>) {
+        self.close_library(cx);
+        self.session.open_tab(&format!("https://{host}/"));
+        self.show_current_tab(window, cx);
+        self.schedule_save(cx);
+        self.open_boost_editor(host, window, cx);
+    }
+
+    pub(super) fn set_boost_enabled(&mut self, host: &str, enabled: bool, cx: &mut Context<Self>) {
+        self.update_boost(host, cx, |boost| boost.is_enabled = enabled);
+    }
+
+    /// Rename asks for the name; a blank one goes back to the default name.
+    pub(super) fn rename_boost(&mut self, host: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let host = host.to_owned();
+        let current = self.boosts.borrow().boost(&host).and_then(|boost| boost.title.clone()).unwrap_or_default();
+        cx.spawn_in(window, async move |this, cx| {
+            let Some(typed) = openarc_native::name_prompt("Rename this Boost", &current, boosts::DEFAULT_TITLE, "Done")
+            else {
+                return;
+            };
+            this.update(cx, |this, cx| {
+                if let Some(editor) = this.boosts_state.editor.as_ref().filter(|editor| editor.host == host) {
+                    editor.view.update(cx, |editor, _| editor.will_rename());
+                }
+                let title = typed.trim().to_owned();
+                this.update_boost(&host, cx, |boost| boost.title = (!title.is_empty()).then_some(title));
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    /// Delete asks first: the Boost cannot come back.
+    pub(super) fn confirm_delete_boost(&mut self, host: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(view) = crate::platform::native_view(window) else { return };
+        let host = host.to_owned();
+        cx.spawn_in(window, async move |this, cx| {
+            let (sender, receiver) = async_channel::bounded(1);
+            let question = openarc_native::Confirmation {
+                title: "Delete this Boost?",
+                message: "This can't be undone.",
+                confirm: "Delete",
+                cancel: "Cancel",
+                suppression: None,
+            };
+            // SAFETY: the window's view is live while the window is.
+            unsafe {
+                openarc_native::confirm_sheet(view, &question, move |confirmed, _| {
+                    sender.try_send(confirmed).ok();
+                });
+            }
+            if receiver.recv().await.unwrap_or(false) {
+                this.update(cx, |this, cx| {
+                    this.remove_boost(&host, cx);
+                    if this.boosts_state.editor.as_ref().is_some_and(|editor| editor.host == host) {
+                        this.close_boost_editor(cx);
+                    }
+                })
+                .ok();
+            }
+        })
+        .detach();
+    }
+
+    // MARK: The editor
+
+    /// The editor of `host`, its middle on the window's trailing edge halfway down; the same host's editor stays.
+    pub(super) fn open_boost_editor(&mut self, host: &str, window: &mut Window, cx: &mut Context<Self>) {
+        if self.boosts_state.editor.as_ref().is_some_and(|editor| editor.host == host) {
+            return;
+        }
+        self.close_boost_editor(cx);
+        self.window_handle = Some(window.window_handle());
+        let zapped = self.boosts.borrow().boost(host).map_or(0, |boost| boost.zapped_selectors.len());
+        let height = boost_editor::height(false, None, zapped);
+        let placed = Self::centered_boost_editor(height, window, cx);
+        let options = gpui::WindowOptions {
+            window_bounds: Some(gpui::WindowBounds::Windowed(placed)),
+            titlebar: None,
+            kind: gpui::WindowKind::PopUp,
+            focus: false,
+            show: true,
+            is_movable: false,
+            is_resizable: false,
+            is_minimizable: false,
+            window_background: gpui::WindowBackgroundAppearance::Transparent,
+            ..gpui::WindowOptions::default()
+        };
+        let parent = crate::platform::native_view(window).unwrap_or(std::ptr::null_mut());
+        let store = self.boosts.clone();
+        let editor_host = host.to_owned();
+        let opened = cx.open_window(options, move |popup, cx| {
+            crate::platform::make_popover_window(popup);
+            crate::platform::attach_child_window(parent, popup);
+            cx.new(|cx| BoostEditor::new(editor_host, store, height, cx))
+        });
+        let handle = match opened {
+            Ok(handle) => handle,
+            Err(error) => {
+                log::error!("cannot open the Boost editor: {error:#}");
+                return;
+            }
+        };
+        let Ok(view) = handle.update(cx, |_, _, cx| cx.entity()) else { return };
+        let subscriptions = vec![cx.subscribe_in(&view, window, |this, _, event: &BoostEditorEvent, window, cx| {
+            this.boost_editor_event(event.clone(), window, cx)
+        })];
+        self.boosts_state.editor = Some(OpenEditor {
+            host: host.to_owned(),
+            view,
+            handle,
+            code: None,
+            bounds: placed,
+            _subscriptions: subscriptions,
+        });
+        self.sync_boost_editor(window, cx);
+    }
+
+    fn boost_editor_event(&mut self, event: BoostEditorEvent, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(host) = self.boosts_state.editor.as_ref().map(|editor| editor.host.clone()) else { return };
+        match event {
+            BoostEditorEvent::Set(boost) => self.set_boost(&host, boost, cx),
+            BoostEditorEvent::Close => self.close_boost_editor(cx),
+            BoostEditorEvent::Escape => {
+                if self.boosts_state.zap.as_ref().is_some_and(|zap| zap.host == host) {
+                    self.stop_zapping(cx);
+                } else {
+                    self.close_boost_editor(cx);
+                }
+            }
+            BoostEditorEvent::ToggleCode => self.toggle_boost_code(window, cx),
+            BoostEditorEvent::ToggleZap => {
+                if self.boosts_state.zap.as_ref().is_some_and(|zap| zap.host == host) {
+                    self.stop_zapping(cx);
+                } else {
+                    self.start_zapping(&host, window, cx);
+                }
+            }
+            BoostEditorEvent::StopZap => self.stop_zapping(cx),
+            BoostEditorEvent::Rename => self.rename_boost(&host, window, cx),
+            BoostEditorEvent::Delete => self.confirm_delete_boost(&host, window, cx),
+            BoostEditorEvent::Layout => {}
+        }
+        self.sync_boost_editor(window, cx);
+    }
+
+    /// The editor's place for `height`: its middle on the window's trailing edge, halfway down, kept on screen.
+    fn centered_boost_editor(height: f32, window: &Window, cx: &App) -> gpui::Bounds<Pixels> {
+        let bounds = window.bounds();
+        let origin = gpui::point(bounds.right() - px(boost_editor::WIDTH / 2.), bounds.center().y - px(height / 2.));
+        let visible = window.display(cx).map(|display| display.visible_bounds());
+        boost_editor::placed(origin, (boost_editor::WIDTH, height), visible)
+    }
+
+    /// Whether the editor of `host` still belongs to the shown page: a page of another site closes it, a page that is
+    /// not a website yet keeps it.
+    fn page_keeps_boost_editor(&self, host: &str) -> bool {
+        let Some(url) = self.session.shown_tab().map(|tab| tab.url().to_owned()) else { return true };
+        let Some(page_host) = boosts::host_of_url(&url) else { return true };
+        boosts::candidate_hosts(&page_host).iter().any(|candidate| candidate == host)
+            || self.boosts.borrow().editable_host(&url).as_deref() == Some(host)
+    }
+
+    /// Brings the editor in line with the window: closed once its page is gone, Zap's state, its height.
+    pub(super) fn sync_boost_editor(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(host) = self.boosts_state.editor.as_ref().map(|editor| editor.host.clone()) else { return };
+        if !self.page_keeps_boost_editor(&host) {
+            self.close_boost_editor(cx);
+            return;
+        }
+        let zapping = self.boosts_state.zap.as_ref().is_some_and(|zap| zap.host == host);
+        let can_zap = self.current_boost_host().as_deref() == Some(host.as_str());
+        let Some(editor) = &self.boosts_state.editor else { return };
+        let code_open = editor.code.is_some();
+        let handle = editor.handle;
+        let top = editor.bounds.origin;
+        let visible = window.display(cx).map(|display| display.visible_bounds());
+        let resized = handle
+            .update(cx, |editor, popup, cx| {
+                if editor.zapping != zapping || editor.can_zap != can_zap || editor.code_open != code_open {
+                    editor.zapping = zapping;
+                    editor.can_zap = can_zap;
+                    editor.code_open = code_open;
+                    cx.notify();
+                }
+                let wanted = editor.wanted_height(popup);
+                if (wanted - editor.shown_height).abs() < 0.5 {
+                    return None;
+                }
+                editor.shown_height = wanted;
+                // The top stays put while the editor grows or shrinks.
+                let placed = boost_editor::placed(top, (boost_editor::WIDTH, wanted), visible);
+                crate::platform::place_window(popup, placed);
+                Some(placed)
+            })
+            .ok()
+            .flatten();
+        if let Some(placed) = resized {
+            if let Some(editor) = self.boosts_state.editor.as_mut() {
+                editor.bounds = placed;
+            }
+            self.place_boost_code(cx);
+        }
+        cx.notify();
+    }
+
+    /// The editor and the code panel go, saving the code typed.
+    pub(super) fn close_boost_editor(&mut self, cx: &mut Context<Self>) {
+        let Some(editor) = self.boosts_state.editor.take() else { return };
+        if self.boosts_state.zap.as_ref().is_some_and(|zap| zap.host == editor.host) {
+            self.stop_zapping(cx);
+        }
+        if let Some((handle, code)) = editor.code {
+            self.commit_boost_code(&editor.host, &code, cx);
+            handle.update(cx, |_, popup, _| popup.remove_window()).ok();
+        }
+        if let Some(browser) = self.window_handle {
+            browser.update(cx, |_, window, _| window.activate_window()).ok();
+        }
+        let handle = editor.handle;
+        cx.spawn(async move |_, cx| {
+            cx.background_executor().timer(std::time::Duration::from_millis(50)).await;
+            handle.update(cx, |_, popup, _| popup.remove_window()).ok();
+        })
+        .detach();
+        cx.notify();
+    }
+
+    fn commit_boost_code(&mut self, host: &str, code: &Entity<BoostCode>, cx: &mut Context<Self>) {
+        let edits = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+        let collected = edits.clone();
+        let subscription =
+            cx.subscribe(code, move |_, _, event: &BoostCodeEvent, _| collected.borrow_mut().push(event.clone()));
+        code.update(cx, |code, cx| code.commit_pending(cx));
+        drop(subscription);
+        for event in edits.take() {
+            self.boost_code_event(host, event, cx);
+        }
+    }
+
+    fn boost_code_event(&mut self, host: &str, event: BoostCodeEvent, cx: &mut Context<Self>) {
+        match event {
+            BoostCodeEvent::Css(css) => self.update_boost(host, cx, |boost| {
+                boost.css = css;
+                boost.is_enabled = true;
+            }),
+            BoostCodeEvent::JavaScript(java_script) => self.update_boost(host, cx, |boost| {
+                boost.java_script = java_script;
+                boost.is_enabled = true;
+            }),
+            BoostCodeEvent::Close => {}
+        }
+    }
+
+    /// Code opens the CSS and JavaScript beside the editor, or closes them.
+    fn toggle_boost_code(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(editor) = self.boosts_state.editor.as_mut() else { return };
+        let host = editor.host.clone();
+        if let Some((handle, code)) = editor.code.take() {
+            self.commit_boost_code(&host, &code, cx);
+            handle.update(cx, |_, popup, _| popup.remove_window()).ok();
+            self.sync_boost_editor(window, cx);
+            return;
+        }
+        // The editor takes its place on the window's edge again, and the code its place beside it.
+        self.place_boost_editor(window, cx);
+        let Some(editor_bounds) = self.boosts_state.editor.as_ref().map(|editor| editor.bounds) else { return };
+        let (width, height) = boost_editor::CODE_SIZE;
+        let origin = gpui::point(editor_bounds.left() - px(boost_editor::CODE_GAP + width), editor_bounds.top());
+        let visible = window.display(cx).map(|display| display.visible_bounds());
+        let placed = boost_editor::placed(origin, (width, height), visible);
+        let options = gpui::WindowOptions {
+            window_bounds: Some(gpui::WindowBounds::Windowed(placed)),
+            titlebar: None,
+            kind: gpui::WindowKind::PopUp,
+            focus: true,
+            show: true,
+            is_movable: false,
+            is_resizable: false,
+            is_minimizable: false,
+            window_background: gpui::WindowBackgroundAppearance::Transparent,
+            ..gpui::WindowOptions::default()
+        };
+        let parent = crate::platform::native_view(window).unwrap_or(std::ptr::null_mut());
+        let boost = self.boosts.borrow().boost_or_new(&host);
+        let opened = cx.open_window(options, move |popup, cx| {
+            crate::platform::make_popover_window(popup);
+            crate::platform::attach_child_window(parent, popup);
+            let code = cx.new(|cx| BoostCode::new(&boost, popup, cx));
+            code.update(cx, |code, cx| code.focus_editor(popup, cx));
+            code
+        });
+        let handle = match opened {
+            Ok(handle) => handle,
+            Err(error) => {
+                log::error!("cannot open the Boost's code: {error:#}");
+                return;
+            }
+        };
+        let Ok(code) = handle.update(cx, |_, _, cx| cx.entity()) else { return };
+        let subscription = cx.subscribe_in(&code, window, move |this, _, event: &BoostCodeEvent, window, cx| {
+            let Some(host) = this.boosts_state.editor.as_ref().map(|editor| editor.host.clone()) else { return };
+            if *event == BoostCodeEvent::Close {
+                this.toggle_boost_code(window, cx);
+            } else {
+                this.boost_code_event(&host, event.clone(), cx);
+            }
+        });
+        if let Some(editor) = self.boosts_state.editor.as_mut() {
+            editor.code = Some((handle, code));
+            editor._subscriptions.push(subscription);
+        }
+        self.sync_boost_editor(window, cx);
+    }
+
+    /// The code panel beside the editor, their tops level.
+    fn place_boost_code(&mut self, cx: &mut Context<Self>) {
+        let Some(editor) = &self.boosts_state.editor else { return };
+        let Some((code, _)) = &editor.code else { return };
+        let code = *code;
+        let editor_bounds = editor.bounds;
+        let (width, height) = boost_editor::CODE_SIZE;
+        code.update(cx, |_, popup, cx| {
+            let origin = gpui::point(editor_bounds.left() - px(boost_editor::CODE_GAP + width), editor_bounds.top());
+            let visible = popup.display(cx).map(|display| display.visible_bounds());
+            let placed = boost_editor::placed(origin, (width, height), visible);
+            if placed != popup.bounds() {
+                crate::platform::place_window(popup, placed);
+            }
+        })
+        .ok();
+    }
+
+    /// The window moved or resized: the editor keeps its place on the trailing edge.
+    pub(super) fn place_boost_editor(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(editor) = &self.boosts_state.editor else { return };
+        let handle = editor.handle;
+        let height = editor.view.read(cx).shown_height;
+        let placed = Self::centered_boost_editor(height, window, cx);
+        if placed != editor.bounds {
+            handle.update(cx, |_, popup, _| crate::platform::place_window(popup, placed)).ok();
+            if let Some(editor) = self.boosts_state.editor.as_mut() {
+                editor.bounds = placed;
+            }
+        }
+        self.place_boost_code(cx);
+    }
+
+    // MARK: Zapping
+
+    /// Lets the person click elements of the shown page to hide them for the host.
+    fn start_zapping(&mut self, host: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(tab) = self.session.shown_tab().map(|tab| tab.id().to_owned()) else { return };
+        let Some(page) = self.pages.get(&tab).map(|live| live.page) else { return };
+        self.stop_zapping(cx);
+        self.boosts_state.next_zap += 1;
+        let session = ZapSession { id: self.boosts_state.next_zap, tab, host: host.to_owned(), missed_polls: 0 };
+        let id = session.id;
+        self.boosts_state.zap = Some(session);
+        // The page takes the keyboard and the pointer.
+        self.engine.set_focus(page, true);
+        let browser = cx.entity().downgrade();
+        let mut async_cx = window.to_async(cx);
+        self.engine.evaluate(
+            page,
+            &boosts::zap_scripts().start,
+            Box::new(move |answer| {
+                let started = matches!(answer.as_deref(), Some("started" | "active"));
+                async_cx
+                    .update(|window, cx| {
+                        browser
+                            .update(cx, |this, cx| {
+                                if this.boosts_state.zap.as_ref().is_none_or(|zap| zap.id != id) {
+                                    return;
+                                }
+                                if started {
+                                    this.schedule_zap_poll(id, window, cx);
+                                } else {
+                                    this.boosts_state.zap = None;
+                                    this.sync_boost_editor(window, cx);
+                                }
+                            })
+                            .ok();
+                    })
+                    .ok();
+            }),
+        );
+        self.sync_boost_editor(window, cx);
+    }
+
+    /// Ends zapping, keeping what was clicked so far.
+    pub(super) fn stop_zapping(&mut self, cx: &mut Context<Self>) {
+        let Some(session) = self.boosts_state.zap.take() else { return };
+        if let Some(page) = self.pages.get(&session.tab).map(|live| live.page) {
+            let browser = cx.entity().downgrade();
+            let async_cx = cx.to_async();
+            let host = session.host.clone();
+            self.engine.evaluate(
+                page,
+                &boosts::zap_scripts().stop,
+                Box::new(move |answer| {
+                    let picked = boosts::zap_poll(answer).map(|poll| poll.picked).unwrap_or_default();
+                    async_cx.update(|cx| browser.update(cx, |this, cx| this.record_zapped(picked, &host, cx))).ok();
+                }),
+            );
+        }
+        self.boost_store_changed(cx);
+        self.refresh_boost_editor_soon(cx);
+    }
+
+    fn refresh_boost_editor_soon(&mut self, cx: &mut Context<Self>) {
+        let Some(browser) = self.window_handle else { return };
+        let this = cx.entity().downgrade();
+        cx.defer(move |cx| {
+            browser
+                .update(cx, |_, window, cx| this.update(cx, |this, cx| this.sync_boost_editor(window, cx)).ok())
+                .ok();
+        });
+    }
+
+    fn schedule_zap_poll(&mut self, id: u64, window: &mut Window, cx: &mut Context<Self>) {
+        cx.spawn_in(window, async move |this, cx| {
+            cx.background_executor().timer(ZapSession::POLL_INTERVAL).await;
+            this.update_in(cx, |this, window, cx| this.poll_zap(id, window, cx)).ok();
+        })
+        .detach();
+    }
+
+    fn poll_zap(&mut self, id: u64, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(session) = self.boosts_state.zap.clone().filter(|zap| zap.id == id) else { return };
+        // Zapping belongs to the page it started in.
+        if self.session.shown_tab().map(|tab| tab.id()) != Some(session.tab.as_str()) {
+            self.stop_zapping(cx);
+            return;
+        }
+        let Some(page) = self.pages.get(&session.tab).map(|live| live.page) else {
+            self.stop_zapping(cx);
+            return;
+        };
+        let browser = cx.entity().downgrade();
+        let mut async_cx = window.to_async(cx);
+        self.engine.evaluate(
+            page,
+            &boosts::zap_scripts().poll,
+            Box::new(move |answer| {
+                async_cx
+                    .update(|window, cx| {
+                        browser.update(cx, |this, cx| this.handle_zap_poll(answer, id, window, cx)).ok();
+                    })
+                    .ok();
+            }),
+        );
+    }
+
+    /// A poll's answer: the elements clicked since the last one, and whether zapping ended in the page, by Escape or
+    /// by leaving it.
+    fn handle_zap_poll(&mut self, answer: Option<String>, id: u64, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(mut session) = self.boosts_state.zap.clone().filter(|zap| zap.id == id) else { return };
+        let Some(poll) = boosts::zap_poll(answer) else {
+            session.missed_polls += 1;
+            if session.missed_polls >= ZapSession::MISSED_POLL_LIMIT {
+                self.boosts_state.zap = None;
+                self.sync_boost_editor(window, cx);
+            } else {
+                self.boosts_state.zap = Some(session);
+                self.schedule_zap_poll(id, window, cx);
+            }
+            return;
+        };
+        self.record_zapped(poll.picked, &session.host, cx);
+        if self.boosts_state.zap.as_ref().is_none_or(|zap| zap.id != id) {
+            return;
+        }
+        if poll.done {
+            self.boosts_state.zap = None;
+            self.sync_boost_editor(window, cx);
+            return;
+        }
+        session.missed_polls = 0;
+        self.boosts_state.zap = Some(session);
+        self.schedule_zap_poll(id, window, cx);
+    }
+
+    /// Zapped elements stay hidden, so their Boost turns on.
+    fn record_zapped(&mut self, selectors: Vec<String>, host: &str, cx: &mut Context<Self>) {
+        if selectors.is_empty() {
+            return;
+        }
+        self.update_boost(host, cx, |boost| {
+            boost.zapped_selectors.extend(selectors);
+            boost.is_enabled = true;
+        });
+        self.refresh_boost_editor_soon(cx);
+    }
+
+    pub(super) fn boost_editor_host(&self) -> Option<String> {
+        self.boosts_state.editor.as_ref().map(|editor| editor.host.clone())
+    }
+
+    /// Types into the code panel's shown editor, as keys typed there do: `false` without a code panel.
+    pub(super) fn type_boost_code(&mut self, text: &str, cx: &mut Context<Self>) -> bool {
+        let Some((handle, _)) = self.boosts_state.editor.as_ref().and_then(|editor| editor.code.clone()) else {
+            return false;
+        };
+        let text = text.to_owned();
+        handle
+            .update(cx, |code, popup, cx| {
+                let editor = code.shown_editor();
+                editor.update(cx, |editor, cx| editor.type_text(&text, popup, cx));
+            })
+            .is_ok()
+    }
+
+    pub(super) fn boost_code_from_control(&mut self, host: &str, css: String, cx: &mut Context<Self>) {
+        self.boost_code_event(host, BoostCodeEvent::Css(css), cx);
+    }
+
+    /// The Boosts as the control file lists them: `host on|off title`, a line each, then the open editor's host.
+    pub(super) fn control_boosts(&self) -> String {
+        let mut lines: Vec<String> = self
+            .boosts
+            .borrow()
+            .boosts()
+            .iter()
+            .map(|boost| {
+                format!(
+                    "{} {} {} css:{} js:{} zapped:{}",
+                    boost.host,
+                    if boost.is_enabled { "on" } else { "off" },
+                    boosts::display_title(boost),
+                    boost.css.len(),
+                    boost.java_script.len(),
+                    boost.zapped_selectors.len()
+                )
+            })
+            .collect();
+        lines.push(format!(
+            "editor: {}",
+            self.boosts_state.editor.as_ref().map_or("none", |editor| editor.host.as_str())
+        ));
+        lines.join("\n")
+    }
+
+    // MARK: The Library
+
+    /// Each Boost with its site and a switch; a click opens the site with its editor.
+    pub(super) fn library_boosts(&self, query: &str) -> Vec<CoreBoost> {
+        self.boosts
+            .borrow()
+            .boosts()
+            .iter()
+            .filter(|boost| {
+                query.is_empty()
+                    || boosts::display_title(boost).to_lowercase().contains(query)
+                    || boost.host.contains(query)
+            })
+            .cloned()
+            .collect()
+    }
+
+    pub(super) fn render_boost_row(
+        &mut self,
+        boost: &CoreBoost,
+        width: f32,
+        theme: &Theme,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let host = boost.host.clone();
+        let id: SharedString = format!("browser.library.boost.{host}").into();
+        let hovered = self.hovered_row.as_deref() == Some(id.as_ref()) && window.is_window_active();
+        let enabled = boost.is_enabled;
+        let title = boosts::display_title(boost);
+        let detail = if enabled { host.clone() } else { format!("{host} · Off") };
+        let row_width = width - 17.;
+        let url = format!("https://{host}/");
+        // A Boost's site sits on a white-framed tile, its icon at 22 pt.
+        let icon = div()
+            .absolute()
+            .left(px(6.))
+            .top(px(6.))
+            .size(px(44.))
+            .rounded(px(9.))
+            .bg(gpui::Rgba { r: 0.9, g: 0.9, b: 0.9, a: 1. })
+            .border(px(2.5))
+            .border_color(gpui::white())
+            .child(div().absolute().left(px(17. - 6. - 2.5)).top(px(17. - 6. - 2.5)).size(px(22.)).child(
+                match crate::ui::favicons::page_or_site_icon(&url) {
+                    Some(image) => gpui::img(image).size_full().into_any_element(),
+                    None => super::sidebar::page_icon(&url, theme),
+                },
+            ))
+            .into_any_element();
+        let hover_id = id.clone();
+        let (menu_host, open_host, switch_host) = (host.clone(), host.clone(), host.clone());
+        let switch_id: SharedString = format!("browser.library.row-switch.boost.{host}").into();
+        let row = super::library::library_row(id, title.clone(), detail, icon, row_width, 42., 56., hovered, theme)
+            .on_hover(cx.listener(move |this, hovered: &bool, _, cx| this.set_hovered_row(&hover_id, *hovered, cx)))
+            .on_mouse_down(
+                MouseButton::Right,
+                cx.listener(move |this, event: &gpui::MouseDownEvent, window, cx| {
+                    cx.stop_propagation();
+                    this.show_boost_menu(&menu_host, event.position, window, cx);
+                }),
+            )
+            .on_click(cx.listener(move |this, _, window, cx| this.open_boosted_site(&open_host, window, cx)))
+            .child(
+                switch(switch_id, title, enabled, window.is_window_active(), theme.dark)
+                    .absolute()
+                    .left(px(row_width - 8. - 26.))
+                    .top(px((56. - 16.) / 2.))
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        cx.stop_propagation();
+                        this.set_boost_enabled(&switch_host, !enabled, cx);
+                    })),
+            );
+        div().flex_none().relative().w(px(width)).h(px(56.)).child(row).into_any_element()
+    }
+
+    /// A Boost's menu in the Library: Rename…, Turn Off or On, Delete….
+    fn show_boost_menu(
+        &mut self,
+        host: &str,
+        position: gpui::Point<Pixels>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        use openarc_native::MenuItem;
+        let Some(anchor) = crate::platform::MenuAnchor::of(window) else { return };
+        let host = host.to_owned();
+        let enabled = self.boosts.borrow().boost(&host).is_some_and(|boost| boost.is_enabled);
+        cx.spawn_in(window, async move |this, cx| {
+            let menu = vec![
+                MenuItem::new("Rename…", true),
+                MenuItem::new(if enabled { "Turn Off" } else { "Turn On" }, true),
+                MenuItem::separator(),
+                MenuItem::new("Delete…", true),
+            ];
+            let Some(chosen) = anchor.show(position, &menu) else { return };
+            this.update_in(cx, |this, window, cx| match chosen {
+                0 => this.rename_boost(&host, window, cx),
+                1 => this.set_boost_enabled(&host, !enabled, cx),
+                3 => this.confirm_delete_boost(&host, window, cx),
+                _ => {}
+            })
+            .ok();
+        })
+        .detach();
+    }
+}
+
+/// The small on/off switch of a Library row in its 26 by 16 pt frame, as AppKit's mini `NSSwitch` draws it: a 36 by
+/// 16 pt track centered on the frame with a 21 by 13 pt knob, the accent's while its window is active, gray else.
+fn switch(id: SharedString, label: String, on: bool, active: bool, dark: bool) -> gpui::Stateful<gpui::Div> {
+    let rgba = |r: f32, g: f32, b: f32, a: f32| gpui::Rgba { r, g, b, a };
+    let track = match (on && active, dark) {
+        (true, true) => rgba(0.039, 0.518, 1., 1.),
+        (true, false) => rgba(0., 0.478, 1., 1.),
+        (false, true) => rgba(1., 1., 1., 0.14),
+        (false, false) => rgba(0., 0., 0., 0.09),
+    };
+    let knob = if dark && !(on && active) { rgba(0.871, 0.871, 0.871, 1.) } else { rgba(1., 1., 1., 1.) };
+    let (width, knob_width, inset) = (36., 21., 1.5);
+    div()
+        .id(id.clone())
+        .role(Role::Switch)
+        .accessibility_id(id)
+        .aria_label(label)
+        .aria_toggled(if on { gpui::Toggled::True } else { gpui::Toggled::False })
+        .w(px(26.))
+        .h(px(16.))
+        .child(
+            div()
+                .absolute()
+                .left(px((26. - width) / 2.))
+                .top(px(0.))
+                .w(px(width))
+                .h(px(16.))
+                .rounded_full()
+                .bg(track)
+                .child(
+                    div()
+                        .absolute()
+                        .left(px(if on { width - inset - knob_width } else { inset }))
+                        .top(px(inset))
+                        .w(px(knob_width))
+                        .h(px(16. - 2. * inset))
+                        .rounded_full()
+                        .bg(knob)
+                        .shadow(vec![gpui::BoxShadow {
+                            color: gpui::hsla(0., 0., 0., 0.2),
+                            offset: gpui::point(px(0.), px(0.5)),
+                            blur_radius: px(1.),
+                            spread_radius: px(0.),
+                            inset: false,
+                        }]),
+                ),
+        )
+}

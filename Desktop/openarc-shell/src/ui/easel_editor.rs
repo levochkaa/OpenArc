@@ -372,11 +372,11 @@ fn rows_of(line: &WrappedLine) -> Vec<Row> {
 }
 
 #[cfg(target_os = "macos")]
-const MONO_FAMILY: &str = "SF Mono";
+pub(crate) const MONO_FAMILY: &str = "SF Mono";
 #[cfg(target_os = "windows")]
-const MONO_FAMILY: &str = "Consolas";
+pub(crate) const MONO_FAMILY: &str = "Consolas";
 #[cfg(target_os = "linux")]
-const MONO_FAMILY: &str = "DejaVu Sans Mono";
+pub(crate) const MONO_FAMILY: &str = "DejaVu Sans Mono";
 #[cfg(target_os = "macos")]
 const SERIF_FAMILY: &str = ".New York";
 #[cfg(target_os = "windows")]

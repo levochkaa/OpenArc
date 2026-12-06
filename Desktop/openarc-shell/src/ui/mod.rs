@@ -3,7 +3,9 @@
 
 pub mod app_menu;
 pub mod assets;
+pub mod boost_editor;
 pub mod chrome_button;
+pub mod code_editor;
 pub mod command_bar;
 pub mod downloads;
 pub mod easel_editor;
@@ -53,6 +55,8 @@ pub fn install(cx: &mut App) {
     let primary = primary_modifier();
     cx.bind_keys(window::key_bindings(primary));
     cx.bind_keys(text_input::key_bindings(primary));
+    cx.bind_keys(code_editor::key_bindings(primary));
+    cx.bind_keys(boost_editor::key_bindings());
     cx.bind_keys(note_editor::key_bindings(primary));
     cx.bind_keys(easel_editor::key_bindings(primary));
     easel_editor::load_fonts(cx);

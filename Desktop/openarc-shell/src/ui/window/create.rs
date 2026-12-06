@@ -267,7 +267,7 @@ impl BrowserWindow {
                 symbol: "paintbrush.pointed",
                 title: "New Boost",
                 keys: None,
-                enabled: false,
+                enabled: self.current_boost_host().is_some(),
                 id: "browser.sidebar.create-menu.boost",
             },
             FloatingMenuItem::Action {
@@ -387,6 +387,7 @@ impl BrowserWindow {
             }
             "browser.sidebar.create-menu.note" => self.new_note(&super::NewNote, window, cx),
             "browser.sidebar.create-menu.easel" => self.new_easel(&super::NewEasel, window, cx),
+            "browser.sidebar.create-menu.boost" => self.edit_current_site_boost(&super::EditBoost, window, cx),
             _ => {}
         }
     }

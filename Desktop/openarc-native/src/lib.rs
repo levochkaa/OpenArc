@@ -42,6 +42,14 @@ mod ffi {
         pub fn oa_native_perform_close(view: *mut c_void);
         pub fn oa_native_ignore_mouse(view: *mut c_void);
         pub fn oa_native_make_popover_window(view: *mut c_void);
+        pub fn oa_native_place_window(view: *mut c_void, x: f64, y: f64, width: f64, height: f64);
+        pub fn oa_native_attach_child_window(parent: *mut c_void, child: *mut c_void);
+        pub fn oa_native_name_prompt(
+            title: *const std::ffi::c_char,
+            value: *const std::ffi::c_char,
+            placeholder: *const std::ffi::c_char,
+            confirm: *const std::ffi::c_char,
+        ) -> *mut std::ffi::c_char;
         pub fn oa_native_utc_offset() -> std::ffi::c_long;
         pub fn oa_native_copy_file(path: *const std::ffi::c_char);
         pub fn oa_native_space_creation_hero_png(scale: f64, length: *mut usize) -> *mut u8;
@@ -366,6 +374,58 @@ pub unsafe fn ignore_mouse(view: *mut std::ffi::c_void) {
 pub unsafe fn make_popover_window(view: *mut std::ffi::c_void) {
     // SAFETY: the caller vouches for the view.
     unsafe { ffi::oa_native_make_popover_window(view) }
+}
+
+/// macOS: places the window holding `view` at `x`, `y` (its top left, in points from the primary screen's top left,
+/// as GPUI counts) with `width` by `height`, keeping its top where it is put as it grows. It moves once the current
+/// event is handled.
+///
+/// # Safety
+///
+/// `view` must be a live NSView in a window, on the main thread.
+#[cfg(target_os = "macos")]
+pub unsafe fn place_window(view: *mut std::ffi::c_void, x: f64, y: f64, width: f64, height: f64) {
+    // SAFETY: the caller vouches for the view.
+    unsafe { ffi::oa_native_place_window(view, x, y, width, height) }
+}
+
+/// macOS: keeps the window holding `child` over the one holding `parent`, moving with it.
+///
+/// # Safety
+///
+/// Both must be live NSViews in windows, on the main thread.
+#[cfg(target_os = "macos")]
+pub unsafe fn attach_child_window(parent: *mut std::ffi::c_void, child: *mut std::ffi::c_void) {
+    // SAFETY: the caller vouches for the views.
+    unsafe { ffi::oa_native_attach_child_window(parent, child) }
+}
+
+/// macOS: asks for a name in a modal alert with `confirm` and Cancel, showing `placeholder` while the field is empty:
+/// the text as typed, empty when left so, `None` when cancelled; `None` elsewhere. It runs its own event loop: call it
+/// outside any GPUI update.
+pub fn name_prompt(title: &str, value: &str, placeholder: &str, confirm: &str) -> Option<String> {
+    #[cfg(target_os = "macos")]
+    {
+        let text = |value: &str| std::ffi::CString::new(value).ok();
+        let (title, value, placeholder, confirm) = (text(title)?, text(value)?, text(placeholder)?, text(confirm)?);
+        // SAFETY: valid C strings; the answer is a string the shim allocated, ours to free.
+        let answer = unsafe {
+            ffi::oa_native_name_prompt(title.as_ptr(), value.as_ptr(), placeholder.as_ptr(), confirm.as_ptr())
+        };
+        if answer.is_null() {
+            return None;
+        }
+        // SAFETY: a NUL-terminated string the shim made.
+        let typed = unsafe { std::ffi::CStr::from_ptr(answer) }.to_string_lossy().into_owned();
+        // SAFETY: allocated by the shim with strdup.
+        unsafe { ffi::oa_native_free(answer.cast()) };
+        Some(typed)
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = (title, value, placeholder, confirm);
+        None
+    }
 }
 
 /// macOS: the Space creation page's picture as PNG bytes, 80 × 52 pt at `scale`.

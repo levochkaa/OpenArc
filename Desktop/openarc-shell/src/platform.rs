@@ -335,6 +335,40 @@ pub fn make_popover_window(window: &Window) {
     let _ = window;
 }
 
+/// Places a window at `bounds` (global, its top left kept as it grows), where the platform can; elsewhere it resizes.
+pub fn place_window(window: &mut Window, bounds: gpui::Bounds<gpui::Pixels>) {
+    #[cfg(target_os = "macos")]
+    if let Some(view) = ns_view(window) {
+        let value = |pixels: gpui::Pixels| f64::from(f32::from(pixels));
+        // SAFETY: the window's own view, on the main thread.
+        unsafe {
+            openarc_native::place_window(
+                view,
+                value(bounds.origin.x),
+                value(bounds.origin.y),
+                value(bounds.size.width),
+                value(bounds.size.height),
+            )
+        };
+        return;
+    }
+    window.resize(bounds.size);
+}
+
+/// Keeps `child` over the window of `parent` ([`native_view`] of a live window), moving with it, where the platform
+/// has child windows (macOS).
+pub fn attach_child_window(parent: *mut c_void, child: &Window) {
+    #[cfg(target_os = "macos")]
+    if let Some(child) = ns_view(child)
+        && !parent.is_null()
+    {
+        // SAFETY: the caller's view of a live window and the child's own view, on the main thread.
+        unsafe { openarc_native::attach_child_window(parent, child) };
+    }
+    #[cfg(not(target_os = "macos"))]
+    let _ = (parent, child);
+}
+
 /// Closes a window as its close button does: it may refuse, as a window asking first does.
 pub fn perform_close(window: &mut Window) {
     #[cfg(target_os = "macos")]

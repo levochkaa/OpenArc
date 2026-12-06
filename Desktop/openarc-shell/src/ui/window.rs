@@ -75,6 +75,8 @@ actions!(
         NewNoteInSplitView,
         NewEasel,
         ViewEasels,
+        EditBoost,
+        ViewBoosts,
     ]
 );
 
@@ -252,6 +254,7 @@ impl Render for DraggedTab {
     }
 }
 
+mod boosts;
 mod control;
 mod create;
 mod easels;
@@ -413,6 +416,9 @@ pub struct BrowserWindow {
     /// The app's Easels, and the editors of the Easel tabs on screen (`window/easels.rs`).
     easels: std::rc::Rc<std::cell::RefCell<crate::easels::EaselStore>>,
     easels_state: easels::EaselsState,
+    /// The app's Boosts, and the editor and zapping of this window (`window/boosts.rs`).
+    boosts: std::rc::Rc<std::cell::RefCell<crate::boosts::BoostStore>>,
+    boosts_state: boosts::BoostsState,
     /// Reads the control file of checks (`control.rs`).
     control_task: Option<Task<()>>,
     /// What the app menus were last set for.
@@ -489,6 +495,8 @@ impl BrowserWindow {
                 crate::easels::directory(),
             ))),
             easels_state: Default::default(),
+            boosts: crate::boosts::shared(),
+            boosts_state: Default::default(),
             session,
             storage,
             engine,
@@ -582,6 +590,7 @@ impl BrowserWindow {
             _events: events,
         };
         this.reserved_actions = reserve_engine_shortcuts(this.engine.as_ref());
+        this.install_boost_scripts();
         this.session.set_viewing(window.is_window_active());
         this.start_control(window, cx);
         this._activation = Some(cx.observe_window_activation(window, |this, window, cx| {
@@ -592,6 +601,8 @@ impl BrowserWindow {
                 this.refresh_extensions(cx);
             }
         }));
+        // The Boost editor keeps its place on the window's trailing edge.
+        cx.observe_window_bounds(window, |this, window, cx| this.place_boost_editor(window, cx)).detach();
         let selected = this.session.selected_space().id.clone();
         let index = this.session.spaces.iter().position(|space| space.id == selected).unwrap_or(0);
         this.space_pager.jump(index as f32);
@@ -694,6 +705,7 @@ impl BrowserWindow {
         self.pane_pages = pane_pages;
         self.sync_note_editors(window, cx);
         self.sync_easel_editors(window, cx);
+        self.sync_boost_editor(window, cx);
         if self.command_bar.is_none() {
             self.focus_page(window, cx);
         }
@@ -1130,6 +1142,10 @@ impl BrowserWindow {
                 if let Some(tab) = tab_of(&page) {
                     self.session.set_url(&tab, &url);
                     self.schedule_save(cx);
+                    // A page of another site closes the Boost editor.
+                    if self.session.shown_tab().is_some_and(|shown| shown.id() == tab) {
+                        self.sync_boost_editor(window, cx);
+                    }
                 }
             }
             PageEvent::TitleChanged(page, title) => {
@@ -1519,6 +1535,8 @@ impl BrowserWindow {
                 .session
                 .space_profile(&space.id)
                 .unwrap_or_else(|| crate::profiles::WINDOW_PROFILE.to_owned()),
+            can_edit_boost: self.current_boost_host().is_some(),
+            site_has_boost: self.current_site_has_boost(),
         }
     }
 
@@ -2642,6 +2660,8 @@ impl Render for BrowserWindow {
             .on_action(cx.listener(Self::new_note_in_split_view))
             .on_action(cx.listener(Self::new_easel))
             .on_action(cx.listener(Self::view_easels))
+            .on_action(cx.listener(Self::edit_current_site_boost))
+            .on_action(cx.listener(Self::view_boosts))
             .on_action(cx.listener(Self::open_location))
             .on_action(cx.listener(Self::close_tab))
             .on_action(cx.listener(Self::reload))

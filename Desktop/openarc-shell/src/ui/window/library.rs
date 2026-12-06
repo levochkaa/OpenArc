@@ -1,7 +1,8 @@
 //! The Library, as the AppKit interface's `BrowserLibraryNSView`: it takes the sidebar's place (sliding in on
 //! a critically damped 0.2 s spring while the sidebar fades), with a column of sections, Exit Library, a search
 //! field and, for Downloads and Archived Tabs, a filter; the section's rows grouped by day; and for Spaces a card
-//! per Space drawn like its sidebar. Sections the shell has nothing for yet show the Library's empty state.
+//! per Space drawn like its sidebar; Boosts lists each Boost on its site's tile with its switch. Sections the shell
+//! has nothing for yet show the Library's empty state.
 
 use std::{collections::HashMap, time::SystemTime};
 
@@ -311,6 +312,7 @@ enum Row {
     Archived(CoreTabArchiveEntry),
     /// Two Easels' cards, or one at the end: each one's id and title.
     Easels(Vec<(String, String)>),
+    Boost(openarc_core::boosts::CoreBoost),
 }
 
 /// The archived page's address without `https://` and `www.`, its path and query kept; other schemes stay whole.
@@ -468,6 +470,9 @@ impl BrowserWindow {
         }
         if section == LibrarySection::Easels {
             rows.extend(self.library_easels(&query).chunks(2).map(|pair| Row::Easels(pair.to_vec())));
+        }
+        if section == LibrarySection::Boosts {
+            rows.extend(self.library_boosts(&query).into_iter().map(Row::Boost));
         }
         if section == LibrarySection::Downloads {
             let mut last: Option<String> = None;
@@ -686,6 +691,7 @@ impl BrowserWindow {
                 Row::Easels(pair) => self.render_easel_row(&pair, list_width, theme, window, cx),
                 Row::Download(download) => self.render_download_row(&download, list_width, theme, window, cx),
                 Row::Archived(entry) => self.render_archived_row(entry, list_width, theme, window, cx),
+                Row::Boost(boost) => self.render_boost_row(&boost, list_width, theme, window, cx),
             });
         }
         root.child(list).into_any_element()
@@ -1002,6 +1008,7 @@ impl BrowserWindow {
             div().absolute().left(px(10.)).top(px(16.)).size(px(24.)).child(icon).into_any_element(),
             row_width,
             trailing,
+            42.,
             hovered,
             theme,
         )
@@ -1129,7 +1136,7 @@ impl BrowserWindow {
                 None => super::sidebar::page_icon(&url, theme),
             })
             .into_any_element();
-        let row = library_row(id, title, detail, icon, row_width, 33., hovered, theme)
+        let row = library_row(id, title, detail, icon, row_width, 33., 42., hovered, theme)
             .on_hover(cx.listener(move |this, hovered: &bool, _, cx| this.set_hovered_row(&hover_id, *hovered, cx)))
             .on_mouse_down(
                 MouseButton::Right,
@@ -1680,18 +1687,18 @@ impl BrowserWindow {
 /// A list row, 8 pt in from the list's edge: its icon, a 14 pt name over a 12 pt detail, and a 12 pt hover fill
 /// that brightens the name. Text stops `trailing` short of the row's end, where its controls sit.
 #[allow(clippy::too_many_arguments)]
-fn library_row(
+#[allow(clippy::too_many_arguments)]
+pub(super) fn library_row(
     id: SharedString,
     title: String,
     detail: String,
     icon: AnyElement,
     width: f32,
     trailing: f32,
+    text_x: f32,
     hovered: bool,
     theme: &Theme,
 ) -> gpui::Stateful<gpui::Div> {
-    // A label draws 2 pt in from its frame.
-    let text_x = 42.;
     let text_width = (width - text_x - trailing).max(0.);
     div()
         .id(id.clone())

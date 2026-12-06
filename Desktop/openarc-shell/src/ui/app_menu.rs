@@ -8,12 +8,12 @@ use super::{
     text_input,
     window::{
         AddSplitView, BringAllToFront, ChangeSpaceProfile, ClearToday, CloseSplitPane, CloseTab, CloseWindow,
-        CollapseAllFolders, CopyUrl, CopyUrlAsMarkdown, DuplicateTab, EditSpaceTheme, EnterFullScreen,
+        CollapseAllFolders, CopyUrl, CopyUrlAsMarkdown, DuplicateTab, EditBoost, EditSpaceTheme, EnterFullScreen,
         ExpandAllFolders, ExpandCurrentSplit, FindInPage, GoBack, GoForward, HideApp, HideOtherApps, ManageSpaces,
         MinimizeWindow, NewEasel, NewFolder, NewNote, NewNoteInSplitView, NewSpace, NewTab, NextSpace, NextTab,
         OpenLocation, PreviousSpace, PreviousTab, Quit, Reload, RenameSpace, RenameTab, ResetTab, SelectSpace,
         SeparateFromSplit, SeparateSplit, ShowAllApps, StopLoading, ToggleOpenPinnedTabs, ToggleSidebar,
-        ToggleSplitOrientation, UnpinTab, ViewDownloads, ViewEasels, ViewLibrary, ViewMedia, ZoomWindow,
+        ToggleSplitOrientation, UnpinTab, ViewBoosts, ViewDownloads, ViewEasels, ViewLibrary, ViewMedia, ZoomWindow,
     },
 };
 
@@ -38,6 +38,9 @@ pub struct MenuState {
     /// Spaces ▸ Change Profile: the profiles, by folder and name, and the selected Space's.
     pub profiles: Vec<(String, String)>,
     pub space_profile: String,
+    /// The shown page is a website, whose Boost the editor can make or edit, and whether its site has one.
+    pub can_edit_boost: bool,
+    pub site_has_boost: bool,
 }
 
 fn unavailable(title: &'static str) -> MenuItem {
@@ -286,8 +289,9 @@ pub fn menus(state: &MenuState) -> Vec<Menu> {
             unavailable("Open Page in WebKit"),
             unavailable("Add Add-on to WebKit Pages"),
             MenuItem::submenu(Menu::new("Add-ons in WebKit Pages").items([unavailable("No Add-ons")])),
-            unavailable("New Boost"),
-            unavailable("View Boosts"),
+            MenuItem::action(if state.site_has_boost { "Edit Boost" } else { "New Boost" }, EditBoost)
+                .disabled(!state.can_edit_boost),
+            MenuItem::action("View Boosts", ViewBoosts),
             MenuItem::separator(),
             MenuItem::submenu(Menu::new("Developer").items([
                 unavailable("View Source"),
