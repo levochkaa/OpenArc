@@ -171,6 +171,29 @@ import Testing
         #expect(BrowserHandoff.handedOverURL(other) == nil)
     }
 
+    // MARK: Siri and Shortcuts
+
+    @Test func siriReadsTheShownPageAndFindsPagesByTab() async throws {
+        let bridge = BrowserAppIntentsBridge.shared
+        let saved = (bridge.pages, bridge.readText)
+        defer { (bridge.pages, bridge.readText) = saved }
+        let shown = try #require(URL(string: "https://example.com/recipe"))
+        let other = try #require(URL(string: "https://example.com/news"))
+        bridge.pages = {
+            [.init(tabID: "shown", title: "Recipe", url: shown), .init(tabID: "other", title: "News", url: other)]
+        }
+        bridge.readText = { tabID, completion in completion(tabID == "shown" ? "Flour, water, salt." : nil) }
+
+        let pages = try await BrowserPageQuery().entities(for: ["other", "gone"])
+        #expect(pages.map(\.id) == ["other"])
+        let suggested = try await BrowserPageQuery().suggestedEntities()
+        #expect(suggested.first?.id == "shown")
+        let recipe = try #require(suggested.first)
+        #expect(await recipe.text() == "Recipe\nhttps://example.com/recipe\n\nFlour, water, salt.")
+        // A page without loaded text still names itself.
+        #expect(await pages[0].text() == "News\nhttps://example.com/news")
+    }
+
     // MARK: Shared links
 
     @Test func sharedLinkFingerprintFollowsWhatViewersSee() {
