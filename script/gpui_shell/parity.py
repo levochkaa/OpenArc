@@ -565,12 +565,14 @@ SCENARIO: list[dict] = [
     # Window ▸ Open Library…: the Library in the sidebar's place, on Archived Tabs; then its sections; then Exit.
     {"name": "library-open", "menubar_press": "Window > Open Library…", "gpui_action": "openarc::ViewLibrary",
      "capture": "window", "settle": 1.2},
-    {"name": "library-downloads", "press": "browser.library.section.downloads", "settle": 0.8},
+    # A chosen section plays its icon's motion (0.33 s).
+    {"name": "library-downloads", "press": "browser.library.section.downloads", "settle": 0.8, "record": 0.6},
     # Media, with Documents, Desktop and screenshots hidden (reset_defaults): their reading would stop a copy on a
     # macOS permission prompt.
     {"name": "library-media", "press": "browser.library.section.media", "settle": 1.5},
     {"name": "library-easels", "press": "browser.library.section.easels", "settle": 0.8},
-    {"name": "library-spaces", "press": "browser.library.section.spaces", "settle": 1.0},
+    # Spaces widen the Library on its spring.
+    {"name": "library-spaces", "press": "browser.library.section.spaces", "settle": 1.0, "record": 0.8},
     # A Space card's menu is the Space's menu.
     {"name": "library-space-menu", "menu": "browser.library.space.", "right_click": True, "pointer": True},
     # A Space card dragged one place right: the Spaces' order changes.
