@@ -50,6 +50,8 @@ pub(super) struct WindowRole {
     pub(super) additional: bool,
     /// An incognito window: outside the profile's windows, which share their session.
     pub(super) incognito: bool,
+    /// Full screen with the sidebar away: the page fills the screen, as AppKit's `pageFillsScreen`.
+    pub(super) fills_screen: bool,
 }
 
 /// The Mac app's record of one window besides the first, as JSON in its defaults.
@@ -613,6 +615,11 @@ impl BrowserWindow {
     /// Whether this is the app's first window: it reads the checks' control file.
     pub(super) fn is_first_window(cx: &App) -> bool {
         cx.try_global::<Windows>().is_none_or(|windows| windows.entries.is_empty())
+    }
+
+    /// How far the page sits from the window's edges: none while it fills the screen.
+    pub(super) fn content_edge(&self) -> Pixels {
+        if self.windows.fills_screen { px(0.) } else { crate::ui::theme::CONTENT_EDGE_INSET }
     }
 
     /// An incognito window: its session stays its own.

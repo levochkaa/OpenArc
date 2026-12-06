@@ -2405,7 +2405,7 @@ impl BrowserWindow {
             live.surface.element()
         });
         // A note's editor fills the page's frame, clipped to its corners as a page is not.
-        let height = window_height - theme::CONTENT_EDGE_INSET * 2.;
+        let height = window_height - self.content_edge() * 2.;
         let note = match &page {
             None => self
                 .session
@@ -2423,41 +2423,41 @@ impl BrowserWindow {
                 .and_then(|tab| self.easel_element(&tab, gpui::size(width, height), cx)),
             _ => None,
         };
-        let note = note.or(easel
-            .map(|easel| div().relative().size_full().child(easel).child(rounded_corners(corners)).into_any_element()));
-        div()
-            .id("content")
-            .absolute()
-            .left(left)
-            .w(width)
-            .top(theme::CONTENT_EDGE_INSET)
-            .bottom(theme::CONTENT_EDGE_INSET)
-            .child(
-                div()
-                    .size_full()
-                    .rounded(theme::CONTENT_RADIUS)
-                    // A page view is never clipped here: a clip that changes as the page moves would resize it.
-                    .when(page.is_none(), |frame| frame.overflow_hidden())
-                    .bg(theme.content_background)
-                    // The page's shadow: 25 % black, a Gaussian of 3 pt, offset 1 pt, upward as a layer of an unflipped
-                    // view takes it.
-                    .shadow(vec![gpui::BoxShadow {
-                        color: gpui::hsla(0., 0., 0., 0.25),
-                        offset: point(px(0.), px(-1.)),
-                        blur_radius: px(3.),
-                        spread_radius: px(0.),
-                        inset: false,
-                    }])
-                    .map(|frame| match (page, note) {
-                        (_, Some(note)) => frame.child(note),
-                        (Some(page), None) => frame
-                            .relative()
-                            .child(div().absolute().top(px(0.)).bottom(px(0.)).left(-shift).w(width).child(page))
-                            .child(rounded_corners(corners)),
-                        // No tab shown: the page's frame stays empty, as the AppKit window's does.
-                        (None, None) => frame,
-                    }),
-            )
+        let fills = self.windows.fills_screen;
+        let note = note.or(easel.map(|easel| {
+            div()
+                .relative()
+                .size_full()
+                .child(easel)
+                .when(!fills, |frame| frame.child(rounded_corners(corners)))
+                .into_any_element()
+        }));
+        div().id("content").absolute().left(left).w(width).top(self.content_edge()).bottom(self.content_edge()).child(
+            div()
+                .size_full()
+                .when(!fills, |frame| frame.rounded(theme::CONTENT_RADIUS))
+                // A page view is never clipped here: a clip that changes as the page moves would resize it.
+                .when(page.is_none(), |frame| frame.overflow_hidden())
+                .bg(theme.content_background)
+                // The page's shadow: 25 % black, a Gaussian of 3 pt, offset 1 pt, upward as a layer of an unflipped
+                // view takes it.
+                .shadow(vec![gpui::BoxShadow {
+                    color: gpui::hsla(0., 0., 0., 0.25),
+                    offset: point(px(0.), px(-1.)),
+                    blur_radius: px(3.),
+                    spread_radius: px(0.),
+                    inset: false,
+                }])
+                .map(|frame| match (page, note) {
+                    (_, Some(note)) => frame.child(note),
+                    (Some(page), None) => frame
+                        .relative()
+                        .child(div().absolute().top(px(0.)).bottom(px(0.)).left(-shift).w(width).child(page))
+                        .when(!fills, |frame| frame.child(rounded_corners(corners))),
+                    // No tab shown: the page's frame stays empty, as the AppKit window's does.
+                    (None, None) => frame,
+                }),
+        )
     }
 
     /// The hidden sidebar's leading edge, and the sidebar floating out over the page from it, as AppKit's hover
@@ -2643,7 +2643,9 @@ impl Render for BrowserWindow {
         }
         let sidebar_shown = hidden < 1. && library_shown < 1.;
         let sidebar_left = -self.sidebar_width * hidden;
-        let inset = theme::CONTENT_EDGE_INSET;
+        // In full screen with the sidebar away the page fills the screen, without the window's insets and corners.
+        self.windows.fills_screen = window.is_fullscreen() && !self.sidebar_visible && library_shown == 0.;
+        let inset = self.content_edge();
         let window_width = window.viewport_size().width;
         let sidebar_content_left = self.sidebar_width + (inset - self.sidebar_width) * hidden;
         let library_reserved = self.library_reserved_width(window_width);
