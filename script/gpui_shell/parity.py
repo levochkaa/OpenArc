@@ -576,6 +576,12 @@ SCENARIO: list[dict] = [
     {"name": "split-all-shown", "menubar_press": "View > Show All Split Panes",
      "gpui_action": "openarc::ExpandCurrentSplit", "capture": "window", "settle": 1.5, "pointer": True},
     {"name": "split-closed", "keys": ["cmd", "w"], "settle": 1.5, "pointer": True},
+    # Add Split View (⌃⇧=): an empty pane beside the page under the command bar; a page chosen there takes it.
+    {"name": "split-add", "menubar_press": "View > Add Split View", "gpui_action": "openarc::AddSplitView",
+     "capture": "window", "settle": 1.2},
+    {"name": "split-add-typed", "type": "openarc-parity.localhost:47731/violet.html\n", "settle": 2.0},
+    {"name": "split-add-closed", "menubar_press": "View > Close this Split Pane",
+     "gpui_action": "openarc::CloseSplitPane", "capture": "window", "settle": 1.5},
     # Tabs ▸ New Folder…: an empty folder after the pinned rows, its name a field at once; then named.
     {"name": "new-folder", "menubar_press": "Tabs > New Folder…", "gpui_action": "openarc::NewFolder",
      "capture": "window", "settle": 1.2},

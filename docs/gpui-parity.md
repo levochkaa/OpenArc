@@ -354,9 +354,9 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   Add Split View (⌃⇧=), Close this Split Pane (⌃⇧-), Separate Page from Split View, Separate All Tabs, Convert to
   Vertical or Horizontal Split View and Expand Current Split (the focused pane as a page alone, Show All Split Panes
   bringing the others back) work, enabled as AppKit enables them (`split-vertical` 1.4 %, `split-expanded` 0.2 %,
-  `split-all-shown` 1.4 %). Not yet: pane
-  dragging by the grip, page drop zones, the pane bar's menus, renaming a split, the placeholder pane while Add
-  Split View's command bar is open, and the focused pane's glow outside its ring.
+  `split-all-shown` 1.4 %). Add Split View shows its empty pane beside the page, ringed, with the command bar
+  centered in it, and the page chosen there takes it (`split-add` 1.8 %, `split-add-typed` 1.3 %). Not yet: pane
+  dragging by the grip, page drop zones, the pane bar's menus, renaming a split, and the focused pane's glow outside its ring.
 - Developer Tools docked beside the page; extension side panel (0.08 s).
 
 ### Footer, Library and the rest

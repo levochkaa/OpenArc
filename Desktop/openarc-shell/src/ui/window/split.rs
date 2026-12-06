@@ -18,6 +18,8 @@ use crate::ui::{
 };
 
 pub const PANE_BAR: f32 = 32.;
+/// The empty pane Add Split View shows while its command bar asks for the page (`placeholderTabID`).
+pub const PLACEHOLDER: &str = "openarc.split.placeholder";
 const MINIMUM_PANE: f32 = 220.;
 const EQUAL_SNAP: f32 = 14.;
 const FOCUS_RING: f32 = 2.;
@@ -218,6 +220,52 @@ impl BrowserWindow {
         self.session.split_group_of(shown.id()).filter(|group| group.tab_ids.len() > 1)
     }
 
+    /// Where Add Split View's empty pane is in the window, while it waits for the command bar's page.
+    pub(super) fn split_placeholder_frame(&self) -> Option<Bounds<Pixels>> {
+        self.pending_split_anchor.as_ref()?;
+        let area = self.split_area?;
+        self.session.shown_tab()?;
+        let group = self.shown_split();
+        let count = group.as_ref().map_or(1, |group| group.tab_ids.len()) + 1;
+        let vertical = group.as_ref().is_some_and(|group| group.orientation == CoreTabSplitOrientation::Vertical);
+        let frames = pane_frames(
+            f32::from(area.size.width),
+            f32::from(area.size.height),
+            f32::from(theme::CONTENT_EDGE_INSET),
+            count,
+            vertical,
+            None,
+        );
+        let last = frames.last()?;
+        Some(Bounds::new(
+            area.origin + point(px(last.origin.x), px(last.origin.y)),
+            size(px(last.size.width), px(last.size.height)),
+        ))
+    }
+
+    /// What the content area lays out: the shown Split View, with Add Split View's empty pane after its last one
+    /// while the command bar asks for the page, or the shown page beside that empty pane.
+    pub(super) fn displayed_split(&self) -> Option<CoreTabSplitGroup> {
+        let adding = self.pending_split_anchor.is_some() && self.command_bar.is_some();
+        let mut group = self.shown_split();
+        if adding {
+            let shown = self.session.shown_tab()?.id().to_owned();
+            let mut grown = group.unwrap_or_else(|| CoreTabSplitGroup {
+                id: PLACEHOLDER.to_owned(),
+                tab_ids: vec![shown],
+                orientation: CoreTabSplitOrientation::Horizontal,
+                fractions: None,
+                focused_tab_id: None,
+                title: None,
+                system_image_name: None,
+            });
+            grown.tab_ids.push(PLACEHOLDER.to_owned());
+            grown.fractions = None;
+            group = Some(grown);
+        }
+        group
+    }
+
     /// The panes of the shown Split View in the content area, `width` by `height`, with their pages.
     #[allow(clippy::too_many_arguments)]
     pub(super) fn render_split(
@@ -244,7 +292,12 @@ impl BrowserWindow {
             None => group,
         };
         let frames = pane_frames(w, h, gap, group.tab_ids.len(), vertical, group.fractions.as_deref());
-        let focused = self.session.shown_tab().map(|tab| tab.id().to_owned());
+        // The empty pane holds the focus while it shows.
+        let focused = if group.tab_ids.iter().any(|id| id == PLACEHOLDER) {
+            Some(PLACEHOLDER.to_owned())
+        } else {
+            self.session.shown_tab().map(|tab| tab.id().to_owned())
+        };
         let mut area =
             div().id("browser.split").absolute().left(left).w(width).top(theme::CONTENT_EDGE_INSET).h(height);
         for (index, (tab_id, frame)) in group.tab_ids.iter().zip(&frames).enumerate() {
@@ -253,7 +306,12 @@ impl BrowserWindow {
                 live.surface.set_offset(point(px(0.), px(0.)), cx);
                 live.surface.element()
             });
-            let bar = self.render_pane_bar(tab_id, is_focused, px(frame.size.width), theme, window, cx);
+            let placeholder = tab_id == PLACEHOLDER;
+            let bar = if placeholder {
+                div().into_any_element()
+            } else {
+                self.render_pane_bar(tab_id, is_focused, px(frame.size.width), theme, window, cx)
+            };
             let pane_id = SharedString::from(format!("browser.split.pane.{tab_id}"));
             let focus_tab = tab_id.clone();
             area = area.child(
@@ -284,8 +342,18 @@ impl BrowserWindow {
                             .h(px((frame.size.height - PANE_BAR).max(0.)))
                             .child(page)
                     }))
-                    // The focused pane's ring, over its page's edge.
-                    .when(is_focused, |pane| {
+                    // The focused pane's ring, over its page's edge; the empty pane has no grip.
+                    .when(is_focused && placeholder, |pane| {
+                        pane.child(
+                            div()
+                                .absolute()
+                                .size_full()
+                                .rounded(theme::CONTENT_RADIUS)
+                                .border(px(FOCUS_RING))
+                                .border_color(theme.split_focused_pane_border),
+                        )
+                    })
+                    .when(is_focused && !placeholder, |pane| {
                         pane.child(
                             div()
                                 .absolute()
@@ -309,7 +377,9 @@ impl BrowserWindow {
                     .on_mouse_down(
                         MouseButton::Left,
                         cx.listener(move |this, _, window, cx| {
-                            if this.session.shown_tab().is_none_or(|tab| tab.id() != focus_tab) {
+                            if focus_tab != PLACEHOLDER
+                                && this.session.shown_tab().is_none_or(|tab| tab.id() != focus_tab)
+                            {
                                 this.focus_split_pane(&focus_tab, window, cx);
                             }
                         }),

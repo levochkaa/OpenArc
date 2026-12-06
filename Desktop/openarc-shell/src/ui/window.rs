@@ -1608,6 +1608,11 @@ impl BrowserWindow {
     /// Where the command bar goes in the window: its left edge and width over the page area.
     /// The command bar's left edge and width: centered on the window, 763 pt at most, 8 pt from its edges.
     fn command_bar_frame(&self, window: &Window) -> (Pixels, Pixels) {
+        // Add Split View's bar centers in the empty pane it fills, as AppKit's `placementFrame` puts it.
+        if let Some(pane) = self.split_placeholder_frame() {
+            let width = theme::COMMAND_BAR_WIDTH.min((pane.size.width - theme::SIDEBAR_OUTER_PADDING * 2.).max(px(0.)));
+            return (pane.origin.x + (pane.size.width - width) / 2., width);
+        }
         let window_width = window.viewport_size().width;
         let width = theme::COMMAND_BAR_WIDTH.min((window_width - theme::SIDEBAR_OUTER_PADDING * 2.).max(px(0.)));
         ((window_width - width) / 2., width)
@@ -1620,6 +1625,9 @@ impl BrowserWindow {
 
     /// The command bar's top edge.
     fn command_bar_top(&self, window: &Window) -> Pixels {
+        if let Some(pane) = self.split_placeholder_frame() {
+            return pane.origin.y + command_bar::top_inset(pane.size.height);
+        }
         command_bar::top_inset(window.viewport_size().height)
     }
 
@@ -2458,7 +2466,7 @@ impl Render for BrowserWindow {
                 )
             })
             // An expanded pane shows as a page alone, without its bar.
-            .child(match self.shown_split().filter(|_| {
+            .child(match self.displayed_split().filter(|_| {
                 self.expanded_split_pane.is_none()
                     || self.expanded_split_pane != self.session.shown_tab().map(|tab| tab.id().to_owned())
             }) {
@@ -2507,7 +2515,11 @@ impl Render for BrowserWindow {
                         .into_any_element()
                 }
                 None => {
-                    self.split_area = None;
+                    let height = window.viewport_size().height - theme::CONTENT_EDGE_INSET * 2.;
+                    self.split_area = Some(gpui::Bounds::new(
+                        point(content_left, theme::CONTENT_EDGE_INSET),
+                        gpui::size(content_width, height),
+                    ));
                     self.render_content(&theme, corners, content_left, content_width, page_frame_left, cx)
                         .into_any_element()
                 }
