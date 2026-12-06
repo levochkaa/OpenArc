@@ -7,6 +7,7 @@
 #import <QuartzCore/QuartzCore.h>
 #import <SecurityInterface/SFCertificatePanel.h>
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
+#import <objc/message.h>
 #import <objc/runtime.h>
 
 /// Holds one page's view in a GPUI window. GPUI makes it first responder when the page should have keyboard
@@ -641,6 +642,165 @@ void oa_native_make_popover_window(void* view) {
   window.backgroundColor = NSColor.clearColor;
   window.hasShadow = YES;
   [window invalidateShadow];
+}
+
+/// The continuous corner `NSPopover` draws on macOS 26 (20 points), as offsets along its two edges.
+static const CGFloat OpenArcPopoverCorner[7] = {30.5733, 21.7698, 17.3681, 12.6299, 1.4982, 7.4565, 3.3812};
+
+/// One corner at `x`, `y` whose edges run along `sx` and `sy`, scaled by `scale`: from the vertical edge to the
+/// horizontal one, or back.
+static void OpenArcAddPopoverCorner(CGMutablePathRef path, CGFloat x, CGFloat y, CGFloat sx, CGFloat sy,
+                                    CGFloat scale, BOOL fromVertical) {
+  CGPoint p[10];
+  const CGFloat* k = OpenArcPopoverCorner;
+  // The corner's points from the vertical edge to the horizontal one.
+  const CGFloat offsets[10][2] = {{0, k[0]},    {0, k[1]},    {0, k[2]}, {k[4], k[3]}, {k[6], k[5]},
+                                  {k[5], k[6]}, {k[3], k[4]}, {k[2], 0}, {k[1], 0},    {k[0], 0}};
+  for (int i = 0; i < 10; i++) {
+    const int at = fromVertical ? i : 9 - i;
+    p[i] = CGPointMake(x + sx * offsets[at][0] * scale, y + sy * offsets[at][1] * scale);
+  }
+  if (CGPathIsEmpty(path)) {
+    CGPathMoveToPoint(path, NULL, p[0].x, p[0].y);
+  } else {
+    CGPathAddLineToPoint(path, NULL, p[0].x, p[0].y);
+  }
+  for (int i = 1; i < 10; i += 3) {
+    CGPathAddCurveToPoint(path, NULL, p[i].x, p[i].y, p[i + 1].x, p[i + 1].y, p[i + 2].x, p[i + 2].y);
+  }
+}
+
+/// The outline of a popover: a card with `NSPopover`'s corners filling `bounds` (y up) below an arrow `arrow` points
+/// tall whose tip is `tip` points from the leading edge, as `NSPopover` draws it on macOS 26; a negative `tip` leaves
+/// the arrow out and the card fills `bounds`.
+static CGPathRef OpenArcPopoverPath(NSRect bounds, CGFloat tip, CGFloat arrow) {
+  CGMutablePathRef path = CGPathCreateMutable();
+  const CGFloat left = NSMinX(bounds), right = NSMaxX(bounds), bottom = NSMinY(bounds);
+  const CGFloat top = NSMaxY(bounds) - (tip >= 0 ? arrow : 0);
+  // A card too small for the corners takes smaller ones.
+  const CGFloat scale = MIN(1, MIN(NSWidth(bounds), top - bottom) / (2 * OpenArcPopoverCorner[0]));
+  OpenArcAddPopoverCorner(path, left, top, 1, -1, scale, YES);
+  if (tip >= 0) {
+    // The arrow: its sides flare into the card's top edge and meet in a rounded tip.
+    const CGFloat x = left + tip, height = arrow / 11.202;
+    const CGFloat points[][2] = {{-15.9925, 0},     {-13.8933, 0},    {-11.8828, 0.846}, {-10.4152, 2.347},
+                                 {-3.904, 9.007},   {-1.796, 11.163}, {1.661, 11.202},   {3.817, 9.094},
+                                 {3.846, 9.065},    {3.875, 9.036},   {3.904, 9.007},    {10.415, 2.347},
+                                 {11.883, 0.846},   {13.893, 0},      {15.993, 0}};
+    CGPoint p[15];
+    for (int i = 0; i < 15; i++) {
+      p[i] = CGPointMake(x + points[i][0], top + points[i][1] * height);
+    }
+    CGPathAddLineToPoint(path, NULL, p[0].x, p[0].y);
+    CGPathAddCurveToPoint(path, NULL, p[1].x, p[1].y, p[2].x, p[2].y, p[3].x, p[3].y);
+    CGPathAddLineToPoint(path, NULL, p[4].x, p[4].y);
+    CGPathAddCurveToPoint(path, NULL, p[5].x, p[5].y, p[6].x, p[6].y, p[7].x, p[7].y);
+    CGPathAddCurveToPoint(path, NULL, p[8].x, p[8].y, p[9].x, p[9].y, p[10].x, p[10].y);
+    CGPathAddLineToPoint(path, NULL, p[11].x, p[11].y);
+    CGPathAddCurveToPoint(path, NULL, p[12].x, p[12].y, p[13].x, p[13].y, p[14].x, p[14].y);
+  }
+  OpenArcAddPopoverCorner(path, right, top, -1, -1, scale, NO);
+  OpenArcAddPopoverCorner(path, right, bottom, -1, 1, scale, YES);
+  OpenArcAddPopoverCorner(path, left, bottom, 1, 1, scale, NO);
+  CGPathCloseSubpath(path);
+  return path;
+}
+
+/// Behind a popover's card: the material `NSPopover` shows, in the card's outline with its arrow. On macOS 26 that is
+/// the glass `NSPopover` draws (an `NSGlassEffectView` of its variant, in the popover's outline); before, the
+/// popover material in a mask of the outline.
+@interface OpenArcPopoverMaterialView : NSView
+@property(nonatomic) CGFloat tip;
+@property(nonatomic) CGFloat arrow;
+@property(nonatomic, strong) NSView* material;
+@end
+
+@implementation OpenArcPopoverMaterialView
+
+- (instancetype)initWithFrame:(NSRect)frame {
+  if ((self = [super initWithFrame:frame])) {
+    self.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
+    Class glass = NSClassFromString(@"NSGlassEffectView");
+    if (glass && [glass instancesRespondToSelector:NSSelectorFromString(@"_setPath:")] &&
+        [glass instancesRespondToSelector:NSSelectorFromString(@"set_variant:")]) {
+      NSView* view = [[glass alloc] initWithFrame:self.bounds];
+      // `NSPopover`'s own glass variant.
+      ((void (*)(id, SEL, NSInteger))objc_msgSend)(view, NSSelectorFromString(@"set_variant:"), 20);
+      [view setValue:@20 forKey:@"cornerRadius"];
+      self.material = view;
+    } else {
+      NSVisualEffectView* view = [[NSVisualEffectView alloc] initWithFrame:self.bounds];
+      view.material = NSVisualEffectMaterialPopover;
+      view.blendingMode = NSVisualEffectBlendingModeBehindWindow;
+      view.state = NSVisualEffectStateActive;
+      self.material = view;
+    }
+    self.material.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
+    [self addSubview:self.material];
+  }
+  return self;
+}
+
+- (NSView*)hitTest:(NSPoint)point {
+  return nil;
+}
+
+- (void)reshape {
+  NSRect bounds = self.bounds;
+  if (NSIsEmptyRect(bounds)) {
+    return;
+  }
+  CGPathRef path = OpenArcPopoverPath(bounds, self.tip, self.arrow);
+  if ([self.material isKindOfClass:NSVisualEffectView.class]) {
+    ((NSVisualEffectView*)self.material).maskImage =
+        [NSImage imageWithSize:bounds.size
+                       flipped:NO
+                drawingHandler:^BOOL(NSRect rect) {
+                  CGContextRef context = NSGraphicsContext.currentContext.CGContext;
+                  CGContextAddPath(context, path);
+                  CGContextSetFillColorWithColor(context, NSColor.blackColor.CGColor);
+                  CGContextFillPath(context);
+                  return YES;
+                }];
+  } else {
+    ((void (*)(id, SEL, CGPathRef))objc_msgSend)(self.material, NSSelectorFromString(@"_setPath:"), path);
+  }
+  CGPathRelease(path);
+  [self.window invalidateShadow];
+}
+
+- (void)setFrameSize:(NSSize)size {
+  [super setFrameSize:size];
+  [self reshape];
+}
+
+@end
+
+/// Puts `NSPopover`'s material behind what a popover's window draws (made with `oa_native_make_popover_window`), in
+/// the outline of its card under an arrow `arrow` points tall at its top whose tip is `tip` points from the leading
+/// edge; a negative `tip` draws no arrow. `appearance` is 1 for dark, 0 for light, -1 for the app's.
+void oa_native_popover_material(void* view, double tip, double arrow, int appearance) {
+  NSWindow* window = ((__bridge NSView*)view).window;
+  NSView* content = window.contentView;
+  if (!content) {
+    return;
+  }
+  if (appearance >= 0) {
+    window.appearance = [NSAppearance appearanceNamed:appearance ? NSAppearanceNameDarkAqua : NSAppearanceNameAqua];
+  }
+  OpenArcPopoverMaterialView* material = nil;
+  for (NSView* subview in content.subviews) {
+    if ([subview isKindOfClass:OpenArcPopoverMaterialView.class]) {
+      material = (OpenArcPopoverMaterialView*)subview;
+    }
+  }
+  if (!material) {
+    material = [[OpenArcPopoverMaterialView alloc] initWithFrame:content.bounds];
+    [content addSubview:material positioned:NSWindowBelow relativeTo:nil];
+  }
+  material.tip = tip;
+  material.arrow = arrow;
+  [material reshape];
 }
 
 /// Places the window holding `view` at `x`, `y` (its top left, in points from the primary screen's top left, as GPUI

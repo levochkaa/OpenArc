@@ -196,9 +196,26 @@ fn gray(white: f32, alpha: f32) -> Rgba {
     Rgba { r: white, g: white, b: white, a: alpha }
 }
 
-/// The popover's material: a dark fill without the blur of what lies behind it.
+/// The popover's card: on the Mac the system's popover material behind the window shows through; elsewhere a solid
+/// fill without the blur of what lies behind it.
 fn card_fill(dark: bool) -> Rgba {
-    if dark { Rgba { r: 0.106, g: 0.11, b: 0.125, a: 1. } } else { gray(0.93, 1.) }
+    if crate::platform::POPOVER_MATERIAL {
+        gray(0., 0.)
+    } else if dark {
+        Rgba { r: 0.106, g: 0.11, b: 0.125, a: 1. }
+    } else {
+        gray(0.93, 1.)
+    }
+}
+
+/// The connection chip's fill, the quaternary label color: over the material's vibrancy it shows as the same dark
+/// gray whatever lies behind the popover, in the dark.
+fn chip_fill(dark: bool) -> Rgba {
+    match (crate::platform::POPOVER_MATERIAL, dark) {
+        (true, true) => gray(0.137, 1.),
+        (true, false) => gray(0., 0.05),
+        (false, dark) => gray(if dark { 1. } else { 0. }, 0.045),
+    }
 }
 
 /// AppKit's label colors in the popover.
@@ -546,7 +563,7 @@ impl SiteControls {
                 .w(px(content))
                 .h(px(1.))
                 // The separator's color, which the popover's material all but hides.
-                .bg(gray(if dark { 1. } else { 0. }, 0.015))
+                .bg(gray(if dark { 1. } else { 0. }, if crate::platform::POPOVER_MATERIAL { 0.004 } else { 0.015 }))
                 .into_any_element(),
         );
         y += 1. + SPACING / 2.;
@@ -568,7 +585,7 @@ impl SiteControls {
                     .w(px(text_width + 36.))
                     .h(px(ITEM))
                     .rounded(px(8.))
-                    .bg(gray(if dark { 1. } else { 0. }, 0.045))
+                    .bg(chip_fill(dark))
                     .child(div().absolute().left(px(9.)).top(px((ITEM - 14.) / 2.)).child(centered_glyph(
                         if secure { "lock.fill" } else { "lock.open" },
                         11.,
@@ -714,7 +731,7 @@ impl Render for SiteControls {
             .w(px(WIDTH))
             .h(px(ARROW + self.snapshot.height()))
             .font_family(theme::ui_font_family())
-            .child(arrow)
+            .when(!crate::platform::POPOVER_MATERIAL, |panel| panel.child(arrow))
             .child(self.render_card(cx))
     }
 }
@@ -770,6 +787,7 @@ pub(crate) trait SiteControlsHost: Sized + 'static {
     fn open_site_panel(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let snapshot = self.site_snapshot(window);
         let height = snapshot.height();
+        let dark = snapshot.dark;
         let (origin, tip_x) = self.site_controls_place(height, window);
         let options = gpui::WindowOptions {
             window_bounds: Some(gpui::WindowBounds::Windowed(gpui::Bounds::new(
@@ -792,6 +810,7 @@ pub(crate) trait SiteControlsHost: Sized + 'static {
         let host = cx.entity().downgrade();
         let opened = cx.open_window(options, move |popup, cx| {
             crate::platform::make_popover_window(popup);
+            crate::platform::popover_material(popup, Some(tip_x), ARROW, Some(dark));
             crate::platform::attach_child_window(parent, popup);
             crate::platform::popover_appear(popup, point(px(tip_x), px(0.)));
             let view = cx.new(|cx| SiteControls::new(snapshot, tip_x, cx));
@@ -866,7 +885,7 @@ pub(crate) trait SiteControlsHost: Sized + 'static {
     /// Takes what the panel shows from the window again, after a change it made or the page moved on.
     fn refresh_site_panel(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(open) = &self.site_controls_state().open else { return };
-        let (view, handle, origin) = (open.view.clone(), open.handle, open.origin);
+        let (view, handle, origin, tip_x) = (open.view.clone(), open.handle, open.origin, open.tip_x);
         if self.site_url().is_none() {
             self.close_site_panel(cx);
             return;
@@ -874,8 +893,14 @@ pub(crate) trait SiteControlsHost: Sized + 'static {
         let snapshot = self.site_snapshot(window);
         let height = snapshot.height();
         let bounds = gpui::Bounds::new(window.bounds().origin + origin, size(px(WIDTH), px(height + ARROW)));
+        let dark = snapshot.dark;
         view.update(cx, |panel, cx| panel.set_snapshot(snapshot, cx));
-        handle.update(cx, |_, popup, _| crate::platform::place_window(popup, bounds)).ok();
+        handle
+            .update(cx, |_, popup, _| {
+                crate::platform::place_window(popup, bounds);
+                crate::platform::popover_material(popup, Some(tip_x), ARROW, Some(dark));
+            })
+            .ok();
     }
 
     /// A setting's menu: its values, the one in force checked, then All Site Settings….

@@ -343,6 +343,22 @@ pub fn make_popover_window(window: &Window) {
     let _ = window;
 }
 
+/// macOS: the system popover's material behind a popover window's card (made with [`make_popover_window`]), with
+/// its arrow `arrow` tall at the top and its tip `tip` from the leading edge, or none. Elsewhere the card stays the
+/// solid fill the popover draws itself.
+pub fn popover_material(window: &Window, tip: Option<f32>, arrow: f32, dark: Option<bool>) {
+    #[cfg(target_os = "macos")]
+    if let Some(view) = ns_view(window) {
+        // SAFETY: the window's own view, on the main thread.
+        unsafe { openarc_native::popover_material(view, tip.map(f64::from), f64::from(arrow), dark) };
+    }
+    #[cfg(not(target_os = "macos"))]
+    let _ = (window, tip, arrow, dark);
+}
+
+/// Whether popovers show the system's material behind their cards, so they leave their own fill out.
+pub const POPOVER_MATERIAL: bool = cfg!(target_os = "macos");
+
 /// Places a window at `bounds` (global, its top left kept as it grows), where the platform can; elsewhere it resizes.
 pub fn place_window(window: &mut Window, bounds: gpui::Bounds<gpui::Pixels>) {
     #[cfg(target_os = "macos")]

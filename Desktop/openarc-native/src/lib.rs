@@ -77,6 +77,7 @@ mod ffi {
         pub fn oa_native_perform_close(view: *mut c_void);
         pub fn oa_native_ignore_mouse(view: *mut c_void);
         pub fn oa_native_make_popover_window(view: *mut c_void);
+        pub fn oa_native_popover_material(view: *mut c_void, tip: f64, arrow: f64, appearance: i32);
         pub fn oa_native_place_window(view: *mut c_void, x: f64, y: f64, width: f64, height: f64);
         pub fn oa_native_attach_child_window(parent: *mut c_void, child: *mut c_void);
         pub fn oa_native_put_away_child_window(child: *mut c_void);
@@ -621,6 +622,20 @@ pub unsafe fn ignore_mouse(view: *mut std::ffi::c_void) {
 pub unsafe fn make_popover_window(view: *mut std::ffi::c_void) {
     // SAFETY: the caller vouches for the view.
     unsafe { ffi::oa_native_make_popover_window(view) }
+}
+
+/// macOS: puts the system popover's material (the glass `NSPopover` shows on macOS 26) behind what a popover's
+/// window draws, in its card's outline with an arrow `arrow` points tall at its top, the tip `tip` points from the
+/// leading edge (none without a tip); `dark` picks the material's appearance, none follows the app's.
+///
+/// # Safety
+///
+/// `view` must be a live NSView in a window made with [`make_popover_window`], on the main thread.
+#[cfg(target_os = "macos")]
+pub unsafe fn popover_material(view: *mut std::ffi::c_void, tip: Option<f64>, arrow: f64, dark: Option<bool>) {
+    let appearance = dark.map_or(-1, i32::from);
+    // SAFETY: the caller vouches for the view.
+    unsafe { ffi::oa_native_popover_material(view, tip.unwrap_or(-1.), arrow, appearance) }
 }
 
 /// macOS: the system's share picker for `url` below the rect `bounds` (x, y, width, height in points from the view's

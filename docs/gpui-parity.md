@@ -350,9 +350,12 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   an engine has no DevTools, and again on every open page as the appearance changes. The shell follows Settings ▸
   Appearance (`browser.settings.appearancePreference`) as the Mac app applies it (`openarc_native::
   set_app_appearance`; the control file's `appearance`): checked live on the article page with Adaptive Dark Mode
-  on, which turned light and dark again with the appearance. `site-controls`, `-reader-open`, `-dark-open`, `-lit` (the panel, Reader and Dark Mode
-  lit) 6.6–6.8 %: nearly all of it is glyph edges of the panel's dense text, and AppKit's material showing a blur
-  of the sidebar behind it, which the solid fill does not; `site-controls-reader` and `-dark` 0.15 %. Curves
+  on, which turned light and dark again with the appearance. The card shows the popover's own material behind it: on the Mac the popover's
+  window holds the glass `NSPopover` draws on macOS 26 (an `NSGlassEffectView` of the popover's variant, shaped to
+  the card and its arrow, `oa_native_popover_material`; the popover material in a mask of that outline before macOS
+  26), so it blurs what lies behind as AppKit's does; Windows and Linux keep the solid fill. `site-controls`,
+  `-reader-open`, `-dark-open`, `-lit` (the panel, Reader and Dark Mode lit) 5.4–5.6 % (6.6–6.8 % with the solid
+  fill), nearly all of it glyph edges of the panel's dense text and its symbols at 1x; `site-controls-reader` and `-dark` 0.15 %. Curves
   (`site-controls-open-motion`, `-close-motion`): open starts with AppKit's frame and peaks within about 10 ms of
   it, settling some 60 ms sooner; close spans 92 ms in both. Left: Summarize needs Apple Intelligence, which the shell can't reach, so Reader's summary says so (Notify Me and New
   Boost from Description open their sheets from `ui/window/page_extras.rs`); on Windows and Linux the panel shows without the Chrome engine's site
