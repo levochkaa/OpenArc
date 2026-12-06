@@ -461,6 +461,8 @@ pub struct BrowserWindow {
     /// The page has its width for the sidebar's motion before that motion starts.
     page_widened: bool,
     sidebar_width: Pixels,
+    /// The sidebar stands at the window's right edge (Settings ▸ General ▸ Sidebar Position), as of the last render.
+    sidebar_on_right: bool,
     /// When each loading tab started loading: Stop replaces Reload after a moment.
     loading_since: HashMap<TabId, std::time::Instant>,
     loading_indicator: loading_indicator::LoadingIndicator,
@@ -608,6 +610,7 @@ impl BrowserWindow {
             theme_fade: Animated::new(1.),
             page_widened: false,
             sidebar_width: theme::SIDEBAR_WIDTH,
+            sidebar_on_right: crate::ui::settings::prefs::sidebar_on_right(),
             loading_since: HashMap::new(),
             hovered_row: None,
             renaming: None,
@@ -937,8 +940,7 @@ impl BrowserWindow {
         });
         let popup = if crate::platform::PAGES_COVER_THE_WINDOW {
             let inset = theme::CONTENT_EDGE_INSET;
-            let content_left = if self.sidebar_visible { self.sidebar_width } else { inset };
-            let content_width = window.viewport_size().width - content_left - inset;
+            let (content_left, content_width) = self.page_frame_at_rest(window.viewport_size().width);
             let x = content_left + content_width - password_prompt::INSET - password_prompt::WIDTH;
             let y = inset + password_prompt::INSET;
             let height = view.read(cx).height();
@@ -1098,7 +1100,7 @@ impl BrowserWindow {
             });
         let popup = if crate::platform::PAGES_COVER_THE_WINDOW {
             let inset = theme::CONTENT_EDGE_INSET;
-            let content_left = if self.sidebar_visible { self.sidebar_width } else { inset };
+            let (content_left, _) = self.page_frame_at_rest(window.viewport_size().width);
             let x = content_left + permission_prompt::INSET;
             let y = inset + permission_prompt::INSET;
             let height = view.read(cx).height();
@@ -1600,6 +1602,7 @@ impl BrowserWindow {
         let space = self.session.selected_space();
         super::app_menu::MenuState {
             sidebar_visible: self.sidebar_visible,
+            sidebar_on_right: self.sidebar_on_right,
             pinned_collapsed: space.is_pinned_section_collapsed,
             shown_pinned: self.session.shown_tab().is_some_and(|tab| tab.is_pinned()),
             spaces: self.session.spaces().iter().map(|space| space.title.clone()).collect(),
@@ -1880,8 +1883,7 @@ impl BrowserWindow {
         cx: &mut Context<Self>,
     ) -> Option<WindowHandle<find_bar::FindBar>> {
         let inset = theme::CONTENT_EDGE_INSET;
-        let content_left = if self.sidebar_visible { self.sidebar_width } else { inset };
-        let content_width = window.viewport_size().width - content_left - inset;
+        let (content_left, content_width) = self.page_frame_at_rest(window.viewport_size().width);
         let x = content_left + content_width - find_bar::INSET - find_bar::WIDTH;
         let y = inset + find_bar::INSET;
         let options = WindowOptions {
@@ -2497,10 +2499,12 @@ impl BrowserWindow {
             window.request_animation_frame();
         }
         let width = self.sidebar_width;
+        let on_right = self.sidebar_on_right;
+        let window_width = window.viewport_size().width;
         let edge = div()
             .id("browser.sidebar.reveal-edge")
             .absolute()
-            .left(px(0.))
+            .left(if on_right { window_width - theme::CONTENT_EDGE_INSET } else { px(0.) })
             .top(px(0.))
             .bottom(px(0.))
             .w(theme::CONTENT_EDGE_INSET)
@@ -2525,7 +2529,7 @@ impl BrowserWindow {
         if progress <= 0. && self.hover_sidebar.target() == 0. {
             return edge.into_any_element();
         }
-        let left = -width + (HOVER_SIDEBAR_INSET + width) * progress;
+        let left = self.from_sidebar_edge(-width + (HOVER_SIDEBAR_INSET + width) * progress, width, window_width);
         let height = window.viewport_size().height - HOVER_SIDEBAR_INSET * 2.;
         let background = self.render_theme_background(theme, window);
         let sidebar = self.render_sidebar(sidebar_theme, window, cx);
@@ -2538,7 +2542,8 @@ impl BrowserWindow {
             move |_, _, window, _| {
                 let view = view.clone();
                 window.on_mouse_event(move |event: &MouseMoveEvent, phase, _, cx| {
-                    if phase != gpui::DispatchPhase::Capture || event.position.x <= limit {
+                    let from_edge = if on_right { window_width - event.position.x } else { event.position.x };
+                    if phase != gpui::DispatchPhase::Capture || from_edge <= limit {
                         return;
                     }
                     view.update(cx, |this, cx| {
@@ -2587,6 +2592,25 @@ impl BrowserWindow {
             .into_any_element()
     }
 
+    /// `x`, measured from the sidebar's window edge, of a box `width` wide: the same place in the window with the
+    /// sidebar on the left, mirrored across it with the sidebar on the right, as AppKit's layout places its views.
+    pub(super) fn from_sidebar_edge(&self, x: Pixels, width: Pixels, window_width: Pixels) -> Pixels {
+        if self.sidebar_on_right { window_width - x - width } else { x }
+    }
+
+    /// A place `x` from the sidebar's own left edge, in the window, with the sidebar docked where it stands.
+    pub(super) fn in_sidebar(&self, x: Pixels, window: &Window) -> Pixels {
+        if self.sidebar_on_right { window.viewport_size().width - self.sidebar_width + x } else { x }
+    }
+
+    /// The page's left edge and width at rest, beside the sidebar where it stands.
+    pub(super) fn page_frame_at_rest(&self, window_width: Pixels) -> (Pixels, Pixels) {
+        let inset = theme::CONTENT_EDGE_INSET;
+        let leading = if self.sidebar_visible { self.sidebar_width } else { inset };
+        let width = window_width - leading - inset;
+        (self.from_sidebar_edge(leading, width, window_width), width)
+    }
+
     /// The command bar over the page, where the window draws it itself (macOS).
     fn render_command_bar(&self, window: &Window, cx: &mut Context<Self>) -> Option<AnyElement> {
         let open = self.command_bar.as_ref().filter(|open| open.popup.is_none())?;
@@ -2615,6 +2639,7 @@ impl Render for BrowserWindow {
             self.page_drop = None;
         }
         self.renders += 1;
+        self.sidebar_on_right = crate::ui::settings::prefs::sidebar_on_right();
         // The address row notes in this render whether it shows the search prompt (`window/header.rs`).
         self.address_placeholder_before = self.address_placeholder.take();
         if self.renders % 100 == 1 {
@@ -2665,11 +2690,12 @@ impl Render for BrowserWindow {
             window.request_animation_frame();
         }
         let sidebar_shown = hidden < 1. && library_shown < 1.;
-        let sidebar_left = -self.sidebar_width * hidden;
+        let window_width = window.viewport_size().width;
+        // Laid out from the sidebar's edge: a sidebar on the right mirrors every place across the window.
+        let sidebar_left = self.from_sidebar_edge(-self.sidebar_width * hidden, self.sidebar_width, window_width);
         // In full screen with the sidebar away the page fills the screen, without the window's insets and corners.
         self.windows.fills_screen = window.is_fullscreen() && !self.sidebar_visible && library_shown == 0.;
         let inset = self.content_edge();
-        let window_width = window.viewport_size().width;
         let sidebar_content_left = self.sidebar_width + (inset - self.sidebar_width) * hidden;
         let library_reserved = self.library_reserved_width(window_width);
         let content_left = sidebar_content_left + (library_reserved - sidebar_content_left) * library_shown;
@@ -2686,6 +2712,8 @@ impl Render for BrowserWindow {
             content_left
         };
         let content_width = window_width - page_frame_left - inset;
+        let content_left = self.from_sidebar_edge(content_left, content_width, window_width);
+        let page_frame_left = self.from_sidebar_edge(page_frame_left, content_width, window_width);
         let selected_theme = self.shown_space_theme();
         // The sidebar's text and fills follow the selected Space's theme.
         let sidebar_theme = selected_theme.as_ref().map_or(theme, space_theme::sidebar_theme);
@@ -2717,7 +2745,8 @@ impl Render for BrowserWindow {
             let width = self.library_width(window_width);
             let height = window.viewport_size().height;
             let panel = self.render_library(width, height, &sidebar_theme, window, cx);
-            div().absolute().top(px(0.)).bottom(px(0.)).left(-width * (1. - library_shown)).w(width).child(panel)
+            let left = self.from_sidebar_edge(-width * (1. - library_shown), width, window_width);
+            div().absolute().top(px(0.)).bottom(px(0.)).left(left).w(width).child(panel)
         });
         // The bar above the page while it loads, in the theme's title color or the window's text color.
         let loading = self.session.shown_tab().is_some_and(|tab| tab.loading);
@@ -2740,7 +2769,7 @@ impl Render for BrowserWindow {
         );
         let final_left = self.sidebar_width + (inset - self.sidebar_width) * self.sidebar_hidden.target();
         let indicator = self.loading_indicator.render(
-            final_left + (window_width - final_left - inset) / 2.,
+            self.from_sidebar_edge(final_left + (window_width - final_left - inset) / 2., px(0.), window_width),
             indicator_color,
             window,
         );
@@ -2828,7 +2857,10 @@ impl Render for BrowserWindow {
                 // Over the page, a held tab shows the half it would take; over the sidebar, none.
                 let tab = event.drag(cx).tab.clone();
                 this.tab_drag = Some(tab.clone());
-                let over_page = this.split_area.is_some_and(|area| event.event.position.x >= area.origin.x);
+                let over_page = this.split_area.is_some_and(|area| {
+                    let x = event.event.position.x;
+                    x >= area.origin.x && x <= area.right()
+                });
                 let drop = over_page.then(|| this.page_drop_at(&tab, event.event.position)).flatten();
                 if this.page_drop != drop {
                     this.page_drop = drop;
@@ -2861,7 +2893,11 @@ impl Render for BrowserWindow {
                         .absolute()
                         .top(px(0.))
                         .bottom(px(0.))
-                        .left(sidebar_left + self.sidebar_width - theme::SIDEBAR_OUTER_PADDING)
+                        .left(if self.sidebar_on_right {
+                            sidebar_left
+                        } else {
+                            sidebar_left + self.sidebar_width - theme::SIDEBAR_OUTER_PADDING
+                        })
                         .w(theme::SIDEBAR_OUTER_PADDING)
                         .cursor_col_resize()
                         // The handle's line, 2 pt in the edge's middle, once the pointer has rested there (0.5 s) or
@@ -3045,7 +3081,12 @@ impl Render for BrowserWindow {
                         .occlude()
                         .cursor_col_resize()
                         .on_mouse_move(cx.listener(|this, event: &MouseMoveEvent, window, cx| {
-                            let x = event.position.x;
+                            // The sidebar's width at the pointer, from the window's edge it stands at.
+                            let x = if this.sidebar_on_right {
+                                window.viewport_size().width - event.position.x
+                            } else {
+                                event.position.x
+                            };
                             if x < theme::SIDEBAR_COLLAPSE_DRAG_WIDTH {
                                 // Dragged far enough in, the sidebar hides.
                                 this.resizing_sidebar = false;

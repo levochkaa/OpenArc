@@ -54,6 +54,9 @@ impl BrowserWindow {
         };
         let button_y = theme::SIDEBAR_HEADER_BUTTON_Y;
         let reload_right = -theme::SIDEBAR_HEADER_TRAILING_OVERHANG;
+        // A sidebar on the right mirrors the row, as AppKit's header does: the window controls and the toggle at
+        // the right edge, Back, Forward and Reload at the left.
+        let mirrored = self.sidebar_on_right;
 
         let toggle_tip = self.button_tooltip(
             "browser.sidebar.toggle",
@@ -65,7 +68,7 @@ impl BrowserWindow {
         );
         let toggle = chrome_button_hovered(
             "browser.sidebar.toggle",
-            "sidebar.left",
+            if mirrored { "sidebar.right" } else { "sidebar.left" },
             style,
             PressEffect::Compress,
             true,
@@ -79,7 +82,7 @@ impl BrowserWindow {
         .accessibility_id("browser.sidebar.toggle")
         .aria_label(if self.sidebar_visible { "Hide Sidebar" } else { "Show Sidebar" })
         .absolute()
-        .left(toggle_x)
+        .map(|button| if mirrored { button.right(toggle_x) } else { button.left(toggle_x) })
         .top(button_y)
         .on_click(cx.listener(|this, _, window, cx| this.toggle_sidebar(&ToggleSidebar, window, cx)));
         let back_tip = self.button_tooltip(
@@ -103,7 +106,7 @@ impl BrowserWindow {
         .accessibility_id("browser.site.back")
         .aria_label("Back")
         .absolute()
-        .right(reload_right + step * 2.)
+        .map(|button| if mirrored { button.left(reload_right) } else { button.right(reload_right + step * 2.) })
         .top(button_y)
         .when(can_go_back, |button| {
             button.on_click(cx.listener(|this, _, window, cx| this.go_back(&GoBack, window, cx)))
@@ -129,7 +132,7 @@ impl BrowserWindow {
         .accessibility_id("browser.site.forward")
         .aria_label("Forward")
         .absolute()
-        .right(reload_right + step)
+        .map(|button| if mirrored { button.left(reload_right + step) } else { button.right(reload_right + step) })
         .top(button_y)
         .when(can_go_forward, |button| {
             button.on_click(cx.listener(|this, _, window, cx| this.go_forward(&GoForward, window, cx)))
@@ -159,7 +162,7 @@ impl BrowserWindow {
         .accessibility_id("browser.site.reload")
         .aria_label(if shows_stop { "Stop Loading" } else { "Reload" })
         .absolute()
-        .right(reload_right)
+        .map(|button| if mirrored { button.left(reload_right + step * 2.) } else { button.right(reload_right) })
         .top(button_y)
         .when(has_tab, |button| button.on_click(cx.listener(|this, _, window, cx| this.reload(&Reload, window, cx))));
 
@@ -173,7 +176,13 @@ impl BrowserWindow {
                 row.child(
                     div()
                         .absolute()
-                        .left(theme::SIDEBAR_WINDOW_CONTROLS_LEADING)
+                        .map(|controls| {
+                            if mirrored {
+                                controls.right(theme::SIDEBAR_WINDOW_CONTROLS_LEADING)
+                            } else {
+                                controls.left(theme::SIDEBAR_WINDOW_CONTROLS_LEADING)
+                            }
+                        })
                         .top(px(0.))
                         .h(theme::SIDEBAR_CHROME_BUTTON_SIZE)
                         .flex()
@@ -248,7 +257,10 @@ impl BrowserWindow {
         // The fade at the row's end covers the address with what lies behind it: the row's fill over the window's
         // background there.
         let behind = self.background_at(
-            theme::SIDEBAR_OUTER_PADDING + self.sidebar_width - theme::SIDEBAR_OUTER_PADDING * 3.,
+            self.in_sidebar(
+                theme::SIDEBAR_OUTER_PADDING + self.sidebar_width - theme::SIDEBAR_OUTER_PADDING * 3.,
+                window,
+            ),
             theme::SIDEBAR_OUTER_PADDING
                 + theme::CHROME_BUTTON_SIZE
                 + theme::SIDEBAR_SECTION_SPACING

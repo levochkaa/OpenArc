@@ -2325,7 +2325,8 @@ impl BrowserWindow {
         self.window_handle = Some(window.window_handle());
         let bounds = window.bounds();
         let sidebar = if self.sidebar_visible { self.sidebar_width } else { px(0.) };
-        let mut origin = bounds.origin + gpui::point(sidebar + px(GAP), px(ANCHOR_Y) - HEIGHT / 2.);
+        let x = self.from_sidebar_edge(sidebar + px(GAP), WIDTH, bounds.size.width);
+        let mut origin = bounds.origin + gpui::point(x, px(ANCHOR_Y) - HEIGHT / 2.);
         if let Some(display) = window.display(cx) {
             let visible = display.visible_bounds();
             let margin = px(MARGIN);

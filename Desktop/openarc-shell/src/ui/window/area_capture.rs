@@ -869,9 +869,9 @@ impl BrowserWindow {
             }
         }
         let inset = theme::CONTENT_EDGE_INSET;
-        let left = if self.sidebar_visible { self.sidebar_width } else { inset };
         let viewport = window.viewport_size();
-        Bounds::new(point(left, inset), size(viewport.width - left - inset, viewport.height - inset * 2.))
+        let (left, width) = self.page_frame_at_rest(viewport.width);
+        Bounds::new(point(left, inset), size(width, viewport.height - inset * 2.))
     }
 
     /// A window of its own over the page, which covers the browser window's drawing.

@@ -19,6 +19,14 @@ use super::{
     },
 };
 
+gpui::actions!(
+    openarc,
+    [
+        /// View ▸ Move Sidebar to the Right or Left: the sidebar changes sides in every window.
+        ToggleSidebarPosition
+    ]
+);
+
 /// A menu item the shell does not do yet. Nothing handles it, so its item shows unavailable.
 #[derive(Clone, Debug, PartialEq, Action)]
 #[action(namespace = openarc_menu, no_json)]
@@ -28,6 +36,7 @@ pub struct Unavailable(pub &'static str);
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct MenuState {
     pub sidebar_visible: bool,
+    pub sidebar_on_right: bool,
     pub pinned_collapsed: bool,
     /// The shown tab is pinned: Tabs offers Unpin Tab instead of Pin Tab.
     pub shown_pinned: bool,
@@ -263,7 +272,10 @@ pub fn menus(state: &MenuState) -> Vec<Menu> {
             ])),
             MenuItem::separator(),
             MenuItem::action(if state.sidebar_visible { "Hide Sidebar" } else { "Show Sidebar" }, ToggleSidebar),
-            unavailable("Move Sidebar to the Right"),
+            MenuItem::action(
+                if state.sidebar_on_right { "Move Sidebar to the Left" } else { "Move Sidebar to the Right" },
+                ToggleSidebarPosition,
+            ),
             unavailable("Show Toolbar"),
             unavailable("Customize Toolbar…"),
             unavailable("Show Bookmarks Bar"),

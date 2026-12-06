@@ -673,6 +673,23 @@ pub(crate) fn open_url_as_tab(url: &str, cx: &mut App) {
         .ok();
 }
 
+/// The browser windows, oldest first.
+pub(crate) fn handles(cx: &App) -> Vec<WindowHandle<BrowserWindow>> {
+    cx.try_global::<Windows>()
+        .map(|windows| windows.entries.iter().map(|entry| entry.handle).collect())
+        .unwrap_or_default()
+}
+
+/// Draws every browser window again, as after a setting they read as they lay out changed. Deferred: a menu's action
+/// arrives while its window is being updated, which could not be updated again from inside.
+pub(crate) fn redraw_all(cx: &mut App) {
+    cx.defer(|cx| {
+        for handle in handles(cx) {
+            handle.update(cx, |_, _, cx| cx.notify()).ok();
+        }
+    });
+}
+
 /// Records the windows besides the first, for the next launch, and lets every window go as the app quits.
 fn quit(cx: &mut App) {
     record_additional(cx);

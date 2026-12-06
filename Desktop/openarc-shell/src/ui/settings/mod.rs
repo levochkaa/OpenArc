@@ -497,7 +497,11 @@ pub(crate) fn string_picker(
         true,
         colors,
         window,
-        move |value, _| prefs::set_text(key, Some(value)),
+        move |value, cx| {
+            prefs::set_text(key, Some(value));
+            // The browser windows read some of these as they lay out, such as the sidebar's side.
+            crate::ui::window::windows::redraw_all(cx);
+        },
     )
 }
 

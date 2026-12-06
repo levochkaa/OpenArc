@@ -762,7 +762,10 @@ impl BrowserWindow {
     /// The popover's place: its card centered under the site button, the arrow's tip below it, kept in the window.
     fn site_controls_place(&self, height: f32, window: &Window) -> (gpui::Point<Pixels>, f32) {
         let row_right = if self.sidebar_visible {
-            theme::SIDEBAR_OUTER_PADDING + self.sidebar_width - theme::SIDEBAR_OUTER_PADDING * 2.
+            self.in_sidebar(
+                theme::SIDEBAR_OUTER_PADDING + self.sidebar_width - theme::SIDEBAR_OUTER_PADDING * 2.,
+                window,
+            )
         } else {
             theme::CONTENT_EDGE_INSET + px(64.)
         };

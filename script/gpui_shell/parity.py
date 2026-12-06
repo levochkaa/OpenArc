@@ -1831,6 +1831,20 @@ def tray_remove_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
     return result
 
 
+# Settings that change the browser window, set as a person sets them. View ▸ Move Sidebar to the Right puts the
+# sidebar at the window's right edge, mirroring its header (both interfaces read Settings ▸ General ▸ Sidebar Position
+# as they lay out); hidden and shown there; and back to the left.
+SIDEBAR_SIDE_STEPS: list[dict] = [
+    {"name": "sidebar-right", "menubar_press": "View > Move Sidebar to the Right",
+     "gpui_action": "openarc::ToggleSidebarPosition", "capture": "window", "settle": 1.5},
+    {"name": "sidebar-right-hidden", "keys": ["cmd", "s"], "settle": 1.5},
+    {"name": "sidebar-right-shown", "keys": ["cmd", "s"], "settle": 1.5},
+    {"name": "sidebar-left", "menubar_press": "View > Move Sidebar to the Left",
+     "gpui_action": "openarc::ToggleSidebarPosition", "capture": "window", "settle": 1.5},
+]
+SCENARIO.extend(SIDEBAR_SIDE_STEPS)
+
+
 # MARK: - Settings
 
 # The Settings window, pane by pane, as it opens over the browser window: OpenArc ▸ Settings… in AppKit (the copy's

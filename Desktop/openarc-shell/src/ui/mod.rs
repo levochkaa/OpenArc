@@ -92,6 +92,11 @@ pub fn install(cx: &mut App) {
     cx.on_action(|_: &window::HideOtherApps, cx| cx.hide_other_apps());
     cx.on_action(|_: &window::ShowAllApps, cx| cx.unhide_other_apps());
     cx.on_action(|_: &window::BringAllToFront, cx| cx.activate(true));
+    cx.on_action(|_: &app_menu::ToggleSidebarPosition, cx| {
+        settings::prefs::set_sidebar_on_right(!settings::prefs::sidebar_on_right());
+        window::windows::redraw_all(cx);
+        settings::refresh(cx);
+    });
     // After the window the action came through is done with it.
     cx.on_action(|_: &window::windows::NewWindow, cx| cx.defer(window::windows::new_window));
     app_menu::set(&app_menu::MenuState { sidebar_visible: true, ..Default::default() }, cx);

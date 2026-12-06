@@ -51,6 +51,16 @@ pub fn search_engine() -> openarc_core::web::search_engine::CoreSearchEngine {
     }
 }
 
+/// The sidebar stands at the window's right edge (Settings ▸ General ▸ Sidebar Position, View ▸ Move Sidebar), read
+/// as each window lays out, so a change shows at once.
+pub fn sidebar_on_right() -> bool {
+    choice(key::SIDEBAR_POSITION, &["left", "right"], "left") == "right"
+}
+
+pub fn set_sidebar_on_right(right: bool) {
+    set_text(key::SIDEBAR_POSITION, Some(if right { "right" } else { "left" }));
+}
+
 /// The keys, as `BrowserUserPreferencesStore.Key` and the classes that keep their own settings name them.
 pub mod key {
     pub const AUTOMATIC_UPDATES: &str = "browser.settings.automaticUpdatesEnabled";

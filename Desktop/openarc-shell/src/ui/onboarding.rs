@@ -809,6 +809,7 @@ impl Onboarding {
                 .child(sidebar_picture(value == "left", selected, title))
                 .on_click(cx.listener(move |_, _, _, cx| {
                     prefs::set_text(prefs::key::SIDEBAR_POSITION, Some(value));
+                    crate::ui::window::windows::redraw_all(cx);
                     cx.notify();
                 }))
         };
