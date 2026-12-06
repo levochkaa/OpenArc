@@ -43572,6 +43572,18 @@ public func coreSpaceThemeFromStored(stored: String) -> CoreSpaceTheme?  {
 })
 }
 /**
+ * A theme another browser keeps: the preset for its first color, with the colors, wheel, intensity, noise and
+ * texture it sets. `None` without a color.
+ */
+public func coreSpaceThemeImported(theme: CoreImportedTheme) -> CoreSpaceTheme?  {
+    return try!  FfiConverterOptionTypeCoreSpaceTheme.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_space_theme_imported(
+        FfiConverterTypeCoreImportedTheme_lower(theme),uniffiCallStatus
+    )
+})
+}
+/**
  * Moves all colors together so the key color sits `dx`, `dy` points from the editor pad's center.
  */
 public func coreSpaceThemeMovingKey(theme: CoreSpaceTheme, dx: Double, dy: Double) -> CoreSpaceTheme  {
@@ -46511,6 +46523,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_space_theme_from_stored() != 58270) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_space_theme_imported() != 17817) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_space_theme_moving_key() != 64993) {

@@ -317,6 +317,28 @@ pub fn preset(key: CoreThemeColor, color_count: i64, wheel: CoreThemeWheel) -> C
     }
 }
 
+/// A theme another browser keeps: the preset for its first color, with the colors, wheel, intensity, noise and
+/// texture it sets. `None` without a color.
+#[uniffi::export(name = "core_space_theme_imported")]
+pub fn imported(theme: crate::import::sidebar::CoreImportedTheme) -> Option<CoreSpaceTheme> {
+    let key = theme.colors.first()?.clone();
+    let mut result = preset(key, 1, CoreThemeWheel::Complementary);
+    result.colors = theme.colors;
+    if theme.analogous {
+        result.wheel = CoreThemeWheel::Analogous;
+    }
+    if let Some(intensity) = theme.intensity {
+        result.intensity = intensity;
+    }
+    if let Some(noise) = theme.noise {
+        result.noise = noise;
+    }
+    if let Some(texture) = theme.texture {
+        result.texture = texture_named(&texture).unwrap_or(CoreThemeTexture::Grain);
+    }
+    Some(result)
+}
+
 /// Moves all colors together so the key color sits `dx`, `dy` points from the editor pad's center.
 #[uniffi::export(name = "core_space_theme_moving_key")]
 pub fn moving_key(mut theme: CoreSpaceTheme, dx: f64, dy: f64) -> CoreSpaceTheme {
@@ -423,6 +445,12 @@ fn wheel_name(wheel: CoreThemeWheel) -> &'static str {
         CoreThemeWheel::Complementary => "complementary",
         CoreThemeWheel::Analogous => "analogous",
     }
+}
+
+fn texture_named(name: &str) -> Option<CoreThemeTexture> {
+    [CoreThemeTexture::Grain, CoreThemeTexture::Sand, CoreThemeTexture::Denim, CoreThemeTexture::Tweed]
+        .into_iter()
+        .find(|texture| texture_name(*texture) == name)
 }
 
 fn texture_name(texture: CoreThemeTexture) -> &'static str {
@@ -601,3 +629,48 @@ pub use render::{CoreThemePixels, TEXTURE_TILE_POINTS, pixels, texture_darkness,
 
 #[cfg(test)]
 mod fixture_tests;
+
+#[cfg(test)]
+mod imported_tests {
+    use super::*;
+    use crate::import::sidebar::CoreImportedTheme;
+
+    #[test]
+    fn an_imported_theme_keeps_what_its_browser_sets_over_the_preset() {
+        let red = CoreThemeColor { red: 1.0, green: 0.0, blue: 0.0 };
+        let blue = CoreThemeColor { red: 0.0, green: 0.0, blue: 1.0 };
+        let theme = imported(CoreImportedTheme {
+            colors: vec![red.clone(), blue.clone()],
+            analogous: true,
+            intensity: Some(0.4),
+            noise: None,
+            texture: Some("denim".to_owned()),
+        })
+        .unwrap();
+        let preset = preset(red.clone(), 1, CoreThemeWheel::Complementary);
+        assert_eq!(theme.colors, vec![red, blue]);
+        assert_eq!(theme.wheel, CoreThemeWheel::Analogous);
+        assert_eq!(theme.intensity, 0.4);
+        assert_eq!(theme.noise, preset.noise);
+        assert_eq!(theme.lightness_at_center, preset.lightness_at_center);
+        assert_eq!(theme.texture, CoreThemeTexture::Denim);
+        let unknown = CoreImportedTheme {
+            colors: vec![CoreThemeColor { red: 0.5, green: 0.5, blue: 0.5 }],
+            analogous: false,
+            intensity: None,
+            noise: None,
+            texture: Some("velvet".to_owned()),
+        };
+        assert_eq!(imported(unknown).unwrap().texture, CoreThemeTexture::Grain);
+        assert!(
+            imported(CoreImportedTheme {
+                colors: vec![],
+                analogous: false,
+                intensity: None,
+                noise: None,
+                texture: None
+            })
+            .is_none()
+        );
+    }
+}

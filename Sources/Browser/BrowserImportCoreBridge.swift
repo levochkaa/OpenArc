@@ -103,21 +103,8 @@ func browserSavedLogins(_ logins: [CoreImportedLogin]) -> [(login: BrowserSavedL
 extension BrowserSpaceTheme {
     /// A theme another browser keeps: the default for its first color, with what it sets.
     init?(_ core: CoreImportedTheme) {
-        guard let key = core.colors.first.map(BrowserSpaceTheme.Color.init) else { return nil }
-        self.init(key: key)
-        colors = core.colors.map(BrowserSpaceTheme.Color.init)
-        if core.analogous {
-            wheel = .analogous
-        }
-        if let intensity = core.intensity {
-            self.intensity = intensity
-        }
-        if let noise = core.noise {
-            self.noise = noise
-        }
-        if let texture = core.texture {
-            self.texture = Texture(rawValue: texture) ?? .grain
-        }
+        guard let theme = coreSpaceThemeImported(theme: core) else { return nil }
+        self.init(theme)
     }
 }
 

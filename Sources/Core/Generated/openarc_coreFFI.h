@@ -3810,6 +3810,11 @@ RustBuffer uniffi_openarc_core_fn_func_core_space_theme_css_variables(RustBuffer
 RustBuffer uniffi_openarc_core_fn_func_core_space_theme_from_stored(RustBuffer stored, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_SPACE_THEME_IMPORTED
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_SPACE_THEME_IMPORTED
+RustBuffer uniffi_openarc_core_fn_func_core_space_theme_imported(RustBuffer theme, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_SPACE_THEME_MOVING_KEY
 #define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_SPACE_THEME_MOVING_KEY
 RustBuffer uniffi_openarc_core_fn_func_core_space_theme_moving_key(RustBuffer theme, double dx, double dy, RustCallStatus *_Nonnull out_status
@@ -7265,6 +7270,12 @@ uint16_t uniffi_openarc_core_checksum_func_core_space_theme_css_variables(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_SPACE_THEME_FROM_STORED
 #define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_SPACE_THEME_FROM_STORED
 uint16_t uniffi_openarc_core_checksum_func_core_space_theme_from_stored(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_SPACE_THEME_IMPORTED
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_SPACE_THEME_IMPORTED
+uint16_t uniffi_openarc_core_checksum_func_core_space_theme_imported(void
     
 );
 #endif
