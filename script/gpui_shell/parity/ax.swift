@@ -38,7 +38,8 @@ func milliseconds() -> Double { Double(clock_gettime_nsec_np(CLOCK_UPTIME_RAW)) 
 /// Posts one combo to the process; false when a part is unknown.
 func post(_ combo: String, to pid: pid_t) -> Bool {
     // Characters typed with Shift, by the key under them.
-    let shifted: [String: String] = [":": ";", "?": "/", "_": "-", "+": "=", "&": "7", "%": "5", "#": "3"]
+    let shifted: [String: String] = [":": ";", "?": "/", "_": "-", "+": "=", "&": "7", "%": "5", "#": "3",
+                                    "*": "8", "~": "`", "!": "1", "(": "9", ")": "0"]
     var parts = combo == "+" ? ["+"] : combo.split(separator: "+").map(String.init)
     let typed = parts.last ?? ""
     var shift = false
@@ -346,6 +347,25 @@ case "fillfield":
         exit(1)
     }
     exit(AXUIElementSetAttributeValue(field, kAXValueAttribute as CFString, arguments[3] as CFString) == .success ? 0 : 1)
+case "focus":
+    // Puts the keyboard in the element with this identifier, as a click in a text field does: a window in the
+    // background gives none of its fields the keyboard on its own.
+    guard arguments.count > 3 else { exit(2) }
+    var target: AXUIElement?
+    for window in windows where target == nil {
+        _ = walk(window) { element in
+            if attribute(element, kAXIdentifierAttribute) as? String == arguments[3] {
+                target = element
+                return false
+            }
+            return true
+        }
+    }
+    guard let target else {
+        FileHandle.standardError.write("no element \(arguments[3])\n".data(using: .utf8)!)
+        exit(1)
+    }
+    exit(AXUIElementSetAttributeValue(target, kAXFocusedAttribute as CFString, kCFBooleanTrue) == .success ? 0 : 1)
 case "presslabel":
     // Presses the first button labelled so in any of the app's windows, popovers included: for controls AppKit
     // gives no identifier, as the theme editor's.

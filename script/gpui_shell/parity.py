@@ -652,6 +652,23 @@ SCENARIO: list[dict] = [
     # A two-color swatch chosen in it: the card and the window take the theme.
     {"name": "theme-swatch", "menubar_press": "Spaces > Edit Theme…", "gpui_action": "openarc::EditSpaceTheme",
      "settle": 2.0, "press_label": "Pink and Orange", "after_press": 1.5},
+    # File ▸ New Note: an empty note in a new tab at the top of Today, the keyboard in its title; then a title, a
+    # line, a heading, a list and a numbered item typed with their Markdown shortcuts; then the last word selected,
+    # which shows the format bar, and made bold from it.
+    {"name": "new-note", "menubar_press": "File > New Note", "gpui_action": "openarc::NewNote", "capture": "window",
+     "settle": 1.5},
+    {"name": "note-typed", "focus": "browser.note.title", "type": "Groceries\nBuy milk and bread today\n# Plan\n- eggs\n- butter\n1. call Ann",
+     "settle": 1.5},
+    {"name": "note-selected", "keys": ["shift", "alt", "left"], "settle": 1.0},
+    {"name": "note-formatted", "press": "browser.note.format.bold", "settle": 1.0},
+    {"name": "note-italic", "press": "browser.note.format.italic", "settle": 1.0},
+    {"name": "note-bulleted", "press": "browser.note.format.bulleted", "settle": 1.0},
+    # An address typed before a space becomes a link, in a new item of the list.
+    {"name": "note-link-typed", "keys": ["right"], "type": "\nhttps://example.com see", "settle": 1.2},
+    # The command bar finds the note by a word of its text: its title, and a line around the word.
+    {"name": "note-search-open", "keys": ["cmd", "t"], "settle": 0.8},
+    {"name": "note-search", "type": "butter", "settle": 1.5},
+    {"name": "note-search-closed", "keys": ["escape"], "settle": 0.8},
 ]
 
 
@@ -722,6 +739,10 @@ def play(steps: list[dict], out: Path, pointer: bool, mac_free: bool = False) ->
 
 def act(step: dict, copy: Copy, sent: dict | None = None) -> str | None:
     moment = time.clock_gettime_ns(time.CLOCK_UPTIME_RAW) / 1e6
+    if "focus" in step:
+        # A field takes the keyboard first, as a click in it gives it.
+        run([str(BIN / "ax"), "focus", str(copy.pid), step["focus"]], check=False)
+        time.sleep(0.3)
     if "keys" in step:
         moment = copy.keys(step["keys"])
     if "type" in step:
