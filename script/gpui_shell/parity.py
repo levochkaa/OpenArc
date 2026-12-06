@@ -1237,10 +1237,10 @@ def tray_remove_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
     before and after, and both menus read."""
     name = step["name"]
     result: dict = {"name": name}
-    # The button sits at the dock's leading end in both windows.
-    button = hover_frame({"hover": "browser.sidebar.library"}, copies) or [WINDOW_FRAME[0] + 18,
-                                                                         WINDOW_FRAME[1] + WINDOW_FRAME[3] - 34, 28, 28]
-    x, y, width, height = button
+    # The button sits at the dock's leading end in both windows; other identifiers start with its own.
+    found = [e["frame"] for e in copies[1].elements("browser.sidebar.library") if e["id"] == "browser.sidebar.library"]
+    x, y, width, height = found[0] if found else [WINDOW_FRAME[0] + 10, WINDOW_FRAME[1] + 778, 28, 28]
+    result["button"] = [x, y, width, height]
     menus = {}
     # GPUI's tray rows are listed over accessibility, AppKit's are not: the GPUI copy goes first and lends AppKit
     # the row's frame, as both lay out alike.

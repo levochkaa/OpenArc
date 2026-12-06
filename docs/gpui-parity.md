@@ -341,7 +341,7 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   0.25 s); Space creation (`BrowserSpaceCreationView`), icons (`BrowserSpaceIconCatalog`), profiles per Space. GPUI:
   dots that switch Spaces at once. The + over the dock opens the floating menu (`window/create.rs`,
   `ui/floating_menu.rs`) where AppKit's opens, its tail on the button and its plus turned into a cross (`create-menu`
-  6.0 %: New Boost shows unavailable, as the shell has none; New Easel and New Note make one; New Split is Add Split
+  6.0 %: New Boost opens the Boost editor on a website; New Easel and New Note make one; New Split is Add Split
   View; 6.9 % in a whole run: AppKit's card capture takes in the window under the card's transparent corners, there a
   selected row and the mini player, where GPUI's panel is a window of its own and its capture shows none of it). New Space (that
   menu and Spaces ▸ New Space…) slides in the page after the last Space with the Favorites and the address row
@@ -424,7 +424,12 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   before it returns (0.14 s); a row opens its file, its menu copies, opens, shows or trashes it, a running one shows
   its ring and Cancel. The list fades into a color sampled from the sidebar's background, as GPUI has no masks; a
   row's date reads the file's creation time where AppKit reads when it was added to the folder (a minute apart in
-  the run). Left: dragging a tray row's file out, and its full name as a tooltip.
+  the run). A click on a file previews it over the window with the tray's other files beside it (the QuickLook
+  panel, `openarc_native::preview_files`, as `BrowserDownloadPreview`); its menu's Remove from List takes it out of
+  the tray and leaves it in its folder, an older file taking its place (kept where the Mac app keeps it,
+  `browser.downloads.hiddenTrayPaths`, the newest 300); a running download's Cancel shows its hover background while
+  its row is hovered; a file that is no picture shows its QuickLook thumbnail (a document's page), its icon until it
+  comes (`tray-remove`). Left: dragging a tray row's file out, and its full name as a tooltip.
   GPUI: the Library (`window/library.rs`) takes the sidebar's place from Window ▸ Open Library… (⇧⌘L), View
   Downloads (⇧⌘J) and the Library button (Downloads while one runs), sliding in on the 0.2 s critically damped spring
   while the sidebar fades and the page makes room; moving to or from Spaces widens or narrows it on the same spring.
@@ -456,7 +461,12 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   pictures in the run's downloads). Easels shows a card per Easel, the latest changed first: a framed panel with the
   pink Easel mark over its bold name (three lines at most); a click opens it, its menu has Open and Delete Easel…
   (`easel-library` 0.4 %; the fixture's run starts with none, so `library-easels` shows the empty state). Boosts and
-  Mobile show the empty state, as the shell has neither.
+  Boosts lists each Boost, several of one site on rows of their own (`boost-library` 0.6 %, `boost-two-library` 0.6 %,
+  `boost-two-switch` 0.6 %); Mobile
+  shows the empty state, as the shell has none. A finished download's row shows the file itself, as the tray does
+  (the picture, or its QuickLook thumbnail; `library-download-thumbnails` 0.6 %), and a click previews it over the
+  window among the other finished downloads (`library-download-preview`: the same panel and file, which QuickLook
+  sizes 761 by 1015 pt for AppKit's copy and 566 by 763 pt for the shell's).
 - Notes (`BrowserNoteEditorView`). GPUI: a tab at `openarc://notes/<id>` loads no page; the note's editor
   (`ui/note_editor.rs`, `window/notes.rs`) fills its page's frame or its Split View pane. The notes are the profile
   database's, read and written through the core's store (`notes.rs`), so both interfaces open the same notes; the
@@ -518,7 +528,22 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   the split's command bar as AppKit does) and live captures refreshing from their page (both need the engine's
   region capture), tool tooltips, the cards' press scale, and the color picker, text menu, menus, typing and drops
   checked against AppKit in the harness (they need the pointer).
-- Boosts editors; Settings; About; onboarding; import; task manager; picture in picture.
+- Boosts (`BrowserBoostEditorViewController`, `BrowserChromeModel+Boosts`). GPUI: `boosts.rs` keeps them where the
+  Mac app does and the core matches and scripts them; a site may keep several, each known by its identity
+  (`BoostTarget`, as `BrowserBoostTarget`), and every Boost of the closest domain with one applies, in the order they
+  were made. Edit Boost (View menu, the + menu) opens the editor on the page's first Boost or a new one, New Boost
+  (the control file's `new-boost`) one more; the editor, zapping, Code, rename and delete work on one Boost and leave
+  the site's others; the Library lists each with its switch. The colors go through the core's style script, so the
+  Chrome engine paints them itself and pictures keep theirs (`<meta id="openarc-boost-colors">`, `boost-two`
+  0.1–0.3 %).
+  Left: the site control center, where AppKit lists the site's Boosts a row each and has New Boost…, is not in the
+  shell yet (its button does nothing), so nothing but the control file makes a second Boost of a site.
+- Picture in Picture. The Chrome engine's video window (`video_overlay_window_native_widget_mac.mm`) hides Chrome's
+  controls and posts `OpenArcPictureInPictureStateDidChange` for the app to draw its own over the video
+  (`BrowserPictureInPictureWindow`: the site's host on top, play, seek, volume, pinch and scroll to resize). The
+  shell has none of that window yet: a video it sends to Picture in Picture plays in the engine's window without
+  controls.
+- Settings; About; onboarding; import; task manager.
 - The mini players over the footer (`BrowserMiniPlayerNSView`): a page with sound in the background, a call or a
   video gets a row with its controls above the dock, and the list ends above it. GPUI: `window/mini_player.rs` over
   `media.rs` (the model's `BrowserTabMedia`: start order, Close until it plays again, two at most, calls first, no
@@ -526,7 +551,8 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   and next track (disabled without the page's Media Session tracks), play or pause, the speaker; a call's microphone
   and camera. Hover grows it by the title row with Close and, for a video, Picture in Picture (0.2 s ease-in-out,
   0.17 s ease-out back), a long title scrolls 30 pt a second resting 1.5 s at each end, a 0.5 s press on the speaker
-  opens the volume row. Leaving a tab whose video plays moves it to Picture in Picture (Settings'
+  opens the volume row; the pointer leaving the player while the speaker is held closes it, and the volume row stays
+  shut. Paused media keeps its player (the engine reports `paused`). Leaving a tab whose video plays moves it to Picture in Picture (Settings'
   `pictureInPictureEnabled`), coming back takes it out, and the window's "back to tab" shows the tab. The Chrome
   engine's shim reports what a page plays (`didChangeMediaAudible:playing:paused:video:title:`), Picture in Picture
   and capture, and sends `controlMedia:`, `setMediaVolume:` and `setPictureInPicture:`; the engine itself is
@@ -596,7 +622,8 @@ Checked live on Linux (WSL, Xvfb, `script/gpui_shell.sh linux-run -- --openarc-e
   without, as Chrome's implied `noopener` does. Both become shell tabs with their contents.
 - **Find in page:** Chrome's `FindTabHelper` finds and highlights; the shell's find bar shows in a pop-up window
   over the page (a page's X11 window covers anything the GPUI window draws there).
-- **Downloads:** Chrome saves them (to `~/Downloads`) and reports each to the shell (`download_updated`), which
+- **Downloads:** Chrome saves them (to the folder chosen in Settings, else `~/Downloads`, which the shim tells the
+  engine as the Mac app does, `setDownloadDirectory:`) and reports each to the shell (`download_updated`), which
   lists them in AppKit's tray above the Library button (`downloads.rs`: name, state, progress, Open and Show in
   Folder, Clear Finished; ⇧⌘J). While one runs, the button shows a download arrow and a dot. The shell has no
   Library window yet, so the button opens the tray.
