@@ -1189,7 +1189,7 @@ final class BrowserPictureInPictureOverlayView: NSView {
     }
 
     private func applyState() {
-        siteButton.setSite(host: BrowserPictureInPictureState.displayHost(state.sourceTitle), favicon: state.favicon)
+        siteButton.setSite(host: BrowserPictureInPictureState.displayHost(state.sourceTitle))
         let playing = state.playing && !state.ended
         playButton.setSymbol(
             state.ended ? "arrow.counterclockwise" : playing ? "pause.fill" : "play.fill",
@@ -1733,23 +1733,25 @@ final class BrowserPictureInPictureButton: NSView {
 
 // MARK: - BrowserPictureInPictureSiteButton
 
-/// The site's icon and name in the middle of the top bar, which go back to the tab.
+/// The site's name in the middle of the top bar, which goes back to the tab.
 final class BrowserPictureInPictureSiteButton: NSView {
+    // MARK: Private
+
+    /// Text only, cut at its end when the buttons leave too little room.
+    private static let padding: CGFloat = 8
+
     override var isFlipped: Bool { true }
     override var mouseDownCanMoveWindow: Bool { false }
 
     override var fittingSize: NSSize {
         let text = label.cell?.cellSize ?? label.attributedStringValue.size()
-        return NSSize(width: ceil(6 + 16 + 6 + text.width + 8), height: 24)
+        return NSSize(width: ceil(Self.padding + text.width + Self.padding), height: 24)
     }
 
     // MARK: Internal
 
     var onPress: () -> Void = {}
 
-    // MARK: Private
-
-    private let icon = NSImageView()
     private let label = NSTextField(labelWithString: "")
     private var trackingArea: NSTrackingArea?
 
@@ -1758,12 +1760,10 @@ final class BrowserPictureInPictureSiteButton: NSView {
         wantsLayer = true
         layer?.cornerRadius = 6
         layer?.cornerCurve = .continuous
-        icon.imageScaling = .scaleProportionallyUpOrDown
         label.font = .systemFont(ofSize: 13, weight: .semibold)
         label.textColor = .white
-        label.lineBreakMode = .byTruncatingHead
+        label.lineBreakMode = .byTruncatingTail
         label.alignment = .center
-        addSubview(icon)
         addSubview(label)
         setAccessibilityLabel(BrowserStrings.pictureInPictureBackToTab)
     }
@@ -1774,12 +1774,11 @@ final class BrowserPictureInPictureSiteButton: NSView {
 
     override func layout() {
         super.layout()
-        icon.frame = NSRect(x: 6, y: (bounds.height - 16) / 2, width: 16, height: 16)
         let text = label.cell?.cellSize ?? label.attributedStringValue.size()
         label.frame = NSRect(
-            x: icon.frame.maxX + 6,
+            x: Self.padding,
             y: (bounds.height - ceil(text.height)) / 2,
-            width: max(bounds.width - icon.frame.maxX - 6 - 6, 0),
+            width: max(bounds.width - 2 * Self.padding, 0),
             height: ceil(text.height),
         )
     }
@@ -1822,10 +1821,8 @@ final class BrowserPictureInPictureSiteButton: NSView {
         return true
     }
 
-    func setSite(host: String, favicon: NSImage?) {
+    func setSite(host: String) {
         label.stringValue = host
-        icon.image = favicon ?? NSImage(systemSymbolName: "globe", accessibilityDescription: nil)
-        icon.contentTintColor = favicon == nil ? .white : nil
         toolTip = BrowserStrings.pictureInPictureBackToTab
         needsLayout = true
     }
