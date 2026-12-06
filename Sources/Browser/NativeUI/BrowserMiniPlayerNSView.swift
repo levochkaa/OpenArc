@@ -180,6 +180,13 @@ final class BrowserMiniPlayerNSView: NSView {
             guard let self else { return }
             setShowsVolume(!showsVolume)
         }
+        // The volume row grew the player inside the button's tracking loop, and an area made
+        // there never reports the pointer leaving: make it again once the press ends.
+        muteButton.onRelease = { [weak self] in
+            guard let self, let window else { return }
+            updateTrackingAreas()
+            closeIfPointerLeft(at: window.mouseLocationOutsideOfEventStream)
+        }
         tabButton.setAccessibilityIdentifier("browser.mini-player.tab")
         previousButton.setAccessibilityIdentifier("browser.mini-player.previous")
         playButton.setAccessibilityIdentifier("browser.mini-player.play-pause")
