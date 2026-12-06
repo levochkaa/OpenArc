@@ -316,6 +316,7 @@ pub struct MenuEntry {
     symbol: *const std::ffi::c_char,
     share_url: *const std::ffi::c_char,
     share_subject: *const std::ffi::c_char,
+    header: bool,
 }
 
 /// A menu item's shortcut keys, as the shim takes them.
@@ -341,6 +342,8 @@ pub struct MenuItem {
     /// Makes it a submenu of the system's sharing services for this address, with this subject. A service chosen
     /// shares there and then.
     pub share: Option<(String, String)>,
+    /// Makes it a section header over the items after it, as `NSMenuItem.sectionHeader` shows one.
+    pub header: bool,
 }
 
 impl MenuItem {
@@ -365,6 +368,11 @@ impl MenuItem {
     pub fn symbol(mut self, name: &str) -> Self {
         self.symbol = Some(name.to_owned());
         self
+    }
+
+    /// A section header over the items after it.
+    pub fn header(title: impl Into<String>) -> Self {
+        Self { title: Some(title.into()), header: true, ..Self::default() }
     }
 }
 
@@ -405,6 +413,7 @@ pub unsafe fn popup_menu(view: *mut std::ffi::c_void, x: f64, y: f64, items: &[M
             symbol: pointer(symbol),
             share_url: pointer(share_url),
             share_subject: pointer(share_subject),
+            header: item.header,
         })
         .collect();
     // SAFETY: the entries and their strings outlive the call; the caller vouches for the view.

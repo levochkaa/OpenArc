@@ -231,7 +231,7 @@ impl BrowserWindow {
         use openarc_native::MenuItem;
         let Some(anchor) = crate::platform::MenuAnchor::of(window) else { return };
         let entries = self.recently_closed();
-        let mut items = vec![MenuItem::new("Recently Closed", false)];
+        let mut items = vec![MenuItem::header("Recently Closed")];
         if entries.is_empty() {
             items.push(MenuItem::new("No Closed Tabs", false));
         } else {

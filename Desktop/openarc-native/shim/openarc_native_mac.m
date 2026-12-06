@@ -269,7 +269,8 @@ uint8_t* oa_native_fetch_page(const char* url, const char* user_agent, const cha
 
 /// A menu item for `oa_native_popup_menu`: `depth` nests it under the last item one level up; a NULL title is a
 /// separator. `key` and `modifiers` (1 command, 2 shift, 4 option, 8 control) show its shortcut, `symbol` names an SF
-/// Symbol for its image, and `share_url` makes it a submenu of the sharing services for that address.
+/// Symbol for its image, `share_url` makes it a submenu of the sharing services for that address, and `header` makes it
+/// a section header.
 typedef struct oa_native_menu_item {
   const char* title;
   int32_t depth;
@@ -280,6 +281,7 @@ typedef struct oa_native_menu_item {
   const char* symbol;
   const char* share_url;
   const char* share_subject;
+  bool header;
 } oa_native_menu_item;
 
 @interface OpenArcShellMenuTarget : NSObject
@@ -346,6 +348,11 @@ int32_t oa_native_popup_menu(void* view, double x, double y, const oa_native_men
       NSMenu* menu = levels.lastObject;
       if (!item.title) {
         [menu addItem:NSMenuItem.separatorItem];
+        last = nil;
+        continue;
+      }
+      if (item.header) {
+        [menu addItem:[NSMenuItem sectionHeaderWithTitle:[NSString stringWithUTF8String:item.title]]];
         last = nil;
         continue;
       }
