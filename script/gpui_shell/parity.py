@@ -1381,6 +1381,12 @@ def play_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
         result.update(compare(name, shots["appkit"], shots["gpui"], out))
         result["menu_differs"] = menu_differs
         return result
+    if "settings" in step:
+        return settings_step(step, copies, out)
+    if step.get("about"):
+        return about_step(step, copies, out)
+    if "onboarding" in step:
+        return onboarding_step(step, copies, out)
     if "tray_remove" in step:
         return tray_remove_step(step, copies, out)
     if "windows" in step:
@@ -1756,6 +1762,187 @@ def tray_remove_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
     shown = compare(f"{name}-shown", out / f"{name}-shown.appkit.png", out / f"{name}-shown.gpui.png", out)
     result["shown"] = shown
     result.update(compare(name, out / f"{name}.appkit.png", out / f"{name}.gpui.png", out))
+    return result
+
+
+# MARK: - Settings
+
+# The Settings window, pane by pane, as it opens over the browser window: OpenArc ▸ Settings… in AppKit (the copy's
+# menus take a press over accessibility), the same action through the control file in the GPUI copy. Each step shows
+# a pane through its toolbar item and captures the window. They run last: the Settings window stays open, and other
+# steps count windows of its size as browser windows. Profiles reads the copy's own keychain items, kept apart from
+# the person's by the runtime suffix.
+SETTINGS_PANES = ["Accounts", "General", "Profiles", "Max", "Links", "Shortcuts", "Icon", "Advanced"]
+SETTINGS_STEPS: list[dict] = [
+    {"name": f"settings-{pane.lower()}", "settings": pane, "settle": 1.5} for pane in SETTINGS_PANES
+]
+SCENARIO.extend(SETTINGS_STEPS)
+# About OpenArc: a window of its own, centered on the screen. The copies' names differ ("OpenArc Parity AppKit",
+# "… GPUI"), which the name line shows.
+SCENARIO.append({"name": "about", "about": True, "settle": 1.5})
+# The task manager: its rows are each copy's own processes, so only the window, header and button compare.
+SCENARIO.append({"name": "task-manager", "about": True, "window_width": 620, "menu_path":
+                 "Help > Troubleshooting > Open Task Manager", "gpui_action": "openarc::OpenTaskManager",
+                 "settle": 3.0})
+# The first-run welcome: both copies start again with --show-onboarding (their defaults mark it done), and each step
+# after the first presses the step's first button (Skip, Continue, Not Now), as AppKit's all carry one identifier.
+ONBOARDING_STEPS: list[dict] = [
+    {"name": f"onboarding-{step}", "onboarding": step, "settle": 1.5}
+    for step in ("welcome", "import", "look", "default", "done")
+]
+SCENARIO.extend(ONBOARDING_STEPS)
+
+
+def settings_window(copy: Copy) -> dict | None:
+    """The copy's Settings window: on screen, beside its browser window, 684 pt wide."""
+    found = cua("list_windows", {"pid": copy.pid}).get("windows", [])
+    return next((w for w in found if w["window_id"] != copy.window and w.get("is_on_screen")
+                 and round(w["bounds"]["width"]) == 684 and w.get("title") != "OpenArc Engine Host"), None)
+
+
+def press_toolbar_item(copy: Copy, window: dict, title: str) -> bool:
+    """Shows a pane: GPUI's toolbar items carry identifiers; AppKit's are buttons titled with the pane, pressed by
+    their row in a fresh accessibility read (its tree lists the toolbar after the pane's content)."""
+    if copy.gpui:
+        return bool(wait_until(lambda: copy.press(f"browser.settings.pane.{title.lower()}"), 5, 0.5))
+    import re
+    state = cua("get_window_state", {"pid": copy.pid, "window_id": window["window_id"],
+                                      "include_accessibility_tree": True, "query": title})
+    found = re.search(r'\[(\d+)\] AXButton "' + re.escape(title) + '"', state.get("tree_markdown", ""))
+    if not found:
+        return False
+    try:
+        cua("click", {"element_token": f"{state['snapshot_id']}:{found.group(1)}"})
+    except RuntimeError:
+        # The pane switch can outlast the press's reply, which then reads as not completed.
+        pass
+    note_own_input()
+    return True
+
+
+def capture_settings(copy: Copy, window: dict, path: Path) -> None:
+    """The Settings window alone. A capture of a child window holds its parent's frame too; the window's own rect
+    is cut out of it."""
+    whole = path.with_suffix(".whole.png")
+    run(["/usr/sbin/screencapture", "-x", "-o", f"-l{window['window_id']}", str(whole)])
+    image = Image.open(whole)
+    bounds = window["bounds"]
+    main = next((w["bounds"] for w in cua("list_windows", {"pid": copy.pid}).get("windows", [])
+                 if w["window_id"] == copy.window), bounds)
+    scale = image.size[0] / main["width"]
+    if abs(image.size[0] - bounds["width"] * scale) < 2:
+        image.save(path)
+    else:
+        x, y = (bounds["x"] - main["x"]) * scale, (bounds["y"] - main["y"]) * scale
+        image.crop((round(x), round(y), round(x + bounds["width"] * scale),
+                    round(y + bounds["height"] * scale))).save(path)
+    whole.unlink(missing_ok=True)
+
+
+def onboarding_window(copy: Copy) -> dict | None:
+    found = cua("list_windows", {"pid": copy.pid}).get("windows", [])
+    return next((w for w in found if w.get("is_on_screen") and round(w["bounds"]["width"]) == 820), None)
+
+
+def onboarding_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
+    name = step["name"]
+    result: dict = {"name": name}
+    for copy in copies:
+        if step["onboarding"] == "welcome":
+            copy.stop()
+            copy.launch(extra=["--show-onboarding"])
+        elif not wait_until(lambda: copy.press("browser.onboarding.button"), 6, 0.5):
+            result[f"{copy.kind}_problem"] = "no onboarding button"
+    time.sleep(step.get("settle", 1.0))
+    shots = {}
+    for copy in copies:
+        window = wait_until(lambda: onboarding_window(copy), 30, 0.5)
+        if window is None:
+            result[f"{copy.kind}_problem"] = "no welcome window"
+            continue
+        # A step that grows the window animates to its height.
+        time.sleep(0.5)
+        window = onboarding_window(copy) or window
+        path = out / f"{name}.{copy.kind}.png"
+        run(["/usr/sbin/screencapture", "-x", "-o", f"-l{window['window_id']}", str(path)])
+        shots[copy.kind] = path
+        result[f"{copy.kind}_frame"] = [round(window["bounds"][key]) for key in ("x", "y", "width", "height")]
+    if len(shots) == 2:
+        result.update(compare(name, shots["appkit"], shots["gpui"], out))
+    else:
+        result["differs"] = 1.0
+    return result
+
+
+def about_window(copy: Copy, width: int = 440) -> dict | None:
+    found = cua("list_windows", {"pid": copy.pid}).get("windows", [])
+    return next((w for w in found if w.get("is_on_screen") and round(w["bounds"]["width"]) == width), None)
+
+
+def about_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
+    name = step["name"]
+    result: dict = {"name": name}
+    shots = {}
+    width = step.get("window_width", 440)
+    menu_path = step.get("menu_path", "OpenArc > About OpenArc")
+    for copy in copies:
+        if about_window(copy, width) is None:
+            if copy.gpui:
+                answer = copy.control(f"action {step.get('gpui_action', 'openarc::OpenAbout')}")
+                if answer != "ok":
+                    result[f"{copy.kind}_problem"] = answer
+            elif run([str(BIN / "ax"), "menubarpress", str(copy.pid), menu_path], check=False).returncode:
+                result[f"{copy.kind}_problem"] = f"no menu item {menu_path}"
+            note_own_input()
+    time.sleep(step.get("settle", 1.0))
+    for copy in copies:
+        window = wait_until(lambda: about_window(copy, width), 10, 0.3)
+        if window is None:
+            result[f"{copy.kind}_problem"] = "no About window"
+            continue
+        path = out / f"{name}.{copy.kind}.png"
+        run(["/usr/sbin/screencapture", "-x", "-o", f"-l{window['window_id']}", str(path)])
+        shots[copy.kind] = path
+        result[f"{copy.kind}_frame"] = [round(window["bounds"][key]) for key in ("x", "y", "width", "height")]
+    if len(shots) == 2:
+        result.update(compare(name, shots["appkit"], shots["gpui"], out))
+    else:
+        result["differs"] = 1.0
+    return result
+
+
+def settings_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
+    name = step["name"]
+    result: dict = {"name": name}
+    shots = {}
+    for copy in copies:
+        window = settings_window(copy)
+        if window is None:
+            if copy.gpui:
+                answer = copy.control("action openarc::OpenSettings")
+                if answer != "ok":
+                    result[f"{copy.kind}_problem"] = answer
+            elif run([str(BIN / "ax"), "menubarpress", str(copy.pid), "OpenArc > Settings…"], check=False).returncode:
+                result[f"{copy.kind}_problem"] = "no menu item OpenArc > Settings…"
+            note_own_input()
+            window = wait_until(lambda: settings_window(copy), 10, 0.3)
+        if window is None:
+            result[f"{copy.kind}_problem"] = "no Settings window"
+            continue
+        if not press_toolbar_item(copy, window, step["settings"]):
+            result[f"{copy.kind}_problem"] = f"no toolbar item {step['settings']}"
+    time.sleep(step.get("settle", 1.0))
+    for copy in copies:
+        window = settings_window(copy)
+        if window:
+            path = out / f"{name}.{copy.kind}.png"
+            capture_settings(copy, window, path)
+            shots[copy.kind] = path
+            result[f"{copy.kind}_frame"] = [round(window["bounds"][key]) for key in ("x", "y", "width", "height")]
+    if len(shots) == 2:
+        result.update(compare(name, shots["appkit"], shots["gpui"], out))
+    else:
+        result["differs"] = 1.0
     return result
 
 
