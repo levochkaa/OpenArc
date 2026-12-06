@@ -785,6 +785,13 @@ SCENARIO: list[dict] = [
     # View ▸ New Boost from Description…: its kinds of Boosts, and why it cannot write one here.
     {"name": "describe-boost", "menubar_press": "View > New Boost from Description…",
      "gpui_action": "openarc::DescribeBoost", "popup": True, "popup_inset": 0, "settle": 1.2},
+    # File ▸ Install Current Site as App…, offered for a page with a web app manifest: the sheet asking for the app's
+    # name, the manifest's; Escape cancels it.
+    {"name": "install-page-open", "keys": ["cmd", "l"], "settle": 0.5},
+    {"name": "install-page", "type": "openarc-parity.localhost:47731/app.html\n", "settle": 2.5},
+    {"name": "install-site", "menubar_press": "File > Install Current Site as App…",
+     "gpui_action": "openarc::InstallCurrentSiteAsApp", "popup": True, "popup_inset": 0, "settle": 1.2},
+    {"name": "install-page-back", "keys": ["cmd", "["], "settle": 1.5},
     {"name": "pinned-away", "press": "browser.sidebar.tab.", "label": "Blue", "settle": 1.0},
     {"name": "pinned-away-open", "keys": ["cmd", "l"], "settle": 0.5},
     {"name": "pinned-away-loaded", "type": "openarc-parity.localhost:47731/violet.html\n", "settle": 2.0},
@@ -1890,7 +1897,8 @@ def windows_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
 # An installed site's own window: each copy starts a second process for an app bundle the run writes (`Info.plist`
 # with the keys an install records, no launcher: the copy is started with `--web-app-bundle=` as the launcher starts
 # it), on peek.html, whose whole page links to green.html. The window at rest, the app's menus, a click on the link
-# (Back turns on, the title follows), Back, and the window closed, which quits the app.
+# (Back turns on, the title follows), Back, and the window closed, which quits the app. The app's profile loads the
+# smoke test's extension, which its Extensions button's control center lists.
 WEB_APP_STEPS: list[dict] = [
     {"name": "webapp-window", "web_app": "open", "settle": 2.5},
     {"name": "webapp-menus", "web_app": "menubar"},
@@ -1903,6 +1911,8 @@ WEB_APP_STEPS: list[dict] = [
     {"name": "webapp-find-closed", "web_app": "keys", "keys": ["escape"], "settle": 1.0},
     {"name": "webapp-link", "web_app": "click", "at": [400, 300], "settle": 2.0},
     {"name": "webapp-back", "web_app": "keys", "keys": ["cmd", "["], "settle": 2.0},
+    # Extensions: the site control center under the button, as the browser window's; Escape closes it.
+    {"name": "webapp-extensions", "web_app": "popup", "press": "browser.webapp.extensions", "settle": 1.5},
     {"name": "webapp-closed", "web_app": "close", "settle": 1.5},
 ]
 SCENARIO.extend(WEB_APP_STEPS)
@@ -1939,6 +1949,22 @@ def web_app_window(copy: Copy) -> dict | None:
     return max(found, key=lambda w: w["bounds"]["width"] * w["bounds"]["height"], default=None)
 
 
+def web_app_copy(copy: Copy) -> types.SimpleNamespace:
+    """The copy's web app as `capture_popups` takes a copy: its process, window and popover."""
+    app = types.SimpleNamespace(kind=copy.kind, gpui=copy.gpui, pid=WEB_APPS[copy.kind])
+    app.window = (web_app_window(copy) or {}).get("window_id")
+
+    def bounds() -> tuple:
+        window = web_app_window(copy)
+        b = window["bounds"] if window else {"x": 0, "y": 0, "width": 0, "height": 0}
+        return (round(b["x"]), round(b["y"]), round(b["width"]), round(b["height"]))
+
+    app.bounds = bounds
+    app.popup = lambda: Copy.popup(app)
+    app.keys = lambda keys: run([str(BIN / "ax"), "key", str(app.pid), "+".join(keys)], check=False)
+    return app
+
+
 def web_app_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
     name = step["name"]
     result: dict = {"name": name}
@@ -1947,6 +1973,7 @@ def web_app_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
         if step["web_app"] == "open":
             arguments = [f"--web-app-bundle={bundle}", "--no-activate", "--use-mock-keychain",
                          f"--openarc-engine={ENGINE}", f"--remote-debugging-port={WEB_APP_PORTS[copy.kind]}",
+                         f"--load-extension={ROOT / 'script' / 'cef_smoke_test' / 'fixtures' / 'extension'}",
                          # The web app's own socket: the default one is the person's OpenArc's.
                          f"--agent-socket=/tmp/oa-parity-{copy.kind}-web-app.sock"]
             if copy.gpui:
@@ -2004,11 +2031,22 @@ def web_app_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
                                               check=False).stdout.strip(), 20, 0.3):
                     result[f"{copy.kind}_quit_s"] = round(time.monotonic() - closed, 1)
                 else:
-                    # Both interfaces' apps outlive their window here (the engine keeps running): noted, not a
-                    # difference.
+                    result[f"{copy.kind}_problem"] = "the app outlives its window"
                     result[f"{copy.kind}_quit_s"] = None
                     run(["/usr/bin/pkill", "-9", "-f", f"web-app-bundle={bundle}"], check=False)
             WEB_APPS.pop(copy.kind, None)
+    if step["web_app"] == "popup":
+        # Each app's popover, cut and placed as the browser windows' are, then Escape to the app.
+        apps = tuple(web_app_copy(copy) for copy in copies if WEB_APPS.get(copy.kind))
+        for app in apps:
+            run([str(BIN / "ax"), "press", str(app.pid), step["press"]], check=False)
+            note_own_input()
+        time.sleep(step.get("settle", 1.0))
+        result.update(capture_popups(name, apps, out, close=False, gpui_arrow=11))
+        for app in apps:
+            run([str(BIN / "ax"), "key", str(app.pid), "escape"], check=False)
+        time.sleep(0.5)
+        return result
     if step["web_app"] == "more":
         appkit, gpui = result.get("appkit_more", []), result.get("gpui_more", [])
         result["more_only_appkit"] = [item for item in appkit if item not in gpui]

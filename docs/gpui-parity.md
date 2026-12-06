@@ -288,8 +288,29 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   copy started with `--remote-debugging-port` (every copy of this check and of the smoke test) outlived its quit:
   Chrome without a start-up window keeps running for its DevTools client until `Browser.close`. Both interfaces now
   send it at quit (docs/chrome-engine.md); a browser copy's ⌘Q and a web app's ⌘Q or closed window end every process
-  within a second, and a cookie set a second before quitting is there after the relaunch. Left: the extensions'
-  control center (the button is off) and installing a site from the shell (File ▸ Install Current Site as App).
+  within a second, and a cookie set a second before quitting is there after the relaunch (`webapp-closed`: both
+  apps gone at once).
+  - Extensions (`ui/web_app/site_controls.rs`): the browser window's site control center (`SiteControlsHost`, which
+    both windows implement), its card centered under the button and its arrow's tip on the button's bottom edge, as
+    AppKit's popover sits; the app profile's extensions with their popups and menus (`window/extensions.rs`), the
+    site's Boosts, settings and connection, Share, Capture Full Page and "…". An address it links to (Manage, Add
+    Extension, All Site Settings, an extension's page) opens in the app's window over the page, as AppKit's web-app
+    model opens a tab, so it reads the app's own profile. Step `webapp-extensions` (the run's apps load the smoke
+    test's extension): the card's frame and place match AppKit's to the point (940, 46, 236 x 327); it differs 65–72 %
+    because AppKit's popover material takes the light page behind it while GPUI's card is solid, and because the
+    keys only the browser window does (New Boost, Capture, Reader, Dark Mode, Summarize, Notify Me) are off here,
+    and in "…" Manage Boosts, both New Boost items and the video viewer.
+  - File ▸ Install Current Site as App… (`window/web_app_install.rs`), shown only for a website whose page names a web
+    app manifest: once a page has loaded, the core's script (`web_apps/manifest.js`, the one the AppKit tabs run too)
+    reads it through DevTools; the item asks for the name in AppKit's sheet (the manifest's name first), makes the
+    icon from the manifest's (else the favicon) as AppKit draws it, and the core installs the bundle
+    (`web_apps::install`, AppKit's `BrowserWebAppBundleInstaller` rules: names, `Info.plist`, `~/Applications/OpenArc
+    Apps`, a site installed again replaces its app), signed ad hoc, then opens it. Steps `install-page` 0.2 %,
+    `install-site` 0.0 % (the sheet, same place), `install-page-back` 0.2 %. Checked by the core's tests in a temporary folder; the live run stops at the sheet,
+    since the installed app would open and come to the front. AppKit fixes from the comparison: the item never showed
+    on the Chrome engine (the manifest was read only from CEF tabs; it now runs through the page's DevTools), and
+    Back from a tab's first page went to the blank page the tab was made with (a Chrome page keeps it as its first
+    entry), as ⌘[ in a web app's window did.
 
 ### Sidebar header and site controls
 
