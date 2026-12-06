@@ -2,6 +2,8 @@
 
 #import <Cocoa/Cocoa.h>
 #import <ImageIO/ImageIO.h>
+#import <QuickLookThumbnailing/QuickLookThumbnailing.h>
+#import <Quartz/Quartz.h>
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 #import <objc/runtime.h>
 
@@ -714,6 +716,136 @@ uint8_t* oa_native_file_icon_png(const char* extension, double points, double sc
     memcpy(bytes, png.bytes, png.length);
     *length = png.length;
     return bytes;
+  }
+}
+
+/// A file's QuickLook thumbnail, `points` a side at `scale` pixels a point, as PNG; NULL when QuickLook has none
+/// (the caller shows the file's icon). Waits for QuickLook: call it off the main thread. The caller frees it with
+/// `oa_native_free`.
+uint8_t* oa_native_quick_look_thumbnail_png(const char* path, double points, double scale, size_t* length) {
+  @autoreleasepool {
+    NSURL* url = [NSURL fileURLWithPath:[NSString stringWithUTF8String:path]];
+    QLThumbnailGenerationRequest* request =
+        [[QLThumbnailGenerationRequest alloc] initWithFileAtURL:url
+                                                           size:CGSizeMake(points, points)
+                                                          scale:scale
+                                            representationTypes:QLThumbnailGenerationRequestRepresentationTypeThumbnail];
+    dispatch_semaphore_t done = dispatch_semaphore_create(0);
+    __block CGImageRef image = NULL;
+    [QLThumbnailGenerator.sharedGenerator
+        generateBestRepresentationForRequest:request
+                           completionHandler:^(QLThumbnailRepresentation* thumbnail, __unused NSError* error) {
+                             if (thumbnail.CGImage) {
+                               image = CGImageRetain(thumbnail.CGImage);
+                             }
+                             dispatch_semaphore_signal(done);
+                           }];
+    if (dispatch_semaphore_wait(done, dispatch_time(DISPATCH_TIME_NOW, 5 * NSEC_PER_SEC)) != 0 || !image) {
+      return NULL;
+    }
+    NSMutableData* data = [NSMutableData data];
+    CGImageDestinationRef destination =
+        CGImageDestinationCreateWithData((__bridge CFMutableDataRef)data, CFSTR("public.png"), 1, NULL);
+    if (destination) {
+      CGImageDestinationAddImage(destination, image, NULL);
+      CGImageDestinationFinalize(destination);
+      CFRelease(destination);
+    }
+    CGImageRelease(image);
+    if (data.length == 0) {
+      return NULL;
+    }
+    uint8_t* bytes = malloc(data.length);
+    memcpy(bytes, data.bytes, data.length);
+    *length = data.length;
+    return bytes;
+  }
+}
+
+/// The files the preview panel shows, as the AppKit interface's `BrowserDownloadPreview`.
+@interface OpenArcFilePreview : NSObject <QLPreviewPanelDataSource, QLPreviewPanelDelegate>
+@property(nonatomic, copy) NSArray<NSURL*>* urls;
+@property(nonatomic) NSInteger selectedIndex;
+@end
+
+@implementation OpenArcFilePreview
+
++ (instancetype)shared {
+  static OpenArcFilePreview* preview;
+  static dispatch_once_t once;
+  dispatch_once(&once, ^{
+    preview = [[OpenArcFilePreview alloc] init];
+    preview.urls = @[];
+  });
+  return preview;
+}
+
+- (NSInteger)numberOfPreviewItemsInPreviewPanel:(QLPreviewPanel*)panel {
+  return (NSInteger)self.urls.count;
+}
+
+- (id<QLPreviewItem>)previewPanel:(QLPreviewPanel*)panel previewItemAtIndex:(NSInteger)index {
+  return index >= 0 && index < (NSInteger)self.urls.count ? self.urls[(NSUInteger)index] : nil;
+}
+
+@end
+
+// The panel takes its data source from the first object along the responder chain that accepts it; the app's
+// delegate does while there are files to show.
+static BOOL OpenArcAcceptsPreviewPanelControl(__unused id self, __unused SEL _cmd, __unused QLPreviewPanel* panel) {
+  return OpenArcFilePreview.shared.urls.count > 0;
+}
+
+static void OpenArcBeginPreviewPanelControl(__unused id self, __unused SEL _cmd, QLPreviewPanel* panel) {
+  OpenArcFilePreview* preview = OpenArcFilePreview.shared;
+  panel.dataSource = preview;
+  panel.delegate = preview;
+  panel.currentPreviewItemIndex = preview.selectedIndex;
+}
+
+static void OpenArcEndPreviewPanelControl(__unused id self, __unused SEL _cmd, QLPreviewPanel* panel) {
+  OpenArcFilePreview* preview = OpenArcFilePreview.shared;
+  if (panel.dataSource == preview) {
+    panel.dataSource = nil;
+    panel.delegate = nil;
+  }
+  preview.urls = @[];
+}
+
+/// Shows files in the preview panel over the window, the one at `selected` first, with arrows to the others:
+/// `paths` holds one path a line. Files no longer on disk are left out.
+void oa_native_preview_files(const char* paths, long selected) {
+  @autoreleasepool {
+    NSArray<NSString*>* lines = [[NSString stringWithUTF8String:paths] componentsSeparatedByString:@"\n"];
+    NSString* chosen = selected >= 0 && selected < (long)lines.count ? lines[(NSUInteger)selected] : nil;
+    NSMutableArray<NSURL*>* urls = [NSMutableArray array];
+    for (NSString* line in lines) {
+      if (line.length && [NSFileManager.defaultManager fileExistsAtPath:line]) {
+        [urls addObject:[NSURL fileURLWithPath:line]];
+      }
+    }
+    QLPreviewPanel* panel = [QLPreviewPanel sharedPreviewPanel];
+    if (!urls.count || !panel) {
+      return;
+    }
+    id delegate = NSApp.delegate;
+    if (delegate && ![delegate respondsToSelector:@selector(acceptsPreviewPanelControl:)]) {
+      Class owner = [delegate class];
+      class_addMethod(owner, @selector(acceptsPreviewPanelControl:), (IMP)OpenArcAcceptsPreviewPanelControl, "c@:@");
+      class_addMethod(owner, @selector(beginPreviewPanelControl:), (IMP)OpenArcBeginPreviewPanelControl, "v@:@");
+      class_addMethod(owner, @selector(endPreviewPanelControl:), (IMP)OpenArcEndPreviewPanelControl, "v@:@");
+    }
+    OpenArcFilePreview* preview = OpenArcFilePreview.shared;
+    preview.urls = urls;
+    NSUInteger index = chosen ? [urls indexOfObject:[NSURL fileURLWithPath:chosen]] : NSNotFound;
+    preview.selectedIndex = index == NSNotFound ? 0 : (NSInteger)index;
+    if (panel.visible && panel.dataSource == preview) {
+      [panel reloadData];
+      panel.currentPreviewItemIndex = preview.selectedIndex;
+    } else {
+      [panel updateController];
+      [panel makeKeyAndOrderFront:nil];
+    }
   }
 }
 

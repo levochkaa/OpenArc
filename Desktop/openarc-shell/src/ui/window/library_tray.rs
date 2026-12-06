@@ -2,7 +2,9 @@
 //! `BrowserDownloadsTrayView`: the newest files of the download folder and the downloads still running, oldest at
 //! the top and the newest by the button. It shows 0.15 s after the pointer reaches the button and stays while the
 //! pointer is over the button or the tray; the rows rise from the button and fade in while the list above fades
-//! out, and on the way out they sink and fade first, then the list comes back.
+//! out, and on the way out they sink and fade first, then the list comes back. A click on a file previews it over the
+//! window with the tray's other files beside it, and Remove from List takes a file out of the tray, leaving it in its
+//! folder (`browser.downloads.hiddenTrayPaths`, the Mac app's `hiddenTrayDownloadPaths`).
 
 use std::{
     path::{Path, PathBuf},
@@ -32,6 +34,9 @@ const GATHER_POINT_BELOW: f32 = 55.;
 const THUMBNAIL_SIZE: f32 = 40.;
 /// The list above fades in over this many points above the tray.
 const FADE_BAND: f32 = 155.;
+/// Where the Mac app keeps the files taken out of the tray, and how many of the newest it keeps.
+const HIDDEN_KEY: &str = "browser.downloads.hiddenTrayPaths";
+const HIDDEN_LIMIT: usize = 300;
 
 /// The tray's rows rising and fading in; sinking and fading out; the list fading out and coming back.
 const TRAY_IN: Curve = Curve::Bezier { duration: 0.19, x1: 0.215, y1: 0.61, x2: 0.355, y2: 1. };
@@ -104,8 +109,9 @@ fn download_folder() -> PathBuf {
         .unwrap_or_else(|| home.join("Downloads"))
 }
 
-/// The newest visible items of `folder`, newest last; unfinished downloads are left out.
-pub fn recent_entries(folder: &Path, limit: usize) -> Vec<TrayEntry> {
+/// The newest visible items of `folder`, newest last; unfinished downloads and the files taken out of the tray
+/// (`hidden`, by path) are left out.
+pub fn recent_entries(folder: &Path, hidden: &[String], limit: usize) -> Vec<TrayEntry> {
     let Ok(items) = std::fs::read_dir(folder) else { return Vec::new() };
     let mut entries: Vec<TrayEntry> = items
         .flatten()
@@ -113,7 +119,10 @@ pub fn recent_entries(folder: &Path, limit: usize) -> Vec<TrayEntry> {
             let path = item.path();
             let name = item.file_name().to_string_lossy().into_owned();
             let extension = path.extension().map(|extension| extension.to_string_lossy().to_lowercase());
-            if name.starts_with('.') || matches!(extension.as_deref(), Some("crdownload" | "download")) {
+            if name.starts_with('.')
+                || matches!(extension.as_deref(), Some("crdownload" | "download"))
+                || hidden.iter().any(|hidden| Path::new(hidden) == path)
+            {
                 return None;
             }
             let metadata = item.metadata().ok()?;
@@ -125,6 +134,15 @@ pub fn recent_entries(folder: &Path, limit: usize) -> Vec<TrayEntry> {
     entries.truncate(limit);
     entries.reverse();
     entries
+}
+
+/// The files taken out of the tray with `path` among them, the newest few hundred kept so the list stays short.
+pub fn hiding(mut hidden: Vec<String>, path: &str) -> Vec<String> {
+    if !hidden.iter().any(|hidden| hidden == path) {
+        hidden.push(path.to_owned());
+    }
+    let skip = hidden.len().saturating_sub(HIDDEN_LIMIT);
+    hidden.split_off(skip)
 }
 
 /// Files and canceled downloads by date, then the running downloads, newest last; a running download's file is
@@ -239,7 +257,7 @@ impl BrowserWindow {
     fn set_library_tray_shown(&mut self, shown: bool, cx: &mut Context<Self>) {
         self.library_tray.pending = None;
         if shown {
-            self.library_tray.files = recent_entries(&download_folder(), MAXIMUM_ENTRIES);
+            self.reload_tray_files();
         }
         let entries = if shown { self.tray_entries() } else { Vec::new() };
         let tray = &mut self.library_tray;
@@ -287,6 +305,38 @@ impl BrowserWindow {
         tray.entrance.set(1., TRAY_IN);
         tray.fade.set(1., LIST_OUT);
         cx.notify();
+    }
+
+    fn reload_tray_files(&mut self) {
+        let hidden = openarc_native::defaults_strings(HIDDEN_KEY);
+        self.library_tray.files = recent_entries(&download_folder(), &hidden, MAXIMUM_ENTRIES);
+    }
+
+    /// Remove from List: the file leaves the tray and stays in its folder; an older file takes its place.
+    fn remove_from_tray(&mut self, path: &Path, cx: &mut Context<Self>) {
+        let hidden = hiding(openarc_native::defaults_strings(HIDDEN_KEY), &path.to_string_lossy());
+        openarc_native::set_defaults_strings(HIDDEN_KEY, &hidden);
+        self.reload_tray_files();
+        cx.notify();
+    }
+
+    /// The tray's files in a preview over the window, `path` shown first; its arrows go through the others in the
+    /// tray's order.
+    fn preview_tray_file(&mut self, path: &Path, cx: &mut Context<Self>) {
+        let files: Vec<String> = self
+            .tray_entries()
+            .iter()
+            .filter(|entry| entry.is_file())
+            .map(|entry| entry.path.to_string_lossy().into_owned())
+            .collect();
+        let chosen = path.to_string_lossy();
+        let (files, selected) = match files.iter().position(|file| *file == chosen) {
+            Some(selected) => (files, selected),
+            None => (vec![chosen.into_owned()], 0),
+        };
+        if !openarc_native::preview_files(&files, selected) {
+            cx.open_with_system(path);
+        }
     }
 
     /// How far the list above the tray is faded out, and the tray's height; `None` while it is away.
@@ -380,7 +430,17 @@ impl BrowserWindow {
         let id: SharedString = format!("browser.sidebar.downloads-tray.{}", entry.path.display()).into();
         let hovered = self.hovered_row.as_deref() == Some(id.as_ref()) && window.is_window_active();
         let running = entry.progress.is_some() && !entry.canceled;
-        let thumbnail = entry.is_file().then(|| self.tray_thumbnail(&entry.path, window, cx)).flatten();
+        let thumbnail =
+            entry.is_file().then(|| self.download_thumbnail(&entry.path, THUMBNAIL_SIZE, window, cx)).flatten().map(
+                |image| {
+                    div()
+                        .absolute()
+                        .left(px(8.))
+                        .top(px((ROW_HEIGHT - THUMBNAIL_SIZE) / 2.))
+                        .size(px(THUMBNAIL_SIZE))
+                        .child(image)
+                },
+            );
         let detail = entry.progress.clone().unwrap_or_else(|| relative_date(entry.date, SystemTime::now()));
         let cancel_size = 24.;
         let text_x = 60.;
@@ -464,6 +524,8 @@ impl BrowserWindow {
                         .flex()
                         .items_center()
                         .justify_center()
+                        // Its hover background shows while its row is hovered too.
+                        .when(hovered, |button| button.bg(theme.row_close_hover))
                         .hover(|button| button.bg(theme.row_close_hover))
                         .child(
                             svg()
@@ -480,9 +542,9 @@ impl BrowserWindow {
                 )
             })
             .on_hover(cx.listener(move |this, hovered: &bool, _, cx| this.set_hovered_row(&hover_id, *hovered, cx)))
-            .on_click(cx.listener(move |_, _, _, cx| {
+            .on_click(cx.listener(move |this, _, _, cx| {
                 if open.is_file() {
-                    cx.open_with_system(&open.path);
+                    this.preview_tray_file(&open.path, cx);
                 }
             }))
             .on_mouse_down(
@@ -495,48 +557,70 @@ impl BrowserWindow {
             .into_any_element()
     }
 
-    /// A picture fills a rounded square; another file shows its icon.
-    fn tray_thumbnail(&mut self, path: &Path, window: &Window, cx: &mut Context<Self>) -> Option<AnyElement> {
+    /// A downloaded file `side` points a side, as the Mac app's `BrowserDownloadThumbnailView`: a picture fills a
+    /// rounded square, another file shows its QuickLook thumbnail, or its icon until that comes or when there is
+    /// none. It fills the frame the caller places.
+    pub(super) fn download_thumbnail(
+        &mut self,
+        path: &Path,
+        side: f32,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
         let picture = super::media::is_picture(path);
-        let image = if picture {
-            match self.library_tray.thumbnails.get(path) {
-                Some(made) => made.clone(),
-                None => {
-                    self.library_tray.thumbnails.insert(path.to_owned(), None);
-                    let made_for = path.to_owned();
-                    cx.spawn(async move |this, cx| {
-                        let source = made_for.clone();
-                        let image = cx.background_executor().spawn(async move { square_thumbnail(&source) }).await;
-                        this.update(cx, |this, cx| {
-                            this.library_tray.thumbnails.insert(made_for, image);
-                            cx.notify();
+        let scale = window.scale_factor();
+        let made = match self.library_tray.thumbnails.get(path) {
+            Some(made) => made.clone(),
+            None => {
+                self.library_tray.thumbnails.insert(path.to_owned(), None);
+                let made_for = path.to_owned();
+                cx.spawn(async move |this, cx| {
+                    let source = made_for.clone();
+                    let image = cx
+                        .background_executor()
+                        .spawn(async move {
+                            if picture {
+                                square_thumbnail(&source)
+                            } else {
+                                // Made at the tray's size; the Library's smaller rows show it scaled down.
+                                openarc_native::quick_look_thumbnail_png(
+                                    &source.to_string_lossy(),
+                                    f64::from(THUMBNAIL_SIZE),
+                                    f64::from(scale),
+                                )
+                                .and_then(|png| crate::ui::favicons::decode(&png))
+                            }
                         })
-                        .ok();
+                        .await;
+                    this.update(cx, |this, cx| {
+                        this.library_tray.thumbnails.insert(made_for, image);
+                        cx.notify();
                     })
-                    .detach();
-                    None
-                }
-            }
-        } else {
-            let extension =
-                path.extension().map(|extension| extension.to_string_lossy().to_lowercase()).unwrap_or_default();
-            openarc_native::file_icon_png(&extension, f64::from(THUMBNAIL_SIZE), f64::from(window.scale_factor()))
-                .and_then(|png| crate::ui::favicons::decode(&png))
-        }?;
-        let frame = div().absolute().left(px(8.)).top(px((ROW_HEIGHT - THUMBNAIL_SIZE) / 2.)).size(px(THUMBNAIL_SIZE));
-        Some(
-            frame
-                .child(if picture {
-                    gpui::img(image).size_full().rounded(px(6.)).into_any_element()
-                } else {
-                    gpui::img(image).size_full().object_fit(gpui::ObjectFit::Contain).into_any_element()
+                    .ok();
                 })
-                .into_any_element(),
-        )
+                .detach();
+                None
+            }
+        };
+        let image = match made {
+            Some(image) => image,
+            None if picture => return None,
+            None => {
+                let extension =
+                    path.extension().map(|extension| extension.to_string_lossy().to_lowercase()).unwrap_or_default();
+                openarc_native::file_icon_png(&extension, f64::from(side), f64::from(scale))
+                    .and_then(|png| crate::ui::favicons::decode(&png))?
+            }
+        };
+        Some(if picture {
+            gpui::img(image).size_full().rounded(px(6.)).into_any_element()
+        } else {
+            gpui::img(image).size_full().object_fit(gpui::ObjectFit::Contain).into_any_element()
+        })
     }
 
-    /// A finished file's menu, as the tray's in the Mac app: Copy, Open, Show in Finder and Move to Trash; a
-    /// running download's Cancel Download.
+    /// A finished file's menu, as the tray's in the Mac app: Copy, Open, Show in Finder, Remove from List and Move to
+    /// Trash; a running download's Cancel Download.
     fn show_tray_menu(
         &mut self,
         entry: TrayEntry,
@@ -555,6 +639,7 @@ impl BrowserWindow {
                 (MenuItem::new("Open", true), 2),
                 (MenuItem::new(if mac { "Show in Finder" } else { "Show in Folder" }, true), 3),
                 (MenuItem::separator(), 0),
+                (MenuItem::new("Remove from List", true), 6),
                 (MenuItem::new("Move to Trash", mac), 4),
             ]
         } else if entry.cancel.is_some() {
@@ -580,6 +665,7 @@ impl BrowserWindow {
                         this.engine.cancel_download(download);
                     }
                 }
+                6 => this.remove_from_tray(&path, cx),
                 _ => {}
             })
             .ok();
@@ -676,6 +762,33 @@ mod tests {
         let merged = merged(files, vec![entry("x", 5)], running);
         let names: Vec<&str> = merged.iter().map(|entry| entry.title.as_str()).collect();
         assert_eq!(names, ["b", "d", "x", "c"]);
+    }
+
+    #[test]
+    fn a_file_taken_out_of_the_tray_stays_out_and_an_older_one_takes_its_place() {
+        let folder = std::env::temp_dir().join(format!("openarc-tray-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        for name in ["a.txt", "b.txt", "c.txt", "d.txt", "e.txt", "f.crdownload", ".hidden"] {
+            std::fs::write(folder.join(name), name).unwrap();
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        let names = |entries: Vec<TrayEntry>| entries.into_iter().map(|entry| entry.title).collect::<Vec<_>>();
+        assert_eq!(names(recent_entries(&folder, &[], MAXIMUM_ENTRIES)), ["b.txt", "c.txt", "d.txt", "e.txt"]);
+        let hidden = hiding(Vec::new(), &folder.join("e.txt").to_string_lossy());
+        assert_eq!(names(recent_entries(&folder, &hidden, MAXIMUM_ENTRIES)), ["a.txt", "b.txt", "c.txt", "d.txt"]);
+        std::fs::remove_dir_all(&folder).ok();
+    }
+
+    #[test]
+    fn the_newest_hidden_paths_are_kept() {
+        let mut hidden = Vec::new();
+        for index in 0..HIDDEN_LIMIT + 5 {
+            hidden = hiding(hidden, &format!("/d/{index}"));
+        }
+        hidden = hiding(hidden, "/d/304");
+        assert_eq!(hidden.len(), HIDDEN_LIMIT);
+        assert_eq!(hidden.first().map(String::as_str), Some("/d/5"));
+        assert_eq!(hidden.last().map(String::as_str), Some("/d/304"));
     }
 
     #[test]

@@ -11,6 +11,8 @@ fn main() {
         cc::Build::new().file("shim/openarc_native_mac.m").flag("-fobjc-arc").compile("openarc_native_shim");
         println!("cargo:rustc-link-lib=framework=Cocoa");
         println!("cargo:rustc-link-lib=framework=ImageIO");
+        println!("cargo:rustc-link-lib=framework=Quartz");
+        println!("cargo:rustc-link-lib=framework=QuickLookThumbnailing");
         println!("cargo:rustc-link-lib=framework=UniformTypeIdentifiers");
     }
 }

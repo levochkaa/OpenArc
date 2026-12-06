@@ -78,6 +78,13 @@ mod ffi {
             key: *const std::ffi::c_char,
         ) -> *mut std::ffi::c_char;
         pub fn oa_native_set_defaults_strings(key: *const std::ffi::c_char, lines: *const std::ffi::c_char);
+        pub fn oa_native_quick_look_thumbnail_png(
+            path: *const std::ffi::c_char,
+            points: f64,
+            scale: f64,
+            length: *mut usize,
+        ) -> *mut u8;
+        pub fn oa_native_preview_files(paths: *const std::ffi::c_char, selected: std::ffi::c_long);
         pub fn oa_native_set_defaults_bool(key: *const std::ffi::c_char, value: bool);
         pub fn oa_native_confirm_sheet(
             view: *mut c_void,
@@ -635,6 +642,46 @@ pub fn file_icon_png(extension: &str, points: f64, scale: f64) -> Option<Vec<u8>
         let _ = (extension, points, scale);
         None
     }
+}
+
+/// macOS: a file's QuickLook thumbnail (a document's first page, a movie's frame), `points` a side at `scale` pixels a
+/// point, as PNG, as the Mac app's `BrowserDownloadThumbnail`; none when QuickLook has none, and none elsewhere. It
+/// waits for QuickLook: call it off the main thread.
+pub fn quick_look_thumbnail_png(path: &str, points: f64, scale: f64) -> Option<Vec<u8>> {
+    #[cfg(target_os = "macos")]
+    {
+        let path = std::ffi::CString::new(path).ok()?;
+        let mut length = 0usize;
+        // SAFETY: a valid C string and an out-parameter; the bytes are ours to free.
+        let bytes = unsafe { ffi::oa_native_quick_look_thumbnail_png(path.as_ptr(), points, scale, &mut length) };
+        if bytes.is_null() {
+            return None;
+        }
+        // SAFETY: the shim returned `length` bytes it allocated.
+        let data = unsafe { std::slice::from_raw_parts(bytes, length) }.to_vec();
+        // SAFETY: allocated by the shim with malloc.
+        unsafe { ffi::oa_native_free(bytes.cast()) };
+        Some(data)
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = (path, points, scale);
+        None
+    }
+}
+
+/// Shows files in a preview over the window (macOS: the QuickLook panel), `selected` first, with arrows to the
+/// others, as the Mac app's `BrowserDownloadPreview`. Returns false where there is no such preview, so the caller
+/// opens the file instead. Main thread only.
+pub fn preview_files(paths: &[String], selected: usize) -> bool {
+    #[cfg(target_os = "macos")]
+    if let Ok(lines) = std::ffi::CString::new(paths.join("\n")) {
+        // SAFETY: a valid C string, on the main thread.
+        unsafe { ffi::oa_native_preview_files(lines.as_ptr(), selected as std::ffi::c_long) };
+        return true;
+    }
+    let _ = (paths, selected);
+    false
 }
 
 /// macOS: sets the app's defaults' list of strings under `key`.

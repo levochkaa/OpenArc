@@ -991,9 +991,13 @@ impl BrowserWindow {
         let hovered = self.hovered_row.as_deref() == Some(id.as_ref()) && window.is_window_active();
         let progress = (download.state == DownloadState::InProgress && download.total_bytes > 0)
             .then(|| (download.received_bytes as f32 / download.total_bytes as f32).clamp(0., 1.));
-        let icon = self.file_icon(&download.file_name, window, theme);
         let path = download.path.clone();
         let complete = download.state == DownloadState::Complete && !path.is_empty();
+        // A finished download shows the file itself: the picture, or its QuickLook thumbnail.
+        let thumbnail = (complete && std::path::Path::new(&path).exists())
+            .then(|| self.download_thumbnail(std::path::Path::new(&path), 24., window, cx))
+            .flatten();
+        let icon = thumbnail.unwrap_or_else(|| self.file_icon(&download.file_name, window, theme));
         let hover_id = id.clone();
         let row_width = width - 17.;
         // A download row keeps room for its "…" button, which shows while the pointer is over it.
@@ -1060,12 +1064,26 @@ impl BrowserWindow {
                 this.show_download_menu(menu_download.clone(), event.position, window, cx);
             }),
         )
-        .on_click(cx.listener(move |_, _, _, cx| {
+        .on_click(cx.listener(move |this, _, _, cx| {
             if complete {
-                cx.open_with_system(std::path::Path::new(&path));
+                this.preview_download(&path, cx);
             }
         }));
         div().flex_none().relative().w(px(width)).h(px(ROW_HEIGHT)).child(row).into_any_element()
+    }
+
+    /// A finished download in a preview over the window, among the others the Library lists, in its order.
+    fn preview_download(&mut self, path: &str, cx: &mut Context<Self>) {
+        let files: Vec<String> = self
+            .downloads
+            .iter()
+            .filter(|download| download.state == DownloadState::Complete && !download.path.is_empty())
+            .map(|download| download.path.clone())
+            .collect();
+        let selected = files.iter().position(|file| file == path).unwrap_or(0);
+        if !openarc_native::preview_files(&files, selected) {
+            cx.open_with_system(std::path::Path::new(path));
+        }
     }
 
     /// The icon Finder shows for a file of this name, 24 pt, made once per extension; a document symbol elsewhere.
