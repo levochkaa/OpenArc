@@ -744,17 +744,25 @@ pub(crate) fn save_pending(cx: &mut App) {
 
 /// Shows the session as the account has it now in every window of the profile (`applyRemoteSyncSnapshot`). A tab
 /// whose page is open here keeps the address and title the page reports; what each window shows stays, unless it is
-/// gone.
+/// gone. A tab another device made gets its page in the background, in the first window.
 pub(crate) fn apply_synced_session(mut snapshot: openarc_core::sync::model::CoreSessionSnapshot, cx: &mut App) {
     let handles = profile_windows(cx);
     let mut live: std::collections::HashMap<TabId, (String, Option<String>)> = std::collections::HashMap::new();
+    let mut known: std::collections::HashSet<TabId> = std::collections::HashSet::new();
     for handle in &handles {
         if let Ok(view) = handle.read(cx) {
             for tab in view.pages.keys().filter_map(|tab| view.session.tab(tab)) {
                 live.insert(tab.id().to_owned(), (tab.url().to_owned(), tab.record.page_title.clone()));
             }
+            known.extend(view.session.tabs().iter().map(|tab| tab.id().to_owned()));
         }
     }
+    let arrived: Vec<TabId> = snapshot
+        .tabs
+        .iter()
+        .filter_map(|record| record.id.clone())
+        .filter(|id| !id.is_empty() && !known.contains(id))
+        .collect();
     for record in &mut snapshot.tabs {
         if let Some((url, title)) = record.id.as_deref().and_then(|id| live.get(id)) {
             record.url_string.clone_from(url);
@@ -763,10 +771,17 @@ pub(crate) fn apply_synced_session(mut snapshot: openarc_core::sync::model::Core
     }
     for handle in handles {
         let snapshot = snapshot.clone();
+        let arrived = arrived.clone();
         handle
             .update(cx, |view, window, cx| {
                 let today = view.session.today_groups().to_vec();
                 view.follow_peer(snapshot, today, window, cx);
+                if !view.windows.additional {
+                    let unloaded: Vec<&TabId> = arrived.iter().filter(|tab| !view.pages.contains_key(*tab)).collect();
+                    for tab in unloaded {
+                        view.load_page(tab, true, window, cx);
+                    }
+                }
             })
             .ok();
     }
