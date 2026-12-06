@@ -165,9 +165,10 @@ case "menu":
         exit(1)
     }
     exit(AXUIElementPerformAction(item, kAXPressAction as CFString) == .success ? 0 : 1)
-case "key", "type":
-    let combos = arguments[1] == "key" ? Array(arguments[3...]) : arguments[3].map { $0 == "\n" ? "return" : $0 == " " ? "space" : String($0) }
-    if combos.count == 1, let item = menuItem(for: combos[0], in: app) {
+case "key", "type", "post":
+    // `post` sends the keys to the process even where a menu item has them, as a view that takes them first does.
+    let combos = arguments[1] != "type" ? Array(arguments[3...]) : arguments[3].map { $0 == "\n" ? "return" : $0 == " " ? "space" : String($0) }
+    if arguments[1] == "key", combos.count == 1, let item = menuItem(for: combos[0], in: app) {
         print(String(format: "%.2f", milliseconds()))
         exit(AXUIElementPerformAction(item, kAXPressAction as CFString) == .success ? 0 : 1)
     }
@@ -345,6 +346,29 @@ case "swipe":
         post(2, dx / Double(steps)) // changed
     }
     post(4, 0) // ended
+case "pinch":
+    // A pinch on a trackpad at a screen point (top-left origin): a gesture that begins, zooms by `step` in each of
+    // `count` events and ends, through the system's event stream to the window under the pointer.
+    guard arguments.count > 6, let x = Double(arguments[3]), let y = Double(arguments[4]),
+          let count = Int(arguments[5]), let step = Double(arguments[6]) else { exit(2) }
+    func pinch(_ phase: Int64, _ magnification: Double) {
+        guard let event = CGEvent(source: nil), let type = CGEventType(rawValue: 29),
+              let subtype = CGEventField(rawValue: 110), let amount = CGEventField(rawValue: 113),
+              let stage = CGEventField(rawValue: 132) else { return }
+        event.type = type
+        event.location = CGPoint(x: x, y: y)
+        // A magnification gesture, its amount and phase.
+        event.setIntegerValueField(subtype, value: 8)
+        event.setDoubleValueField(amount, value: magnification)
+        event.setIntegerValueField(stage, value: phase)
+        event.post(tap: .cghidEventTap)
+        usleep(16_000)
+    }
+    pinch(1, 0) // began
+    for _ in 0..<count {
+        pinch(2, step) // changed
+    }
+    pinch(4, 0) // ended
 case "fillfield":
     // Sets the first text field of an alert (a window without a title, as NSAlert's) to TEXT: its accessory field,
     // which background key events never reach.

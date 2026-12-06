@@ -264,10 +264,11 @@ class Copy:
 
     # Input and reading
 
-    def keys(self, keys: list[str]) -> float:
+    def keys(self, keys: list[str], post: bool = False) -> float:
         """Posts the combo to the process (the AppKit command bar is a window of its own that takes the keys);
-        returns when, in ms of CLOCK_UPTIME_RAW, as the frame recorder counts."""
-        moment = float(run([str(BIN / "ax"), "key", str(self.pid), "+".join(keys)]).stdout.split()[0])
+        returns when, in ms of CLOCK_UPTIME_RAW, as the frame recorder counts. A combo a menu item has presses the
+        item, unless `post` sends the keys anyway, for a view that takes them before the menus."""
+        moment = float(run([str(BIN / "ax"), "post" if post else "key", str(self.pid), "+".join(keys)]).stdout.split()[0])
         note_own_input()
         return moment
 
@@ -420,6 +421,76 @@ def add_favorites(database: Path) -> None:
                 " values (?, ?, 'app', null, ?, ?, ?)",
                 (str(uuid.uuid4()).upper(), url, position + offset, url, title),
             )
+
+
+EASEL_FIXTURE_ID = "5A8E1C3D-7B2F-4E6A-9C1D-2F3B4A5C6D7E"
+
+
+def add_easel_fixture(session: Path) -> None:
+    """An Easel pinned in the first Space, in the stored format both interfaces read: a title, text in each bundled
+    face, formats, a list, text shrunk to its frame, two link cards and a live one on a page of the fixture's site."""
+    def text(string: str, frame: list, style: str = "body", font: str = "clean", title: bool = False,
+             formats: list | None = None) -> dict:
+        payload = {"string": string, "style": style, "font": font, "isTitle": title}
+        if formats:
+            payload["formats"] = [{"bold": False, "italic": False, "underline": False, "strikethrough": False,
+                                   **format} for format in formats]
+        return {"frame": frame, "content": {"text": {"_0": payload}}}
+
+    def link(url: str, title: str, frame: list, summary: str | None = None, picture: str | None = None,
+             live: bool = False) -> dict:
+        payload = {"urlString": url, "title": title}
+        if summary:
+            payload["summary"] = summary
+        if picture:
+            payload["fileName"] = picture
+        if live:
+            payload["isLive"] = True
+        return {"frame": frame, "content": {"link": {"_0": payload}}}
+
+    objects = [
+        text("Parity Easel", [[200, 40], [600, 34]], "h2", title=True),
+        text("Hip in Inter", [[40, 100], [440, 62]], "h1", "hip"),
+        text("Fancy Garamond", [[520, 100], [440, 68]], "h1", "fancy"),
+        text("Mono Space", [[40, 180], [440, 40]], "h2", "mono"),
+        text("Bold italic under struck link", [[520, 185], [440, 24]], formats=[
+            {"location": 0, "length": 4, "bold": True},
+            {"location": 5, "length": 6, "italic": True},
+            {"location": 12, "length": 5, "underline": True},
+            {"location": 18, "length": 6, "strikethrough": True},
+            {"location": 25, "length": 4, "link": "https://example.com/"},
+        ]),
+        text("• milk\n• eggs\n1. call Ann\n2. write", [[40, 240], [300, 80]]),
+        text("This long note is set smaller to fit the box it was drawn in.", [[360, 240], [160, 40]]),
+        link("https://example.com/article", "An Example Article", [[560, 240], [320, 96]],
+             "A page without a picture of its own."),
+        link("https://example.org/", "Example Organization With a Title Long Enough to Wrap", [[40, 360], [320, 268]],
+             "The page's summary, which runs on for a while so that it takes more than one line of the card.",
+             "card.png"),
+        link(f"http://127.0.0.1:{PORT}/blue.html", "Blue", [[400, 360], [480, 340]], live=True),
+    ]
+    for index, item in enumerate(objects):
+        item["id"] = f"00000000-0000-4000-8000-{index:012d}"
+    stamp = "2026-12-06T10:00:00Z"
+    document = {"id": EASEL_FIXTURE_ID, "palette": "vibrant", "usesAlignmentGuides": True, "createdAt": stamp,
+                "modifiedAt": stamp, "objects": objects}
+    folder = session / "Easels" / EASEL_FIXTURE_ID
+    (folder / "images").mkdir(parents=True, exist_ok=True)
+    (folder / "easel.json").write_text(json.dumps(document, sort_keys=True, separators=(",", ":")))
+    # The card's picture: bands of color, two pixels a point.
+    picture = Image.new("RGB", (640, 360), (246, 196, 83))
+    draw = ImageDraw.Draw(picture)
+    for band, fill in enumerate([(232, 93, 117), (91, 141, 239), (72, 187, 120)]):
+        draw.rectangle([0, 90 + band * 90, 640, 180 + band * 90], fill=fill)
+    picture.save(folder / "images" / "card.png")
+    url = f"openarc://easel/{EASEL_FIXTURE_ID}"
+    with sqlite3.connect(session / "OpenArc.sqlite") as connection:
+        position = connection.execute("select coalesce(max(position), -1) + 1 from browser_tabs").fetchone()[0]
+        connection.execute(
+            "insert into browser_tabs (id, url_string, placement, space_id, position, pinned_url_string, page_title,"
+            " user_title_override) values (?, ?, 'spacePinned', 'default-space', ?, ?, 'Parity Easel', 'Parity Easel')",
+            (str(uuid.uuid4()).upper(), url, position, url),
+        )
 
 
 def seed(appkit: Copy) -> None:
@@ -714,16 +785,44 @@ SCENARIO: list[dict] = [
     {"name": "easel-font-hip", "press_label_only": "Change Font", "settle": 1.0},
     {"name": "easel-font-fancy", "press_label_only": "Change Font", "settle": 1.0},
     {"name": "easel-font-mono", "press_label_only": "Change Font", "settle": 1.0},
+    # Return types in the title: "- " starts a bulleted list, Return continues it and ends it on an empty item; the
+    # text shrinks to keep in the title's frame. The last word takes each format in turn, then typing ends. A background
+    # AppKit window takes no Command keys: those steps bring each copy to the front for its keys (`activate`), sent to
+    # the text being typed even where a menu item has them (`post`), as the keys reach it before the menus.
+    {"name": "easel-font-clean", "press_label_only": "Change Font", "settle": 1.0},
+    {"name": "easel-title-typing", "keys": ["return"], "settle": 1.0},
+    {"name": "easel-list-typed", "type": "\n- eggs\nmilk\n", "settle": 1.2},
+    {"name": "easel-list-ended", "keys": ["return"], "settle": 1.0},
+    {"name": "easel-word-selected", "keys": ["shift", "alt", "left"], "settle": 1.0},
+    {"name": "easel-bold", "keys": ["cmd", "b"], "settle": 1.0, "activate": True, "post": True, "pointer": True},
+    {"name": "easel-italic", "keys": ["cmd", "i"], "settle": 1.0, "activate": True, "post": True, "pointer": True},
+    {"name": "easel-underline", "keys": ["cmd", "u"], "settle": 1.0, "activate": True, "post": True, "pointer": True},
+    {"name": "easel-struck", "keys": ["cmd", "shift", "x"], "settle": 1.0, "activate": True, "post": True, "pointer": True},
+    {"name": "easel-typing-done", "keys": ["escape"], "settle": 1.0},
     # The rectangle tool picked from the toolbar, then a rectangle dragged out on the canvas, and dragged away.
     {"name": "easel-tool", "press": "browser.easel.tool.rectangle", "settle": 0.8},
     {"name": "easel-rectangle", "drag": "browser.easel.canvas", "at": [420, 300, 2, 2], "by": [220, 140],
      "settle": 1.2, "pointer": True},
     {"name": "easel-rectangle-moved", "drag": "browser.easel.canvas", "at": [520, 360, 2, 2], "by": [-120, 90],
      "settle": 1.2, "pointer": True},
+    # Select All: every object, outlined without handles; Shift-arrows move them together.
+    {"name": "easel-select-all", "keys": ["cmd", "a"], "settle": 1.0, "activate": True, "pointer": True},
+    {"name": "easel-nudged-all", "keys": ["shift", "right"], "settle": 1.0},
     # Window ▸ View Easels…: the Library's Easels, a card for the new one.
     {"name": "easel-library", "menubar_press": "Window > View Easels…", "gpui_action": "openarc::ViewEasels",
      "capture": "window", "settle": 1.2},
     {"name": "easel-library-closed", "press": "browser.library.back", "settle": 1.0},
+    # An Easel of the fixture's own (`easel_fixture`, run only when named): text in Hip, Fancy and Mono, formatted
+    # text, a list, text shrunk to its frame, link cards with and without a picture, and one showing its live page.
+    # Select All outlines every object, Shift-arrows move them together, and a pinch zooms in on the canvas.
+    {"name": "easel-fixture", "press": "browser.sidebar.tab.", "label": "Parity Easel", "settle": 3.0,
+     "easel_fixture": True},
+    {"name": "easel-fixture-all", "keys": ["cmd", "a"], "settle": 1.0, "easel_fixture": True, "activate": True,
+     "pointer": True},
+    {"name": "easel-fixture-nudged", "keys": ["shift", "right"], "settle": 1.0, "easel_fixture": True},
+    {"name": "easel-fixture-cleared", "keys": ["escape"], "settle": 1.0, "easel_fixture": True},
+    {"name": "easel-fixture-zoomed", "pinch": [600, 420, 10, 0.06], "settle": 1.5, "easel_fixture": True,
+     "pointer": True},
     # A page of the fixture's own site for Boosts in Violet's tab: a heading, two paragraphs and a box.
     {"name": "boost-tab", "press": "browser.sidebar.tab.", "label": "Violet", "settle": 1.0},
     {"name": "boost-page-open", "keys": ["cmd", "l"], "settle": 0.8},
@@ -813,6 +912,8 @@ def play(steps: list[dict], out: Path, pointer: bool, mac_free: bool = False) ->
         copy.stop()
         copy.reset_defaults()
         copy.restore_profile()
+        if any(step.get("easel_fixture") for step in steps):
+            add_easel_fixture(SUPPORT / f"Session-{copy.suffix}")
     gpui.refresh_library()
     idle = input_idle()
     idle_at_start = idle >= POINTER_IDLE
@@ -851,8 +952,19 @@ def act(step: dict, copy: Copy, sent: dict | None = None) -> str | None:
         wait_until(lambda: run([str(BIN / "ax"), "focus", str(copy.pid), step["focus"]], check=False).returncode == 0,
                    5, 0.5)
         time.sleep(0.3)
+    if step.get("activate"):
+        # The copy comes to the front for the step's keys, then goes back behind Finder, so both windows are captured
+        # inactive.
+        run(["/usr/bin/swift", "-e", "import AppKit; _ = NSRunningApplication(processIdentifier: "
+             f"{copy.pid})?.activate(options: [])"], check=False)
+        time.sleep(0.8)
     if "keys" in step:
-        moment = copy.keys(step["keys"])
+        moment = copy.keys(step["keys"], post=step.get("post", False))
+    if step.get("activate"):
+        time.sleep(0.3)
+        run(["/usr/bin/swift", "-e", "import AppKit; NSRunningApplication.runningApplications(withBundleIdentifier: "
+             "\"com.apple.finder\").first?.activate(options: [])"], check=False)
+        time.sleep(0.5)
     if "type" in step:
         if copy.gpui and step.get("gpui_type"):
             # A panel of the GPUI copy in the background reads keys by the Mac's layout, not the text posted with
@@ -880,6 +992,21 @@ def act(step: dict, copy: Copy, sent: dict | None = None) -> str | None:
         moment = time.clock_gettime_ns(time.CLOCK_UPTIME_RAW) / 1e6
         if sent is not None:
             sent[copy.kind] = moment
+    if "pinch" in step:
+        # A trackpad pinch at a point of the window: the copy comes to the front, the pointer rests there and the
+        # gesture goes through the system's event stream, as a trackpad's does.
+        wx, wy, count, amount = step["pinch"]
+        window_x, window_y, _, _ = copy.bounds()
+        run(["/usr/bin/swift", "-e", "import AppKit; _ = NSRunningApplication(processIdentifier: "
+             f"{copy.pid})?.activate(options: [])"], check=False)
+        time.sleep(0.8)
+        move_pointer(window_x + wx, window_y + wy)
+        time.sleep(0.2)
+        run([str(BIN / "ax"), "pinch", str(copy.pid), str(window_x + wx), str(window_y + wy), str(count),
+             str(amount)], check=False)
+        note_own_input()
+        time.sleep(0.3)
+        move_pointer(window_x + wx + 900, window_y + wy)
     if "alert_text" in step:
         # An alert's text field, then its OK: background key events never reach a modal alert's field.
         filled = wait_until(lambda: run([str(BIN / "ax"), "fillfield", str(copy.pid), step["alert_text"]],
@@ -1486,7 +1613,9 @@ def main() -> None:
             copy.stop()
     else:
         build_tools()
-        steps = [s for s in SCENARIO if not options.names or s["name"] in options.names]
+        # Steps on the fixture's own Easel run only when named: the Easel adds a row to the sidebar.
+        steps = [s for s in SCENARIO
+                 if (s["name"] in options.names if options.names else not s.get("easel_fixture"))]
         if options.names and "window" not in options.names:
             steps.insert(0, SCENARIO[0])
         shutil.rmtree(options.out, ignore_errors=True)

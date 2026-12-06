@@ -519,28 +519,58 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   The canvas is 1000 Easel points wide, scaled to the view, scrolling 400 points past its last object. Tools in the
   bottom-left panel (Select, Image, Text, Circle, Rectangle, Arrow, Pen and their keys V, T, O, R, A, P; the
   pen's key shows while it is on) and the capture button; Share in the bottom-right one. Shapes dragged out or made
-  by a click at 150 points, Shift keeping a square; arrows and pen strokes; text typed in place in the clean,
-  hip, fancy (New York) and mono (SF Mono) fonts at five styles, centered unless body text, its box growing with
-  its lines; pictures dropped, pasted or chosen with Image (at most 2400 pixels on their long side), page captures
-  with their rounded frame, Live badge, and on hover their page's name and open arrow. Selection with its outline
-  and handles, moving with dashed alignment guides (⌘ to skip them), corner resizing (Shift or a picture keeps the
-  shape), arrow ends dragged, arrows and Shift-arrows moving by 1 and 10 points, Delete, Return to type, Escape;
-  the color picker over a selected shape and the text menu (+, Aa, −) beside selected text; the object menu
-  (Open Page, Copy Page Link, Update from the Page, Use as Easel Title, Bring to Front, Send to Back, Delete, Cut,
-  Copy, Paste, Duplicate) and the canvas menu (Paste, Color Palette, Use Alignment Guides). Every change is one
+  by a click at 150 points, Shift keeping a square; arrows and pen strokes; text typed in place in the clean (the
+  system face), hip (Inter), fancy (EB Garamond) and mono (Space Mono) fonts at five styles, the app's own font
+  files loaded into GPUI's text system (a variable font takes each weight on its `wght` axis: GPUI patch 0014;
+  New York and SF Mono stand in when the files are missing), centered unless body text. A text box keeps its frame
+  as typed or resized and its text shrinks to fit, down to a quarter of its style's size; a larger or smaller style
+  or another font fits the box to the text. While typing, ⌘B, ⌘I, ⌘U and ⇧⌘X turn bold, italic, underline and
+  strikethrough on for the selection (off when all of it has them), ⌘K links it or removes its link (Link, Remove
+  Link, Cancel); formats follow edits, ⌘-click or the object menu's Open <site> opens a link. "- " or "* " at a
+  line's start becomes a bullet, Return continues a bulleted or numbered line and ends the list on an empty item.
+  The list rules, the format ranges (UTF-16, as the document keeps them), web addresses and link card frames are
+  the core's (`easels/text.rs`), which the Mac editor calls too. Pictures dropped, pasted or chosen with Image (at
+  most 2400 pixels on their long side), page captures with their rounded frame, Live badge, and on hover their
+  page's name and open arrow. A pasted web address becomes a link card that fills in from its page (`og:` tags
+  read by the core, the picture at most 1200 pixels) within the step that inserted it: the picture across the top,
+  then the site, the title and the summary; double-click or Open Page opens it in a new tab, Copy puts the address
+  on the clipboard, Show Live Page (Play Video for a page that names one) shows the page in the canvas under a bar
+  with its site and title that moves the card, in an engine page of the Space's profile, and Show as Card goes
+  back. Selection with its outline and handles; Shift or ⌘ adds an object or takes it out, a drag over the empty
+  canvas selects what its rectangle touches, ⌘A selects every object; several selected objects show outlines
+  without handles, move together snapping as one, and arrows, Delete, Cut and Copy take them all in one step.
+  Moving with dashed alignment guides (⌘ to skip them), corner resizing (Shift or a picture keeps the shape),
+  arrow ends dragged, arrows and Shift-arrows moving by 1 and 10 points, Delete, Return to type, Escape; a pinch
+  zooms the canvas from 1× to 4× around the pinch, scrolling both ways. The color picker over a selected shape and
+  the text menu (+, Aa, −) beside selected text; the object menu (Open <site>, Show Live Page, Open Page, Copy
+  Page Link, Update from the Page, Use as Easel Title, Bring to Front, Send to Back, Delete, Cut, Copy, Paste,
+  Duplicate) and the canvas menu (Paste, Color Palette, Use Alignment Guides). Every change is one
   undo step (⌘Z, ⇧⌘Z; typing has its own while it lasts) and is saved at once. File ▸ New Easel, ⌃⇧E and the +
   menu pin a tab after the Space's last pinned tab with the title selected to type; the row takes the Easel's title
   and its symbol, a rename of the row renames the Easel; Window ▸ View Easels… opens the Library's Easels.
-  `new-easel` 0.4 %, `easel-title-typed` 0.4 %, `easel-title-selected` 0.4 %, `easel-title-moved` 0.4 %,
-  `easel-title-larger` 0.4 %, `easel-font-hip` 0.4 %, `easel-font-fancy` 0.6 %, `easel-font-mono` 0.6 %,
-  `easel-tool` 0.3 %, `easel-rectangle` 0.3 %, `easel-rectangle-moved` 0.3 % (pointer), `easel-library` 0.4 %.
+  `new-easel` 0.3 %, `easel-title-typed` 0.3 %, `easel-title-selected` 0.3 %, `easel-title-moved` 0.4 %,
+  `easel-title-larger` 0.4 %, `easel-font-hip` 0.5 %, `easel-font-fancy` 0.4 %, `easel-font-mono` 0.6 %,
+  `easel-font-clean` 0.4 %, `easel-title-typing` 0.4 %, `easel-list-typed` 0.4 %, `easel-list-ended` 0.4 %,
+  `easel-word-selected` 0.6 %, `easel-bold`, `easel-italic`, `easel-underline` and `easel-struck` 0.6 % each
+  (pointer: a background AppKit window takes no Command keys), `easel-typing-done` 0.4 %, `easel-tool` 0.3 %,
+  `easel-rectangle` 0.3 %, `easel-rectangle-moved` 0.3 % (pointer), `easel-select-all` 0.4 % (pointer),
+  `easel-nudged-all` 0.4 %, `easel-library` 0.5 %. An Easel of the run's own (`easel_fixture`, run only when
+  named, as it adds a sidebar row) has each font, formatted text, a list, text shrunk to its frame, link cards with
+  and without a picture and a live one: `easel-fixture` 1.3 %, `easel-fixture-all` 2.2 % (pointer; each outline
+  off by a pixel), `easel-fixture-nudged` 2.2 %, `easel-fixture-cleared` 1.3 %, `easel-fixture-zoomed` 2.6 %
+  (pointer: the same zoom and place; AppKit magnifies the live page's web view and keeps text wrapped as at 1×,
+  where GPUI lays both out again at the zoomed size). Left in these: EB Garamond sets about 1.5 % narrower, a
+  card's last summary line keeps a word less before its ellipsis, and text sits half a point higher.
   Comparing them found two AppKit bugs, fixed there: no tool showed selected until another was picked, and Escape
   out of typing left the canvas without the keyboard, so arrows and Delete did nothing. Not yet: Share via…, Save as
   Image… and Copy as Image (shown unavailable: the shell cannot draw the Easel's text into a picture off screen),
   the capture button's outline on the page beside (the shell has no area capture; without a page beside, it opens
   the split's command bar as AppKit does) and live captures refreshing from their page (both need the engine's
-  region capture), tool tooltips, the cards' press scale, and the color picker, text menu, menus, typing and drops
-  checked against AppKit in the harness (they need the pointer).
+  region capture), web addresses dropped from other apps (GPUI's drops carry only files), a live page that scales
+  with a pinch (the engine page lays out again at the zoomed size; AppKit magnifies its web view), the color
+  picker and text menu growing with a pinch, a non-Latin layout finding ⌘B, ⌘I, ⌘U, ⇧⌘X and ⌘K by key position,
+  tool tooltips, the cards' press scale, and the color picker, text menu, menus, ⌘K's prompt, link fetching and
+  drops checked against AppKit in the harness (they need the pointer or the network).
 - Boosts (`BrowserBoostEditorViewController`, `BrowserChromeModel+Boosts`). GPUI: `boosts.rs` keeps them where the
   Mac app does and the core matches and scripts them; a site may keep several, each known by its identity
   (`BoostTarget`, as `BrowserBoostTarget`), and every Boost of the closest domain with one applies, in the order they
