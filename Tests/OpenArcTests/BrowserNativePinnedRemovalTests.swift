@@ -272,6 +272,30 @@ import Testing
         #expect(try reopened.loadSnapshotStrict() == currentSnapshot)
     }
 
+    @Test func aDormantPinnedTabKeepsItsRowWhenItsPageGivesItANewID() throws {
+        let f = try ConfirmedCloseFixture()
+        defer { f.close() }
+        let id = try prepareRemoval(f, placement: .spacePinned)
+        f.model.selectTab(id: id)
+        #expect(f.model.archiveSelectedTab())
+        try f.finish(#require(f.driver.confirmedCloseRequests.last), .closed)
+        let syncID = try #require(f.model.tabs.first { $0.id == id }?.syncID)
+        try f.model.selectTab(id: f.runtimeID("b"))
+        let sidebar = PinnedRemovalSidebar(model: f.model)
+        defer { sidebar.close() }
+        let row = try sidebar.row(id)
+
+        // A press shows the dormant tab; its new page gives it a new runtime ID under the
+        // pointer, and the row, which holds the press, stays the same view.
+        f.model.selectTab(id: id)
+        f.flushReady()
+        let newID = try #require(f.model.tabs.first { $0.syncID == syncID }?.id)
+        #expect(newID != id)
+        sidebar.state.update(snapshot: f.model.sidebarSnapshot, sidebarWidth: 260, isResizing: false)
+        sidebar.view.refresh()
+        #expect(try sidebar.row(newID) === row)
+    }
+
     @Test(arguments: [false, true]) func selectedLogicalRemovalSkipsDormantPinnedFallback(hasLiveToday: Bool) throws {
         let f = try ConfirmedCloseFixture(tabIDs: hasLiveToday ? ["a", "b", "c"] : ["a", "b"])
         defer { f.close() }
@@ -385,6 +409,12 @@ import Testing
         view.frame = NSRect(x: 0, y: 0, width: 260, height: 640)
         view.refresh()
         view.layoutSubtreeIfNeeded()
+    }
+
+    func row(_ id: String) throws -> BrowserNativeSidebarRowNSView {
+        try #require(descendants(view).first {
+            $0.accessibilityIdentifier() == "browser.sidebar.tab.\(id)"
+        } as? BrowserNativeSidebarRowNSView)
     }
 
     func closeRow(_ id: String) throws {

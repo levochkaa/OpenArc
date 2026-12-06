@@ -102,9 +102,10 @@ final class BrowserNativeSidebarNSView: NSView {
     private var outsidePreviewPanel: NSPanel?
     /// The tab shown before a drag selected the dragged one.
     private var tabSelectedBeforeDrag: String?
-    /// The tab a press on a row showed at once, and the tab shown before it, until
-    /// the next press; a drag from that press goes back to the earlier page over the page.
-    private var pressSelection: (tabID: String, previous: String?)?
+    /// The tab a press on a row showed at once, by sync ID (its page may give it a new
+    /// runtime ID), and the tab shown before it, until the next press; a drag from that
+    /// press goes back to the earlier page over the page.
+    private var pressSelection: (syncID: String, previous: String?)?
     /// The dragged tab's page as it looked when the drag began, shown outside the window.
     private var draggedPageThumbnail: NSImage?
     private var draggedPageThumbnailTabID: String?
@@ -863,7 +864,8 @@ final class BrowserNativeSidebarNSView: NSView {
         let pressed = pressSelection
         pressSelection = nil
         // The press already showed the tab: the page before it is the one to come back.
-        if case .tab(let id) = item, state.model.selectedTabID == id, let pressed, pressed.tabID == id,
+        if case .tab(let id) = item, state.model.selectedTabID == id, let pressed,
+           state.model.tabs.first(where: { $0.id == id })?.syncID == pressed.syncID,
            let previous = pressed.previous, previous != id,
            state.snapshot.splitMembers(ofTabID: id)?.contains(previous) != true,
            state.model.tabs.contains(where: { $0.id == previous })
@@ -1356,7 +1358,21 @@ final class BrowserNativeSidebarNSView: NSView {
                 }
             })
             : []
+        // A tab that gets its page on a press takes a new runtime ID; its row stays the same
+        // view, or the press under it, a drag about to start, would be lost with it.
+        let staleRowIDs = Dictionary(
+            Set(page.rows.keys).subtracting(ids).compactMap { id in page.rowSyncIDs[id].map { ($0, id) } },
+            uniquingKeysWith: { first, _ in first },
+        )
+        for entry in entries {
+            guard case .tab(let tab, _, _, _, _, _) = entry, page.rows[entry.id] == nil,
+                  let staleID = staleRowIDs[tab.syncID], let row = page.rows.removeValue(forKey: staleID)
+            else { continue }
+            page.rows[entry.id] = row
+            page.rowSyncIDs[staleID] = nil
+        }
         for id in Set(page.rows.keys).subtracting(ids) {
+            page.rowSyncIDs[id] = nil
             guard let row = page.rows.removeValue(forKey: id) else { continue }
             if foldedIDs.contains(id) {
                 row.removeAnimated(rising: row.frame.maxY)
@@ -1368,6 +1384,7 @@ final class BrowserNativeSidebarNSView: NSView {
             switch entry {
             case .tab(let tab, let section, _, _, _, let indent):
                 let row = page.row(for: entry.id)
+                page.rowSyncIDs[entry.id] = tab.syncID
                 configure(row: row, tab: tab, section: section, indent: indent)
             case .folder(let folderRow):
                 let row = page.row(for: entry.id)
@@ -1563,7 +1580,7 @@ final class BrowserNativeSidebarNSView: NSView {
         }
         row.onShowSelectionAtOnce = { [weak self] row in
             guard let self else { return }
-            pressSelection = (tab.id, state.model.selectedTabID)
+            pressSelection = (tab.syncID, state.model.selectedTabID)
             showSelectionAtOnce(on: row)
         }
         row.onModifiedSelect = { [weak state] modifiers in
@@ -2718,6 +2735,8 @@ private final class BrowserNativeSidebarPage: NSView, BrowserSpaceThemedChrome {
     var index = 0
     var entries = [Entry]()
     var rows = [String: BrowserNativeSidebarRowNSView]()
+    /// The tab each tab row shows, by its sync ID, which survives a new runtime ID.
+    var rowSyncIDs = [String: String]()
     var frames = [String: NSRect]()
     let header = BrowserNativeSidebarRowNSView()
     let document = BrowserNativeSidebarBackground()
