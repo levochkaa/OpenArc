@@ -120,8 +120,8 @@ impl Global for OpenWindow {}
 /// Binds ⌘, and the action that opens Settings.
 pub fn install(cx: &mut App) {
     cx.on_action(|_: &OpenSettings, cx| cx.defer(|cx| open(None, cx)));
-    // Another process (the AppKit interface of the same app, the `defaults` tool) may change a setting: the open
-    // window shows it.
+    // Other parts of the shell change settings too (the site controls, the welcome): the open window shows it. A
+    // change from another process shows when the window next comes forward.
     let (sender, receiver) = async_channel::unbounded::<()>();
     openarc_native::settings::observe_defaults(move || {
         sender.try_send(()).ok();
@@ -313,7 +313,7 @@ impl SettingsWindow {
         for pane in panes {
             let title = pane.title();
             let label_width = f32::from(controls::text_width(&title, 11., FontWeight::NORMAL, window));
-            let width = (label_width + 13.).max(54.5);
+            let width = (label_width + 11.5).max(54.5);
             let selected = pane == self.pane;
             let glyph = symbols::symbol(&format!("large:{}", pane.symbol()), 15., Weight::Regular);
             // A window in the background dims its toolbar: the symbols to the secondary color, the titles a step

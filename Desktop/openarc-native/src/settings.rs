@@ -542,7 +542,7 @@ extern "C" fn defaults_changed() {
     }
 }
 
-/// Calls `changed` on the main thread whenever the preferences change, here or (macOS) in another process.
+/// Calls `changed` on the main thread whenever this process changes the preferences.
 pub fn observe_defaults(changed: impl Fn() + Send + 'static) {
     let mut observers = CHANGED.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
     #[cfg(target_os = "macos")]

@@ -204,8 +204,7 @@ int oa_settings_alert(const char* title, const char* message, const char* button
   }
 }
 
-/// Calls `changed` on the main thread whenever the app's defaults change, in this process or (for its own domain)
-/// another one, as the `defaults` tool.
+/// Calls `changed` on the main thread whenever this process changes the app's defaults.
 void oa_settings_observe(void (*changed)(void)) {
   [NSNotificationCenter.defaultCenter addObserverForName:NSUserDefaultsDidChangeNotification
                                                   object:nil
