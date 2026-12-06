@@ -638,6 +638,7 @@ impl SmallWindow {
     }
 
     /// Closes the window and its page, as a web sign-in's window once the sign-in came back.
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
     pub(crate) fn close(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.close_page(cx);
         window.remove_window();

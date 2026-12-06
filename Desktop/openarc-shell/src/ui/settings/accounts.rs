@@ -57,7 +57,9 @@ struct AccountModel {
     web_sign_in: Option<WebSignIn>,
 }
 
-/// A sign-in on a provider's page: the verifier whose challenge started it, and the small window that shows it.
+/// A sign-in on a provider's page: the verifier whose challenge started it, and the small window that shows it. Only
+/// the Mac's Chrome engine hands its end over.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 struct WebSignIn {
     generation: u64,
     verifier: String,
@@ -130,6 +132,7 @@ fn sign_in_with_web(provider: String, cx: &mut App) {
 
 /// The provider's page ended at `openarc-auth://callback?…`: its window closes, and the code goes to the server. A
 /// refusal on the page ends the sign-in like closing it.
+#[cfg(target_os = "macos")]
 fn web_sign_in_returned(url: String, cx: &mut App) {
     let Some(pending) = model(cx).web_sign_in.take() else { return };
     pending.window.update(cx, |view, window, cx| view.close(window, cx)).ok();
