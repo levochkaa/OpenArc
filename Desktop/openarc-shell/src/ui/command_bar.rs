@@ -198,12 +198,14 @@ impl CommandBar {
                     }),
             )
             .child(
+                // As AppKit's row label lays its text: 1.5 pt inside the label's frame at 41 pt, and 1.5 pt above the
+                // row's middle.
                 div()
                     .absolute()
-                    .left(px(41.))
+                    .left(px(42.5))
                     .right(if switches { px(12. + 24. + 9. + 100.) } else { ROW_PADDING })
-                    .top(px(0.))
-                    .bottom(px(0.))
+                    .top(px(-1.5))
+                    .bottom(px(1.5))
                     .flex()
                     .items_center()
                     .overflow_hidden()
@@ -388,10 +390,10 @@ impl Render for CommandBar {
                     .child(
                         div()
                             .absolute()
-                            .left(FIELD_LEADING + SYMBOL_WIDTH + ROW_CONTENT_SPACING - px(1.5))
+                            .left(FIELD_LEADING + SYMBOL_WIDTH + ROW_CONTENT_SPACING)
                             .right(FIELD_LEADING)
-                            // The field's text sits 2 pt above the middle, level with the AppKit field's.
-                            .top((FIELD_HEIGHT - px(28.)) / 2. - px(2.))
+                            // The field's text sits half a point above the middle, level with the AppKit field's.
+                            .top((FIELD_HEIGHT - px(28.)) / 2. - px(0.5))
                             .h(px(28.))
                             .flex()
                             .items_center()

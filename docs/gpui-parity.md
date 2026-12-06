@@ -335,6 +335,10 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   need GPUI's blur with OpenArc's colors on top, per system (Mica on Windows).
 - **Icons.** AppKit draws SF Symbols, which may ship on Apple systems only. The shell needs its own icon set drawn
   to the same metrics.
+- **Font weights.** font-kit maps Core Text's weights to CSS ones through a curve that puts the system font's
+  Medium at 530, and CSS matching then took Regular (400) for Medium (500): every medium text in the shell drew
+  regular, about 3 % narrower than AppKit's. GPUI patch 0013 takes a face within half a step of the weight asked
+  for first; the command bar's field and rows now measure as AppKit's to a pixel.
 - **Text.** GPUI's text system with the system font (SF Pro on the Mac) matches metrics, not pixels; the parity
   check allows glyph-edge differences.
 - **Menus and pop-ups.** App menus exist; context menus, tooltips over pages and floating menus must be GPUI

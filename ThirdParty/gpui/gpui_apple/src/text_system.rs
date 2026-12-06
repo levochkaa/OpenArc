@@ -180,14 +180,30 @@ impl PlatformTextSystem for AppleTextSystem {
                 .map(|font_id| lock.fonts[font_id.0].properties())
                 .collect::<SmallVec<[_; 4]>>();
 
-            let ix = font_kit::matching::find_best_match(
-                &candidate_properties,
-                &font_kit::properties::Properties {
-                    style: fontkit_style(font.style),
-                    weight: fontkit_weight(font.weight),
-                    stretch: Default::default(),
-                },
-            )?;
+            let wanted = font_kit::properties::Properties {
+                style: fontkit_style(font.style),
+                weight: fontkit_weight(font.weight),
+                stretch: Default::default(),
+            };
+            // A face within half a step of the weight asked for is that weight: Core Text's weights map to CSS ones
+            // through a curve, which puts the system font's Medium at 530, and CSS matching would take Regular (400)
+            // for 500.
+            let close = candidate_properties
+                .iter()
+                .enumerate()
+                .filter(|(_, properties)| {
+                    properties.style == wanted.style
+                        && properties.stretch == wanted.stretch
+                        && (properties.weight.0 - wanted.weight.0).abs() < 50.
+                })
+                .min_by(|(_, a), (_, b)| {
+                    (a.weight.0 - wanted.weight.0).abs().total_cmp(&(b.weight.0 - wanted.weight.0).abs())
+                })
+                .map(|(ix, _)| ix);
+            let ix = match close {
+                Some(ix) => ix,
+                None => font_kit::matching::find_best_match(&candidate_properties, &wanted)?,
+            };
 
             let font_id = candidates[ix];
             lock.font_selections.insert(font.clone(), font_id);
