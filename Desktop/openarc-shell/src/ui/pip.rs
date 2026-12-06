@@ -40,6 +40,9 @@ const FADE: Curve = Curve::EaseInOut(0.2);
 const RESIZE_BAND: f32 = 6.;
 const ICON_WIDTH: f32 = 14.;
 const TITLE_GAP: f32 = 6.;
+/// A pressed key shrinks to this share of its size, about its middle, on CSS's ease over 0.3 s.
+const PRESSED_SCALE: f32 = 0.95;
+const PRESS: Curve = Curve::Bezier { duration: 0.3, x1: 0.25, y1: 0.1, x2: 0.25, y2: 1. };
 
 /// Where the window goes: it follows a drag inside the screen, giving way at the edges, and a throw carries it into
 /// the corner it was thrown toward. Points from the primary screen's top left, y down.
@@ -423,6 +426,12 @@ pub struct PipOverlay {
     last_seek: Option<Instant>,
     /// The visible controls' places, from the last layout: a press there is theirs.
     control_rects: Vec<Bounds<Pixels>>,
+    /// The keys' places, from the last layout, by id.
+    key_rects: Vec<(&'static str, Bounds<Pixels>)>,
+    /// The key the left button went down on, and its place: it shows pressed while the pointer stays on it.
+    pressed_key: Option<(&'static str, Bounds<Pixels>)>,
+    /// Each key's size against its own, which a press shrinks.
+    key_scales: HashMap<&'static str, Animated>,
     progress_rect: Option<Bounds<Pixels>>,
     volume_rect: Option<Bounds<Pixels>>,
     epoch: Instant,
@@ -452,6 +461,9 @@ impl PipOverlay {
             volume_drag: false,
             last_seek: None,
             control_rects: Vec::new(),
+            key_rects: Vec::new(),
+            pressed_key: None,
+            key_scales: HashMap::new(),
             progress_rect: None,
             volume_rect: None,
             epoch: Instant::now(),
@@ -834,7 +846,25 @@ impl PipOverlay {
         }
     }
 
+    /// Shows a key pressed or let go, shrinking or growing back.
+    fn set_key_pressed(&mut self, id: &'static str, pressed: bool, cx: &mut Context<Self>) {
+        let scale = self.key_scales.entry(id).or_insert_with(|| Animated::new(1.));
+        let target = if pressed { PRESSED_SCALE } else { 1. };
+        if scale.target() != target {
+            if crate::ui::motion::reduce_motion() {
+                scale.jump(target);
+            } else {
+                scale.set(target, PRESS);
+            }
+            cx.notify();
+        }
+    }
+
     fn mouse_down(&mut self, event: &gpui::MouseDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(&(id, rect)) = self.key_rects.iter().find(|(_, rect)| rect.contains(&event.position)) {
+            self.pressed_key = Some((id, rect));
+            self.set_key_pressed(id, true, cx);
+        }
         if let Some(rect) = self.progress_rect.filter(|rect| rect.contains(&event.position)) {
             self.progress_changed(slider_value(rect, event.position.x), false);
             cx.notify();
@@ -865,6 +895,11 @@ impl PipOverlay {
 
     fn mouse_moved(&mut self, event: &gpui::MouseMoveEvent, window: &mut Window, cx: &mut Context<Self>) {
         self.mouse = event.position;
+        // A pressed key lets go while the pointer is off it, and presses again when it comes back.
+        if let Some((id, rect)) = self.pressed_key {
+            let inside = event.pressed_button == Some(MouseButton::Left) && rect.contains(&event.position);
+            self.set_key_pressed(id, inside, cx);
+        }
         if event.pressed_button == Some(MouseButton::Left) {
             if let Some(rect) = self.progress_rect.filter(|_| self.progress_drag.is_some()) {
                 self.progress_changed(slider_value(rect, event.position.x), false);
@@ -905,6 +940,9 @@ impl PipOverlay {
     }
 
     fn mouse_up(&mut self, event: &gpui::MouseUpEvent, cx: &mut Context<Self>) {
+        if let Some((id, _)) = self.pressed_key.take() {
+            self.set_key_pressed(id, false, cx);
+        }
         if let Some(rect) = self.progress_rect.filter(|_| self.progress_drag.is_some()) {
             self.progress_changed(slider_value(rect, event.position.x), true);
             cx.notify();
@@ -1048,6 +1086,7 @@ impl Render for PipOverlay {
             window.request_animation_frame();
         }
         self.control_rects.clear();
+        self.key_rects.clear();
         self.progress_rect = None;
         self.volume_rect = None;
 
@@ -1153,19 +1192,32 @@ impl Render for PipOverlay {
 impl PipOverlay {
     fn render_key(&mut self, key: Key, origin: (f32, f32), window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let (width, height) = key.size(window);
-        self.control_rects.push(Bounds::new(point(px(origin.0), px(origin.1)), gpui::size(px(width), px(height))));
+        let rect = Bounds::new(point(px(origin.0), px(origin.1)), gpui::size(px(width), px(height)));
+        self.control_rects.push(rect);
+        self.key_rects.push((key.id, rect));
+        // A press shrinks the key about its middle: its frame, corners, symbol and title.
+        let scale = self.key_scales.get(key.id).map_or(1., Animated::value);
+        if self.key_scales.get(key.id).is_some_and(Animated::is_running) {
+            window.request_animation_frame();
+        }
+        let origin = (origin.0 + width * (1. - scale) / 2., origin.1 + height * (1. - scale) / 2.);
+        let (width, height) = (width * scale, height * scale);
         let (rest, active) = key.style.alphas();
         let (rest, hover, pressed) = match key.fill {
             Some(fill) => (fill, gpui::Rgba { a: 0.9, ..fill }, gpui::Rgba { a: 0.75, ..fill }),
             None => (key_white(rest), key_white(active), key_white(active)),
         };
         let radius = match key.style {
-            Style::Bar => 6.,
+            Style::Bar => 6. * scale,
             _ => height / 2.,
         };
         let icon = symbol(key.symbol, key.style.point_size(), Weight::Semibold);
-        let icon_element =
-            svg().path(icon.path.clone()).w(icon.size.width).h(icon.size.height).flex_none().text_color(gpui::white());
+        let icon_element = svg()
+            .path(icon.path.clone())
+            .w(icon.size.width * scale)
+            .h(icon.size.height * scale)
+            .flex_none()
+            .text_color(gpui::white());
         let mut button = div()
             .id(key.id)
             .role(Role::Button)
@@ -1182,13 +1234,13 @@ impl PipOverlay {
             .items_center();
         if key.shows_title {
             button = button
-                .child(div().w(px(key.padding())).flex_none())
-                .child(div().w(px(ICON_WIDTH)).flex().justify_center().flex_none().child(icon_element))
-                .child(div().w(px(TITLE_GAP)).flex_none())
+                .child(div().w(px(key.padding() * scale)).flex_none())
+                .child(div().w(px(ICON_WIDTH * scale)).flex().justify_center().flex_none().child(icon_element))
+                .child(div().w(px(TITLE_GAP * scale)).flex_none())
                 .child(
                     div()
-                        .pl(px(2.))
-                        .text_size(px(12.))
+                        .pl(px(2. * scale))
+                        .text_size(px(12. * scale))
                         .font_weight(FontWeight::MEDIUM)
                         .whitespace_nowrap()
                         .overflow_hidden()

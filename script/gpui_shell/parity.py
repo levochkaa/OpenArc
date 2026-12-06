@@ -1945,6 +1945,14 @@ PIP_STEPS: list[dict] = [
     {"name": "pip-video-open", "keys": ["cmd", "l"], "settle": 0.5},
     {"name": "pip-video", "type": "openarc-parity.localhost:47731/video.html\n", "settle": 3.0},
     {"name": "pip-open", "pip": "press", "press": "browser.sidebar.tab.", "label": "Orange", "settle": 3.0},
+    # The real pointer on the video window, each copy's in front in turn: a key held shrinks (Back to Tab, let go off
+    # it); a slow drag moves the window, a fast one throws it into a corner, the bottom right edge resizes it; playing,
+    # the controls fade 3 s after the pointer stops.
+    {"name": "pip-key-held", "pip": "hold", "pointer": True, "settle": 0.5},
+    {"name": "pip-dragged", "pip": "drag", "by": [-260, -160], "pointer": True, "settle": 1.0},
+    {"name": "pip-thrown", "pip": "throw", "by": [160, 90], "pointer": True, "settle": 1.5},
+    {"name": "pip-resized", "pip": "resize", "by": [-80, -45], "pointer": True, "settle": 1.0},
+    {"name": "pip-idle", "pip": "idle", "pointer": True, "settle": 0.2},
     {"name": "pip-back", "pip": "press_label", "press_label": "Back to Tab", "settle": 2.0},
     {"name": "pip-video-closed", "keys": ["cmd", "w"], "settle": 1.0},
 ]
@@ -1962,11 +1970,98 @@ def pip_windows(copy: Copy) -> list[dict]:
     return sorted((w for w in floating if w["bounds"] == video["bounds"]), key=lambda w: -w.get("z_index", 0))
 
 
+def pointer_path(points: list[tuple], hold: float = 0.0) -> None:
+    """The real pointer presses at the first point, passes the others 16 ms apart, rests `hold` seconds and lets go
+    at the last."""
+    lines = ["import CoreGraphics; import Foundation",
+             "func post(_ t: CGEventType, _ x: Double, _ y: Double) { CGEvent(mouseEventSource: nil, mouseType: t, "
+             "mouseCursorPosition: CGPoint(x: x, y: y), mouseButton: .left)?.post(tap: .cghidEventTap); "
+             "usleep(16000) }"]
+    (x, y), rest = points[0], points[1:]
+    lines.append(f"post(.mouseMoved, {x}, {y}); usleep(200000); post(.leftMouseDown, {x}, {y})")
+    lines += [f"post(.leftMouseDragged, {px_}, {py_})" for px_, py_ in rest]
+    lines.append(f"usleep({int(hold * 1e6)})")
+    lx, ly = points[-1]
+    lines.append(f"post(.leftMouseUp, {lx}, {ly})")
+    run(["/usr/bin/swift", "-e", "\n".join(lines)], check=False)
+    note_own_input()
+
+
+def compose_pip(copy: Copy, path: Path) -> Path | None:
+    """The copy's video window and the clear window over it, composed as the screen shows them."""
+    windows = pip_windows(copy)
+    if not windows:
+        return None
+    picture = None
+    for index, window in enumerate(windows):
+        layer_path = path.with_suffix(f".layer{index}.png")
+        run(["/usr/sbin/screencapture", "-x", "-o", f"-l{window['window_id']}", str(layer_path)])
+        layer = Image.open(layer_path).convert("RGBA")
+        picture = layer if picture is None else Image.alpha_composite(picture, layer.resize(picture.size))
+    picture.convert("RGB").save(path)
+    return path
+
+
+def pip_pointer(step: dict, copy: Copy, out: Path, result: dict) -> None:
+    """One copy's video window takes the real pointer, the copy and its windows in front (`ax raiseall`)."""
+    windows = pip_windows(copy)
+    if not windows:
+        result[f"{copy.kind}_problem"] = "no video window"
+        return
+    b = windows[0]["bounds"]
+    left, top, width, height = b["x"], b["y"], b["width"], b["height"]
+    run(["/usr/bin/swift", "-e", "import AppKit; _ = NSRunningApplication(processIdentifier: "
+         f"{copy.pid})?.activate(options: [])"], check=False)
+    time.sleep(0.5)
+    run([str(BIN / "ax"), "raiseall", str(copy.pid)], check=False)
+    time.sleep(0.5)
+    kind = step["pip"]
+    # Off the controls: a fifth in from the left, at mid height.
+    grip = (left + width * 0.12, top + height * 0.5)
+    if kind == "hold":
+        # Back to Tab's key, its first 28 pt: held, captured shrunk, then carried off it to let go there.
+        key = (left + 16 + 14, top + 16 + 14)
+        script = ("import CoreGraphics; import Foundation\n"
+                  "func post(_ t: CGEventType, _ x: Double, _ y: Double) { CGEvent(mouseEventSource: nil, mouseType: t, "
+                  "mouseCursorPosition: CGPoint(x: x, y: y), mouseButton: .left)?.post(tap: .cghidEventTap) }\n"
+                  f"post(.mouseMoved, {key[0]}, {key[1]}); usleep(300000); post(.leftMouseDown, {key[0]}, {key[1]})\n")
+        run(["/usr/bin/swift", "-e", script], check=False)
+        note_own_input()
+        time.sleep(0.6)
+        result[f"{copy.kind}_held"] = str(compose_pip(copy, out / f"{step['name']}.{copy.kind}.png"))
+        off = (left + width * 0.5, top + height * 0.72)
+        pointer_path([key, ((key[0] + off[0]) / 2, (key[1] + off[1]) / 2), off])
+    elif kind in ("drag", "throw"):
+        dx, dy = step["by"]
+        count = 40 if kind == "drag" else 6
+        points = [(grip[0] + dx * i / count, grip[1] + dy * i / count) for i in range(count + 1)]
+        pointer_path(points, hold=0.4 if kind == "drag" else 0.0)
+    elif kind == "resize":
+        dx, dy = step["by"]
+        corner = (left + width - 3, top + height - 3)
+        points = [(corner[0] + dx * i / 30, corner[1] + dy * i / 30) for i in range(31)]
+        pointer_path(points, hold=0.3)
+    elif kind == "idle":
+        # Play (the key in the middle), the pointer resting off the controls, then 3.6 s without a move.
+        center = (left + width / 2, top + height / 2)
+        pointer_path([center])
+        move_pointer(*grip)
+        time.sleep(0.3)
+        result[f"{copy.kind}_shown"] = str(compose_pip(copy, out / f"{step['name']}-shown.{copy.kind}.png"))
+        time.sleep(3.6)
+    # The pointer leaves the video window, so its hover ends alike in both.
+    if kind != "idle":
+        move_pointer(left + width + 400, top + height / 2)
+    time.sleep(0.3)
+
+
 def pip_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
     name = step["name"]
     result: dict = {"name": name}
     for copy in copies:
-        if step["pip"] == "press_label":
+        if step["pip"] in ("hold", "drag", "throw", "resize", "idle"):
+            pip_pointer(step, copy, out, result)
+        elif step["pip"] == "press_label":
             # GPUI builds a new window's accessibility tree once a client asks for it.
             pressed = wait_until(lambda: run([str(BIN / "ax"), "presslabel", str(copy.pid), step["press_label"]],
                                              check=False).returncode == 0, 5, 0.5)
@@ -1983,6 +2078,11 @@ def pip_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
         windows = pip_windows(copy)
         result[f"{copy.kind}_pip"] = ([round(windows[0]["bounds"][key]) for key in ("x", "y", "width", "height")]
                                       if windows else None)
+        if step["pip"] == "hold":
+            # Captured while the key was held.
+            if result.get(f"{copy.kind}_held"):
+                shots[copy.kind] = Path(result[f"{copy.kind}_held"])
+            continue
         if not windows:
             continue
         # The video and the clear window over it, composed as the screen shows them.
@@ -1995,6 +2095,11 @@ def pip_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
         path = out / f"{name}.{copy.kind}.png"
         picture.convert("RGB").save(path)
         shots[copy.kind] = path
+        if step["pip"] == "idle":
+            # The controls' clear window: the share of its pixels still drawn once the controls have faded.
+            overlay = Image.open(out / f"{name}.{copy.kind}.layer0.png").convert("RGBA").getchannel("A")
+            drawn = sum(1 for alpha in overlay.getdata() if alpha > 26)
+            result[f"{copy.kind}_controls_drawn"] = round(drawn / max(overlay.width * overlay.height, 1), 4)
     if len(shots) == 2:
         result.update(compare(name, shots["appkit"], shots["gpui"], out))
     elif shots:
