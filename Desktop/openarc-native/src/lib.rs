@@ -1,9 +1,9 @@
 //! The platform views the GPUI shell puts pages in, for every engine (docs/gpui-shell.md).
 
 pub mod page_tools;
-pub mod settings;
 #[cfg(target_os = "macos")]
 pub mod pip;
+pub mod settings;
 #[cfg(target_os = "linux")]
 mod x11;
 #[cfg(target_os = "linux")]
@@ -24,6 +24,9 @@ mod ffi {
         pub fn oa_native_release_view(view: *mut c_void);
         pub fn oa_native_order_window_back(view: *mut c_void);
         pub fn oa_native_reduce_motion() -> bool;
+        pub fn oa_native_order_windows_menu();
+        pub fn oa_native_window_number(view: *mut c_void) -> std::ffi::c_long;
+        pub fn oa_native_window_number_at(x: f64, y: f64) -> std::ffi::c_long;
         pub fn oa_native_set_app_appearance(preference: *const std::ffi::c_char);
         pub fn oa_native_follow_appearance_preference();
         pub fn oa_native_symbol_png(
@@ -226,6 +229,33 @@ pub fn follow_appearance_preference() {
     unsafe {
         ffi::oa_native_follow_appearance_preference()
     }
+}
+
+/// macOS: lists the app's windows in the Window menu in the order they opened, after AppKit listed them anew for
+/// menus just set. Elsewhere a no-op.
+pub fn order_windows_menu() {
+    #[cfg(target_os = "macos")]
+    // SAFETY: no arguments; the shim works on the main queue.
+    unsafe {
+        ffi::oa_native_order_windows_menu()
+    };
+}
+
+/// macOS: the window number of the window holding `view` (an `NSView`).
+///
+/// # Safety
+/// `view` is a live view, on the main thread.
+#[cfg(target_os = "macos")]
+pub unsafe fn window_number(view: *mut std::ffi::c_void) -> i64 {
+    // SAFETY: as the caller promises.
+    i64::from(unsafe { ffi::oa_native_window_number(view) })
+}
+
+/// macOS: the number of the top window at a point in GPUI's coordinates, any app's; 0 where none is.
+#[cfg(target_os = "macos")]
+pub fn window_number_at(x: f64, y: f64) -> i64 {
+    // SAFETY: plain values; main thread.
+    i64::from(unsafe { ffi::oa_native_window_number_at(x, y) })
 }
 
 /// Whether the system asks for less motion: the chrome then changes at once instead of animating.

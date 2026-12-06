@@ -12,6 +12,7 @@ fn main() {
             .file("shim/openarc_native_mac.m")
             .file("shim/openarc_native_page_tools_mac.m")
             .file("shim/openarc_native_pip_mac.m")
+            .file("shim/openarc_native_windows_mac.m")
             .flag("-fobjc-arc")
             .compile("openarc_native_shim");
         // Settings, About and the welcome window.

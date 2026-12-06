@@ -143,6 +143,8 @@ pub fn key_bindings(primary: &str) -> Vec<KeyBinding> {
 pub fn set(state: &MenuState, cx: &gpui::App) {
     cx.set_menus(menus(state));
     openarc_native::full_screen_shortcut();
+    // AppKit lists the windows anew, front first; the Window menu keeps them oldest first.
+    openarc_native::order_windows_menu();
 }
 
 /// The app menus for the window's state.
