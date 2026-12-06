@@ -877,9 +877,31 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
     `<bundle id>.sync` keychain item as `BrowserAuthSessionStore` keeps it, and the signed-in account: Sign Out, the
     Sync switch (pause, resume) with its status, Delete Account… with AppKit's alerts, and the shared links. The
     binding comes from the core's `CoreSyncService` over the profile's database; the panel reaches the server through
-    `AccountServer` and the binding through `SyncBinding`, so the sync port plugs its transport and appliers in
-    there. Step `accounts-signed-in` 1.6 %: both copies start again with a loopback stand-in for the account API
+    `AccountServer` and the binding through `SyncBinding`. Continue with Apple, Google and GitHub open the server's
+    start page for the provider in a small window; on the Mac's Chrome engine the shim hands over the address it ends
+    at (`openarc-auth://callback?…`), the window closes and the code is exchanged (`/v1/auth/web/exchange`), as
+    after an email code. Other engines show those buttons unavailable, and the shell uses its small window where
+    the AppKit interface, when it is not the default browser, uses the system's authentication session. Step
+    `accounts-signed-in` 1.6 %: both copies start again with a loopback stand-in for the account API
     (`AccountServer` in `parity.py`, email only, sync answering 503), sign in, pause sync, and sign out after.
+  - **Sync** (`sync.rs`, `ui/sync.rs`): the core's `CoreSyncService` runs as the Mac app's `BrowserSyncService`
+    runs it: pulls at sign-in and every 15 s while the app is in use, a push 0.75 s after a save, retries after 2 s
+    doubling to 64 s, one worker for the core's jobs, server exchanges off the main thread over
+    `openarc_native::request` (the Mac's URL loading, WinHTTP, libcurl). Before a step goes on the windows save what
+    they were about to save, and a stored answer waits for a 0.3 s pause in input. A pulled session shows in every
+    window of the profile; tabs with an open page keep what the page reports, and tabs another device made get
+    their pages in the background. Boost edits go up as `BrowserBoostSyncBridge` sends them (the rules are the
+    core's `boost_sync_edits`), and synced Boosts restyle open pages. Accounts shows Last synced with the locale's
+    date. A copy started with `--no-activate` syncs in the background in both interfaces. Step `sync` 0.2 %
+    (account 1.9 %, the device id and text rendering): `parity/sync_server.sh` starts OpenArc's own server
+    (`Backend`) with an empty PostgreSQL and a mail sink on the Linux build host, reached through ssh; both copies
+    sign in to one account with emailed codes, the AppKit copy makes a Space with a pinned page through its agent
+    interface, and both show Accounts with Last synced, then the Space after starting again. Checked by hand the same
+    way: a Space, a pinned tab and a Boost (Library switch) made in either copy show in the other. Left: automatic
+    archiving of expired tabs through sync (the host offers no expiry schedule yet, as the AppKit desktop keeps it
+    off until restoring from the archive syncs), the archive list does not refresh on a pull, mobile tabs (nothing in
+    the shell shows them). On Windows and Linux the session goes to the system's credential store through GPUI
+    (`openarc-account://<bundle id>.sync/auth-session`), built there but not signed in live yet.
 
   Kept but not acted on by the shell yet: updates and the edition (the shell has no updater: as with automatic
   updates off in the AppKit interface it never checks, and Sparkle stays the Mac app's), Mail previews (the shell
@@ -890,9 +912,7 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   feature needs Apple Intelligence, which the shell does not call; the pane keeps the choices), Warn Before Quitting,
   the blurred background (the shell draws it solid), the split focus ring, Battery Saver, small-window and Peek
   options, link rules, sound effects, window dragging, the bookmarks bar and the toolbar, theme sharing,
-  new-document app. Left: Accounts signs in with an emailed code only (web sign-in buttons show unavailable: the
-  shell has no authentication session for a provider's page yet) and runs no pull or push, so the Sync switch says
-  Syncing… without a last sync (see **Accounts** below); Export Data is
+  new-document app. Left: web sign-in works on the Mac's Chrome engine only (see **Accounts** below); Export Data is
   unavailable (the recovery export is the AppKit session model's); a profile's Open is unavailable (profiles belong
   to Spaces in the shell); Update Now reloads the lists the AppKit interface downloaded instead of downloading;
   Max's banner and feature pictures are drawn by the shim from `BrowserMaxSettingsViewController`'s and

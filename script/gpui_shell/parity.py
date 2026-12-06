@@ -31,6 +31,7 @@ import sys
 import threading
 import time
 import types
+import urllib.request
 import uuid
 from pathlib import Path
 
@@ -465,6 +466,56 @@ class AccountHandler(http.server.BaseHTTPRequestHandler):
 
     def do_DELETE(self) -> None:
         self.answer(204)
+
+
+SYNC_PORT = 47760
+SYNC_EMAIL = "parity-sync@openarc.test"
+SYNC_SPACE = "Synced"
+SYNC_HOST = os.environ.get("OPENARC_DESKTOP_HOST", "wsl")
+SYNC_DIR = "openarc-parity-sync"
+
+
+class SyncServer:
+    """OpenArc's own sync server (Backend) for the sync step, on the Linux build host (`parity/sync_server.sh`): an
+    empty database each time, a mail sink that keeps the sign-in codes, and the server reached here on
+    127.0.0.1:SYNC_PORT through ssh. The copies sign in to an account made for the step; nothing leaves the Mac and
+    the build host."""
+
+    def __init__(self):
+        run(["/usr/bin/ssh", SYNC_HOST, f"mkdir -p {SYNC_DIR}/Core"])
+        run(["/usr/bin/rsync", "-a", "--delete", "--exclude", "target", "--exclude", "node_modules", "--exclude", ".env",
+             str(ROOT / "Backend"), str(HERE / "sync_server.sh"), f"{SYNC_HOST}:{SYNC_DIR}/"], timeout=300)
+        run(["/usr/bin/rsync", "-a", "--delete", "--exclude", "target", str(ROOT / "Core" / "openarc-sync-protocol"),
+             f"{SYNC_HOST}:{SYNC_DIR}/Core/"], timeout=300)
+        log("Starting the sync server on the build host …")
+        run(["/usr/bin/ssh", SYNC_HOST, f"{SYNC_DIR}/sync_server.sh start"], timeout=1200)
+        self.tunnel = subprocess.Popen(["/usr/bin/ssh", "-N", "-o", "ExitOnForwardFailure=yes", "-L",
+                                        f"127.0.0.1:{SYNC_PORT}:127.0.0.1:{SYNC_PORT}", SYNC_HOST])
+
+        def answers():
+            try:
+                with urllib.request.urlopen(f"{self.url()}/v1/auth/providers", timeout=2) as answer:
+                    return answer.status == 200
+            except OSError:
+                return False
+
+        if not wait_until(answers, 20, 0.5):
+            self.close()
+            raise RuntimeError("the sync server does not answer through the tunnel")
+
+    @staticmethod
+    def url() -> str:
+        return f"http://127.0.0.1:{SYNC_PORT}"
+
+    def codes(self) -> list[str]:
+        """Every sign-in code mailed so far, oldest first."""
+        output = run(["/usr/bin/ssh", SYNC_HOST, f"grep -oE '\\b[0-9]{{6}}\\b' {SYNC_DIR}/mail.log || true"],
+                     check=False).stdout
+        return output.split()
+
+    def close(self) -> None:
+        self.tunnel.terminate()
+        run(["/usr/bin/ssh", SYNC_HOST, f"{SYNC_DIR}/sync_server.sh stop"], check=False)
 
 
 class Quiet(http.server.SimpleHTTPRequestHandler):
@@ -1592,6 +1643,8 @@ def play_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
         return web_app_step(step, copies, out)
     if step.get("account"):
         return account_step(step, copies, out)
+    if step.get("sync"):
+        return sync_step(step, copies, out)
     if "agent" in step:
         return agent_step(step, copies, out)
     if "today_groups" in step:
@@ -2472,6 +2525,10 @@ SCENARIO.append({"name": "import-sidebar", "agent": "run", "args": ["space", "se
 # Accounts against the loopback account server (`AccountServer`): both copies start again with it, sign in with an
 # emailed code, pause sync, and show the signed-in account with its shared links; then they sign out.
 SCENARIO.append({"name": "accounts-signed-in", "account": True, "settle": 1.5})
+# Sync against OpenArc's own server (`SyncServer`): both copies sign in to one account with an emailed code, the AppKit
+# copy makes a Space with a pinned page, and once the GPUI copy pulled it both show Accounts with the last-sync line
+# (`sync-account`), then the Space after starting again (`sync`). They sign out and start from the fixture after.
+SCENARIO.append({"name": "sync", "sync": True, "settle": 2.0})
 # Resting on the imported closed folder lists its tabs beside the sidebar after 0.5 s, the search field taking the keys.
 SCENARIO.append({"name": "folder-preview", "hover": "browser.sidebar.folder.", "label": "Papers", "wait": 1.2,
                  "capture_beside": (420, 160), "own_frame": True, "pointer": True})
@@ -3035,6 +3092,93 @@ def account_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
         time.sleep(1.0)
     finally:
         server.close()
+    return result
+
+
+def sync_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
+    name = step["name"]
+    result: dict = {"name": name}
+    appkit, gpui = copies
+    server = SyncServer()
+
+    def start(copy: Copy) -> None:
+        copy.stop()
+        copy.launch(env={"OPENARC_SYNC_BASE_URL": SyncServer.url()})
+        copy.window = wait_until(copy.find_window, 30, 0.5)
+
+    def press(copy: Copy, identifier: str) -> None:
+        if not wait_until(lambda: copy.press(identifier), 8, 0.5):
+            result[f"{copy.kind}_problem"] = f"no {identifier}"
+
+    def agent(copy: Copy, *arguments: str) -> str:
+        output, _ = agent_command(copy, *arguments).communicate(timeout=60)
+        return output
+
+    try:
+        for copy in copies:
+            start(copy)
+        opened = settings_step({"name": f"{name}-open", "settings": "Accounts", "settle": 2.0}, copies, out)
+        result.update({key: value for key, value in opened.items() if key.endswith("_problem")})
+        # One copy at a time, each with the code mailed to it.
+        for copy in copies:
+            mailed = len(server.codes())
+            act({"focus": "browser.settings.account.email", "type": SYNC_EMAIL}, copy)
+            press(copy, "browser.settings.account.send-code")
+            codes = wait_until(lambda: (codes := server.codes()) and len(codes) > mailed and codes, 20, 0.5)
+            if not codes:
+                result[f"{copy.kind}_problem"] = "no sign-in code came"
+                continue
+            act({"focus": "browser.settings.account.code", "type": codes[-1]}, copy)
+            press(copy, "browser.settings.account.sign-in-with-code")
+            time.sleep(2.0)
+        agent(appkit, "space", "new", SYNC_SPACE)
+        agent(appkit, "open", f"http://{HOST}:{PORT}/article.html")
+        agent(appkit, "pin")
+        # The GPUI copy pulls every 15 s; then the AppKit copy pulls once more, so both lines show one minute.
+        if not wait_until(lambda: SYNC_SPACE in agent(gpui, "spaces"), 60, 2):
+            result["gpui_problem"] = "the synced Space did not arrive"
+        time.sleep(16)
+        shots = {}
+        for copy in copies:
+            window = settings_window(copy)
+            if window:
+                path = out / f"{name}-account.{copy.kind}.png"
+                capture_settings(copy, window, path)
+                shots[copy.kind] = path
+        if len(shots) == 2:
+            result["account"] = compare(f"{name}-account", shots["appkit"], shots["gpui"], out)
+        # The browser windows without Settings over them, on the synced Space and its pinned page.
+        for copy in copies:
+            start(copy)
+        time.sleep(6)
+        for copy in copies:
+            copy.place()
+            agent(copy, "space", "select", SYNC_SPACE)
+            # `tabs` lists "id<TAB>title<TAB>address", the shown tab marked with "*".
+            pinned = [line.split("\t")[0].strip(" *") for line in agent(copy, "tabs").splitlines()
+                      if line.rstrip().endswith("/article.html")]
+            if pinned:
+                agent(copy, "select", pinned[-1])
+        time.sleep(step.get("settle", 2.0))
+        settle_both(copies, out / f"{name}.settle")
+        shots = {copy.kind: copy.capture(out / f"{name}.{copy.kind}.png") for copy in copies}
+        result.update(compare(name, shots["appkit"], shots["gpui"], out))
+        # Both sign out, and the next steps start from the fixture again.
+        settings_step({"name": f"{name}-close", "settings": "Accounts", "settle": 1.5}, copies, out)
+        for copy in copies:
+            copy.press("browser.settings.account.sign-out")
+        time.sleep(1.0)
+    finally:
+        server.close()
+        for copy in copies:
+            copy.stop()
+            copy.restore_profile()
+        for copy in copies:
+            copy.launch()
+            copy.find_window()
+        time.sleep(6)
+        for copy in copies:
+            copy.place()
     return result
 
 

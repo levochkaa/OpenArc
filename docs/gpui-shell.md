@@ -250,5 +250,7 @@ slot.
 - Site icons (rows show the site's first letter), the Space's colors, Favorites editing, folder editing,
   Split View, downloads, extensions' buttons, permission prompts, find in page, context menus beyond the page's own,
   settings, history and the rest of the AppKit interface.
-- Sync: the shell reads and writes the session the Mac app syncs, but runs no sync service itself.
+- Sync: the shell runs the core's sync service with the account ([gpui-parity.md](gpui-parity.md), **Sync**); on
+  Windows and Linux the session goes to the system's credential store and the requests to WinHTTP and libcurl, built
+  and unit-tested there but not yet signed in live. Web sign-in needs the Mac's Chrome engine.
 - An update channel (`platform::Updater` has no implementation), and staging the library in release builds.
