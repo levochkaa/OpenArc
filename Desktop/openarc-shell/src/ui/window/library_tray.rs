@@ -506,8 +506,7 @@ impl BrowserWindow {
                     let made_for = path.to_owned();
                     cx.spawn(async move |this, cx| {
                         let source = made_for.clone();
-                        let image =
-                            cx.background_executor().spawn(async move { super::media::thumbnail(&source) }).await;
+                        let image = cx.background_executor().spawn(async move { square_thumbnail(&source) }).await;
                         this.update(cx, |this, cx| {
                             this.library_tray.thumbnails.insert(made_for, image);
                             cx.notify();
@@ -524,17 +523,11 @@ impl BrowserWindow {
             openarc_native::file_icon_png(&extension, f64::from(THUMBNAIL_SIZE), f64::from(window.scale_factor()))
                 .and_then(|png| crate::ui::favicons::decode(&png))
         }?;
-        // A picture is cut to the square, as a layer's aspect fill with its corners rounded.
-        let frame = div()
-            .absolute()
-            .left(px(8.))
-            .top(px((ROW_HEIGHT - THUMBNAIL_SIZE) / 2.))
-            .size(px(THUMBNAIL_SIZE))
-            .when(picture, |frame| frame.rounded(px(6.)).overflow_hidden());
+        let frame = div().absolute().left(px(8.)).top(px((ROW_HEIGHT - THUMBNAIL_SIZE) / 2.)).size(px(THUMBNAIL_SIZE));
         Some(
             frame
                 .child(if picture {
-                    gpui::img(image).size_full().object_fit(gpui::ObjectFit::Cover).rounded(px(6.)).into_any_element()
+                    gpui::img(image).size_full().rounded(px(6.)).into_any_element()
                 } else {
                     gpui::img(image).size_full().object_fit(gpui::ObjectFit::Contain).into_any_element()
                 })
@@ -593,6 +586,21 @@ impl BrowserWindow {
         })
         .detach();
     }
+}
+
+/// A picture made small and cut to a square about its middle, as a layer's aspect fill shows it.
+fn square_thumbnail(path: &Path) -> Option<std::sync::Arc<gpui::RenderImage>> {
+    let image = match openarc_native::thumbnail_png(&path.to_string_lossy(), 200) {
+        Some(png) => image::load_from_memory(&png).ok()?,
+        None => image::load_from_memory(&std::fs::read(path).ok()?).ok()?.thumbnail(200, 200),
+    };
+    let side = image.width().min(image.height());
+    let mut pixels = image.crop_imm((image.width() - side) / 2, (image.height() - side) / 2, side, side).into_rgba8();
+    // GPUI takes BGRA.
+    for pixel in pixels.chunks_exact_mut(4) {
+        pixel.swap(0, 2);
+    }
+    Some(std::sync::Arc::new(gpui::RenderImage::new(vec![image::Frame::new(pixels)])))
 }
 
 /// A running download: an accent ring that fills with it, around a down arrow.
