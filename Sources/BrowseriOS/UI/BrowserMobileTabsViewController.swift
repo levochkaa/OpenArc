@@ -980,8 +980,8 @@ final class BrowserMobileTabsViewController: UITableViewController, UITableViewD
         layoutPhonePager()
     }
 
-    /// Lays out the pages and their names, each riding with its page as on
-    /// the Mac, and lights the Space nearest the middle in the toolbar.
+    /// Lays out the pages, moves the Space's name a little with its page, and
+    /// lights the Space nearest the middle in the toolbar.
     private func layoutPhonePager() {
         guard let pager = phonePager else { return }
         let spaces = workspace.spaces
@@ -1013,7 +1013,11 @@ final class BrowserMobileTabsViewController: UITableViewController, UITableViewD
             let title = pager.titles[space.id] ?? phoneTitleLabel(space.id, in: host)
             pager.titles[space.id] = title
             title.isHidden = false
-            title.transform = CGAffineTransform(translationX: x, y: 0)
+            // The name stays in the bar: it moves an eighth of its page's way
+            // and is gone by half a page, so the next one comes in over the
+            // second half without the two crossing.
+            title.transform = CGAffineTransform(translationX: x / 8, y: 0)
+            title.alpha = max(0, 1 - 2 * abs(x) / width)
         }
         let nearest = base + Int((-pager.offset / width).rounded())
         highlightPhoneSpace(spaces[min(max(nearest, 0), spaces.count - 1)].id)
