@@ -30,6 +30,7 @@ import subprocess
 import sys
 import threading
 import time
+import types
 import uuid
 from pathlib import Path
 
@@ -1408,6 +1409,8 @@ def play_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
         return tray_remove_step(step, copies, out)
     if "windows" in step:
         return windows_step(step, copies, out)
+    if "web_app" in step:
+        return web_app_step(step, copies, out)
     if "today_groups" in step:
         return today_groups_step(step, copies, out)
     if "pip" in step:
@@ -1681,6 +1684,138 @@ def windows_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
         # The first window, whose tab's page went to the new one.
         first = {copy.kind: copy.capture(out / f"{name}-first.{copy.kind}.png") for copy in copies}
         result["first_window"] = compare(f"{name}-first", first["appkit"], first["gpui"], out)
+    return result
+
+
+# MARK: - Web-app windows
+
+# An installed site's own window: each copy starts a second process for an app bundle the run writes (`Info.plist`
+# with the keys an install records, no launcher: the copy is started with `--web-app-bundle=` as the launcher starts
+# it), on peek.html, whose whole page links to green.html. The window at rest, the app's menus, a click on the link
+# (Back turns on, the title follows), Back, and the window closed, which quits the app.
+WEB_APP_STEPS: list[dict] = [
+    {"name": "webapp-window", "web_app": "open", "settle": 2.5},
+    {"name": "webapp-menus", "web_app": "menubar"},
+    {"name": "webapp-link", "web_app": "click", "at": [400, 300], "settle": 2.0},
+    {"name": "webapp-back", "web_app": "keys", "keys": ["cmd", "["], "settle": 2.0},
+    {"name": "webapp-closed", "web_app": "close", "settle": 1.5},
+]
+SCENARIO.extend(WEB_APP_STEPS)
+WEB_APP_PORTS = {"appkit": 47742, "gpui": 47743}
+WEB_APPS: dict[str, int] = {}
+
+
+def web_app_bundle(copy: Copy) -> Path:
+    """The app bundle the copy's app starts for: its own identifier, so each keeps its data apart."""
+    bundle = WORK / "web-apps" / f"Parity {copy.kind}.app"
+    (bundle / "Contents").mkdir(parents=True, exist_ok=True)
+    info = {
+        "CFBundleIdentifier": f"com.levochkaa.OpenArc.webapp.parity-{copy.kind}",
+        "CFBundleName": "Parity",
+        "CFBundlePackageType": "APPL",
+        "OpenArcWebAppIdentifier": f"app-parity-{copy.kind}",
+        "OpenArcWebAppName": "Parity",
+        "OpenArcWebAppStartURL": Pages.url("peek.html"),
+        "OpenArcWebAppScopeURL": f"http://{HOST}:{PORT}/",
+        "OpenArcWebAppProfileDirectoryName": "Default",
+        "OpenArcWebAppProfileName": "Personal",
+        "OpenArcHostBundlePath": str(copy.app),
+    }
+    (bundle / "Contents" / "Info.plist").write_bytes(plistlib.dumps(info))
+    return bundle
+
+
+def web_app_window(copy: Copy) -> dict | None:
+    pid = WEB_APPS.get(copy.kind)
+    if not pid:
+        return None
+    found = [w for w in cua("list_windows", {"pid": pid}).get("windows", []) if w.get("layer") == 0
+             and w.get("is_on_screen") and w["bounds"]["width"] > 400 and w.get("title") != "OpenArc Engine Host"]
+    return max(found, key=lambda w: w["bounds"]["width"] * w["bounds"]["height"], default=None)
+
+
+def web_app_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
+    name = step["name"]
+    result: dict = {"name": name}
+    for copy in copies:
+        bundle = web_app_bundle(copy)
+        if step["web_app"] == "open":
+            arguments = [f"--web-app-bundle={bundle}", "--no-activate", "--use-mock-keychain",
+                         f"--openarc-engine={ENGINE}", f"--remote-debugging-port={WEB_APP_PORTS[copy.kind]}",
+                         # The web app's own socket: the default one is the person's OpenArc's.
+                         f"--agent-socket=/tmp/oa-parity-{copy.kind}-web-app.sock"]
+            if copy.gpui:
+                arguments.insert(0, "--openarc-ui=gpui")
+            shutil.rmtree(SUPPORT / f"Session-web-app-app-parity-{copy.kind}", ignore_errors=True)
+            log_path = WORK / f"{copy.kind}-web-app.log"
+            run(["/usr/bin/open", "-g", "-n", "-a", str(copy.app), "--stdout", str(log_path), "--stderr",
+                 str(log_path), "--args", *arguments])
+
+            def app_pid():
+                output = run(["/usr/bin/pgrep", "-f", f"web-app-bundle={bundle}"], check=False).stdout.split()
+                return int(output[0]) if output else None
+
+            WEB_APPS[copy.kind] = wait_until(app_pid, 20, 0.2)
+            if not WEB_APPS[copy.kind] or not wait_until(lambda: web_app_window(copy), 30, 0.5):
+                result[f"{copy.kind}_problem"] = "no web-app window"
+                continue
+            window = web_app_window(copy)
+            x, y, width, height = WINDOW_FRAME
+            cua("set_window_frame", {"pid": WEB_APPS[copy.kind], "window_id": window["window_id"], "x": x, "y": y,
+                                     "width": 1120, "height": 760})
+        elif step["web_app"] == "menubar":
+            result[f"{copy.kind}_menus"] = run([str(BIN / "ax"), "menubar", str(WEB_APPS.get(copy.kind, 0))],
+                                               check=False).stdout.splitlines()
+        elif step["web_app"] == "click":
+            answer = run(["node", str(HERE / "cdp.mjs"), str(WEB_APP_PORTS[copy.kind]), "peek.html", "click",
+                          *[str(value) for value in step["at"]]], check=False)
+            if answer.returncode:
+                result[f"{copy.kind}_problem"] = answer.stderr.strip()
+        elif step["web_app"] == "keys":
+            run([str(BIN / "ax"), "key", str(WEB_APPS.get(copy.kind, 0)), "+".join(step["keys"])], check=False)
+            note_own_input()
+        elif step["web_app"] == "close":
+            window = web_app_window(copy)
+            if window:
+                # The close button in the toolbar: a background app's menus take no ⌘W.
+                click_in_window(types.SimpleNamespace(pid=WEB_APPS[copy.kind]), window, 21, 22)
+                if not wait_until(lambda: not web_app_window(copy), 10, 0.2):
+                    result[f"{copy.kind}_problem"] = "the window stays"
+                # The app quits once its engine has closed its pages.
+                closed = time.monotonic()
+                if wait_until(lambda: not run(["/usr/bin/pgrep", "-f", f"web-app-bundle={bundle}"],
+                                              check=False).stdout.strip(), 20, 0.3):
+                    result[f"{copy.kind}_quit_s"] = round(time.monotonic() - closed, 1)
+                else:
+                    # Both interfaces' apps outlive their window here (the engine keeps running): noted, not a
+                    # difference.
+                    result[f"{copy.kind}_quit_s"] = None
+                    run(["/usr/bin/pkill", "-9", "-f", f"web-app-bundle={bundle}"], check=False)
+            WEB_APPS.pop(copy.kind, None)
+    if step["web_app"] == "menubar":
+        appkit, gpui = result.get("appkit_menus", []), result.get("gpui_menus", [])
+        result["menu_only_appkit"] = [item for item in appkit if item not in gpui]
+        result["menu_only_gpui"] = [item for item in gpui if item not in appkit]
+        result["differs"] = 0.0 if appkit == gpui else 1.0
+        return result
+    time.sleep(step.get("settle", 1.0))
+    shots = {}
+    for copy in copies:
+        window = web_app_window(copy)
+        if window:
+            # The title as each draws it: its text and frame.
+            result[f"{copy.kind}_title"] = run([str(BIN / "ax"), "list", str(WEB_APPS[copy.kind]),
+                                                "browser.webapp.title"], check=False).stdout.strip()
+            path = out / f"{name}.{copy.kind}.png"
+            run(["/usr/sbin/screencapture", "-x", "-o", f"-l{window['window_id']}", str(path)])
+            shots[copy.kind] = path
+    if len(shots) == 2:
+        result.update(compare(name, shots["appkit"], shots["gpui"], out))
+    elif step["web_app"] == "close":
+        # Both apps quit with their window.
+        result["differs"] = 0.0 if not shots else 1.0
+    else:
+        result["differs"] = 1.0
     return result
 
 

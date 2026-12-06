@@ -119,6 +119,11 @@ impl ButtonStyle {
         }
     }
 
+    /// A toolbar's buttons, as an installed site's window has them.
+    pub fn chrome(theme: &Theme) -> Self {
+        Self::base(theme, theme::CHROME_BUTTON_SIZE, px(9.), 13.5, Weight::Semibold)
+    }
+
     /// The address row's actions.
     pub fn current_url(theme: &Theme) -> Self {
         Self {

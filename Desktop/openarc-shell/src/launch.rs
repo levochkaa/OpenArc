@@ -80,6 +80,8 @@ pub struct LaunchOptions {
 
 /// What the window needs once the engine is up.
 struct Startup {
+    /// An installed site's app the launch is for (`--web-app-bundle=`): its window alone, its session in memory.
+    web_app: Option<openarc_core::web_apps::WebAppConfiguration>,
     storage: Option<Rc<dyn SessionStorage>>,
     snapshot: Option<openarc_core::sync::model::CoreSessionSnapshot>,
     activate: bool,
@@ -104,12 +106,14 @@ impl Startup {
             crate::easels::set_directory(session.join("Easels"));
             ui::window::windows::set_records_file(session.join("windows.json"));
         }
-        let storage: Option<Rc<dyn SessionStorage>> = options.session_directory.as_deref().and_then(|directory| {
-            ProfileStorage::open(directory)
-                .map(|storage| Rc::new(storage) as Rc<dyn SessionStorage>)
-                .map_err(|error| log::error!("the session stays in memory: {error:#}"))
-                .ok()
-        });
+        let web_app = openarc_core::web_apps::web_app_bundle_configuration(&options.args);
+        let storage: Option<Rc<dyn SessionStorage>> =
+            if web_app.is_some() { None } else { options.session_directory.as_deref() }.and_then(|directory| {
+                ProfileStorage::open(directory)
+                    .map(|storage| Rc::new(storage) as Rc<dyn SessionStorage>)
+                    .map_err(|error| log::error!("the session stays in memory: {error:#}"))
+                    .ok()
+            });
         let snapshot = storage.as_ref().and_then(|storage| {
             storage.load().map_err(|error| log::error!("cannot read the session: {error:#}")).ok().flatten()
         });
@@ -121,7 +125,7 @@ impl Startup {
             // SAFETY: read only by GPUI on this thread when it opens a window; nothing else reads it.
             unsafe { std::env::set_var("GPUI_MACOS_DISPLAY_LINK", "cv") };
         }
-        Self { storage, snapshot, activate }
+        Self { web_app, storage, snapshot, activate }
     }
 
     /// Opens the window on `application`, which runs on the engine's loop from here on.
@@ -133,6 +137,10 @@ impl Startup {
     ) -> gpui::ApplicationHandle {
         application.with_assets(ui::assets::Assets).run_embedded(move |cx| {
             ui::install(cx);
+            if let Some(configuration) = self.web_app {
+                ui::open_web_app(configuration, engine, events, self.activate, cx);
+                return;
+            }
             let session = Session::new(self.snapshot);
             if let Err(error) = ui::open_window(session, self.storage, engine, events, self.activate, cx) {
                 log::error!("cannot open a window: {error:#}");

@@ -154,38 +154,9 @@ pub(crate) fn open_first(
     activate: bool,
     cx: &mut App,
 ) -> anyhow::Result<()> {
-    let router = cx.spawn(async move |cx| {
-        while let Ok(event) = events.recv().await {
-            cx.update(|cx| route(event, cx));
-        }
-    });
-    cx.set_global(Windows {
-        engine,
-        storage,
-        activate,
-        entries: Vec::new(),
-        small: Vec::new(),
-        forward: 0,
-        records_file: RECORDS_FILE.with(|file| file.borrow().clone()),
-        _router: router,
-    });
+    start(engine, storage, events, activate, cx);
     let bounds = Bounds::centered(None, size(px(FIRST_WINDOW_SIZE.0), px(FIRST_WINDOW_SIZE.1)), cx);
     open(session, None, WindowBounds::Windowed(bounds), Opening::default(), cx)?;
-    cx.on_window_closed(|cx, closed| {
-        // A window gone without its close handler leaves the list too.
-        if cx.has_global::<Windows>() {
-            cx.global_mut::<Windows>().entries.retain(|entry| entry.handle.window_id() != closed);
-        }
-        if cx.windows().is_empty() {
-            cx.quit();
-        }
-    })
-    .detach();
-    cx.on_app_quit(|cx| {
-        quit(cx);
-        async {}
-    })
-    .detach();
     restore_additional(cx);
     // An Option-Command-clicked link the person sends to a small window (macOS, the Chrome engine).
     #[cfg(target_os = "macos")]
@@ -216,6 +187,59 @@ pub(crate) fn open_first(
         cx.activate(true);
     }
     Ok(())
+}
+
+/// What every launch sets up before its first window: the windows' list, the route of engine events to them, and
+/// quitting once the last window has closed.
+fn start(
+    engine: Rc<dyn PageEngine>,
+    storage: Option<Rc<dyn SessionStorage>>,
+    events: async_channel::Receiver<PageEvent>,
+    activate: bool,
+    cx: &mut App,
+) {
+    let router = cx.spawn(async move |cx| {
+        while let Ok(event) = events.recv().await {
+            cx.update(|cx| route(event, cx));
+        }
+    });
+    cx.set_global(Windows {
+        engine,
+        storage,
+        activate,
+        entries: Vec::new(),
+        small: Vec::new(),
+        forward: 0,
+        records_file: RECORDS_FILE.with(|file| file.borrow().clone()),
+        _router: router,
+    });
+    cx.on_window_closed(|cx, closed| {
+        // A window gone without its close handler leaves the list too.
+        if cx.has_global::<Windows>() {
+            cx.global_mut::<Windows>().entries.retain(|entry| entry.handle.window_id() != closed);
+        }
+        if cx.windows().is_empty() {
+            cx.quit();
+        }
+    })
+    .detach();
+    cx.on_app_quit(|cx| {
+        quit(cx);
+        async {}
+    })
+    .detach();
+}
+
+/// An installed site's app: its own window alone, no browser windows (`ui/web_app.rs`).
+pub(crate) fn open_web_app(
+    configuration: openarc_core::web_apps::WebAppConfiguration,
+    engine: Rc<dyn PageEngine>,
+    events: async_channel::Receiver<PageEvent>,
+    activate: bool,
+    cx: &mut App,
+) {
+    start(engine.clone(), None, events, activate, cx);
+    crate::ui::web_app::open(configuration, engine, activate, cx);
 }
 
 fn window_options(bounds: WindowBounds) -> WindowOptions {
@@ -433,9 +457,10 @@ fn route(event: PageEvent, cx: &mut App) {
     let Some(windows) = cx.try_global::<Windows>() else { return };
     let to_all = matches!(event, PageEvent::AllClosed | PageEvent::Created(_) | PageEvent::Closed(_));
     let page = event_page(&event);
-    // A small window's own page reports to it; what it opens becomes a tab of the front window.
+    // A small window's own page reports to it; what it opens becomes a tab of the front window, or shows in the
+    // window that opened it where no browser window is (an installed site's app).
     if let Some(page) = page
-        && !matches!(event, PageEvent::OpenRequested { .. } | PageEvent::Opened { .. })
+        && (windows.entries.is_empty() || !matches!(event, PageEvent::OpenRequested { .. } | PageEvent::Opened { .. }))
         && let Some(small) = windows.small.iter().find(|entry| (entry.owns)(page, cx))
     {
         small.events.try_send(event).ok();

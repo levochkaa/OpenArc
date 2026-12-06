@@ -3120,7 +3120,7 @@ impl Render for BrowserWindow {
 
 /// Covers the corners of the page area with the window's background, so the page, which the platform
 /// composites as a plain rectangle, shows with rounded corners. GPUI paints it after the page, over it.
-fn rounded_corners(backgrounds: [gpui::Rgba; 4]) -> impl IntoElement {
+pub(crate) fn rounded_corners(backgrounds: [gpui::Rgba; 4]) -> impl IntoElement {
     gpui::canvas(
         |_, _, _| {},
         move |bounds, _, window, _| {

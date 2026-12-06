@@ -36,6 +36,7 @@ pub mod text_input;
 pub mod theme;
 pub mod theme_editor;
 pub mod tooltip;
+pub mod web_app;
 pub mod window;
 pub mod window_controls;
 
@@ -107,6 +108,7 @@ pub(crate) fn bind_keys(cx: &mut App) {
     cx.bind_keys(tab_switcher::key_bindings());
     cx.bind_keys(small_window::key_bindings(primary));
     cx.bind_keys(peek::key_bindings(primary));
+    cx.bind_keys(web_app::key_bindings(primary));
     cx.bind_keys(app_menu::key_bindings(primary));
     let overrides = shortcut_overrides::bindings(cx);
     cx.bind_keys(overrides);
@@ -128,4 +130,15 @@ pub fn open_window(
     window::windows::open_first(session, storage, engine, events, activate, cx)?;
     onboarding::open_at_launch(is_new, cx);
     Ok(())
+}
+
+/// Opens an installed site's app instead of the browser's windows; the app quits when its window closes.
+pub fn open_web_app(
+    configuration: openarc_core::web_apps::WebAppConfiguration,
+    engine: Rc<dyn PageEngine>,
+    events: async_channel::Receiver<PageEvent>,
+    activate: bool,
+    cx: &mut App,
+) {
+    window::windows::open_web_app(configuration, engine, events, activate, cx);
 }

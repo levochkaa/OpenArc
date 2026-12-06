@@ -323,6 +323,77 @@ pub fn same_origin(left: String, right: String) -> bool {
     }
 }
 
+// MARK: - An installed app
+
+/// The argument the app's launcher hands the browser: the installed app's bundle follows it.
+pub const BUNDLE_ARGUMENT_PREFIX: &str = "--web-app-bundle=";
+
+/// An installed app as its bundle's `Info.plist` records it (the Mac app's `BrowserWebAppConfiguration`), for an
+/// interface that reads the bundle itself.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct WebAppConfiguration {
+    pub identifier: String,
+    pub name: String,
+    pub start_url: String,
+    pub scope_url: String,
+    pub profile_directory_name: String,
+    pub profile_name: String,
+    pub host_bundle_path: String,
+    pub bundle_path: String,
+    pub manifest_url: Option<String>,
+    pub application_id_url: Option<String>,
+    pub app_description: Option<String>,
+    pub display_mode: Option<CoreWebAppDisplayMode>,
+    pub theme_color: Option<String>,
+    pub background_color: Option<String>,
+    pub icon_url: Option<String>,
+}
+
+impl WebAppConfiguration {
+    /// The runtime suffix that keeps the app's browsing data apart from the browser's.
+    pub fn isolated_runtime_suffix(&self) -> String {
+        format!("web-app-{}", self.identifier)
+    }
+}
+
+/// The installed app a process was started for: the bundle `--web-app-bundle=` names, read from its `Info.plist`.
+pub fn web_app_bundle_configuration(arguments: &[String]) -> Option<WebAppConfiguration> {
+    let bundle = arguments.iter().find_map(|argument| argument.strip_prefix(BUNDLE_ARGUMENT_PREFIX))?;
+    let data = std::fs::read(std::path::Path::new(bundle).join("Contents/Info.plist")).ok()?;
+    web_app_configuration(&data, bundle)
+}
+
+/// Reads an installed app's `Info.plist` (XML or binary) as the Mac app does: every required key present and
+/// not blank, http or https start and scope addresses of one origin; optional addresses that are not valid drop.
+pub fn web_app_configuration(info_plist: &[u8], bundle_path: &str) -> Option<WebAppConfiguration> {
+    let value = plist::Value::from_reader(std::io::Cursor::new(info_plist)).ok()?;
+    let dictionary = value.as_dictionary()?;
+    let text = |key: &str| nonempty(dictionary.get(key).and_then(plist::Value::as_string));
+    let address = |key: &str| text(key).and_then(|text| validated(&text)).map(|url| url.string);
+    let start_url = address("OpenArcWebAppStartURL")?;
+    let scope_url = address("OpenArcWebAppScopeURL")?;
+    if !same_origin(start_url.clone(), scope_url.clone()) {
+        return None;
+    }
+    Some(WebAppConfiguration {
+        identifier: text("OpenArcWebAppIdentifier")?,
+        name: text("OpenArcWebAppName")?,
+        start_url,
+        scope_url,
+        profile_directory_name: text("OpenArcWebAppProfileDirectoryName")?,
+        profile_name: text("OpenArcWebAppProfileName")?,
+        host_bundle_path: text("OpenArcHostBundlePath")?,
+        bundle_path: bundle_path.to_owned(),
+        manifest_url: address("OpenArcWebAppManifestURL"),
+        application_id_url: address("OpenArcWebAppApplicationIDURL"),
+        app_description: text("OpenArcWebAppDescription"),
+        display_mode: text("OpenArcWebAppDisplayMode").and_then(|mode| display_mode(&mode)),
+        theme_color: text("OpenArcWebAppThemeColor"),
+        background_color: text("OpenArcWebAppBackgroundColor"),
+        icon_url: address("OpenArcWebAppIconURL"),
+    })
+}
+
 // MARK: - Names
 
 /// The app's name from the page: the shortest part of its title up to 40 characters, or the host's
@@ -659,3 +730,51 @@ pub fn install_metadata(
 
 #[cfg(test)]
 mod fixture_tests;
+
+#[cfg(test)]
+mod configuration_tests {
+    use super::*;
+
+    fn plist(entries: &[(&str, &str)]) -> Vec<u8> {
+        let mut dictionary = plist::Dictionary::new();
+        for (key, value) in entries {
+            dictionary.insert((*key).to_owned(), plist::Value::String((*value).to_owned()));
+        }
+        let mut data = Vec::new();
+        plist::Value::Dictionary(dictionary).to_writer_binary(&mut data).unwrap();
+        data
+    }
+
+    const REQUIRED: [(&str, &str); 7] = [
+        ("OpenArcWebAppIdentifier", "app-0123456789abcdef"),
+        ("OpenArcWebAppName", " Parity "),
+        ("OpenArcWebAppStartURL", "http://openarc-parity.localhost:47731/green.html"),
+        ("OpenArcWebAppScopeURL", "http://openarc-parity.localhost:47731/"),
+        ("OpenArcWebAppProfileDirectoryName", "Default"),
+        ("OpenArcWebAppProfileName", "Personal"),
+        ("OpenArcHostBundlePath", "/Applications/OpenArc.app"),
+    ];
+
+    #[test]
+    fn an_installed_apps_bundle_reads_as_the_mac_app_reads_it() {
+        let mut entries = REQUIRED.to_vec();
+        entries.push(("OpenArcWebAppDisplayMode", "standalone"));
+        entries.push(("OpenArcWebAppIconURL", "not an address"));
+        let configuration = web_app_configuration(&plist(&entries), "/Apps/Parity.app").unwrap();
+        assert_eq!(configuration.name, "Parity");
+        assert_eq!(configuration.scope_url, "http://openarc-parity.localhost:47731/");
+        assert_eq!(configuration.display_mode, Some(CoreWebAppDisplayMode::Standalone));
+        assert_eq!(configuration.icon_url, None);
+        assert_eq!(configuration.isolated_runtime_suffix(), "web-app-app-0123456789abcdef");
+    }
+
+    #[test]
+    fn an_app_without_a_key_or_across_origins_is_none() {
+        let missing: Vec<_> = REQUIRED.iter().copied().filter(|(key, _)| *key != "OpenArcWebAppName").collect();
+        assert_eq!(web_app_configuration(&plist(&missing), "/A.app"), None);
+        let mut other = REQUIRED.to_vec();
+        other[3] = ("OpenArcWebAppScopeURL", "https://example.com/");
+        assert_eq!(web_app_configuration(&plist(&other), "/A.app"), None);
+        assert_eq!(web_app_configuration(b"not a plist", "/A.app"), None);
+    }
+}

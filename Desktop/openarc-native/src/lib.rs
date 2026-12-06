@@ -5,6 +5,8 @@ pub mod processes;
 #[cfg(target_os = "macos")]
 pub mod pip;
 pub mod settings;
+#[cfg(target_os = "macos")]
+pub mod web_app;
 #[cfg(target_os = "linux")]
 mod x11;
 #[cfg(target_os = "linux")]
