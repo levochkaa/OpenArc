@@ -137,6 +137,8 @@ class Copy:
         for key, kind, value in [
             ("browser.settings.onboardingCompleted", "-bool", "YES"),
             ("browser.settings.agentAccessEnabled", "-bool", "YES"),
+            # No consent prompt for the run's own `openarc` calls.
+            ("browser.settings.agentAutoApprove", "-bool", "YES"),
             ("SUEnableAutomaticChecks", "-bool", "NO"),
             ("SUAutomaticallyUpdate", "-bool", "NO"),
             ("ApplePersistenceIgnoreState", "-bool", "YES"),
