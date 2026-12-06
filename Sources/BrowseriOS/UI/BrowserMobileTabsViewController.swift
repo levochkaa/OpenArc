@@ -269,6 +269,11 @@ final class BrowserMobileTabsViewController: UITableViewController, UITableViewD
         render()
     }
 
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        keepPhoneToolbarBlurred()
+    }
+
     override func viewSafeAreaInsetsDidChange() {
         super.viewSafeAreaInsetsDidChange()
         let sides = (tableView.safeAreaInsets.left, tableView.safeAreaInsets.right)
@@ -787,6 +792,24 @@ final class BrowserMobileTabsViewController: UITableViewController, UITableViewD
         }
     }
 
+    /// The toolbar blurs what is under it only while the table's rows reach
+    /// under it, so rows that end above it get an empty footer reaching a
+    /// point under it: the blur stays the same however many rows there are.
+    private func keepPhoneToolbarBlurred() {
+        let footer = tableView.tableFooterView?.frame.height ?? 0
+        let rowsEnd = tableView.contentSize.height - footer
+        let visible = tableView.bounds.height - tableView.adjustedContentInset.top
+            - tableView.adjustedContentInset.bottom
+        let toolbar = navigationController.map { !$0.isToolbarHidden } ?? false
+        let height = toolbar ? max(0, visible + 1 - rowsEnd) : 0
+        guard abs(height - footer) > 0.5 else { return }
+        let offset = tableView.contentOffset
+        tableView.tableFooterView = height > 0
+            ? UIView(frame: CGRect(x: 0, y: 0, width: tableView.bounds.width, height: height))
+            : nil
+        tableView.contentOffset = offset
+    }
+
     /// The tab of `spaceID` the open mobile tab shows.
     private func highlightedTabID(inSpace spaceID: String?) -> String? {
         guard workspace.profileDocument != nil else { return workspace.selectedTabID }
@@ -921,18 +944,6 @@ final class BrowserMobileTabsViewController: UITableViewController, UITableViewD
         // under the pages.
         tableView.setContentOffset(tableView.contentOffset, animated: false)
         pager.lockedOffsetY = tableView.contentOffset.y
-        // The toolbar blurs what is under it only while the table's rows
-        // reach under it. Rows that end above it get room to reach under,
-        // so the blur takes in the pages as they slide by; over nothing it
-        // looks as it does without them.
-        let under = tableView.contentSize.height - tableView.contentOffset.y
-            - (tableView.bounds.height - tableView.adjustedContentInset.bottom)
-        if under < 1, tableView.tableFooterView == nil {
-            tableView.tableFooterView = UIView(
-                frame: CGRect(x: 0, y: 0, width: tableView.bounds.width, height: 1 - under + 40),
-            )
-            tableView.contentOffset.y = pager.lockedOffsetY
-        }
         phonePager = pager
         if let id = workspace.selectedSpaceID {
             pager.pages[id] = phoneSpacePreview(for: id)
@@ -1062,11 +1073,7 @@ final class BrowserMobileTabsViewController: UITableViewController, UITableViewD
     private func endPhonePaging() {
         guard let pager = phonePager else { return }
         pager.link?.invalidate()
-        // The edge effect under the toolbar comes or goes with the new rows:
-        // the toolbar as it was fades out over it.
-        let band = phoneToolbarSnapshot()
         phonePager = nil
-        tableView.tableFooterView = nil
         let changesSpace = renderedSpaceID != workspace.selectedSpaceID
         render()
         if changesSpace {
@@ -1076,39 +1083,6 @@ final class BrowserMobileTabsViewController: UITableViewController, UITableViewD
         pager.cover.removeFromSuperview()
         pager.titleClip.removeFromSuperview()
         phoneTitleButton.alpha = 1
-        if let band {
-            UIView.animate(withDuration: 0.25, delay: 0, options: [.curveEaseOut, .allowUserInteraction]) {
-                band.alpha = 0
-            } completion: { _ in
-                band.removeFromSuperview()
-            }
-        }
-    }
-
-    /// A still picture of the toolbar and the edge just above it, over them.
-    private func phoneToolbarSnapshot() -> UIView? {
-        guard let container = navigationController?.view, container.window != nil,
-              workspace.spaces.count > 1 else { return nil }
-        // The toolbar covers the table's bottom inset.
-        let top = tableView.convert(
-            CGPoint(x: 0, y: tableView.bounds.maxY - tableView.adjustedContentInset.bottom), to: container,
-        )
-        .y
-        let rect = CGRect(x: 0, y: top - 24, width: container.bounds.width, height: container.bounds.height - top + 24)
-        // Drawn into an image: a snapshot view would follow the edge effect
-        // as it changes.
-        let format = UIGraphicsImageRendererFormat(for: container.traitCollection)
-        let image = UIGraphicsImageRenderer(size: rect.size, format: format).image { _ in
-            container.drawHierarchy(
-                in: CGRect(origin: CGPoint(x: -rect.minX, y: -rect.minY), size: container.bounds.size),
-                afterScreenUpdates: false,
-            )
-        }
-        let snapshot = UIImageView(image: image)
-        snapshot.frame = rect
-        snapshot.isUserInteractionEnabled = false
-        container.addSubview(snapshot)
-        return snapshot
     }
 
     /// A still copy of the title for `spaceID`, where the title button shows
