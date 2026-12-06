@@ -74,8 +74,6 @@ struct BrowserLinkPreview: Equatable {
     private var titleTasks = [String: Task<Void, Never>]()
     private var renamedDownloadIDs = Set<String>()
     private var dismissTask: Task<Void, Never>?
-    private var automaticTidyWork: DispatchWorkItem?
-    private var automaticTidyDates = [String: Date]()
     private var instantLinksTask: Task<Void, Never>?
     private var pageAnswerTask: Task<Void, Never>?
     private var hoveredLink: URL?
@@ -110,12 +108,6 @@ struct BrowserLinkPreview: Equatable {
         return false
     }
 
-    /// Whether Group Tabs by Topic sorts a Space now.
-    static func wantsAutomaticTidy(todayCount: Int, ungroupedCount: Int, lastTidy: Date?, now: Date = Date()) -> Bool {
-        guard todayCount >= tidyTabsMinimumCount, ungroupedCount >= 3 else { return false }
-        return lastTidy.map { now.timeIntervalSince($0) >= 300 } ?? true
-    }
-
     /// The name, or the name with " (1)", " (2)"… when a file already has it.
     private static func availableURL(_ url: URL) -> URL {
         let manager = FileManager.default
@@ -146,7 +138,6 @@ struct BrowserLinkPreview: Equatable {
     /// Tabs that went from Today to pinned get a shorter title, unless the
     /// person named them.
     func tabsDidChange(from oldTabs: [BrowserChromeModel.Tab], to newTabs: [BrowserChromeModel.Tab]) {
-        scheduleAutomaticTidy()
         guard isActive(.tidyTabTitles), let model, !model.isMaxTabChangeExternal else { return }
         let oldPlacements = Dictionary(oldTabs.map { ($0.id, $0.placement) }, uniquingKeysWith: { first, _ in first })
         for tab in newTabs where tab.placement == .spacePinned || tab.placement == .app {
@@ -161,9 +152,8 @@ struct BrowserLinkPreview: Equatable {
         return model.todayTabs(inSpaceID: spaceID).count >= Self.tidyTabsMinimumCount
     }
 
-    /// Sorts the Space's Today tabs into headed groups by topic. A sort the
-    /// person did not ask for fails without a sound.
-    func tidyTabs(inSpaceID spaceID: String, quietly: Bool = false) {
+    /// Sorts the Space's Today tabs into headed groups by topic.
+    func tidyTabs(inSpaceID spaceID: String) {
         // A second press while it sorts does nothing.
         guard let model, !tidyingSpaceIDs.contains(spaceID) else { return }
         // Tabs in folders are the person's own grouping and stay where they are.
@@ -183,7 +173,7 @@ struct BrowserLinkPreview: Equatable {
             do {
                 let groups = try await BrowserMaxTasks.tidyTabs(entries)
                 guard let model = self?.model, !groups.isEmpty else {
-                    if !quietly { NSSound.beep() }
+                    NSSound.beep()
                     return
                 }
                 model.applyTodayGroups(
@@ -192,7 +182,7 @@ struct BrowserLinkPreview: Equatable {
                 )
             } catch {
                 Self.logger.info("Tidy Tabs: no groups: \(String(describing: error))")
-                if !quietly { NSSound.beep() }
+                NSSound.beep()
             }
         }
     }
@@ -339,29 +329,6 @@ struct BrowserLinkPreview: Equatable {
             await self?.runInstantLinks(query: query, firstTabID: tabID)
         }
         return true
-    }
-
-    /// Group Tabs by Topic: once the shown Space's Today has six or more
-    /// tabs and three of them are in no group, the tabs are sorted by topic
-    /// without a click, after the tabs have settled and at most every five
-    /// minutes per Space.
-    private func scheduleAutomaticTidy() {
-        guard isActive(.autoTidyTabs), let model, let spaceID = model.selectedSpaceID else { return }
-        automaticTidyWork?.cancel()
-        let work = DispatchWorkItem { [weak self] in
-            guard let self, let model = self.model, isActive(.autoTidyTabs),
-                  Self.wantsAutomaticTidy(
-                      todayCount: model.todayTabs(inSpaceID: spaceID).count,
-                      ungroupedCount: model.todayTabs(inSpaceID: spaceID)
-                          .count { model.todayGroupsByTabID(inSpaceID: spaceID)[$0.id] == nil },
-                      lastTidy: self.automaticTidyDates[spaceID],
-                  )
-            else { return }
-            automaticTidyDates[spaceID] = Date()
-            tidyTabs(inSpaceID: spaceID, quietly: true)
-        }
-        automaticTidyWork = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + 8, execute: work)
     }
 
     /// Waits for the pointer to rest: 0.3 s with Shift, 0.5 s on sites that preview on a rest.

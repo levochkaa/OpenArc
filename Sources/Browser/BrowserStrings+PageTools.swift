@@ -463,18 +463,6 @@ extension BrowserStrings {
         comment: "Example Boost request.",
     )
 
-    // MARK: Max
-
-    static let maxAutoTidyTabs = NSLocalizedString(
-        "browser.max.auto_tidy_tabs",
-        comment: "Max feature: sorts Today tabs into topic groups by itself.",
-    )
-
-    static let maxAutoTidyTabsDetail = NSLocalizedString(
-        "browser.max.auto_tidy_tabs.detail",
-        comment: "Max feature description in Settings.",
-    )
-
     static let settingsAdaptiveDarkMode = NSLocalizedString(
         "browser.settings.general.adaptive_dark_mode",
         comment: "Setting: websites show dark while the appearance is dark.",

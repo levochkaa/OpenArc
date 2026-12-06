@@ -1567,5 +1567,3 @@
 "browser.boost_example.outline_elements" = "Outline every element to show the layout";
 "browser.boost_example.show_image_sizes" = "Show each image's size in pixels over it";
 "browser.boost_example.show_headings" = "Label each heading with its level";
-"browser.max.auto_tidy_tabs" = "Group Tabs by Topic";
-"browser.max.auto_tidy_tabs.detail" = "Once Today has six or more tabs and three are in no group, they are sorted by topic without a click.";

@@ -8,7 +8,6 @@ import Foundation
 /// this Mac. Every feature is off until the person turns it on in Settings.
 enum BrowserMaxFeature: String, CaseIterable, Codable, Hashable {
     case tidyTabs
-    case autoTidyTabs
     case instantLinks
     case fiveSecondPreviews
     case askOnPage
@@ -20,7 +19,6 @@ enum BrowserMaxFeature: String, CaseIterable, Codable, Hashable {
     var title: String {
         switch self {
         case .tidyTabs: BrowserStrings.maxTidyTabs
-        case .autoTidyTabs: BrowserStrings.maxAutoTidyTabs
         case .instantLinks: BrowserStrings.maxInstantLinks
         case .fiveSecondPreviews: BrowserStrings.maxFiveSecondPreviews
         case .askOnPage: BrowserStrings.maxAskOnPage
@@ -32,7 +30,6 @@ enum BrowserMaxFeature: String, CaseIterable, Codable, Hashable {
     var detail: String {
         switch self {
         case .tidyTabs: BrowserStrings.maxTidyTabsDetail
-        case .autoTidyTabs: BrowserStrings.maxAutoTidyTabsDetail
         case .instantLinks: BrowserStrings.maxInstantLinksDetail
         case .fiveSecondPreviews: BrowserStrings.maxFiveSecondPreviewsDetail
         case .askOnPage: BrowserStrings.maxAskOnPageDetail
@@ -45,7 +42,6 @@ enum BrowserMaxFeature: String, CaseIterable, Codable, Hashable {
     var systemImageName: String {
         switch self {
         case .tidyTabs: "wand.and.sparkles"
-        case .autoTidyTabs: "rectangle.3.group"
         case .instantLinks: "bolt.fill"
         case .fiveSecondPreviews: "text.bubble"
         case .askOnPage: "text.magnifyingglass"
