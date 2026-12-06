@@ -1397,6 +1397,9 @@ WINDOW_STEPS: list[dict] = [
     {"name": "new-window-bar-closed", "windows": "keys", "keys": ["escape"], "settle": 1.0},
     {"name": "new-window-tab", "windows": "click", "press": "browser.sidebar.tab.", "label": "Orange", "settle": 2.0},
     {"name": "new-window-closed", "windows": "close", "settle": 1.5},
+    # File ▸ New Small Window, a page typed into it, then Open in, which makes it a tab of the window.
+    {"name": "small-window", "windows": "small", "url": "openarc-parity.localhost:47731/green.html", "settle": 2.5},
+    {"name": "small-window-opened-in", "windows": "press", "press": "browser.peek.open-in", "settle": 2.0},
 ]
 SCENARIO.extend(WINDOW_STEPS)
 
@@ -1440,6 +1443,24 @@ def windows_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
                 result[f"{copy.kind}_problem"] = "no menu item File > New Window"
             if not wait_until(lambda: len(browser_windows(copy)) > len(windows), 10, 0.3):
                 result[f"{copy.kind}_problem"] = "no new window"
+        elif step["windows"] == "small":
+            # AppKit asks where to go in a bar first; the shell's window asks in its own address field.
+            if copy.gpui:
+                answer = copy.control("action openarc::NewSmallWindow")
+                if answer != "ok":
+                    result[f"{copy.kind}_problem"] = answer
+            elif run([str(BIN / "ax"), "menubarpress", str(copy.pid), "File > New Small Window"],
+                     check=False).returncode:
+                result[f"{copy.kind}_problem"] = "no menu item File > New Small Window"
+            time.sleep(1.5)
+            copy.type(step["url"])
+            copy.keys(["return"])
+            if not wait_until(lambda: len(browser_windows(copy)) > len(windows), 10, 0.3):
+                result[f"{copy.kind}_problem"] = "no small window"
+        elif step["windows"] == "press":
+            if not copy.press(step["press"]):
+                result[f"{copy.kind}_problem"] = f"pressing {step['press']} failed"
+            wait_until(lambda: len(browser_windows(copy)) < len(windows), 10, 0.3)
         elif step["windows"] == "keys":
             copy.keys(step["keys"])
         elif step["windows"] == "click" and newest:
@@ -1480,7 +1501,7 @@ def windows_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
         result.update(compare(name, shots["appkit"], shots["gpui"], out))
     else:
         result["differs"] = 1.0
-    if step["windows"] == "click":
+    if step["windows"] in ("click", "press"):
         # The first window, whose tab's page went to the new one.
         first = {copy.kind: copy.capture(out / f"{name}-first.{copy.kind}.png") for copy in copies}
         result["first_window"] = compare(f"{name}-first", first["appkit"], first["gpui"], out)
