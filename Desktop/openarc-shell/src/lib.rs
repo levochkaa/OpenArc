@@ -1,6 +1,7 @@
 //! OpenArc's GPUI desktop shell: a second desktop interface over the Rust core, the same on macOS,
 //! Windows and Linux (docs/gpui-shell.md).
 
+pub mod agent;
 pub mod boosts;
 pub mod content_blocking;
 pub mod easels;
@@ -15,6 +16,7 @@ pub mod platform;
 mod profiles;
 pub mod session;
 pub mod ui;
+pub mod userscripts;
 
 #[cfg(not(target_os = "macos"))]
 pub use launch::attach_to_chrome;

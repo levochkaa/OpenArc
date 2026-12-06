@@ -258,6 +258,7 @@ impl Render for DraggedTab {
     }
 }
 
+pub(crate) mod agent;
 mod area_capture;
 mod boosts;
 mod control;
@@ -3062,6 +3063,7 @@ impl Render for BrowserWindow {
                 let y = theme::CONTENT_EDGE_INSET + password_prompt::INSET;
                 deferred(anchored().position(point(x, y)).child(open.view.clone())).with_priority(1)
             }))
+            .children(self.render_agent_presence(content_left, content_width, window, cx))
             .children(self.find_bar.as_ref().filter(|(_, _, popup)| popup.is_none()).map(|(bar, ..)| {
                 // 10 pt inside the page's top trailing corner.
                 let x = content_left + content_width - find_bar::INSET - find_bar::WIDTH;

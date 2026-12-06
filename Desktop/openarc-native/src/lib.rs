@@ -1,5 +1,7 @@
 //! The platform views the GPUI shell puts pages in, for every engine (docs/gpui-shell.md).
 
+#[cfg(target_os = "macos")]
+pub mod agent;
 pub mod page_tools;
 pub mod processes;
 #[cfg(target_os = "macos")]

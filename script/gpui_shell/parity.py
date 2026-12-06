@@ -964,6 +964,9 @@ def play(steps: list[dict], out: Path, pointer: bool, mac_free: bool = False) ->
             raise SystemExit("run `script/gpui_shell/parity.py prepare APP` first")
         copy.stop()
         copy.reset_defaults()
+        if any(step.get("agent") == "consent" for step in steps):
+            # The person is asked before an agent's first request (`agent-consent`).
+            run(["/usr/bin/defaults", "write", copy.bundle_id, "browser.settings.agentAutoApprove", "-bool", "NO"])
         overrides = next((step["shortcut_overrides"] for step in steps if "shortcut_overrides" in step), None)
         if overrides:
             run(["/usr/bin/defaults", "write", copy.bundle_id, "browser.settings.shortcutOverrides", "-data",
@@ -1411,6 +1414,8 @@ def play_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
         return windows_step(step, copies, out)
     if "web_app" in step:
         return web_app_step(step, copies, out)
+    if "agent" in step:
+        return agent_step(step, copies, out)
     if "today_groups" in step:
         return today_groups_step(step, copies, out)
     if "pip" in step:
@@ -2513,6 +2518,84 @@ def today_groups_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
     settle_both(copies, out / f"{step['name']}.settle")
     shots = {copy.kind: copy.capture(out / f"{step['name']}.{copy.kind}.png") for copy in copies}
     return {"name": step["name"], **compare(step["name"], shots["appkit"], shots["gpui"], out)}
+
+
+# MARK: - Agents
+
+# An agent driving each copy through the copy's own `openarc` and socket. The first request asks the person (the alert
+# over every app, answered Allow); an action in the page shows the pill naming the agent at the top of the page, which
+# fades 4 s after the last one.
+AGENT_STEPS: list[dict] = [
+    {"name": "agent-consent", "agent": "consent", "settle": 1.0},
+    {"name": "agent-presence", "agent": "presence", "settle": 0.8},
+    {"name": "agent-presence-gone", "agent": "wait", "settle": 5.0},
+]
+SCENARIO.extend(AGENT_STEPS)
+# The variables a coding agent's session comes from (`core_agent_cli_session`): without them a command goes to the tab
+# the person looks at.
+AGENT_SESSION_VARIABLES = ("OPENARC_SESSION", "CLAUDE_CODE_SESSION_ID", "CODEX_THREAD_ID", "T3CODE_THREAD_ID",
+                           "CURSOR_TRACE_ID")
+
+
+def agent_command(copy: Copy, *arguments: str) -> subprocess.Popen:
+    """The copy's own `openarc` on the copy's own socket, never the person's."""
+    environment = {key: value for key, value in os.environ.items() if key not in AGENT_SESSION_VARIABLES}
+    environment["OPENARC_AGENT_SOCKET"] = copy.agent_socket()
+    cli = copy.app / "Contents" / "Resources" / "bin" / "openarc"
+    return subprocess.Popen([str(cli), *arguments], env=environment, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                            text=True)
+
+
+def agent_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
+    name = step["name"]
+    result: dict = {"name": name}
+    if step["agent"] == "consent":
+        commands = {copy.kind: agent_command(copy, "tabs") for copy in copies}
+        alerts = {}
+        for copy in copies:
+            alert = wait_until(copy.popup, 15, 0.3)
+            if not alert:
+                result[f"{copy.kind}_problem"] = "no question"
+                continue
+            alerts[copy.kind] = alert
+        time.sleep(step.get("settle", 1.0))
+        shots = {}
+        for copy in copies:
+            if copy.kind in alerts:
+                path = out / f"{name}.{copy.kind}.png"
+                run(["/usr/sbin/screencapture", "-x", "-o", f"-l{alerts[copy.kind]['window_id']}", str(path)])
+                shots[copy.kind] = path
+        for copy in copies:
+            run([str(BIN / "ax"), "presslabel", str(copy.pid), "Allow"], check=False)
+            note_own_input()
+        for copy in copies:
+            try:
+                output, errors = commands[copy.kind].communicate(timeout=20)
+            except subprocess.TimeoutExpired:
+                commands[copy.kind].kill()
+                output, errors = "", "no answer"
+            result[f"{copy.kind}_answer"] = (output.strip().splitlines() or [errors.strip()])[0][:200]
+            result[f"{copy.kind}_tabs"] = len(output.strip().splitlines())
+        if len(shots) == 2:
+            result.update(compare(name, shots["appkit"], shots["gpui"], out))
+        else:
+            result["differs"] = 1.0
+        return result
+    if step["agent"] == "presence":
+        # An action in the tab the person looks at: a scroll changes nothing on the fixture's short pages.
+        for copy in copies:
+            command = agent_command(copy, "scroll", "1", "--no-changes")
+            try:
+                _, errors = command.communicate(timeout=30)
+            except subprocess.TimeoutExpired:
+                command.kill()
+                errors = "no answer"
+            if command.returncode:
+                result[f"{copy.kind}_problem"] = errors.strip()[:200]
+    time.sleep(step.get("settle", 1.0))
+    shots = {copy.kind: copy.capture(out / f"{name}.{copy.kind}.png") for copy in copies}
+    result.update(compare(name, shots["appkit"], shots["gpui"], out))
+    return result
 
 
 def main() -> None:

@@ -1581,6 +1581,46 @@ impl Session {
         }
     }
 
+    /// Pins a tab of the selected Space after its last top-level pinned tab, its page becoming its pinned one.
+    /// Returns whether it moved.
+    pub fn pin(&mut self, id: &str) -> bool {
+        let Some(tab) = self.tab(id) else {
+            return false;
+        };
+        if tab.is_pinned() || tab.is_favorite() || tab.space_id() != self.selected_space {
+            return false;
+        }
+        let space = self.selected_space.clone();
+        let roots: Vec<SidebarRow> = self
+            .rows(&space)
+            .pinned
+            .into_iter()
+            .filter(|row| matches!(row, SidebarRow::Tab { depth: 0, .. } | SidebarRow::Folder { depth: 0, .. }))
+            .collect();
+        let after_last_tab =
+            roots.iter().rposition(|row| matches!(row, SidebarRow::Tab { .. })).map_or(0, |index| index + 1);
+        let before = roots.get(after_last_tab).map(|row| match row {
+            SidebarRow::Tab { id, .. } => CoreSidebarItem::Tab { id: id.clone() },
+            SidebarRow::Folder { id, .. } => CoreSidebarItem::Folder { id: id.clone() },
+        });
+        let root = CoreSidebarContainer {
+            section: CoreSidebarSection::SpacePinned,
+            space_id: Some(space.clone()),
+            folder_id: None,
+        };
+        if !self.drop_tab(id, root, before, space, CoreTabPlacement::SpacePinned, None) {
+            return false;
+        }
+        if let Some(tab) = self.tab_mut(id) {
+            tab.record.pinned_url_string = openarc_core::pinned_url::effective_pinned_url(
+                CoreTabPlacement::SpacePinned,
+                None,
+                tab.record.url_string.clone(),
+            );
+        }
+        true
+    }
+
     /// Remove Pin: a pinned tab of the selected Space goes last among its other tabs and keeps no pinned page.
     pub fn unpin(&mut self, id: &str) -> bool {
         let Some(tab) = self.tab(id) else {

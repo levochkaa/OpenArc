@@ -486,6 +486,14 @@ fn route(event: PageEvent, cx: &mut App) {
 }
 
 /// The engine pages are made with, and whether windows come to the front as they open.
+/// The profile's windows agents reach, the front one first; incognito and Blank Windows stay out of their reach.
+pub(crate) fn agent_windows(cx: &App) -> Vec<WindowHandle<BrowserWindow>> {
+    let Some(windows) = cx.try_global::<Windows>() else { return Vec::new() };
+    let mut entries: Vec<&Entry> = windows.entries.iter().filter(|entry| !entry.incognito).collect();
+    entries.sort_by_key(|entry| std::cmp::Reverse(entry.forward));
+    entries.into_iter().map(|entry| entry.handle).collect()
+}
+
 pub(crate) fn engine(cx: &App) -> Option<(Rc<dyn PageEngine>, bool)> {
     cx.try_global::<Windows>().map(|windows| (windows.engine.clone(), windows.activate))
 }

@@ -89,6 +89,7 @@ pub fn install(cx: &mut App) {
     app_menu::set(&app_menu::MenuState { sidebar_visible: true, ..Default::default() }, cx);
     #[cfg(target_os = "macos")]
     pip::start(cx);
+    crate::agent::install(cx);
 }
 
 /// The shell's keys, then the shortcuts the person recorded over them (Settings ▸ Shortcuts).

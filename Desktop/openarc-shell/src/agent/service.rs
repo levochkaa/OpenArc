@@ -1,0 +1,1784 @@
+//! The agent protocol over the shell's windows, as the AppKit interface's `BrowserAgentService`: each request finds
+//! its tab (the agent conversation's own, or the one the person looks at), reads the page through DevTools and the
+//! core's outline, acts with DevTools' input, and answers with what changed. The person is asked before a program's
+//! first request (`BrowserAgentGate`).
+
+use std::{
+    collections::{HashMap, HashSet},
+    future::Future,
+    path::PathBuf,
+    pin::Pin,
+    sync::OnceLock,
+    time::{Duration, Instant},
+};
+
+use gpui::{App, AsyncApp, WindowHandle};
+use openarc_core::agent::{
+    self as core, CoreAgentFrame, CoreAgentRef, CoreAgentTree,
+    report::{self, CoreAgentRefLabel},
+    sessions::{self, AgentSessions},
+};
+use serde_json::{Map, Value, json};
+
+use super::{
+    Agents, Caller,
+    server::{self, Incoming, Server},
+};
+use crate::{
+    engine::PageId,
+    ui::{
+        settings::{
+            prefs::{self, key},
+            strings::{t, tf},
+        },
+        window::{BrowserWindow, agent::AgentTab, windows},
+    },
+};
+
+type Params = Map<String, Value>;
+type Answer = Result<Value, String>;
+type Pending<'a> = Pin<Box<dyn Future<Output = Answer> + 'a>>;
+
+/// How long to wait for a DevTools answer: a script may take a while, a stalled page never answers.
+const DEVTOOLS_TIMEOUT: Duration = Duration::from_secs(60);
+/// How long a question stays up before the request is refused, so an agent isn't left waiting.
+const ANSWER_TIMEOUT: f64 = 120.;
+/// How long the page must go without a DOM change or a finished request to count as settled, in ms; the longest wait
+/// for that, and the longest while requests the action sent are still out, in seconds.
+const QUIET_SPAN: f64 = 120.;
+const QUIET_LIMIT: f64 = 1.5;
+const PENDING_LIMIT: f64 = 5.;
+/// How long a click waits for a disabled control to turn on.
+const ENABLED_LIMIT: f64 = 1.5;
+/// The most child frames a snapshot reads, and the most labels an annotated screenshot draws.
+const MAXIMUM_FRAMES: usize = 20;
+const MAXIMUM_LABELS: usize = 300;
+/// The node of the placeholder ref that carries numbering over to a new document; no DOM node has it.
+const NUMBERING_NODE: i64 = -1;
+
+#[derive(Default)]
+pub(super) struct Service {
+    server: Option<Server>,
+    /// When and why the socket last failed to open: another app may hold its path, so it is tried again only now
+    /// and then, and said once.
+    refused: Option<(Instant, server::Refusal)>,
+    requests: Option<async_channel::Sender<Incoming>>,
+    sessions: AgentSessions,
+    /// Refs by DOM node, for the document their snapshot read.
+    refs: HashMap<String, (String, Vec<CoreAgentRef>)>,
+    /// What each ref showed in its tab's snapshots.
+    labels: HashMap<String, HashMap<String, CoreAgentRefLabel>>,
+    /// The highest ref number a tab handed out, over all its documents.
+    floor: HashMap<String, i64>,
+    /// Refs of a tab's earlier documents.
+    retired: HashMap<String, HashSet<String>>,
+    /// Each tab's last outline per scope, on its address, for the next snapshot's diff.
+    outlines: HashMap<String, (String, HashMap<String, String>)>,
+    focus_emulated: HashSet<String>,
+    sealed: HashMap<String, String>,
+    callers: HashMap<i32, Caller>,
+    allowed: HashSet<i32>,
+    denied: HashSet<i32>,
+    /// Requests waiting for the person's answer, by the caller it is about.
+    asking: HashMap<String, Vec<async_channel::Sender<bool>>>,
+}
+
+/// Seconds since the service's clock started, for the sessions' idle time.
+fn now() -> f64 {
+    static START: OnceLock<Instant> = OnceLock::new();
+    START.get_or_init(Instant::now).elapsed().as_secs_f64()
+}
+
+/// The keys the page's own helpers keep their state under, the same for the run.
+fn store_key() -> &'static str {
+    static KEY: OnceLock<String> = OnceLock::new();
+    KEY.get_or_init(|| {
+        let nanos =
+            std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |since| since.as_nanos());
+        format!("__openArcAgentRefs{:08x}", (nanos as u32) ^ std::process::id())
+    })
+}
+
+fn quiet_key() -> String {
+    format!("{}Quiet", store_key())
+}
+
+fn dialog_key() -> String {
+    format!("{}Dialogs", store_key())
+}
+
+pub(super) fn start(cx: &mut App) {
+    let (sender, requests) = async_channel::unbounded::<Incoming>();
+    cx.global_mut::<Agents>().service.requests = Some(sender);
+    cx.spawn(async move |cx| {
+        while let Ok(incoming) = requests.recv().await {
+            let cx2 = cx.clone();
+            cx.spawn(async move |_| serve(incoming, cx2).await).detach();
+        }
+    })
+    .detach();
+    // The setting may change in Settings or from the pill: the socket follows it.
+    cx.spawn(async move |cx| {
+        loop {
+            cx.update(refresh_access);
+            cx.background_executor().timer(Duration::from_millis(500)).await;
+        }
+    })
+    .detach();
+}
+
+/// Opens the socket while agent access is on, and closes it, with every connection, once it is off.
+pub(super) fn refresh_access(cx: &mut App) {
+    let enabled = super::access_enabled();
+    let Some(agents) = super::agents_mut(cx) else { return };
+    let service = &mut agents.service;
+    match (enabled, service.server.is_some()) {
+        (true, false) => {
+            if service.refused.as_ref().is_some_and(|(at, _)| at.elapsed() < Duration::from_secs(10)) {
+                return;
+            }
+            let (path, chosen) = socket_path();
+            let Some(requests) = service.requests.clone() else { return };
+            match Server::start(&path, requests) {
+                Ok(server) => {
+                    service.server = Some(server);
+                    service.refused = None;
+                }
+                Err(refusal) => {
+                    if service.refused.as_ref().is_none_or(|(_, earlier)| *earlier != refusal) {
+                        match &refusal {
+                            server::Refusal::Served => {
+                                log::error!("another app serves agents at {}; this one does not", path.display())
+                            }
+                            server::Refusal::Failed(error) => {
+                                log::error!("no agent socket at {}: {error}", path.display())
+                            }
+                        }
+                    }
+                    service.refused = Some((Instant::now(), refusal));
+                }
+            }
+            // A copy on a socket of its own, such as an automated check, leaves the shell's `openarc` with the
+            // browser on the default socket.
+            if service.server.is_some() && !chosen {
+                install_command_line_tool();
+            }
+        }
+        (false, true) => {
+            if let Some(server) = service.server.take() {
+                log::info!("agent socket at {} closed", server.path().display());
+            }
+        }
+        _ => {}
+    }
+}
+
+/// `--agent-socket=<path>`, else the browser's own socket; whether the path was chosen.
+fn socket_path() -> (PathBuf, bool) {
+    if let Some(path) =
+        std::env::args().find_map(|argument| argument.strip_prefix("--agent-socket=").map(str::to_owned))
+    {
+        return (PathBuf::from(path), true);
+    }
+    let home = std::env::var_os("HOME").map(PathBuf::from).unwrap_or_default();
+    (home.join("Library/Application Support/OpenArc/agent.sock"), false)
+}
+
+/// Links `openarc` where shells look. Never replaces a file it didn't make.
+fn install_command_line_tool() {
+    let Some(tool) = std::env::current_exe()
+        .ok()
+        .and_then(|executable| Some(executable.parent()?.parent()?.join("Resources/bin/openarc")))
+        .filter(|tool| tool.is_file())
+    else {
+        return;
+    };
+    let Some(home) = std::env::var_os("HOME").map(PathBuf::from) else { return };
+    let directory = home.join(".local/bin");
+    let link = directory.join("openarc");
+    if let Ok(existing) = std::fs::read_link(&link) {
+        if existing == tool || !existing.to_string_lossy().ends_with("Contents/Resources/bin/openarc") {
+            return;
+        }
+        let _ = std::fs::remove_file(&link);
+    } else if link.exists() {
+        return;
+    }
+    let _ = std::fs::create_dir_all(&directory);
+    let _ = std::os::unix::fs::symlink(&tool, &link);
+}
+
+// MARK: - Callers and consent
+
+fn caller_of(pid: i32) -> Caller {
+    let executables = if pid > 0 { openarc_native::agent::process_chain(pid) } else { Vec::new() };
+    let found = core::caller::caller(executables);
+    let place = found
+        .app_path
+        .as_deref()
+        .and_then(openarc_native::agent::bundle_identifier)
+        .or_else(|| found.app_path.clone())
+        .or_else(|| found.program.clone());
+    let app_name = found
+        .app_path
+        .as_deref()
+        .map(|path| openarc_native::agent::app_name(path).unwrap_or_else(|| sessions::app_name(path)));
+    let title = sessions::caller_title(
+        found.agent.as_deref(),
+        app_name.as_deref(),
+        found.program.as_deref(),
+        &t("browser.agent.caller_unknown"),
+        |agent, app| tf("browser.agent.caller_in_app", &[agent, app]),
+    );
+    Caller {
+        key: sessions::approval_key(found.agent.as_deref(), place.as_deref()),
+        agent: found.agent,
+        app_path: found.app_path,
+        title,
+    }
+}
+
+/// Whether `caller`, running as process `pid`, may drive the browser now: the person allowed it for good or for
+/// this process, or lets every agent in; else they are asked, once for every request waiting on the same caller.
+async fn admit(caller: &Caller, pid: i32, cx: &AsyncApp) -> bool {
+    enum Gate {
+        Open,
+        Closed,
+        Wait(async_channel::Receiver<bool>),
+        Ask(async_channel::Receiver<bool>),
+    }
+    let gate = cx.update_global::<Agents, _>(|agents, _| {
+        let service = &mut agents.service;
+        let stored = prefs::data(key::AGENT_APPROVALS);
+        if prefs::flag(key::AGENT_AUTO_APPROVE, false)
+            || service.allowed.contains(&pid)
+            || sessions::approvals_contain(stored.as_deref(), &caller.key)
+        {
+            return Gate::Open;
+        }
+        if service.denied.contains(&pid) {
+            return Gate::Closed;
+        }
+        let (sender, receiver) = async_channel::bounded(1);
+        let waiting = service.asking.entry(caller.key.clone()).or_default();
+        waiting.push(sender);
+        if waiting.len() == 1 { Gate::Ask(receiver) } else { Gate::Wait(receiver) }
+    });
+    let receiver = match gate {
+        Gate::Open => return true,
+        Gate::Closed => return false,
+        Gate::Wait(receiver) => receiver,
+        Gate::Ask(receiver) => {
+            let (answered, answer) = async_channel::bounded(1);
+            // A copy an automated check runs stays behind the person's apps.
+            let activate = cx.update(|cx| windows::engine(cx).is_some_and(|(_, activate)| activate));
+            openarc_native::agent::ask(
+                &tf("browser.agent.consent_title", &[&caller.title]),
+                &t("browser.agent.consent_detail"),
+                caller.app_path.as_deref(),
+                [
+                    &t("browser.agent.consent_allow"),
+                    &t("browser.agent.consent_allow_once"),
+                    &t("browser.agent.consent_deny"),
+                ],
+                ANSWER_TIMEOUT,
+                activate,
+                move |choice| {
+                    answered.try_send(choice).ok();
+                },
+            );
+            let choice = answer.recv().await.unwrap_or(openarc_native::agent::Answer::Unanswered);
+            cx.update_global::<Agents, _>(|agents, _| {
+                use openarc_native::agent::Answer;
+                let service = &mut agents.service;
+                let admitted = match choice {
+                    Answer::Always => {
+                        let unix = std::time::SystemTime::now()
+                            .duration_since(std::time::UNIX_EPOCH)
+                            .map_or(0., |since| since.as_secs_f64());
+                        let stored = prefs::data(key::AGENT_APPROVALS);
+                        let data = sessions::approvals_adding(
+                            stored.as_deref(),
+                            &caller.key,
+                            &caller.title,
+                            caller.app_path.as_deref(),
+                            unix,
+                        );
+                        prefs::set_data(key::AGENT_APPROVALS, Some(&data));
+                        true
+                    }
+                    Answer::Once => {
+                        service.allowed.insert(pid);
+                        true
+                    }
+                    Answer::Deny => {
+                        service.denied.insert(pid);
+                        false
+                    }
+                    Answer::Unanswered => false,
+                };
+                for waiting in service.asking.remove(&caller.key).unwrap_or_default() {
+                    waiting.try_send(admitted).ok();
+                }
+            });
+            receiver
+        }
+    };
+    receiver.recv().await.unwrap_or(false)
+}
+
+async fn serve(incoming: Incoming, cx: AsyncApp) {
+    let response = match sessions::parse_request(&incoming.line) {
+        Err(error) => sessions::encode_response(None, Err(error)),
+        Ok(request) => {
+            let peer = incoming.peer;
+            let caller = cx.update_global::<Agents, _>(|agents, _| {
+                agents.service.callers.entry(peer).or_insert_with(|| caller_of(peer)).clone()
+            });
+            if admit(&caller, peer, &cx).await {
+                let answer = handle(&cx, request.method, request.params, Some(caller)).await;
+                sessions::encode_response(request.id.as_ref(), answer)
+            } else {
+                sessions::encode_response(
+                    request.id.as_ref(),
+                    Err(tf("browser.agent.consent_refused", &[&caller.title])),
+                )
+            }
+        }
+    };
+    incoming.reply.send(response).ok();
+}
+
+// MARK: - Dispatch
+
+fn handle<'a>(cx: &'a AsyncApp, method: String, params: Params, caller: Option<Caller>) -> Pending<'a> {
+    Box::pin(async move {
+        touch(cx, &params);
+        let caller = caller.as_ref();
+        match method.as_str() {
+            "status" => Ok(status(cx)),
+            "tabs" => tab_list(cx, &params),
+            "profiles" => Ok(profile_list(cx)),
+            "open" => open(cx, &params).await,
+            "select" => select(cx, &params),
+            "close" => close(cx, &params),
+            "navigate" => navigate(cx, &params).await,
+            "back" => history(cx, &params, false).await,
+            "forward" => history(cx, &params, true).await,
+            "reload" => reload(cx, &params).await,
+            "read" => read(cx, &params).await,
+            "snapshot" => snapshot(cx, &params).await,
+            "here" => here(cx, &params).await,
+            "click" => reporting(cx, &params, caller, click(cx, &params, 1)).await,
+            "dblclick" => reporting(cx, &params, caller, click(cx, &params, 2)).await,
+            "fill" => reporting(cx, &params, caller, fill(cx, &params)).await,
+            "type" => reporting(cx, &params, caller, type_text(cx, &params)).await,
+            "press" => reporting(cx, &params, caller, press(cx, &params)).await,
+            "scroll" => reporting(cx, &params, caller, scroll(cx, &params)).await,
+            "hover" => reporting(cx, &params, caller, hover(cx, &params)).await,
+            "choose" => reporting(cx, &params, caller, choose(cx, &params)).await,
+            "check" => reporting(cx, &params, caller, check(cx, &params, true)).await,
+            "uncheck" => reporting(cx, &params, caller, check(cx, &params, false)).await,
+            "screenshot" => screenshot(cx, &params).await,
+            "pdf" => pdf(cx, &params).await,
+            "viewport" => viewport(cx, &params).await,
+            "eval" => evaluate(cx, &params).await,
+            "wait" => wait(cx, &params).await,
+            "dialog" => dialog(cx, &params).await,
+            "spaces" => space_list(cx, &params),
+            "space.new" => new_space(cx, &params),
+            "space.select" => select_space(cx, &params),
+            "space.update" => update_space(cx, &params),
+            "pin" => pin(cx, &params),
+            "batch" => batch(cx, &params, caller).await,
+            _ => Err(format!("Unknown command {method}. Run `openarc help`.")),
+        }
+    })
+}
+
+/// Notes that the request's session is active, and closes the tabs of sessions that went quiet, unless the person is
+/// looking at one.
+fn touch(cx: &AsyncApp, params: &Params) {
+    let session = sessions::session_name(params);
+    let quiet = cx.update_global::<Agents, _>(|agents, _| agents.service.sessions.touch(session.as_deref(), now()));
+    for tab in quiet {
+        cx.update(|cx| {
+            if let Some(found) = find(&tab, cx).filter(|found| !found.tab.selected) {
+                found.window.update(cx, |view, window, cx| view.agent_close(&tab, window, cx)).ok();
+            }
+        });
+    }
+}
+
+async fn batch(cx: &AsyncApp, params: &Params, caller: Option<&Caller>) -> Answer {
+    let steps =
+        params.get("steps").and_then(Value::as_array).filter(|steps| !steps.is_empty()).ok_or("Missing steps.")?;
+    let keep_going = params.get("keepGoing").and_then(Value::as_bool).unwrap_or(false);
+    let mut answers = Vec::new();
+    let mut failed = false;
+    for step in steps {
+        let method = step.get("method").and_then(Value::as_str).unwrap_or_default().to_owned();
+        let mut step_params = step.get("params").and_then(Value::as_object).cloned().unwrap_or_default();
+        for name in ["profile", "session"] {
+            if !step_params.contains_key(name)
+                && let Some(value) = params.get(name)
+            {
+                step_params.insert(name.into(), value.clone());
+            }
+        }
+        let mut answer = Map::new();
+        answer.insert("method".into(), method.clone().into());
+        answer.insert("line".into(), step.get("line").cloned().unwrap_or_else(|| method.clone().into()));
+        if step_params.get("showDiff") == Some(&Value::Bool(true)) {
+            answer.insert("showDiff".into(), true.into());
+        }
+        if failed {
+            answer.insert("skipped".into(), true.into());
+        } else if method == "batch" {
+            answer.insert("error".into(), "A batch can't hold another batch.".into());
+            failed = !keep_going;
+        } else {
+            match handle(cx, method, step_params, caller.cloned()).await {
+                Ok(result) => {
+                    answer.insert("result".into(), result);
+                }
+                Err(error) => {
+                    answer.insert("error".into(), error.into());
+                    failed = !keep_going;
+                }
+            }
+        }
+        answers.push(Value::Object(answer));
+    }
+    Ok(answers.into())
+}
+
+// MARK: - Windows and tabs
+
+#[derive(Clone)]
+struct Target {
+    window: WindowHandle<BrowserWindow>,
+    index: usize,
+    tab: AgentTab,
+}
+
+fn text<'a>(params: &'a Params, name: &str) -> Option<&'a str> {
+    params.get(name).and_then(Value::as_str).filter(|value| !value.is_empty())
+}
+
+fn required<'a>(params: &'a Params, name: &str) -> Result<&'a str, String> {
+    text(params, name).ok_or_else(|| format!("Missing {name}."))
+}
+
+fn flag(params: &Params, name: &str) -> bool {
+    params.get(name).and_then(Value::as_bool).unwrap_or(false)
+}
+
+/// The windows of the profile `params` names, front first; the shell opens the default profile's alone.
+fn windows_of(params: &Params, cx: &App) -> Result<Vec<WindowHandle<BrowserWindow>>, String> {
+    if let Some(wanted) = text(params, "profile")
+        && !wanted.eq_ignore_ascii_case("default")
+    {
+        return Err(format!("No open window has the profile {}. See `openarc profiles`.", wanted.to_lowercase()));
+    }
+    Ok(windows::agent_windows(cx))
+}
+
+fn front(params: &Params, cx: &App) -> Result<WindowHandle<BrowserWindow>, String> {
+    windows_of(params, cx)?.into_iter().next().ok_or_else(|| "OpenArc has no window open.".to_owned())
+}
+
+fn all_tabs(cx: &App) -> Vec<Target> {
+    windows::agent_windows(cx)
+        .into_iter()
+        .enumerate()
+        .flat_map(|(index, window)| {
+            let tabs = window.read(cx).map(BrowserWindow::agent_tabs).unwrap_or_default();
+            tabs.into_iter().map(move |tab| Target { window, index, tab })
+        })
+        .collect()
+}
+
+/// The tab `id` in any window.
+fn find(id: &str, cx: &App) -> Option<Target> {
+    all_tabs(cx).into_iter().find(|target| target.tab.id == id)
+}
+
+fn session_of(params: &Params) -> Option<String> {
+    sessions::session_name(params)
+}
+
+/// The tab a request acts on: the one it names, its conversation's own, or the one the person looks at.
+fn target(cx: &AsyncApp, params: &Params) -> Result<Target, String> {
+    cx.update(|cx| {
+        if let Some(id) = text(params, "tab") {
+            return find(id, cx).ok_or_else(|| format!("No tab {id}. Run `openarc tabs`."));
+        }
+        if let Some(session) = session_of(params) {
+            let current = cx.global::<Agents>().service.sessions.get(&session).and_then(|state| state.current.clone());
+            return current.and_then(|id| find(&id, cx)).ok_or_else(|| {
+                "This agent has no tab yet. `openarc open <url>` opens one in the background; `openarc here` takes the \
+                 page the person is looking at; `--tab <id>` picks one from `openarc tabs`."
+                    .to_owned()
+            });
+        }
+        let window = front(params, cx)?;
+        let index = 0;
+        let tab = window.read(cx).ok().and_then(|view| view.agent_tabs().into_iter().find(|tab| tab.selected));
+        tab.map(|tab| Target { window, index, tab })
+            .ok_or_else(|| "No tab is selected. Run `openarc open <url>`.".into())
+    })
+}
+
+async fn sleep(cx: &AsyncApp, milliseconds: u64) {
+    cx.background_executor().timer(Duration::from_millis(milliseconds)).await;
+}
+
+/// The tab with its page started, as a pinned tab not shown yet has none.
+async fn loaded_target(cx: &AsyncApp, params: &Params) -> Result<(Target, PageId), String> {
+    let target = target(cx, params)?;
+    if let Some(page) = target.tab.page {
+        return Ok((target, page));
+    }
+    let id = target.tab.id.clone();
+    cx.update(|cx| target.window.update(cx, |view, window, cx| view.agent_load(&id, window, cx)).ok());
+    for _ in 0..75 {
+        if let Some(found) = cx.update(|cx| find(&id, cx))
+            && let Some(page) = found.tab.page
+        {
+            return Ok((found, page));
+        }
+        sleep(cx, 200).await;
+    }
+    Err("That tab's page did not start in time.".into())
+}
+
+fn summary(cx: &AsyncApp, tab: &str) -> Map<String, Value> {
+    let found = cx.update(|cx| find(tab, cx));
+    let mut summary = Map::new();
+    summary.insert("tab".into(), tab.into());
+    summary.insert("title".into(), found.as_ref().map_or("", |found| found.tab.title.as_str()).into());
+    summary.insert("url".into(), found.as_ref().map_or("", |found| found.tab.url.as_str()).into());
+    summary
+}
+
+fn status(cx: &AsyncApp) -> Value {
+    cx.update(|cx| {
+        let windows = windows::agent_windows(cx);
+        let tabs = all_tabs(cx);
+        let selected =
+            tabs.iter().find(|target| target.index == 0 && target.tab.selected).map(|target| target.tab.id.clone());
+        json!({"app": "OpenArc", "windows": windows.len(), "tabs": tabs.len(), "selectedTab": selected})
+    })
+}
+
+fn tab_list(cx: &AsyncApp, params: &Params) -> Answer {
+    let session = session_of(params);
+    cx.update(|cx| {
+        windows_of(params, cx)?;
+        let agent = session.as_ref().and_then(|session| cx.global::<Agents>().service.sessions.get(session).cloned());
+        Ok(all_tabs(cx)
+            .into_iter()
+            .map(|target| {
+                let mut row = json!({
+                    "id": target.tab.id,
+                    "title": target.tab.title,
+                    "url": target.tab.url,
+                    "window": target.index,
+                    "profile": "Default",
+                    "selected": target.tab.selected,
+                    "loaded": target.tab.page.is_some(),
+                    "pinned": target.tab.pinned,
+                });
+                if let Some(agent) = &agent {
+                    row["yours"] = agent.owned.contains(&target.tab.id).into();
+                    row["current"] = (agent.current.as_deref() == Some(target.tab.id.as_str())).into();
+                }
+                row
+            })
+            .collect::<Vec<_>>()
+            .into())
+    })
+}
+
+fn profile_list(cx: &AsyncApp) -> Value {
+    cx.update(|cx| {
+        let windows = windows::agent_windows(cx);
+        if windows.is_empty() {
+            return json!([]);
+        }
+        let tabs = windows.first().and_then(|window| window.read(cx).ok()).map_or(0, |view| view.agent_tabs().len());
+        json!([{"id": "Default", "name": "Default", "default": true, "windows": windows.len(), "tabs": tabs, "selected": true}])
+    })
+}
+
+/// An address OpenArc opens for an agent: script addresses would get around scripts being off after a sign-in.
+fn web_url(text: &str) -> Result<String, String> {
+    let trimmed = text.trim();
+    let refused = || format!("{text} is not an address OpenArc will open for an agent.");
+    let url = match trimmed.split_once(':') {
+        Some((scheme, _))
+            if !scheme.is_empty()
+                && scheme.chars().all(|c| c.is_ascii_alphanumeric() || "+-.".contains(c))
+                && trimmed.contains("://")
+                || trimmed.starts_with("about:") =>
+        {
+            trimmed.to_owned()
+        }
+        _ => {
+            let resolved =
+                openarc_core::web::navigation::resolve_navigation(trimmed.to_owned(), prefs::search_engine())
+                    .ok_or_else(refused)?;
+            if resolved.kind != openarc_core::web::navigation::CoreNavigationKind::Url {
+                return Err(refused());
+            }
+            resolved.resolved_url
+        }
+    };
+    let scheme = url.split(':').next().unwrap_or_default().to_lowercase();
+    if ["http", "https", "file", "openarc"].contains(&scheme.as_str()) { Ok(url) } else { Err(refused()) }
+}
+
+async fn open(cx: &AsyncApp, params: &Params) -> Answer {
+    let url = web_url(required(params, "url")?)?;
+    let session = session_of(params);
+    // A background tab leaves the page the person is looking at on screen; an agent's tabs always open there.
+    let background = flag(params, "background") || session.is_some();
+    let (window, tab) = cx.update(|cx| {
+        let window = front(params, cx)?;
+        let tab = window
+            .update(cx, |view, window, cx| view.agent_open(&url, background, window, cx))
+            .map_err(|_| "OpenArc has no window open.".to_owned())?;
+        Ok::<_, String>((window, tab))
+    })?;
+    if let Some(session) = &session {
+        cx.update_global::<Agents, _>(|agents, _| agents.service.sessions.adopt(&tab, session, true));
+        // An agent's page plays no sound over the person's.
+        cx.update(|cx| window.update(cx, |view, _, cx| view.agent_mute(&tab, cx)).ok());
+    }
+    for _ in 0..75 {
+        if let Some(page) = cx.update(|cx| find(&tab, cx)).and_then(|found| found.tab.page) {
+            wait_for_load(cx, &tab, page, 15.).await;
+            return Ok(summary(cx, &tab).into());
+        }
+        sleep(cx, 200).await;
+    }
+    Err("The new tab did not start in time.".into())
+}
+
+fn select(cx: &AsyncApp, params: &Params) -> Answer {
+    let target = target(cx, params)?;
+    if let Some(session) = session_of(params) {
+        cx.update_global::<Agents, _>(|agents, _| agents.service.sessions.adopt(&target.tab.id, &session, false));
+    }
+    let id = target.tab.id.clone();
+    cx.update(|cx| target.window.update(cx, |view, window, cx| view.agent_select(&id, window, cx)).ok());
+    Ok(summary(cx, &id).into())
+}
+
+fn close(cx: &AsyncApp, params: &Params) -> Answer {
+    let target = target(cx, params)?;
+    let id = target.tab.id.clone();
+    if let Some(session) = session_of(params) {
+        let owned = cx.update_global::<Agents, _>(|agents, _| agents.service.sessions.owns(&session, &id));
+        if !owned {
+            return Err("That is the person's tab. An agent closes only the tabs it opened.".into());
+        }
+        cx.update_global::<Agents, _>(|agents, cx| {
+            agents.service.sessions.release(&id, &session, |tab| find(tab, cx).is_some());
+        });
+    }
+    cx.update(|cx| target.window.update(cx, |view, window, cx| view.agent_close(&id, window, cx)).ok());
+    cx.update_global::<Agents, _>(|agents, _| {
+        let service = &mut agents.service;
+        service.refs.remove(&id);
+        service.labels.remove(&id);
+        service.focus_emulated.remove(&id);
+        service.sealed.remove(&id);
+        service.outlines.remove(&id);
+    });
+    Ok(json!({"closed": id}))
+}
+
+async fn navigate(cx: &AsyncApp, params: &Params) -> Answer {
+    let url = web_url(required(params, "url")?)?;
+    let (target, page) = loaded_target(cx, params).await?;
+    let id = target.tab.id.clone();
+    cx.update(|cx| target.window.update(cx, |view, _, cx| view.agent_navigate(&id, &url, cx)).ok());
+    wait_for_load(cx, &id, page, 15.).await;
+    Ok(summary(cx, &id).into())
+}
+
+async fn history(cx: &AsyncApp, params: &Params, forward: bool) -> Answer {
+    let (target, page) = loaded_target(cx, params).await?;
+    run(cx, page, if forward { "history.forward()" } else { "history.back()" }).await?;
+    wait_for_load(cx, &target.tab.id, page, 15.).await;
+    Ok(summary(cx, &target.tab.id).into())
+}
+
+async fn reload(cx: &AsyncApp, params: &Params) -> Answer {
+    let (target, page) = loaded_target(cx, params).await?;
+    devtools(cx, page, "Page.reload", json!({})).await?;
+    wait_for_load(cx, &target.tab.id, page, 15.).await;
+    Ok(summary(cx, &target.tab.id).into())
+}
+
+/// Takes the page the person is looking at as the session's tab, and answers with what can be acted on there.
+async fn here(cx: &AsyncApp, params: &Params) -> Answer {
+    let tab = cx.update(|cx| {
+        let window = front(params, cx)?;
+        window
+            .read(cx)
+            .ok()
+            .and_then(|view| view.agent_tabs().into_iter().find(|tab| tab.selected))
+            .map(|tab| tab.id)
+            .ok_or_else(|| "The person has no tab open.".to_owned())
+    })?;
+    if let Some(session) = session_of(params) {
+        cx.update_global::<Agents, _>(|agents, _| agents.service.sessions.adopt(&tab, &session, false));
+    }
+    let mut snapshot_params = Map::new();
+    snapshot_params.insert("tab".into(), tab.into());
+    snapshot_params.insert("interactive".into(), true.into());
+    snapshot(cx, &snapshot_params).await
+}
+
+// MARK: - Spaces
+
+fn space_list(cx: &AsyncApp, params: &Params) -> Answer {
+    cx.update(|cx| {
+        let window = front(params, cx)?;
+        let spaces = window.read(cx).map(BrowserWindow::agent_spaces).unwrap_or_default();
+        Ok(spaces
+            .into_iter()
+            .map(|space| json!({"id": space.id, "title": space.title, "icon": space.icon, "selected": space.selected}))
+            .collect::<Vec<_>>()
+            .into())
+    })
+}
+
+/// A Space theme from one color, as #rrggbb.
+fn theme_of(params: &Params) -> Option<openarc_core::space_theme::CoreSpaceTheme> {
+    let color = core::color(text(params, "color")?.to_owned())?;
+    Some(openarc_core::space_theme::preset(
+        openarc_core::import::sidebar::CoreThemeColor { red: color.red, green: color.green, blue: color.blue },
+        3,
+        openarc_core::space_theme::CoreThemeWheel::Analogous,
+    ))
+}
+
+fn new_space(cx: &AsyncApp, params: &Params) -> Answer {
+    let title = text(params, "title").unwrap_or_default().to_owned();
+    let theme = theme_of(params);
+    cx.update(|cx| {
+        let window = front(params, cx)?;
+        let id = window
+            .update(cx, |view, window, cx| {
+                view.agent_new_space(&title, text(params, "icon"), theme.as_ref(), window, cx)
+            })
+            .ok()
+            .flatten()
+            .ok_or_else(|| "The Space was not made.".to_owned())?;
+        Ok(json!({"id": id}))
+    })
+}
+
+fn space_id(params: &Params, window: WindowHandle<BrowserWindow>, cx: &App) -> Result<String, String> {
+    let wanted = required(params, "space")?;
+    window
+        .read(cx)
+        .map(BrowserWindow::agent_spaces)
+        .unwrap_or_default()
+        .into_iter()
+        .find(|space| space.id == wanted || space.title.to_lowercase() == wanted.to_lowercase())
+        .map(|space| space.id)
+        .ok_or_else(|| format!("No Space {wanted}. See `openarc spaces`."))
+}
+
+fn select_space(cx: &AsyncApp, params: &Params) -> Answer {
+    cx.update(|cx| {
+        let window = front(params, cx)?;
+        let id = space_id(params, window, cx)?;
+        window.update(cx, |view, window, cx| view.agent_select_space(&id, window, cx)).ok();
+        Ok(json!({"selected": id}))
+    })
+}
+
+fn update_space(cx: &AsyncApp, params: &Params) -> Answer {
+    let theme = theme_of(params);
+    cx.update(|cx| {
+        let window = front(params, cx)?;
+        let id = space_id(params, window, cx)?;
+        window
+            .update(cx, |view, _, cx| {
+                view.agent_update_space(&id, text(params, "title"), text(params, "icon"), theme.as_ref(), cx)
+            })
+            .ok();
+        Ok(json!({"updated": id}))
+    })
+}
+
+fn pin(cx: &AsyncApp, params: &Params) -> Answer {
+    let target = target(cx, params)?;
+    let id = target.tab.id.clone();
+    let pinned = cx.update(|cx| {
+        target.window.update(cx, |view, window, cx| view.agent_toggle_pin(&id, window, cx)).unwrap_or(false)
+    });
+    Ok(json!({"tab": id, "pinned": pinned}))
+}
+
+// MARK: - DevTools
+
+/// Runs a DevTools method on the page and reads its answer.
+async fn devtools(cx: &AsyncApp, page: PageId, method: &str, params: Value) -> Result<Map<String, Value>, String> {
+    let engine = cx.update(|cx| windows::engine(cx).map(|(engine, _)| engine)).ok_or("OpenArc has no window open.")?;
+    let (sender, answers) = async_channel::bounded::<Option<Option<String>>>(2);
+    let timeout = sender.clone();
+    engine.devtools(
+        page,
+        method,
+        &params.to_string(),
+        Box::new(move |answer| {
+            sender.try_send(Some(answer)).ok();
+        }),
+    );
+    let timer = cx.background_executor().timer(DEVTOOLS_TIMEOUT);
+    cx.background_executor()
+        .spawn(async move {
+            timer.await;
+            timeout.try_send(None).ok();
+        })
+        .detach();
+    match answers.recv().await {
+        Ok(Some(Some(text))) => match serde_json::from_str::<Value>(&text) {
+            Ok(Value::Object(answer)) => Ok(answer),
+            _ => Err(format!("The page did not answer {method}.")),
+        },
+        Ok(Some(None)) => Err(format!("The page did not answer {method}.")),
+        _ => Err(format!(
+            "The page did not answer {method} in {} seconds. It may be showing a dialog of its own: `openarc select` \
+             shows the tab to the person.",
+            DEVTOOLS_TIMEOUT.as_secs()
+        )),
+    }
+}
+
+/// Runs a script in the page and returns its value.
+async fn run(cx: &AsyncApp, page: PageId, script: &str) -> Answer {
+    let result = devtools(
+        cx,
+        page,
+        "Runtime.evaluate",
+        json!({"expression": script, "returnByValue": true, "awaitPromise": true}),
+    )
+    .await?;
+    if let Some(details) = result.get("exceptionDetails") {
+        let described = details.pointer("/exception/description").and_then(Value::as_str);
+        return Err(described
+            .or_else(|| details.get("text").and_then(Value::as_str))
+            .unwrap_or("The script failed.")
+            .to_owned());
+    }
+    Ok(result.get("result").and_then(|result| result.get("value")).cloned().unwrap_or(Value::Null))
+}
+
+/// Runs `function` with the element as `this` and returns its value.
+async fn call(cx: &AsyncApp, page: PageId, function: &str, arguments: Vec<Value>, node: &Value) -> Answer {
+    let resolved = devtools(cx, page, "DOM.resolveNode", node.clone()).await?;
+    let object = resolved
+        .get("object")
+        .and_then(|object| object.get("objectId"))
+        .and_then(Value::as_str)
+        .ok_or("That element is gone. Take a fresh snapshot.")?;
+    let arguments: Vec<Value> = arguments.into_iter().map(|value| json!({"value": value})).collect();
+    let result = devtools(
+        cx,
+        page,
+        "Runtime.callFunctionOn",
+        json!({"objectId": object, "functionDeclaration": function, "arguments": arguments, "returnByValue": true}),
+    )
+    .await?;
+    if let Some(details) = result.get("exceptionDetails") {
+        return Err(details
+            .pointer("/exception/description")
+            .and_then(Value::as_str)
+            .unwrap_or("The element refused that.")
+            .to_owned());
+    }
+    Ok(result.get("result").and_then(|result| result.get("value")).cloned().unwrap_or(Value::Null))
+}
+
+async fn wait_for_load(cx: &AsyncApp, tab: &str, page: PageId, timeout: f64) {
+    let start = Instant::now();
+    // A navigation may not have started when the first answer comes back.
+    sleep(cx, 150).await;
+    while start.elapsed().as_secs_f64() < timeout {
+        let loading = cx.update(|cx| find(tab, cx)).is_some_and(|found| found.tab.loading);
+        if !loading
+            && run(cx, page, "document.readyState").await.ok().as_ref().and_then(Value::as_str) == Some("complete")
+        {
+            return;
+        }
+        sleep(cx, 200).await;
+    }
+}
+
+// MARK: - Reading
+
+/// The document a page shows now: `performance.timeOrigin` is new with every document, the address is not.
+async fn document_id(cx: &AsyncApp, page: PageId, url: &str) -> String {
+    match run(cx, page, "performance.timeOrigin").await {
+        Ok(Value::Number(origin)) => origin.to_string(),
+        _ => url.to_owned(),
+    }
+}
+
+/// Moves a tab's refs to its earlier documents, when it shows a new one.
+fn retire(service: &mut Service, tab: &str) {
+    let labels: Vec<String> = service.labels.remove(tab).map(|labels| labels.into_keys().collect()).unwrap_or_default();
+    service.retired.entry(tab.to_owned()).or_default().extend(labels);
+}
+
+async fn tree(cx: &AsyncApp, page: PageId, params: Value) -> Result<std::sync::Arc<CoreAgentTree>, String> {
+    // The tree goes to the core as DevTools answered it.
+    let answer = devtools(cx, page, "Accessibility.getFullAXTree", params).await?;
+    core::agent_tree(Value::Object(answer).to_string())
+        .ok_or_else(|| "The page did not answer Accessibility.getFullAXTree.".into())
+}
+
+/// The accessibility trees of the page's same-site frames, under their frame elements' nodes.
+async fn frame_trees(cx: &AsyncApp, page: PageId, tree: &CoreAgentTree) -> Vec<CoreAgentFrame> {
+    let mut frames = Vec::new();
+    for element in tree.frame_elements().into_iter().take(MAXIMUM_FRAMES) {
+        let Ok(described) = devtools(cx, page, "DOM.describeNode", json!({"backendNodeId": element})).await else {
+            continue;
+        };
+        let Some(frame) = described.get("node").and_then(|node| node.get("frameId")).and_then(Value::as_str) else {
+            continue;
+        };
+        let Ok(mut frame_tree) = self::tree(cx, page, json!({"frameId": frame})).await else { continue };
+        // A frame builds its tree a moment after the page turns accessibility on.
+        if frame_tree.node_count() < 2 {
+            sleep(cx, 250).await;
+            if let Ok(again) = self::tree(cx, page, json!({"frameId": frame})).await {
+                frame_tree = again;
+            }
+        }
+        if frame_tree.node_count() > 0 {
+            frames.push(CoreAgentFrame { element, tree: frame_tree });
+        }
+    }
+    frames
+}
+
+async fn backend_id(cx: &AsyncApp, page: PageId, node: &Value) -> Result<i64, String> {
+    if let Some(id) = node.get("backendNodeId").and_then(Value::as_i64) {
+        return Ok(id);
+    }
+    let described = devtools(cx, page, "DOM.describeNode", node.clone()).await?;
+    described
+        .get("node")
+        .and_then(|node| node.get("backendNodeId"))
+        .and_then(Value::as_i64)
+        .ok_or_else(|| "That element is gone. Take a fresh snapshot.".into())
+}
+
+/// The whole outline of the page or of the element `params` names, and the last one taken with the same scope and
+/// filter on the same page, for a diff.
+async fn outline(
+    cx: &AsyncApp,
+    params: &Params,
+    target: &Target,
+    page: PageId,
+) -> Result<(String, Option<String>), String> {
+    let interactive = flag(params, "interactive");
+    let tab = target.tab.id.clone();
+    let document = document_id(cx, page, &target.tab.url).await;
+    devtools(cx, page, "Accessibility.enable", json!({})).await?;
+    let tree = tree(cx, page, json!({})).await?;
+    let known = cx.update_global::<Agents, _>(|agents, _| {
+        let service = &mut agents.service;
+        match service.refs.get(&tab) {
+            Some((known, refs)) if *known == document => refs.clone(),
+            _ => {
+                retire(service, &tab);
+                // A placeholder ref on no node carries the numbering on from the tab's earlier documents.
+                let floor = service.floor.get(&tab).copied().unwrap_or(0);
+                if floor > 0 {
+                    vec![CoreAgentRef { node: NUMBERING_NODE, name: format!("e{floor}") }]
+                } else {
+                    Vec::new()
+                }
+            }
+        }
+    });
+    let scope = if params.contains_key("ref") || params.contains_key("selector") {
+        let node = node(cx, params, target, page, true).await?;
+        Some(backend_id(cx, page, &node).await?)
+    } else {
+        None
+    };
+    let frames = frame_trees(cx, page, &tree).await;
+    let outline = core::outline(tree, frames, interactive, known, scope)
+        .ok_or("That element is not in the page's accessibility tree.")?;
+    let key = format!(
+        "{interactive} {} {}",
+        text(params, "ref").unwrap_or_default(),
+        text(params, "selector").unwrap_or_default()
+    );
+    let url = target.tab.url.clone();
+    let previous = cx.update_global::<Agents, _>(|agents, _| {
+        let service = &mut agents.service;
+        service.refs.insert(tab.clone(), (document, outline.refs));
+        let labels = service.labels.entry(tab.clone()).or_default();
+        for label in report::ref_labels(outline.text.clone()) {
+            if let Some(number) = label.reference.get(1..).and_then(|digits| digits.parse::<i64>().ok()) {
+                let floor = service.floor.entry(tab.clone()).or_default();
+                *floor = (*floor).max(number);
+            }
+            labels.insert(label.reference.clone(), label);
+        }
+        let outlines = service.outlines.entry(tab.clone()).or_insert_with(|| (url.clone(), HashMap::new()));
+        if outlines.0 != url {
+            *outlines = (url.clone(), HashMap::new());
+        }
+        outlines.1.insert(key, outline.text.clone())
+    });
+    Ok((outline.text, previous))
+}
+
+async fn snapshot(cx: &AsyncApp, params: &Params) -> Answer {
+    let (target, page) = loaded_target(cx, params).await?;
+    let (outline, previous) = outline(cx, params, &target, page).await?;
+    // An agent reads a budget of the page, what it can act on first; `full` lifts it.
+    let limit = if flag(params, "full") { core::maximum_length() } else { report::snapshot_budget() };
+    let mut result = summary(cx, &target.tab.id);
+    let diff = previous.map_or_else(|| outline.clone(), |previous| core::diff(previous, outline.clone()));
+    result.insert("snapshot".into(), report::budget(outline, limit).into());
+    result.insert("diff".into(), report::budget(diff, limit).into());
+    Ok(result.into())
+}
+
+/// A page's text: one element's with a selector, else the page's main content; `urls` reads each address in a tab
+/// of its own in the background, closed after.
+async fn read(cx: &AsyncApp, params: &Params) -> Answer {
+    if let Some(urls) = params.get("urls").and_then(Value::as_array).filter(|urls| !urls.is_empty()) {
+        let mut sections = Vec::new();
+        for address in urls.iter().filter_map(Value::as_str) {
+            let mut opened = params.clone();
+            opened.insert("url".into(), address.into());
+            opened.insert("background".into(), true.into());
+            // A plain read: no session takes this tab as its own.
+            opened.remove("session");
+            opened.remove("urls");
+            let page = open(cx, &opened).await?;
+            let Some(id) = page.get("tab").and_then(Value::as_str).map(str::to_owned) else { continue };
+            let mut reading = params.clone();
+            reading.remove("urls");
+            reading.remove("session");
+            reading.insert("tab".into(), id.clone().into());
+            let result = Box::pin(read(cx, &reading)).await;
+            cx.update(|cx| {
+                if let Some(found) = find(&id, cx) {
+                    found.window.update(cx, |view, window, cx| view.agent_close(&id, window, cx)).ok();
+                }
+            });
+            let result = result?;
+            let field = |name: &str| result.get(name).and_then(Value::as_str).unwrap_or_default().to_owned();
+            let url = if field("url").is_empty() { address.to_owned() } else { field("url") };
+            sections.push(format!("## {} — {url}\n{}", field("title"), field("text")));
+        }
+        return Ok(json!({"text": sections.join("\n\n")}));
+    }
+    let (target, page) = loaded_target(cx, params).await?;
+    let limit = if flag(params, "full") { core::maximum_length() } else { report::read_budget() };
+    let text = match text(params, "selector") {
+        Some(selector) => {
+            let literal = core::javascript_literal(selector.to_owned());
+            run(cx, page, &format!("(document.querySelector({literal})||{{}}).innerText||''")).await?
+        }
+        None => run(cx, page, &report::read_script(flag(params, "links"), limit)).await?,
+    };
+    let text: String = text.as_str().unwrap_or_default().chars().take(limit as usize).collect();
+    let mut result = summary(cx, &target.tab.id);
+    result.insert("text".into(), text.into());
+    Ok(result.into())
+}
+
+// MARK: - Acting
+
+/// A DOM node from a snapshot ref or a CSS selector, in DevTools' terms. A ref names the element the agent saw: one
+/// from an earlier document, gone from the page or turned into another control is refused with what happened.
+/// `reading` lets a read find the same control again when the page redrew it.
+fn node<'a>(
+    cx: &'a AsyncApp,
+    params: &'a Params,
+    target: &'a Target,
+    page: PageId,
+    reading: bool,
+) -> Pin<Box<dyn Future<Output = Answer> + 'a>> {
+    Box::pin(async move {
+        if let Some(reference) = text(params, "ref") {
+            return ref_node(cx, reference, target, page, reading).await;
+        }
+        let selector = required(params, "selector")?;
+        devtools(cx, page, "DOM.enable", json!({})).await?;
+        let document = devtools(cx, page, "DOM.getDocument", json!({})).await?;
+        let root = document
+            .get("root")
+            .and_then(|root| root.get("nodeId"))
+            .and_then(Value::as_i64)
+            .ok_or("The page has no document yet.")?;
+        let found = devtools(cx, page, "DOM.querySelector", json!({"nodeId": root, "selector": selector}))
+            .await
+            .map_err(|_| format!("Nothing matches {selector}."))?;
+        match found.get("nodeId").and_then(Value::as_i64) {
+            Some(id) if id != 0 => Ok(json!({"nodeId": id})),
+            _ => Err(format!("Nothing matches {selector}.")),
+        }
+    })
+}
+
+async fn ref_node(cx: &AsyncApp, reference: &str, target: &Target, page: PageId, reading: bool) -> Answer {
+    let name = reference.strip_prefix('@').unwrap_or(reference).to_owned();
+    let tab = target.tab.id.clone();
+    let (known, label, earlier) = cx.update_global::<Agents, _>(|agents, _| {
+        let service = &agents.service;
+        (
+            service.refs.get(&tab).cloned(),
+            service.labels.get(&tab).and_then(|labels| labels.get(&name)).cloned(),
+            service.retired.get(&tab).is_some_and(|retired| retired.contains(&name)),
+        )
+    });
+    let seen = label.as_ref().map_or(String::new(), |label| {
+        format!(
+            " (it was {}{})",
+            label.role,
+            if label.name.is_empty() { String::new() } else { format!(" \"{}\"", label.name) }
+        )
+    });
+    let earlier_error = format!(
+        "{reference} is from an earlier page: the tab loaded a new document since that snapshot. Take a fresh snapshot \
+         (`snapshot -i`)."
+    );
+    let gone = format!("{reference} is gone from the page{seen}. Take a fresh snapshot (`snapshot -i`).");
+    let Some((document, refs)) = known else {
+        return Err(if earlier {
+            earlier_error
+        } else {
+            format!("No {reference} on this page. Take a snapshot first (`snapshot -i`).")
+        });
+    };
+    let Some(backend) =
+        refs.iter().find(|known| known.name == name && known.node != NUMBERING_NODE).map(|known| known.node)
+    else {
+        return Err(if earlier {
+            earlier_error
+        } else {
+            format!("No {reference} on this page. Take a snapshot first (`snapshot -i`).")
+        });
+    };
+    if document_id(cx, page, &target.tab.url).await != document {
+        return Err(earlier_error);
+    }
+    devtools(cx, page, "DOM.enable", json!({})).await?;
+    let node = json!({"backendNodeId": backend});
+    let heal = async |label: &CoreAgentRefLabel| -> Option<Value> {
+        let mut fresh = Map::new();
+        fresh.insert("interactive".into(), true.into());
+        let (outline, _) = outline(cx, &fresh, target, page).await.ok()?;
+        let matches: Vec<CoreAgentRefLabel> = report::ref_labels(outline)
+            .into_iter()
+            .filter(|found| found.role == label.role && found.name == label.name)
+            .collect();
+        let [found] = matches.as_slice() else { return None };
+        if found.reference == label.reference {
+            return None;
+        }
+        Box::pin(ref_node(cx, &format!("@{}", found.reference), target, page, false)).await.ok()
+    };
+    // One call tells both: a node out of the page has no accessibility node, and one that has shows its role and
+    // name now.
+    let answer = devtools(
+        cx,
+        page,
+        "Accessibility.getPartialAXTree",
+        json!({"backendNodeId": backend, "fetchRelatives": false}),
+    )
+    .await;
+    let current = match &answer {
+        Ok(answer) => answer.get("nodes").and_then(Value::as_array).and_then(|nodes| nodes.first()).cloned(),
+        Err(_) => {
+            if reading
+                && let Some(label) = &label
+                && let Some(healed) = heal(label).await
+            {
+                return Ok(healed);
+            }
+            return Err(gone);
+        }
+    };
+    if current.as_ref().and_then(|node| node.get("ignored")).and_then(Value::as_bool) == Some(true) {
+        if reading
+            && let Some(label) = &label
+            && let Some(healed) = heal(label).await
+        {
+            return Ok(healed);
+        }
+        return Err(gone);
+    }
+    if let (Some(current), Some(label)) = (current, &label) {
+        let value = |name: &str| {
+            current.pointer(&format!("/{name}/value")).and_then(Value::as_str).unwrap_or_default().to_owned()
+        };
+        let (role, now) = (value("role"), value("name"));
+        if report::ref_drifted(label.role.clone(), label.name.clone(), role.clone(), now.clone()) {
+            if reading && let Some(healed) = heal(label).await {
+                return Ok(healed);
+            }
+            let quoted = |text: &str| if text.is_empty() { String::new() } else { format!(" \"{text}\"") };
+            return Err(format!(
+                "{reference} is now {role}{}, not the {}{} of your snapshot, so nothing was done. Take a fresh \
+                 snapshot (`snapshot -i`).",
+                quoted(&now),
+                label.role,
+                quoted(&label.name)
+            ));
+        }
+    }
+    Ok(node)
+}
+
+async fn center(cx: &AsyncApp, page: PageId, node: &Value) -> Result<(f64, f64), String> {
+    devtools(cx, page, "DOM.scrollIntoViewIfNeeded", node.clone()).await.ok();
+    let quads = devtools(cx, page, "DOM.getContentQuads", node.clone()).await?;
+    let quad: Vec<f64> = quads
+        .get("quads")
+        .and_then(Value::as_array)
+        .and_then(|quads| quads.first())
+        .and_then(Value::as_array)
+        .map(|quad| quad.iter().filter_map(Value::as_f64).collect())
+        .unwrap_or_default();
+    if quad.len() != 8 {
+        return Err("That element has no place on screen.".into());
+    }
+    Ok(((quad[0] + quad[2] + quad[4] + quad[6]) / 4., (quad[1] + quad[3] + quad[5] + quad[7]) / 4.))
+}
+
+/// Waits a moment for a disabled control to turn on, as a form often enables its button after the last field.
+async fn wait_until_enabled(cx: &AsyncApp, page: PageId, node: &Value) -> Result<(), String> {
+    let start = Instant::now();
+    loop {
+        let check = call(cx, page, &report::click_check_function(), vec![(-1).into(), (-1).into()], node).await?;
+        if check.get("disabled").and_then(Value::as_bool) != Some(true) {
+            return Ok(());
+        }
+        if start.elapsed().as_secs_f64() >= ENABLED_LIMIT {
+            return Err("That control is disabled. Fill what the form still needs first.".into());
+        }
+        sleep(cx, 150).await;
+    }
+}
+
+/// Where a click lands: the element's centre, once it is enabled and nothing covers that point; a covered element is
+/// scrolled to the middle once first.
+async fn click_point(cx: &AsyncApp, params: &Params, page: PageId, node: &Value) -> Result<(f64, f64), String> {
+    wait_until_enabled(cx, page, node).await?;
+    let mut point = center(cx, page, node).await?;
+    for attempt in 0..2 {
+        let check = call(cx, page, &report::click_check_function(), vec![point.0.into(), point.1.into()], node).await?;
+        let Some(covered) = check.get("covered").and_then(Value::as_str) else { return Ok(point) };
+        if attempt > 0 {
+            let name = text(params, "ref").or_else(|| text(params, "selector")).unwrap_or("That element");
+            return Err(format!(
+                "{name} is covered by {covered}. Close or answer that first (`snapshot -i` lists its controls), or \
+                 scroll the page."
+            ));
+        }
+        call(
+            cx,
+            page,
+            "function() { this.scrollIntoView({block: 'center', inline: 'center', behavior: 'instant'}); }",
+            Vec::new(),
+            node,
+        )
+        .await?;
+        point = center(cx, page, node).await?;
+    }
+    Ok(point)
+}
+
+async fn click(cx: &AsyncApp, params: &Params, count: i64) -> Answer {
+    let (target, page) = loaded_target(cx, params).await?;
+    let node = node(cx, params, &target, page, false).await?;
+    // A page behind the shown one draws nothing, so the engine can't aim a pointer press at it: the element gets the
+    // same events from a script instead.
+    let hidden = run(cx, page, "document.visibilityState").await?.as_str() == Some("hidden");
+    if hidden {
+        wait_until_enabled(cx, page, &node).await?;
+        call(cx, page, &core::click_script(), vec![count.into()], &node).await?;
+        return Ok(summary(cx, &target.tab.id).into());
+    }
+    let (x, y) = click_point(cx, params, page, &node).await?;
+    let mut events = vec![("mouseMoved", 0, 0)];
+    for click in 1..=count {
+        events.push(("mousePressed", 1, click));
+        events.push(("mouseReleased", 0, click));
+    }
+    for (kind, buttons, click_count) in events {
+        let mut event = json!({"type": kind, "x": x, "y": y, "buttons": buttons});
+        if kind != "mouseMoved" {
+            event["button"] = "left".into();
+            event["clickCount"] = click_count.into();
+        }
+        devtools(cx, page, "Input.dispatchMouseEvent", event).await?;
+    }
+    Ok(summary(cx, &target.tab.id).into())
+}
+
+async fn fill(cx: &AsyncApp, params: &Params) -> Answer {
+    let (target, page) = loaded_target(cx, params).await?;
+    let node = node(cx, params, &target, page, false).await?;
+    call(cx, page, &core::clear_field_function(), Vec::new(), &node).await?;
+    devtools(cx, page, "Input.insertText", json!({"text": text(params, "text").unwrap_or_default()})).await?;
+    Ok(summary(cx, &target.tab.id).into())
+}
+
+async fn type_text(cx: &AsyncApp, params: &Params) -> Answer {
+    let (target, page) = loaded_target(cx, params).await?;
+    devtools(cx, page, "Input.insertText", json!({"text": required(params, "text")?})).await?;
+    Ok(summary(cx, &target.tab.id).into())
+}
+
+async fn press(cx: &AsyncApp, params: &Params) -> Answer {
+    let (target, page) = loaded_target(cx, params).await?;
+    let name = required(params, "key")?;
+    let key = core::key(name.to_owned()).ok_or_else(|| format!("Unknown key {name}."))?;
+    let mut event = json!({
+        "type": if key.text.is_none() { "rawKeyDown" } else { "keyDown" },
+        "key": key.key,
+        "code": key.code,
+        "windowsVirtualKeyCode": key.virtual_code,
+        "nativeVirtualKeyCode": key.virtual_code,
+    });
+    if let Some(text) = &key.text {
+        event["text"] = text.clone().into();
+    }
+    devtools(cx, page, "Input.dispatchKeyEvent", event.clone()).await?;
+    event["type"] = "keyUp".into();
+    if let Some(event) = event.as_object_mut() {
+        event.remove("text");
+    }
+    devtools(cx, page, "Input.dispatchKeyEvent", event).await?;
+    Ok(summary(cx, &target.tab.id).into())
+}
+
+async fn scroll(cx: &AsyncApp, params: &Params) -> Answer {
+    let (target, page) = loaded_target(cx, params).await?;
+    let delta = |name: &str, fallback: f64| params.get(name).and_then(Value::as_f64).unwrap_or(fallback);
+    devtools(
+        cx,
+        page,
+        "Input.dispatchMouseEvent",
+        json!({"type": "mouseWheel", "x": 200, "y": 200, "deltaX": delta("dx", 0.), "deltaY": delta("dy", 600.)}),
+    )
+    .await?;
+    Ok(summary(cx, &target.tab.id).into())
+}
+
+async fn hover(cx: &AsyncApp, params: &Params) -> Answer {
+    let (target, page) = loaded_target(cx, params).await?;
+    let node = node(cx, params, &target, page, false).await?;
+    let (x, y) = center(cx, page, &node).await?;
+    devtools(cx, page, "Input.dispatchMouseEvent", json!({"type": "mouseMoved", "x": x, "y": y, "buttons": 0})).await?;
+    Ok(summary(cx, &target.tab.id).into())
+}
+
+/// Picks options of a list box by value or by their text.
+async fn choose(cx: &AsyncApp, params: &Params) -> Answer {
+    let (target, page) = loaded_target(cx, params).await?;
+    let values: Vec<Value> = match params.get("values").and_then(Value::as_array) {
+        Some(values) => values.clone(),
+        None => text(params, "value").map(|value| vec![value.into()]).unwrap_or_default(),
+    };
+    if values.is_empty() {
+        return Err("Missing value.".into());
+    }
+    let node = node(cx, params, &target, page, false).await?;
+    let chosen = call(
+        cx,
+        page,
+        "function(wanted) {
+  if (!(this instanceof HTMLSelectElement)) throw new Error('That element is not a list box.');
+  const options = [...this.options];
+  const picked = wanted.map(w => options.find(o => o.value === w)
+    || options.find(o => o.label.trim() === w) || options.find(o => o.label.trim().includes(w)));
+  const missing = wanted.filter((w, i) => !picked[i]);
+  if (missing.length) throw new Error('No option ' + missing.join(', ') + '. Options: '
+    + options.map(o => o.label.trim()).join(', '));
+  if (!this.multiple && picked.length > 1) throw new Error('This list box takes one option.');
+  for (const o of options) o.selected = picked.includes(o);
+  this.dispatchEvent(new Event('input', {bubbles: true}));
+  this.dispatchEvent(new Event('change', {bubbles: true}));
+  return picked.map(o => o.value);
+}",
+        vec![values.into()],
+        &node,
+    )
+    .await?;
+    let mut result = summary(cx, &target.tab.id);
+    result.insert("selected".into(), if chosen.is_null() { json!([]) } else { chosen });
+    Ok(result.into())
+}
+
+/// Clicks a check box, radio button or switch when it isn't already in the wanted state.
+async fn check(cx: &AsyncApp, params: &Params, wanted: bool) -> Answer {
+    const STATE: &str = "function() {
+  if ('checked' in this && (this.type === 'checkbox' || this.type === 'radio')) return this.checked;
+  const aria = this.getAttribute('aria-checked') ?? this.getAttribute('aria-pressed');
+  if (aria !== null) return aria === 'true';
+  throw new Error('That element is not a check box, radio button or switch.');
+}";
+    let (target, page) = loaded_target(cx, params).await?;
+    let node = node(cx, params, &target, page, false).await?;
+    if call(cx, page, STATE, Vec::new(), &node).await?.as_bool() != Some(wanted) {
+        click(cx, params, 1).await?;
+        if call(cx, page, STATE, Vec::new(), &node).await?.as_bool() != Some(wanted) {
+            return Err(format!("The page kept it {}.", if wanted { "unchecked" } else { "checked" }));
+        }
+    }
+    let mut result = summary(cx, &target.tab.id);
+    result.insert("checked".into(), wanted.into());
+    Ok(result.into())
+}
+
+async fn evaluate(cx: &AsyncApp, params: &Params) -> Answer {
+    let (target, page) = loaded_target(cx, params).await?;
+    let sealed = cx.update_global::<Agents, _>(|agents, _| agents.service.sealed.get(&target.tab.id).cloned());
+    if let Some(sealed) = sealed {
+        if sealed == target.tab.url {
+            return Err(
+                "Scripts are off on this page after a sign-in filled its password. Load another page first.".into()
+            );
+        }
+        cx.update_global::<Agents, _>(|agents, _| agents.service.sealed.remove(&target.tab.id));
+    }
+    let value = run(cx, page, required(params, "script")?).await?;
+    Ok(json!({"value": value}))
+}
+
+async fn wait(cx: &AsyncApp, params: &Params) -> Answer {
+    let (target, page) = loaded_target(cx, params).await?;
+    let timeout = params.get("timeout").and_then(Value::as_f64).unwrap_or(15.);
+    if let Some(ms) = params.get("ms").and_then(Value::as_f64) {
+        sleep(cx, ms.clamp(0., 60_000.) as u64).await;
+        return Ok(json!({"waited": ms}));
+    }
+    let check = if let Some(selector) = text(params, "selector") {
+        format!("!!document.querySelector({})", core::javascript_literal(selector.to_owned()))
+    } else if let Some(text) = text(params, "text") {
+        format!("(document.body.innerText||'').includes({})", core::javascript_literal(text.to_owned()))
+    } else {
+        wait_for_load(cx, &target.tab.id, page, timeout).await;
+        return Ok(summary(cx, &target.tab.id).into());
+    };
+    let start = Instant::now();
+    while start.elapsed().as_secs_f64() < timeout {
+        if run(cx, page, &check).await?.as_bool() == Some(true) {
+            return Ok(summary(cx, &target.tab.id).into());
+        }
+        sleep(cx, 200).await;
+    }
+    Err(format!("Nothing matched in {} seconds.", timeout as i64))
+}
+
+/// Arms the answer to the page's next `confirm` or `prompt`, which the agent's next action meets.
+async fn dialog(cx: &AsyncApp, params: &Params) -> Answer {
+    let (target, page) = loaded_target(cx, params).await?;
+    let accept = flag(params, "accept");
+    run(cx, page, &report::dialog_shim_script(dialog_key())).await?;
+    let script = report::dialog_arm_script(dialog_key(), accept, text(params, "text").map(str::to_owned));
+    if run(cx, page, &script).await?.as_bool() != Some(true) {
+        return Err("This page can't take an answer for its dialogs.".into());
+    }
+    let mut result = summary(cx, &target.tab.id);
+    result.insert("armed".into(), if accept { "accept" } else { "dismiss" }.into());
+    Ok(result.into())
+}
+
+/// Where a file the page gave goes: the path asked for, or a new one in the temporary folder.
+fn output_path(params: &Params, extension: &str) -> String {
+    text(params, "path").map(str::to_owned).unwrap_or_else(|| {
+        let nanos =
+            std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |since| since.subsec_nanos());
+        std::env::temp_dir()
+            .join(format!("openarc-{:08x}.{extension}", nanos ^ std::process::id()))
+            .to_string_lossy()
+            .into_owned()
+    })
+}
+
+async fn clip(cx: &AsyncApp, page: PageId, node: &Value) -> Answer {
+    devtools(cx, page, "DOM.scrollIntoViewIfNeeded", node.clone()).await.ok();
+    let quads = devtools(cx, page, "DOM.getContentQuads", node.clone()).await?;
+    let quad: Vec<f64> = quads
+        .get("quads")
+        .and_then(Value::as_array)
+        .and_then(|quads| quads.first())
+        .and_then(Value::as_array)
+        .map(|quad| quad.iter().filter_map(Value::as_f64).collect())
+        .unwrap_or_default();
+    if quad.len() != 8 {
+        return Err("That element has no place on screen.".into());
+    }
+    let xs = [quad[0], quad[2], quad[4], quad[6]];
+    let ys = [quad[1], quad[3], quad[5], quad[7]];
+    let (min_x, max_x) = (xs.iter().copied().fold(f64::MAX, f64::min), xs.iter().copied().fold(f64::MIN, f64::max));
+    let (min_y, max_y) = (ys.iter().copied().fold(f64::MAX, f64::min), ys.iter().copied().fold(f64::MIN, f64::max));
+    let metrics = devtools(cx, page, "Page.getLayoutMetrics", json!({})).await?;
+    let viewport = metrics.get("cssVisualViewport");
+    let page_x = viewport.and_then(|viewport| viewport.get("pageX")).and_then(Value::as_f64).unwrap_or(0.);
+    let page_y = viewport.and_then(|viewport| viewport.get("pageY")).and_then(Value::as_f64).unwrap_or(0.);
+    if max_x - min_x < 1. || max_y - min_y < 1. {
+        return Err("That element has no size.".into());
+    }
+    Ok(json!({"x": min_x + page_x, "y": min_y + page_y, "width": max_x - min_x, "height": max_y - min_y, "scale": 1}))
+}
+
+/// Takes an interactive snapshot and draws each ref's box and name over the page; the refs drawn.
+async fn show_ref_labels(cx: &AsyncApp, target: &Target, page: PageId) -> Result<Vec<String>, String> {
+    let mut params = Map::new();
+    params.insert("tab".into(), target.tab.id.clone().into());
+    params.insert("interactive".into(), true.into());
+    snapshot(cx, &params).await?;
+    let mut refs = cx
+        .update_global::<Agents, _>(|agents, _| agents.service.refs.get(&target.tab.id).map(|(_, refs)| refs.clone()))
+        .unwrap_or_default();
+    refs.sort_by_key(|known| known.name.get(1..).and_then(|digits| digits.parse::<i64>().ok()).unwrap_or(0));
+    let mut boxes = Vec::new();
+    for known in refs {
+        if known.node == NUMBERING_NODE || boxes.len() >= MAXIMUM_LABELS {
+            continue;
+        }
+        let Ok(quads) = devtools(cx, page, "DOM.getContentQuads", json!({"backendNodeId": known.node})).await else {
+            continue;
+        };
+        let quad: Vec<f64> = quads
+            .get("quads")
+            .and_then(Value::as_array)
+            .and_then(|quads| quads.first())
+            .and_then(Value::as_array)
+            .map(|quad| quad.iter().filter_map(Value::as_f64).collect())
+            .unwrap_or_default();
+        if quad.len() != 8 {
+            continue;
+        }
+        let xs = [quad[0], quad[2], quad[4], quad[6]];
+        let ys = [quad[1], quad[3], quad[5], quad[7]];
+        let (min_x, max_x) = (xs.iter().copied().fold(f64::MAX, f64::min), xs.iter().copied().fold(f64::MIN, f64::max));
+        let (min_y, max_y) = (ys.iter().copied().fold(f64::MAX, f64::min), ys.iter().copied().fold(f64::MIN, f64::max));
+        boxes.push(json!({"ref": known.name, "x": min_x, "y": min_y, "width": max_x - min_x, "height": max_y - min_y}));
+    }
+    run(cx, page, &core::show_labels_script(Value::from(boxes.clone()).to_string())).await?;
+    Ok(boxes.iter().filter_map(|item| item.get("ref").and_then(Value::as_str).map(str::to_owned)).collect())
+}
+
+async fn screenshot(cx: &AsyncApp, params: &Params) -> Answer {
+    let (target, page) = loaded_target(cx, params).await?;
+    let mut capture = json!({"format": "png", "captureBeyondViewport": flag(params, "fullPage")});
+    if params.contains_key("ref") || params.contains_key("selector") {
+        let node = node(cx, params, &target, page, true).await?;
+        capture["clip"] = clip(cx, page, &node).await?;
+        capture["captureBeyondViewport"] = true.into();
+    }
+    let annotated = flag(params, "annotate");
+    let labels = if annotated { show_ref_labels(cx, &target, page).await? } else { Vec::new() };
+    let shot = devtools(cx, page, "Page.captureScreenshot", capture).await;
+    if annotated {
+        run(cx, page, &core::remove_labels_script()).await.ok();
+    }
+    let base64 = shot?.get("data").and_then(Value::as_str).map(str::to_owned);
+    let data = base64
+        .as_deref()
+        .and_then(openarc_core::base64::decode)
+        .ok_or("The page gave no picture. A background tab may need `openarc select` first.")?;
+    let path = output_path(params, "png");
+    std::fs::write(&path, data).map_err(|error| error.to_string())?;
+    let mut result = summary(cx, &target.tab.id);
+    result.insert("path".into(), path.into());
+    if annotated {
+        result.insert("refs".into(), labels.into());
+    }
+    if flag(params, "includeData") {
+        result.insert("data".into(), base64.into());
+    }
+    Ok(result.into())
+}
+
+async fn pdf(cx: &AsyncApp, params: &Params) -> Answer {
+    let (target, page) = loaded_target(cx, params).await?;
+    let mut options = json!({"printBackground": true, "landscape": flag(params, "landscape")});
+    if let Some(ranges) = text(params, "pageRanges") {
+        options["pageRanges"] = ranges.into();
+    }
+    let printed = devtools(cx, page, "Page.printToPDF", options).await?;
+    let data = printed
+        .get("data")
+        .and_then(Value::as_str)
+        .and_then(openarc_core::base64::decode)
+        .ok_or("The page gave no PDF.")?;
+    let path = output_path(params, "pdf");
+    let bytes = data.len();
+    std::fs::write(&path, data).map_err(|error| error.to_string())?;
+    let mut result = summary(cx, &target.tab.id);
+    result.insert("path".into(), path.into());
+    result.insert("bytes".into(), bytes.into());
+    Ok(result.into())
+}
+
+/// Lays the page out at a width and height, as a phone or a small window would; `reset` undoes it.
+async fn viewport(cx: &AsyncApp, params: &Params) -> Answer {
+    let (target, page) = loaded_target(cx, params).await?;
+    if flag(params, "reset") {
+        devtools(cx, page, "Emulation.clearDeviceMetricsOverride", json!({})).await?;
+        return Ok(summary(cx, &target.tab.id).into());
+    }
+    let size = |name: &str| params.get(name).and_then(Value::as_f64).filter(|value| (100. ..=10_000.).contains(value));
+    let (Some(width), Some(height)) = (size("width"), size("height")) else {
+        return Err("Give a width and a height between 100 and 10000.".into());
+    };
+    let mobile = flag(params, "mobile");
+    devtools(
+        cx,
+        page,
+        "Emulation.setDeviceMetricsOverride",
+        json!({"width": width as i64, "height": height as i64, "deviceScaleFactor": if mobile { 3 } else { 0 }, "mobile": mobile}),
+    )
+    .await?;
+    let mut result = summary(cx, &target.tab.id);
+    result.insert("viewport".into(), json!({"width": width as i64, "height": height as i64, "mobile": mobile}));
+    Ok(result.into())
+}
+
+// MARK: - Settling and reporting changes
+
+/// Runs an action, waits for the page to settle and adds what it changed, unless `changes` is false. The window
+/// shows who is acting, with Stop.
+async fn reporting(
+    cx: &AsyncApp,
+    params: &Params,
+    caller: Option<&Caller>,
+    action: impl Future<Output = Answer>,
+) -> Answer {
+    let (target, page) = loaded_target(cx, params).await?;
+    let window = cx.update(|cx| target.window.entity(cx).ok().map(|view| view.entity_id()));
+    let show = |cx: &AsyncApp| {
+        if let (Some(window), Some(caller)) = (window, caller) {
+            cx.update(|cx| super::show_presence(window, caller, cx));
+        }
+    };
+    show(cx);
+    let reports = params.get("changes").and_then(Value::as_bool).unwrap_or(true);
+    let start_url = target.tab.url.clone();
+    let tabs_before: HashSet<String> = cx.update(|cx| all_tabs(cx).into_iter().map(|found| found.tab.id).collect());
+    let before = if reports { controls(cx, &target, page).await } else { None };
+    let emulated = cx.update_global::<Agents, _>(|agents, _| agents.service.focus_emulated.contains(&target.tab.id));
+    if !emulated && devtools(cx, page, "Emulation.setFocusEmulationEnabled", json!({"enabled": true})).await.is_ok() {
+        cx.update_global::<Agents, _>(|agents, _| agents.service.focus_emulated.insert(target.tab.id.clone()));
+    }
+    // Watching starts before the action, so the requests it sends count, and so do its dialogs.
+    run(cx, page, &report::quiet_watch_script(quiet_key())).await.ok();
+    run(cx, page, &report::dialog_shim_script(dialog_key())).await.ok();
+    let result = action.await;
+    let mut result = match result {
+        Ok(Value::Object(result)) => result,
+        Ok(other) => {
+            show(cx);
+            return Ok(other);
+        }
+        Err(error) => {
+            run(cx, page, &report::quiet_poll_script(quiet_key(), true)).await.ok();
+            show(cx);
+            return Err(error);
+        }
+    };
+    settle(cx, &target.tab.id, page, &start_url).await;
+    show(cx);
+    // The person's own tab gets its dialogs back; an agent's tab keeps answering them.
+    let agent_tab = cx.update_global::<Agents, _>(|agents, _| agents.service.sessions.is_agent_tab(&target.tab.id));
+    let dialogs = run(cx, page, &report::dialog_take_script(dialog_key(), !agent_tab)).await.ok();
+    if !reports {
+        return Ok(result.into());
+    }
+    let mut report_lines = Vec::new();
+    if let Some(Value::Array(dialogs)) = &dialogs
+        && !dialogs.is_empty()
+    {
+        report_lines.push(report::dialog_report(Value::from(dialogs.clone()).to_string()));
+    }
+    for opened in cx.update(|cx| all_tabs(cx)) {
+        if !tabs_before.contains(&opened.tab.id) {
+            report_lines.push(format!("opened tab {}: {}", opened.tab.id, opened.tab.url));
+        }
+    }
+    let Some(current) = cx.update(|cx| find(&target.tab.id, cx)) else {
+        report_lines.push("the tab closed".into());
+        result.insert("changes".into(), report_lines.join("\n").into());
+        return Ok(result.into());
+    };
+    result.extend(summary(cx, &target.tab.id));
+    if current.tab.url != start_url {
+        report_lines.push(format!("url: {start_url} → {}", current.tab.url));
+        if let Some(after) = controls(cx, &current, page).await {
+            report_lines.push(if after.is_empty() {
+                "(the page has no controls; `read` prints its text)".to_owned()
+            } else {
+                report::budget(after, report::page_change_budget())
+            });
+        }
+    } else if let (Some(before), Some(after)) = (before, controls(cx, &current, page).await) {
+        report_lines.push(report::changes(before, after, report::changes_budget()));
+    }
+    result.insert("changes".into(), report_lines.join("\n").into());
+    Ok(result.into())
+}
+
+/// The page's `-i` outline, whole.
+async fn controls(cx: &AsyncApp, target: &Target, page: PageId) -> Option<String> {
+    let mut params = Map::new();
+    params.insert("tab".into(), target.tab.id.clone().into());
+    params.insert("interactive".into(), true.into());
+    outline(cx, &params, target, page).await.ok().map(|(outline, _)| outline)
+}
+
+/// Waits for a navigation the action started, then for the requests it sent to finish and the DOM to stay unchanged
+/// for a moment, polled from here, as a hidden tab runs the page's own timers late.
+async fn settle(cx: &AsyncApp, tab: &str, page: PageId, url: &str) {
+    sleep(cx, 60).await;
+    let found = cx.update(|cx| find(tab, cx));
+    if found.as_ref().is_some_and(|found| found.tab.loading || found.tab.url != url) {
+        // A new document has no watcher: its load is the wait.
+        wait_for_load(cx, tab, page, 15.).await;
+        return;
+    }
+    let start = Instant::now();
+    loop {
+        let elapsed = start.elapsed().as_secs_f64();
+        let Ok(state) = run(cx, page, &report::quiet_poll_script(quiet_key(), false)).await else { return };
+        let Some(quiet) = state.get("quiet").and_then(Value::as_f64) else { return };
+        let pending = state.get("pending").and_then(Value::as_i64).unwrap_or(0);
+        if pending == 0 && quiet >= QUIET_SPAN {
+            break;
+        }
+        if elapsed >= if pending > 0 { PENDING_LIMIT } else { QUIET_LIMIT } {
+            break;
+        }
+        // A request the action sent may load another page.
+        if cx.update(|cx| find(tab, cx)).is_some_and(|found| found.tab.url != url) {
+            wait_for_load(cx, tab, page, 15.).await;
+            return;
+        }
+        sleep(cx, 40).await;
+    }
+    run(cx, page, &report::quiet_poll_script(quiet_key(), true)).await.ok();
+}
