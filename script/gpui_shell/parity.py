@@ -528,6 +528,9 @@ SCENARIO: list[dict] = [
     {"name": "sidebar-show", "keys": ["cmd", "s"], "record": 0.9, "edge_y": 650},
     {"name": "next-space", "keys": ["cmd", "alt", "right"], "record": 1.0},
     {"name": "previous-space", "keys": ["cmd", "alt", "left"], "record": 1.0},
+    # Two fingers sideways over the pages: the next Space, then back.
+    {"name": "swipe-next", "swipe": [110, 400, -160], "settle": 1.0, "pointer": True},
+    {"name": "swipe-back", "swipe": [110, 400, 160], "settle": 1.0, "pointer": True},
     {"name": "next-tab", "keys": ["cmd", "alt", "down"], "settle": 1.0},
     {"name": "previous-tab", "keys": ["cmd", "alt", "up"], "settle": 1.0},
     {"name": "close-tab", "keys": ["cmd", "w"], "record": 0.8},
@@ -658,6 +661,22 @@ def act(step: dict, copy: Copy, sent: dict | None = None) -> str | None:
         moment = copy.type(step["type"])
     if sent is not None:
         sent[copy.kind] = moment
+    if "swipe" in step:
+        # A trackpad swipe at a point of the window, sideways by `dx`: the copy comes to the front, the pointer rests
+        # there and the gesture goes through the system's event stream, as a trackpad's does.
+        wx, wy, dx = step["swipe"]
+        window_x, window_y, _, _ = copy.bounds()
+        run(["/usr/bin/swift", "-e", "import AppKit; _ = NSRunningApplication(processIdentifier: "
+             f"{copy.pid})?.activate(options: [])"], check=False)
+        time.sleep(0.8)
+        move_pointer(window_x + wx, window_y + wy)
+        time.sleep(0.2)
+        run([str(BIN / "ax"), "swipe", str(copy.pid), str(window_x + wx), str(window_y + wy), str(dx), str(copy.window),
+             "hid"], check=False)
+        note_own_input()
+        moment = time.clock_gettime_ns(time.CLOCK_UPTIME_RAW) / 1e6
+        if sent is not None:
+            sent[copy.kind] = moment
     if "press_label_only" in step:
         # A control AppKit gives no identifier, by its label; GPUI builds a new tree once a client asks.
         pressed = wait_until(lambda: run([str(BIN / "ax"), "presslabel", str(copy.pid), step["press_label_only"]],

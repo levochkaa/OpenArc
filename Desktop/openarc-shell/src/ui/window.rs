@@ -335,6 +335,10 @@ pub struct BrowserWindow {
     space_draft: Option<create::SpaceDraft>,
     /// Return in the new Space's name: it is created at the next render.
     pending_space_commit: bool,
+    /// A two-finger swipe over the Spaces' pages (`window/sidebar.rs`).
+    pager_swipe: Option<sidebar::PagerSwipe>,
+    /// The swipe pulls the Library in rather than turning the page.
+    library_swipe: bool,
     /// Sites whose sign-ins the shell never asks to keep (Never), for this run.
     never_save_passwords: std::collections::HashSet<String>,
     /// Follows the window's activation: tabs count as viewed only while it is active.
@@ -448,6 +452,8 @@ impl BrowserWindow {
             create_glyph: Animated::new(0.),
             space_draft: None,
             pending_space_commit: false,
+            pager_swipe: None,
+            library_swipe: false,
             never_save_passwords: Default::default(),
             window_title: String::new(),
             space_pager: Animated::new(0.),

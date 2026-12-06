@@ -295,7 +295,13 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
 ### Spaces
 
 - The pager: horizontal slide on a critically damped 0.2 s spring, two-finger swipes that follow the fingers at
-  half the delta and settle with velocity (`BrowserSpacePagerScrollNSView`).
+  half the delta and settle with velocity (`BrowserSpacePagerScrollNSView`). GPUI: a trackpad gesture over the pages
+  takes its axis from its first moving point, leaning sideways; the pages follow at half the fingers' distance with
+  AppKit's rubber band past the ends; a quick swipe (under 0.5 s) turns the page, a slow one has to pass the middle,
+  and the pages go on from where the fingers left them; on the first Space a swipe right pulls the Library in
+  (`swipe-next`, `swipe-back` 0.1 %: `ax swipe` posts a phased trackpad gesture through the system's event stream,
+  so they are pointer steps). GPUI does not tell a gesture's momentum from a wheel, so the pager takes only
+  gestures that begin over it.
 - Space header row and its menu (GPUI: the menu item for item, `space-menu`: Change Space Icon… with the picker, New
   Folder, Rename Space…, Edit Theme Color…, Export into Folder, Manage Spaces… (the Library on Spaces,
   `manage-spaces` 0.8 %), Reset all tabs in this Space (its pinned tabs back to their pages, the shown one loading

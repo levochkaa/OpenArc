@@ -306,8 +306,7 @@ impl BrowserWindow {
     pub(super) fn render_sidebar(&mut self, theme: &Theme, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let header = self.render_header(theme, window, cx);
         // A Space being set up hides the Favorites, as AppKit's sidebar does.
-        let favorites =
-            if self.space_draft.is_some() { None } else { self.render_favorites(theme, window, cx) };
+        let favorites = if self.space_draft.is_some() { None } else { self.render_favorites(theme, window, cx) };
         let pager = self.render_pager(theme, window, cx);
         let footer = self.render_footer(theme, window, cx);
         div()
@@ -449,12 +448,13 @@ impl BrowserWindow {
     }
 
     /// The Spaces' pages side by side, one sidebar width apart, sliding to the selected one. They slide across the
-    /// sidebar's padding, clipped only by its edges.
+    /// sidebar's padding, clipped only by its edges. A two-finger swipe sideways pulls them along.
     fn render_pager(&mut self, theme: &Theme, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let inset = theme::SIDEBAR_OUTER_PADDING;
         let width = self.sidebar_width - inset * 2.;
         let stride = width + inset * 2.;
-        let position = self.space_pager.value();
+        let dragged = self.pager_swipe.as_ref().map_or(0., |swipe| swipe.shown);
+        let position = self.space_pager.value() - dragged / f32::from(stride);
         if self.space_pager.is_running() {
             window.request_animation_frame();
         }
@@ -478,7 +478,149 @@ impl BrowserWindow {
                 div().absolute().top(px(0.)).bottom(px(0.)).left(inset + stride * distance).w(width).child(page),
             );
         }
+        // Sideways swipes over the pages are the pager's, before the lists under them take them as scrolls.
+        let browser = cx.entity().downgrade();
+        let stride_points = f32::from(stride);
+        pager = pager.child(
+            gpui::canvas(
+                |_, _, _| {},
+                move |bounds: gpui::Bounds<Pixels>, _, window, _| {
+                    window.on_mouse_event(move |event: &gpui::ScrollEvent, phase, window, cx| {
+                        if phase != gpui::DispatchPhase::Capture {
+                            return;
+                        }
+                        let swiping = browser
+                            .update(cx, |this, cx| this.pager_scroll(event, bounds, stride_points, window, cx))
+                            .unwrap_or(false);
+                        if swiping {
+                            cx.stop_propagation();
+                        }
+                    });
+                },
+            )
+            .absolute()
+            .size_full(),
+        );
         pager.into_any_element()
+    }
+
+    /// A trackpad's scroll over the pages: whether the pager takes it. A gesture gets its axis from its first point
+    /// that moves, leaning sideways (`BrowserSwipeAxisLock`); the pages follow at half the fingers' distance, held
+    /// back past the first and last Space; a quick swipe turns the page, a slow one has to pass the middle. On the
+    /// first Space a swipe to the right pulls the Library in instead, as AppKit's sidebar does.
+    fn pager_scroll(
+        &mut self,
+        event: &gpui::ScrollEvent,
+        bounds: gpui::Bounds<Pixels>,
+        stride: f32,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let gpui::ScrollDelta::Pixels(delta) = event.delta else { return false };
+        let (dx, dy) = (f32::from(delta.x), f32::from(delta.y));
+        match event.touch_phase {
+            gpui::TouchPhase::Started => {
+                if !bounds.contains(&event.position)
+                    || self.space_draft.is_some()
+                    || self.resizing_sidebar
+                    || self.library.section.is_some()
+                {
+                    self.pager_swipe = None;
+                    return false;
+                }
+                self.pager_swipe = Some(PagerSwipe::default());
+                false
+            }
+            gpui::TouchPhase::Moved => {
+                let index = self.selected_space_index();
+                let count = self.session.spaces.len();
+                let Some(swipe) = &mut self.pager_swipe else { return false };
+                if swipe.released {
+                    return true;
+                }
+                if swipe.sideways.is_none() && (dx != 0. || dy != 0.) {
+                    swipe.sideways = Some(dx.abs() >= dy.abs() * 0.8);
+                }
+                if swipe.sideways != Some(true) {
+                    return false;
+                }
+                let now = std::time::Instant::now();
+                let started = *swipe.started.get_or_insert(now);
+                let moved = dx * 0.5;
+                swipe.raw += moved;
+                swipe.last = Some(now);
+                let _ = started;
+                let pulls_library = index == 0 && swipe.raw > 0.;
+                swipe.shown = if pulls_library { 0. } else { constrained_translation(swipe.raw, index, count, stride) };
+                let raw = swipe.raw;
+                if pulls_library || self.library_swipe {
+                    self.library_swipe = true;
+                    let progress = if pulls_library { (raw / super::library::WIDTH).min(1.) } else { 0. };
+                    self.library.shown.jump(progress);
+                }
+                cx.notify();
+                true
+            }
+            gpui::TouchPhase::Ended | gpui::TouchPhase::Cancelled => {
+                let Some(swipe) = self.pager_swipe.take() else { return false };
+                if swipe.sideways != Some(true) || swipe.released {
+                    return false;
+                }
+                self.finish_pager_swipe(swipe, stride, event.touch_phase == gpui::TouchPhase::Ended, window, cx);
+                true
+            }
+        }
+    }
+
+    fn selected_space_index(&self) -> usize {
+        let selected = &self.session.selected_space().id;
+        self.session.spaces.iter().position(|space| space.id == *selected).unwrap_or(0)
+    }
+
+    fn finish_pager_swipe(
+        &mut self,
+        swipe: PagerSwipe,
+        stride: f32,
+        released: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let raw = swipe.raw;
+        let quick = swipe.started.is_some_and(|started| started.elapsed().as_secs_f64() < 0.5);
+        if std::mem::take(&mut self.library_swipe) {
+            let opens = released && raw > 0. && (quick || raw >= super::library::WIDTH / 2.);
+            if opens {
+                self.library.section = Some(self.library.last);
+                self.library.shown.set(1., Curve::LIBRARY);
+            } else {
+                self.library.shown.set(0., Curve::LIBRARY);
+            }
+            cx.notify();
+            return;
+        }
+        let index = self.selected_space_index();
+        // The pages go on from where the fingers left them.
+        self.space_pager.jump(index as f32 - swipe.shown / stride);
+        let turns = released && raw != 0. && (quick || raw.abs() >= stride / 2.);
+        let projected = if turns { if raw < 0. { -stride } else { stride } } else { 0. };
+        let threshold = (stride * 0.28).min(140.).max(48.);
+        let target = if projected <= -threshold {
+            Some(index + 1)
+        } else if projected >= threshold {
+            index.checked_sub(1)
+        } else {
+            None
+        }
+        .filter(|target| *target < self.session.spaces.len());
+        match target.and_then(|target| self.session.spaces.get(target)).map(|space| space.id.clone()) {
+            Some(space) => {
+                let previous = self.session.selected_space().id.clone();
+                self.session.select_space(&space);
+                self.space_selected(previous, window, cx);
+            }
+            None => self.space_pager.set(index as f32, Curve::SPACE_SELECT),
+        }
+        cx.notify();
     }
 
     /// A Space: its title row, then its rows in a list that scrolls.
@@ -2106,6 +2248,37 @@ impl BrowserWindow {
     }
 }
 
+/// A two-finger swipe over the Spaces' pages.
+#[derive(Default)]
+pub(super) struct PagerSwipe {
+    /// Whether the gesture is sideways, once its first moving point says.
+    sideways: Option<bool>,
+    /// The fingers' distance at the pager's gain, and how far the pages show moved.
+    raw: f32,
+    shown: f32,
+    started: Option<std::time::Instant>,
+    last: Option<std::time::Instant>,
+    released: bool,
+}
+
+/// How far the pages show moved for a swipe of `translation`: freely to a neighbor, then held back by a rubber band
+/// past the first or last Space (`constrainedSpacePagerTranslation`).
+fn constrained_translation(translation: f32, index: usize, count: usize, page: f32) -> f32 {
+    if page <= 0. || translation == 0. {
+        return 0.;
+    }
+    let direction = translation.signum();
+    let magnitude = translation.abs();
+    let can_move = if direction > 0. { index > 0 } else { index + 1 < count };
+    let limit = if can_move { page } else { 0. };
+    if magnitude <= limit {
+        return translation;
+    }
+    const OVERSCROLL: f32 = 255.;
+    let overflow = magnitude - limit;
+    direction * (limit + OVERSCROLL * (1. - 1. / (overflow * 0.15 / OVERSCROLL + 1.)))
+}
+
 /// What Change Icon's picker picks for.
 #[derive(Clone, Debug)]
 enum IconTarget {
@@ -2462,5 +2635,24 @@ impl BrowserWindow {
             .ok();
         })
         .detach();
+    }
+}
+
+#[cfg(test)]
+mod pager_tests {
+    use super::constrained_translation;
+
+    #[test]
+    fn the_pages_follow_to_a_neighbor_and_resist_past_the_ends() {
+        // Toward a neighbor the pages follow the fingers a whole page.
+        assert_eq!(constrained_translation(-120., 0, 3, 228.), -120.);
+        assert_eq!(constrained_translation(200., 1, 3, 228.), 200.);
+        // Past the first Space, a rubber band: less than the fingers went, and never past its limit.
+        let pulled = constrained_translation(100., 0, 3, 228.);
+        assert!(pulled > 0. && pulled < 100., "{pulled}");
+        assert!(constrained_translation(100_000., 0, 3, 228.) < 255.);
+        // Past a neighbor, the band starts there.
+        let beyond = constrained_translation(-400., 1, 3, 228.);
+        assert!(beyond < -228. && beyond > -400., "{beyond}");
     }
 }

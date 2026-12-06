@@ -294,6 +294,37 @@ case "list":
             return true
         }
     }
+case "swipe":
+    // A two-finger swipe on a trackpad, posted to the process: a gesture that begins, moves `dx` points sideways
+    // in steps over about 0.2 s and ends, at a screen point (top-left origin), with the precise deltas and phases
+    // a trackpad gives.
+    guard arguments.count > 6, let x = Double(arguments[3]), let y = Double(arguments[4]),
+          let dx = Double(arguments[5]), let windowNumber = Int64(arguments[6]) else { exit(2) }
+    let steps = 12
+    func post(_ phase: Int64, _ delta: Double) {
+        guard let event = CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 2, wheel1: 0,
+                                  wheel2: Int32(delta.rounded()), wheel3: 0) else { return }
+        event.location = CGPoint(x: x, y: y)
+        event.setIntegerValueField(.scrollWheelEventIsContinuous, value: 1)
+        event.setDoubleValueField(.scrollWheelEventPointDeltaAxis2, value: delta)
+        event.setDoubleValueField(.scrollWheelEventFixedPtDeltaAxis2, value: delta)
+        event.setIntegerValueField(.scrollWheelEventScrollPhase, value: phase)
+        // A background app takes the event for the window it names.
+        event.setIntegerValueField(.mouseEventWindowUnderMousePointer, value: windowNumber)
+        event.setIntegerValueField(.mouseEventWindowUnderMousePointerThatCanHandleThisEvent, value: windowNumber)
+        // Through the system's event stream, as a trackpad's, to the window under the pointer; else to the process.
+        if arguments.count > 7, arguments[7] == "hid" {
+            event.post(tap: .cghidEventTap)
+        } else {
+            event.postToPid(pid)
+        }
+        usleep(16_000)
+    }
+    post(1, 0) // began
+    for _ in 0..<steps {
+        post(2, dx / Double(steps)) // changed
+    }
+    post(4, 0) // ended
 case "presslabel":
     // Presses the first button labelled so in any of the app's windows, popovers included: for controls AppKit
     // gives no identifier, as the theme editor's.
