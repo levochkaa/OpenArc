@@ -53,6 +53,15 @@ struct AccountModel {
     shares: Shares,
     /// Bumped by each sign-in step, so a late answer of one superseded is dropped.
     generation: u64,
+    /// A sign-in on a provider's page, while its small window shows.
+    web_sign_in: Option<WebSignIn>,
+}
+
+/// A sign-in on a provider's page: the verifier whose challenge started it, and the small window that shows it.
+struct WebSignIn {
+    generation: u64,
+    verifier: String,
+    window: gpui::WindowHandle<crate::ui::small_window::SmallWindow>,
 }
 
 impl Global for AccountModel {}
@@ -64,9 +73,102 @@ fn message(error: &AccountError) -> String {
     }
 }
 
-/// Reads the saved session at launch and hands it to sync, as the Mac app's account store does when it is made.
+/// Reads the saved session at launch and hands it to sync, as the Mac app's account store does when it is made, and
+/// takes the address a provider's page ends a web sign-in at.
 pub(crate) fn load_account(cx: &mut App) {
     model(cx);
+    #[cfg(target_os = "macos")]
+    {
+        let (sender, receiver) = async_channel::unbounded::<String>();
+        openarc_chrome::set_sign_in_callback(move |_, url| {
+            sender.try_send(url.to_owned()).ok();
+        });
+        cx.spawn(async move |cx| {
+            while let Ok(url) = receiver.recv().await {
+                cx.update(|cx| web_sign_in_returned(url, cx));
+            }
+        })
+        .detach();
+    }
+    // Closing the provider's window ends the sign-in, as the person's refusal there does.
+    cx.on_window_closed(|cx, closed| {
+        let Some(state) = cx.try_global::<AccountModel>() else { return };
+        if state.web_sign_in.as_ref().is_some_and(|pending| pending.window.window_id() == closed) {
+            let state = model(cx);
+            state.web_sign_in = None;
+            state.signing_in = false;
+            refresh(cx);
+        }
+    })
+    .detach();
+}
+
+/// Whether the provider's page can end a sign-in here: the Chrome engine on the Mac hands its callback over.
+fn web_sign_in_available(cx: &App) -> bool {
+    cfg!(target_os = "macos")
+        && crate::ui::window::windows::engine(cx).is_some_and(|(engine, _)| engine.name() == "chrome")
+}
+
+/// Signs in on the provider's page in a small window, then exchanges the code it ends with for a session
+/// (`signIn(with:)`).
+fn sign_in_with_web(provider: String, cx: &mut App) {
+    let Some(base_url) = account::base_url() else { return };
+    let Some(generation) = begin_sign_in(cx) else { return };
+    let verifier = openarc_core::account::random_verifier();
+    let window = openarc_core::account::web_sign_in_url(&base_url, &provider, &verifier)
+        .and_then(|url| crate::ui::small_window::open(Some(url), cx));
+    let state = model(cx);
+    match window {
+        Some(window) => state.web_sign_in = Some(WebSignIn { generation, verifier, window }),
+        None => {
+            state.signing_in = false;
+            state.last_error = Some(t("browser.sync.account.provider_failed"));
+        }
+    }
+    refresh(cx);
+}
+
+/// The provider's page ended at `openarc-auth://callback?…`: its window closes, and the code goes to the server. A
+/// refusal on the page ends the sign-in like closing it.
+fn web_sign_in_returned(url: String, cx: &mut App) {
+    let Some(pending) = model(cx).web_sign_in.take() else { return };
+    pending.window.update(cx, |view, window, cx| view.close(window, cx)).ok();
+    if model(cx).generation != pending.generation {
+        return;
+    }
+    let generation = pending.generation;
+    match openarc_core::account::web_sign_in_code(&url) {
+        Ok(code) => {
+            let verifier = pending.verifier;
+            request(
+                cx,
+                move |server| server.exchange_web_sign_in(&code, &verifier),
+                move |answer, cx| {
+                    let state = model(cx);
+                    if state.generation != generation {
+                        return;
+                    }
+                    state.signing_in = false;
+                    match answer.and_then(|session| complete_sign_in(session, cx)) {
+                        Ok(()) => model(cx).shares = Shares::Idle,
+                        Err(error) => model(cx).last_error = Some(message(&error)),
+                    }
+                },
+            );
+        }
+        Err(error) => {
+            let state = model(cx);
+            state.signing_in = false;
+            state.last_error = match error {
+                openarc_core::account::CoreWebSignInCallbackError::Cancelled => None,
+                openarc_core::account::CoreWebSignInCallbackError::Expired => {
+                    Some(t("browser.sync.account.sign_in_expired"))
+                }
+                _ => Some(t("browser.sync.account.provider_failed")),
+            };
+        }
+    }
+    refresh(cx);
 }
 
 /// The model, set up the first time: the saved session, if it is still this server's, and its binding, with sync
@@ -801,15 +903,17 @@ fn sign_in_rows(
     let email_sign_in = state.email_sign_in.clone();
     let can_resend = state.can_resend;
     let mut rows = Vec::new();
+    // The provider's page opens in a small window, which hands its callback over on the Mac's Chrome engine; other
+    // engines show the buttons unavailable.
+    let web = enabled && web_sign_in_available(cx);
     for provider in providers.iter().filter(|provider| ["apple", "google", "github"].contains(&provider.as_str())) {
-        // Web sign-in opens the provider's page in the system's authentication session, which the shell has not
-        // got yet: the button shows, unavailable.
+        let chosen = provider.clone();
         rows.push(sign_in_button(
             &format!("continue-with-{provider}"),
             t(&format!("browser.sync.account.continue_with_{provider}")),
-            false,
+            web,
             colors,
-            |_, _| {},
+            move |_, cx| sign_in_with_web(chosen.clone(), cx),
         ));
     }
     if !providers.iter().any(|provider| provider == "email") {

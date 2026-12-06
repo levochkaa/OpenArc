@@ -6,8 +6,8 @@ use std::rc::Rc;
 
 use gpui::{
     App, AppContext as _, Bounds, Context, Entity, FocusHandle, Focusable, InteractiveElement as _, KeyBinding, Pixels,
-    Role, SharedString, Subscription, Task, TitlebarOptions, Window, WindowBounds, WindowOptions, actions, div, point,
-    prelude::*, px, rgba, size, svg,
+    Role, SharedString, Subscription, Task, TitlebarOptions, Window, WindowBounds, WindowHandle, WindowOptions,
+    actions, div, point, prelude::*, px, rgba, size, svg,
 };
 
 use crate::{
@@ -153,7 +153,9 @@ pub fn launch(cx: &mut App) {
                     };
                     close(cx);
                     if let Some(url) = url {
-                        cx.defer(move |cx| open(Some(url), cx));
+                        cx.defer(move |cx| {
+                            open(Some(url), cx);
+                        });
                     }
                 }
                 CommandBarEvent::OpenAnswer(url) => {
@@ -167,7 +169,9 @@ pub fn launch(cx: &mut App) {
                     });
                     close(cx);
                     if let Some(url) = url {
-                        cx.defer(move |cx| open(Some(url), cx));
+                        cx.defer(move |cx| {
+                            open(Some(url), cx);
+                        });
                     }
                 }
                 CommandBarEvent::Dismissed => close(cx),
@@ -194,8 +198,8 @@ pub fn launch(cx: &mut App) {
 }
 
 /// Opens a small window on `url`, or on an empty page with its address field taking the keyboard.
-pub fn open(url: Option<String>, cx: &mut App) {
-    let Some((engine, activate)) = crate::ui::window::windows::engine(cx) else { return };
+pub fn open(url: Option<String>, cx: &mut App) -> Option<WindowHandle<SmallWindow>> {
+    let (engine, activate) = crate::ui::window::windows::engine(cx)?;
     let visible = cx
         .primary_display()
         .map(|display| display.visible_bounds())
@@ -220,7 +224,7 @@ pub fn open(url: Option<String>, cx: &mut App) {
         Ok(handle) => handle,
         Err(error) => {
             log::error!("cannot open a small window: {error:#}");
-            return;
+            return None;
         }
     };
     handle
@@ -242,6 +246,7 @@ pub fn open(url: Option<String>, cx: &mut App) {
             }
         })
         .ok();
+    Some(handle)
 }
 
 /// A Space the picker offers.
@@ -630,6 +635,12 @@ impl SmallWindow {
                 .children(rows)
                 .into_any_element(),
         )
+    }
+
+    /// Closes the window and its page, as a web sign-in's window once the sign-in came back.
+    pub(crate) fn close(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.close_page(cx);
+        window.remove_window();
     }
 
     /// The window is closing: its page goes with it.

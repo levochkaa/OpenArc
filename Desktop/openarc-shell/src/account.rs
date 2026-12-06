@@ -154,6 +154,8 @@ pub trait AccountServer: Send + Sync {
     /// Sends a code to `email`; the seconds before another can be sent.
     fn start_email_sign_in(&self, email: &str) -> Result<i64, AccountError>;
     fn verify_email_sign_in(&self, email: &str, code: &str) -> Result<AuthSession, AccountError>;
+    /// Redeems the code a provider's page ended with, with the verifier whose challenge started that sign-in.
+    fn exchange_web_sign_in(&self, code: &str, verifier: &str) -> Result<AuthSession, AccountError>;
     fn shared_links(&self, session: &AuthSession) -> Result<Vec<SharedLink>, AccountError>;
     /// Deletes the account on the server, with what it synced there.
     fn delete_account(&self, session: &AuthSession) -> Result<(), AccountError>;
@@ -193,6 +195,24 @@ impl HttpAccountServer {
                     AccountError::Message(message.to_owned())
                 }),
         }
+    }
+
+    /// A sign-in step that answers with a session (`AuthSessionResponse`), and its refusal's error.
+    fn session(&self, path: &str, request: Value, rejected: &'static str) -> Result<AuthSession, AccountError> {
+        let (status, body) = self.send("POST", path, Some(request), None).ok_or_else(Self::unreachable)?;
+        if status != 201 {
+            return Err(Self::sign_in_error(status, &body, rejected));
+        }
+        let text = |path: &[&str]| {
+            path.iter().try_fold(&body, |value, key| value.get(key)).and_then(Value::as_str).map(str::to_owned)
+        };
+        Ok(AuthSession {
+            access_token: text(&["accessToken"]).ok_or_else(Self::unreachable)?,
+            user_id: text(&["user", "id"]).ok_or_else(Self::unreachable)?,
+            user_email: text(&["user", "email"]),
+            device_id: text(&["device", "id"]).ok_or_else(Self::unreachable)?,
+            server_url: Some(self.base_url.clone()),
+        })
     }
 
     fn unreachable() -> AccountError {
@@ -255,21 +275,13 @@ impl AccountServer for HttpAccountServer {
     fn verify_email_sign_in(&self, email: &str, code: &str) -> Result<AuthSession, AccountError> {
         let (name, platform) = device_identity();
         let request = json!({ "email": email, "code": code, "deviceName": name, "devicePlatform": platform });
-        let (status, body) =
-            self.send("POST", "/v1/auth/email/verify", Some(request), None).ok_or_else(Self::unreachable)?;
-        if status != 201 {
-            return Err(Self::sign_in_error(status, &body, "browser.sync.account.invalid_code"));
-        }
-        let text = |path: &[&str]| {
-            path.iter().try_fold(&body, |value, key| value.get(key)).and_then(Value::as_str).map(str::to_owned)
-        };
-        Ok(AuthSession {
-            access_token: text(&["accessToken"]).ok_or_else(Self::unreachable)?,
-            user_id: text(&["user", "id"]).ok_or_else(Self::unreachable)?,
-            user_email: text(&["user", "email"]),
-            device_id: text(&["device", "id"]).ok_or_else(Self::unreachable)?,
-            server_url: Some(self.base_url.clone()),
-        })
+        self.session("/v1/auth/email/verify", request, "browser.sync.account.invalid_code")
+    }
+
+    fn exchange_web_sign_in(&self, code: &str, verifier: &str) -> Result<AuthSession, AccountError> {
+        let (name, platform) = device_identity();
+        let request = json!({ "code": code, "codeVerifier": verifier, "deviceName": name, "devicePlatform": platform });
+        self.session("/v1/auth/web/exchange", request, "browser.sync.account.sign_in_expired")
     }
 
     fn shared_links(&self, session: &AuthSession) -> Result<Vec<SharedLink>, AccountError> {

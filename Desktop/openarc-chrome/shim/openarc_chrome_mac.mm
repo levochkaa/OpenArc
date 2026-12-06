@@ -69,6 +69,9 @@ static void* g_small_window_link_context;
 /// Where a Shift-clicked link goes: Peek, over the page's window.
 static void (*g_peek_link)(void* context, oa_page_id page, const char* url);
 static void* g_peek_link_context;
+/// Where a web sign-in's callback (`openarc-auth:`) goes instead of the page.
+static void (*g_sign_in_callback)(void* context, oa_page_id page, const char* url);
+static void* g_sign_in_callback_context;
 
 /// Reports one page's changes to the shell.
 @interface OpenArcShellChromePageDelegate : NSObject <BrowserChromePageDelegate>
@@ -100,6 +103,21 @@ static void* g_peek_link_context;
     return YES;
   }
   return NO;
+}
+
+/// An address a frame is about to load: a web sign-in's callback (`openarc-auth://callback?…`) goes to the shell, after
+/// Chrome cancelled the navigation to it.
+- (BOOL)chromePage:(id)page handsOverURLString:(NSString*)urlString mainFrame:(BOOL)mainFrame {
+  NSString* scheme = [NSURLComponents componentsWithString:urlString].scheme.lowercaseString;
+  if (!g_sign_in_callback || ![scheme isEqualToString:@"openarc-auth"]) {
+    return NO;
+  }
+  const oa_page_id pageID = self.pageID;
+  NSString* callback = [urlString copy];
+  dispatch_async(dispatch_get_main_queue(), ^{
+    g_sign_in_callback(g_sign_in_callback_context, pageID, Text(callback));
+  });
+  return YES;
 }
 
 - (void)reportLoading:(id<BrowserPeerPage>)page {
@@ -343,6 +361,11 @@ void oa_chrome_set_small_window_link(void (*handler)(void* context, const char* 
 void oa_chrome_set_peek_link(void (*handler)(void* context, oa_page_id page, const char* url), void* context) {
   g_peek_link = handler;
   g_peek_link_context = context;
+}
+
+void oa_chrome_set_sign_in_callback(void (*handler)(void* context, oa_page_id page, const char* url), void* context) {
+  g_sign_in_callback = handler;
+  g_sign_in_callback_context = context;
 }
 
 /// The engine's framework, once loaded: its extension functions are looked up in it.
