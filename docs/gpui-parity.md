@@ -380,17 +380,17 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
 
 ### Page tools and other devices
 
-- View's page tools (Reader … New Boost from Description…), Edit ▸ Highlight Selection (⌃⌘H), Archive ▸ Back to
-  Search Results (⌥⌘S) and Recently Closed, with their keys. GPUI (`window/page_extras.rs`): Archive ▸ Recently
-  Closed lists the latest twelve closed tabs from the Archive and reopens one where it was, shown; a right click on
-  New Tab, or a press held half a second, shows them under their heading (`recently-closed-menu`, pointer: the same items; AppKit's
-  menu ends in the separator macOS adds to a view's context menu). Notify Me… and New Boost from Description… show the Mac app's sheets, drawn by AppKit through
-  `openarc-native` (`notify-me`, `describe-boost`: alike but for what Apple Intelligence changes, see below); the
-  watches are the Mac app's (`browser.pageWatches`, `page_watches.rs`), checked every five minutes while the shell
-  runs and told in a notification when the page's text changed. Hide Distracting Items starts or stops zapping for
-  the site's Boost. Reader, Summarize, the video viewer and Dark Mode for This Site are the site control center's
-  (`window/page_tools.rs`). Not yet: Highlight Selection and Back to Search Results (the engine gives
-  the shell no back list yet) and the hint the Mac app shows when zapping starts.
+- View's page tools (Reader … New Boost from Description…), Edit ▸ Highlight Selection (⌃⌘H), Archive ▸ Back to Search
+  Results (⌥⌘S) and Recently Closed, with their keys. GPUI (`window/page_extras.rs`): Archive ▸ Recently Closed lists
+  the latest twelve closed tabs from the Archive and reopens one where it was, shown; a right click on New Tab, or a
+  press held half a second, shows them under their heading (`recently-closed-menu`, pointer: the same items; AppKit's
+  menu ends in the separator macOS adds to a view's context menu). Notify Me… and New Boost from Description… show the
+  Mac app's sheets, drawn by AppKit through `openarc-native` (`notify-me`, `describe-boost`: alike but for what Apple
+  Intelligence changes, see below); the watches are the Mac app's (`browser.pageWatches`, `page_watches.rs`), checked
+  every five minutes while the shell runs and told in a notification when the page's text changed. Hide Distracting
+  Items starts or stops zapping for the site's Boost. Reader, Summarize, the video viewer and Dark Mode for This Site
+  are the site control center's (`window/page_tools.rs`). Not yet: Highlight Selection and Back to Search Results (the
+  engine gives the shell no back list yet) and the hint the Mac app shows when zapping starts.
 - Apple Intelligence is out of the shell's reach. Notify Me tells any change of the page's text and its sheet says
   so, as the Mac app does on a Mac without it; New Boost from Description shows its kinds and examples with Create
   unavailable and says why. On a Mac with Apple Intelligence the AppKit sheets lack that note and offer Create, so
