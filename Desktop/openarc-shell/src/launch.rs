@@ -94,6 +94,7 @@ impl Startup {
             PathBuf::from(&options.cef.root_cache)
         };
         ui::favicons::set_profile(user_data.join("Default"));
+        crate::profiles::set_root(user_data.clone());
         let storage: Option<Rc<dyn SessionStorage>> = options.session_directory.as_deref().and_then(|directory| {
             ProfileStorage::open(directory)
                 .map(|storage| Rc::new(storage) as Rc<dyn SessionStorage>)

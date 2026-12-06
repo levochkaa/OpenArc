@@ -488,3 +488,50 @@ void oa_native_full_screen_shortcut(void) {
     oa_native_apply_full_screen_shortcut(NSApp.mainMenu);
   }
 }
+
+/// The app's defaults' flag under `key`, or `fallback` when it has none.
+bool oa_native_defaults_bool(const char* key, bool fallback) {
+  @autoreleasepool {
+    NSString* name = [NSString stringWithUTF8String:key];
+    id value = [NSUserDefaults.standardUserDefaults objectForKey:name];
+    return value ? [NSUserDefaults.standardUserDefaults boolForKey:name] : fallback;
+  }
+}
+
+void oa_native_set_defaults_bool(const char* key, bool value) {
+  @autoreleasepool {
+    [NSUserDefaults.standardUserDefaults setBool:value forKey:[NSString stringWithUTF8String:key]];
+  }
+}
+
+/// A warning sheet on `view`'s window, as the AppKit interface asks before a move it cannot take back: `confirm`
+/// first, `cancel` second and, when `suppression` is set, a box under them. `done` gets whether `confirm` was
+/// chosen and whether the box was ticked, on the main thread.
+void oa_native_confirm_sheet(void* view,
+                             const char* title,
+                             const char* message,
+                             const char* confirm,
+                             const char* cancel,
+                             const char* suppression,
+                             void (*done)(void* context, bool confirmed, bool suppressed),
+                             void* context) {
+  NSAlert* alert = [[NSAlert alloc] init];
+  alert.alertStyle = NSAlertStyleWarning;
+  alert.messageText = [NSString stringWithUTF8String:title];
+  alert.informativeText = [NSString stringWithUTF8String:message];
+  [alert addButtonWithTitle:[NSString stringWithUTF8String:confirm]];
+  [alert addButtonWithTitle:[NSString stringWithUTF8String:cancel]];
+  if (suppression) {
+    alert.showsSuppressionButton = YES;
+    alert.suppressionButton.title = [NSString stringWithUTF8String:suppression];
+  }
+  void (^finish)(NSModalResponse) = ^(NSModalResponse response) {
+    done(context, response == NSAlertFirstButtonReturn, alert.suppressionButton.state == NSControlStateValueOn);
+  };
+  NSWindow* window = ((__bridge NSView*)view).window;
+  if (window && !window.attachedSheet) {
+    [alert beginSheetModalForWindow:window completionHandler:finish];
+  } else {
+    finish([alert runModal]);
+  }
+}

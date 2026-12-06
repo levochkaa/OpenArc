@@ -7,12 +7,13 @@ use gpui::{Action, KeyBinding, Menu, MenuItem, OsAction, SystemMenuType};
 use super::{
     text_input,
     window::{
-        AddSplitView, BringAllToFront, ClearToday, CloseSplitPane, CloseTab, CloseWindow, CollapseAllFolders, CopyUrl,
-        CopyUrlAsMarkdown, DuplicateTab, EditSpaceTheme, EnterFullScreen, ExpandAllFolders, ExpandCurrentSplit,
-        FindInPage, GoBack, GoForward, HideApp, HideOtherApps, ManageSpaces, MinimizeWindow, NewFolder, NewSpace,
-        NewTab, NextSpace, NextTab, OpenLocation, PreviousSpace, PreviousTab, Quit, Reload, RenameSpace, RenameTab,
-        ResetTab, SelectSpace, SeparateFromSplit, SeparateSplit, ShowAllApps, StopLoading, ToggleOpenPinnedTabs,
-        ToggleSidebar, ToggleSplitOrientation, UnpinTab, ViewDownloads, ViewLibrary, ViewMedia, ZoomWindow,
+        AddSplitView, BringAllToFront, ChangeSpaceProfile, ClearToday, CloseSplitPane, CloseTab, CloseWindow,
+        CollapseAllFolders, CopyUrl, CopyUrlAsMarkdown, DuplicateTab, EditSpaceTheme, EnterFullScreen,
+        ExpandAllFolders, ExpandCurrentSplit, FindInPage, GoBack, GoForward, HideApp, HideOtherApps, ManageSpaces,
+        MinimizeWindow, NewFolder, NewSpace, NewTab, NextSpace, NextTab, OpenLocation, PreviousSpace, PreviousTab,
+        Quit, Reload, RenameSpace, RenameTab, ResetTab, SelectSpace, SeparateFromSplit, SeparateSplit, ShowAllApps,
+        StopLoading, ToggleOpenPinnedTabs, ToggleSidebar, ToggleSplitOrientation, UnpinTab, ViewDownloads, ViewLibrary,
+        ViewMedia, ZoomWindow,
     },
 };
 
@@ -34,6 +35,9 @@ pub struct MenuState {
     pub in_split: bool,
     pub split_vertical: bool,
     pub split_expanded: bool,
+    /// Spaces ▸ Change Profile: the profiles, by folder and name, and the selected Space's.
+    pub profiles: Vec<(String, String)>,
+    pub space_profile: String,
 }
 
 fn unavailable(title: &'static str) -> MenuItem {
@@ -303,7 +307,18 @@ pub fn menus(state: &MenuState) -> Vec<Menu> {
                 MenuItem::action("New Space…", NewSpace),
                 MenuItem::action("Edit Theme…", EditSpaceTheme),
                 MenuItem::action("Rename Space", RenameSpace),
-                MenuItem::submenu(Menu::new("Change Profile").items([unavailable("Default")])),
+                MenuItem::submenu(Menu::new("Change Profile").items(if state.profiles.is_empty() {
+                    vec![unavailable("Default")]
+                } else {
+                    state
+                        .profiles
+                        .iter()
+                        .map(|(directory, name)| {
+                            MenuItem::action(name.clone(), ChangeSpaceProfile(directory.clone()))
+                                .checked(*directory == state.space_profile)
+                        })
+                        .collect()
+                })),
                 MenuItem::separator(),
                 MenuItem::action("Next Space", NextSpace),
                 MenuItem::action("Previous Space", PreviousSpace),

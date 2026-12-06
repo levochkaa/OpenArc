@@ -101,6 +101,24 @@ pub trait PageEngine {
     ///
     /// `parent` must be a live handle of the kind the engine embeds into on this platform.
     unsafe fn create_page(&self, parent: *mut c_void, size: (i32, i32), url: &str, hidden: bool) -> Option<PageId>;
+    /// As [`Self::create_page`], with the data of the profile kept in `profile_path`; `None` is the window's own.
+    /// Engines without profiles of their own open it in the window's.
+    ///
+    /// # Safety
+    ///
+    /// As [`Self::create_page`].
+    unsafe fn create_page_in_profile(
+        &self,
+        parent: *mut c_void,
+        size: (i32, i32),
+        url: &str,
+        hidden: bool,
+        profile_path: Option<&str>,
+    ) -> Option<PageId> {
+        let _ = profile_path;
+        // SAFETY: the caller vouches for `parent`.
+        unsafe { self.create_page(parent, size, url, hidden) }
+    }
     fn load(&self, page: PageId, url: &str);
     fn command(&self, page: PageId, command: PageCommand);
     fn set_hidden(&self, page: PageId, hidden: bool);
@@ -338,9 +356,21 @@ impl PageEngine for ChromeEngine {
         "chrome"
     }
 
-    unsafe fn create_page(&self, parent: *mut c_void, _size: (i32, i32), url: &str, hidden: bool) -> Option<PageId> {
+    unsafe fn create_page(&self, parent: *mut c_void, size: (i32, i32), url: &str, hidden: bool) -> Option<PageId> {
         // SAFETY: the caller vouches for `parent`.
-        unsafe { openarc_chrome::create_page(parent, &chrome_load_url(url), hidden) }
+        unsafe { self.create_page_in_profile(parent, size, url, hidden, None) }
+    }
+
+    unsafe fn create_page_in_profile(
+        &self,
+        parent: *mut c_void,
+        _size: (i32, i32),
+        url: &str,
+        hidden: bool,
+        profile_path: Option<&str>,
+    ) -> Option<PageId> {
+        // SAFETY: the caller vouches for `parent`.
+        unsafe { openarc_chrome::create_page(parent, &chrome_load_url(url), hidden, profile_path) }
     }
 
     fn load(&self, page: PageId, url: &str) {

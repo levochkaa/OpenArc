@@ -50,6 +50,18 @@ mod ffi {
         pub fn oa_native_set_defaults_data(key: *const std::ffi::c_char, bytes: *const u8, length: usize);
         pub fn oa_native_haptic_alignment();
         pub fn oa_native_full_screen_shortcut();
+        pub fn oa_native_defaults_bool(key: *const std::ffi::c_char, fallback: bool) -> bool;
+        pub fn oa_native_set_defaults_bool(key: *const std::ffi::c_char, value: bool);
+        pub fn oa_native_confirm_sheet(
+            view: *mut c_void,
+            title: *const std::ffi::c_char,
+            message: *const std::ffi::c_char,
+            confirm: *const std::ffi::c_char,
+            cancel: *const std::ffi::c_char,
+            suppression: *const std::ffi::c_char,
+            done: extern "C" fn(*mut c_void, bool, bool),
+            context: *mut c_void,
+        );
     }
 }
 
@@ -427,6 +439,84 @@ pub fn set_defaults_data(key: &str, data: Option<&[u8]>) {
     }
     #[cfg(not(target_os = "macos"))]
     let _ = (key, data);
+}
+
+/// macOS: the app's defaults' flag under `key`, or `fallback` when it has none (and elsewhere).
+pub fn defaults_bool(key: &str, fallback: bool) -> bool {
+    #[cfg(target_os = "macos")]
+    if let Ok(key) = std::ffi::CString::new(key) {
+        // SAFETY: a valid C string.
+        return unsafe { ffi::oa_native_defaults_bool(key.as_ptr(), fallback) };
+    }
+    let _ = key;
+    fallback
+}
+
+/// macOS: sets the app's defaults' flag under `key`.
+pub fn set_defaults_bool(key: &str, value: bool) {
+    #[cfg(target_os = "macos")]
+    if let Ok(key) = std::ffi::CString::new(key) {
+        // SAFETY: a valid C string.
+        unsafe { ffi::oa_native_set_defaults_bool(key.as_ptr(), value) };
+    }
+    #[cfg(not(target_os = "macos"))]
+    let _ = (key, value);
+}
+
+/// What a confirmation sheet asks.
+pub struct Confirmation<'a> {
+    pub title: &'a str,
+    pub message: &'a str,
+    pub confirm: &'a str,
+    pub cancel: &'a str,
+    /// The box that stops the question for good, when there is one.
+    pub suppression: Option<&'a str>,
+}
+
+/// macOS: a warning sheet on `view`'s window (a modal alert while another sheet is up); `done` gets whether the
+/// first button was chosen and whether the box was ticked. Elsewhere `done` gets a yes at once.
+///
+/// # Safety
+///
+/// `view` must be a live NSView.
+pub unsafe fn confirm_sheet(
+    view: *mut std::ffi::c_void,
+    question: &Confirmation<'_>,
+    done: impl FnOnce(bool, bool) + 'static,
+) {
+    #[cfg(target_os = "macos")]
+    {
+        use std::ffi::{CString, c_void};
+        extern "C" fn finish(context: *mut c_void, confirmed: bool, suppressed: bool) {
+            // SAFETY: the box `confirm_sheet` leaked, handed back once.
+            let done = unsafe { Box::from_raw(context.cast::<Box<dyn FnOnce(bool, bool)>>()) };
+            done(confirmed, suppressed);
+        }
+        let text = |value: &str| CString::new(value).unwrap_or_default();
+        let (title, message, confirm, cancel) =
+            (text(question.title), text(question.message), text(question.confirm), text(question.cancel));
+        let suppression = question.suppression.map(text);
+        let done: Box<Box<dyn FnOnce(bool, bool)>> = Box::new(Box::new(done));
+        // SAFETY: the caller vouches for `view`; the strings live through the call, which copies them; the box
+        // comes back once through `finish`.
+        unsafe {
+            ffi::oa_native_confirm_sheet(
+                view,
+                title.as_ptr(),
+                message.as_ptr(),
+                confirm.as_ptr(),
+                cancel.as_ptr(),
+                suppression.as_ref().map_or(std::ptr::null(), |value| value.as_ptr()),
+                finish,
+                Box::into_raw(done).cast(),
+            );
+        }
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = (view, question);
+        done(true, false);
+    }
 }
 
 /// macOS: gives the app menus' Enter Full Screen its Control-Command-F again, after AppKit gave it Globe-F as the

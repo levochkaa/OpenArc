@@ -41,7 +41,12 @@ unsafe extern "C" {
         ready: extern "C" fn(*mut c_void),
         ready_context: *mut c_void,
     ) -> c_int;
-    fn oa_chrome_page_create(parent: *mut c_void, url: *const c_char, hidden: bool) -> PageId;
+    fn oa_chrome_page_create_in_profile(
+        parent: *mut c_void,
+        url: *const c_char,
+        hidden: bool,
+        profile_path: *const c_char,
+    ) -> PageId;
     fn oa_chrome_page_attach(page: PageId, parent: *mut c_void) -> bool;
     fn oa_chrome_page_load(page: PageId, url: *const c_char);
     fn oa_chrome_page_command(page: PageId, command: c_int);
@@ -229,10 +234,18 @@ pub fn run(args: &[String], sink: impl Fn(PageEvent) + 'static, ready: impl FnOn
 /// # Safety
 ///
 /// `parent` must be a live NSView.
-pub unsafe fn create_page(parent: *mut c_void, url: &str, hidden: bool) -> Option<PageId> {
+pub unsafe fn create_page(parent: *mut c_void, url: &str, hidden: bool, profile_path: Option<&str>) -> Option<PageId> {
     let url = CString::new(url).unwrap_or_default();
-    // SAFETY: the caller vouches for `parent`.
-    let page = unsafe { oa_chrome_page_create(parent, url.as_ptr(), hidden) };
+    let profile = profile_path.map(|path| CString::new(path).unwrap_or_default());
+    // SAFETY: the caller vouches for `parent`; the strings live through the call.
+    let page = unsafe {
+        oa_chrome_page_create_in_profile(
+            parent,
+            url.as_ptr(),
+            hidden,
+            profile.as_ref().map_or(std::ptr::null(), |path| path.as_ptr()),
+        )
+    };
     (page != 0).then_some(page)
 }
 

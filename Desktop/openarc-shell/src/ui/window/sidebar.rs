@@ -2274,10 +2274,7 @@ impl BrowserWindow {
             let Some(pinned) = self.session.tab(&tab_id).and_then(|tab| tab.record.pinned_url_string.clone()) else {
                 continue;
             };
-            if let Some(live) = self.pages.remove(&tab_id) {
-                self.engine.close(live.page);
-                self.closing.insert(live.page, live.surface);
-            }
+            self.unload_page(&tab_id);
             self.session.set_url(&tab_id, &pinned);
         }
         self.schedule_save(cx);
@@ -2439,6 +2436,7 @@ enum SpaceMenuAction {
     EditTheme,
     NewFolder,
     ExportInto(String),
+    SetProfile(String),
     Manage,
     Reset,
     Delete,
@@ -2477,9 +2475,19 @@ impl BrowserWindow {
             (MenuItem::new("Change Space Icon…", true), SpaceMenuAction::ChangeIcon),
             (MenuItem::new("Rename Space…", true), SpaceMenuAction::Rename),
             (MenuItem::new("Edit Theme Color…", true), SpaceMenuAction::EditTheme),
-            (MenuItem::new("Set Profile", false), SpaceMenuAction::None),
-            (MenuItem::separator(), SpaceMenuAction::None),
         ];
+        // Set Profile lists the profiles, the Space's own checked, as the Mac app's `updateSpaceProfileMenu`.
+        crate::profiles::refresh();
+        let profiles = crate::profiles::profiles();
+        items.push((MenuItem::new("Set Profile", !profiles.is_empty()), SpaceMenuAction::None));
+        let current = self.session.space_profile(space_id);
+        let current = current.as_deref().unwrap_or(crate::profiles::WINDOW_PROFILE);
+        for profile in &profiles {
+            let mut item = MenuItem::new(crate::profiles::name(profile), true).nested(1);
+            item.checked = profile.directory_name == current;
+            items.push((item, SpaceMenuAction::SetProfile(profile.directory_name.clone())));
+        }
+        items.push((MenuItem::separator(), SpaceMenuAction::None));
         if !card {
             items.push((MenuItem::new("New Folder", true), SpaceMenuAction::NewFolder));
             items.push((MenuItem::new("Live Folders", false), SpaceMenuAction::None));
@@ -2528,6 +2536,9 @@ impl BrowserWindow {
                         this.schedule_save(cx);
                     }
                     cx.notify();
+                }
+                SpaceMenuAction::SetProfile(directory) => {
+                    this.request_space_profile(&space_id, &directory, window, cx)
                 }
                 SpaceMenuAction::Manage => this.open_library(super::library::LibrarySection::Spaces, window, cx),
                 SpaceMenuAction::Reset => this.reset_space_tabs(&space_id, window, cx),

@@ -305,8 +305,13 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
 - Space header row and its menu (GPUI: the menu item for item, `space-menu`: Change Space Icon… with the picker, New
   Folder, Rename Space…, Edit Theme Color…, Export into Folder, Manage Spaces… (the Library on Spaces,
   `manage-spaces` 0.8 %), Reset all tabs in this Space (its pinned tabs back to their pages, the shown one loading
-  it and the others unloading, `space-reset` 0.1 %) and Delete Space work; Set Profile, Live Folders and Share
-  Space… show unavailable; a Library card's menu leaves out New Folder, Live Folders and Manage Spaces…, as AppKit's); the Space dock in the footer with icons, press and hover (0.13 s /
+  it and the others unloading, `space-reset` 0.1 %) and Delete Space work. Set Profile (and Spaces ▸ Change Profile)
+  lists the engine's profiles (`profiles.rs`, the core's `CoreProfileStore` over the user data folder), the Space's
+  checked; a choice asks first on the AppKit sheet with its Don't ask again (`browser.settings.confirmsProfileMoves`),
+  then the Space's pages close and load again with that profile's data, Favorites staying in the window's, as the
+  Mac app's `setProfile` (checked live with a second profile: its folder gets the page's data). The Chrome engine
+  takes the profile on macOS; on Windows and Linux its embedding API has no profile per page yet, so the pages
+  stay in the window's. Live Folders and Share Space… show unavailable (`space-menu` 23.5 %); a Library card's menu leaves out New Folder, Live Folders and Manage Spaces…, as AppKit's); the Space dock in the footer with icons, press and hover (0.13 s /
   0.25 s); Space creation (`BrowserSpaceCreationView`), icons (`BrowserSpaceIconCatalog`), profiles per Space. GPUI:
   dots that switch Spaces at once. The + over the dock opens the floating menu (`window/create.rs`,
   `ui/floating_menu.rs`) where AppKit's opens, its tail on the button and its plus turned into a cross (`create-menu`

@@ -284,13 +284,15 @@ int oa_chrome_main(int argc,
   });
 }
 
-oa_page_id oa_chrome_page_create(void* parent, const char* url, bool hidden) {
+/// A page in `parent` loading `url`, with the data of the profile in `profile_path` (NULL: the window's own).
+oa_page_id oa_chrome_page_create_in_profile(void* parent, const char* url, bool hidden, const char* profile_path) {
   NSString* address = [NSString stringWithUTF8String:url ?: ""];
+  NSString* profile = profile_path ? [NSString stringWithUTF8String:profile_path] : nil;
   const oa_page_id page_id = g_next_page++;
   OpenArcShellChromePageDelegate* delegate = NewDelegate(page_id);
   // As the Mac app's tabs do: the page starts blank, and the address loads as the page's own, so its title and
   // address are reported (the layer takes the address it starts on for the blank page every page has first).
-  id<BrowserChromePage> page = [Engine() pageWithURLString:@"" profilePath:nil ephemeral:NO delegate:delegate];
+  id<BrowserChromePage> page = [Engine() pageWithURLString:@"" profilePath:profile ephemeral:NO delegate:delegate];
   if (!page) {
     [g_delegates removeObjectForKey:@(page_id)];
     return 0;

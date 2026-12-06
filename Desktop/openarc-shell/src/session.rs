@@ -705,6 +705,29 @@ impl Session {
         }
     }
 
+    /// The profile a Space's pages use, by folder name; `None` is the window's own.
+    pub fn space_profile(&self, space_id: &str) -> Option<String> {
+        self.spaces
+            .iter()
+            .find(|space| space.id == space_id)?
+            .profile_directory
+            .clone()
+            .filter(|directory| directory != crate::profiles::WINDOW_PROFILE)
+    }
+
+    /// Set Profile: the Space's pages use another profile; the window's own is kept as none, as the Mac app's
+    /// `setProfile` keeps it.
+    pub fn set_space_profile(&mut self, space_id: &str, directory: &str) -> bool {
+        let next = (directory != crate::profiles::WINDOW_PROFILE).then(|| directory.to_owned());
+        match self.spaces.iter_mut().find(|space| space.id == space_id) {
+            Some(space) if space.profile_directory != next => {
+                space.profile_directory = next;
+                true
+            }
+            _ => false,
+        }
+    }
+
     /// Change Space Icon.
     pub fn set_space_icon(&mut self, space_id: &str, icon: &str) -> bool {
         match self.spaces.iter_mut().find(|space| space.id == space_id) {
@@ -2127,5 +2150,17 @@ mod tests {
         assert_eq!(from_stored(space.color_name.clone().unwrap()).unwrap().colors, theme.colors);
         assert!(session.set_space_theme("work", &removing_color(theme)));
         assert_eq!(session.spaces.iter().find(|space| space.id == "work").unwrap().color_name, None);
+    }
+
+    #[test]
+    fn a_space_keeps_its_profile_and_the_window_profile_as_none() {
+        let mut session = sample();
+        assert_eq!(session.space_profile("work"), None);
+        assert!(session.set_space_profile("work", "Profile 2"));
+        assert_eq!(session.space_profile("work").as_deref(), Some("Profile 2"));
+        assert!(!session.set_space_profile("work", "Profile 2"));
+        // Back to the window's own profile: kept as none, as the Mac app keeps it.
+        assert!(session.set_space_profile("work", crate::profiles::WINDOW_PROFILE));
+        assert_eq!(session.spaces.iter().find(|space| space.id == "work").unwrap().profile_directory, None);
     }
 }

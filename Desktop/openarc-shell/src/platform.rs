@@ -258,6 +258,17 @@ fn ns_view(window: &Window) -> Option<*mut c_void> {
     }
 }
 
+/// macOS: the window's content view, for the system's sheets; none elsewhere.
+pub fn native_view(window: &Window) -> Option<*mut c_void> {
+    #[cfg(target_os = "macos")]
+    return ns_view(window);
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = window;
+        None
+    }
+}
+
 /// macOS: hides the system's window buttons; the window draws its own in the sidebar.
 pub fn hide_system_window_buttons(window: &Window) {
     #[cfg(target_os = "macos")]

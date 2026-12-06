@@ -107,7 +107,14 @@ struct OpenPasswordPrompt {
 #[action(namespace = openarc, no_json)]
 pub struct SelectSpace(pub usize);
 
+/// Spaces ▸ Change Profile ▸ a profile, by its folder: the selected Space takes it.
+#[derive(Clone, Debug, PartialEq, gpui::Action)]
+#[action(namespace = openarc, no_json)]
+pub struct ChangeSpaceProfile(pub String);
+
 const SAVE_DELAY: Duration = Duration::from_millis(800);
+/// The Mac app's setting that asks before a Space or tabs change profile (`confirmsProfileMoves`).
+const CONFIRMS_PROFILE_MOVES: &str = "browser.settings.confirmsProfileMoves";
 const MAX_TAB_SUGGESTIONS: usize = 6;
 /// The pinned sidebar starts sliding in this long after it is asked to show.
 const SIDEBAR_SHOW_DELAY: std::time::Duration = std::time::Duration::from_millis(75);
@@ -975,13 +982,18 @@ impl BrowserWindow {
                 surface.set_background(gpui::Hsla::from(Theme::for_window(window).content_background), cx);
                 let size = window.viewport_size();
                 let url = if tab.url().is_empty() { "about:blank" } else { tab.url() };
+                // A Space's pages keep the data of its profile; Favorites belong to every Space and keep the
+                // window's, as the Mac app's `createEngineTab` opens them.
+                let profile = if tab.is_favorite() { None } else { self.session.space_profile(tab.space_id()) };
+                let profile_path = crate::profiles::path(profile.as_deref());
                 // SAFETY: the surface's handle is live while the surface is.
                 let page = unsafe {
-                    self.engine.create_page(
+                    self.engine.create_page_in_profile(
                         surface.parent(),
                         (f32::from(size.width) as i32, f32::from(size.height) as i32),
                         url,
                         hidden,
+                        profile_path.as_deref(),
                     )
                 };
                 if let Some(page) = page {
@@ -1213,9 +1225,85 @@ impl BrowserWindow {
         }
     }
 
-    /// Closes a tab without archiving it, as deleting its Space does.
-    fn close_tab_quietly(&mut self, tab: &str, window: &mut Window, cx: &mut Context<Self>) {
+    /// Set Profile chosen: asks first, as the Mac app does unless told not to, then moves the Space.
+    pub(super) fn request_space_profile(
+        &mut self,
+        space_id: &str,
+        directory: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let current = self.session.space_profile(space_id);
+        if current.as_deref().unwrap_or(crate::profiles::WINDOW_PROFILE) == directory {
+            return;
+        }
+        let Some(space) = self.session.spaces.iter().find(|space| space.id == space_id) else { return };
+        let space_title = if space.title.is_empty() { "Space".to_owned() } else { space.title.clone() };
+        let profile_name = crate::profiles::profiles()
+            .iter()
+            .find(|profile| profile.directory_name == directory)
+            .map_or_else(|| directory.to_owned(), crate::profiles::name);
+        if !openarc_native::defaults_bool(CONFIRMS_PROFILE_MOVES, true) {
+            self.set_space_profile(space_id, directory, window, cx);
+            return;
+        }
+        // Only macOS asks for now; elsewhere the Space moves at once.
+        let Some(view) = crate::platform::native_view(window) else {
+            self.set_space_profile(space_id, directory, window, cx);
+            return;
+        };
+        let (sender, receiver) = async_channel::bounded(1);
+        let question = openarc_native::Confirmation {
+            title: &format!("Change {space_title}’s Profile?"),
+            message: &format!(
+                "Each profile has different browser data, so you might get logged out of some websites, see \
+                 different Favorites up top, or need to reinstall extensions. {space_title} will use {profile_name}."
+            ),
+            confirm: "Change Profile",
+            cancel: "Cancel",
+            suppression: Some("Don’t ask again"),
+        };
+        // SAFETY: the window's view is live while the window is.
+        unsafe {
+            openarc_native::confirm_sheet(view, &question, move |confirmed, suppressed| {
+                sender.try_send((confirmed, suppressed)).ok();
+            });
+        }
+        let (space_id, directory) = (space_id.to_owned(), directory.to_owned());
+        cx.spawn_in(window, async move |this, cx| {
+            let Ok((confirmed, suppressed)) = receiver.recv().await else { return };
+            if !confirmed {
+                return;
+            }
+            if suppressed {
+                openarc_native::set_defaults_bool(CONFIRMS_PROFILE_MOVES, false);
+            }
+            this.update_in(cx, |this, window, cx| this.set_space_profile(&space_id, &directory, window, cx)).ok();
+        })
+        .detach();
+    }
+
+    /// The Space takes another profile; its open pages close and load again there when shown, since a page cannot
+    /// change where it keeps its data.
+    fn set_space_profile(&mut self, space_id: &str, directory: &str, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.session.set_space_profile(space_id, directory) {
+            return;
+        }
+        for tab in self.session.space_tabs(space_id) {
+            if self.session.tab(&tab).is_some_and(|tab| !tab.is_favorite()) {
+                self.unload_page(&tab);
+            }
+        }
+        self.show_current_tab(window, cx);
+        self.schedule_save(cx);
+        cx.notify();
+    }
+
+    /// The tab's page goes; the tab stays, to load again when shown. The closing page no longer speaks for the tab,
+    /// so its last events (closed among them) leave a page the tab gets meanwhile alone.
+    pub(super) fn unload_page(&mut self, tab: &str) {
         if let Some(live) = self.pages.remove(tab) {
+            self.tabs_by_page.remove(&live.page);
             live.surface.yield_focus();
             self.engine.close(live.page);
             if self.shown_page == Some(live.page) {
@@ -1223,6 +1311,11 @@ impl BrowserWindow {
             }
             self.closing.insert(live.page, live.surface);
         }
+    }
+
+    /// Closes a tab without archiving it, as deleting its Space does.
+    fn close_tab_quietly(&mut self, tab: &str, window: &mut Window, cx: &mut Context<Self>) {
+        self.unload_page(tab);
         if self.session.close_tab(tab) {
             self.show_current_tab(window, cx);
             self.schedule_save(cx);
@@ -1287,6 +1380,14 @@ impl BrowserWindow {
                 .is_some_and(|group| group.orientation == openarc_core::sync::model::CoreTabSplitOrientation::Vertical),
             split_expanded: self.shown_split().is_some()
                 && self.expanded_split_pane == self.session.shown_tab().map(|tab| tab.id().to_owned()),
+            profiles: crate::profiles::profiles()
+                .iter()
+                .map(|profile| (profile.directory_name.clone(), crate::profiles::name(profile)))
+                .collect(),
+            space_profile: self
+                .session
+                .space_profile(&space.id)
+                .unwrap_or_else(|| crate::profiles::WINDOW_PROFILE.to_owned()),
         }
     }
 
@@ -2380,6 +2481,10 @@ impl Render for BrowserWindow {
             .on_action(cx.listener(|_, _: &ZoomWindow, window, _| window.zoom_window()))
             .on_action(cx.listener(|_, _: &EnterFullScreen, window, _| window.toggle_fullscreen()))
             .on_action(cx.listener(Self::select_space_at))
+            .on_action(cx.listener(|this, action: &ChangeSpaceProfile, window, cx| {
+                let space = this.session.selected_space().id.clone();
+                this.request_space_profile(&space, &action.0, window, cx);
+            }))
             .on_action(cx.listener(Self::rename_space))
             .on_action(cx.listener(Self::edit_space_theme))
             .on_action(cx.listener(Self::toggle_open_pinned_tabs))
