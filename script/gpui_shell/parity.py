@@ -1400,6 +1400,12 @@ WINDOW_STEPS: list[dict] = [
     # File ▸ New Small Window, a page typed into it, then Open in, which makes it a tab of the window.
     {"name": "small-window", "windows": "small", "url": "openarc-parity.localhost:47731/green.html", "settle": 2.5},
     {"name": "small-window-opened-in", "windows": "press", "press": "browser.peek.open-in", "settle": 2.0},
+    # File ▸ New Incognito Window: a slate window without Spaces asking where to go; a page there; its close.
+    {"name": "incognito-window", "windows": "new", "menu_path": "File > New Incognito Window",
+     "gpui_action": "openarc::NewIncognitoWindow", "settle": 1.5},
+    {"name": "incognito-page", "windows": "keys", "type": "openarc-parity.localhost:47731/violet.html",
+     "keys": ["return"], "settle": 2.5},
+    {"name": "incognito-closed", "windows": "close", "settle": 1.5},
 ]
 SCENARIO.extend(WINDOW_STEPS)
 
@@ -1436,11 +1442,12 @@ def windows_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
         if step["windows"] == "new":
             if copy.gpui:
                 # GPUI enables a menu item only for its active window; a background copy takes the action itself.
-                answer = copy.control("action openarc::NewWindow")
+                answer = copy.control(f"action {step.get('gpui_action', 'openarc::NewWindow')}")
                 if answer != "ok":
                     result[f"{copy.kind}_problem"] = answer
-            elif run([str(BIN / "ax"), "menubarpress", str(copy.pid), "File > New Window"], check=False).returncode:
-                result[f"{copy.kind}_problem"] = "no menu item File > New Window"
+            elif run([str(BIN / "ax"), "menubarpress", str(copy.pid), step.get("menu_path", "File > New Window")],
+                     check=False).returncode:
+                result[f"{copy.kind}_problem"] = f"no menu item {step.get('menu', 'File > New Window')}"
             if not wait_until(lambda: len(browser_windows(copy)) > len(windows), 10, 0.3):
                 result[f"{copy.kind}_problem"] = "no new window"
         elif step["windows"] == "small":
@@ -1462,6 +1469,8 @@ def windows_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
                 result[f"{copy.kind}_problem"] = f"pressing {step['press']} failed"
             wait_until(lambda: len(browser_windows(copy)) < len(windows), 10, 0.3)
         elif step["windows"] == "keys":
+            if "type" in step:
+                copy.type(step["type"])
             copy.keys(step["keys"])
         elif step["windows"] == "click" and newest:
             bounds = newest["bounds"]
