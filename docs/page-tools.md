@@ -1,6 +1,6 @@
 # Page tools
 
-Tools that work on the page in front: Reader, Summarize, dark mode per site, the video viewer, highlights, Hide Distracting Items, Notify Me and Describe a Boost. Each one is a command (`BrowserCommandID`), so it is in the command bar, the menus, Settings ▸ Shortcuts and the toolbar palette. Reader, Summarize, Hide Distracting Items and Notify Me also have a row in the site control center. Incognito windows keep no highlights, dark mode sites or watches.
+Tools that work on the page in front: Reader, Summarize, dark mode per site, the video viewer, highlights, Hide Distracting Items, Notify Me and Describe a Boost. Each one is a command (`BrowserCommandID`), so it is in the command bar, the menus, Settings ▸ Shortcuts and the toolbar palette. Reader, Dark Mode for This Site, Summarize and Notify Me also have a tile in the site control center, lit while on; Hide Distracting Items is the Boost editor's Zap there. Incognito windows keep no highlights, dark mode sites or watches.
 
 ## Code
 

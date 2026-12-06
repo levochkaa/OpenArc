@@ -25,7 +25,6 @@ final class BrowserSiteControlCenterViewController: NSViewController {
         case showCertificate
         case reader
         case summarize
-        case hideDistractingItems
         case notifyMe
         case darkMode
         case videoViewer
@@ -115,7 +114,8 @@ final class BrowserSiteControlCenterViewController: NSViewController {
         ) { _ in true },
     ]
 
-    /// Reader, Summarize, Hide Distracting Items and Notify Me, the row under the page actions.
+    /// Reader, Dark Mode, Summarize and Notify Me, the row under the page actions.
+    /// Hiding items lives in the Boost editor's Zap.
     private let toolActions: [PageAction] = [
         PageAction(
             symbol: "doc.plaintext",
@@ -124,17 +124,17 @@ final class BrowserSiteControlCenterViewController: NSViewController {
             action: .reader,
         ) { $0.canUsePageTools },
         PageAction(
+            symbol: "moon",
+            title: BrowserStrings.menuToggleSiteDarkMode,
+            identifier: "dark-mode",
+            action: .darkMode,
+        ) { $0.canUsePageTools },
+        PageAction(
             symbol: "sparkles.rectangle.stack",
             title: BrowserStrings.menuSummarizePage,
             identifier: "summarize",
             action: .summarize,
         ) { $0.canUsePageTools },
-        PageAction(
-            symbol: "eye.slash",
-            title: BrowserStrings.menuHideDistractingItems,
-            identifier: "hide-items",
-            action: .hideDistractingItems,
-        ) { $0.canEditBoost && $0.currentBoostHost != nil },
         PageAction(
             symbol: "bell.badge",
             title: BrowserStrings.menuWatchPage,
@@ -268,6 +268,7 @@ final class BrowserSiteControlCenterViewController: NSViewController {
             button.isInteractionEnabled = tab != nil && toolActions[index].isAvailable(model)
             button.alphaValue = button.isInteractionEnabled ? 1 : 0.4
             button.isSelected = toolActions[index].action == .reader && model.isReaderShown
+                || toolActions[index].action == .darkMode && model.isSiteDarkModeOn
                 || toolActions[index].action == .notifyMe && model.isCurrentPageWatched
         }
         y += itemHeight + spacing
@@ -461,12 +462,6 @@ final class BrowserSiteControlCenterViewController: NSViewController {
             }
         }
         menu.addItem(.separator())
-        let darkMode = BrowserNativeMenus.add(
-            BrowserStrings.menuToggleSiteDarkMode,
-            to: menu,
-            enabled: model.canUsePageTools,
-        ) { [weak self] in self?.onAction(.darkMode) }
-        darkMode.state = model.isSiteDarkModeOn ? .on : .off
         BrowserNativeMenus.add(BrowserStrings.menuToggleVideoViewer, to: menu, enabled: model.canUsePageTools) {
             [weak self] in self?.onAction(.videoViewer)
         }
