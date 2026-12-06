@@ -305,7 +305,9 @@ fn fallback_icon(theme: &Theme) -> AnyElement {
 impl BrowserWindow {
     pub(super) fn render_sidebar(&mut self, theme: &Theme, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let header = self.render_header(theme, window, cx);
-        let favorites = self.render_favorites(theme, window, cx);
+        // A Space being set up hides the Favorites, as AppKit's sidebar does.
+        let favorites =
+            if self.space_draft.is_some() { None } else { self.render_favorites(theme, window, cx) };
         let pager = self.render_pager(theme, window, cx);
         let footer = self.render_footer(theme, window, cx);
         div()
@@ -458,6 +460,14 @@ impl BrowserWindow {
         }
         let spaces = self.session.spaces.clone();
         let mut pager = div().relative().h_full().mx(-inset).overflow_hidden();
+        // A Space being set up is a page after the last one.
+        let draft_distance = spaces.len() as f32 - position;
+        if self.space_draft.is_some() && draft_distance.abs() < 1. {
+            let page = self.render_creation_page(width, theme, window, cx);
+            pager = pager.child(
+                div().absolute().top(px(0.)).bottom(px(0.)).left(inset + stride * draft_distance).w(width).child(page),
+            );
+        }
         for (index, space) in spaces.into_iter().enumerate() {
             let distance = index as f32 - position;
             if distance.abs() >= 1. {
@@ -1251,9 +1261,10 @@ impl BrowserWindow {
             TooltipContent::new("New Space").placed(tooltip::Placement::AboveCapsule),
             cx,
         );
+        // The plus turns into a cross while its menu shows.
         let create = chrome_button_hovered(
             "browser.sidebar.create-space",
-            "drawn.plus",
+            if self.create_menu.is_some() { "drawn.xmark" } else { "drawn.plus" },
             action,
             PressEffect::Compress,
             true,
@@ -1265,7 +1276,8 @@ impl BrowserWindow {
         .child(tooltip::anchor(&self.tooltips.anchors, "browser.sidebar.create-space".into()))
         .role(Role::Button)
         .accessibility_id("browser.sidebar.create-space")
-        .aria_label("New Space");
+        .aria_label("New Space")
+        .on_click(cx.listener(|this, _, window, cx| this.toggle_create_menu(window, cx)));
         let selected = self.session.selected_space().id.clone();
         let default_icon = openarc_core::sync::model::default_space_icon();
         // A Space without its own icon shows as a dot.
@@ -1702,6 +1714,16 @@ impl BrowserWindow {
         self.open_icon_picker_for(IconTarget::Tab(tab_id.to_owned()), position, window, cx);
     }
 
+    /// The icon of the Space being set up.
+    pub(super) fn open_space_draft_icon_picker(
+        &mut self,
+        position: gpui::Point<Pixels>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.open_icon_picker_for(IconTarget::Draft, position, window, cx);
+    }
+
     /// Change Icon or Change Space Icon: the picker under the pointer; the icon picked goes to the tab or Space.
     fn open_icon_picker_for(
         &mut self,
@@ -1712,6 +1734,7 @@ impl BrowserWindow {
     ) {
         let tab_id = match &target {
             IconTarget::Tab(id) | IconTarget::Space(id) | IconTarget::Folder(id) => id.clone(),
+            IconTarget::Draft => super::create::DRAFT_SPACE.to_owned(),
         };
         use crate::ui::icon_picker::{ARROW, IconPicker, IconPickerEvent, SIZE};
         self.close_icon_picker(cx);
@@ -1752,6 +1775,12 @@ impl BrowserWindow {
                                 IconTarget::Tab(_) => this.session.set_tab_icon(&tab, Some(name)),
                                 IconTarget::Space(space) => this.session.set_space_icon(space, &name),
                                 IconTarget::Folder(folder) => this.session.set_folder_icon(folder, Some(name)),
+                                IconTarget::Draft => {
+                                    if let Some(draft) = &mut this.space_draft {
+                                        draft.icon = Some(name);
+                                    }
+                                    false
+                                }
                             };
                             if changed {
                                 this.schedule_save(cx);
@@ -1791,11 +1820,15 @@ impl BrowserWindow {
         use crate::ui::theme_editor::{ANCHOR_Y, GAP, HEIGHT, MARGIN, ThemeEditor, ThemeEditorEvent, WIDTH};
         self.close_theme_editor(cx);
         self.close_icon_picker(cx);
-        if self.session.selected_space().id != space_id {
-            self.select_space(space_id, window, cx);
-        }
-        let Some(space) = self.session.spaces.iter().find(|space| space.id == space_id) else { return };
-        let theme = crate::ui::space_theme::theme(space);
+        let theme = if super::create::is_draft(space_id) {
+            self.space_draft.as_ref().and_then(|draft| draft.theme.clone())
+        } else {
+            if self.session.selected_space().id != space_id {
+                self.select_space(space_id, window, cx);
+            }
+            let Some(space) = self.session.spaces.iter().find(|space| space.id == space_id) else { return };
+            crate::ui::space_theme::theme(space)
+        };
         self.window_handle = Some(window.window_handle());
         let bounds = window.bounds();
         let sidebar = if self.sidebar_visible { self.sidebar_width } else { px(0.) };
@@ -1831,6 +1864,12 @@ impl BrowserWindow {
                 let edited = edited.clone();
                 for_events
                     .update(cx, |this, cx| match event {
+                        ThemeEditorEvent::Changed { theme, .. } if super::create::is_draft(&edited) => {
+                            if let Some(draft) = &mut this.space_draft {
+                                draft.theme = (!theme.colors.is_empty()).then_some(theme);
+                            }
+                            cx.notify();
+                        }
                         ThemeEditorEvent::Changed { theme, commit } => {
                             if this.session.set_space_theme(&edited, &theme) || commit {
                                 if commit {
@@ -2073,6 +2112,8 @@ enum IconTarget {
     Tab(String),
     Space(String),
     Folder(String),
+    /// The Space being set up.
+    Draft,
 }
 
 /// What a Space menu item does.

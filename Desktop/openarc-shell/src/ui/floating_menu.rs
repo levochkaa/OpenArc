@@ -1,0 +1,232 @@
+//! The dark menu with large rows that rises from a chrome button, as the AppKit interface's `BrowserFloatingMenu`:
+//! 210 pt wide on a black body with 12 pt corners and a tail on the button, rows of an icon, a title and the
+//! shortcut's keys. It fades in over 0.05 s and closes on a choice, a click elsewhere or Escape.
+
+use gpui::{
+    BoxShadow, Context, EventEmitter, FocusHandle, Focusable, FontWeight, KeyBinding, Pixels, Role, SharedString,
+    Window, canvas, div, point, prelude::*, px, svg,
+};
+
+use crate::ui::{
+    motion::{Animated, Curve},
+    symbols::{Weight, symbol},
+    theme,
+};
+
+gpui::actions!(floating_menu, [DismissFloatingMenu]);
+
+const KEY_CONTEXT: &str = "FloatingMenu";
+
+pub fn key_bindings() -> Vec<KeyBinding> {
+    vec![KeyBinding::new("escape", DismissFloatingMenu, Some(KEY_CONTEXT))]
+}
+
+pub const WIDTH: f32 = 210.;
+pub const MARGIN: f32 = 6.;
+const PADDING: f32 = 8.;
+pub const TAIL: f32 = 6.;
+const ROW: f32 = 40.;
+const SEPARATOR: f32 = 17.;
+const HIGHLIGHT: gpui::Rgba = gpui::Rgba { r: 0.271, g: 0.271, b: 0.271, a: 0.48 };
+
+#[derive(Clone, Debug)]
+pub enum FloatingMenuItem {
+    Action { symbol: &'static str, title: &'static str, keys: Option<&'static str>, enabled: bool, id: &'static str },
+    Separator,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum FloatingMenuEvent {
+    Chosen(&'static str),
+    Dismissed,
+}
+
+pub struct FloatingMenu {
+    items: Vec<FloatingMenuItem>,
+    /// Where the tail points, from the window's left.
+    tail_x: f32,
+    hovered: Option<usize>,
+    shown: Animated,
+    focus: FocusHandle,
+}
+
+impl EventEmitter<FloatingMenuEvent> for FloatingMenu {}
+
+impl Focusable for FloatingMenu {
+    fn focus_handle(&self, _: &gpui::App) -> FocusHandle {
+        self.focus.clone()
+    }
+}
+
+/// The menu window's size for these items: the body, its margin for the shadow and the tail.
+pub fn size(items: &[FloatingMenuItem]) -> gpui::Size<Pixels> {
+    let rows: f32 = items.iter().map(row_height).sum();
+    gpui::size(px(WIDTH + MARGIN * 2.), px(PADDING + rows + PADDING + MARGIN * 2. + TAIL))
+}
+
+fn row_height(item: &FloatingMenuItem) -> f32 {
+    match item {
+        FloatingMenuItem::Separator => SEPARATOR,
+        FloatingMenuItem::Action { .. } => ROW,
+    }
+}
+
+impl FloatingMenu {
+    pub fn new(items: Vec<FloatingMenuItem>, tail_x: f32, cx: &mut Context<Self>) -> Self {
+        let mut shown = Animated::new(0.);
+        shown.set(1., Curve::Bezier { duration: 0.05, x1: 0.215, y1: 0.61, x2: 0.355, y2: 1. });
+        Self { items, tail_x, hovered: None, shown, focus: cx.focus_handle() }
+    }
+
+    fn dismiss(&mut self, _: &DismissFloatingMenu, _: &mut Window, cx: &mut Context<Self>) {
+        cx.emit(FloatingMenuEvent::Dismissed);
+    }
+}
+
+impl Render for FloatingMenu {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        if self.shown.is_running() {
+            window.request_animation_frame();
+        }
+        let body_height = PADDING + self.items.iter().map(row_height).sum::<f32>() + PADDING;
+        let tip = self.tail_x.clamp(MARGIN + 22., MARGIN + WIDTH - 22.);
+        let mut rows = div().absolute().left(px(MARGIN + PADDING)).top(px(MARGIN + PADDING)).flex().flex_col();
+        for (index, item) in self.items.iter().enumerate() {
+            rows = rows.child(match item {
+                FloatingMenuItem::Separator => div()
+                    .flex_none()
+                    .w(px(WIDTH - PADDING * 2.))
+                    .h(px(SEPARATOR))
+                    .child(
+                        div()
+                            .absolute()
+                            .left(px(4.))
+                            .top(px(8.))
+                            .w(px(WIDTH - PADDING * 2. - 8.))
+                            .h(px(1.))
+                            .bg(HIGHLIGHT),
+                    )
+                    .relative()
+                    .into_any_element(),
+                FloatingMenuItem::Action { symbol: name, title, keys, enabled, id } => {
+                    let alpha = if *enabled { 1. } else { 0.4 };
+                    let icon = symbol(name, 15., Weight::Regular);
+                    let chosen = *id;
+                    let enabled = *enabled;
+                    div()
+                        .id(SharedString::from(*id))
+                        .role(Role::MenuItem)
+                        .accessibility_id(*id)
+                        .aria_label(*title)
+                        .flex_none()
+                        .relative()
+                        .w(px(WIDTH - PADDING * 2.))
+                        .h(px(ROW))
+                        .rounded(px(8.))
+                        .when(enabled && self.hovered == Some(index), |row| row.bg(HIGHLIGHT))
+                        .child(
+                            div()
+                                .absolute()
+                                .left(px(0.))
+                                .w(px(40.))
+                                .h(px(ROW))
+                                .flex()
+                                .items_center()
+                                .justify_center()
+                                .child(
+                                    svg()
+                                        .path(icon.path)
+                                        .w(icon.size.width)
+                                        .h(icon.size.height)
+                                        .text_color(gpui::hsla(0., 0., 1., alpha)),
+                                ),
+                        )
+                        .child(
+                            div()
+                                .absolute()
+                                .left(px(40.))
+                                .h(px(ROW))
+                                .flex()
+                                .items_center()
+                                .text_size(px(14.))
+                                .font_weight(FontWeight::MEDIUM)
+                                .text_color(gpui::hsla(0., 0., 1., alpha))
+                                .child(*title),
+                        )
+                        .children(keys.map(|keys| {
+                            div()
+                                .absolute()
+                                .right(px(8.))
+                                .top(px(1.))
+                                .h(px(ROW))
+                                .flex()
+                                .items_center()
+                                .text_size(px(13.))
+                                .font_weight(FontWeight::MEDIUM)
+                                .text_color(gpui::hsla(0., 0., 1., 0.4 * alpha))
+                                .child(keys)
+                        }))
+                        .on_hover(cx.listener(move |this, hovered: &bool, _, cx| {
+                            if *hovered {
+                                this.hovered = Some(index);
+                            } else if this.hovered == Some(index) {
+                                this.hovered = None;
+                            }
+                            cx.notify();
+                        }))
+                        .when(enabled, |row| {
+                            row.on_click(cx.listener(move |_, _, _, cx| cx.emit(FloatingMenuEvent::Chosen(chosen))))
+                        })
+                        .into_any_element()
+                }
+            });
+        }
+        div()
+            .id("browser.floating-menu")
+            .role(Role::Menu)
+            .key_context(KEY_CONTEXT)
+            .track_focus(&self.focus)
+            .on_action(cx.listener(Self::dismiss))
+            .relative()
+            .size_full()
+            .opacity(self.shown.value())
+            .font_family(theme::ui_font_family())
+            .child(
+                div()
+                    .absolute()
+                    .left(px(MARGIN))
+                    .top(px(MARGIN))
+                    .w(px(WIDTH))
+                    .h(px(body_height))
+                    .rounded(px(12.))
+                    .bg(gpui::black())
+                    .shadow(vec![BoxShadow {
+                        color: gpui::hsla(0., 0., 0., 0.2),
+                        offset: point(px(0.), px(1.)),
+                        blur_radius: px(3.),
+                        spread_radius: px(0.),
+                        inset: false,
+                    }]),
+            )
+            .child(
+                // The tail under the body, pointing at the button.
+                canvas(
+                    |_, _, _| {},
+                    move |bounds: gpui::Bounds<Pixels>, _, window, _| {
+                        let base = bounds.origin.y + px(MARGIN + body_height);
+                        let mut path = gpui::PathBuilder::fill();
+                        path.move_to(point(bounds.origin.x + px(tip - 8.), base - px(0.5)));
+                        path.line_to(point(bounds.origin.x + px(tip), base + px(TAIL)));
+                        path.line_to(point(bounds.origin.x + px(tip + 8.), base - px(0.5)));
+                        path.close();
+                        if let Ok(path) = path.build() {
+                            window.paint_path(path, gpui::black());
+                        }
+                    },
+                )
+                .absolute()
+                .size_full(),
+            )
+            .child(rows)
+    }
+}

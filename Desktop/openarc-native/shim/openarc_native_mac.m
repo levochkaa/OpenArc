@@ -346,6 +346,58 @@ void oa_native_ignore_mouse(void* view) {
   [host.window orderFront:nil];
 }
 
+/// The Space creation page's picture, 80 × 52 pt at `scale`: three white cards fanned out with an emoji each, as the
+/// AppKit interface's `BrowserSpaceCreationHero` draws them. PNG bytes the caller frees with `oa_native_free`.
+uint8_t* oa_native_space_creation_hero_png(double scale, size_t* length) {
+  @autoreleasepool {
+    const NSInteger pixelsWide = (NSInteger)ceil(80 * scale);
+    const NSInteger pixelsHigh = (NSInteger)ceil(52 * scale);
+    NSBitmapImageRep* bitmap = [[NSBitmapImageRep alloc] initWithBitmapDataPlanes:NULL
+                                                                       pixelsWide:pixelsWide
+                                                                       pixelsHigh:pixelsHigh
+                                                                    bitsPerSample:8
+                                                                  samplesPerPixel:4
+                                                                         hasAlpha:YES
+                                                                         isPlanar:NO
+                                                                   colorSpaceName:NSCalibratedRGBColorSpace
+                                                                      bytesPerRow:0
+                                                                     bitsPerPixel:0];
+    bitmap.size = NSMakeSize(80, 52);
+    [NSGraphicsContext saveGraphicsState];
+    NSGraphicsContext* base = [NSGraphicsContext graphicsContextWithBitmapImageRep:bitmap];
+    CGContextRef cg = base.CGContext;
+    // The page draws top down, as a flipped view.
+    CGContextTranslateCTM(cg, 0, 52);
+    CGContextScaleCTM(cg, 1, -1);
+    NSGraphicsContext.currentContext = [NSGraphicsContext graphicsContextWithCGContext:cg flipped:YES];
+    struct Card {
+      NSString* emoji;
+      CGFloat angle, x, y;
+    } cards[] = {{@"🌴", -14, 2, 8}, {@"📚", 14, 44, 8}, {@"💻", 0, 21, 3}};
+    for (int index = 0; index < 3; index++) {
+      CGContextSaveGState(cg);
+      CGContextTranslateCTM(cg, cards[index].x + 17, cards[index].y + 21);
+      CGContextRotateCTM(cg, cards[index].angle * M_PI / 180);
+      NSRect rect = NSMakeRect(-17, -21, 34, 42);
+      [NSColor.whiteColor setFill];
+      [[NSBezierPath bezierPathWithRoundedRect:rect xRadius:3 yRadius:3] fill];
+      NSDictionary* attributes = @{NSFontAttributeName : [NSFont systemFontOfSize:22]};
+      NSSize size = [cards[index].emoji sizeWithAttributes:attributes];
+      [cards[index].emoji drawAtPoint:NSMakePoint(-size.width / 2, -size.height / 2) withAttributes:attributes];
+      CGContextRestoreGState(cg);
+    }
+    [NSGraphicsContext restoreGraphicsState];
+    NSData* png = [bitmap representationUsingType:NSBitmapImageFileTypePNG properties:@{}];
+    if (!png.length) {
+      return NULL;
+    }
+    uint8_t* bytes = malloc(png.length);
+    memcpy(bytes, png.bytes, png.length);
+    *length = png.length;
+    return bytes;
+  }
+}
+
 /// Copy File: the file on the general pasteboard, and for a picture its image too, so both Finder and editors can
 /// paste it, as the AppKit interface's `BrowserDownloadFileMenu.copy` does.
 void oa_native_copy_file(const char* path) {

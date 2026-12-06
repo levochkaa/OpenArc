@@ -8,6 +8,7 @@ pub mod command_bar;
 pub mod downloads;
 pub mod favicons;
 pub mod find_bar;
+pub mod floating_menu;
 pub mod folder_icon;
 pub mod icon_picker;
 pub mod loading_indicator;
@@ -53,6 +54,7 @@ pub fn install(cx: &mut App) {
     cx.bind_keys(find_bar::key_bindings());
     cx.bind_keys(icon_picker::key_bindings());
     cx.bind_keys(theme_editor::key_bindings());
+    cx.bind_keys(floating_menu::key_bindings());
     cx.on_action(|_: &Quit, cx| cx.quit());
     cx.bind_keys(app_menu::key_bindings(primary));
     cx.on_action(|_: &window::HideApp, cx| cx.hide());

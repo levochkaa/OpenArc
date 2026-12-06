@@ -13,9 +13,9 @@ use super::{BrowserWindow, GoBack, GoForward, OpenLocation, Reload, ToggleSideba
 use crate::ui::{
     chrome_button::{ButtonStyle, PressEffect, chrome_button_hovered},
     motion::Curve,
-    tooltip::{self, TooltipContent},
     symbols::{Weight, symbol},
     theme::{self, Theme},
+    tooltip::{self, TooltipContent},
     window_controls,
 };
 
@@ -56,10 +56,13 @@ impl BrowserWindow {
         let reload_right = -theme::SIDEBAR_HEADER_TRAILING_OVERHANG;
 
         let toggle_tip = self.button_tooltip(
-                "browser.sidebar.toggle",
-                TooltipContent { keys: vec!["⌘".into(), "S".into()], ..TooltipContent::new(if self.sidebar_visible { "Hide sidebar" } else { "Show sidebar" }) },
-                cx,
-            );
+            "browser.sidebar.toggle",
+            TooltipContent {
+                keys: vec!["⌘".into(), "S".into()],
+                ..TooltipContent::new(if self.sidebar_visible { "Hide sidebar" } else { "Show sidebar" })
+            },
+            cx,
+        );
         let toggle = chrome_button_hovered(
             "browser.sidebar.toggle",
             "sidebar.left",
@@ -80,10 +83,10 @@ impl BrowserWindow {
         .top(button_y)
         .on_click(cx.listener(|this, _, window, cx| this.toggle_sidebar(&ToggleSidebar, window, cx)));
         let back_tip = self.button_tooltip(
-                "browser.site.back",
-                TooltipContent { keys: vec!["⌘".into(), "[".into()], ..TooltipContent::new("Go back") },
-                cx,
-            );
+            "browser.site.back",
+            TooltipContent { keys: vec!["⌘".into(), "[".into()], ..TooltipContent::new("Go back") },
+            cx,
+        );
         let back = chrome_button_hovered(
             "browser.site.back",
             "arrow.backward",
@@ -106,10 +109,10 @@ impl BrowserWindow {
             button.on_click(cx.listener(|this, _, window, cx| this.go_back(&GoBack, window, cx)))
         });
         let forward_tip = self.button_tooltip(
-                "browser.site.forward",
-                TooltipContent { keys: vec!["⌘".into(), "]".into()], ..TooltipContent::new("Go forward") },
-                cx,
-            );
+            "browser.site.forward",
+            TooltipContent { keys: vec!["⌘".into(), "]".into()], ..TooltipContent::new("Go forward") },
+            cx,
+        );
         let forward = chrome_button_hovered(
             "browser.site.forward",
             "arrow.forward",
@@ -132,14 +135,14 @@ impl BrowserWindow {
             button.on_click(cx.listener(|this, _, window, cx| this.go_forward(&GoForward, window, cx)))
         });
         let reload_tip = self.button_tooltip(
-                "browser.site.reload",
-                if shows_stop {
-                    TooltipContent::new("Stop Loading")
-                } else {
-                    TooltipContent { keys: vec!["⌘".into(), "R".into()], ..TooltipContent::new("Reload this page") }
-                },
-                cx,
-            );
+            "browser.site.reload",
+            if shows_stop {
+                TooltipContent::new("Stop Loading")
+            } else {
+                TooltipContent { keys: vec!["⌘".into(), "R".into()], ..TooltipContent::new("Reload this page") }
+            },
+            cx,
+        );
         let reload = chrome_button_hovered(
             "browser.site.reload",
             if shows_stop { "xmark" } else { "arrow.clockwise" },
@@ -189,7 +192,8 @@ impl BrowserWindow {
             .flex_none()
             .gap(theme::SIDEBAR_SECTION_SPACING)
             .child(buttons)
-            .child(self.render_address_row(theme, window, cx))
+            // A Space being set up takes the address row away, as AppKit's header does.
+            .when(self.space_draft.is_none(), |header| header.child(self.render_address_row(theme, window, cx)))
             .into_any_element()
     }
 
@@ -233,30 +237,45 @@ impl BrowserWindow {
                 linear_gradient(90., linear_color_stop(Rgba { a: 0., ..color }, 0.), linear_color_stop(color, start)),
             )
         };
-        let action = |id: &'static str, symbol_name: &str, x: gpui::Pixels, this: &Self, window: &mut Window, cx: &mut Context<Self>, tip| {
-            chrome_button_hovered(id, symbol_name, ButtonStyle::current_url(theme), PressEffect::Compress, true, theme, window, cx, tip)
-                .child(tooltip::anchor(&this.tooltips.anchors, id.into()))
-                .role(Role::Button)
-                .accessibility_id(id)
-                .absolute()
-                .right(x)
-                .top((theme::ROW_HEIGHT - action_size) / 2.)
-                .opacity(actions_opacity)
-                // Over the row: its press is the button's, not the row's.
-                .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
+        let action = |id: &'static str,
+                      symbol_name: &str,
+                      x: gpui::Pixels,
+                      this: &Self,
+                      window: &mut Window,
+                      cx: &mut Context<Self>,
+                      tip| {
+            chrome_button_hovered(
+                id,
+                symbol_name,
+                ButtonStyle::current_url(theme),
+                PressEffect::Compress,
+                true,
+                theme,
+                window,
+                cx,
+                tip,
+            )
+            .child(tooltip::anchor(&this.tooltips.anchors, id.into()))
+            .role(Role::Button)
+            .accessibility_id(id)
+            .absolute()
+            .right(x)
+            .top((theme::ROW_HEIGHT - action_size) / 2.)
+            .opacity(actions_opacity)
+            // Over the row: its press is the button's, not the row's.
+            .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
         };
-        let copy_tip = self.button_tooltip(
-            "browser.site.copy-url",
-            TooltipContent::new("Copy Link").keys(&["⇧", "⌘", "C"]),
-            cx,
-        );
+        let copy_tip =
+            self.button_tooltip("browser.site.copy-url", TooltipContent::new("Copy Link").keys(&["⇧", "⌘", "C"]), cx);
         let site_tip = self.button_tooltip("browser.site.controls", TooltipContent::new("Site Control Center"), cx);
         let copy_symbol = if self.link_copied.is_some() { "checkmark" } else { "link" };
         let copy = action("browser.site.copy-url", copy_symbol, px(5.) + action_size, self, window, cx, copy_tip)
             .aria_label("Copy Link")
             .on_click(cx.listener(|this, _, _, cx| {
                 cx.stop_propagation();
-                if let Some(url) = this.session.shown_tab().map(|tab| tab.url().to_owned()).filter(|url| !url.is_empty()) {
+                if let Some(url) =
+                    this.session.shown_tab().map(|tab| tab.url().to_owned()).filter(|url| !url.is_empty())
+                {
                     let link = openarc_core::web::tracking::remove_tracking_parameters(url);
                     cx.write_to_clipboard(gpui::ClipboardItem::new_string(link));
                     // The link turns into a check, held 1.2 s, then back.
@@ -322,7 +341,8 @@ impl BrowserWindow {
                         linear_color_stop(Rgba { a: 0., ..hovered_background }, 0.),
                         linear_color_stop(
                             hovered_background,
-                            f32::from(theme::CURRENT_URL_FADE_WIDTH) / f32::from(theme::CURRENT_URL_FADE_WIDTH + masked),
+                            f32::from(theme::CURRENT_URL_FADE_WIDTH)
+                                / f32::from(theme::CURRENT_URL_FADE_WIDTH + masked),
                         ),
                     ))
                 }))

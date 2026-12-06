@@ -9,7 +9,7 @@ use super::{
     window::{
         BringAllToFront, ClearToday, CloseTab, CloseWindow, CollapseAllFolders, CopyUrl, CopyUrlAsMarkdown,
         DuplicateTab, EditSpaceTheme, EnterFullScreen, ExpandAllFolders, FindInPage, GoBack, GoForward, HideApp,
-        HideOtherApps, ManageSpaces, MinimizeWindow, NewFolder, NewTab, NextSpace, NextTab, OpenLocation,
+        HideOtherApps, ManageSpaces, NewSpace, MinimizeWindow, NewFolder, NewTab, NextSpace, NextTab, OpenLocation,
         PreviousSpace, PreviousTab, Quit, Reload, RenameSpace, RenameTab, ResetTab, SelectSpace, ShowAllApps,
         StopLoading, ToggleOpenPinnedTabs, ToggleSidebar, UnpinTab, ViewDownloads, ViewLibrary, ViewMedia, ZoomWindow,
     },
@@ -282,7 +282,7 @@ pub fn menus(state: &MenuState) -> Vec<Menu> {
         ]),
         Menu::new("Spaces").items(
             [
-                unavailable("New Space…"),
+                MenuItem::action("New Space…", NewSpace),
                 MenuItem::action("Edit Theme…", EditSpaceTheme),
                 MenuItem::action("Rename Space", RenameSpace),
                 MenuItem::submenu(Menu::new("Change Profile").items([unavailable("Default")])),

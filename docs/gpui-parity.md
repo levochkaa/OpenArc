@@ -302,7 +302,13 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   it and the others unloading, `space-reset` 0.1 %) and Delete Space work; Set Profile, Live Folders and Share
   Space… show unavailable; a Library card's menu leaves out New Folder, Live Folders and Manage Spaces…, as AppKit's); the Space dock in the footer with icons, press and hover (0.13 s /
   0.25 s); Space creation (`BrowserSpaceCreationView`), icons (`BrowserSpaceIconCatalog`), profiles per Space. GPUI:
-  dots that switch Spaces at once.
+  dots that switch Spaces at once. The + over the dock opens the floating menu (`window/create.rs`,
+  `ui/floating_menu.rs`) where AppKit's opens, its tail on the button and its plus turned into a cross (`create-menu`
+  7 %: New Easel, New Boost, New Note and New Split show unavailable, as the shell has none of them). New Space (that
+  menu and Spaces ▸ New Space…) slides in the page after the last Space with the Favorites and the address row
+  hidden: the picture the system draws, the name with its icon (the icon picker), Profile, Choose a Theme (the
+  theme editor), Create Space and Cancel (`new-space` 0.7 %, `new-space-named` 0.6 %, `new-space-created` 0.1 %).
+  The profile is the window's only one: the shell has no profiles yet.
 - Theme editor (`BrowserSpaceThemeEditor`). GPUI: `ui/theme_editor.rs`, from the Space menu and Spaces ▸ Edit Theme…:
   the pad with its dot grid and knobs (the key one grows under the pointer, knobs glide 0.25 s to a chosen swatch or
   a press away from them), the backing, add and remove buttons, five pages of swatches sliding 0.25 s, the wave

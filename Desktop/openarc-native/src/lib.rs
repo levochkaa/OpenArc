@@ -44,6 +44,7 @@ mod ffi {
         pub fn oa_native_make_popover_window(view: *mut c_void);
         pub fn oa_native_utc_offset() -> std::ffi::c_long;
         pub fn oa_native_copy_file(path: *const std::ffi::c_char);
+        pub fn oa_native_space_creation_hero_png(scale: f64, length: *mut usize) -> *mut u8;
         pub fn oa_native_move_to_trash(path: *const std::ffi::c_char);
         pub fn oa_native_defaults_data(key: *const std::ffi::c_char, length: *mut usize) -> *mut u8;
         pub fn oa_native_set_defaults_data(key: *const std::ffi::c_char, bytes: *const u8, length: usize);
@@ -334,6 +335,29 @@ pub unsafe fn ignore_mouse(view: *mut std::ffi::c_void) {
 pub unsafe fn make_popover_window(view: *mut std::ffi::c_void) {
     // SAFETY: the caller vouches for the view.
     unsafe { ffi::oa_native_make_popover_window(view) }
+}
+
+/// macOS: the Space creation page's picture as PNG bytes, 80 × 52 pt at `scale`.
+pub fn space_creation_hero_png(scale: f64) -> Option<Vec<u8>> {
+    #[cfg(target_os = "macos")]
+    {
+        let mut length = 0usize;
+        // SAFETY: an out-parameter; the bytes are ours to free.
+        let bytes = unsafe { ffi::oa_native_space_creation_hero_png(scale, &mut length) };
+        if bytes.is_null() {
+            return None;
+        }
+        // SAFETY: the shim returned `length` bytes it allocated.
+        let png = unsafe { std::slice::from_raw_parts(bytes, length) }.to_vec();
+        // SAFETY: allocated by the shim with malloc.
+        unsafe { ffi::oa_native_free(bytes.cast()) };
+        Some(png)
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = scale;
+        None
+    }
 }
 
 /// macOS: puts the file at `path` on the pasteboard, with its image for a picture. Returns whether it could.

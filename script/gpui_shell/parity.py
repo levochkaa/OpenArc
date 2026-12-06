@@ -569,6 +569,13 @@ SCENARIO: list[dict] = [
     {"name": "today-folder", "menu": "browser.sidebar.tab.", "label": "Orange", "choose": "New Folder",
      "right_click": True, "settle": 1.2, "pointer": True},
     {"name": "today-folder-named", "type": "Errands\n", "settle": 1.0, "pointer": True},
+    # The + over the dock: its floating menu, a panel that draws its own shadow.
+    {"name": "create-menu", "press": "browser.sidebar.create-space", "popup": True, "popup_inset": 0, "settle": 0.8},
+    # Spaces ▸ New Space…: the page after the last Space; a name; Create Space.
+    {"name": "new-space", "menubar_press": "Spaces > New Space…", "gpui_action": "openarc::NewSpace",
+     "capture": "window", "settle": 1.2},
+    {"name": "new-space-named", "type": "Errands", "settle": 0.8},
+    {"name": "new-space-created", "press": "browser.sidebar.create-space-confirm", "settle": 1.5},
     # Edit Theme… from the Spaces menu, last as the swatch leaves the Space themed: the editor beside the sidebar.
     {"name": "theme-editor", "menubar_press": "Spaces > Edit Theme…", "gpui_action": "openarc::EditSpaceTheme",
      "settle": 2.0},
@@ -781,7 +788,7 @@ def hover_capture(step: dict, copy: Copy, frame: list, path: Path) -> str | None
 MARGIN_OF_POPOVERS = 13
 
 
-def capture_popups(name: str, copies: tuple, out: Path) -> dict:
+def capture_popups(name: str, copies: tuple, out: Path, inset: float = MARGIN_OF_POPOVERS) -> dict:
     """The popover each copy shows: its picture, and where it sits from the window's origin. Escape closes it."""
     result: dict = {}
     shots, placed = {}, {}
@@ -797,7 +804,7 @@ def capture_popups(name: str, copies: tuple, out: Path) -> dict:
         run(["/usr/sbin/screencapture", "-x", "-o", f"-l{popup['window_id']}", str(path)])
         # A popover's window carries room for its shadow around the card, and its capture can take in the window
         # it points from too: keep the card.
-        inset = MARGIN_OF_POPOVERS if not copy.gpui else 0
+        inset_here = inset if not copy.gpui else 0
         window = copy.bounds()
         frame = (b["x"], b["y"], b["width"], b["height"])
         image = Image.open(path)
@@ -807,7 +814,8 @@ def capture_popups(name: str, copies: tuple, out: Path) -> dict:
             left, top = min(frame[0], window[0]), min(frame[1], window[1])
             width = max(frame[0] + frame[2], window[0] + window[2]) - left
         scale = image.width / width
-        card = (frame[0] + inset - left, frame[1] + inset - top, frame[2] - 2 * inset, frame[3] - 2 * inset)
+        card = (frame[0] + inset_here - left, frame[1] + inset_here - top, frame[2] - 2 * inset_here,
+                frame[3] - 2 * inset_here)
         image.crop(tuple(round(value * scale) for value in (card[0], card[1], card[0] + card[2],
                                                              card[1] + card[3]))).save(path)
         shots[copy.kind] = path
@@ -908,6 +916,15 @@ def play_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
         menu_differs = result["differs"]
         result.update(compare(name, shots["appkit"], shots["gpui"], out))
         result["menu_differs"] = menu_differs
+        return result
+    if step.get("popup") and "press" in step:
+        # A press that opens a panel of its own, as the + over the dock does.
+        for copy in copies:
+            problem = act(step, copy)
+            if problem:
+                result[f"{copy.kind}_problem"] = problem
+        time.sleep(step.get("settle", 1.0))
+        result.update(capture_popups(name, copies, out, step.get("popup_inset", MARGIN_OF_POPOVERS)))
         return result
     if "record" in step:
         frames_dir = out / "frames" / name

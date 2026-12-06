@@ -868,6 +868,32 @@ impl Session {
     /// Turn into Space: a new Space after the others, with the folder's name and icon and the theme and profile of
     /// its Space, whose pinned rows are what the folder held, in its order. The folder itself goes; the new Space is
     /// selected. As the Mac app's `turnFolderIntoSpace`.
+    /// Create Space: a new Space after the others with this name, icon and theme, shown, as the Mac app's
+    /// `commitCreatingSpace`. A name of only spaces makes none.
+    pub fn create_space(
+        &mut self,
+        title: &str,
+        icon: Option<&str>,
+        theme: Option<&openarc_core::space_theme::CoreSpaceTheme>,
+    ) -> Option<String> {
+        let title = openarc_core::tab_selection::trimmed_title(Some(title.to_owned()))?;
+        let space_id = new_id();
+        self.spaces.push(CoreSpaceSnapshot {
+            id: space_id.clone(),
+            title,
+            system_image_name: icon.map_or_else(|| DEFAULT_SPACE_ICON.to_owned(), str::to_owned),
+            is_pinned_section_collapsed: false,
+            selected_tab_index: None,
+            color_name: None,
+            profile_directory: None,
+        });
+        if let Some(theme) = theme {
+            self.set_space_theme(&space_id, theme);
+        }
+        self.select_space(&space_id);
+        Some(space_id)
+    }
+
     pub fn turn_folder_into_space(&mut self, folder_id: &str) -> Option<String> {
         let folder = self.folders.iter().find(|folder| folder.id == folder_id)?.clone();
         let source = self.spaces.iter().find(|space| space.id == folder.space_id)?.clone();
@@ -1993,6 +2019,16 @@ mod tests {
         session.set_url("a", "https://elsewhere.example/");
         assert_eq!(session.resettable_tabs("work"), vec!["a".to_owned()]);
         assert!(session.resettable_tabs("home").is_empty());
+    }
+
+    #[test]
+    fn a_created_space_comes_last_and_shows() {
+        let mut session = sample();
+        assert_eq!(session.create_space("   ", None, None), None);
+        let id = session.create_space(" Reading ", Some("book"), None).unwrap();
+        assert_eq!(session.spaces.last().map(|space| (space.id.clone(), space.title.clone())), Some((id.clone(), "Reading".to_owned())));
+        assert_eq!(session.spaces.last().unwrap().system_image_name, "book");
+        assert_eq!(session.selected_space().id, id);
     }
 
     #[test]

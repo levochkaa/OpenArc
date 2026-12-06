@@ -64,6 +64,7 @@ actions!(
         ViewLibrary,
         ViewMedia,
         ManageSpaces,
+        NewSpace,
     ]
 );
 
@@ -235,6 +236,7 @@ impl Render for DraggedTab {
 }
 
 mod control;
+mod create;
 mod header;
 mod library;
 mod sidebar;
@@ -326,6 +328,13 @@ pub struct BrowserWindow {
     downloads_tray: Option<OpenDownloadsTray>,
     /// The Library in the sidebar's place (`window/library.rs`).
     library: library::LibraryState,
+    /// The +'s menu while it shows, and its glyph turning into a cross (`window/create.rs`).
+    create_menu: Option<gpui::WindowHandle<crate::ui::floating_menu::FloatingMenu>>,
+    create_glyph: Animated,
+    /// A Space being set up on the page after the last one.
+    space_draft: Option<create::SpaceDraft>,
+    /// Return in the new Space's name: it is created at the next render.
+    pending_space_commit: bool,
     /// Sites whose sign-ins the shell never asks to keep (Never), for this run.
     never_save_passwords: std::collections::HashSet<String>,
     /// Follows the window's activation: tabs count as viewed only while it is active.
@@ -435,6 +444,10 @@ impl BrowserWindow {
             downloads: Vec::new(),
             downloads_tray: None,
             library: Default::default(),
+            create_menu: None,
+            create_glyph: Animated::new(0.),
+            space_draft: None,
+            pending_space_commit: false,
             never_save_passwords: Default::default(),
             window_title: String::new(),
             space_pager: Animated::new(0.),
@@ -2249,6 +2262,7 @@ impl Render for BrowserWindow {
             .on_action(cx.listener(Self::find_in_page))
             .on_action(cx.listener(Self::view_downloads))
             .on_action(cx.listener(|this, _: &ViewLibrary, window, cx| this.toggle_library(window, cx)))
+            .on_action(cx.listener(|this, _: &NewSpace, window, cx| this.begin_creating_space(window, cx)))
             .on_action(cx.listener(|this, _: &ManageSpaces, window, cx| {
                 this.open_library(library::LibrarySection::Spaces, window, cx)
             }))
