@@ -415,7 +415,7 @@ fn site_permissions(colors: &Colors) -> Vec<AnyElement> {
 }
 
 /// Where other browsers keep their data on this machine.
-pub(super) fn import_locations() -> CoreImportLocations {
+pub(crate) fn import_locations() -> CoreImportLocations {
     let home = std::env::var("HOME").unwrap_or_default();
     CoreImportLocations { application_support: format!("{home}/Library/Application Support"), home }
 }

@@ -33,7 +33,10 @@ use crate::ui::{
     text_input::{TextInput, TextInputEvent},
     theme,
 };
+pub(crate) use advanced::import_locations;
 use controls::Colors;
+pub(crate) use general::relative_time;
+pub(crate) use profiles::import_site_searches_from;
 pub use strings::{t, tf};
 
 actions!(openarc, [OpenSettings]);

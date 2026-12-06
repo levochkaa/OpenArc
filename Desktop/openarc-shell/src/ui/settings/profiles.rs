@@ -444,39 +444,46 @@ fn site_search_rows(
     rows
 }
 
-/// `BrowserSiteSearchImport`: the keyword searches of a Chromium browser's profiles, merged in.
-fn import_site_searches(source: openarc_core::import::CoreImportSource, cx: &mut App) {
-    let locations = super::advanced::import_locations();
-    let mut directories = source.chromium_profile_directories(&locations);
+/// `BrowserSiteSearchImport`: the keyword searches of these Chromium profiles, the first one's winning a shared
+/// keyword, merged into the stored ones. `None` when none of them has a `Web Data` file, else how many came.
+pub(crate) fn import_site_searches_from(directories: &[std::path::PathBuf]) -> Option<usize> {
+    let mut directories = directories.to_vec();
     // Default first: its search wins a keyword two profiles share.
     directories.sort_by_key(|directory| directory.file_name().is_none_or(|name| name != "Default"));
     let files: Vec<_> =
         directories.iter().map(|directory| directory.join("Web Data")).filter(|file| file.exists()).collect();
-    let message = if files.is_empty() {
-        t("browser.settings.site_search.import.missing")
-    } else {
-        let mut imported: Vec<CoreSiteSearch> = Vec::new();
-        for file in &files {
-            for keyword in openarc_core::import::chromium::keywords(file).unwrap_or_default() {
-                let Some(search) = openarc_core::site_search::from_chromium(
-                    keyword.name.as_deref(),
-                    keyword.keyword.as_deref(),
-                    keyword.url.as_deref(),
-                ) else {
-                    continue;
-                };
-                let key = openarc_core::site_search::normalized_keyword(&search.keyword);
-                if !imported.iter().any(|other| openarc_core::site_search::normalized_keyword(&other.keyword) == key) {
-                    imported.push(search);
-                }
+    if files.is_empty() {
+        return None;
+    }
+    let mut imported: Vec<CoreSiteSearch> = Vec::new();
+    for file in &files {
+        for keyword in openarc_core::import::chromium::keywords(file).unwrap_or_default() {
+            let Some(search) = openarc_core::site_search::from_chromium(
+                keyword.name.as_deref(),
+                keyword.keyword.as_deref(),
+                keyword.url.as_deref(),
+            ) else {
+                continue;
+            };
+            let key = openarc_core::site_search::normalized_keyword(&search.keyword);
+            if !imported.iter().any(|other| openarc_core::site_search::normalized_keyword(&other.keyword) == key) {
+                imported.push(search);
             }
         }
-        if imported.is_empty() {
-            t("browser.settings.site_search.import.nothing")
-        } else {
-            save_site_searches(openarc_core::site_search::merge(&imported, &site_searches()));
-            tf("browser.settings.site_search.import.result", &[&imported.len().to_string()])
-        }
+    }
+    if !imported.is_empty() {
+        save_site_searches(openarc_core::site_search::merge(&imported, &site_searches()));
+    }
+    Some(imported.len())
+}
+
+/// Import From ▸ a browser: its profiles' site searches, and an alert saying what came.
+fn import_site_searches(source: openarc_core::import::CoreImportSource, cx: &mut App) {
+    let directories = source.chromium_profile_directories(&super::advanced::import_locations());
+    let message = match import_site_searches_from(&directories) {
+        None => t("browser.settings.site_search.import.missing"),
+        Some(0) => t("browser.settings.site_search.import.nothing"),
+        Some(count) => tf("browser.settings.site_search.import.result", &[&count.to_string()]),
     };
     refresh(cx);
     cx.defer(move |_| {

@@ -160,7 +160,7 @@ pub fn menus(state: &MenuState) -> Vec<Menu> {
             MenuItem::action("Settings…", super::settings::OpenSettings),
             unavailable("Set as Default Browser"),
             MenuItem::separator(),
-            unavailable("Import from Another Browser…"),
+            MenuItem::action("Import from Another Browser…", super::onboarding::ImportFromBrowser),
             unavailable("Check for Updates…"),
             MenuItem::separator(),
             MenuItem::os_submenu("Services", SystemMenuType::Services),

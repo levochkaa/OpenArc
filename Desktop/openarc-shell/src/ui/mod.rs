@@ -19,6 +19,7 @@ pub mod library_glyph;
 pub mod loading_indicator;
 pub mod motion;
 pub mod note_editor;
+pub mod onboarding;
 pub mod password_prompt;
 pub mod peek;
 pub mod permission_prompt;
@@ -80,6 +81,7 @@ pub fn install(cx: &mut App) {
     cx.on_action(|_: &small_window::NewSmallWindow, cx| cx.defer(small_window::launch));
     settings::install(cx);
     about::install(cx);
+    onboarding::install(cx);
     cx.on_action(|_: &window::windows::NewIncognitoWindow, cx| cx.defer(window::windows::new_incognito_window));
     cx.on_action(|_: &window::windows::NewBlankWindow, cx| cx.defer(window::windows::new_blank_window));
     cx.on_action(|_: &Quit, cx| cx.quit());
@@ -106,5 +108,9 @@ pub fn open_window(
     activate: bool,
     cx: &mut App,
 ) -> anyhow::Result<()> {
-    window::windows::open_first(session, storage, engine, events, activate, cx)
+    // The welcome, for someone new: a session of a tab at most.
+    let is_new = session.tabs().len() <= 1;
+    window::windows::open_first(session, storage, engine, events, activate, cx)?;
+    onboarding::open_at_launch(is_new, cx);
+    Ok(())
 }

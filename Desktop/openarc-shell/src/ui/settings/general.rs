@@ -361,7 +361,7 @@ fn lists_downloaded_at(settings: &CoreContentBlockingSettings) -> Option<f64> {
 }
 
 /// "2 days ago", as `RelativeDateTimeFormatter` writes it in full.
-pub(super) fn relative_time(seconds_since_epoch: f64) -> String {
+pub(crate) fn relative_time(seconds_since_epoch: f64) -> String {
     let now =
         std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|now| now.as_secs_f64()).unwrap_or(0.);
     let ago = (now - seconds_since_epoch).max(0.);

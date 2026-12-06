@@ -1,0 +1,1078 @@
+//! The first-run welcome and Import from Another Browser…, as the AppKit interface's `BrowserOnboardingWindowController`
+//! shows them: an 820 pt window with blue bookends (Welcome, You're all set) and cream working steps (import, the
+//! sidebar's side, the default browser), its look from DESIGN.md. Every step can be skipped. It opens at launch while
+//! `browser.settings.onboardingCompleted` is off and the session is new, or with `--show-onboarding`; closing it marks
+//! it done. Import from Another Browser… shows its import step alone.
+
+use std::sync::Arc;
+
+use gpui::{
+    AnyElement, App, AppContext as _, Bounds, ClickEvent, Context, FontWeight, Global, InteractiveElement, IntoElement,
+    ParentElement, Render, Rgba, Role, SharedString, StatefulInteractiveElement, Styled, TitlebarOptions, Window,
+    WindowBounds, WindowHandle, WindowOptions, div, point, prelude::FluentBuilder, px, size, svg,
+};
+use openarc_core::import::{CoreImportEngine, CoreImportItem, CoreImportSource, sources::CoreDetectedImport};
+
+use super::settings::{prefs, t, tf};
+use crate::ui::{
+    symbols::{self, Weight},
+    theme,
+};
+
+gpui::actions!(openarc, [ImportFromBrowser]);
+
+const WIDTH: f32 = 820.;
+const MINIMUM_HEIGHT: f32 = 560.;
+
+fn rgb(hex: u32) -> Rgba {
+    Rgba {
+        r: ((hex >> 16) & 0xff) as f32 / 255.,
+        g: ((hex >> 8) & 0xff) as f32 / 255.,
+        b: (hex & 0xff) as f32 / 255.,
+        a: 1.,
+    }
+}
+
+/// `BrowserOnboardingPalette` (DESIGN.md).
+mod palette {
+    pub const BRAND_BLUE: u32 = 0x3139fb;
+    pub const CREAM: u32 = 0xfffadd;
+    pub const PAPER: u32 = 0xfffcec;
+    pub const INK: u32 = 0x1b1d3a;
+    pub const MUTED: u32 = 0x5b5b6b;
+    pub const ACTION_RED: u32 = 0xe5262b;
+    pub const TILE: u32 = 0xf3efd6;
+    pub const TILE_HOVER: u32 = 0xece7cb;
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Step {
+    Welcome,
+    Import,
+    Look,
+    DefaultBrowser,
+    Done,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+enum ImportState {
+    Choosing,
+    Finished(String),
+}
+
+#[derive(Default)]
+struct OpenWindow(Option<WindowHandle<Onboarding>>);
+
+impl Global for OpenWindow {}
+
+/// Opens the welcome when this launch should show it: forced with `--show-onboarding`, or not done yet and the
+/// session new (`is_new`: a tab at most). An existing session marks it done without showing it.
+pub fn open_at_launch(is_new: bool, cx: &mut App) {
+    let forced = std::env::args().any(|argument| argument == "--show-onboarding");
+    if !forced && prefs::flag(prefs::key::ONBOARDING_COMPLETED, false) {
+        return;
+    }
+    if is_new || forced {
+        open(false, cx);
+    } else {
+        prefs::set_flag(prefs::key::ONBOARDING_COMPLETED, true);
+    }
+}
+
+pub fn install(cx: &mut App) {
+    cx.on_action(|_: &ImportFromBrowser, cx| cx.defer(open_import));
+}
+
+/// OpenArc ▸ Import from Another Browser…: the welcome's import step on its own.
+pub fn open_import(cx: &mut App) {
+    open(true, cx);
+}
+
+fn open(import_only: bool, cx: &mut App) {
+    if let Some(handle) = cx.try_global::<OpenWindow>().and_then(|open| open.0)
+        && handle.update(cx, |_, window, _| window.activate_window()).is_ok()
+    {
+        return;
+    }
+    let visible = cx
+        .primary_display()
+        .map(|display| display.visible_bounds())
+        .unwrap_or_else(|| Bounds::new(point(px(0.), px(0.)), size(px(1440.), px(900.))));
+    let profiles = detected();
+    let height = Onboarding::height_for(if import_only { Step::Import } else { Step::Welcome }, &profiles, None);
+    let window_size = size(px(WIDTH), px(height));
+    // `NSWindow.center`: centered across, a quarter of the free height above it.
+    let origin = point(
+        visible.origin.x + (visible.size.width - window_size.width) / 2.,
+        visible.origin.y + (visible.size.height - window_size.height) / 4.,
+    );
+    let options = WindowOptions {
+        window_bounds: Some(WindowBounds::Windowed(Bounds::new(origin, window_size))),
+        titlebar: Some(TitlebarOptions {
+            title: Some("".into()),
+            appears_transparent: true,
+            traffic_light_position: None,
+        }),
+        is_resizable: false,
+        is_minimizable: false,
+        // A launch in the background (`--no-activate`) shows the welcome behind other windows, as the browser's.
+        focus: !std::env::args().any(|argument| argument == "--no-activate"),
+        ..WindowOptions::default()
+    };
+    match cx.open_window(options, |window, cx| {
+        window.on_window_should_close(cx, |_, cx| {
+            cx.set_global(OpenWindow(None));
+            prefs::set_flag(prefs::key::ONBOARDING_COMPLETED, true);
+            true
+        });
+        cx.new(|cx| Onboarding::new(import_only, profiles, window, cx))
+    }) {
+        Ok(handle) => {
+            cx.set_global(OpenWindow(Some(handle)));
+            handle.update(cx, |_, window, _| openarc_native::settings::light_window(window_view(window))).ok();
+        }
+        Err(error) => log::error!("cannot open the welcome: {error:#}"),
+    }
+}
+
+fn window_view(window: &Window) -> *mut std::ffi::c_void {
+    crate::platform::native_view(window).unwrap_or(std::ptr::null_mut())
+}
+
+/// Every supported browser installed or with a profile here, most recently used first (`BrowserProfileImporter.detected`).
+fn detected() -> Vec<CoreDetectedImport> {
+    let installed: Vec<CoreImportSource> = CoreImportSource::ALL
+        .into_iter()
+        .filter(|source| {
+            openarc_native::settings::installed_app_icon_png(source.bundle_identifiers(), 1., 1.).is_some()
+        })
+        .collect();
+    openarc_core::import::sources::import_detect(super::settings::import_locations(), installed)
+}
+
+/// What an import can bring over, in the welcome's order, with its title.
+const ITEMS: [(CoreImportItem, &str, &str); 7] = [
+    (CoreImportItem::Spaces, "spaces", "browser.onboarding.item_spaces"),
+    (CoreImportItem::Bookmarks, "bookmarks", "browser.onboarding.item_bookmarks"),
+    (CoreImportItem::Passwords, "passwords", "browser.onboarding.item_passwords"),
+    (CoreImportItem::History, "history", "browser.onboarding.item_history"),
+    (CoreImportItem::SignIns, "signIns", "browser.onboarding.item_signins"),
+    (CoreImportItem::Extensions, "extensions", "browser.onboarding.item_extensions"),
+    (CoreImportItem::SiteSearches, "siteSearches", "browser.onboarding.item_site_searches"),
+];
+
+struct Onboarding {
+    steps: Vec<Step>,
+    index: usize,
+    profiles: Vec<CoreDetectedImport>,
+    selected: Option<usize>,
+    unchecked: Vec<CoreImportItem>,
+    skipped_profiles: Vec<String>,
+    import: ImportState,
+    pictures: std::collections::HashMap<String, Option<Arc<gpui::Image>>>,
+    _subscriptions: Vec<gpui::Subscription>,
+}
+
+impl Onboarding {
+    fn new(import_only: bool, profiles: Vec<CoreDetectedImport>, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        // The most recently used browser with something to read; Safari waits for its export.
+        let selected = profiles
+            .iter()
+            .position(|found| found.source.engine() != CoreImportEngine::Safari)
+            .or(if profiles.is_empty() { None } else { Some(0) });
+        Self {
+            steps: if import_only {
+                vec![Step::Import]
+            } else {
+                vec![Step::Welcome, Step::Import, Step::Look, Step::DefaultBrowser, Step::Done]
+            },
+            index: 0,
+            profiles,
+            selected,
+            unchecked: Vec::new(),
+            skipped_profiles: Vec::new(),
+            import: ImportState::Choosing,
+            pictures: Default::default(),
+            _subscriptions: vec![cx.observe_window_activation(window, |_, _, cx| cx.notify())],
+        }
+    }
+
+    fn step(&self) -> Step {
+        self.steps[self.index]
+    }
+
+    /// The window's content height for a step: at least the first step's, growing with the browsers found.
+    fn height_for(step: Step, profiles: &[CoreDetectedImport], selected: Option<&CoreDetectedImport>) -> f32 {
+        if step != Step::Import || profiles.is_empty() {
+            return MINIMUM_HEIGHT;
+        }
+        let rows = profiles.len().div_ceil(5) as f32;
+        let tiles = rows * 112. + (rows - 1.).max(0.) * 12.;
+        let items = selected.map_or(4, |found| found.source.supported_items().len()).div_ceil(3) as f32;
+        let checks = items * 16. + (items - 1.).max(0.) * 10.;
+        let profiles_block = selected.filter(|found| found.profiles.len() > 1).map_or(0., |found| {
+            let rows = found.profiles.len().div_ceil(2) as f32;
+            24. + 16. + 10. + rows * 18. + (rows - 1.).max(0.) * 10.
+        });
+        let header: f32 = 15. + 6. + 36. + 8. + 16.;
+        (64. + header + 28. + tiles + 24. + profiles_block + checks + 24. + 36. + 32.).max(MINIMUM_HEIGHT).ceil()
+    }
+
+    fn advance(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.index + 1 < self.steps.len() {
+            self.index += 1;
+            self.fit(window);
+            cx.notify();
+        } else {
+            prefs::set_flag(prefs::key::ONBOARDING_COMPLETED, true);
+            cx.set_global(OpenWindow(None));
+            window.remove_window();
+        }
+    }
+
+    /// The window keeps its width and its top edge, and takes the step's height.
+    fn fit(&self, window: &mut Window) {
+        let height = Self::height_for(self.step(), &self.profiles, self.selected.map(|index| &self.profiles[index]));
+        let mut bounds = window.bounds();
+        if (f32::from(bounds.size.height) - height).abs() > 0.5 {
+            bounds.size.height = px(height);
+            crate::platform::place_window(window, bounds);
+        }
+    }
+
+    /// A picture made once and kept under `key`.
+    fn picture(&mut self, key: &str, make: impl FnOnce() -> Option<Vec<u8>>) -> Option<Arc<gpui::Image>> {
+        self.pictures
+            .entry(key.to_owned())
+            .or_insert_with(|| make().map(|png| Arc::new(gpui::Image::from_bytes(gpui::ImageFormat::Png, png))))
+            .clone()
+    }
+
+    /// Text in a face GPUI cannot pick (the rounded heavy headlines): set by AppKit on macOS, by GPUI elsewhere.
+    fn headline(&mut self, text: String, size: f32, color: u32, max_width: f32, centered: bool) -> AnyElement {
+        let look = openarc_native::settings::TextLook {
+            size: size as f64,
+            weight: 0.56,
+            rounded: true,
+            color: [
+                ((color >> 16) & 0xff) as f64 / 255.,
+                ((color >> 8) & 0xff) as f64 / 255.,
+                (color & 0xff) as f64 / 255.,
+                1.,
+            ],
+            max_width: max_width as f64,
+            centered,
+        };
+        let key = format!("headline:{text}:{size}:{color}:{max_width}:{centered}");
+        let mut measured = None;
+        let image = self.picture(&key, || {
+            let (png, width, height) = openarc_native::settings::text_image(&text, look, 2.)?;
+            measured = Some((width, height));
+            Some(png)
+        });
+        match image {
+            Some(image) => {
+                let (width, height) = measured.unwrap_or_else(|| image_size(&image));
+                gpui::img(image).w(px(width as f32)).h(px(height as f32)).flex_none().into_any_element()
+            }
+            None => div()
+                .max_w(px(max_width))
+                .text_size(px(size))
+                .line_height(px((size * 1.2).round()))
+                .font_weight(FontWeight::BLACK)
+                .text_color(rgb(color))
+                .when(centered, |text| text.text_center())
+                .child(text)
+                .into_any_element(),
+        }
+    }
+}
+
+/// An image's size in points, at 2 pixels a point.
+fn image_size(image: &gpui::Image) -> (f64, f64) {
+    image::load_from_memory(&image.bytes)
+        .map(|decoded| (decoded.width() as f64 / 2., decoded.height() as f64 / 2.))
+        .unwrap_or((0., 0.))
+}
+
+/// Text in the system font.
+fn label(text: impl Into<SharedString>, size: f32, weight: FontWeight, color: u32) -> gpui::Div {
+    div()
+        .text_size(px(size))
+        .line_height(px(super::settings::controls::line_height(size)))
+        .font_weight(weight)
+        .text_color(rgb(color))
+        .child(text.into())
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum ButtonStyle {
+    Primary,
+    Quiet,
+}
+
+/// `BrowserOnboardingButton`: 36 pt high, 18 pt either side of the title; the red primary, at least 120 pt wide, or a
+/// quiet one in the ink.
+fn button(
+    title: String,
+    style: ButtonStyle,
+    enabled: bool,
+    press: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+) -> gpui::Stateful<gpui::Div> {
+    let (fill, hover, pressed, text) = match style {
+        ButtonStyle::Primary => (
+            Some(rgb(palette::ACTION_RED)),
+            Some(blend(rgb(palette::ACTION_RED), 0.08)),
+            Some(blend(rgb(palette::ACTION_RED), 0.18)),
+            Rgba { r: 1., g: 1., b: 1., a: 1. },
+        ),
+        ButtonStyle::Quiet => (
+            None,
+            Some(with_alpha(rgb(palette::INK), 0.06)),
+            Some(with_alpha(rgb(palette::INK), 0.12)),
+            rgb(palette::INK),
+        ),
+    };
+    let text = if enabled { text } else { with_alpha(text, 0.45) };
+    div()
+        .id(SharedString::from(format!("browser.onboarding.button.{title}")))
+        .role(Role::Button)
+        .accessibility_id("browser.onboarding.button")
+        .aria_label(SharedString::from(title.clone()))
+        .flex_none()
+        .h(px(36.))
+        .min_w(px(if style == ButtonStyle::Primary { 120. } else { 64. }))
+        .px(px(18.))
+        .rounded(px(9.))
+        .when_some(fill, |button, fill| button.bg(if enabled { fill } else { with_alpha(fill, 0.4) }))
+        .flex()
+        .items_center()
+        .justify_center()
+        .text_size(px(14.))
+        .line_height(px(17.))
+        .font_weight(if style == ButtonStyle::Primary { FontWeight::SEMIBOLD } else { FontWeight::MEDIUM })
+        .text_color(text)
+        .child(title)
+        .when(enabled, |button| {
+            button
+                .cursor_pointer()
+                .when_some(hover, |button, hover| button.hover(move |style| style.bg(hover)))
+                .when_some(pressed, |button, pressed| button.active(move |style| style.bg(pressed)))
+                .on_click(press)
+        })
+}
+
+fn blend(color: Rgba, black: f32) -> Rgba {
+    Rgba { r: color.r * (1. - black), g: color.g * (1. - black), b: color.b * (1. - black), a: color.a }
+}
+
+fn with_alpha(color: Rgba, alpha: f32) -> Rgba {
+    Rgba { a: color.a * alpha, ..color }
+}
+
+/// The app icon's arch over a shorter leg, in one color (`BrowserOnboardingArchMark`), as an SVG.
+fn arch_mark_svg(color: u32) -> String {
+    format!(
+        r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="33 26 948 541"><path fill="#{color:06x}" d="M195 300C220.8 257.4 278.9 225 330 225C359.5 225 453 257.2 453 282C453 288.1 431.4 300.8 424 313L273.76 557.63Q268 567 257 567L44 567Q33 567 38.71 557.6Z M584 300C537.8 223.9 447.6 165 360 165C325.2 165 305.2 170 273 178C313 89.1 408.1 26 508 26C615.1 26 684.6 80.1 738 168L975.28 557.61Q981 567 970 567L757 567Q746 567 740.29 557.6Z"/></svg>"##
+    )
+}
+
+/// An SVG drawn at `width` × `height` points, 2 pixels a point, as PNG.
+fn rasterize(svg: &str, width: f32, height: f32) -> Option<Vec<u8>> {
+    let tree = resvg::usvg::Tree::from_data(svg.as_bytes(), &resvg::usvg::Options::default()).ok()?;
+    let (pixels_wide, pixels_high) = ((width * 2.) as u32, (height * 2.) as u32);
+    let mut pixmap = resvg::tiny_skia::Pixmap::new(pixels_wide, pixels_high)?;
+    let tree_size = tree.size();
+    let scale = (pixels_wide as f32 / tree_size.width()).min(pixels_high as f32 / tree_size.height());
+    let transform = resvg::tiny_skia::Transform::from_scale(scale, scale).post_translate(
+        (pixels_wide as f32 - tree_size.width() * scale) / 2.,
+        (pixels_high as f32 - tree_size.height() * scale) / 2.,
+    );
+    resvg::render(&tree, transform, &mut pixmap.as_mut());
+    pixmap.encode_png().ok()
+}
+
+/// White grain at up to 7 % over the brand's blue, as the blue field draws it: a picture the field's size.
+fn grain(width: u32, height: u32) -> Option<Vec<u8>> {
+    let mut state: u32 = 0x9e37_79b9;
+    let mut pixels = image::RgbaImage::new(width, height);
+    for pixel in pixels.pixels_mut() {
+        state ^= state << 13;
+        state ^= state >> 17;
+        state ^= state << 5;
+        let alpha = (state % 19) as u8;
+        *pixel = image::Rgba([255, 255, 255, alpha]);
+    }
+    let mut png = Vec::new();
+    pixels.write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png).ok()?;
+    Some(png)
+}
+
+impl Render for Onboarding {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let content = match self.step() {
+            Step::Welcome => self.welcome(window, cx),
+            Step::Import => self.import_step(window, cx),
+            Step::Look => self.look(window, cx),
+            Step::DefaultBrowser => self.default_browser(window, cx),
+            Step::Done => self.done(window, cx),
+        };
+        div()
+            .id("browser.onboarding")
+            .role(Role::Group)
+            .accessibility_id("browser.onboarding")
+            .size_full()
+            .font_family(theme::ui_font_family())
+            .child(content)
+    }
+}
+
+impl Onboarding {
+    /// The blue bookends: centered cream type on the grained blue field, 8 pt below the middle.
+    fn blue_step(&mut self, children: Vec<AnyElement>, window: &Window) -> AnyElement {
+        let bounds = window.bounds();
+        let (width, height) = (f32::from(bounds.size.width) as u32 * 2, f32::from(bounds.size.height) as u32 * 2);
+        let grain = self.picture(&format!("grain:{width}x{height}"), || grain(width, height));
+        div()
+            .relative()
+            .size_full()
+            .bg(rgb(palette::BRAND_BLUE))
+            .when_some(grain, |field, grain| field.child(gpui::img(grain).absolute().top_0().left_0().size_full()))
+            .child(
+                div()
+                    .absolute()
+                    .top(px(8.))
+                    .left_0()
+                    .size_full()
+                    .flex()
+                    .flex_col()
+                    .items_center()
+                    .justify_center()
+                    .children(children),
+            )
+            .into_any_element()
+    }
+
+    fn mark(&mut self, width: f32, height: f32) -> AnyElement {
+        let mark = self.picture(&format!("mark:{width}"), || rasterize(&arch_mark_svg(palette::CREAM), width, height));
+        match mark {
+            Some(mark) => gpui::img(mark).w(px(width)).h(px(height)).flex_none().into_any_element(),
+            None => div().w(px(width)).h(px(height)).into_any_element(),
+        }
+    }
+
+    fn welcome(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        let mark = self.mark(56., 32.);
+        let title = self.headline(t("browser.onboarding.welcome_title"), 46., palette::CREAM, 600., true);
+        let subtitle = div().max_w(px(480.)).text_center().child(label(
+            t("browser.onboarding.welcome_subtitle"),
+            16.,
+            FontWeight::NORMAL,
+            palette::CREAM,
+        ));
+        let start = button(
+            t("browser.onboarding.get_started"),
+            ButtonStyle::Primary,
+            true,
+            cx.listener(|this, _, window, cx| this.advance(window, cx)),
+        );
+        self.blue_step(
+            vec![
+                mark,
+                div().mt(px(28.)).child(title).into_any_element(),
+                div().mt(px(22.)).child(subtitle).into_any_element(),
+                div().mt(px(32.)).child(start).into_any_element(),
+            ],
+            window,
+        )
+    }
+
+    /// A working step on paper: the step counter, the blue title, the subtitle, the step's body, and a bar with an
+    /// optional note at the left and the actions at the right.
+    fn paper_step(
+        &mut self,
+        title: String,
+        subtitle: Option<String>,
+        body: Option<AnyElement>,
+        note: Option<String>,
+        actions: Vec<AnyElement>,
+    ) -> AnyElement {
+        let counted: Vec<Step> =
+            self.steps.iter().copied().filter(|step| !matches!(step, Step::Welcome | Step::Done)).collect();
+        let mut header = div().flex().flex_col();
+        if counted.len() > 1
+            && let Some(index) = counted.iter().position(|step| *step == self.step())
+        {
+            header = header.child(label(
+                tf("browser.onboarding.step_counter", &[&(index + 1).to_string(), &counted.len().to_string()]),
+                12.,
+                FontWeight::MEDIUM,
+                palette::MUTED,
+            ));
+            header = header.child(div().h(px(6.)));
+        }
+        header = header.child(self.headline(title, 30., palette::BRAND_BLUE, 640., false));
+        if let Some(subtitle) = subtitle {
+            header = header.child(div().mt(px(8.)).max_w(px(560.)).child(label(
+                subtitle,
+                14.,
+                FontWeight::NORMAL,
+                palette::MUTED,
+            )));
+        }
+        let mut column = div().absolute().top(px(64.)).left(px(48.)).right(px(48.)).flex().flex_col().child(header);
+        if let Some(body) = body {
+            column = column.child(div().mt(px(28.)).child(body));
+        }
+        div()
+            .relative()
+            .size_full()
+            .bg(rgb(palette::PAPER))
+            .child(column)
+            .when_some(note, |paper, note| {
+                paper.child(
+                    div()
+                        .absolute()
+                        .left(px(48.))
+                        .bottom(px(32.))
+                        .h(px(36.))
+                        .w(px(380.))
+                        .flex()
+                        .items_center()
+                        .child(div().w(px(380.)).child(label(note, 12., FontWeight::NORMAL, palette::MUTED))),
+                )
+            })
+            .child(div().absolute().right(px(40.)).bottom(px(32.)).flex().flex_row().gap(px(10.)).children(actions))
+            .into_any_element()
+    }
+
+    fn import_step(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        let active = window.is_window_active();
+        let leaving = t(if self.steps.len() == 1 { "browser.action.cancel" } else { "browser.onboarding.skip" });
+        if self.profiles.is_empty() {
+            let next = button(
+                t("browser.onboarding.continue"),
+                ButtonStyle::Primary,
+                true,
+                cx.listener(|this, _, window, cx| this.advance(window, cx)),
+            );
+            return self.paper_step(
+                t("browser.onboarding.import_title"),
+                Some(t("browser.onboarding.import_nothing")),
+                None,
+                None,
+                vec![next.into_any_element()],
+            );
+        }
+        let finished = matches!(self.import, ImportState::Finished(_));
+        // Browser tiles, five to a row.
+        let mut rows = div().flex().flex_col().gap(px(12.));
+        let mut row = div().flex().flex_row().gap(px(12.));
+        for index in 0..self.profiles.len() {
+            if index > 0 && index % 5 == 0 {
+                rows = rows.child(row);
+                row = div().flex().flex_row().gap(px(12.));
+            }
+            row = row.child(self.browser_tile(index, cx));
+        }
+        rows = rows.child(row);
+        let mut body = div().flex().flex_col().gap(px(24.)).child(rows);
+        let selected = self.selected.map(|index| self.profiles[index].clone());
+        if let Some(found) = &selected {
+            if found.source.engine() == CoreImportEngine::Safari {
+                body = body.child(div().max_w(px(600.)).child(label(
+                    t("browser.onboarding.safari_export_hint"),
+                    13.,
+                    FontWeight::NORMAL,
+                    palette::INK,
+                )));
+            } else if found.profiles.len() > 1 {
+                let boxes = found
+                    .profiles
+                    .iter()
+                    .map(|profile| {
+                        let directory = profile.directory.clone();
+                        let on = !self.skipped_profiles.contains(&directory);
+                        checkbox(
+                            format!("browser.onboarding.profile.{directory}"),
+                            profile.name.clone(),
+                            on,
+                            !finished,
+                            active,
+                            cx.listener(move |this, _, _, cx| {
+                                if let Some(position) =
+                                    this.skipped_profiles.iter().position(|skipped| *skipped == directory)
+                                {
+                                    this.skipped_profiles.remove(position);
+                                } else {
+                                    this.skipped_profiles.push(directory.clone());
+                                }
+                                cx.notify();
+                            }),
+                        )
+                    })
+                    .collect();
+                body = body.child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .gap(px(10.))
+                        .child(label(t("browser.onboarding.profiles"), 13., FontWeight::SEMIBOLD, palette::INK))
+                        .child(grid(2, 330., boxes)),
+                );
+            }
+            let supported = found.source.supported_items();
+            let boxes = ITEMS
+                .iter()
+                .filter(|(item, ..)| supported.contains(item))
+                .map(|(item, id, title)| {
+                    let item = *item;
+                    checkbox(
+                        format!("browser.onboarding.item.{id}"),
+                        t(title),
+                        !self.unchecked.contains(&item),
+                        !finished,
+                        active,
+                        cx.listener(move |this, _, _, cx| {
+                            if let Some(position) = this.unchecked.iter().position(|unchecked| *unchecked == item) {
+                                this.unchecked.remove(position);
+                            } else {
+                                this.unchecked.push(item);
+                            }
+                            cx.notify();
+                        }),
+                    )
+                })
+                .collect();
+            body = body.child(grid(3, 200., boxes));
+        }
+        let actions = match &self.import {
+            ImportState::Choosing => {
+                let name = selected.as_ref().map(|found| found.source.browser_name()).unwrap_or_default();
+                let skip = button(
+                    leaving,
+                    ButtonStyle::Quiet,
+                    true,
+                    cx.listener(|this, _, window, cx| this.advance(window, cx)),
+                );
+                let import = button(
+                    tf("browser.onboarding.import_from", &[name]),
+                    ButtonStyle::Primary,
+                    selected.is_some(),
+                    cx.listener(|this, _, _, cx| this.run_import(cx)),
+                );
+                vec![skip.into_any_element(), import.into_any_element()]
+            }
+            ImportState::Finished(result) => {
+                body = body.child(div().max_w(px(680.)).child(label(
+                    result.clone(),
+                    13.,
+                    FontWeight::MEDIUM,
+                    palette::INK,
+                )));
+                let next = button(
+                    t("browser.onboarding.continue"),
+                    ButtonStyle::Primary,
+                    true,
+                    cx.listener(|this, _, window, cx| this.advance(window, cx)),
+                );
+                vec![next.into_any_element()]
+            }
+        };
+        let note = selected
+            .as_ref()
+            .filter(|found| {
+                !finished
+                    && found.source.engine() == CoreImportEngine::Chromium
+                    && found.source.keychain_service().is_some()
+            })
+            .map(|_| t("browser.onboarding.import_note"));
+        self.paper_step(
+            t("browser.onboarding.import_title"),
+            Some(t("browser.onboarding.import_subtitle")),
+            Some(body.into_any_element()),
+            note,
+            actions,
+        )
+    }
+
+    /// A browser found here: its icon, its name and when it was last used.
+    fn browser_tile(&mut self, index: usize, cx: &mut Context<Self>) -> AnyElement {
+        let found = self.profiles[index].clone();
+        let selected = self.selected == Some(index);
+        let identifiers = found.source.bundle_identifiers();
+        let icon = self.picture(&format!("browser-icon:{}", found.source.id()), || {
+            openarc_native::settings::installed_app_icon_png(identifiers, 48., 2.)
+        });
+        let detail = found
+            .last_used
+            .map(|seconds| tf("browser.onboarding.used_ago", &[&super::settings::relative_time(seconds)]));
+        let ink = rgb(palette::INK);
+        div()
+            .id(SharedString::from(format!("browser.onboarding.browser.{}", found.source.id())))
+            .role(Role::RadioButton)
+            .accessibility_id(SharedString::from(format!("browser.onboarding.browser.{}", found.source.id())))
+            .aria_label(SharedString::from(found.source.browser_name().to_owned()))
+            .aria_toggled(if selected { gpui::Toggled::True } else { gpui::Toggled::False })
+            .flex_none()
+            .w(px(132.))
+            .h(px(112.))
+            .p(px(1.))
+            .child(
+                div()
+                    .size_full()
+                    .rounded(px(13.))
+                    .bg(rgb(palette::TILE))
+                    .hover(|tile| tile.bg(rgb(palette::TILE_HOVER)))
+                    .when(selected, |tile| tile.border_2().border_color(rgb(palette::BRAND_BLUE)))
+                    .flex()
+                    .flex_col()
+                    .items_center()
+                    .pt(px(if selected { 13. } else { 15. }))
+                    .child(match icon {
+                        Some(icon) => gpui::img(icon).size(px(48.)).into_any_element(),
+                        None => {
+                            div().size(px(40.)).m(px(4.)).rounded(px(9.)).bg(with_alpha(ink, 0.1)).into_any_element()
+                        }
+                    })
+                    .child(div().mt(px(6.)).w(px(116.)).text_center().truncate().child(label(
+                        found.source.browser_name().to_owned(),
+                        13.,
+                        FontWeight::SEMIBOLD,
+                        palette::INK,
+                    )))
+                    .when_some(detail, |tile, detail| {
+                        tile.child(div().mt(px(1.)).w(px(120.)).text_center().truncate().child(label(
+                            detail,
+                            11.,
+                            FontWeight::NORMAL,
+                            palette::MUTED,
+                        )))
+                    }),
+            )
+            .on_click(cx.listener(move |this, _, window, cx| {
+                if this.selected != Some(index) {
+                    this.selected = Some(index);
+                    this.import = ImportState::Choosing;
+                    this.fit(window);
+                    cx.notify();
+                }
+            }))
+            .into_any_element()
+    }
+
+    /// Imports what the shell can bring over from the chosen browser: its site searches. The rest (Spaces,
+    /// bookmarks, passwords, history, sign-ins, extensions) stays with the AppKit interface's importer for now.
+    fn run_import(&mut self, cx: &mut Context<Self>) {
+        let Some(found) = self.selected.map(|index| self.profiles[index].clone()) else { return };
+        let mut parts = Vec::new();
+        if !self.unchecked.contains(&CoreImportItem::SiteSearches)
+            && found.source.supported_items().contains(&CoreImportItem::SiteSearches)
+        {
+            let directories: Vec<std::path::PathBuf> = if found.profiles.is_empty() {
+                vec![std::path::PathBuf::from(&found.profile_directory)]
+            } else {
+                found
+                    .profiles
+                    .iter()
+                    .filter(|profile| !self.skipped_profiles.contains(&profile.directory))
+                    .map(|profile| std::path::PathBuf::from(&profile.directory))
+                    .collect()
+            };
+            let count = super::settings::import_site_searches_from(&directories).unwrap_or(0);
+            if count > 0 {
+                parts.push(format!("{count} {}", t("browser.onboarding.item_site_searches").to_lowercase()));
+            }
+        }
+        self.import = ImportState::Finished(if parts.is_empty() {
+            t("browser.onboarding.import_nothing_done")
+        } else {
+            parts.join(" · ")
+        });
+        cx.notify();
+    }
+
+    fn look(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        let active = window.is_window_active();
+        let side = prefs::choice(prefs::key::SIDEBAR_POSITION, &["left", "right"], "left");
+        let choice = |value: &'static str, title: String, cx: &mut Context<Self>| {
+            let selected = side == value;
+            div()
+                .id(SharedString::from(format!("browser.onboarding.sidebar.{value}")))
+                .role(Role::RadioButton)
+                .accessibility_id(SharedString::from(format!("browser.onboarding.sidebar.{value}")))
+                .aria_label(SharedString::from(title.clone()))
+                .aria_toggled(if selected { gpui::Toggled::True } else { gpui::Toggled::False })
+                .w(px(200.))
+                .h(px(150.))
+                .p(px(1.))
+                .child(sidebar_picture(value == "left", selected, title))
+                .on_click(cx.listener(move |_, _, _, cx| {
+                    prefs::set_text(prefs::key::SIDEBAR_POSITION, Some(value));
+                    cx.notify();
+                }))
+        };
+        let pictures = div()
+            .flex()
+            .flex_row()
+            .gap(px(16.))
+            .child(choice("left", t("browser.onboarding.sidebar_left"), cx))
+            .child(choice("right", t("browser.onboarding.sidebar_right"), cx));
+        let toolbar_on = prefs::flag("browser.settings.siteURLToolbarEnabled", false);
+        let bookmarks_on = prefs::flag(prefs::key::BOOKMARKS_BAR, false);
+        let options = div()
+            .flex()
+            .flex_col()
+            .gap(px(10.))
+            .child(checkbox(
+                "browser.onboarding.toolbar".to_owned(),
+                t("browser.onboarding.show_toolbar"),
+                toolbar_on,
+                true,
+                active,
+                cx.listener(move |_, _, _, cx| {
+                    prefs::set_flag("browser.settings.siteURLToolbarEnabled", !toolbar_on);
+                    cx.notify();
+                }),
+            ))
+            .child(checkbox(
+                "browser.onboarding.bookmarks".to_owned(),
+                t("browser.settings.content.show_bookmarks_bar"),
+                bookmarks_on,
+                true,
+                active,
+                cx.listener(move |_, _, _, cx| {
+                    prefs::set_flag(prefs::key::BOOKMARKS_BAR, !bookmarks_on);
+                    cx.notify();
+                }),
+            ));
+        let next = button(
+            t("browser.onboarding.continue"),
+            ButtonStyle::Primary,
+            true,
+            cx.listener(|this, _, window, cx| this.advance(window, cx)),
+        );
+        self.paper_step(
+            t("browser.onboarding.look_title"),
+            Some(t("browser.onboarding.look_subtitle")),
+            Some(div().flex().flex_col().gap(px(24.)).child(pictures).child(options).into_any_element()),
+            None,
+            vec![next.into_any_element()],
+        )
+    }
+
+    fn default_browser(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        if openarc_native::settings::is_default_browser() {
+            let next = button(
+                t("browser.onboarding.continue"),
+                ButtonStyle::Primary,
+                true,
+                cx.listener(|this, _, window, cx| this.advance(window, cx)),
+            );
+            return self.paper_step(
+                t("browser.onboarding.default_done"),
+                None,
+                None,
+                None,
+                vec![next.into_any_element()],
+            );
+        }
+        let not_now = button(
+            t("browser.onboarding.not_now"),
+            ButtonStyle::Quiet,
+            true,
+            cx.listener(|this, _, window, cx| this.advance(window, cx)),
+        );
+        let set = button(
+            t("browser.onboarding.set_default"),
+            ButtonStyle::Primary,
+            true,
+            cx.listener(|this, _, window, cx| {
+                openarc_native::settings::set_default_browser();
+                this.advance(window, cx);
+            }),
+        );
+        self.paper_step(
+            t("browser.onboarding.default_title"),
+            Some(t("browser.onboarding.default_subtitle")),
+            None,
+            None,
+            vec![not_now.into_any_element(), set.into_any_element()],
+        )
+    }
+
+    fn done(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        let tips = [
+            ("⌘T", "browser.onboarding.tip_command_bar"),
+            ("⌘S", "browser.onboarding.tip_sidebar"),
+            ("⌃⇧=", "browser.onboarding.tip_split"),
+            ("⇧⌘D", "browser.onboarding.tip_toolbar"),
+        ];
+        let cream = rgb(palette::CREAM);
+        let grid = div().flex().flex_col().gap(px(12.)).children(tips.iter().map(|(keys, tip)| {
+            div()
+                .flex()
+                .flex_row()
+                .items_center()
+                .gap(px(16.))
+                .child(
+                    div().w(px(64.)).flex().justify_end().child(
+                        div()
+                            .h(px(28.))
+                            .min_w(px(44.))
+                            .px(px(10.))
+                            .rounded(px(5.))
+                            .border(px(1.5))
+                            .border_color(with_alpha(cream, 0.8))
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .child(label(*keys, 14., FontWeight::SEMIBOLD, palette::CREAM)),
+                    ),
+                )
+                .child(label(t(tip), 14., FontWeight::NORMAL, palette::CREAM))
+        }));
+        let mark = self.mark(44., 25.);
+        let title = self.headline(t("browser.onboarding.done_title"), 40., palette::CREAM, 640., true);
+        let start = button(
+            t("browser.onboarding.start"),
+            ButtonStyle::Primary,
+            true,
+            cx.listener(|this, _, window, cx| this.advance(window, cx)),
+        );
+        self.blue_step(
+            vec![
+                mark,
+                div().mt(px(20.)).child(title).into_any_element(),
+                div().mt(px(30.)).child(grid).into_any_element(),
+                div().mt(px(36.)).child(start).into_any_element(),
+            ],
+            window,
+        )
+    }
+}
+
+/// Checkboxes in columns of one width, rows 10 pt apart and columns 24 pt apart.
+fn grid(columns: usize, width: f32, boxes: Vec<gpui::Stateful<gpui::Div>>) -> gpui::Div {
+    let mut grid = div().flex().flex_col().gap(px(10.));
+    let mut row = div().flex().flex_row().gap(px(24.));
+    for (index, check) in boxes.into_iter().enumerate() {
+        if index > 0 && index % columns == 0 {
+            grid = grid.child(row);
+            row = div().flex().flex_row().gap(px(24.));
+        }
+        row = row.child(div().w(px(width)).child(check));
+    }
+    grid.child(row)
+}
+
+/// `NSButton(checkboxWithTitle:)` in the light appearance: a 14 pt box, the accent's with a white check when on,
+/// and its title in the ink.
+fn checkbox(
+    id: String,
+    title: String,
+    on: bool,
+    enabled: bool,
+    active: bool,
+    toggle: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+) -> gpui::Stateful<gpui::Div> {
+    let check = symbols::symbol("checkmark", 10., Weight::Bold);
+    let accent = Rgba::from(theme::accent_color());
+    let box_ = div().flex_none().size(px(14.)).rounded(px(3.5)).flex().items_center().justify_center().map(|box_| {
+        if on && active {
+            box_.bg(accent)
+                .child(svg().path(check.path).w(check.size.width).h(check.size.height).text_color(gpui::white()))
+        } else if on {
+            // A window in the background grays its checkboxes: a dark check on a gray box.
+            box_.bg(rgb(0xdbdbdb))
+                .child(svg().path(check.path).w(check.size.width).h(check.size.height).text_color(rgb(0x212121)))
+        } else {
+            box_.bg(gpui::white()).border_1().border_color(Rgba { r: 0., g: 0., b: 0., a: 0.25 })
+        }
+    });
+    div()
+        .id(SharedString::from(id.clone()))
+        .role(Role::CheckBox)
+        .accessibility_id(SharedString::from(id))
+        .aria_label(SharedString::from(title.clone()))
+        .aria_toggled(if on { gpui::Toggled::True } else { gpui::Toggled::False })
+        .flex()
+        .flex_row()
+        .items_center()
+        .gap(px(6.))
+        .when(!enabled, |check| check.opacity(0.5))
+        .child(box_)
+        .child(div().min_w_0().truncate().child(label(title, 13., FontWeight::NORMAL, palette::INK)))
+        .when(enabled, |check| check.on_click(toggle))
+}
+
+/// A small window drawing with the sidebar on one side (`BrowserOnboardingSidebarChoice`).
+fn sidebar_picture(left: bool, selected: bool, title: String) -> gpui::Div {
+    let ink = rgb(palette::INK);
+    let blue = rgb(palette::BRAND_BLUE);
+    let cream = rgb(palette::CREAM);
+    let (frame_x, frame_y, frame_width, frame_height) = (19., 15., 160., 92.);
+    let sidebar_width = 40.;
+    let sidebar_x = if left { frame_x + 4. } else { frame_x + frame_width - 4. - sidebar_width };
+    let page_x = if left { sidebar_x + sidebar_width + 8. } else { frame_x + 8. };
+    let page_width = frame_width - sidebar_width - 20.;
+    let mut tile = div()
+        .relative()
+        .size_full()
+        .rounded(px(13.))
+        .bg(rgb(palette::TILE))
+        .hover(|tile| tile.bg(rgb(palette::TILE_HOVER)))
+        .when(selected, |tile| tile.border_2().border_color(blue))
+        .child(
+            div()
+                .absolute()
+                .left(px(frame_x))
+                .top(px(frame_y))
+                .w(px(frame_width))
+                .h(px(frame_height))
+                .rounded(px(7.))
+                .bg(rgb(palette::PAPER))
+                .border_1()
+                .border_color(with_alpha(ink, 0.35)),
+        )
+        .child(
+            div()
+                .absolute()
+                .left(px(sidebar_x))
+                .top(px(frame_y + 4.))
+                .w(px(sidebar_width))
+                .h(px(frame_height - 8.))
+                .rounded(px(4.))
+                .bg(with_alpha(blue, if selected { 0.9 } else { 0.35 })),
+        );
+    for row in 0..4 {
+        tile = tile.child(
+            div()
+                .absolute()
+                .left(px(sidebar_x + 6.))
+                .top(px(frame_y + 4. + 10. + row as f32 * 12.))
+                .w(px(sidebar_width - 12.))
+                .h(px(5.))
+                .rounded(px(2.5))
+                .bg(with_alpha(cream, 0.85)),
+        );
+    }
+    for (row, fraction) in [0.9, 0.7, 0.8, 0.5].into_iter().enumerate() {
+        tile = tile.child(
+            div()
+                .absolute()
+                .left(px(page_x))
+                .top(px(frame_y + 14. + row as f32 * 14.))
+                .w(px(page_width * fraction))
+                .h(px(6.))
+                .rounded(px(3.))
+                .bg(with_alpha(ink, 0.14)),
+        );
+    }
+    tile.child(div().absolute().left(px(7.)).top(px(117.)).w(px(184.)).text_center().child(label(
+        title,
+        13.,
+        if selected { FontWeight::SEMIBOLD } else { FontWeight::NORMAL },
+        palette::INK,
+    )))
+}
