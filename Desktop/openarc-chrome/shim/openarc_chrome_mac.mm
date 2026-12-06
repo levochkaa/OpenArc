@@ -320,6 +320,39 @@ bool oa_chrome_load(const char* framework_binary) {
   return g_main != nullptr;
 }
 
+/// Where downloads go, as the Mac app's `BrowserDownloadLocation`: the folder chosen in Settings while it exists,
+/// else the user's Downloads folder.
+static NSString* DownloadDirectory(void) {
+  NSString* custom = [NSUserDefaults.standardUserDefaults stringForKey:@"browser.settings.downloadDirectoryPath"];
+  BOOL isDirectory = NO;
+  if (custom.length && [NSFileManager.defaultManager fileExistsAtPath:custom isDirectory:&isDirectory] && isDirectory) {
+    return custom;
+  }
+  NSURL* downloads = [NSFileManager.defaultManager URLsForDirectory:NSDownloadsDirectory
+                                                          inDomains:NSUserDomainMask].firstObject;
+  return downloads.path ?: NSTemporaryDirectory();
+}
+
+/// Downloads go to the folder chosen in Settings, also after it changes, as the Mac app tells the engine.
+static void FollowDownloadDirectory(void) {
+  Class<BrowserChromeEngine> engine = Engine();
+  if (![(Class)engine respondsToSelector:@selector(setDownloadDirectory:)]) {
+    return;
+  }
+  __block NSString* directory = DownloadDirectory();
+  [engine setDownloadDirectory:directory];
+  [NSNotificationCenter.defaultCenter addObserverForName:NSUserDefaultsDidChangeNotification
+                                                  object:nil
+                                                   queue:NSOperationQueue.mainQueue
+                                              usingBlock:^(NSNotification*) {
+                                                NSString* current = DownloadDirectory();
+                                                if (![current isEqualToString:directory]) {
+                                                  directory = current;
+                                                  [engine setDownloadDirectory:current];
+                                                }
+                                              }];
+}
+
 int oa_chrome_main(int argc,
                    const char** argv,
                    const oa_chrome_callbacks* callbacks,
@@ -327,6 +360,7 @@ int oa_chrome_main(int argc,
                    void* ready_context) {
   g_callbacks = *callbacks;
   return g_main(argc, argv, ^{
+    FollowDownloadDirectory();
     ready(ready_context);
   });
 }
