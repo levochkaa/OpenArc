@@ -104,8 +104,7 @@ class Copy:
             if helper_id.startswith(original):
                 set_identity(plist, self.bundle_id + helper_id[len(original):], None)
         if self.gpui:
-            library = ROOT / "Desktop" / "target" / "debug" / LIBRARY
-            shutil.copy2(library, frameworks / LIBRARY)
+            shutil.copy2(shell_library(), frameworks / LIBRARY)
             run(["/usr/bin/install_name_tool", "-id", f"@rpath/{LIBRARY}", str(frameworks / LIBRARY)])
         entitlements = WORK / "entitlements.plist"
         entitlements.write_bytes(plistlib.dumps({"com.apple.security.get-task-allow": True}))
@@ -124,7 +123,7 @@ class Copy:
         """Builds the shell and puts the library into the GPUI copy, so a run shows the current code."""
         subprocess.run([str(ROOT / "script" / "gpui_shell.sh"), "build"], check=True)
         frameworks = self.app / "Contents" / "Frameworks"
-        library = ROOT / "Desktop" / "target" / "debug" / LIBRARY
+        library = shell_library()
         shutil.copy2(library, frameworks / LIBRARY)
         run(["/usr/bin/install_name_tool", "-id", f"@rpath/{LIBRARY}", str(frameworks / LIBRARY)])
         identity = signing_identity()
@@ -313,6 +312,13 @@ def set_identity(plist: Path, bundle_id: str, name: str | None) -> None:
 
 
 @functools.cache
+def shell_library() -> Path:
+    """The library `gpui_shell.sh build` made last: on the build host, or here."""
+    output = subprocess.run([str(ROOT / "script" / "gpui_shell.sh"), "library"], check=True, capture_output=True,
+                            text=True).stdout
+    return Path(output.strip())
+
+
 def signing_identity() -> str:
     output = run(["/usr/bin/security", "find-identity", "-v", "-p", "codesigning"], check=False).stdout
     for line in output.splitlines():

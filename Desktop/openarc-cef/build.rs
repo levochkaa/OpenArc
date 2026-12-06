@@ -26,8 +26,16 @@ fn main() {
 
     // Windows builds the wrapper from its sources with the same compiler as the layer (clang-cl under
     // cargo-xwin, or MSVC), so both agree on the C runtime; elsewhere CEF's CMake files build it.
-    let wrapper =
-        if target_os == "windows" { build_wrapper_with_cc(&cef_dir) } else { build_wrapper(&cef_dir, &target_os) };
+    // A Mac build on another host (the Linux build host's cross-build) has no Darwin CMake toolchain, so `cc` builds
+    // the wrapper there too.
+    let cross_mac = target_os == "macos" && env::var("HOST").is_ok_and(|host| !host.contains("apple-darwin"));
+    let wrapper = if target_os == "windows" {
+        build_wrapper_with_cc(&cef_dir)
+    } else if cross_mac {
+        build_mac_wrapper_with_cc(&cef_dir)
+    } else {
+        build_wrapper(&cef_dir, &target_os)
+    };
 
     let shared_sources = repository.join("Sources");
     let mut build = cc::Build::new();
@@ -104,6 +112,27 @@ fn build_wrapper_with_cc(cef_dir: &Path) -> Option<PathBuf> {
         .define("UNICODE", None)
         .define("_UNICODE", None)
         .define("NDEBUG", None)
+        .warnings(false)
+        .files(sources)
+        .compile("cef_dll_wrapper");
+    None
+}
+
+/// Builds `libcef_dll_wrapper` from its sources with `cc` for a Mac target on another host. `cc` links it itself.
+fn build_mac_wrapper_with_cc(cef_dir: &Path) -> Option<PathBuf> {
+    let mut sources = Vec::new();
+    collect_sources(&cef_dir.join("libcef_dll"), &mut sources);
+    sources.retain(|path| !path.to_string_lossy().ends_with("_win.cc"));
+    // The shell starts no sandbox, as the CMake build's USE_SANDBOX=OFF.
+    sources.push(cef_dir.join("libcef_dll/wrapper/cef_scoped_library_loader_mac.mm"));
+    cc::Build::new()
+        .cpp(true)
+        .std("c++20")
+        .include(cef_dir)
+        .define("WRAPPING_CEF_SHARED", None)
+        .define("NDEBUG", None)
+        .flag("-fno-exceptions")
+        .flag("-fno-rtti")
         .warnings(false)
         .files(sources)
         .compile("cef_dll_wrapper");

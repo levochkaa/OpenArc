@@ -133,6 +133,18 @@ work, and a shortcut holds Ctrl down in the shell's thread's keyboard state whil
 and the shell's window is behind the user's windows. The profile is
 `%LOCALAPPDATA%\OpenArc` (`OPENARC_DATA_DIR` replaces it); CEF's log is `CEF\cef.log` in it.
 
+## Building the Mac shell on the Linux build host
+
+On a Mac, `build`, `stage`, `run`, `test` and `check` compile on the Linux build host (`wsl`) when it answers, so
+the Mac's cores stay free for its own work: the sources go to a tree at the checkout's own path there
+(`/Users/lev/…`, so the paths compiled in stay the Mac's), Cargo cross-compiles for `aarch64-apple-darwin` with
+Chromium's clang and `ld64.lld` and the macOS SDK of the CEF build root (`~/cef-mac`), CEF's wrapper builds with
+`cc` against `~/cef-mac/artifacts/dist`, and GPUI's shaders, which need Apple's Metal compiler, compile when the
+app starts (`gpui_runtime_shaders`). The library comes back to `Desktop/target/remote/<profile>`
+(`script/gpui_shell.sh library` prints the one the last build made, as `parity.py` takes it); the test
+executables come back and run on the Mac. Warnings fail every build there. `OPENARC_GPUI_BUILD_HOST=local` builds on
+the Mac, `OPENARC_GPUI_BUILD_HOST=<host>` on another host with the same layout.
+
 ## Building and checking on Linux
 
 The shell builds on the Linux build host (`wsl`, Ubuntu 22.04) against CEF's prebuilt Linux distribution of the same

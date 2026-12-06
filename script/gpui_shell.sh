@@ -32,6 +32,12 @@ Actions:
                its close button) and windows-stop (ends the process) follow.
   test         Run the shell's Rust tests.
   check        Build with warnings as errors and run the tests.
+  library      Print the path of the library the last macOS `build` made.
+
+On a Mac, build, stage, run, test and check compile on the Linux build host when it answers (cross to
+aarch64-apple-darwin with Chromium's clang and the Mac SDK of its CEF build root), in a tree at the same path as
+this checkout, so the Mac's cores stay free; the library comes back to Desktop/target/remote, the tests come back
+and run here. OPENARC_GPUI_BUILD_HOST=local builds on the Mac; OPENARC_GPUI_BUILD_HOST=HOST picks another host.
   credits      Rewrite the shell's Rust crates section of Sources/Browser/Resources/Credits.html (after a crate
                update or a new GPUI).
 
@@ -83,12 +89,96 @@ run_cargo() {
   (cd "$DESKTOP_DIR" && env -u SDKROOT -u IPHONEOS_DEPLOYMENT_TARGET MACOSX_DEPLOYMENT_TARGET=14.0 cargo "$@")
 }
 
+DESKTOP_HOST="${OPENARC_DESKTOP_HOST:-wsl}"
+MAC_BUILD_HOST="${OPENARC_GPUI_BUILD_HOST:-$DESKTOP_HOST}"
+MAC_TARGET="aarch64-apple-darwin"
+REMOTE_LIBRARY_DIR="$DESKTOP_DIR/target/remote"
+
+# The checkout's files the shell's build reads, for the build hosts.
+SYNC_PATHS=(Desktop ThirdParty/gpui Core Sources/Shared Sources/Browser/ChromeEngine/BrowserChromeEngine.h
+  Sources/Browser/Resources/OpenArcPageTools.js Sources/Browser/Resources/en.lproj/Localizable.strings
+  Sources/BrowseriOS/Resources/Reader/Readability.js Sources/BrowseriOS/Resources/Reader/Readability-readerable.js)
+
+# Whether this Mac's builds go to the build host: it is set and answers.
+remote_mac_build() {
+  [[ "$(uname)" == "Darwin" && "$MAC_BUILD_HOST" != "local" ]] &&
+    ssh -o ConnectTimeout=5 -o BatchMode=yes "$MAC_BUILD_HOST" true 2>/dev/null
+}
+
+# Runs Cargo for the Mac on the build host, in a tree at this checkout's own path: the paths compiled in
+# (`CARGO_MANIFEST_DIR`, debug info) stay the Mac's. One build at a time there.
+remote_mac_cargo() {
+  (cd "$ROOT_DIR" && rsync -az --delete --exclude target --exclude .git -R "${SYNC_PATHS[@]}" \
+    --rsync-path="mkdir -p '$ROOT_DIR' && rsync" "$MAC_BUILD_HOST:$ROOT_DIR/")
+  # shellcheck disable=SC2029 # expanded here on purpose
+  ssh "$MAC_BUILD_HOST" "set -e
+    export PATH=\$HOME/.cargo/bin:\$HOME/cef-mac/chromium/src/third_party/llvm-build/Release+Asserts/bin:\$PATH
+    sdk=\$HOME/cef-mac/xcode_binaries/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX26.5.sdk
+    [ -d \$sdk ] || { echo 'no Mac SDK at '\$sdk' (script/cef_remote_build.sh sets it up)' >&2; exit 1; }
+    rustup target list --installed | grep -qx $MAC_TARGET || rustup target add $MAC_TARGET
+    flags=\"--target=arm64-apple-macos14.0 -isysroot \$sdk\"
+    export SDKROOT=\$sdk MACOSX_DEPLOYMENT_TARGET=14.0 OPENARC_CEF_DIR=\$HOME/cef-mac/artifacts/dist
+    export CC_aarch64_apple_darwin=clang CXX_aarch64_apple_darwin=clang++ AR_aarch64_apple_darwin=llvm-ar
+    export CFLAGS_aarch64_apple_darwin=\"\$flags\" CXXFLAGS_aarch64_apple_darwin=\"\$flags\"
+    export CARGO_TARGET_AARCH64_APPLE_DARWIN_LINKER=clang
+    # Warnings fail every build here, so build and check share one set of compiled crates.
+    export RUSTFLAGS=\"-D warnings -C link-arg=--target=arm64-apple-macos14.0 -C link-arg=-isysroot -C link-arg=\$sdk -C link-arg=-fuse-ld=lld\"
+    cd '$DESKTOP_DIR' && mkdir -p target
+    exec flock target/.openarc-mac-build nice cargo $* --target $MAC_TARGET"
+}
+
 build() {
-  if [[ "$(uname)" == "Darwin" ]]; then
+  if remote_mac_build; then
+    echo "Building on $MAC_BUILD_HOST (OPENARC_GPUI_BUILD_HOST=local builds here)" >&2
+    remote_mac_cargo build -p openarc-desktop --lib ${cargo_profile[@]+"${cargo_profile[@]}"}
+    mkdir -p "$REMOTE_LIBRARY_DIR/$profile"
+    rsync -a "$MAC_BUILD_HOST:$DESKTOP_DIR/target/$MAC_TARGET/$profile/$LIBRARY_NAME" "$REMOTE_LIBRARY_DIR/$profile/"
+  elif [[ "$(uname)" == "Darwin" ]]; then
     run_cargo build -p openarc-desktop --lib ${cargo_profile[@]+"${cargo_profile[@]}"}
   else
     run_cargo build -p openarc-desktop --bin openarc ${cargo_profile[@]+"${cargo_profile[@]}"}
   fi
+}
+
+# The library the last build made: the build host's when it is newer than one built here.
+library_path() {
+  local local_library="$DESKTOP_DIR/target/$profile/$LIBRARY_NAME"
+  local remote_library="$REMOTE_LIBRARY_DIR/$profile/$LIBRARY_NAME"
+  if [[ -f "$remote_library" && (! -f "$local_library" || "$remote_library" -nt "$local_library") ]]; then
+    printf '%s\n' "$remote_library"
+  else
+    printf '%s\n' "$local_library"
+  fi
+}
+
+# The tests: compiled on the build host and run here, or all of it here.
+run_tests() {
+  if remote_mac_build; then
+    echo "Building the tests on $MAC_BUILD_HOST (OPENARC_GPUI_BUILD_HOST=local builds here)" >&2
+    local listing tests executable status=0
+    listing="$(remote_mac_cargo test --workspace --no-run --message-format=json \
+      ${cargo_profile[@]+"${cargo_profile[@]}"} | python3 -c '
+import json, sys
+for line in sys.stdin:
+    try:
+        message = json.loads(line)
+    except ValueError:
+        continue
+    if message.get("reason") == "compiler-artifact" and message.get("executable") and message["profile"]["test"]:
+        print(message["executable"])
+')"
+    # A folder of this run's own: two runs at once must not take each other's tests away.
+    mkdir -p "$DESKTOP_DIR/target/remote"
+    tests="$(mktemp -d "$DESKTOP_DIR/target/remote/tests.XXXXXX")"
+    for executable in $listing; do
+      rsync -a "$MAC_BUILD_HOST:$executable" "$tests/"
+      echo "Running $(basename "$executable")" >&2
+      (cd "$DESKTOP_DIR" && "$tests/$(basename "$executable")") || status=1
+    done
+    rm -rf "$tests"
+    return "$status"
+  fi
+  run_cargo test --workspace ${cargo_profile[@]+"${cargo_profile[@]}"}
 }
 
 signing_identity() {
@@ -107,7 +197,8 @@ stage() {
     exit 2
   fi
   build
-  local library="$DESKTOP_DIR/target/$profile/$LIBRARY_NAME"
+  local library
+  library="$(library_path)"
   local destination="$app/Contents/Frameworks/$LIBRARY_NAME"
   local identity
   identity="$(signing_identity "$app")"
@@ -155,7 +246,7 @@ run_copy() {
       plutil -replace CFBundleIdentifier -string "$COPY_BUNDLE_ID${helper_id#"$original_id"}" "$helper/Contents/Info.plist"
     fi
   done
-  cp "$DESKTOP_DIR/target/$profile/$LIBRARY_NAME" "$contents/Frameworks/$LIBRARY_NAME"
+  cp "$(library_path)" "$contents/Frameworks/$LIBRARY_NAME"
   install_name_tool -id "@rpath/$LIBRARY_NAME" "$contents/Frameworks/$LIBRARY_NAME"
 
   local identity entitlements="$COPY_DIR/entitlements.plist"
@@ -196,17 +287,13 @@ PLIST
   echo "$pid"
 }
 
-DESKTOP_HOST="${OPENARC_DESKTOP_HOST:-wsl}"
 REMOTE_ROOT="openarc-desktop"
 CEF_DISTRIBUTION="cef_binary_158.0.7+g8900448+chromium-158.0.8127.108"
 WINDOWS_DIR="${OPENARC_WINDOWS_DIR:-/mnt/c/Users/lev/OpenArcGPUI}"
 WINDOWS_DIR_NATIVE='C:\Users\lev\OpenArcGPUI'
 
 sync_sources() {
-  (cd "$ROOT_DIR" && rsync -az --delete --exclude target --exclude .git -R Desktop ThirdParty/gpui Core \
-    Sources/Shared Sources/Browser/ChromeEngine/BrowserChromeEngine.h Sources/Browser/Resources/OpenArcPageTools.js \
-    Sources/Browser/Resources/en.lproj/Localizable.strings \
-    Sources/BrowseriOS/Resources/Reader/Readability.js Sources/BrowseriOS/Resources/Reader/Readability-readerable.js \
+  (cd "$ROOT_DIR" && rsync -az --delete --exclude target --exclude .git -R "${SYNC_PATHS[@]}" \
     "$DESKTOP_HOST:$REMOTE_ROOT/src/")
 }
 
@@ -337,10 +424,16 @@ case "$action" in
   run) run_copy ;;
   stop) stop_copy ;;
   credits) python3 "$ROOT_DIR/script/rust_core_credits.py" --gpui-shell ;;
-  test) run_cargo test --workspace ${cargo_profile[@]+"${cargo_profile[@]}"} ;;
+  test) run_tests ;;
+  library) library_path ;;
   check)
-    RUSTFLAGS="${RUSTFLAGS:-} -D warnings" run_cargo build --workspace ${cargo_profile[@]+"${cargo_profile[@]}"}
-    run_cargo test --workspace ${cargo_profile[@]+"${cargo_profile[@]}"}
+    if remote_mac_build; then
+      echo "Checking on $MAC_BUILD_HOST (OPENARC_GPUI_BUILD_HOST=local checks here)" >&2
+      remote_mac_cargo build --workspace ${cargo_profile[@]+"${cargo_profile[@]}"}
+    else
+      RUSTFLAGS="${RUSTFLAGS:-} -D warnings" run_cargo build --workspace ${cargo_profile[@]+"${cargo_profile[@]}"}
+    fi
+    run_tests
     ;;
   *)
     usage >&2

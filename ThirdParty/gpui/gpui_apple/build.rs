@@ -1,13 +1,15 @@
 #![allow(clippy::disallowed_methods, reason = "build scripts are exempt")]
 
 fn main() {
-    #[cfg(any(target_os = "macos", target_os = "ios"))]
-    apple_build::run();
+    println!("cargo::rustc-check-cfg=cfg(gpui_runtime_shaders)");
+    // The target decides, not the host: a Mac build cross-compiled on Linux runs this script on Linux.
+    let target_os = std::env::var("CARGO_CFG_TARGET_OS").unwrap_or_default();
+    if target_os == "macos" || target_os == "ios" {
+        apple_build::run();
+    }
 }
 
-#[cfg(any(target_os = "macos", target_os = "ios"))]
 mod apple_build {
-    #[cfg(not(feature = "runtime_shaders"))]
     use std::ffi::OsString;
     use std::{
         env,
@@ -19,10 +21,14 @@ mod apple_build {
     pub fn run() {
         let header_path = generate_shader_bindings();
 
-        #[cfg(feature = "runtime_shaders")]
-        emit_stitched_shaders(&header_path);
-        #[cfg(not(feature = "runtime_shaders"))]
-        compile_metal_shaders(&header_path);
+        // Only an Apple host has the Metal compiler; a cross build compiles the shaders when the app starts.
+        let apple_host = env::var("HOST").is_ok_and(|host| host.contains("apple"));
+        if cfg!(feature = "runtime_shaders") || !apple_host {
+            emit_stitched_shaders(&header_path);
+            println!("cargo:rustc-cfg=gpui_runtime_shaders");
+        } else {
+            compile_metal_shaders(&header_path);
+        }
     }
 
     fn generate_shader_bindings() -> PathBuf {
@@ -107,7 +113,6 @@ mod apple_build {
 
     /// To enable runtime compilation, we need to "stitch" the shaders file with the generated header
     /// so that it is self-contained.
-    #[cfg(feature = "runtime_shaders")]
     fn emit_stitched_shaders(header_path: &Path) {
         fn stitch_header(header: &Path, shader_path: &Path) -> std::io::Result<PathBuf> {
             let header_contents = std::fs::read_to_string(header)?;
@@ -124,7 +129,6 @@ mod apple_build {
         println!("cargo:rerun-if-changed={shader_source_path}");
     }
 
-    #[cfg(not(feature = "runtime_shaders"))]
     fn compile_metal_shaders(header_path: &Path) {
         use std::process::{self, Command};
 
