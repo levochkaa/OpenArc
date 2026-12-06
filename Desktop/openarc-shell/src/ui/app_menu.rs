@@ -150,8 +150,14 @@ pub fn key_bindings(primary: &str) -> Vec<KeyBinding> {
     bindings
 }
 
+thread_local! {
+    /// The state the menus were set for last, so they can be set again as the keys change.
+    static LAST: std::cell::RefCell<MenuState> = std::cell::RefCell::new(MenuState::default());
+}
+
 /// Sets the app menus for the window's state.
 pub fn set(state: &MenuState, cx: &gpui::App) {
+    LAST.with(|last| last.replace(state.clone()));
     cx.set_menus(menus(state));
     openarc_native::full_screen_shortcut();
     // AppKit lists the windows anew, front first; the Window menu keeps them oldest first.
@@ -448,4 +454,10 @@ pub fn menus(state: &MenuState) -> Vec<Menu> {
             ])),
         ]),
     ]
+}
+
+/// Sets the menus again for the last state, as after the shortcuts changed.
+pub fn refresh(cx: &gpui::App) {
+    let state = LAST.with(|last| last.borrow().clone());
+    set(&state, cx);
 }

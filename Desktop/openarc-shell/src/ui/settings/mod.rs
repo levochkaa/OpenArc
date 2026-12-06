@@ -17,7 +17,7 @@ mod max;
 pub mod prefs;
 mod profiles;
 mod shortcut_catalog;
-mod shortcuts;
+pub(crate) mod shortcuts;
 pub mod strings;
 
 use std::{collections::HashMap, sync::Arc};

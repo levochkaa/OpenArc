@@ -963,6 +963,10 @@ def play(steps: list[dict], out: Path, pointer: bool, mac_free: bool = False) ->
             raise SystemExit("run `script/gpui_shell/parity.py prepare APP` first")
         copy.stop()
         copy.reset_defaults()
+        overrides = next((step["shortcut_overrides"] for step in steps if "shortcut_overrides" in step), None)
+        if overrides:
+            run(["/usr/bin/defaults", "write", copy.bundle_id, "browser.settings.shortcutOverrides", "-data",
+                 json.dumps(overrides).encode().hex()])
         copy.restore_profile()
         if any(step.get("easel_fixture") for step in steps):
             add_easel_fixture(SUPPORT / f"Session-{copy.suffix}")
@@ -1850,6 +1854,16 @@ SIDEBAR_SIDE_STEPS: list[dict] = [
      "gpui_action": "openarc::ToggleSidebarPosition", "capture": "window", "settle": 1.5},
 ]
 SCENARIO.extend(SIDEBAR_SIDE_STEPS)
+# A shortcut recorded in Settings ▸ Shortcuts (both interfaces store the same overrides, written here before the
+# copies start): ⌃⌘S toggles the sidebar and ⌘S no longer does. They run only when named, as the override would change
+# the other steps' keys.
+RECORDED_SHORTCUT = {"toggleSidebar": {"keyEquivalent": "s", "modifiersRawValue": 1 << 20 | 1 << 18}}
+SHORTCUT_STEPS: list[dict] = [
+    {"name": name, "keys": keys, "settle": 1.5, "shortcut_overrides": RECORDED_SHORTCUT}
+    for name, keys in (("shortcut-old-key", ["cmd", "s"]), ("shortcut-recorded", ["ctrl", "cmd", "s"]),
+                       ("shortcut-recorded-back", ["ctrl", "cmd", "s"]))
+]
+SCENARIO.extend(SHORTCUT_STEPS)
 
 
 # MARK: - Settings
@@ -2345,7 +2359,8 @@ def main() -> None:
         build_tools()
         # Steps on the fixture's own Easel run only when named: the Easel adds a row to the sidebar.
         steps = [s for s in SCENARIO
-                 if (s["name"] in options.names if options.names else not s.get("easel_fixture"))]
+                 if (s["name"] in options.names if options.names
+                     else not s.get("easel_fixture") and not s.get("shortcut_overrides"))]
         if options.names and "window" not in options.names:
             steps.insert(0, SCENARIO[0])
         shutil.rmtree(options.out, ignore_errors=True)

@@ -1,0 +1,156 @@
+//! The shortcuts the person recorded in Settings ▸ Shortcuts, applied to the shell's keys as the Mac app's
+//! `BrowserShortcutStore` applies them to its menus: a command given another shortcut leaves its default keys and
+//! takes the new ones, a command whose shortcut was removed takes none. The overrides are the ones both interfaces
+//! store (`browser.settings.shortcutOverrides`); a command the shell does not do yet keeps no keys here.
+
+use gpui::{Action, App, KeyBinding, NoAction};
+use openarc_core::shortcuts::CoreShortcut;
+
+use super::{settings, small_window, window};
+
+const COMMAND: u64 = 1 << 20;
+const SHIFT: u64 = 1 << 17;
+const OPTION: u64 = 1 << 19;
+const CONTROL: u64 = 1 << 18;
+
+/// The shell's action for a command of `BrowserCommandID`, where it does that command.
+fn action(command: &str) -> Option<Box<dyn Action>> {
+    use window::*;
+    Some(match command {
+        "openSettings" => Box::new(settings::OpenSettings),
+        "newTab" => Box::new(NewTab),
+        "openLocation" => Box::new(OpenLocation),
+        "stopLoading" => Box::new(StopLoading),
+        "manageSpaces" => Box::new(ManageSpaces),
+        "blankWindow" => Box::new(windows::NewBlankWindow),
+        "viewMedia" => Box::new(ViewMedia),
+        "editBoost" => Box::new(EditBoost),
+        "viewBoosts" => Box::new(ViewBoosts),
+        "newEasel" => Box::new(NewEasel),
+        "viewEasels" => Box::new(ViewEasels),
+        "newNote" => Box::new(NewNote),
+        "newNoteInSplitView" => Box::new(NewNoteInSplitView),
+        "editSpaceTheme" => Box::new(EditSpaceTheme),
+        "newWindow" => Box::new(windows::NewWindow),
+        "newIncognitoWindow" => Box::new(windows::NewIncognitoWindow),
+        "newLittleWindow" => Box::new(small_window::NewSmallWindow),
+        "copyLink" => Box::new(CopyUrl),
+        "copyLinkAsMarkdown" => Box::new(CopyUrlAsMarkdown),
+        "describeBoost" => Box::new(DescribeBoost),
+        "watchPage" => Box::new(WatchPage),
+        "toggleSiteDarkMode" => Box::new(ToggleSiteDarkMode),
+        "toggleVideoViewer" => Box::new(ToggleVideoViewer),
+        "hideDistractingItems" => Box::new(HideDistractingItems),
+        "summarizePage" => Box::new(SummarizePage),
+        "toggleReader" => Box::new(ToggleReader),
+        "findInPage" => Box::new(FindInPage),
+        "clearTemporaryTabs" => Box::new(ClearToday),
+        "togglePinTab" => Box::new(UnpinTab),
+        "duplicateTab" => Box::new(DuplicateTab),
+        "renameTab" => Box::new(RenameTab),
+        "resetTabToPinnedURL" => Box::new(ResetTab),
+        "collapseAllFolders" => Box::new(CollapseAllFolders),
+        "expandAllFolders" => Box::new(ExpandAllFolders),
+        "newFolder" => Box::new(NewFolder),
+        "newSpace" => Box::new(NewSpace),
+        "captureArea" => Box::new(CaptureArea),
+        "viewDownloads" => Box::new(ViewDownloads),
+        "viewLibrary" => Box::new(ViewLibrary),
+        "selectNextTab" | "selectNextTabAlternate" => Box::new(NextTab),
+        "selectPreviousTab" | "selectPreviousTabAlternate" => Box::new(PreviousTab),
+        "selectNextSpace" => Box::new(NextSpace),
+        "selectPreviousSpace" => Box::new(PreviousSpace),
+        "openExtensions" => Box::new(OpenExtensions),
+        "goBack" => Box::new(GoBack),
+        "goForward" => Box::new(GoForward),
+        "reload" => Box::new(Reload),
+        "addSplitView" => Box::new(AddSplitView),
+        "closeSplitPane" => Box::new(CloseSplitPane),
+        "separateTabFromSplit" => Box::new(SeparateFromSplit),
+        "separateSplitView" => Box::new(SeparateSplit),
+        "toggleSplitOrientation" => Box::new(ToggleSplitOrientation),
+        "expandCurrentSplit" => Box::new(ExpandCurrentSplit),
+        "toggleSidebar" => Box::new(ToggleSidebar),
+        "toggleSidebarPosition" => Box::new(super::app_menu::ToggleSidebarPosition),
+        _ => return None,
+    })
+}
+
+/// A key equivalent with `NSEvent.ModifierFlags` bits as GPUI's keystroke, such as `cmd-shift-t`; none for a
+/// shortcut without a key or one GPUI cannot name.
+pub(crate) fn keystroke(shortcut: &CoreShortcut) -> Option<String> {
+    let key = match shortcut.key_equivalent.as_str() {
+        "" => return None,
+        "\u{f700}" => "up".to_owned(),
+        "\u{f701}" => "down".to_owned(),
+        "\u{f702}" => "left".to_owned(),
+        "\u{f703}" => "right".to_owned(),
+        " " => "space".to_owned(),
+        "\r" => "enter".to_owned(),
+        "\t" => "tab".to_owned(),
+        key if key.chars().count() == 1 && key.is_ascii() => key.to_lowercase(),
+        _ => return None,
+    };
+    let mut parts = Vec::new();
+    for (bit, name) in [(CONTROL, "ctrl"), (OPTION, "alt"), (SHIFT, "shift"), (COMMAND, super::primary_modifier())] {
+        if shortcut.modifiers & bit != 0 {
+            parts.push(name);
+        }
+    }
+    parts.push(&key);
+    Some(parts.join("-"))
+}
+
+/// What the overrides change: each overridden command's default keys turned off, then its own keys.
+pub(crate) fn bindings(cx: &App) -> Vec<KeyBinding> {
+    let mut disabled = Vec::new();
+    let mut added = Vec::new();
+    for (command, default, shortcut) in settings::shortcuts::overridden() {
+        let Some(action) = action(&command) else { continue };
+        if let Some(keys) = keystroke(&default) {
+            disabled.push(KeyBinding::new(super::keys(keys), NoAction, None));
+        }
+        if let Some(keys) = keystroke(&shortcut) {
+            added.push(KeyBinding::load(&keys, action, None, false, None, cx));
+        }
+    }
+    // A key another override takes from its command reaches the new one: the new bindings come after.
+    disabled.into_iter().chain(added.into_iter().filter_map(Result::ok)).collect()
+}
+
+/// Binds the keys again after the overrides changed, and lists the new keys in the menus.
+pub(crate) fn apply(cx: &mut App) {
+    cx.defer(|cx| {
+        cx.clear_key_bindings();
+        super::bind_keys(cx);
+        super::app_menu::refresh(cx);
+    });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn shortcut(key: &str, modifiers: u64) -> CoreShortcut {
+        CoreShortcut { key_equivalent: key.to_owned(), modifiers }
+    }
+
+    #[test]
+    fn keystrokes_name_modifiers_and_special_keys() {
+        let primary = crate::ui::primary_modifier();
+        assert_eq!(keystroke(&shortcut("t", COMMAND)), Some(format!("{primary}-t")));
+        assert_eq!(keystroke(&shortcut("T", COMMAND | SHIFT)), Some(format!("shift-{primary}-t")));
+        assert_eq!(keystroke(&shortcut("\u{f703}", COMMAND | OPTION)), Some(format!("alt-{primary}-right")));
+        assert_eq!(keystroke(&shortcut(" ", CONTROL)), Some("ctrl-space".to_owned()));
+        assert_eq!(keystroke(&shortcut("", 0)), None);
+        assert_eq!(keystroke(&shortcut("é", COMMAND)), None);
+    }
+
+    #[test]
+    fn commands_the_shell_does_have_actions() {
+        for command in ["newTab", "toggleSidebar", "toggleSidebarPosition", "selectNextTabAlternate", "openSettings"] {
+            assert!(action(command).is_some(), "{command}");
+        }
+        assert!(action("printPage").is_none());
+    }
+}

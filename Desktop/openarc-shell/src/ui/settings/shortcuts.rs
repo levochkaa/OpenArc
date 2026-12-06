@@ -61,11 +61,28 @@ fn overrides() -> Vec<CoreCommandShortcut> {
         .unwrap_or_default()
 }
 
-fn save_overrides(overrides: Vec<CoreCommandShortcut>) {
+/// Saves the overrides and binds the shell's keys to them at once.
+fn save_overrides(overrides: Vec<CoreCommandShortcut>, cx: &mut App) {
     match openarc_core::shortcuts::overrides_write(overrides) {
         Some(data) => prefs::set_data(key::SHORTCUT_OVERRIDES, Some(&data)),
         None => openarc_native::settings::remove_default(key::SHORTCUT_OVERRIDES),
     }
+    crate::ui::shortcut_overrides::apply(cx);
+}
+
+/// Each overridden command with its default shortcut and the one the person gave it (no key: none).
+pub(crate) fn overridden() -> Vec<(String, CoreShortcut, CoreShortcut)> {
+    overrides()
+        .into_iter()
+        .filter_map(|item| {
+            let (_, _, _, key, modifiers) = COMMANDS.iter().find(|(command, ..)| *command == item.command)?;
+            Some((
+                item.command,
+                CoreShortcut { key_equivalent: (*key).to_owned(), modifiers: *modifiers },
+                item.shortcut,
+            ))
+        })
+        .collect()
 }
 
 fn table(overrides: Vec<CoreCommandShortcut>) -> Arc<CoreShortcutTable> {
@@ -175,7 +192,7 @@ pub(super) fn render(
             true,
             colors,
             |_, cx| {
-                save_overrides(Vec::new());
+                save_overrides(Vec::new(), cx);
                 with_view(cx, |view| {
                     view.recording = None;
                     view.shortcut_message = None;
@@ -303,7 +320,7 @@ fn row(
         move |_, cx| {
             let mut overrides = overrides();
             overrides.retain(|item| item.command != command);
-            save_overrides(overrides);
+            save_overrides(overrides, cx);
             with_view(cx, |view| {
                 if view.recording.as_deref() == Some(command) {
                     view.recording = None;
@@ -358,7 +375,7 @@ fn apply(index: usize, shortcut: CoreShortcut, cx: &mut App) {
     if let Some(shortcut) = openarc_core::shortcuts::shortcut_override(shortcut, default) {
         overrides.push(CoreCommandShortcut { command: command.to_owned(), shortcut });
     }
-    save_overrides(overrides);
+    save_overrides(overrides, cx);
     with_view(cx, |view| {
         view.recording = None;
         view.shortcut_message = None;

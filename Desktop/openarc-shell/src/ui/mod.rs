@@ -26,6 +26,7 @@ pub mod permission_prompt;
 #[cfg(target_os = "macos")]
 pub mod pip;
 pub mod settings;
+mod shortcut_overrides;
 pub mod small_window;
 pub mod space_theme;
 pub mod symbols;
@@ -63,22 +64,8 @@ pub fn install(cx: &mut App) {
     theme::choose_ui_font(cx);
     // Settings ▸ Appearance, as the Mac app applies it; windows follow through their appearance.
     openarc_native::follow_appearance_preference();
-    let primary = primary_modifier();
-    cx.bind_keys(window::key_bindings(primary));
-    cx.bind_keys(text_input::key_bindings(primary));
-    cx.bind_keys(code_editor::key_bindings(primary));
-    cx.bind_keys(boost_editor::key_bindings());
-    cx.bind_keys(note_editor::key_bindings(primary));
-    cx.bind_keys(easel_editor::key_bindings(primary));
+    bind_keys(cx);
     easel_editor::load_fonts(cx);
-    cx.bind_keys(command_bar::key_bindings());
-    cx.bind_keys(find_bar::key_bindings());
-    cx.bind_keys(icon_picker::key_bindings());
-    cx.bind_keys(theme_editor::key_bindings());
-    cx.bind_keys(floating_menu::key_bindings());
-    cx.bind_keys(tab_switcher::key_bindings());
-    cx.bind_keys(small_window::key_bindings(primary));
-    cx.bind_keys(peek::key_bindings(primary));
     cx.on_action(|_: &small_window::NewSmallWindow, cx| cx.defer(small_window::launch));
     settings::install(cx);
     about::install(cx);
@@ -87,7 +74,6 @@ pub fn install(cx: &mut App) {
     cx.on_action(|_: &window::windows::NewIncognitoWindow, cx| cx.defer(window::windows::new_incognito_window));
     cx.on_action(|_: &window::windows::NewBlankWindow, cx| cx.defer(window::windows::new_blank_window));
     cx.on_action(|_: &Quit, cx| cx.quit());
-    cx.bind_keys(app_menu::key_bindings(primary));
     cx.on_action(|_: &window::HideApp, cx| cx.hide());
     cx.on_action(|_: &window::HideOtherApps, cx| cx.hide_other_apps());
     cx.on_action(|_: &window::ShowAllApps, cx| cx.unhide_other_apps());
@@ -102,6 +88,28 @@ pub fn install(cx: &mut App) {
     app_menu::set(&app_menu::MenuState { sidebar_visible: true, ..Default::default() }, cx);
     #[cfg(target_os = "macos")]
     pip::start(cx);
+}
+
+/// The shell's keys, then the shortcuts the person recorded over them (Settings ▸ Shortcuts).
+pub(crate) fn bind_keys(cx: &mut App) {
+    let primary = primary_modifier();
+    cx.bind_keys(window::key_bindings(primary));
+    cx.bind_keys(text_input::key_bindings(primary));
+    cx.bind_keys(code_editor::key_bindings(primary));
+    cx.bind_keys(boost_editor::key_bindings());
+    cx.bind_keys(note_editor::key_bindings(primary));
+    cx.bind_keys(easel_editor::key_bindings(primary));
+    cx.bind_keys(command_bar::key_bindings());
+    cx.bind_keys(find_bar::key_bindings());
+    cx.bind_keys(icon_picker::key_bindings());
+    cx.bind_keys(theme_editor::key_bindings());
+    cx.bind_keys(floating_menu::key_bindings());
+    cx.bind_keys(tab_switcher::key_bindings());
+    cx.bind_keys(small_window::key_bindings(primary));
+    cx.bind_keys(peek::key_bindings(primary));
+    cx.bind_keys(app_menu::key_bindings(primary));
+    let overrides = shortcut_overrides::bindings(cx);
+    cx.bind_keys(overrides);
 }
 
 /// Opens the app's first browser window on `session`, and the windows besides it the last run left open; the app
