@@ -200,6 +200,21 @@ extension BrowserStrings {
         comment: "Button that removes the link from the selected Easel text.",
     )
 
+    static let easelShowLivePage = NSLocalizedString(
+        "browser.easel.show_live_page",
+        comment: "Easel link card menu item: show the live page on the canvas instead of the card.",
+    )
+
+    static let easelPlayVideo = NSLocalizedString(
+        "browser.easel.play_video",
+        comment: "Easel link card menu item: embed the page's video on the canvas.",
+    )
+
+    static let easelShowAsCard = NSLocalizedString(
+        "browser.easel.show_as_card",
+        comment: "Easel menu item: show a live page or video as its link card again.",
+    )
+
     static let easelOpenLink = NSLocalizedString(
         "browser.easel.open_link",
         comment: "Easel text menu item that opens a link in the text; the argument is its address.",

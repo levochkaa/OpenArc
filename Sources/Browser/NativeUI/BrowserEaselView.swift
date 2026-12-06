@@ -2,6 +2,7 @@
 
 import AppKit
 import UniformTypeIdentifiers
+import WebKit
 
 // MARK: - BrowserEaselView
 
@@ -300,6 +301,8 @@ import UniformTypeIdentifiers
     private var editingTextID: String?
     private var editingOriginal: BrowserEaselObject?
     private var textView: BrowserEaselTextView?
+    /// The live page or video of each live link card, by object.
+    private var liveLinkViews = [String: (url: URL, view: WKWebView)]()
     /// The font the text being typed has where it carries no format of its own.
     private var editingBaseFont: NSFont?
     private let textUndoManager = UndoManager()
@@ -701,11 +704,13 @@ import UniformTypeIdentifiers
             }
         }
         layoutAccessories()
+        layoutLiveLinks()
         needsDisplay = true
     }
 
     func documentDidChange() {
         layoutForWidth(bounds.width, visibleHeight: visibleHeight)
+        layoutLiveLinks()
         if let editingTextID, editor?.document.object(editingTextID) == nil {
             endEditingText(commit: false)
         }
@@ -904,7 +909,39 @@ import UniformTypeIdentifiers
         guard let index = document.index(of: id) else { return }
         body(&document.objects[index])
         liveDocument = document
+        layoutLiveLinks()
         needsDisplay = true
+    }
+
+    /// A live link card's page sits under its bar and moves with it; cards that are no longer live let theirs go.
+    private func layoutLiveLinks() {
+        guard let document = liveDocument ?? editor?.document else { return }
+        var shown = Set<String>()
+        for object in document.objects {
+            guard let link = object.content.link, link.isLive, let url = link.liveURL else { continue }
+            shown.insert(object.id)
+            let view: WKWebView
+            if let existing = liveLinkViews[object.id], existing.url == url {
+                view = existing.view
+            } else {
+                liveLinkViews[object.id]?.view.removeFromSuperview()
+                let configuration = WKWebViewConfiguration()
+                configuration.mediaTypesRequiringUserActionForPlayback = .all
+                view = WKWebView(frame: .zero, configuration: configuration)
+                view.setAccessibilityIdentifier("browser.easel.live-link.\(object.id)")
+                view.load(URLRequest(url: url))
+                addSubview(view, positioned: .below, relativeTo: colorPicker)
+                liveLinkViews[object.id] = (url, view)
+            }
+            let rect = viewRect(object.frame)
+            let bar = BrowserEaselRenderer.liveLinkBarHeight * scale
+            view.frame = CGRect(x: rect.minX, y: rect.minY + bar, width: rect.width, height: max(rect.height - bar, 1))
+            view.layer?.cornerRadius = 0
+        }
+        for (id, entry) in liveLinkViews where !shown.contains(id) {
+            entry.view.removeFromSuperview()
+            liveLinkViews[id] = nil
+        }
     }
 
     private func cursor(at point: CGPoint) -> NSCursor {
@@ -1358,6 +1395,16 @@ import UniformTypeIdentifiers
             menu.addItem(.separator())
         }
         if let link = object.content.link, let url = URL(string: link.urlString) {
+            if link.isLive {
+                BrowserNativeMenus.add(BrowserStrings.easelShowAsCard, to: menu) { [weak editor] in
+                    editor?.setLinkLive(false, of: id)
+                }
+            } else {
+                BrowserNativeMenus.add(
+                    link.videoURLString == nil ? BrowserStrings.easelShowLivePage : BrowserStrings.easelPlayVideo,
+                    to: menu,
+                ) { [weak editor] in editor?.setLinkLive(true, of: id) }
+            }
             BrowserNativeMenus.add(BrowserStrings.easelOpenPage, to: menu) { [weak self] in self?.onOpenLink?(url) }
             BrowserNativeMenus.add(BrowserStrings.easelCopyPageLink, to: menu) {
                 NSPasteboard.general.clearContents()
@@ -1535,6 +1582,7 @@ import UniformTypeIdentifiers
                 urlString: url.absoluteString,
                 title: page.title ?? BrowserEaselLink(urlString: url.absoluteString, title: "").host,
                 summary: page.description,
+                videoURLString: page.videoURL?.absoluteString,
             )
             if let imageURL = page.imageURL, let png = await Self.linkPicture(at: imageURL),
                let self, let easelID, editor?.document.id == easelID

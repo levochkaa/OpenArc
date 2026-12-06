@@ -140,6 +140,10 @@ pub struct CoreEaselLink {
     pub summary: Option<String>,
     /// The page's picture in the Easel's folder, once fetched.
     pub file_name: Option<String>,
+    /// The page's video to embed (`og:video`), when it has one.
+    pub video_url_string: Option<String>,
+    /// Shown as the live page, or its video, instead of the card.
+    pub is_live: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, uniffi::Enum)]
@@ -437,6 +441,8 @@ fn content(value: &Value) -> json::Decoded<CoreEaselContent> {
                 title: keys.decode("title", json::string)?,
                 summary: keys.decode_if_present("summary", json::string)?,
                 file_name: keys.decode_if_present("fileName", json::string)?,
+                video_url_string: keys.decode_if_present("videoURLString", json::string)?,
+                is_live: keys.decode_if_present("isLive", json::boolean)?.unwrap_or_default(),
             },
         },
         _ => return json::error("unknown content"),
@@ -528,6 +534,8 @@ fn content_json(content: &CoreEaselContent) -> Json {
                 .put("title", Json::string(&link.title))
                 .put_some("summary", link.summary.as_deref().map(Json::string))
                 .put_some("fileName", link.file_name.as_deref().map(Json::string))
+                .put_some("videoURLString", link.video_url_string.as_deref().map(Json::string))
+                .put_some("isLive", link.is_live.then_some(Json::Bool(true)))
                 .build(),
         ),
     };

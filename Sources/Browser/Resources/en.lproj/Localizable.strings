@@ -1323,6 +1323,9 @@
 "browser.easel.link_done" = "Link";
 "browser.easel.link_remove" = "Remove Link";
 "browser.easel.open_link" = "Open %@";
+"browser.easel.show_live_page" = "Show Live Page";
+"browser.easel.play_video" = "Play Video";
+"browser.easel.show_as_card" = "Show as Card";
 "browser.easel.color_palette" = "Color Palette";
 "browser.easel.use_alignment_guides" = "Use Alignment Guides";
 "browser.easel.share" = "Share";

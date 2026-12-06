@@ -10,6 +10,8 @@ struct BrowserPageContent: Equatable {
     var description: String?
     var siteName: String?
     var imageURL: URL?
+    /// The page's video for embedding (`og:video`).
+    var videoURL: URL?
     var text: String
 }
 
@@ -33,6 +35,7 @@ enum BrowserMaxText {
             description: content.description,
             siteName: content.siteName,
             imageURL: content.imageUrl.flatMap { URL(string: $0) },
+            videoURL: content.videoUrl.flatMap { URL(string: $0) },
             text: content.text,
         )
     }

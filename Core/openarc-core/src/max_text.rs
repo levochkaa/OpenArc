@@ -21,6 +21,8 @@ pub struct CoreMaxPageContent {
     pub site_name: Option<String>,
     /// An http or https address.
     pub image_url: Option<String>,
+    /// The page's video for embedding (`og:video`), an http or https address.
+    pub video_url: Option<String>,
     pub text: String,
 }
 
@@ -213,6 +215,10 @@ pub fn page_content(html: String, base_url: Option<String>) -> CoreMaxPageConten
         .and_then(|image| crate::web_apps::absolute_url(&image, base_url.as_deref()))
         .filter(|(_, scheme)| matches!(scheme.as_deref(), Some("http" | "https")))
         .map(|(url, _)| url);
+    let video_url = meta_content(&head, &["og:video:secure_url", "og:video:url", "og:video"])
+        .and_then(|video| crate::web_apps::absolute_url(&video, base_url.as_deref()))
+        .filter(|(_, scheme)| matches!(scheme.as_deref(), Some("http" | "https")))
+        .map(|(url, _)| url);
     let body = first_group(pattern!(r"<body[^>]*>([\s\S]*)</body>", true), &html).unwrap_or_else(|| html.clone());
     let body = without_elements(&body, &["script", "style", "noscript", "svg", "template", "iframe", "head"]);
     let body = replace(pattern!(r"<!--[\s\S]*?-->", false), &body, " ");
@@ -227,6 +233,7 @@ pub fn page_content(html: String, base_url: Option<String>) -> CoreMaxPageConten
         description: description.and_then(|description| non_empty(&description)),
         site_name: site_name.and_then(|name| non_empty(&name)),
         image_url,
+        video_url,
         text: readable_text(content),
     }
 }

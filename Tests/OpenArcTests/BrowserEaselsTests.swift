@@ -3,6 +3,7 @@
 import AppKit
 import Foundation
 import Testing
+import WebKit
 
 // MARK: - BrowserEaselModelTests
 
@@ -880,6 +881,46 @@ import Testing
             RunLoop.current.run(until: Date().addingTimeInterval(0.02))
         }
         #expect(abs(scroll.magnification - 1) < 0.001, "The canvas never stays narrower than the view")
+    }
+
+    @Test func aLinkCardShowsItsLivePageOrVideoAndGoesBackToTheCard() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("easels-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let store = BrowserEaselStore(directory: directory)
+        var document = BrowserEaselDocument.new(id: "live", title: "Live", now: Date(timeIntervalSince1970: 0))
+        let link = BrowserEaselLink(
+            urlString: "https://example.com/", title: "Example", videoURLString: "https://example.com/v.mp4",
+        )
+        document.objects.append(BrowserEaselObject(
+            id: "card",
+            frame: CGRect(origin: CGPoint(x: 100, y: 200), size: BrowserEaselLink.sizeWithoutPicture),
+            content: .link(link),
+        ))
+        store.save(document)
+        let view = BrowserEaselView(easelID: "live", store: store)
+        view.frame = CGRect(x: 0, y: 0, width: 1000, height: 700)
+        view.layoutSubtreeIfNeeded()
+        let editor = try #require(view.editor)
+        func descendants(_ view: NSView) -> [NSView] { [view] + view.subviews.flatMap(descendants) }
+        func webViews() -> [WKWebView] { descendants(view).compactMap { $0 as? WKWebView } }
+        #expect(webViews().isEmpty)
+
+        editor.setLinkLive(true, of: "card")
+        let live = try #require(editor.document.object("card"))
+        #expect(live.content.link?.isLive == true)
+        #expect(live.frame.origin == CGPoint(x: 100, y: 200) && live.frame.size == BrowserEaselLink.liveSize)
+        #expect(
+            live.content.link?.liveURL?.absoluteString == "https://example.com/v.mp4",
+            "A video plays instead of the page",
+        )
+        view.canvas.documentDidChange()
+        #expect(webViews().count == 1, "The live card shows its page under its bar")
+
+        editor.undoManager.undo()
+        view.canvas.documentDidChange()
+        #expect(editor.document.object("card")?.content.link?.isLive == false)
+        #expect(editor.document.object("card")?.frame.size == BrowserEaselLink.sizeWithoutPicture)
+        #expect(webViews().isEmpty, "Back to the card, the page goes")
     }
 
     @Test func anEaselWithoutItsDrawingSaysSo() {

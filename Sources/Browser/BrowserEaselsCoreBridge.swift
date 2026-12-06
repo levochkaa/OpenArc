@@ -155,6 +155,7 @@ extension BrowserEaselContent {
             case .link(let link):
                 .link(BrowserEaselLink(
                     urlString: link.urlString, title: link.title, summary: link.summary, fileName: link.fileName,
+                    videoURLString: link.videoUrlString, isLive: link.isLive,
                 ))
             }
     }
@@ -187,6 +188,7 @@ extension BrowserEaselContent {
         case .link(let link):
             .link(link: .init(
                 urlString: link.urlString, title: link.title, summary: link.summary, fileName: link.fileName,
+                videoUrlString: link.videoURLString, isLive: link.isLive,
             ))
         }
     }

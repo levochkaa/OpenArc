@@ -11274,17 +11274,33 @@ public struct CoreEaselLink: Equatable, Hashable {
      * The page's picture in the Easel's folder, once fetched.
      */
     public var fileName: String?
+    /**
+     * The page's video to embed (`og:video`), when it has one.
+     */
+    public var videoUrlString: String?
+    /**
+     * Shown as the live page, or its video, instead of the card.
+     */
+    public var isLive: Bool
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
     public init(urlString: String, title: String, summary: String?, 
         /**
          * The page's picture in the Easel's folder, once fetched.
-         */fileName: String?) {
+         */fileName: String?, 
+        /**
+         * The page's video to embed (`og:video`), when it has one.
+         */videoUrlString: String?, 
+        /**
+         * Shown as the live page, or its video, instead of the card.
+         */isLive: Bool) {
         self.urlString = urlString
         self.title = title
         self.summary = summary
         self.fileName = fileName
+        self.videoUrlString = videoUrlString
+        self.isLive = isLive
     }
 
     
@@ -11306,7 +11322,9 @@ public struct FfiConverterTypeCoreEaselLink: FfiConverterRustBuffer {
                 urlString: FfiConverterString.read(from: &buf), 
                 title: FfiConverterString.read(from: &buf), 
                 summary: FfiConverterOptionString.read(from: &buf), 
-                fileName: FfiConverterOptionString.read(from: &buf)
+                fileName: FfiConverterOptionString.read(from: &buf), 
+                videoUrlString: FfiConverterOptionString.read(from: &buf), 
+                isLive: FfiConverterBool.read(from: &buf)
         )
     }
 
@@ -11315,6 +11333,8 @@ public struct FfiConverterTypeCoreEaselLink: FfiConverterRustBuffer {
         FfiConverterString.write(value.title, into: &buf)
         FfiConverterOptionString.write(value.summary, into: &buf)
         FfiConverterOptionString.write(value.fileName, into: &buf)
+        FfiConverterOptionString.write(value.videoUrlString, into: &buf)
+        FfiConverterBool.write(value.isLive, into: &buf)
     }
 }
 
@@ -13339,6 +13359,10 @@ public struct CoreMaxPageContent: Equatable, Hashable {
      * An http or https address.
      */
     public var imageUrl: String?
+    /**
+     * The page's video for embedding (`og:video`), an http or https address.
+     */
+    public var videoUrl: String?
     public var text: String
 
     // Default memberwise initializers are never public by default, so we
@@ -13346,11 +13370,15 @@ public struct CoreMaxPageContent: Equatable, Hashable {
     public init(title: String?, description: String?, siteName: String?, 
         /**
          * An http or https address.
-         */imageUrl: String?, text: String) {
+         */imageUrl: String?, 
+        /**
+         * The page's video for embedding (`og:video`), an http or https address.
+         */videoUrl: String?, text: String) {
         self.title = title
         self.description = description
         self.siteName = siteName
         self.imageUrl = imageUrl
+        self.videoUrl = videoUrl
         self.text = text
     }
 
@@ -13374,6 +13402,7 @@ public struct FfiConverterTypeCoreMaxPageContent: FfiConverterRustBuffer {
                 description: FfiConverterOptionString.read(from: &buf), 
                 siteName: FfiConverterOptionString.read(from: &buf), 
                 imageUrl: FfiConverterOptionString.read(from: &buf), 
+                videoUrl: FfiConverterOptionString.read(from: &buf), 
                 text: FfiConverterString.read(from: &buf)
         )
     }
@@ -13383,6 +13412,7 @@ public struct FfiConverterTypeCoreMaxPageContent: FfiConverterRustBuffer {
         FfiConverterOptionString.write(value.description, into: &buf)
         FfiConverterOptionString.write(value.siteName, into: &buf)
         FfiConverterOptionString.write(value.imageUrl, into: &buf)
+        FfiConverterOptionString.write(value.videoUrl, into: &buf)
         FfiConverterString.write(value.text, into: &buf)
     }
 }

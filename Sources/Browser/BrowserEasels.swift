@@ -390,11 +390,21 @@ struct BrowserEaselLink: Codable, Equatable {
     static let size = CGSize(width: 320, height: 268)
     static let sizeWithoutPicture = CGSize(width: 320, height: 96)
 
+    /// A live card's size in Easel points.
+    static let liveSize = CGSize(width: 480, height: 340)
+
     var urlString: String
     var title: String
     var summary: String?
     /// The page's picture in the Easel's folder, once fetched.
     var fileName: String?
+    /// The page's video to embed (`og:video`), when it has one.
+    var videoURLString: String?
+    /// Shown as the live page, or its video, instead of the card.
+    var isLive = false
+
+    /// What a live card shows: the video when it has one, else the page.
+    var liveURL: URL? { URL(string: videoURLString ?? urlString) }
 
     /// The site the card names under its title.
     var host: String {
@@ -1118,6 +1128,25 @@ enum BrowserEaselHandle: Equatable {
         ))
     }
 
+    /// Shows a link card as its live page or video, or back as the card, keeping its top leading corner.
+    func setLinkLive(_ isLive: Bool, of id: String) {
+        change(BrowserStrings.easelUndoArrange) { document in
+            guard let index = document.index(of: id), var link = document.objects[index].content.link,
+                  link.isLive != isLive
+            else { return }
+            link.isLive = isLive
+            document.objects[index].content = .link(link)
+            let width = document.objects[index].frame.width
+            let size = isLive
+                ? BrowserEaselLink.liveSize
+                : link.fileName == nil ? BrowserEaselLink.sizeWithoutPicture : BrowserEaselLink.size
+            document.objects[index].frame.size = CGSize(
+                width: isLive ? max(width, size.width) : size.width,
+                height: isLive ? (max(width, size.width) * size.height / size.width).rounded() : size.height,
+            )
+        }
+    }
+
     /// The page of a link card answered: its title, summary and picture join the
     /// card in the step that inserted it, and a picture makes the card taller.
     func fillLink(_ link: BrowserEaselLink, of id: String) {
@@ -1307,6 +1336,9 @@ enum BrowserEaselHandle: Equatable {
     static let strokeWidth: CGFloat = 2.5
     static let cardRadius: CGFloat = 10
 
+    /// The bar over a live link card's page, which moves it: its site and title.
+    static let liveLinkBarHeight: CGFloat = 26
+
     static func background(isDark: Bool) -> NSColor {
         isDark
             ? NSColor(srgbRed: 14 / 255, green: 14 / 255, blue: 15 / 255, alpha: 1)
@@ -1437,6 +1469,22 @@ enum BrowserEaselHandle: Equatable {
             (isDark ? NSColor(white: 0.41, alpha: 1) : NSColor(white: 0, alpha: 0.1)).setStroke()
             border.lineWidth = 1
             border.stroke()
+        case .link(let link) where link.isLive:
+            // The live page covers all but the bar; an exported picture shows the card under it.
+            let bar = liveLinkBarHeight * scale
+            drawLinkCard(
+                link,
+                picture: link.fileName.flatMap { store?.image(named: $0, easelID: document.id) },
+                in: CGRect(x: rect.minX, y: rect.minY + bar, width: rect.width, height: max(rect.height - bar, 1)),
+                scale: scale,
+                isDark: isDark,
+            )
+            drawLiveLinkBar(
+                link,
+                in: CGRect(x: rect.minX, y: rect.minY, width: rect.width, height: bar),
+                scale: scale,
+                isDark: isDark,
+            )
         case .link(let link):
             drawLinkCard(
                 link,
@@ -1446,6 +1494,45 @@ enum BrowserEaselHandle: Equatable {
                 isDark: isDark,
             )
         }
+    }
+
+    static func drawLiveLinkBar(_ link: BrowserEaselLink, in rect: CGRect, scale: CGFloat, isDark: Bool) {
+        let radius = cardRadius * scale
+        let path = NSBezierPath()
+        path.move(to: CGPoint(x: rect.minX, y: rect.maxY))
+        path.appendArc(
+            withCenter: CGPoint(x: rect.minX + radius, y: rect.minY + radius),
+            radius: radius,
+            startAngle: 180,
+            endAngle: 270,
+        )
+        path.appendArc(
+            withCenter: CGPoint(x: rect.maxX - radius, y: rect.minY + radius),
+            radius: radius,
+            startAngle: 270,
+            endAngle: 360,
+        )
+        path.line(to: CGPoint(x: rect.maxX, y: rect.maxY))
+        path.close()
+        (isDark ? NSColor(white: 0.22, alpha: 1) : NSColor(white: 0.93, alpha: 1)).setFill()
+        path.fill()
+        let paragraph = NSMutableParagraphStyle()
+        paragraph.lineBreakMode = .byTruncatingTail
+        let label = NSAttributedString(
+            string: "\(link.host) — \(link.title)",
+            attributes: [
+                .font: NSFont.systemFont(ofSize: 11 * scale, weight: .medium),
+                .foregroundColor: isDark ? NSColor(white: 1, alpha: 0.7) : NSColor(white: 0, alpha: 0.6),
+                .paragraphStyle: paragraph,
+            ],
+        )
+        let height = ceil(label.size().height)
+        label.draw(with: CGRect(
+            x: rect.minX + 10 * scale,
+            y: rect.midY - height / 2,
+            width: max(rect.width - 20 * scale, 1),
+            height: height,
+        ), options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine])
     }
 
     /// A pasted address: the page's picture across the top, then its site, title and summary.
