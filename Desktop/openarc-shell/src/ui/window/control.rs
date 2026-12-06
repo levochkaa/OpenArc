@@ -7,7 +7,7 @@
 //!   press-folder <title>       a folder row
 //!   press-space-header         the selected Space's title row
 //!   action <name>              an action by its name, such as `openarc::NewTab`
-//!   state                      what the window shows, as one line of JSON
+//!   state                      what the window shows, as one line of JSON (the Space's theme as stored)
 
 use std::{fmt::Write as _, path::PathBuf, time::Duration};
 
@@ -133,7 +133,7 @@ impl BrowserWindow {
         let shown = self.session.shown_tab();
         let space = self.session.selected_space();
         format!(
-            "{{\"space\":{},\"shown\":{},\"url\":{},\"sidebar\":{},\"pinned_collapsed\":{},\"command_bar\":{},\"find_bar\":{},\"favorites\":{},\"pinned\":[{}],\"tabs\":{},\"downloads\":{}}}",
+            "{{\"space\":{},\"shown\":{},\"url\":{},\"sidebar\":{},\"pinned_collapsed\":{},\"command_bar\":{},\"find_bar\":{},\"favorites\":{},\"pinned\":[{}],\"tabs\":{},\"downloads\":{},\"theme\":{}}}",
             text(&space.title),
             text(&shown.map(|tab| tab.display_title()).unwrap_or_default()),
             text(shown.map_or("", |tab| tab.url())),
@@ -145,6 +145,7 @@ impl BrowserWindow {
             pinned.join(","),
             titles(&rows.temporary),
             self.downloads.len(),
+            space.color_name.as_deref().map_or("null".to_owned(), text),
         )
     }
 }

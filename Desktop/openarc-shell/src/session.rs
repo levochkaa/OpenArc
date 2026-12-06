@@ -489,6 +489,18 @@ impl Session {
         true
     }
 
+    /// Edit Theme Color: the Space's theme, or none for a theme without colors, which leaves the window neutral.
+    pub fn set_space_theme(&mut self, space_id: &str, theme: &openarc_core::space_theme::CoreSpaceTheme) -> bool {
+        let stored = (!theme.colors.is_empty()).then(|| openarc_core::space_theme::stored(theme.clone())).flatten();
+        match self.spaces.iter_mut().find(|space| space.id == space_id) {
+            Some(space) if space.color_name != stored => {
+                space.color_name = stored;
+                true
+            }
+            _ => false,
+        }
+    }
+
     /// Change Space Icon.
     pub fn set_space_icon(&mut self, space_id: &str, icon: &str) -> bool {
         match self.spaces.iter_mut().find(|space| space.id == space_id) {
@@ -1778,5 +1790,25 @@ mod tests {
         assert_eq!(session.selected_space().id, "home");
         session.select_space_offset(1);
         assert_eq!(session.selected_space().id, "work");
+    }
+
+    #[test]
+    fn a_theme_without_colors_leaves_the_space_neutral() {
+        use openarc_core::space_theme::{from_stored, moving_key, removing_color};
+        let mut session = sample();
+        let mut theme = from_stored("{}".to_owned()).unwrap_or_else(|| {
+            openarc_core::space_theme::preset(
+                openarc_core::import::sidebar::CoreThemeColor { red: 0.2, green: 0.4, blue: 0.8 },
+                1,
+                openarc_core::space_theme::CoreThemeWheel::Complementary,
+            )
+        });
+        theme = moving_key(theme, 40., 10.);
+        assert!(session.set_space_theme("work", &theme));
+        assert!(!session.set_space_theme("work", &theme));
+        let space = session.spaces.iter().find(|space| space.id == "work").unwrap();
+        assert_eq!(from_stored(space.color_name.clone().unwrap()).unwrap().colors, theme.colors);
+        assert!(session.set_space_theme("work", &removing_color(theme)));
+        assert_eq!(session.spaces.iter().find(|space| space.id == "work").unwrap().color_name, None);
     }
 }

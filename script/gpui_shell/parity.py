@@ -162,8 +162,13 @@ class Copy:
             arguments.insert(0, "--openarc-ui=gpui")
         log_path = WORK / f"{self.kind}.log"
         # LaunchServices with -g keeps the copy in the background; started from a shell it would come to the front.
-        run(["/usr/bin/open", "-g", "-n", "-a", str(self.app), "--stdout", str(log_path), "--stderr", str(log_path),
-             "--args", *arguments])
+        environment = []
+        if self.gpui:
+            # The shell's control file (`ui/window/control.rs`) takes actions a background app's menus do not.
+            self.control_path().write_text("")
+            environment = ["--env", f"OPENARC_SHELL_CONTROL={self.control_path()}"]
+        run(["/usr/bin/open", "-g", "-n", "-a", str(self.app), *environment, "--stdout", str(log_path), "--stderr",
+             str(log_path), "--args", *arguments])
         executable = str(self.app / "Contents" / "MacOS" / "OpenArc")
 
         def main_pid():
@@ -174,6 +179,25 @@ class Copy:
         if not self.pid:
             raise RuntimeError(f"the {self.kind} copy did not start; see {log_path}")
         return self.pid
+
+    def control_path(self) -> Path:
+        return WORK / f"{self.kind}.control"
+
+    def control(self, line: str, timeout: float = 10) -> str:
+        """Sends the GPUI shell one control command and waits for its answer."""
+        path = self.control_path()
+        sent = len(path.read_text().splitlines()) + 1
+        with path.open("a") as file:
+            file.write(line + "\n")
+        answers = path.with_suffix(".out")
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            for answer in (answers.read_text().splitlines() if answers.exists() else []):
+                head, _, rest = answer.partition(" ")
+                if head == str(sent):
+                    return rest
+            time.sleep(0.1)
+        return "error: no answer"
 
     def find_window(self) -> int:
         def window():
@@ -207,6 +231,13 @@ class Copy:
                                      "height": height})
             time.sleep(0.5)
         raise RuntimeError(f"the {self.kind} window stays at {self.bounds()}, not {WINDOW_FRAME}")
+
+    def popup(self) -> dict | None:
+        """The copy's popover or panel on screen beside its main window, the largest one: its id and frame."""
+        windows = [w for w in cua("list_windows", {"pid": self.pid}).get("windows", [])
+                   if w["window_id"] != self.window and w.get("is_on_screen") and w.get("title") != "OpenArc Engine Host"
+                   and 120 < w["bounds"]["width"] < 900 and 120 < w["bounds"]["height"] < 900]
+        return max(windows, key=lambda w: w["bounds"]["width"] * w["bounds"]["height"], default=None)
 
     def stop(self) -> None:
         # SIGTERM would show the quit alert; helpers outlive the main process for a moment.
@@ -504,6 +535,12 @@ SCENARIO: list[dict] = [
     # Last, as it changes the Spaces: the folder (renamed Projects above) becomes a Space of its own.
     {"name": "folder-into-space", "menu": "browser.sidebar.folder.", "right_click": True,
      "choose": "Turn “Projects” into Space", "settle": 1.5, "pointer": True},
+    # Edit Theme… from the Spaces menu, last as the swatch leaves the Space themed: the editor beside the sidebar.
+    {"name": "theme-editor", "menubar_press": "Spaces > Edit Theme…", "gpui_action": "openarc::EditSpaceTheme",
+     "settle": 2.0},
+    # A two-color swatch chosen in it: the card and the window take the theme.
+    {"name": "theme-swatch", "menubar_press": "Spaces > Edit Theme…", "gpui_action": "openarc::EditSpaceTheme",
+     "settle": 2.0, "press_label": "Pink and Orange", "after_press": 1.5},
 ]
 
 
@@ -699,6 +736,50 @@ def hover_capture(step: dict, copy: Copy, frame: list, path: Path) -> str | None
     return None
 
 
+# Room NSPopover's window leaves around its card for the shadow, in points.
+MARGIN_OF_POPOVERS = 13
+
+
+def capture_popups(name: str, copies: tuple, out: Path) -> dict:
+    """The popover each copy shows: its picture, and where it sits from the window's origin. Escape closes it."""
+    result: dict = {}
+    shots, placed = {}, {}
+    for copy in copies:
+        popup = copy.popup()
+        if not popup:
+            result[f"{copy.kind}_problem"] = "no popover"
+            continue
+        window_x, window_y, _, _ = copy.bounds()
+        b = popup["bounds"]
+        placed[copy.kind] = [round(b["x"] - window_x), round(b["y"] - window_y), round(b["width"]), round(b["height"])]
+        path = out / f"{name}.{copy.kind}.png"
+        run(["/usr/sbin/screencapture", "-x", "-o", f"-l{popup['window_id']}", str(path)])
+        # A popover's window carries room for its shadow around the card, and its capture can take in the window
+        # it points from too: keep the card.
+        inset = MARGIN_OF_POPOVERS if not copy.gpui else 0
+        window = copy.bounds()
+        frame = (b["x"], b["y"], b["width"], b["height"])
+        image = Image.open(path)
+        left, top = frame[0], frame[1]
+        width = frame[2]
+        if image.width > frame[2] * 2 + 4:
+            left, top = min(frame[0], window[0]), min(frame[1], window[1])
+            width = max(frame[0] + frame[2], window[0] + window[2]) - left
+        scale = image.width / width
+        card = (frame[0] + inset - left, frame[1] + inset - top, frame[2] - 2 * inset, frame[3] - 2 * inset)
+        image.crop(tuple(round(value * scale) for value in (card[0], card[1], card[0] + card[2],
+                                                             card[1] + card[3]))).save(path)
+        shots[copy.kind] = path
+    for copy in copies:
+        copy.keys(["escape"])
+    result["popup"] = placed
+    if len(shots) == 2:
+        result.update(compare(name, shots["appkit"], shots["gpui"], out))
+    else:
+        result["differs"] = 1.0
+    return result
+
+
 def play_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
     name = step["name"]
     result: dict = {"name": name}
@@ -716,6 +797,35 @@ def play_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
             result.update(compare(name, shots["appkit"], shots["gpui"], out))
         else:
             result["differs"] = 1.0
+        return result
+    if "menubar_press" in step:
+        # An app menu item pressed over accessibility, in the background, and the popover it opens.
+        for copy in copies:
+            if copy.gpui and "gpui_action" in step:
+                # GPUI enables a menu item only for its active window; a background copy takes the action itself.
+                answer = copy.control(f"action {step['gpui_action']}")
+                if answer != "ok":
+                    result[f"{copy.kind}_problem"] = answer
+            elif run([str(BIN / "ax"), "menubarpress", str(copy.pid), step["menubar_press"]], check=False).returncode:
+                result[f"{copy.kind}_problem"] = f"no menu item {step['menubar_press']!r}"
+        time.sleep(step.get("settle", 1.0))
+        if "press_label" in step:
+            # A control in the popover, by its label: AppKit names the editor's controls no other way.
+            for copy in copies:
+                # GPUI builds a new window's accessibility tree once a client asks for it.
+                pressed = wait_until(lambda: run([str(BIN / "ax"), "presslabel", str(copy.pid), step["press_label"]],
+                                                 check=False).returncode == 0, 5, 0.5)
+                note_own_input()
+                if not pressed:
+                    result[f"{copy.kind}_problem"] = f"no button {step['press_label']!r}"
+            time.sleep(step.get("after_press", 1.0))
+            result.update(capture_popups(name, copies, out))
+            # What the window shows once the popover is gone, the theme applied.
+            time.sleep(1.0)
+            shots = {copy.kind: copy.capture(out / f"{name}-window.{copy.kind}.png") for copy in copies}
+            result["window"] = compare(f"{name}-window", shots["appkit"], shots["gpui"], out)
+            return result
+        result.update(capture_popups(name, copies, out))
         return result
     if step.get("menubar"):
         # The app menus, item by item with their shortcuts, read over accessibility: no focus, no pointer.
@@ -742,6 +852,11 @@ def play_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
             return result
         # What the item did, as both windows show it.
         time.sleep(step.get("settle", 1.0))
+        if step.get("popup"):
+            menu_differs = result["differs"]
+            result.update(capture_popups(name, copies, out))
+            result["menu_differs"] = menu_differs
+            return result
         shots = {copy.kind: copy.capture(out / f"{name}.{copy.kind}.png") for copy in copies}
         menu_differs = result["differs"]
         result.update(compare(name, shots["appkit"], shots["gpui"], out))

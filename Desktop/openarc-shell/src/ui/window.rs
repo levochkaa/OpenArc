@@ -52,6 +52,7 @@ actions!(
         BringAllToFront,
         EnterFullScreen,
         RenameSpace,
+        EditSpaceTheme,
         ToggleOpenPinnedTabs,
         NewFolder,
         DuplicateTab,
@@ -280,6 +281,8 @@ pub struct BrowserWindow {
     command_bar: Option<OpenCommandBar>,
     /// Change Icon's picker while it shows, and the tab it picks for.
     icon_picker: Option<(gpui::WindowHandle<crate::ui::icon_picker::IconPicker>, String)>,
+    /// Edit Theme Color's editor while it shows, and the Space it edits.
+    theme_editor: Option<(gpui::WindowHandle<crate::ui::theme_editor::ThemeEditor>, String)>,
     tooltips: crate::ui::tooltip::Tooltips,
     /// Copy Link just copied: its button shows a check for 1.2 s.
     link_copied: Option<Task<()>>,
@@ -395,6 +398,7 @@ impl BrowserWindow {
             shown_page: None,
             command_bar: None,
             icon_picker: None,
+            theme_editor: None,
             window_handle: None,
             tooltips: Default::default(),
             sidebar_hovered: false,
@@ -1202,6 +1206,11 @@ impl BrowserWindow {
     fn rename_space(&mut self, _: &RenameSpace, window: &mut Window, cx: &mut Context<Self>) {
         let space = self.session.selected_space().id.clone();
         self.begin_rename_space(&space, window, cx);
+    }
+
+    fn edit_space_theme(&mut self, _: &EditSpaceTheme, window: &mut Window, cx: &mut Context<Self>) {
+        let space = self.session.selected_space().id.clone();
+        self.open_theme_editor(&space, window, cx);
     }
 
     fn toggle_open_pinned_tabs(&mut self, _: &ToggleOpenPinnedTabs, _: &mut Window, cx: &mut Context<Self>) {
@@ -2159,6 +2168,7 @@ impl Render for BrowserWindow {
             .on_action(cx.listener(|_, _: &EnterFullScreen, window, _| window.toggle_fullscreen()))
             .on_action(cx.listener(Self::select_space_at))
             .on_action(cx.listener(Self::rename_space))
+            .on_action(cx.listener(Self::edit_space_theme))
             .on_action(cx.listener(Self::toggle_open_pinned_tabs))
             .on_action(cx.listener(Self::new_folder))
             .on_action(cx.listener(Self::duplicate_shown_tab))

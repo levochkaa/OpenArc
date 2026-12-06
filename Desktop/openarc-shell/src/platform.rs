@@ -290,7 +290,9 @@ impl MenuAnchor {
         #[cfg(target_os = "macos")]
         {
             // SAFETY: the view was live when the anchor was taken, and the window outlives its menu's task.
-            unsafe { openarc_native::popup_menu(self.0, f32::from(position.x) as f64, f32::from(position.y) as f64, items) }
+            unsafe {
+                openarc_native::popup_menu(self.0, f32::from(position.x) as f64, f32::from(position.y) as f64, items)
+            }
         }
         #[cfg(not(target_os = "macos"))]
         {
@@ -306,6 +308,17 @@ pub fn ignore_mouse(window: &Window) {
     if let Some(view) = ns_view(window) {
         // SAFETY: the window's own view, on the main thread.
         unsafe { openarc_native::ignore_mouse(view) };
+    }
+    #[cfg(not(target_os = "macos"))]
+    let _ = window;
+}
+
+/// macOS: a popover's window, borderless with the system's shadow around the card it draws.
+pub fn make_popover_window(window: &Window) {
+    #[cfg(target_os = "macos")]
+    if let Some(view) = ns_view(window) {
+        // SAFETY: the window's own view, on the main thread.
+        unsafe { openarc_native::make_popover_window(view) };
     }
     #[cfg(not(target_os = "macos"))]
     let _ = window;

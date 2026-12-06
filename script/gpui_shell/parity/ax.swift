@@ -101,8 +101,8 @@ guard arguments.count >= 3, let pid = pid_t(arguments[2]) else {
 let app = AXUIElementCreateApplication(pid)
 AXUIElementSetMessagingTimeout(app, 5)
 var windows = attribute(app, kAXWindowsAttribute) as? [AXUIElement] ?? []
-if windows.allSatisfy({ (attribute($0, kAXChildrenAttribute) as? [AXUIElement] ?? []).isEmpty }) {
-    // GPUI's AccessKit tree arrives a moment after the first client asks.
+if windows.contains(where: { (attribute($0, kAXChildrenAttribute) as? [AXUIElement] ?? []).isEmpty }) {
+    // GPUI's AccessKit tree arrives a moment after the first client asks, window by window (a popover's too).
     Thread.sleep(forTimeInterval: 0.5)
     windows = attribute(app, kAXWindowsAttribute) as? [AXUIElement] ?? []
 }
@@ -224,6 +224,35 @@ case "menubar":
             walk(item, path: [], depth: 0)
         }
     }
+case "menubarpress":
+    // Presses the app menu item at that path ("Spaces > Edit Theme…") over accessibility: the app stays in the
+    // background and no menu opens on screen.
+    guard arguments.count > 3 else { exit(2) }
+    let path = arguments[3].components(separatedBy: " > ")
+    var element = attribute(app, kAXMenuBarAttribute).map { $0 as! AXUIElement }
+    for title in path {
+        var found: AXUIElement?
+        func find(_ parent: AXUIElement, depth: Int) {
+            guard found == nil, depth < 3 else { return }
+            for child in attribute(parent, kAXChildrenAttribute) as? [AXUIElement] ?? [] {
+                let role = attribute(child, kAXRoleAttribute) as? String ?? ""
+                if role == "AXMenuBarItem" || role == "AXMenuItem",
+                   attribute(child, kAXTitleAttribute) as? String == title
+                {
+                    found = child
+                    return
+                }
+                if role == "AXMenu" { find(child, depth: depth + 1) }
+            }
+        }
+        if let parent = element { find(parent, depth: 0) }
+        element = found
+    }
+    guard let element else {
+        FileHandle.standardError.write("no menu item \(arguments[3])\n".data(using: .utf8)!)
+        exit(1)
+    }
+    exit(AXUIElementPerformAction(element, kAXPressAction as CFString) == .success ? 0 : 1)
 case "menupress":
     // Presses the open context menu's item of that title.
     guard arguments.count > 3 else { exit(2) }
@@ -265,6 +294,28 @@ case "list":
             return true
         }
     }
+case "presslabel":
+    // Presses the first button labelled so in any of the app's windows, popovers included: for controls AppKit
+    // gives no identifier, as the theme editor's.
+    guard arguments.count > 3 else { exit(2) }
+    var labelled: AXUIElement?
+    for window in windows where labelled == nil {
+        _ = walk(window) { element in
+            let role = attribute(element, kAXRoleAttribute) as? String ?? ""
+            let label = (attribute(element, kAXTitleAttribute) as? String).flatMap { $0.isEmpty ? nil : $0 }
+                ?? (attribute(element, kAXDescriptionAttribute) as? String) ?? ""
+            if role == "AXButton", label == arguments[3] {
+                labelled = element
+                return false
+            }
+            return true
+        }
+    }
+    guard let labelled else {
+        FileHandle.standardError.write("no button \(arguments[3])\n".data(using: .utf8)!)
+        exit(1)
+    }
+    exit(AXUIElementPerformAction(labelled, kAXPressAction as CFString) == .success ? 0 : 1)
 case "press", "showmenu":
     guard arguments.count > 3 else { exit(2) }
     var found: AXUIElement?

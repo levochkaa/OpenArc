@@ -32,9 +32,16 @@ mod ffi {
         pub fn oa_native_free(bytes: *mut c_void);
         pub fn oa_native_hide_window_buttons(view: *mut c_void);
         pub fn oa_native_fetch(url: *const std::ffi::c_char, length: *mut usize) -> *mut u8;
-        pub fn oa_native_popup_menu(view: *mut c_void, x: f64, y: f64, items: *const super::MenuEntry, count: i32) -> i32;
+        pub fn oa_native_popup_menu(
+            view: *mut c_void,
+            x: f64,
+            y: f64,
+            items: *const super::MenuEntry,
+            count: i32,
+        ) -> i32;
         pub fn oa_native_perform_close(view: *mut c_void);
         pub fn oa_native_ignore_mouse(view: *mut c_void);
+        pub fn oa_native_make_popover_window(view: *mut c_void);
         pub fn oa_native_haptic_alignment();
         pub fn oa_native_full_screen_shortcut();
     }
@@ -311,6 +318,17 @@ pub unsafe fn popup_menu(view: *mut std::ffi::c_void, x: f64, y: f64, items: &[M
 pub unsafe fn ignore_mouse(view: *mut std::ffi::c_void) {
     // SAFETY: the caller vouches for the view.
     unsafe { ffi::oa_native_ignore_mouse(view) }
+}
+
+/// macOS: makes the window holding `view` a popover's: borderless, with the system's shadow around what it draws.
+///
+/// # Safety
+///
+/// `view` must be a live NSView in a window, on the main thread.
+#[cfg(target_os = "macos")]
+pub unsafe fn make_popover_window(view: *mut std::ffi::c_void) {
+    // SAFETY: the caller vouches for the view.
+    unsafe { ffi::oa_native_make_popover_window(view) }
 }
 
 /// macOS: gives the app menus' Enter Full Screen its Control-Command-F again, after AppKit gave it Globe-F as the

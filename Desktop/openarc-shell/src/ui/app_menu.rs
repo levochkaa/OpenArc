@@ -8,10 +8,10 @@ use super::{
     text_input,
     window::{
         BringAllToFront, ClearToday, CloseTab, CloseWindow, CollapseAllFolders, CopyUrl, CopyUrlAsMarkdown,
-        DuplicateTab, EnterFullScreen, ExpandAllFolders, FindInPage, GoBack, GoForward, HideApp, HideOtherApps,
-        MinimizeWindow, NewFolder, NewTab, NextSpace, NextTab, OpenLocation, PreviousSpace, PreviousTab, Quit, Reload,
-        RenameSpace, RenameTab, ResetTab, SelectSpace, ShowAllApps, StopLoading, ToggleOpenPinnedTabs, ToggleSidebar,
-        UnpinTab, ViewDownloads, ZoomWindow,
+        DuplicateTab, EditSpaceTheme, EnterFullScreen, ExpandAllFolders, FindInPage, GoBack, GoForward, HideApp,
+        HideOtherApps, MinimizeWindow, NewFolder, NewTab, NextSpace, NextTab, OpenLocation, PreviousSpace, PreviousTab,
+        Quit, Reload, RenameSpace, RenameTab, ResetTab, SelectSpace, ShowAllApps, StopLoading, ToggleOpenPinnedTabs,
+        ToggleSidebar, UnpinTab, ViewDownloads, ZoomWindow,
     },
 };
 
@@ -282,7 +282,7 @@ pub fn menus(state: &MenuState) -> Vec<Menu> {
         Menu::new("Spaces").items(
             [
                 unavailable("New Space…"),
-                unavailable("Edit Theme…"),
+                MenuItem::action("Edit Theme…", EditSpaceTheme),
                 MenuItem::action("Rename Space", RenameSpace),
                 MenuItem::submenu(Menu::new("Change Profile").items([unavailable("Default")])),
                 MenuItem::separator(),

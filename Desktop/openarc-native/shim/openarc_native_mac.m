@@ -346,6 +346,17 @@ void oa_native_ignore_mouse(void* view) {
   [host.window orderFront:nil];
 }
 
+/// A popover's window: borderless, so the system draws no title bar edge or corner mask of its own over the card
+/// the shell draws, and with the system's shadow around the card's shape, as an `NSPopover`'s.
+void oa_native_make_popover_window(void* view) {
+  NSWindow* window = ((__bridge NSView*)view).window;
+  window.styleMask = NSWindowStyleMaskBorderless | (window.styleMask & NSWindowStyleMaskNonactivatingPanel);
+  window.opaque = NO;
+  window.backgroundColor = NSColor.clearColor;
+  window.hasShadow = YES;
+  [window invalidateShadow];
+}
+
 /// The trackpad's alignment tap, as a resize snapping to a width gives.
 void oa_native_haptic_alignment(void) {
   [NSHapticFeedbackManager.defaultPerformer performFeedbackPattern:NSHapticFeedbackPatternAlignment

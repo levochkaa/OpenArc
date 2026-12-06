@@ -1708,6 +1708,101 @@ impl BrowserWindow {
         }
     }
 
+    /// Edit Theme Color: the editor beside the sidebar, its card 14 pt past the sidebar's edge and centered on the
+    /// Space's title as the AppKit interface's popover is, kept on screen with room for its shadow. The Space is
+    /// selected first, so edits show on the window at once; each change applies, and the end of a gesture saves.
+    pub(super) fn open_theme_editor(&mut self, space_id: &str, window: &mut Window, cx: &mut Context<Self>) {
+        use crate::ui::theme_editor::{ANCHOR_Y, GAP, HEIGHT, MARGIN, ThemeEditor, ThemeEditorEvent, WIDTH};
+        self.close_theme_editor(cx);
+        self.close_icon_picker(cx);
+        if self.session.selected_space().id != space_id {
+            self.select_space(space_id, window, cx);
+        }
+        let Some(space) = self.session.spaces.iter().find(|space| space.id == space_id) else { return };
+        let theme = crate::ui::space_theme::theme(space);
+        self.window_handle = Some(window.window_handle());
+        let bounds = window.bounds();
+        let sidebar = if self.sidebar_visible { self.sidebar_width } else { px(0.) };
+        let mut origin = bounds.origin + gpui::point(sidebar + px(GAP), px(ANCHOR_Y) - HEIGHT / 2.);
+        if let Some(display) = window.display(cx) {
+            let visible = display.visible_bounds();
+            let margin = px(MARGIN);
+            origin.y = origin.y.min(visible.bottom() - margin - HEIGHT).max(visible.top() + margin);
+            origin.x = origin.x.min(visible.right() - margin - WIDTH).max(visible.left() + margin);
+        }
+        let options = gpui::WindowOptions {
+            window_bounds: Some(gpui::WindowBounds::Windowed(gpui::Bounds::new(origin, gpui::size(WIDTH, HEIGHT)))),
+            titlebar: None,
+            kind: gpui::WindowKind::PopUp,
+            focus: true,
+            show: true,
+            is_movable: false,
+            is_resizable: false,
+            is_minimizable: false,
+            window_background: gpui::WindowBackgroundAppearance::Transparent,
+            ..gpui::WindowOptions::default()
+        };
+        let browser = cx.entity().downgrade();
+        let space = space_id.to_owned();
+        let opened = cx.open_window(options, move |popup, cx| {
+            crate::platform::make_popover_window(popup);
+            let editor = cx.new(|cx| ThemeEditor::new(theme, cx));
+            popup.focus(&editor.focus_handle(cx), cx);
+            let for_events = browser.clone();
+            let edited = space.clone();
+            cx.subscribe(&editor, move |_, event: &ThemeEditorEvent, cx| {
+                let event = event.clone();
+                let edited = edited.clone();
+                for_events
+                    .update(cx, |this, cx| match event {
+                        ThemeEditorEvent::Changed { theme, commit } => {
+                            if this.session.set_space_theme(&edited, &theme) || commit {
+                                if commit {
+                                    this.schedule_save(cx);
+                                }
+                                cx.notify();
+                            }
+                        }
+                        ThemeEditorEvent::Dismissed => this.close_theme_editor(cx),
+                    })
+                    .ok();
+            })
+            .detach();
+            // A click elsewhere dismisses it, as a transient popover goes.
+            let for_focus = browser.clone();
+            editor.update(cx, |_, cx| {
+                let was_active = std::cell::Cell::new(false);
+                cx.observe_window_activation(popup, move |_, popup, cx| {
+                    if popup.is_window_active() {
+                        was_active.set(true);
+                    } else if was_active.get() {
+                        for_focus.update(cx, |this, cx| this.close_theme_editor(cx)).ok();
+                    }
+                })
+                .detach();
+            });
+            editor
+        });
+        match opened {
+            Ok(handle) => self.theme_editor = Some((handle, space_id.to_owned())),
+            Err(error) => log::error!("cannot open the theme editor: {error:#}"),
+        }
+    }
+
+    /// The editor goes, and the theme it leaves is saved, as the AppKit editor commits when it disappears.
+    pub(super) fn close_theme_editor(&mut self, cx: &mut Context<Self>) {
+        let Some((handle, _)) = self.theme_editor.take() else { return };
+        self.schedule_save(cx);
+        if let Some(browser) = self.window_handle {
+            browser.update(cx, |_, window, _| window.activate_window()).ok();
+        }
+        cx.spawn(async move |_, cx| {
+            cx.background_executor().timer(std::time::Duration::from_millis(100)).await;
+            handle.update(cx, |_, popup, _| popup.remove_window()).ok();
+        })
+        .detach();
+    }
+
     fn close_icon_picker(&mut self, cx: &mut Context<Self>) {
         if let Some((handle, _)) = self.icon_picker.take() {
             // The browser window takes the keys back first, and the picker goes a moment later: AppKit keeps
@@ -1887,6 +1982,7 @@ enum IconTarget {
 enum SpaceMenuAction {
     ChangeIcon,
     Rename,
+    EditTheme,
     NewFolder,
     ExportInto(String),
     Delete,
@@ -1911,7 +2007,7 @@ impl BrowserWindow {
         let mut items: Vec<(MenuItem, SpaceMenuAction)> = vec![
             (MenuItem::new("Change Space Icon…", true), SpaceMenuAction::ChangeIcon),
             (MenuItem::new("Rename Space…", true), SpaceMenuAction::Rename),
-            (MenuItem::new("Edit Theme Color…", false), SpaceMenuAction::None),
+            (MenuItem::new("Edit Theme Color…", true), SpaceMenuAction::EditTheme),
             (MenuItem::new("Set Profile", false), SpaceMenuAction::None),
             (MenuItem::separator(), SpaceMenuAction::None),
             (MenuItem::new("New Folder", true), SpaceMenuAction::NewFolder),
@@ -1947,6 +2043,7 @@ impl BrowserWindow {
                     this.open_icon_picker_for(IconTarget::Space(space_id.clone()), position, window, cx)
                 }
                 SpaceMenuAction::Rename => this.begin_rename_space(&space_id, window, cx),
+                SpaceMenuAction::EditTheme => this.open_theme_editor(&space_id, window, cx),
                 SpaceMenuAction::NewFolder => {
                     this.session.create_empty_folder(&space_id);
                     this.schedule_save(cx);

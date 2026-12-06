@@ -41,7 +41,14 @@ script/gpui_shell/parity.py stop
 - **Input without focus.** `parity/ax.swift` presses elements (`AXPress`) and posts keys to the process
   (`CGEventPostToPid`), with the Latin character set on the event, so the user's keyboard layout changes nothing.
   A combo that is a menu item's key equivalent presses that menu item, as the key does in an active app; a
-  background app's menus get no key events.
+  background app's menus get no key events. A `menubar_press` step presses an app menu item by its path
+  (`ax menubarpress`). GPUI enables a menu item only for its active window, so the background GPUI copy takes the
+  step's `gpui_action` through the shell's control file (`OPENARC_SHELL_CONTROL`, which the run sets) instead. A
+  control AppKit gives no identifier, as the theme editor's, is pressed by its label (`ax presslabel`); a GPUI
+  control pressed so takes a click at its center unless it answers the press itself, as a swatch on a page out of
+  view does.
+- **Popovers.** A step with `popup`, or a `menubar_press` step, captures the popover each copy shows: its card
+  without NSPopover's shadow margin (13 pt), and where it sits from the window's origin (`popup` in `results.json`).
 - **Pictures.** For each step: both windows and a third pane with the pixels that differ (more than 24 levels of
   gray), and the share of such pixels (`<step>.compare.png`).
 - **Motion.** A step with `record` captures both windows with ScreenCaptureKit (`parity/frames.swift`, up to
@@ -283,10 +290,19 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
 - The pager: horizontal slide on a critically damped 0.2 s spring, two-finger swipes that follow the fingers at
   half the delta and settle with velocity (`BrowserSpacePagerScrollNSView`).
 - Space header row and its menu (GPUI: the menu item for item, `space-menu`: Change Space Icon… with the picker, New
-  Folder, Rename Space… and Delete Space work; Edit Theme Color…, Set Profile, Live Folders, Share Space…, Export
-  into Folder and Manage Spaces… show unavailable); the Space dock in the footer with icons, press and hover (0.13 s / 0.25 s);
-  Space creation (`BrowserSpaceCreationView`), theme editor (`BrowserSpaceThemeEditor`), icons
-  (`BrowserSpaceIconCatalog`), profiles per Space. GPUI: dots that switch Spaces at once.
+  Folder, Rename Space…, Edit Theme Color…, Export into Folder and Delete Space work; Set Profile, Live Folders, Share
+  Space… and Manage Spaces… show unavailable); the Space dock in the footer with icons, press and hover (0.13 s /
+  0.25 s); Space creation (`BrowserSpaceCreationView`), icons (`BrowserSpaceIconCatalog`), profiles per Space. GPUI:
+  dots that switch Spaces at once.
+- Theme editor (`BrowserSpaceThemeEditor`). GPUI: `ui/theme_editor.rs`, from the Space menu and Spaces ▸ Edit Theme…:
+  the pad with its dot grid and knobs (the key one grows under the pointer, knobs glide 0.25 s to a chosen swatch or
+  a press away from them), the backing, add and remove buttons, five pages of swatches sliding 0.25 s, the wave
+  slider drifting while in use, the texture dial (a click on its center adds texture, then cycles it), ⌘Z through
+  30 edits; each change applies to the window at once and the end of a gesture saves. The popover's window is
+  borderless with the system's shadow, its card 14 pt past the sidebar and centered on the Space's title, kept on
+  screen (`theme-editor` 0.6 %, `theme-swatch` 0.3 % and its window 0.1 %). Dragging on the pad, the slider and the
+  dial is checked by unit tests of their geometry, not yet live: cua-driver refuses background input to a GPUI
+  popover, and the real pointer waits for an idle Mac.
 
 ### Command bar
 

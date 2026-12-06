@@ -41,7 +41,7 @@ thread_local! {
 }
 
 /// GPUI takes straight BGRA; the core draws premultiplied extended sRGB, which an 8-bit image clamps.
-fn to_image(width: u32, height: u32, rgba: impl Iterator<Item = [f32; 4]>) -> Arc<RenderImage> {
+pub(crate) fn to_image(width: u32, height: u32, rgba: impl Iterator<Item = [f32; 4]>) -> Arc<RenderImage> {
     let mut bytes = Vec::with_capacity((width * height * 4) as usize);
     for [red, green, blue, alpha] in rgba {
         let straight = |value: f32| if alpha > 0. { (value / alpha).clamp(0., 1.) } else { 0. };
