@@ -31,7 +31,10 @@ import Testing
         // The magnify events of a trackpad pinch, decoded by AppKit from the window
         // server's gesture events: began, ten steps of 4 %, ended.
         func send(_ phase: Int64, _ magnification: Double) throws {
-            let event = try #require(CGEvent(source: nil))
+            guard let event = CGEvent(source: nil) else {
+                Issue.record("No event")
+                return
+            }
             event.type = try #require(CGEventType(rawValue: 29))
             try event.setIntegerValueField(#require(CGEventField(rawValue: 110)), value: 8)
             try event.setDoubleValueField(#require(CGEventField(rawValue: 113)), value: magnification)
@@ -87,7 +90,10 @@ import Testing
             to: SetWindowLocation.self,
         )
         func send(_ phase: Int64, _ magnification: Double) throws {
-            let event = try #require(CGEvent(source: nil))
+            guard let event = CGEvent(source: nil) else {
+                Issue.record("No event")
+                return
+            }
             event.type = try #require(CGEventType(rawValue: 29))
             event.location = CGPoint(x: window.frame.midX, y: primaryTop - window.frame.midY)
             try event.setIntegerValueField(#require(CGEventField(rawValue: 110)), value: 8)

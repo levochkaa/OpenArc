@@ -820,6 +820,21 @@ import WebKit
         needsDisplay = true
     }
 
+    /// Lists continue and start as they are typed (`BrowserEaselTextList`).
+    func textView(_ view: NSTextView, shouldChangeTextIn range: NSRange, replacementString text: String?) -> Bool {
+        guard view === textView, let text, !view.hasMarkedText(),
+              let edit = BrowserEaselTextList.edit(typing: text, in: range, of: view.string)
+        else { return true }
+        guard view.shouldChangeText(in: edit.range, replacementString: edit.text) else { return false }
+        view.textStorage?.replaceCharacters(in: edit.range, with: NSAttributedString(
+            string: edit.text,
+            attributes: view.typingAttributes,
+        ))
+        view.didChangeText()
+        view.setSelectedRange(NSRange(location: edit.caret, length: 0))
+        return false
+    }
+
     func textDidChange(_ notification: Notification) {
         guard let view = notification.object as? NSTextView, let id = editingTextID,
               var object = liveDocument?.object(id) ?? editor?.document.object(id), var text = object.content.text

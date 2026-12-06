@@ -347,6 +347,29 @@ import WebKit
         #expect(far.offset == .zero && far.verticals.isEmpty && far.horizontals.isEmpty)
     }
 
+    @Test func listsStartAndContinueAsTheyAreTyped() throws {
+        func apply(_ typed: String, at location: Int, to string: String) -> (String, Int)? {
+            guard let edit = BrowserEaselTextList.edit(
+                typing: typed,
+                in: NSRange(location: location, length: 0),
+                of: string,
+            ) else { return nil }
+            return ((string as NSString).replacingCharacters(in: edit.range, with: edit.text), edit.caret)
+        }
+        // A dash and a space start a bulleted item.
+        #expect(apply(" ", at: 6, to: "Pack\n-")?.0 == "Pack\n• ")
+        #expect(apply(" ", at: 1, to: "*")?.0 == "• ")
+        #expect(apply(" ", at: 2, to: "a-") == nil, "Only at a line's start")
+        // Return continues a bulleted or numbered item.
+        let bullet = try #require(apply("\n", at: 7, to: "• boots"))
+        #expect(bullet.0 == "• boots\n• " && bullet.1 == 10)
+        #expect(apply("\n", at: 8, to: "1. boots")?.0 == "1. boots\n2. ")
+        // Return on an empty item ends the list.
+        #expect(apply("\n", at: 10, to: "• boots\n• ")?.0 == "• boots\n")
+        #expect(apply("\n", at: 12, to: "1. boots\n2. ")?.0 == "1. boots\n")
+        #expect(apply("\n", at: 5, to: "plain") == nil)
+    }
+
     @Test func formattedTextKeepsItsFormatsThroughDrawingAndStyleChanges() throws {
         let formats = [
             BrowserEaselTextFormat(location: 0, length: 4, bold: true),
@@ -854,7 +877,10 @@ import WebKit
             to: SetWindowLocation.self,
         )
         func pinch(_ phase: Int64, _ magnification: Double) throws {
-            let event = try #require(CGEvent(source: nil))
+            guard let event = CGEvent(source: nil) else {
+                Issue.record("No event")
+                return
+            }
             event.type = try #require(CGEventType(rawValue: 29))
             try event.setIntegerValueField(#require(CGEventField(rawValue: 110)), value: 8)
             try event.setDoubleValueField(#require(CGEventField(rawValue: 113)), value: magnification)

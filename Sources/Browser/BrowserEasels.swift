@@ -280,6 +280,59 @@ struct BrowserEaselText: Codable, Equatable {
     var formats: [BrowserEaselTextFormat]?
 }
 
+// MARK: - BrowserEaselTextList
+
+/// Lists while typing: "- " or "* " at a line's start becomes a bullet; Return continues a bulleted or
+/// numbered line, and Return on an empty item ends the list.
+enum BrowserEaselTextList {
+    static let bullet = "• "
+
+    /// What to put in place of `replacement` typed over `range` of `string`, and where the caret goes after it;
+    /// nil to let the typing through.
+    static func edit(
+        typing replacement: String,
+        in range: NSRange,
+        of string: String,
+    ) -> (range: NSRange, text: String, caret: Int)? {
+        let text = string as NSString
+        guard range.location <= text.length else { return nil }
+        let lineStart = text.lineRange(for: NSRange(location: range.location, length: 0)).location
+        let before = text.substring(with: NSRange(location: lineStart, length: range.location - lineStart))
+        if replacement == " ", before == "-" || before == "*" {
+            let start = NSRange(location: lineStart, length: before.utf16.count)
+            return (start, bullet, lineStart + bullet.utf16.count)
+        }
+        guard replacement == "\n", range.length == 0 else { return nil }
+        let marker: String?
+        if before.hasPrefix(bullet) {
+            marker = bullet
+        } else if let number = numberedItem(before) {
+            let item = String(before.dropFirst("\(number). ".count))
+            if item.trimmingCharacters(in: .whitespaces).isEmpty {
+                return (NSRange(location: lineStart, length: before.utf16.count), "", lineStart)
+            }
+            let next = "\n\(number + 1). "
+            return (range, next, range.location + next.utf16.count)
+        } else {
+            marker = nil
+        }
+        guard let marker else { return nil }
+        let item = String(before.dropFirst(marker.count))
+        if item.trimmingCharacters(in: .whitespaces).isEmpty {
+            return (NSRange(location: lineStart, length: before.utf16.count), "", lineStart)
+        }
+        let next = "\n" + marker
+        return (range, next, range.location + next.utf16.count)
+    }
+
+    /// The number of a line that starts "12. ", up to three digits.
+    private static func numberedItem(_ line: String) -> Int? {
+        let digits = line.prefix { $0.isASCII && $0.isNumber }
+        guard (1...3).contains(digits.count), line.dropFirst(digits.count).hasPrefix(". ") else { return nil }
+        return Int(digits)
+    }
+}
+
 // MARK: - BrowserEaselTextFormat
 
 /// Formatting over part of a text, in UTF-16 code units, as `NSString` counts them.
