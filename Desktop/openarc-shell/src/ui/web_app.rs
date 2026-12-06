@@ -8,9 +8,9 @@
 use std::rc::Rc;
 
 use gpui::{
-    App, AppContext as _, Bounds, Context, FocusHandle, Focusable, InteractiveElement as _, KeyBinding, Menu, MenuItem,
-    OsAction, Pixels, Role, SharedString, Task, TitlebarOptions, Window, WindowBounds, WindowControlArea,
-    WindowOptions, actions, div, point, prelude::*, px, size,
+    App, AppContext as _, Bounds, Context, Entity, FocusHandle, Focusable, InteractiveElement as _, KeyBinding, Menu,
+    MenuItem, OsAction, Pixels, Role, SharedString, Subscription, Task, TitlebarOptions, Window, WindowBounds,
+    WindowControlArea, WindowOptions, actions, anchored, deferred, div, point, prelude::*, px, size,
 };
 use openarc_core::web_apps::WebAppConfiguration;
 
@@ -19,6 +19,7 @@ use crate::{
     platform::PageSurface,
     ui::{
         chrome_button::{ButtonStyle, PressEffect, chrome_button},
+        find_bar,
         settings::strings::{t, tf},
         text_input,
         theme::{self, Theme},
@@ -35,7 +36,10 @@ actions!(
         UninstallWebApp,
         ToggleWebAppToolbarInFullScreen,
         ToggleWebAppFullUrls,
-        ForceReloadWebApp
+        ForceReloadWebApp,
+        PrintWebAppPage,
+        FindNextInWebApp,
+        FindPreviousInWebApp
     ]
 );
 
@@ -59,7 +63,28 @@ const APPLICATION_ICON_SIZE: f64 = 512.;
 const STOP_DELAY: std::time::Duration = std::time::Duration::from_millis(500);
 
 pub fn key_bindings(primary: &str) -> Vec<KeyBinding> {
-    vec![KeyBinding::new(crate::ui::keys(format!("{primary}-shift-r")), ForceReloadWebApp, Some(KEY_CONTEXT))]
+    vec![
+        KeyBinding::new(crate::ui::keys(format!("{primary}-shift-r")), ForceReloadWebApp, Some(KEY_CONTEXT)),
+        KeyBinding::new(crate::ui::keys(format!("{primary}-p")), PrintWebAppPage, Some(KEY_CONTEXT)),
+        KeyBinding::new(crate::ui::keys(format!("{primary}-g")), FindNextInWebApp, Some(KEY_CONTEXT)),
+        KeyBinding::new(crate::ui::keys(format!("{primary}-shift-g")), FindPreviousInWebApp, Some(KEY_CONTEXT)),
+    ]
+}
+
+/// The zoom steps the More menu goes through, in percent, as the browser's.
+const ZOOM_PERCENTAGES: [i64; 17] = [25, 33, 50, 67, 75, 80, 90, 100, 110, 125, 150, 175, 200, 250, 300, 400, 500];
+
+/// The step nearest a zoom level (0 is 100 %, each step of 1 a factor of 1.2).
+fn zoom_percent(level: f64) -> i64 {
+    let exact = 100. * 1.2_f64.powf(level);
+    ZOOM_PERCENTAGES
+        .into_iter()
+        .min_by(|left, right| (*left as f64 - exact).abs().total_cmp(&(*right as f64 - exact).abs()))
+        .unwrap_or(100)
+}
+
+fn zoom_level(percent: i64) -> f64 {
+    (percent as f64 / 100.).ln() / 1.2_f64.ln()
 }
 
 /// The app's two settings, kept per app in the defaults as AppKit keeps them (`BrowserWebAppPreferences`).
@@ -113,6 +138,8 @@ pub fn open(configuration: WebAppConfiguration, engine: Rc<dyn PageEngine>, acti
             let entity = cx.entity();
             window.on_window_should_close(cx, move |_, cx| {
                 entity.update(cx, |view, cx| view.close_pages(cx));
+                // The app quits with its window, as the AppKit interface's does, once the window has gone.
+                cx.defer(|cx| cx.quit());
                 true
             });
             crate::platform::hide_system_window_buttons(window);
@@ -147,8 +174,7 @@ fn set_menus(configuration: &WebAppConfiguration, cx: &mut App) {
         Menu::new("File").items([
             MenuItem::action(t("browser.web_app.open_in_browser_action"), OpenWebAppInBrowser),
             MenuItem::separator(),
-            // Printing goes through the engine's print preview, which the shell cannot show yet.
-            MenuItem::action("Print", crate::ui::app_menu::Unavailable("Print")).disabled(true),
+            MenuItem::action("Print", PrintWebAppPage),
             MenuItem::separator(),
             MenuItem::action(t("browser.web_app.close_window_action"), CloseTab),
         ]),
@@ -167,8 +193,8 @@ fn set_menus(configuration: &WebAppConfiguration, cx: &mut App) {
             MenuItem::separator(),
             MenuItem::submenu(Menu::new("Find").items([
                 MenuItem::action("Find…", FindInPage),
-                MenuItem::action("Find Next", crate::ui::app_menu::Unavailable("Find Next")).disabled(true),
-                MenuItem::action("Find Previous", crate::ui::app_menu::Unavailable("Find Previous")).disabled(true),
+                MenuItem::action("Find Next", FindNextInWebApp),
+                MenuItem::action("Find Previous", FindPreviousInWebApp),
             ])),
         ]),
         Menu::new("View").items([
@@ -209,6 +235,8 @@ pub struct WebApp {
     focus_handle: FocusHandle,
     /// Redraws once a load has gone on long enough for Stop.
     stop_timer: Option<Task<()>>,
+    /// Find in page, over the page's top trailing corner while it is open.
+    find_bar: Option<(Entity<find_bar::FindBar>, Subscription)>,
     _events: Task<()>,
 }
 
@@ -234,6 +262,7 @@ impl WebApp {
             pages: Vec::new(),
             focus_handle: cx.focus_handle(),
             stop_timer: None,
+            find_bar: None,
             _events: events,
         };
         this.create_page(&start, window, cx);
@@ -324,6 +353,13 @@ impl WebApp {
                     own.surface.page_created();
                 }
             }
+            PageEvent::FindResult { page, matches, active, .. } => {
+                if self.shown().is_some_and(|shown| shown.id == page)
+                    && let Some((bar, _)) = &self.find_bar
+                {
+                    bar.update(cx, |bar, cx| bar.set_matches(matches, active, cx));
+                }
+            }
             PageEvent::OpenRequested { url, .. } => self.create_page(&url, window, cx),
             PageEvent::Opened { page, url, .. } => match self.surface(window, cx) {
                 // SAFETY: the surface's handle is live while the surface is.
@@ -376,6 +412,67 @@ impl WebApp {
 
     fn reload(&mut self, _: &Reload, _: &mut Window, _: &mut Context<Self>) {
         if self.shows_stop() { self.command(PageCommand::Stop) } else { self.command(PageCommand::Reload) }
+    }
+
+    /// Shows the find bar over the page, or gives it the keyboard again, as the browser window's.
+    fn find_in_page(&mut self, _: &FindInPage, window: &mut Window, cx: &mut Context<Self>) {
+        if self.shown().is_none() {
+            return;
+        }
+        if let Some((bar, _)) = &self.find_bar {
+            window.focus(&bar.focus_handle(cx), cx);
+            return;
+        }
+        let bar = cx.new(|cx| find_bar::FindBar::new(Theme::for_window(window), cx));
+        let subscription = cx.subscribe_in(&bar, window, |this, _, event: &find_bar::FindEvent, window, cx| {
+            let Some(page) = this.shown().map(|page| page.id) else { return };
+            match event {
+                find_bar::FindEvent::Find { text, forward, next } => {
+                    if text.is_empty() {
+                        this.engine.stop_finding(page);
+                    } else {
+                        this.engine.find(page, text, *forward, *next);
+                    }
+                }
+                find_bar::FindEvent::Dismissed => {
+                    this.engine.stop_finding(page);
+                    this.find_bar = None;
+                    this.focus_page(window, cx);
+                    cx.notify();
+                }
+            }
+        });
+        window.focus(&bar.focus_handle(cx), cx);
+        self.find_bar = Some((bar, subscription));
+        cx.notify();
+    }
+
+    /// Find Next and Find Previous: the find bar's text again, from the match after or before the current one.
+    fn find_again(&mut self, forward: bool, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(page) = self.shown().map(|page| page.id) else { return };
+        let text = self.find_bar.as_ref().map(|(bar, _)| bar.read(cx).text(cx)).unwrap_or_default();
+        if text.is_empty() {
+            self.find_in_page(&FindInPage, window, cx);
+        } else {
+            self.engine.find(page, &text, forward, true);
+        }
+    }
+
+    /// The shown page's zoom as the More menu names it, in percent.
+    fn zoom_percent(&self) -> i64 {
+        self.shown().map_or(100, |page| zoom_percent(self.engine.zoom_level(page.id)))
+    }
+
+    fn set_zoom_percent(&mut self, percent: i64) {
+        if let Some(page) = self.shown() {
+            self.engine.set_zoom_level(page.id, zoom_level(percent));
+        }
+    }
+
+    fn print(&mut self, _: &PrintWebAppPage, _: &mut Window, _: &mut Context<Self>) {
+        if let Some(page) = self.shown() {
+            self.engine.print(page.id);
+        }
     }
 
     /// The window is closing: its pages go with it.
@@ -472,6 +569,7 @@ impl WebApp {
     fn show_more(&mut self, position: gpui::Point<Pixels>, window: &mut Window, cx: &mut Context<Self>) {
         let Some(anchor) = crate::platform::MenuAnchor::of(window) else { return };
         let has_page = self.shown().is_some();
+        let zoom = self.zoom_percent();
         let item = |title: String, enabled: bool| openarc_native::MenuItem::new(title, enabled);
         let items = vec![
             item(t("browser.web_app.info_action"), true),
@@ -480,20 +578,18 @@ impl WebApp {
             openarc_native::MenuItem::separator(),
             item(tf("browser.web_app.uninstall_action", &[&self.configuration.name]), true),
             openarc_native::MenuItem::separator(),
-            // The engine's zoom and print preview, casting and the Edit menu's commands for the page are not the
-            // shell's yet.
-            item(tf("browser.web_app.zoom_menu", &["100"]), true),
-            item(t("browser.web_app.zoom_out_action"), false).nested(1),
-            item(t("browser.web_app.zoom_reset_action"), false).nested(1),
-            item(t("browser.web_app.zoom_in_action"), false).nested(1),
-            item("Print…".to_owned(), false),
-            item("Find…".to_owned(), false),
+            item(tf("browser.web_app.zoom_menu", &[&zoom.to_string()]), true),
+            item(t("browser.web_app.zoom_out_action"), has_page && Some(&zoom) != ZOOM_PERCENTAGES.first()).nested(1),
+            item(t("browser.web_app.zoom_reset_action"), has_page && zoom != 100).nested(1),
+            item(t("browser.web_app.zoom_in_action"), has_page && Some(&zoom) != ZOOM_PERCENTAGES.last()).nested(1),
+            item("Print".to_owned(), has_page),
+            item("Find…".to_owned(), has_page),
             item(t("browser.web_app.edit_menu"), true),
             item("Cut".to_owned(), true).nested(1),
             item("Copy".to_owned(), true).nested(1),
             item("Paste".to_owned(), true).nested(1),
             item("Select All".to_owned(), true).nested(1),
-            item(t("browser.web_app.cast_action"), false),
+            item(t("browser.web_app.cast_action"), has_page),
         ];
         cx.spawn_in(window, async move |this, cx| {
             let Some(chosen) = anchor.show(position, &items) else { return };
@@ -502,6 +598,24 @@ impl WebApp {
                 1 => this.copy_url(&CopyUrl, window, cx),
                 2 => this.open_in_browser(&OpenWebAppInBrowser, window, cx),
                 4 => this.uninstall(&UninstallWebApp, window, cx),
+                7 => {
+                    if let Some(&step) = ZOOM_PERCENTAGES.iter().rev().find(|step| **step < zoom) {
+                        this.set_zoom_percent(step);
+                    }
+                }
+                8 => this.set_zoom_percent(100),
+                9 => {
+                    if let Some(&step) = ZOOM_PERCENTAGES.iter().find(|step| **step > zoom) {
+                        this.set_zoom_percent(step);
+                    }
+                }
+                10 => this.print(&PrintWebAppPage, window, cx),
+                11 => this.find_in_page(&FindInPage, window, cx),
+                17 => {
+                    if let Some(page) = this.shown() {
+                        this.engine.cast(page.id);
+                    }
+                }
                 // Edit's commands go to what has the keyboard, the page's view, as the system's menu sends them.
                 #[cfg(target_os = "macos")]
                 13..=16 => openarc_native::web_app::send_action(["cut:", "copy:", "paste:", "selectAll:"][chosen - 13]),
@@ -674,6 +788,10 @@ fn reserve_shortcuts(view: &gpui::NativeView) {
     view.reserve_action::<Quit>();
     view.reserve_action::<CopyUrl>();
     view.reserve_action::<ForceReloadWebApp>();
+    view.reserve_action::<FindInPage>();
+    view.reserve_action::<PrintWebAppPage>();
+    view.reserve_action::<FindNextInWebApp>();
+    view.reserve_action::<FindPreviousInWebApp>();
 }
 
 impl Focusable for WebApp {
@@ -714,6 +832,10 @@ impl Render for WebApp {
             .on_action(cx.listener(|_, _: &CloseTab, window, cx| crate::platform::perform_close(window, cx)))
             .on_action(cx.listener(|_, _: &CloseWindow, window, cx| crate::platform::perform_close(window, cx)))
             .on_action(cx.listener(Self::copy_url))
+            .on_action(cx.listener(Self::find_in_page))
+            .on_action(cx.listener(|this, _: &FindNextInWebApp, window, cx| this.find_again(true, window, cx)))
+            .on_action(cx.listener(|this, _: &FindPreviousInWebApp, window, cx| this.find_again(false, window, cx)))
+            .on_action(cx.listener(Self::print))
             .on_action(cx.listener(Self::show_info))
             .on_action(cx.listener(Self::open_in_browser))
             .on_action(cx.listener(Self::uninstall))
@@ -748,6 +870,11 @@ impl Render for WebApp {
                 ),
             )
             .children(toolbar)
+            .children(self.find_bar.as_ref().map(|(bar, _)| {
+                // 10 pt inside the page's top trailing corner, as in the browser window.
+                let x = window.viewport_size().width - inset - find_bar::INSET - find_bar::WIDTH;
+                deferred(anchored().position(point(x, top + find_bar::INSET)).child(bar.clone())).with_priority(1)
+            }))
     }
 }
 

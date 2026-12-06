@@ -137,6 +137,9 @@ unsafe extern "C" {
     fn oa_chrome_page_content_setting(page: PageId, url: *const c_char, kind: *const c_char) -> c_int;
     fn oa_chrome_page_set_content_setting(page: PageId, url: *const c_char, kind: *const c_char, value: c_int);
     fn oa_chrome_page_reload_ignoring_cache(page: PageId);
+    fn oa_chrome_page_zoom_level(page: PageId) -> f64;
+    fn oa_chrome_page_set_zoom_level(page: PageId, level: f64);
+    fn oa_chrome_page_print(page: PageId);
     fn oa_chrome_page_certificate_chain(
         page: PageId,
         add: extern "C" fn(*mut c_void, *const u8, usize),
@@ -638,6 +641,23 @@ pub fn set_content_setting(page: PageId, url: &str, kind: &str, value: i32) {
 pub fn reload_ignoring_cache(page: PageId) {
     // SAFETY: an unknown page is ignored.
     unsafe { oa_chrome_page_reload_ignoring_cache(page) }
+}
+
+/// The page's zoom level: 0 is 100 %, each step of 1 a factor of 1.2; the engine keeps it per site.
+pub fn zoom_level(page: PageId) -> f64 {
+    // SAFETY: an unknown page answers 0.
+    unsafe { oa_chrome_page_zoom_level(page) }
+}
+
+pub fn set_zoom_level(page: PageId, level: f64) {
+    // SAFETY: an unknown page is ignored.
+    unsafe { oa_chrome_page_set_zoom_level(page, level) }
+}
+
+/// Prints the page through the engine's print preview.
+pub fn print(page: PageId) {
+    // SAFETY: an unknown page is ignored.
+    unsafe { oa_chrome_page_print(page) }
 }
 
 /// The page's certificate chain, leaf first, as DER.

@@ -746,6 +746,20 @@ void oa_chrome_page_reload_ignoring_cache(oa_page_id page) {
   [Page(page) reloadWithIgnoringCache:YES];
 }
 
+/// The page's zoom level: 0 is 100 %, each step of 1 a factor of 1.2; Chrome keeps it per site.
+double oa_chrome_page_zoom_level(oa_page_id page) {
+  return Page(page).zoomLevel;
+}
+
+void oa_chrome_page_set_zoom_level(oa_page_id page, double level) {
+  Page(page).zoomLevel = level;
+}
+
+/// Prints the page through Chrome's print preview.
+void oa_chrome_page_print(oa_page_id page) {
+  [Page(page) print];
+}
+
 /// The page's certificate chain, leaf first, each certificate's DER bytes handed to `add` with `list`.
 void oa_chrome_page_certificate_chain(oa_page_id page,
                                       void (*add)(void* list, const uint8_t* bytes, size_t length),

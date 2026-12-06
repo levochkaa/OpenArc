@@ -297,6 +297,23 @@ pub trait PageEngine {
     fn reload_ignoring_cache(&self, page: PageId) {
         self.command(page, PageCommand::Reload);
     }
+    /// The page's zoom level: 0 is 100 %, each step of 1 a factor of 1.2; 0 where the engine has no zoom.
+    fn zoom_level(&self, page: PageId) -> f64 {
+        let _ = page;
+        0.
+    }
+    fn set_zoom_level(&self, page: PageId, level: f64) {
+        let _ = (page, level);
+    }
+    /// Prints the page through the engine's own print preview, where it has one.
+    fn print(&self, page: PageId) {
+        let _ = page;
+    }
+    /// Offers the page to a cast device through the engine's own dialog, where it has one: the Chrome engine's page
+    /// contract has none yet, as in the AppKit interface's tabs on it.
+    fn cast(&self, page: PageId) {
+        let _ = page;
+    }
     /// The page's certificate chain, leaf first, as DER; empty where the engine can't say.
     fn certificate_chain(&self, page: PageId) -> Vec<Vec<u8>> {
         let _ = page;
@@ -625,6 +642,18 @@ impl PageEngine for ChromeEngine {
 
     fn reload_ignoring_cache(&self, page: PageId) {
         openarc_chrome::reload_ignoring_cache(page);
+    }
+
+    fn zoom_level(&self, page: PageId) -> f64 {
+        openarc_chrome::zoom_level(page)
+    }
+
+    fn set_zoom_level(&self, page: PageId, level: f64) {
+        openarc_chrome::set_zoom_level(page, level);
+    }
+
+    fn print(&self, page: PageId) {
+        openarc_chrome::print(page);
     }
 
     fn certificate_chain(&self, page: PageId) -> Vec<Vec<u8>> {
