@@ -301,8 +301,9 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   30 edits; each change applies to the window at once and the end of a gesture saves. The popover's window is
   borderless with the system's shadow, its card 14 pt past the sidebar and centered on the Space's title, kept on
   screen (`theme-editor` 0.6 %, `theme-swatch` 0.3 % and its window 0.1 %). Dragging on the pad, the slider and the
-  dial is checked by unit tests of their geometry, not yet live: cua-driver refuses background input to a GPUI
-  popover, and the real pointer waits for an idle Mac.
+  dial was checked live with the real pointer on an idle Mac (the key color lands where the drag ends, the window
+  takes it), and their geometry by unit tests; it has no parity step yet, as cua-driver refuses background input to
+  a GPUI popover.
 
 ### Command bar
 
