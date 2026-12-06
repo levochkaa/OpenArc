@@ -3,6 +3,9 @@
 //! Advanced ▸ Let agents control OpenArc is on; the first time a program connects, the person is asked; while an
 //! agent acts in a page, its window shows who it is, with Stop. Only macOS serves it yet.
 
+// Only macOS serves agents yet; elsewhere what serves them is unused.
+#![cfg_attr(not(target_os = "macos"), allow(dead_code))]
+
 use std::{collections::HashMap, sync::Arc, time::Duration};
 
 use gpui::{App, EntityId, Global};

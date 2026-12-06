@@ -53,6 +53,7 @@ const TITLE_HEIGHT: Pixels = px(17.);
 const WINDOW_SIZE: (f32, f32) = (1120., 760.);
 const MIN_SIZE: (f32, f32) = (720., 480.);
 /// The Dock icon's canvas, as an application icon's.
+#[cfg(target_os = "macos")]
 const APPLICATION_ICON_SIZE: f64 = 512.;
 /// Stop replaces Reload once a page has loaded this long.
 const STOP_DELAY: std::time::Duration = std::time::Duration::from_millis(500);

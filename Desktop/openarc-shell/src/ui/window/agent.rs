@@ -1,6 +1,9 @@
 //! What agents reach of a browser window (`crate::agent`): its tabs and pages, its Spaces, and the pill at the top
 //! of the page that names the agent acting in it, with Stop, as the AppKit interface's `BrowserAgentPresenceView`.
 
+// Only macOS serves agents yet; elsewhere what serves them is unused.
+#![cfg_attr(not(target_os = "macos"), allow(dead_code))]
+
 use gpui::{
     AnyElement, Context, InteractiveElement as _, IntoElement, ParentElement as _, Pixels, Role, SharedString,
     StatefulInteractiveElement as _, Styled as _, Window, div, img, point, prelude::FluentBuilder as _, px, rgba,
