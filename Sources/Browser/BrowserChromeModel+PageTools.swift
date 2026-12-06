@@ -278,7 +278,7 @@ extension BrowserChromeModel {
             stopZapping()
             return true
         }
-        startZapping(host: host)
+        startZapping(currentSiteBoostTarget(host: host))
         onPageToolNote?(BrowserStrings.hideDistractingItemsHint)
         return true
     }
@@ -455,7 +455,7 @@ extension BrowserChromeModel {
             guard !written.css.isEmpty || !written.javaScript.isEmpty else {
                 return BrowserStrings.boostDescriptionEmpty
             }
-            updateBoost(host: host) { boost in
+            updateBoost(currentSiteBoostTarget(host: host)) { boost in
                 if !written.css.isEmpty {
                     boost.css += (boost.css.isEmpty ? "" : "\n\n") + "/* \(written.name) */\n" + written.css
                 }

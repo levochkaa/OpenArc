@@ -69,11 +69,16 @@ extension BrowserChromeModel {
         currentTab.map { userPreferencesStore.boosts.matchingBoosts(forURLString: $0.urlString) } ?? []
     }
 
+    /// The current site's first Boost, or a new one for `host` when it has none.
+    func currentSiteBoostTarget(host: String) -> BrowserBoostTarget {
+        currentSiteBoosts.first.map { BrowserBoostTarget(id: $0.syncID, host: $0.host) }
+            ?? BrowserBoostTarget(id: UUID().uuidString, host: host)
+    }
+
     /// Edit Boost: opens the editor on the current site's first Boost, or a new one when it has none.
     @discardableResult func editCurrentSiteBoost() -> Bool {
         guard canEditBoost, let host = currentBoostHost, let onEditBoost else { return false }
-        onEditBoost(currentSiteBoosts.first.map { BrowserBoostTarget(id: $0.syncID, host: $0.host) }
-            ?? BrowserBoostTarget(id: UUID().uuidString, host: host))
+        onEditBoost(currentSiteBoostTarget(host: host))
         return true
     }
 
