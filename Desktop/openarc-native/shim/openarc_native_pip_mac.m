@@ -208,6 +208,12 @@ void oa_native_clear_window(void* view) {
   window.hasShadow = NO;
 }
 
+/// Shows or hides the window holding `view` by its opacity: a window at none stays on screen, so the pages in it
+/// keep drawing.
+void oa_native_set_window_alpha(void* view, double alpha) {
+  ((__bridge NSView*)view).window.alphaValue = alpha;
+}
+
 /// Makes the window holding `view` the key window; a panel that does not activate leaves the app where it is.
 void oa_native_make_key_window(void* view) {
   [((__bridge NSView*)view).window makeKeyWindow];

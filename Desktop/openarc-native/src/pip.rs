@@ -84,6 +84,7 @@ unsafe extern "C" {
     fn oa_native_pip_attach(window: usize, overlay: *mut c_void);
     fn oa_native_pip_detach(window: usize, overlay: *mut c_void, forget: bool);
     fn oa_native_clear_window(view: *mut c_void);
+    fn oa_native_set_window_alpha(view: *mut c_void, alpha: f64);
     fn oa_native_make_key_window(view: *mut c_void);
 }
 
@@ -200,6 +201,15 @@ pub unsafe fn detach(window: usize, overlay: *mut c_void, forget: bool) {
 pub unsafe fn clear_window(view: *mut c_void) {
     // SAFETY: as the caller promises.
     unsafe { oa_native_clear_window(view) };
+}
+
+/// Sets the opacity of the window of `view`: at none it stays on screen, so the pages in it keep drawing.
+///
+/// # Safety
+/// `view` is the view of a live window, on the main thread.
+pub unsafe fn set_window_alpha(view: *mut c_void, alpha: f64) {
+    // SAFETY: as the caller promises.
+    unsafe { oa_native_set_window_alpha(view, alpha) };
 }
 
 /// Makes the window of `view` the key window; a panel that does not activate leaves the app where it is.

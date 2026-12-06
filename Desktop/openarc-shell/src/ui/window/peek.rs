@@ -40,10 +40,6 @@ impl BrowserWindow {
         }
         let Some(tab) = self.session.shown_tab().map(|tab| tab.id().to_owned()) else { return };
         self.present_peek(url, tab, window, cx);
-        if self.peek.panel.is_some() {
-            // The page behind moves on the spring the card does not use.
-            self.peek.back.set(1., peek::CARD_CLOSES);
-        }
     }
 
     fn present_peek(&mut self, url: String, tab: String, window: &mut Window, cx: &mut Context<Self>) {
@@ -89,6 +85,9 @@ impl BrowserWindow {
             if let Some(view) = crate::platform::native_view(popup) {
                 // SAFETY: the card's own live window, on the main thread.
                 unsafe { openarc_native::pip::clear_window(view) };
+                // Unseen until its page's document has arrived (`PeekPanel::start_opening`).
+                // SAFETY: as above.
+                unsafe { openarc_native::pip::set_window_alpha(view, 0.) };
                 // The card takes the keyboard, without bringing the app forward.
                 // SAFETY: as above.
                 unsafe { openarc_native::pip::make_key_window(view) };
@@ -112,6 +111,10 @@ impl BrowserWindow {
         self.peek._events = Some(cx.subscribe_in(&panel, window, |this, _, event: &PeekEvent, window, cx| {
             this.peek_event(event.clone(), window, cx);
         }));
+        // Where the card cannot wait unseen it sprang out as it was made, before this heard it.
+        if !cfg!(target_os = "macos") {
+            self.peek.back.set(1., peek::CARD_CLOSES);
+        }
         self.peek.panel = Some(handle);
         self.peek.panel_id = Some(panel.entity_id());
         self.peek.tab = Some(tab);
@@ -121,6 +124,8 @@ impl BrowserWindow {
 
     fn peek_event(&mut self, event: PeekEvent, window: &mut Window, cx: &mut Context<Self>) {
         match event {
+            // The page behind moves on the spring the card does not use.
+            PeekEvent::Opening => self.peek.back.set(1., peek::CARD_CLOSES),
             PeekEvent::Closing => self.peek.back.set(0., peek::CARD_OPENS),
             PeekEvent::Closed => self.remove_peek(cx),
             PeekEvent::OpenInTab(url) => {

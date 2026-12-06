@@ -38,6 +38,9 @@ pub const CARD_CLOSES: Curve = Curve::Spring { response: 0.225, damping: 0.895 }
 /// How far the page behind steps back, about its center, and how far it fades.
 pub const PAGE_SCALE: f32 = 0.9881;
 pub const PAGE_OPACITY: f32 = 0.3;
+/// How long after its document arrives the card springs out, its first paint near by then, and the longest it waits.
+const OPENS_AFTER_DOCUMENT: std::time::Duration = std::time::Duration::from_millis(30);
+const OPENS_WITHOUT_DOCUMENT: std::time::Duration = std::time::Duration::from_millis(250);
 
 pub fn key_bindings(primary: &str) -> Vec<KeyBinding> {
     vec![
@@ -61,6 +64,8 @@ pub fn card_frame(area: Bounds<Pixels>) -> Bounds<Pixels> {
 /// What the card asks of its window.
 #[derive(Clone, Debug, PartialEq)]
 pub enum PeekEvent {
+    /// The card started springing out: the page behind steps back.
+    Opening,
     /// The card started closing: the page behind comes forward again.
     Closing,
     /// The card is gone.
@@ -96,10 +101,10 @@ pub struct PeekPanel {
     closing: bool,
     /// The card's page as it was when the card started closing, which shrinks with it.
     picture: Option<Arc<RenderImage>>,
-    /// The page shows once its document has started to arrive, 0.1 s on, as its first paint is near then; until then
-    /// the card shows its background instead of the engine's blank page.
-    revealed: bool,
-    _reveal: Option<Task<()>>,
+    /// The card waits, unseen, for its page's document to arrive, so it springs out with the page drawn in it rather
+    /// than the engine's blank page; it goes after [`OPENS_WITHOUT_DOCUMENT`] without one.
+    waiting: bool,
+    _opening: Option<Task<()>>,
     focus_handle: FocusHandle,
     _events: Task<()>,
     _closed: Option<Task<()>>,
@@ -125,8 +130,7 @@ impl PeekPanel {
             }
         });
         let card = card_frame(placement.area);
-        let mut progress = Animated::new(0.);
-        progress.set(1., CARD_OPENS);
+        let progress = Animated::new(0.);
         let mut this = Self {
             engine,
             page: None,
@@ -136,13 +140,43 @@ impl PeekPanel {
             progress,
             closing: false,
             picture: None,
-            revealed: false,
-            _reveal: None,
+            // Elsewhere the card's window cannot be unseen: it springs out at once.
+            waiting: cfg!(target_os = "macos"),
+            _opening: None,
             focus_handle: cx.focus_handle(),
             _events: events,
             _closed: None,
         };
         this.create_page(&url, &profile, window, cx);
+        if !this.waiting {
+            this.waiting = true;
+            this.start_opening(window, cx);
+            return this;
+        }
+        cx.spawn_in(window, async move |this, cx| {
+            cx.background_executor().timer(OPENS_WITHOUT_DOCUMENT).await;
+            this.update_in(cx, |this, window, cx| this.start_opening(window, cx)).ok();
+        })
+        .detach();
+        this
+    }
+
+    /// The card springs out of its strip, and the page behind steps back with it.
+    fn start_opening(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.waiting || self.closing {
+            return;
+        }
+        self.waiting = false;
+        self.progress.set(1., CARD_OPENS);
+        cx.emit(PeekEvent::Opening);
+        // The window shows once its first frame of the motion has drawn the card in its strip.
+        #[cfg(target_os = "macos")]
+        window.on_next_frame(|window, _| {
+            if let Some(view) = crate::platform::native_view(window) {
+                // SAFETY: the card's own live window, on the main thread.
+                unsafe { openarc_native::pip::set_window_alpha(view, 1.) };
+            }
+        });
         // The page takes the keyboard once the card is in place.
         let settle = std::time::Duration::from_secs_f64(CARD_OPENS.duration());
         cx.spawn_in(window, async move |this, cx| {
@@ -155,7 +189,7 @@ impl PeekPanel {
             .ok();
         })
         .detach();
-        this
+        cx.notify();
     }
 
     fn create_page(&mut self, url: &str, profile: &PageProfile, window: &mut Window, cx: &mut Context<Self>) {
@@ -202,18 +236,14 @@ impl PeekPanel {
         cx.notify();
     }
 
-    fn page_event(&mut self, event: PageEvent, _: &mut Window, cx: &mut Context<Self>) {
+    fn page_event(&mut self, event: PageEvent, window: &mut Window, cx: &mut Context<Self>) {
         match event {
             PageEvent::AddressChanged(page, url) if url != "about:blank" => {
                 self.url = url;
-                if !self.revealed && self._reveal.is_none() && self.owns_page(page) {
-                    self._reveal = Some(cx.spawn(async move |this, cx| {
-                        cx.background_executor().timer(std::time::Duration::from_millis(100)).await;
-                        this.update(cx, |this, cx| {
-                            this.revealed = true;
-                            cx.notify();
-                        })
-                        .ok();
+                if self.waiting && self._opening.is_none() && self.owns_page(page) {
+                    self._opening = Some(cx.spawn_in(window, async move |this, cx| {
+                        cx.background_executor().timer(OPENS_AFTER_DOCUMENT).await;
+                        this.update_in(cx, |this, window, cx| this.start_opening(window, cx)).ok();
                     }));
                 }
             }
@@ -423,6 +453,7 @@ impl Render for PeekPanel {
         if moving {
             window.request_animation_frame();
         }
+        // Waiting, the card sits in place in its unseen window, its page drawing.
         let settled = !moving && !self.closing;
         let card = self.card;
         let (width, height) = (f32::from(card.size.width), f32::from(card.size.height));
@@ -480,10 +511,6 @@ impl Render for PeekPanel {
                             .overflow_hidden()
                             .child(div().w(px(width)).h(px(height - BAR_HEIGHT)).child(surface.element())),
                     )
-                    // Over the engine's blank page until its document arrives.
-                    .when(!self.revealed, |page| {
-                        page.child(div().absolute().inset_0().bg(theme.content_background))
-                    })
                     .into_any_element()
             }
             _ => div().size_full().bg(theme.content_background).into_any_element(),
