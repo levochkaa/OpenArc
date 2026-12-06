@@ -437,7 +437,8 @@ pub fn share(window: &Window, bounds: gpui::Bounds<gpui::Pixels>, url: &str) {
     #[cfg(target_os = "macos")]
     if let Some(view) = ns_view(window) {
         let value = |pixels: gpui::Pixels| f64::from(f32::from(pixels));
-        let rect = (value(bounds.origin.x), value(bounds.origin.y), value(bounds.size.width), value(bounds.size.height));
+        let rect =
+            (value(bounds.origin.x), value(bounds.origin.y), value(bounds.size.width), value(bounds.size.height));
         // SAFETY: the window's own view, on the main thread.
         unsafe { openarc_native::share(view, rect, url) };
     }
@@ -457,4 +458,41 @@ pub fn show_certificates(window: &Window, chain: &[Vec<u8>]) {
     }
     #[cfg(not(target_os = "macos"))]
     let _ = (window, chain);
+}
+
+/// macOS: shows a popover's window as a popover appears, growing from its arrow's tip at `tip` (points from the
+/// window's top left) as it fades in. Elsewhere it shows at once.
+pub fn popover_appear(window: &Window, tip: gpui::Point<gpui::Pixels>) {
+    #[cfg(target_os = "macos")]
+    if let Some(view) = ns_view(window) {
+        // SAFETY: the window's own view, on the main thread.
+        unsafe { openarc_native::popover_appear(view, f32::from(tip.x) as f64, f32::from(tip.y) as f64) };
+    }
+    #[cfg(not(target_os = "macos"))]
+    let _ = (window, tip);
+}
+
+/// macOS: takes a popover's window away as a popover closes, toward its arrow's tip, over `duration`; the caller
+/// removes the window after. Elsewhere nothing moves.
+pub fn popover_disappear(window: &Window, tip: gpui::Point<gpui::Pixels>, duration: std::time::Duration) {
+    #[cfg(target_os = "macos")]
+    if let Some(view) = ns_view(window) {
+        let (x, y) = (f32::from(tip.x) as f64, f32::from(tip.y) as f64);
+        // SAFETY: the window's own view, on the main thread.
+        unsafe { openarc_native::popover_disappear(view, x, y, duration.as_secs_f64()) };
+    }
+    #[cfg(not(target_os = "macos"))]
+    let _ = (window, tip, duration);
+}
+
+/// macOS: runs `dismiss` once on what closes a transient popover: a click in another of the app's windows, Escape, or
+/// the app going to the background. Elsewhere the caller watches its window's activation instead.
+pub fn dismiss_on_outside_click(window: &Window, dismiss: impl FnOnce() + 'static) {
+    #[cfg(target_os = "macos")]
+    if let Some(view) = ns_view(window) {
+        // SAFETY: the window's own view, on the main thread.
+        unsafe { openarc_native::dismiss_on_outside_click(view, dismiss) };
+    }
+    #[cfg(not(target_os = "macos"))]
+    let _ = (window, dismiss);
 }

@@ -41,6 +41,11 @@ const MAX_TILES: usize = 8;
 const ARROW: f32 = 11.;
 /// NSPopover's corners on macOS 26.
 const CORNER: f32 = 18.5;
+/// A text field draws its text this much higher in its frame than GPUI centers it in a line, as the keys' image
+/// views place their symbols.
+const TEXT_RISE: f32 = 0.5;
+/// How long the popover takes to go.
+const CLOSE_DURATION: std::time::Duration = std::time::Duration::from_millis(210);
 /// The arrow's tip below the address row's top.
 const TIP_BELOW_ROW: f32 = 34.;
 
@@ -275,13 +280,13 @@ impl SiteControls {
             .top(px(y))
             .w(px(width))
             .h(px(ITEM))
-            .child(centered_glyph(
+            .child(div().relative().top(px(-TEXT_RISE)).child(centered_glyph(
                 key.symbol(),
                 14.,
                 Weight::Medium,
                 if lit { gpui::white() } else { label(true) },
                 18.,
-            ))
+            )))
             .when(enabled, |button| {
                 button.on_click(cx.listener(move |_, _, _, cx| cx.emit(SiteControlsEvent::Key(key, bounds))))
             })
@@ -328,7 +333,7 @@ impl SiteControls {
                 div()
                     .absolute()
                     .left(px(44.))
-                    .top(px(ROW / 2. - 17.))
+                    .top(px(ROW / 2. - 17. - TEXT_RISE))
                     .w(px(width - 48. - 32.))
                     .h(px(17.))
                     .overflow_hidden()
@@ -343,7 +348,7 @@ impl SiteControls {
                 div()
                     .absolute()
                     .left(px(44.))
-                    .top(px(ROW / 2.))
+                    .top(px(ROW / 2. - TEXT_RISE))
                     .w(px(width - 48.))
                     .h(px(15.))
                     .whitespace_nowrap()
@@ -358,7 +363,7 @@ impl SiteControls {
         div()
             .absolute()
             .left(px(PADDING))
-            .top(px(y))
+            .top(px(y - TEXT_RISE))
             .h(px(18.))
             .text_size(px(13.))
             .line_height(px(18.))
@@ -540,7 +545,7 @@ impl SiteControls {
                 .w(px(content))
                 .h(px(1.))
                 // The separator's color, which the popover's material all but hides.
-                .bg(gray(if dark { 1. } else { 0. }, 0.03))
+                .bg(gray(if dark { 1. } else { 0. }, 0.015))
                 .into_any_element(),
         );
         y += 1. + SPACING / 2.;
@@ -574,7 +579,7 @@ impl SiteControls {
                         div()
                             .absolute()
                             .left(px(29.))
-                            .top(px((ITEM - 16.) / 2.))
+                            .top(px((ITEM - 16.) / 2. - TEXT_RISE))
                             .h(px(16.))
                             .whitespace_nowrap()
                             .text_size(px(12.))
@@ -719,6 +724,8 @@ struct OpenPanel {
     handle: WindowHandle<SiteControls>,
     /// Its top left from the browser window's, in points.
     origin: gpui::Point<Pixels>,
+    /// Where its arrow's tip is from its leading edge.
+    tip_x: f32,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -792,7 +799,9 @@ impl BrowserWindow {
             ))),
             titlebar: None,
             kind: gpui::WindowKind::PopUp,
-            focus: true,
+            // On the Mac the popover leaves the keys with the browser window, as a popover keeps its window active;
+            // its own window would take the window's look and shadow from it.
+            focus: !cfg!(target_os = "macos"),
             show: true,
             is_movable: false,
             is_resizable: false,
@@ -805,9 +814,19 @@ impl BrowserWindow {
         let opened = cx.open_window(options, move |popup, cx| {
             crate::platform::make_popover_window(popup);
             crate::platform::attach_child_window(parent, popup);
+            crate::platform::popover_appear(popup, point(px(tip_x), px(0.)));
             let view = cx.new(|cx| SiteControls::new(snapshot, tip_x, cx));
             popup.focus(&view.focus_handle(cx), cx);
             // A click elsewhere dismisses it, as a transient popover goes.
+            let async_cx = cx.to_async();
+            let dismissed = browser.clone();
+            crate::platform::dismiss_on_outside_click(popup, move || {
+                async_cx
+                    .spawn(async move |cx| {
+                        dismissed.update(cx, |this, cx| this.close_site_controls(cx)).ok();
+                    })
+                    .detach();
+            });
             view.update(cx, |_, cx| {
                 let was_active = std::cell::Cell::new(false);
                 cx.observe_window_activation(popup, move |_, popup, cx| {
@@ -843,7 +862,7 @@ impl BrowserWindow {
                 }
             }),
         ];
-        self.site_controls.open = Some(OpenPanel { view, handle, origin, _subscriptions: subscriptions });
+        self.site_controls.open = Some(OpenPanel { view, handle, origin, tip_x, _subscriptions: subscriptions });
         cx.notify();
     }
 
@@ -853,9 +872,13 @@ impl BrowserWindow {
         if let Some(browser) = self.window_handle {
             browser.update(cx, |_, window, _| window.activate_window()).ok();
         }
+        // It shrinks toward its arrow and fades as a popover closes, and goes once it has.
+        // The popover's window may be the one handling the key that closes it: it goes on the next turn.
         let handle = open.handle;
+        let tip = point(px(open.tip_x), px(0.));
         cx.spawn(async move |_, cx| {
-            cx.background_executor().timer(std::time::Duration::from_millis(100)).await;
+            handle.update(cx, |_, popup, _| crate::platform::popover_disappear(popup, tip, CLOSE_DURATION)).ok();
+            cx.background_executor().timer(CLOSE_DURATION + std::time::Duration::from_millis(20)).await;
             handle.update(cx, |_, popup, _| popup.remove_window()).ok();
         })
         .detach();

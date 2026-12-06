@@ -4,6 +4,7 @@
 #import <ImageIO/ImageIO.h>
 #import <QuickLookThumbnailing/QuickLookThumbnailing.h>
 #import <Quartz/Quartz.h>
+#import <QuartzCore/QuartzCore.h>
 #import <SecurityInterface/SFCertificatePanel.h>
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 #import <objc/runtime.h>
@@ -995,4 +996,132 @@ void oa_native_show_certificates(void* view, const uint8_t* const* certificates,
   } else {
     [panel runModalForCertificates:chain showGroup:YES];
   }
+}
+
+/// The transform that scales a layer by `scale` about `point` (in the layer's own coordinates).
+static CATransform3D OpenArcScaleAbout(CALayer* layer, CGPoint point, CGFloat scale) {
+  CGFloat dx = point.x - layer.anchorPoint.x * layer.bounds.size.width;
+  CGFloat dy = point.y - layer.anchorPoint.y * layer.bounds.size.height;
+  CATransform3D transform = CATransform3DMakeTranslation(dx, dy, 0);
+  transform = CATransform3DScale(transform, scale, scale, 1);
+  return CATransform3DTranslate(transform, -dx, -dy, 0);
+}
+
+/// The point `x`, `y` (points from the top left of the window holding `view`) in its content layer's coordinates.
+static CGPoint OpenArcContentPoint(NSView* content, double x, double y) {
+  return CGPointMake(x, content.isFlipped ? y : NSHeight(content.bounds) - y);
+}
+
+/// Shows a popover's window as a popover appears: it fades in while what it draws grows from the arrow's tip at `x`,
+/// `y` (points from the window's top left) on a spring that overshoots a little.
+void oa_native_popover_appear(void* view, double x, double y) {
+  NSWindow* window = ((__bridge NSView*)view).window;
+  NSView* content = window.contentView;
+  content.wantsLayer = YES;
+  CALayer* layer = content.layer;
+  if (layer) {
+    CASpringAnimation* grow = [CASpringAnimation animationWithKeyPath:@"transform"];
+    grow.fromValue = [NSValue valueWithCATransform3D:OpenArcScaleAbout(layer, OpenArcContentPoint(content, x, y), 0.12)];
+    grow.toValue = [NSValue valueWithCATransform3D:CATransform3DIdentity];
+    grow.mass = 1;
+    grow.stiffness = 740;
+    grow.damping = 40;
+    grow.duration = grow.settlingDuration;
+    [layer addAnimation:grow forKey:@"openarc.popover"];
+  }
+  window.alphaValue = 0;
+  [NSAnimationContext runAnimationGroup:^(NSAnimationContext* context) {
+    context.duration = 0.15;
+    context.timingFunction = [CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionEaseOut];
+    window.animator.alphaValue = 1;
+  }];
+}
+
+/// Takes a popover's window away as a popover closes: it shrinks toward the arrow's tip and fades, over `duration`
+/// seconds; the caller removes the window after.
+void oa_native_popover_disappear(void* view, double x, double y, double duration) {
+  NSWindow* window = ((__bridge NSView*)view).window;
+  NSView* content = window.contentView;
+  CALayer* layer = content.layer;
+  if (layer) {
+    CABasicAnimation* shrink = [CABasicAnimation animationWithKeyPath:@"transform"];
+    shrink.fromValue = [NSValue valueWithCATransform3D:CATransform3DIdentity];
+    shrink.toValue = [NSValue valueWithCATransform3D:OpenArcScaleAbout(layer, OpenArcContentPoint(content, x, y), 0.1)];
+    shrink.duration = duration;
+    shrink.timingFunction = [CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionEaseOut];
+    shrink.fillMode = kCAFillModeForwards;
+    shrink.removedOnCompletion = NO;
+    [layer addAnimation:shrink forKey:@"openarc.popover"];
+  }
+  [NSAnimationContext runAnimationGroup:^(NSAnimationContext* context) {
+    context.duration = duration;
+    context.timingFunction = [CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionEaseOut];
+    window.animator.alphaValue = 0;
+  }];
+}
+
+/// Watches for what closes a transient popover: a click in another of the app's windows, Escape in any of them (a
+/// page would take it first otherwise), or the app going to the background. `dismiss` runs once with `context`;
+/// `release` frees `context` when the popover's window closes.
+void oa_native_dismiss_on_outside_click(void* view,
+                                        void (*dismiss)(void* context),
+                                        void (*release)(void* context),
+                                        void* context) {
+  NSWindow* popover = ((__bridge NSView*)view).window;
+  if (!popover) {
+    release(context);
+    return;
+  }
+  __block BOOL done = NO;
+  __block id clicks = nil;
+  __block id keys = nil;
+  __block id resign = nil;
+  __block id closing = nil;
+  void (^finish)(BOOL) = ^(BOOL dismissing) {
+    if (done) {
+      return;
+    }
+    done = YES;
+    if (clicks) [NSEvent removeMonitor:clicks];
+    if (keys) [NSEvent removeMonitor:keys];
+    if (resign) [NSNotificationCenter.defaultCenter removeObserver:resign];
+    if (closing) [NSNotificationCenter.defaultCenter removeObserver:closing];
+    if (dismissing) {
+      dismiss(context);
+    }
+    release(context);
+  };
+  __weak NSWindow* weakPopover = popover;
+  clicks = [NSEvent addLocalMonitorForEventsMatchingMask:NSEventMaskLeftMouseDown | NSEventMaskRightMouseDown |
+                                                         NSEventMaskOtherMouseDown
+                                                 handler:^NSEvent*(NSEvent* event) {
+                                                   if (event.window != weakPopover) {
+                                                     finish(YES);
+                                                   }
+                                                   return event;
+                                                 }];
+  keys = [NSEvent addLocalMonitorForEventsMatchingMask:NSEventMaskKeyDown
+                                               handler:^NSEvent*(NSEvent* event) {
+                                                 NSEventModifierFlags held =
+                                                     event.modifierFlags & (NSEventModifierFlagCommand |
+                                                                            NSEventModifierFlagControl |
+                                                                            NSEventModifierFlagOption);
+                                                 if (event.keyCode != 53 || held) {
+                                                   return event;
+                                                 }
+                                                 finish(YES);
+                                                 return nil;
+                                               }];
+  resign = [NSNotificationCenter.defaultCenter addObserverForName:NSApplicationDidResignActiveNotification
+                                                           object:nil
+                                                            queue:NSOperationQueue.mainQueue
+                                                       usingBlock:^(__unused NSNotification* note) {
+                                                         finish(YES);
+                                                       }];
+  closing = [NSNotificationCenter.defaultCenter addObserverForName:NSWindowWillCloseNotification
+                                                            object:popover
+                                                             queue:NSOperationQueue.mainQueue
+                                                        usingBlock:^(__unused NSNotification* note) {
+                                                          finish(NO);
+                                                        }];
 }

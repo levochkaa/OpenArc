@@ -121,6 +121,14 @@ mod ffi {
             height: f64,
             url: *const std::ffi::c_char,
         );
+        pub fn oa_native_popover_appear(view: *mut c_void, x: f64, y: f64);
+        pub fn oa_native_dismiss_on_outside_click(
+            view: *mut c_void,
+            dismiss: extern "C" fn(*mut c_void),
+            release: extern "C" fn(*mut c_void),
+            context: *mut c_void,
+        );
+        pub fn oa_native_popover_disappear(view: *mut c_void, x: f64, y: f64, duration: f64);
         pub fn oa_native_show_certificates(
             view: *mut c_void,
             certificates: *const *const u8,
@@ -468,6 +476,55 @@ pub unsafe fn share(view: *mut std::ffi::c_void, bounds: (f64, f64, f64, f64), u
     let url = std::ffi::CString::new(url).unwrap_or_default();
     // SAFETY: the caller vouches for the view; the string lives through the call.
     unsafe { ffi::oa_native_share(view, bounds.0, bounds.1, bounds.2, bounds.3, url.as_ptr()) }
+}
+
+/// macOS: shows a popover's window as a popover appears: it fades in while what it draws grows from the point `x`,
+/// `y` (its arrow's tip, points from the window's top left) on a spring.
+///
+/// # Safety
+///
+/// `view` must be a live NSView in a window, on the main thread.
+#[cfg(target_os = "macos")]
+pub unsafe fn popover_appear(view: *mut std::ffi::c_void, x: f64, y: f64) {
+    // SAFETY: the caller vouches for the view.
+    unsafe { ffi::oa_native_popover_appear(view, x, y) }
+}
+
+/// macOS: runs `dismiss` once on what closes a transient popover: a click in another of the app's windows, Escape
+/// (which it keeps from the page), or the app going to the background; never once the popover's window has closed.
+///
+/// # Safety
+///
+/// `view` must be a live NSView in a window, on the main thread.
+#[cfg(target_os = "macos")]
+pub unsafe fn dismiss_on_outside_click(view: *mut std::ffi::c_void, dismiss: impl FnOnce() + 'static) {
+    type Dismiss = Option<Box<dyn FnOnce()>>;
+    extern "C" fn run(context: *mut std::ffi::c_void) {
+        // SAFETY: the box made below, alive until `release`.
+        let dismiss = unsafe { &mut *context.cast::<Dismiss>() };
+        if let Some(dismiss) = dismiss.take() {
+            dismiss();
+        }
+    }
+    extern "C" fn release(context: *mut std::ffi::c_void) {
+        // SAFETY: the box made below, handed back once.
+        drop(unsafe { Box::from_raw(context.cast::<Dismiss>()) });
+    }
+    let context: Box<Dismiss> = Box::new(Some(Box::new(dismiss)));
+    // SAFETY: the caller vouches for the view; the box comes back once through `release`.
+    unsafe { ffi::oa_native_dismiss_on_outside_click(view, run, release, Box::into_raw(context).cast()) }
+}
+
+/// macOS: takes a popover's window away as a popover closes, shrinking toward `x`, `y` and fading over `duration`
+/// seconds; the window stays until the caller removes it.
+///
+/// # Safety
+///
+/// `view` must be a live NSView in a window, on the main thread.
+#[cfg(target_os = "macos")]
+pub unsafe fn popover_disappear(view: *mut std::ffi::c_void, x: f64, y: f64, duration: f64) {
+    // SAFETY: the caller vouches for the view.
+    unsafe { ffi::oa_native_popover_disappear(view, x, y, duration) }
 }
 
 /// macOS: the system's certificate panel as a sheet on the window of `view`, for a chain of DER certificates, leaf

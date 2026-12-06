@@ -3,7 +3,7 @@
 //! `OpenArcPageTools.js` with Readability, evaluated before each call as the Mac app does; the window asks the page
 //! what its buttons did while Reader or the video viewer shows. Adaptive Dark Mode and a site's exception are kept
 //! where the Mac app keeps them, and the core decides them (`site_controls`). Summaries need Apple Intelligence,
-//! which the shell can't reach: Summarize opens Reader and says so in the summary's place.
+//! which the shell can't reach: Reader keeps its Summarize button, and Summarize says so in the summary's place.
 
 use std::{collections::HashSet, time::Duration};
 
@@ -149,7 +149,7 @@ impl BrowserWindow {
 
     fn open_reader(&mut self, tab: TabId, page: PageId, summarize: bool, window: &mut Window, cx: &mut Context<Self>) {
         let dark = Theme::for_window(window).dark;
-        let script = call(&format!("window.__openArcMacTools.openReader({})", reader_options(summarize, dark)), true);
+        let script = call(&format!("window.__openArcMacTools.openReader({})", reader_options(true, dark)), true);
         let done = Self::answer_to(window, cx, move |this, answer, window, cx| {
             if answer.as_deref() != Some("opened") {
                 log::info!("Reader is not available for this page");
