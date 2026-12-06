@@ -2,6 +2,7 @@
 
 #import <Cocoa/Cocoa.h>
 #import <ImageIO/ImageIO.h>
+#import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 #import <objc/runtime.h>
 
 /// Holds one page's view in a GPUI window. GPUI makes it first responder when the page should have keyboard
@@ -623,6 +624,42 @@ uint8_t* oa_native_thumbnail_png(const char* path, int max_pixels, size_t* lengt
     uint8_t* bytes = malloc(data.length);
     memcpy(bytes, data.bytes, data.length);
     *length = data.length;
+    return bytes;
+  }
+}
+
+/// The icon Finder shows for files with this name extension, `points` a side at `scale` pixels a point, as PNG;
+/// an unknown extension gets the plain document's. The caller frees it with `oa_native_free`.
+uint8_t* oa_native_file_icon_png(const char* extension, double points, double scale, size_t* length) {
+  @autoreleasepool {
+    UTType* type = [UTType typeWithFilenameExtension:[NSString stringWithUTF8String:extension]] ?: UTTypeData;
+    NSImage* icon = [NSWorkspace.sharedWorkspace iconForContentType:type];
+    const NSInteger pixels = (NSInteger)ceil(points * scale);
+    NSBitmapImageRep* bitmap = [[NSBitmapImageRep alloc] initWithBitmapDataPlanes:NULL
+                                                                       pixelsWide:pixels
+                                                                       pixelsHigh:pixels
+                                                                    bitsPerSample:8
+                                                                  samplesPerPixel:4
+                                                                         hasAlpha:YES
+                                                                         isPlanar:NO
+                                                                   colorSpaceName:NSCalibratedRGBColorSpace
+                                                                      bytesPerRow:0
+                                                                     bitsPerPixel:0];
+    bitmap.size = NSMakeSize(points, points);
+    [NSGraphicsContext saveGraphicsState];
+    NSGraphicsContext.currentContext = [NSGraphicsContext graphicsContextWithBitmapImageRep:bitmap];
+    [icon drawInRect:NSMakeRect(0, 0, points, points)
+            fromRect:NSZeroRect
+           operation:NSCompositingOperationSourceOver
+            fraction:1];
+    [NSGraphicsContext restoreGraphicsState];
+    NSData* png = [bitmap representationUsingType:NSBitmapImageFileTypePNG properties:@{}];
+    if (!png.length) {
+      return NULL;
+    }
+    uint8_t* bytes = malloc(png.length);
+    memcpy(bytes, png.bytes, png.length);
+    *length = png.length;
     return bytes;
   }
 }

@@ -172,6 +172,31 @@ pub struct Theme {
     pub tooltip_key_background: Rgba,
     pub tooltip_key_base: Rgba,
     pub tooltip_key_text: Rgba,
+    /// The Library's column of sections: a faint lift toward the list it stands over.
+    pub library_section_selected: Rgba,
+    pub library_section_hover: Rgba,
+    pub library_section_text: Rgba,
+    pub library_section_selected_text: Rgba,
+    pub library_section_selected_icon: Rgba,
+    /// What fills a chosen section's icon under its outline.
+    pub library_section_selected_icon_fill: Rgba,
+    pub library_column_light: Rgba,
+    pub library_column_edge: Rgba,
+    pub library_row_title: Rgba,
+    pub library_row_detail: Rgba,
+    pub library_card_fill: Rgba,
+    /// A hovered row lifts faintly and brightens its name; its "…" stays dimmer.
+    pub library_row_hover: Rgba,
+    pub library_row_title_hover: Rgba,
+    pub library_row_more: Rgba,
+    /// A Space card's profile chip, sunk into the card, and its dim theme brush.
+    pub library_space_chip: Rgba,
+    pub library_space_avatar: Rgba,
+    pub library_space_avatar_face: Rgba,
+    pub library_space_card_control: Rgba,
+    /// The Library's search: a faint magnifier before a brighter prompt.
+    pub library_search_icon: Rgba,
+    pub library_search_prompt: Rgba,
 }
 
 impl Theme {
@@ -259,6 +284,26 @@ impl Theme {
             tooltip_key_background: rgba8(235, 235, 235, 1.),
             tooltip_key_base: rgba8(190, 190, 190, 1.),
             tooltip_key_text: rgba8(0, 0, 0, 0.88),
+            library_section_selected: rgba8(0, 0, 0, 0.07),
+            library_section_hover: rgba8(0, 0, 0, 0.04),
+            library_section_text: rgba8(0, 0, 0, 0.55),
+            library_section_selected_text: rgba8(0, 0, 0, 1.),
+            library_section_selected_icon: rgba8(0, 0, 0, 1.),
+            library_section_selected_icon_fill: rgba8(255, 255, 255, 1.),
+            library_column_light: rgba8(255, 255, 255, 0.35),
+            library_column_edge: rgba8(255, 255, 255, 0.7),
+            library_row_title: rgba8(0, 0, 0, 0.85),
+            library_row_detail: rgba8(0, 0, 0, 0.5),
+            library_card_fill: rgba8(0, 0, 0, 0.05),
+            library_row_hover: rgba8(0, 0, 0, 0.05),
+            library_row_title_hover: rgba8(0, 0, 0, 0.95),
+            library_row_more: rgba8(0, 0, 0, 0.5),
+            library_space_chip: rgba8(0, 0, 0, 0.06),
+            library_space_avatar: rgba8(0, 0, 0, 0.08),
+            library_space_avatar_face: rgba8(0, 0, 0, 0.6),
+            library_space_card_control: rgba8(0, 0, 0, 0.35),
+            library_search_icon: rgba8(0, 0, 0, 0.35),
+            library_search_prompt: rgba8(0, 0, 0, 0.5),
         }
     }
 
@@ -346,6 +391,26 @@ impl Theme {
             tooltip_key_background: rgba8(204, 204, 204, 1.),
             tooltip_key_base: rgba8(128, 128, 128, 1.),
             tooltip_key_text: rgba8(0, 0, 0, 0.92),
+            library_section_selected: rgba8(255, 255, 255, 0.08),
+            library_section_hover: rgba8(255, 255, 255, 0.045),
+            library_section_text: rgba8(255, 255, 255, 0.62),
+            library_section_selected_text: rgba8(222, 222, 222, 1.),
+            library_section_selected_icon: rgba8(255, 255, 255, 1.),
+            library_section_selected_icon_fill: rgba8(0, 0, 0, 1.),
+            library_column_light: rgba8(255, 255, 255, 0.045),
+            library_column_edge: rgba8(255, 255, 255, 0.035),
+            library_row_title: rgba8(255, 255, 255, 0.74),
+            library_row_detail: rgba8(255, 255, 255, 0.55),
+            library_card_fill: rgba8(255, 255, 255, 0.055),
+            library_row_hover: rgba8(255, 255, 255, 0.085),
+            library_row_title_hover: rgba8(255, 255, 255, 0.85),
+            library_row_more: rgba8(255, 255, 255, 0.6),
+            library_space_chip: rgba8(0, 0, 0, 0.12),
+            library_space_avatar: rgba8(255, 255, 255, 0.09),
+            library_space_avatar_face: rgba8(255, 255, 255, 0.9),
+            library_space_card_control: rgba8(255, 255, 255, 0.3),
+            library_search_icon: rgba8(255, 255, 255, 0.3),
+            library_search_prompt: rgba8(255, 255, 255, 0.52),
         }
     }
 }

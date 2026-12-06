@@ -18,6 +18,8 @@ static STORE: OnceLock<Arc<CoreHistoryStore>> = OnceLock::new();
 thread_local! {
     /// By page address; `None` for a page with no recorded icon yet.
     static ICONS: RefCell<HashMap<String, Option<Arc<RenderImage>>>> = RefCell::default();
+    /// By page address: the page's icon, or its site's for a page without one.
+    static SITE_ICONS: RefCell<HashMap<String, Option<Arc<RenderImage>>>> = RefCell::default();
 }
 
 /// Reads icons from the engine's profile folder from here on.
@@ -33,10 +35,24 @@ pub fn icon(page_url: &str) -> Option<Arc<RenderImage>> {
     if let Some(known) = ICONS.with(|icons| icons.borrow().get(page_url).cloned()) {
         return known;
     }
-    let image = STORE.get().and_then(|store| {
-        decode(&store.page_own_icon(page_url)?)
-    });
+    let image = STORE.get().and_then(|store| decode(&store.page_own_icon(page_url)?));
     ICONS.with(|icons| icons.borrow_mut().insert(page_url.to_owned(), image.clone()));
+    image
+}
+
+/// The page's recorded icon, or its site's for a page without one, as the Library's archived rows show it.
+pub fn page_or_site_icon(page_url: &str) -> Option<Arc<RenderImage>> {
+    if page_url.is_empty() {
+        return None;
+    }
+    if let Some(known) = SITE_ICONS.with(|icons| icons.borrow().get(page_url).cloned()) {
+        return known;
+    }
+    let image = STORE.get().and_then(|store| {
+        let icons = store.page_icons(vec![page_url.to_owned()]);
+        decode(&icons.get(page_url)?.0)
+    });
+    SITE_ICONS.with(|icons| icons.borrow_mut().insert(page_url.to_owned(), image.clone()));
     image
 }
 
@@ -76,10 +92,8 @@ fn rasterize_svg(data: &[u8]) -> Option<image::RgbaImage> {
     let mut pixmap = resvg::tiny_skia::Pixmap::new(SIDE, SIDE)?;
     let size = tree.size();
     let scale = SIDE as f32 / size.width().max(size.height());
-    let transform = resvg::tiny_skia::Transform::from_scale(scale, scale).post_translate(
-        (SIDE as f32 - size.width() * scale) / 2.,
-        (SIDE as f32 - size.height() * scale) / 2.,
-    );
+    let transform = resvg::tiny_skia::Transform::from_scale(scale, scale)
+        .post_translate((SIDE as f32 - size.width() * scale) / 2., (SIDE as f32 - size.height() * scale) / 2.);
     resvg::render(&tree, transform, &mut pixmap.as_mut());
     // tiny-skia keeps premultiplied colors; the image keeps straight ones.
     let mut pixels = pixmap.take();

@@ -14,6 +14,7 @@ use gpui::{Pixels, SharedString, Size, px, size};
 /// `NSFontWeight` values.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Weight {
+    Light,
     Regular,
     Medium,
     Semibold,
@@ -26,6 +27,7 @@ impl Weight {
     #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
     fn raw(self) -> f64 {
         match self {
+            Weight::Light => -0.4,
             Weight::Regular => 0.,
             Weight::Medium => 0.23,
             Weight::Semibold => 0.3,
@@ -36,6 +38,7 @@ impl Weight {
 
     fn name(self) -> &'static str {
         match self {
+            Weight::Light => "light",
             Weight::Regular => "regular",
             Weight::Medium => "medium",
             Weight::Semibold => "semibold",

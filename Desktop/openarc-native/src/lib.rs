@@ -57,6 +57,12 @@ mod ffi {
         pub fn oa_native_defaults_bool(key: *const std::ffi::c_char, fallback: bool) -> bool;
         pub fn oa_native_defaults_strings(key: *const std::ffi::c_char) -> *mut std::ffi::c_char;
         pub fn oa_native_thumbnail_png(path: *const std::ffi::c_char, max_pixels: i32, length: *mut usize) -> *mut u8;
+        pub fn oa_native_file_icon_png(
+            extension: *const std::ffi::c_char,
+            points: f64,
+            scale: f64,
+            length: *mut usize,
+        ) -> *mut u8;
         pub fn oa_native_defaults_string(
             suite: *const std::ffi::c_char,
             key: *const std::ffi::c_char,
@@ -540,6 +546,31 @@ pub fn thumbnail_png(path: &str, max_pixels: i32) -> Option<Vec<u8>> {
     #[cfg(not(target_os = "macos"))]
     {
         let _ = (path, max_pixels);
+        None
+    }
+}
+
+/// macOS: the icon Finder shows for files with this name extension, `points` a side at `scale` pixels a point, as
+/// PNG; none elsewhere.
+pub fn file_icon_png(extension: &str, points: f64, scale: f64) -> Option<Vec<u8>> {
+    #[cfg(target_os = "macos")]
+    {
+        let extension = std::ffi::CString::new(extension).ok()?;
+        let mut length = 0usize;
+        // SAFETY: a valid C string and an out-parameter; the bytes are ours to free.
+        let bytes = unsafe { ffi::oa_native_file_icon_png(extension.as_ptr(), points, scale, &mut length) };
+        if bytes.is_null() {
+            return None;
+        }
+        // SAFETY: the shim returned `length` bytes it allocated.
+        let data = unsafe { std::slice::from_raw_parts(bytes, length) }.to_vec();
+        // SAFETY: allocated by the shim with malloc.
+        unsafe { ffi::oa_native_free(bytes.cast()) };
+        Some(data)
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = (extension, points, scale);
         None
     }
 }

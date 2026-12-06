@@ -17,7 +17,7 @@ use crate::{
     session::SidebarRow,
     ui::{
         chrome_button::{ButtonStyle, PressEffect, chrome_button},
-        downloads::{byte_string, detail},
+        downloads::detail,
         motion::Curve,
         space_theme,
         symbols::{Weight, symbol},
@@ -28,15 +28,30 @@ use crate::{
 };
 
 pub const WIDTH: f32 = 417.;
-const COLUMN_WIDTH: f32 = 105.;
+const COLUMN_WIDTH: f32 = 112.;
+const SECTION_X: f32 = 8.;
+/// The list beside the column sits a little darker than the window.
+const LIST_SHADE: gpui::Rgba = gpui::Rgba { r: 0., g: 0., b: 0., a: 0.15 };
 const SECTION_SIZE: (f32, f32) = (97., 80.);
 const SECTION_STRIDE: f32 = 100.;
 const SEARCH_X: f32 = 120.;
 const SEARCH_HEIGHT: f32 = 36.;
 const FILTER_WIDTH: f32 = 73.;
 const SPACE_CARD_WIDTH: f32 = 240.;
-const ROW_HEIGHT: f32 = 42.;
-const HEADER_HEIGHT: f32 = 30.;
+/// Space cards start this far after the column, this far apart, and this far from the top and bottom; the new
+/// Space button follows the last one.
+const SPACE_CARD_LEADING: f32 = 28.;
+const SPACE_CARD_GAP: f32 = 24.;
+const SPACE_CARD_INSET: f32 = 48.;
+const NEW_SPACE_SIZE: f32 = 32.;
+const NEW_SPACE_LEADING: f32 = 31.5;
+const NEW_SPACE_TRAILING: f32 = 36.5;
+const ROW_HEIGHT: f32 = 56.;
+const HEADER_HEIGHT: f32 = 27.;
+/// The lists start under the search field.
+const LIST_TOP: f32 = 56.;
+/// A download row's "…" button.
+const MORE_SIZE: f32 = 26.;
 /// The page keeps at least this much room beside the Spaces cards, or they cover it.
 const MINIMUM_PAGE: f32 = 320.;
 
@@ -132,6 +147,8 @@ pub struct LibraryState {
     pub last: LibrarySection,
     /// 0 with the sidebar in place, 1 with the Library.
     pub shown: crate::ui::motion::Animated,
+    /// 1 while Spaces show: they are wider than the other sections, and moving to or from them springs the width.
+    pub spaces: crate::ui::motion::Animated,
     search: Option<Entity<TextInput>>,
     /// The filter's value: a file kind for Downloads, a Space for Archived Tabs.
     filter: Option<String>,
@@ -148,6 +165,8 @@ pub struct LibraryState {
     card_dragged: bool,
     /// Media's pictures as made small for their tiles.
     thumbnails: super::media::Thumbnails,
+    /// Finder's icons for downloaded files, by name extension.
+    file_icons: HashMap<String, Option<std::sync::Arc<gpui::RenderImage>>>,
 }
 
 impl Default for LibraryState {
@@ -156,6 +175,7 @@ impl Default for LibraryState {
             section: None,
             last: LibrarySection::Archive,
             shown: crate::ui::motion::Animated::new(0.),
+            spaces: crate::ui::motion::Animated::new(0.),
             search: None,
             filter: None,
             archive_revision: 0,
@@ -164,6 +184,7 @@ impl Default for LibraryState {
             card_drag: None,
             card_dragged: false,
             thumbnails: Default::default(),
+            file_icons: HashMap::new(),
         }
     }
 }
@@ -227,18 +248,55 @@ fn matches_kind(file_name: &str, kind: &str) -> bool {
     }
 }
 
-/// A finished download's line under its name: the site it came from.
+/// A short kind for a downloaded file by its name's extension; anything else is a "Download".
+fn download_kind(file_name: &str) -> &'static str {
+    let extension = file_name.rsplit_once('.').map(|(_, extension)| extension.to_ascii_lowercase()).unwrap_or_default();
+    let is = |list: &[&str]| list.contains(&extension.as_str());
+    if is(&["zip"]) {
+        "Zip Archive"
+    } else if is(&["dmg", "iso", "img", "sparseimage", "sparsebundle", "toast", "cdr"]) {
+        "Disk Image"
+    } else if is(&[
+        "gz", "tgz", "bz2", "tbz", "xz", "txz", "7z", "rar", "tar", "zst", "lz", "lzma", "cpio", "xar", "jar",
+    ]) {
+        "Archive"
+    } else if is(&["pdf"]) {
+        "PDF"
+    } else if is(&[
+        "png", "jpg", "jpeg", "gif", "heic", "heif", "webp", "tiff", "tif", "bmp", "svg", "ico", "avif", "raw",
+    ]) {
+        "Image"
+    } else if is(&["mov", "mp4", "m4v", "avi", "mkv", "webm", "mpg", "mpeg", "3gp", "wmv"]) {
+        "Movie"
+    } else if is(&["mp3", "m4a", "wav", "aiff", "aif", "flac", "aac", "ogg", "oga", "opus", "caf", "wma"]) {
+        "Audio"
+    } else {
+        "Download"
+    }
+}
+
+/// A finished download's kind and the site it came from, such as "Zip Archive from github.com" for a file from
+/// codeload.github.com; a running one's progress.
 fn download_detail(download: &Download) -> String {
     if download.state != DownloadState::Complete {
         return detail(download);
     }
+    let kind = download_kind(&download.file_name);
     let host = download
         .url
         .split_once("://")
         .map(|(_, rest)| rest.split(['/', '?', '#']).next().unwrap_or_default())
         .unwrap_or_default();
-    let host = host.strip_prefix("www.").unwrap_or(host);
-    if host.is_empty() { byte_string(download.received_bytes) } else { host.to_owned() }
+    // Without its user and port.
+    let host = host.rsplit('@').next().unwrap_or_default();
+    let host = host.split(':').next().unwrap_or_default();
+    if host.is_empty() {
+        return kind.to_owned();
+    }
+    let site = openarc_core::web::domain::parse_host(host.to_owned())
+        .and_then(|parsed| parsed.registrable_domain)
+        .unwrap_or_else(|| host.strip_prefix("www.").unwrap_or(host).to_owned());
+    format!("{kind} from {site}")
 }
 
 /// A row of a list section: a day's header, or an item.
@@ -268,26 +326,40 @@ fn archive_detail(url: &str) -> String {
 }
 
 impl BrowserWindow {
-    pub(super) fn library_width(&self, window_width: Pixels) -> Pixels {
-        let section = self.library.section.unwrap_or(self.library.last);
-        if section != LibrarySection::Spaces {
-            return px(WIDTH);
-        }
+    /// Spaces show only as wide as their cards and the new Space button, up to the window.
+    fn spaces_width(&self, window_width: Pixels) -> Pixels {
         let count = self.session.spaces.len() as f32;
-        let spaces = COLUMN_WIDTH + 20. + count * (SPACE_CARD_WIDTH + 20.) + 4. + 28. + 28.;
+        let spaces = COLUMN_WIDTH + SPACE_CARD_LEADING + count * (SPACE_CARD_WIDTH + SPACE_CARD_GAP) - SPACE_CARD_GAP
+            + NEW_SPACE_LEADING
+            + NEW_SPACE_SIZE
+            + NEW_SPACE_TRAILING;
         px(spaces).min(window_width)
+    }
+
+    /// The Library's width: Spaces are wider than the other sections, and the width springs between the two.
+    pub(super) fn library_width(&self, window_width: Pixels) -> Pixels {
+        let spaces = self.library.spaces.value();
+        px(WIDTH) + (self.spaces_width(window_width) - px(WIDTH)) * spaces
     }
 
     /// The room the page leaves the Library: all of it, unless Spaces leave the page too little and cover it.
     pub(super) fn library_reserved_width(&self, window_width: Pixels) -> Pixels {
-        let width = self.library_width(window_width);
-        if window_width - width >= px(MINIMUM_PAGE) { width } else { px(WIDTH) }
+        let width = self.spaces_width(window_width);
+        let reserved = if window_width - width >= px(MINIMUM_PAGE) { width } else { px(WIDTH) };
+        px(WIDTH) + (reserved - px(WIDTH)) * self.library.spaces.value()
     }
 
     pub(super) fn open_library(&mut self, section: LibrarySection, window: &mut Window, cx: &mut Context<Self>) {
         if self.library.section != Some(section) {
             self.library.search = None;
             self.library.filter = None;
+        }
+        // Moving to or from Spaces in the open Library widens or narrows it with the Library's spring.
+        let spaces = if section == LibrarySection::Spaces { 1. } else { 0. };
+        if self.library.section.is_some() {
+            self.library.spaces.set(spaces, Curve::LIBRARY);
+        } else {
+            self.library.spaces.jump(spaces);
         }
         self.library.section = Some(section);
         self.library.last = section;
@@ -331,7 +403,7 @@ impl BrowserWindow {
         let input = cx.new(|cx| {
             let mut input = TextInput::new(format!("Search {}…", section.title()), cx);
             input.text_color = theme.primary_text.into();
-            input.placeholder_color = theme.current_url_text.into();
+            input.placeholder_color = theme.library_search_prompt.into();
             input
         });
         cx.subscribe(&input, |_, _, event: &TextInputEvent, cx| {
@@ -437,11 +509,17 @@ impl BrowserWindow {
                     .top(px(0.))
                     .w((width - px(COLUMN_WIDTH)).max(px(0.)))
                     .h(height)
-                    .bg(if section == LibrarySection::Spaces {
-                        theme.solid_background
-                    } else {
-                        gpui::Rgba { r: 0., g: 0., b: 0., a: 0.15 }
-                    }),
+                    .bg(if section == LibrarySection::Spaces { theme.solid_background } else { LIST_SHADE }),
+            )
+            // The column of sections lightens toward its edge and ends in a thin light line, so it stands over the
+            // list beside it.
+            .child(div().absolute().left(px(0.)).top(px(0.)).w(px(COLUMN_WIDTH)).h(height).bg(gpui::linear_gradient(
+                90.,
+                gpui::linear_color_stop(LIST_SHADE, 0.),
+                gpui::linear_color_stop(theme.library_column_light, 1.),
+            )))
+            .child(
+                div().absolute().left(px(COLUMN_WIDTH)).top(px(0.)).w(px(1.)).h(height).bg(theme.library_column_edge),
             );
         for candidate in sections {
             root =
@@ -475,7 +553,7 @@ impl BrowserWindow {
         let shows_filter = !section.filters().is_empty() || section == LibrarySection::Archive;
         let trailing = WIDTH - 8.;
         let search_width = trailing - SEARCH_X - if shows_filter { FILTER_WIDTH + 3. } else { 0. };
-        let magnifier = symbol("magnifyingglass", 14., Weight::Regular);
+        let magnifier = symbol("magnifyingglass", 17., Weight::Medium);
         root = root.child(
             div()
                 .absolute()
@@ -488,9 +566,9 @@ impl BrowserWindow {
                 .child(
                     div()
                         .absolute()
-                        .left(px(14.))
-                        .top(px((SEARCH_HEIGHT - 15.) / 2.))
-                        .size(px(15.))
+                        .left(px(13.5))
+                        .top(px((SEARCH_HEIGHT - 17.) / 2.))
+                        .size(px(17.))
                         .flex()
                         .items_center()
                         .justify_center()
@@ -499,7 +577,7 @@ impl BrowserWindow {
                                 .path(magnifier.path)
                                 .w(magnifier.size.width)
                                 .h(magnifier.size.height)
-                                .text_color(theme.current_url_text),
+                                .text_color(theme.library_search_icon),
                         ),
                 )
                 .children(self.library.search.clone().map(|search| {
@@ -507,17 +585,19 @@ impl BrowserWindow {
                         .id("browser.library.search")
                         .accessibility_id("browser.library.search")
                         .absolute()
-                        .left(px(44.))
+                        .left(px(43.))
                         .top(px((SEARCH_HEIGHT - 18.) / 2.))
-                        .w(px((search_width - 44. - 10.).max(0.)))
+                        .w(px((search_width - 43. - 10.).max(0.)))
                         .h(px(18.))
                         .text_size(px(14.))
+                        .line_height(line(14.))
+                        .font_weight(FontWeight::MEDIUM)
                         .child(search)
                     // SEARCH_FIELD_MARK
                 })),
         );
         if shows_filter {
-            let icon = symbol("line.3.horizontal.decrease.circle", 13., Weight::Medium);
+            let icon = symbol("line.3.horizontal.decrease.circle", 15., Weight::Regular);
             root = root.child(
                 div()
                     .id("browser.library.filter")
@@ -535,8 +615,10 @@ impl BrowserWindow {
                     .items_center()
                     .justify_center()
                     .gap(px(4.))
-                    .text_size(px(13.))
-                    .line_height(line(13.))
+                    // The pop-up cell pads its leading side: the content sits 2.5 pt left of the pill's middle.
+                    .pr(px(5.))
+                    .text_size(px(14.))
+                    .line_height(line(14.))
                     .font_weight(FontWeight::MEDIUM)
                     .text_color(theme.current_url_text)
                     .child(
@@ -560,9 +642,9 @@ impl BrowserWindow {
             .id("browser.library.list")
             .absolute()
             .left(px(COLUMN_WIDTH))
-            .top(px(52.))
+            .top(px(LIST_TOP))
             .w(px(list_width))
-            .h((height - px(52.)).max(px(0.)))
+            .h((height - px(LIST_TOP)).max(px(0.)))
             .overflow_y_scroll()
             .flex()
             .flex_col();
@@ -573,17 +655,18 @@ impl BrowserWindow {
                     .relative()
                     .w(px(list_width))
                     .h(px(HEADER_HEIGHT))
+                    // A day's label over its rows, in a band of its own.
                     .child(
                         div()
                             .absolute()
-                            .left(px(12.))
-                            .top(px(10.))
+                            .left(px(10.))
+                            .top(px(8.))
                             .w(px(list_width - 24.))
-                            .h(px(14.))
-                            .text_size(px(11.))
-                            .line_height(line(11.))
+                            .h(px(15.))
+                            .text_size(px(12.))
+                            .line_height(line(12.))
                             .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(theme.sidebar_dim_text)
+                            .text_color(theme.library_section_text)
                             .child(title),
                     )
                     .into_any_element(),
@@ -606,7 +689,7 @@ impl BrowserWindow {
     ) -> AnyElement {
         use super::media::{TILE_GAP, TILE_SIZE};
         let side = TILE_SIZE.min((list_width - 25. - TILE_GAP) / 2.);
-        let fill = if theme.dark { gpui::hsla(0., 0., 1., 0.055) } else { gpui::hsla(0., 0., 0., 0.05) };
+        let fill = theme.library_card_fill;
         let mut row = div().flex_none().relative().w(px(list_width)).h(px(side + TILE_GAP));
         for (column, path) in pair.iter().enumerate() {
             let thumbnail = match self.library.thumbnails.get(path) {
@@ -696,7 +779,7 @@ impl BrowserWindow {
     ) -> AnyElement {
         let id: SharedString = format!("browser.library.section.{}", section.key()).into();
         let hovered = self.hovered_row.as_deref() == Some(id.as_ref()) && window.is_window_active();
-        let tint = if selected { theme.sidebar_row_text } else { theme.sidebar_dim_text };
+        let tint = if selected { theme.library_section_selected_text } else { theme.library_section_text };
         let icon = symbol(section.symbol(), 18., Weight::Regular);
         let hover_id = id.clone();
         div()
@@ -705,12 +788,14 @@ impl BrowserWindow {
             .accessibility_id(id)
             .aria_label(section.title())
             .absolute()
-            .left(px(4.))
+            .left(px(SECTION_X))
             .top(px(y))
             .w(px(SECTION_SIZE.0))
             .h(px(SECTION_SIZE.1))
             .rounded(px(12.))
-            .when(selected || hovered, |button| button.bg(if selected { theme.row_selected } else { theme.row_hover }))
+            .when(selected || hovered, |button| {
+                button.bg(if selected { theme.library_section_selected } else { theme.library_section_hover })
+            })
             .child(
                 div()
                     .absolute()
@@ -731,7 +816,7 @@ impl BrowserWindow {
                     .justify_center()
                     .text_size(px(11.))
                     .line_height(line(11.))
-                    .font_weight(FontWeight::SEMIBOLD)
+                    .font_weight(FontWeight::BOLD)
                     .text_color(tint)
                     .child(section.title()),
             )
@@ -752,137 +837,115 @@ impl BrowserWindow {
         let hovered = self.hovered_row.as_deref() == Some(id.as_ref()) && window.is_window_active();
         let progress = (download.state == DownloadState::InProgress && download.total_bytes > 0)
             .then(|| (download.received_bytes as f32 / download.total_bytes as f32).clamp(0., 1.));
-        let icon = symbol("doc", 16., Weight::Regular);
+        let icon = self.file_icon(&download.file_name, window, theme);
         let path = download.path.clone();
         let complete = download.state == DownloadState::Complete && !path.is_empty();
         let hover_id = id.clone();
-        let row_width = width - 8.;
+        let row_width = width - 17.;
         // A download row keeps room for its "…" button, which shows while the pointer is over it.
-        let trailing = 8. + 26. + 4.;
+        let trailing = 33. + MORE_SIZE + 4.;
         let menu_download = download.clone();
         let more_download = download.clone();
         let more = symbol("ellipsis", 13., Weight::Semibold);
-        div()
-            .flex_none()
-            .relative()
-            .w(px(width))
-            .h(px(ROW_HEIGHT))
-            .child(
+        let row = library_row(
+            id,
+            download.file_name.clone(),
+            download_detail(download),
+            div().absolute().left(px(10.)).top(px(16.)).size(px(24.)).child(icon).into_any_element(),
+            row_width,
+            trailing,
+            hovered,
+            theme,
+        )
+        .when_some(progress, |row, progress| {
+            let track = row_width - 52.;
+            row.child(
                 div()
-                    .id(id.clone())
-                    .role(Role::Button)
-                    .accessibility_id(id)
-                    .aria_label(download.file_name.clone())
                     .absolute()
-                    .left(px(4.))
-                    .w(px(row_width))
-                    .h(px(ROW_HEIGHT))
-                    .rounded(px(10.))
-                    .when(hovered, |row| row.bg(theme.row_hover))
+                    .left(px(44.))
+                    .top(px(ROW_HEIGHT - 6.))
+                    .w(px(track))
+                    .h(px(2.))
+                    .bg(theme.row_hover)
+                    .child(div().h_full().w(px(track * progress)).bg(theme::accent_color())),
+            )
+        })
+        .on_hover(cx.listener(move |this, hovered: &bool, _, cx| this.set_hovered_row(&hover_id, *hovered, cx)))
+        .when(hovered, |row| {
+            row.child(
+                div()
+                    .id(SharedString::from(format!("browser.library.download-more.{}", more_download.id)))
+                    .role(Role::Button)
+                    .accessibility_id(format!("browser.library.download-more.{}", more_download.id))
+                    .aria_label("More")
+                    .absolute()
+                    // Its dots center 28 pt in from the row's end.
+                    .left(px(row_width - MORE_SIZE / 2. - 28.25))
+                    .top(px((ROW_HEIGHT - MORE_SIZE) / 2.))
+                    .size(px(MORE_SIZE))
+                    .rounded(px(6.))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .hover(|button| button.bg(theme.row_hover))
                     .child(
-                        div()
-                            .absolute()
-                            .left(px(10.))
-                            .top(px(11.))
-                            .size(px(20.))
-                            .flex()
-                            .items_center()
-                            .justify_center()
-                            .child(
-                                svg()
-                                    .path(icon.path)
-                                    .w(icon.size.width)
-                                    .h(icon.size.height)
-                                    .text_color(theme.sidebar_dim_text),
-                            ),
+                        svg().path(more.path).w(more.size.width).h(more.size.height).text_color(theme.library_row_more),
                     )
-                    .child(
-                        div()
-                            .absolute()
-                            .left(px(38.))
-                            .top(px(6.))
-                            .w(px((row_width - 38. - trailing).max(0.)))
-                            .h(px(16.))
-                            .text_size(px(13.))
-                            .line_height(line(13.))
-                            .font_weight(FontWeight::MEDIUM)
-                            .text_color(theme.sidebar_row_text)
-                            .truncate()
-                            .child(download.file_name.clone()),
-                    )
-                    .child(
-                        div()
-                            .absolute()
-                            .left(px(38.))
-                            .top(px(22.))
-                            .w(px((row_width - 38. - trailing).max(0.)))
-                            .h(px(14.))
-                            .text_size(px(11.))
-                            .line_height(line(11.))
-                            .text_color(theme.sidebar_dim_text)
-                            .truncate()
-                            .child(download_detail(download)),
-                    )
-                    .when_some(progress, |row, progress| {
-                        let track = row_width - 46.;
-                        row.child(
-                            div()
-                                .absolute()
-                                .left(px(38.))
-                                .top(px(ROW_HEIGHT - 4.))
-                                .w(px(track))
-                                .h(px(2.))
-                                .bg(theme.row_hover)
-                                .child(div().h_full().w(px(track * progress)).bg(theme::accent_color())),
-                        )
-                    })
-                    .on_hover(
-                        cx.listener(move |this, hovered: &bool, _, cx| this.set_hovered_row(&hover_id, *hovered, cx)),
-                    )
-                    .when(hovered, |row| {
-                        row.child(
-                            div()
-                                .id(SharedString::from(format!("browser.library.download-more.{}", more_download.id)))
-                                .role(Role::Button)
-                                .accessibility_id(format!("browser.library.download-more.{}", more_download.id))
-                                .aria_label("More")
-                                .absolute()
-                                .left(px(row_width - 26. - 8.))
-                                .top(px((ROW_HEIGHT - 26.) / 2.))
-                                .size(px(26.))
-                                .rounded(px(6.))
-                                .flex()
-                                .items_center()
-                                .justify_center()
-                                .hover(|button| button.bg(theme.row_hover))
-                                .child(
-                                    svg()
-                                        .path(more.path)
-                                        .w(more.size.width)
-                                        .h(more.size.height)
-                                        .text_color(theme.sidebar_row_text),
-                                )
-                                .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                                .on_click(cx.listener(move |this, event: &gpui::ClickEvent, window, cx| {
-                                    cx.stop_propagation();
-                                    this.show_download_menu(more_download.clone(), event.position(), window, cx);
-                                })),
-                        )
-                    })
-                    .on_mouse_down(
-                        MouseButton::Right,
-                        cx.listener(move |this, event: &gpui::MouseDownEvent, window, cx| {
-                            cx.stop_propagation();
-                            this.show_download_menu(menu_download.clone(), event.position, window, cx);
-                        }),
-                    )
-                    .on_click(cx.listener(move |_, _, _, cx| {
-                        if complete {
-                            cx.open_with_system(std::path::Path::new(&path));
-                        }
+                    .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                    .on_click(cx.listener(move |this, event: &gpui::ClickEvent, window, cx| {
+                        cx.stop_propagation();
+                        this.show_download_menu(more_download.clone(), event.position(), window, cx);
                     })),
             )
-            .into_any_element()
+        })
+        .on_mouse_down(
+            MouseButton::Right,
+            cx.listener(move |this, event: &gpui::MouseDownEvent, window, cx| {
+                cx.stop_propagation();
+                this.show_download_menu(menu_download.clone(), event.position, window, cx);
+            }),
+        )
+        .on_click(cx.listener(move |_, _, _, cx| {
+            if complete {
+                cx.open_with_system(std::path::Path::new(&path));
+            }
+        }));
+        div().flex_none().relative().w(px(width)).h(px(ROW_HEIGHT)).child(row).into_any_element()
+    }
+
+    /// The icon Finder shows for a file of this name, 24 pt, made once per extension; a document symbol elsewhere.
+    fn file_icon(&mut self, file_name: &str, window: &Window, theme: &Theme) -> AnyElement {
+        let extension =
+            file_name.rsplit_once('.').map(|(_, extension)| extension.to_ascii_lowercase()).unwrap_or_default();
+        let scale = window.scale_factor();
+        let image = self
+            .library
+            .file_icons
+            .entry(extension.clone())
+            .or_insert_with(|| {
+                openarc_native::file_icon_png(&extension, 24., f64::from(scale))
+                    .and_then(|png| crate::ui::favicons::decode(&png))
+            })
+            .clone();
+        match image {
+            Some(image) => gpui::img(image).size_full().into_any_element(),
+            None => {
+                let icon = symbol("doc", 18., Weight::Regular);
+                div()
+                    .size_full()
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .child(
+                        svg()
+                            .path(icon.path)
+                            .w(icon.size.width)
+                            .h(icon.size.height)
+                            .text_color(theme.library_row_detail),
+                    )
+                    .into_any_element()
+            }
+        }
     }
 
     fn render_archived_row(
@@ -905,77 +968,33 @@ impl BrowserWindow {
             .filter(|host| !host.is_empty());
         let title = entry.title.clone().filter(|title| !title.is_empty()).or(host).unwrap_or_else(|| url.clone());
         let hover_id = id.clone();
-        let row_width = width - 8.;
+        let row_width = width - 17.;
         let restored = entry.clone();
         let menu_entry = entry.clone();
-        div()
-            .flex_none()
-            .relative()
-            .w(px(width))
-            .h(px(ROW_HEIGHT))
-            .child(
-                div()
-                    .id(id.clone())
-                    .role(Role::Button)
-                    .accessibility_id(id)
-                    .aria_label(title.clone())
-                    .absolute()
-                    .left(px(4.))
-                    .w(px(row_width))
-                    .h(px(ROW_HEIGHT))
-                    .rounded(px(10.))
-                    .when(hovered, |row| row.bg(theme.row_hover))
-                    .child(
-                        div()
-                            .absolute()
-                            .left(px(12.))
-                            .top(px(13.))
-                            .size(px(16.))
-                            .child(super::sidebar::page_icon(&url, theme)),
-                    )
-                    .child(
-                        div()
-                            .absolute()
-                            .left(px(38.))
-                            .top(px(6.))
-                            .w(px((row_width - 38. - 8.).max(0.)))
-                            .h(px(16.))
-                            .text_size(px(13.))
-                            .line_height(line(13.))
-                            .font_weight(FontWeight::MEDIUM)
-                            .text_color(theme.sidebar_row_text)
-                            .truncate()
-                            .child(title),
-                    )
-                    .child(
-                        div()
-                            .absolute()
-                            .left(px(38.))
-                            .top(px(22.))
-                            .w(px((row_width - 38. - 8.).max(0.)))
-                            .h(px(14.))
-                            .text_size(px(11.))
-                            .line_height(line(11.))
-                            .text_color(theme.sidebar_dim_text)
-                            .truncate()
-                            .child(detail),
-                    )
-                    .on_hover(
-                        cx.listener(move |this, hovered: &bool, _, cx| this.set_hovered_row(&hover_id, *hovered, cx)),
-                    )
-                    .on_mouse_down(
-                        MouseButton::Right,
-                        cx.listener(move |this, event: &gpui::MouseDownEvent, window, cx| {
-                            cx.stop_propagation();
-                            this.show_archived_menu(menu_entry.clone(), event.position, window, cx);
-                        }),
-                    )
-                    .on_click(cx.listener(move |this, _, window, cx| {
-                        this.restore_archived(&restored, window, cx);
-                        this.close_library(cx);
-                    })),
+        let icon = div()
+            .absolute()
+            .left(px(14.))
+            .top(px((ROW_HEIGHT - 16.) / 2.))
+            .size(px(16.))
+            .child(match crate::ui::favicons::page_or_site_icon(&url) {
+                Some(image) => gpui::img(image).size_full().into_any_element(),
+                None => super::sidebar::page_icon(&url, theme),
+            })
+            .into_any_element();
+        let row = library_row(id, title, detail, icon, row_width, 33., hovered, theme)
+            .on_hover(cx.listener(move |this, hovered: &bool, _, cx| this.set_hovered_row(&hover_id, *hovered, cx)))
+            .on_mouse_down(
+                MouseButton::Right,
+                cx.listener(move |this, event: &gpui::MouseDownEvent, window, cx| {
+                    cx.stop_propagation();
+                    this.show_archived_menu(menu_entry.clone(), event.position, window, cx);
+                }),
             )
-            .into_any_element()
+            .on_click(cx.listener(move |this, _, window, cx| {
+                this.restore_archived(&restored, window, cx);
+                this.close_library(cx);
+            }));
+        div().flex_none().relative().w(px(width)).h(px(ROW_HEIGHT)).child(row).into_any_element()
     }
 
     /// Restore: the page comes back as a new tab, shown, and leaves the Archive in the same write.
@@ -1131,7 +1150,7 @@ impl BrowserWindow {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let card_height = (f32::from(height) - 100.).max(0.);
+        let card_height = (f32::from(height) - SPACE_CARD_INSET * 2.).max(0.);
         let mut strip = div()
             .id("browser.library.spaces")
             .absolute()
@@ -1143,21 +1162,21 @@ impl BrowserWindow {
             .flex()
             .flex_row();
         let selected = self.session.selected_space().id.clone();
-        for space in self.session.spaces.clone() {
-            strip = strip.child(div().flex_none().w(px(20.)));
+        for (index, space) in self.session.spaces.clone().into_iter().enumerate() {
+            strip = strip.child(div().flex_none().w(px(if index == 0 { SPACE_CARD_LEADING } else { SPACE_CARD_GAP })));
             strip = strip.child(self.render_space_card(&space, space.id == selected, card_height, theme, window, cx));
         }
         let plus = symbol("plus", 13., Weight::Semibold);
-        strip = strip.child(div().flex_none().w(px(24.))).child(
-            div().flex_none().relative().w(px(28.)).h(height).child(
+        strip = strip.child(div().flex_none().w(px(NEW_SPACE_LEADING))).child(
+            div().flex_none().relative().w(px(NEW_SPACE_SIZE)).h(height).child(
                 div()
                     .id("browser.library.new-space")
                     .role(Role::Button)
                     .accessibility_id("browser.library.new-space")
                     .aria_label("New Space")
                     .absolute()
-                    .top((height - px(28.)) / 2.)
-                    .size(px(28.))
+                    .top((height - px(NEW_SPACE_SIZE)) / 2.)
+                    .size(px(NEW_SPACE_SIZE))
                     .rounded_full()
                     .bg(gpui::Rgba { r: 1., g: 1., b: 1., a: 0.92 })
                     .flex()
@@ -1170,7 +1189,7 @@ impl BrowserWindow {
         let browser = cx.entity().downgrade();
         let dragging = self.library.card_drag.is_some();
         strip
-            .child(div().flex_none().w(px(28.)))
+            .child(div().flex_none().w(px(NEW_SPACE_TRAILING)))
             .when(dragging, |strip| {
                 strip.child(
                     gpui::canvas(
@@ -1211,6 +1230,10 @@ impl BrowserWindow {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
+        const ROW_STEP: f32 = 41.;
+        /// The header line's middle, and the first row's, below the card's top.
+        const HEADER_CENTER: f32 = 33.;
+        const FIRST_ROW_CENTER: f32 = 72.;
         let space_theme = space_theme::theme(space);
         let card_theme = space_theme.as_ref().map_or(*theme, space_theme::sidebar_theme);
         let text = space_theme
@@ -1234,31 +1257,32 @@ impl BrowserWindow {
         let (theme_space, more_space, menu_space) = (space.id.clone(), space.id.clone(), space.id.clone());
         let rows = self.session.rows(&space.id);
         let mut lines: Vec<AnyElement> = Vec::new();
-        let mut y = 44.;
+        let mut y = FIRST_ROW_CENTER - 10.;
         let row_line = |title: String, icon: AnyElement, folder: bool, y: f32| {
             div()
                 .absolute()
-                .left(px(14.))
+                .left(px(16.))
                 .top(px(y))
-                .w(px(SPACE_CARD_WIDTH - 28.))
-                .h(px(17.))
-                .child(div().absolute().left(px(0.)).top(px(0.5)).size(px(16.)).child(icon))
+                .w(px(SPACE_CARD_WIDTH - 32.))
+                .h(px(20.))
+                .child(div().absolute().left(px(0.)).top(px(2.)).size(px(16.)).child(icon))
                 .child(
                     div()
                         .absolute()
-                        .left(px(26.))
-                        .w(px(SPACE_CARD_WIDTH - 28. - 26.))
-                        .h(px(17.))
+                        .left(px(28.))
+                        .top(px(1.))
+                        .w(px(SPACE_CARD_WIDTH - 32. - 28.))
+                        .h(px(18.))
                         .text_size(px(14.))
                         .line_height(line(14.))
-                        .when(folder, |label| label.font_weight(FontWeight::SEMIBOLD))
+                        .when(folder, |label| label.font_weight(FontWeight::MEDIUM))
                         .text_color(text)
                         .truncate()
                         .child(title),
                 )
                 .into_any_element()
         };
-        let fits = |y: f32, h: f32| y + h <= height - 44.;
+        let fits = |top: f32, h: f32| top + h <= height - 44.;
         // A page without its icon shows a globe on a card, as `BrowserFaviconNSView` draws it.
         let card_icon = |url: &str| match crate::ui::favicons::icon(url) {
             Some(image) => gpui::img(image).size_full().into_any_element(),
@@ -1283,18 +1307,23 @@ impl BrowserWindow {
             match row {
                 SidebarRow::Tab { id, depth: 0 } => {
                     let Some(tab) = self.session.tab(id) else { continue };
-                    if fits(y, 17.) {
+                    if fits(y, 20.) {
                         lines.push(row_line(tab.display_title(), card_icon(tab.url()), false, y));
                     }
-                    y += 31.;
+                    y += ROW_STEP;
                 }
                 SidebarRow::Folder { title, depth: 0, .. } => {
                     let folder = symbol("folder", 13., Weight::Regular);
-                    let icon = svg().path(folder.path).w(folder.size.width).h(folder.size.height).text_color(text);
-                    if fits(y, 17.) {
+                    let icon = div()
+                        .size_full()
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .child(svg().path(folder.path).w(folder.size.width).h(folder.size.height).text_color(text));
+                    if fits(y, 20.) {
                         lines.push(row_line(title.clone(), icon.into_any_element(), true, y));
                     }
-                    y += 31.;
+                    y += ROW_STEP;
                 }
                 _ => {}
             }
@@ -1304,9 +1333,9 @@ impl BrowserWindow {
                 lines.push(
                     div()
                         .absolute()
-                        .left(px(14.))
+                        .left(px(16.))
                         .top(px(y + 6.))
-                        .w(px(SPACE_CARD_WIDTH - 28.))
+                        .w(px(SPACE_CARD_WIDTH - 32.))
                         .h(px(1.))
                         .bg(card_theme.sidebar_divider)
                         .into_any_element(),
@@ -1316,15 +1345,30 @@ impl BrowserWindow {
         }
         for tab_id in &rows.temporary {
             let Some(tab) = self.session.tab(tab_id) else { continue };
-            if fits(y, 17.) {
+            if fits(y, 20.) {
                 lines.push(row_line(tab.display_title(), card_icon(tab.url()), false, y));
             }
-            y += 31.;
+            y += ROW_STEP;
         }
         let space_icon =
             crate::ui::icon_picker::icon(&space.system_image_name, 13., Weight::Regular, card_theme.sidebar_dim_text);
         let handle = symbol("arrow.up.and.down.and.arrow.left.and.right", 11., Weight::Medium);
-        let _ = window;
+        // The name takes what it needs; the window's profile follows it in a chip 10 pt on, and goes when the name
+        // would be left too little room.
+        let profile = crate::profiles::profiles()
+            .iter()
+            .find(|profile| profile.directory_name == crate::profiles::WINDOW_PROFILE)
+            .map_or_else(|| crate::profiles::WINDOW_PROFILE.to_owned(), crate::profiles::name);
+        let title_x = 44.;
+        let edit_x = SPACE_CARD_WIDTH - 39.25;
+        let available = (edit_x - 6. - title_x).max(0.);
+        let title_width = (text_width(&space.title, 13., FontWeight::SEMIBOLD, window).ceil() + 4.).min(available);
+        let chip_width = 24. + text_width(&profile, 11., FontWeight::SEMIBOLD, window).ceil() + 8.;
+        let shows_chip = available - chip_width - 10. >= 40.;
+        let shown_title_width = if shows_chip { title_width.min(available - chip_width - 10.) } else { available };
+        let chip = shows_chip.then(|| {
+            profile_chip(profile, title_x + shown_title_width + 10., HEADER_CENTER - 9., chip_width, &card_theme)
+        });
         // A card dragged sideways follows the pointer over the others.
         let dragged = self
             .library
@@ -1339,20 +1383,23 @@ impl BrowserWindow {
             .accessibility_id(id)
             .aria_label(if space.title.is_empty() { "Space".to_owned() } else { space.title.clone() })
             .absolute()
-            .top(px(50.))
+            .top(px(SPACE_CARD_INSET))
             .w(px(SPACE_CARD_WIDTH))
             .h(px(height))
             .rounded(px(12.))
             .overflow_hidden()
-            .bg(gpui::black())
-            .children(background.map(|image| gpui::img(image).absolute().size_full()))
-            .child(div().absolute().left(px(14.)).top(px(15.)).size(px(16.)).child(space_icon))
+            // A Space without a color is a faint card over the list; a colored one shows its theme.
+            .bg(if background.is_some() { gpui::black().into() } else { theme.library_card_fill })
+            .children(background.map(|image| {
+                gpui::img(image).absolute().size_full().object_fit(gpui::ObjectFit::Fill).rounded(px(12.))
+            }))
+            .child(div().absolute().left(px(16.)).top(px(HEADER_CENTER - 8.)).size(px(16.)).child(space_icon))
             .child(
                 div()
                     .absolute()
-                    .left(px(36.))
-                    .top(px(14.))
-                    .w(px(SPACE_CARD_WIDTH - 36. - 40.))
+                    .left(px(title_x))
+                    .top(px(HEADER_CENTER - 9.))
+                    .w(px(shown_title_width))
                     .h(px(18.))
                     .text_size(px(13.))
                     .line_height(line(13.))
@@ -1361,11 +1408,12 @@ impl BrowserWindow {
                     .truncate()
                     .child(space.title.clone()),
             )
+            .children(chip)
             .children(lines)
             .child(
                 div()
                     .absolute()
-                    .left(px(14.))
+                    .left(px(13.5))
                     .top(px(height - 30.))
                     .size(px(16.))
                     .flex()
@@ -1382,10 +1430,11 @@ impl BrowserWindow {
             .child(
                 card_button(
                     &format!("browser.library.space.{}.theme", space.id),
-                    "pencil",
+                    symbol("paintbrush.pointed.fill", 13., Weight::Regular),
                     "Edit Theme Color…",
-                    SPACE_CARD_WIDTH - 34.,
-                    9.,
+                    (edit_x, HEADER_CENTER - 12.),
+                    6.,
+                    card_theme.library_space_card_control,
                     &card_theme,
                 )
                 .on_click(cx.listener(move |this, _, window, cx| {
@@ -1396,10 +1445,11 @@ impl BrowserWindow {
             .child(
                 card_button(
                     &format!("browser.library.space.{}.more", space.id),
-                    "ellipsis",
+                    symbol("ellipsis", 13.5, Weight::Semibold),
                     "More",
-                    SPACE_CARD_WIDTH - 34.,
-                    height - 34.,
+                    (SPACE_CARD_WIDTH - 34.5, height - 34.),
+                    9.,
+                    card_theme.secondary_text,
                     &card_theme,
                 )
                 .on_click(cx.listener(move |this, event: &gpui::ClickEvent, window, cx| {
@@ -1414,12 +1464,12 @@ impl BrowserWindow {
                     this.show_space_menu_from(&menu_space, true, event.position, window, cx);
                 }),
             )
-            // The edge over the theme's picture.
-            .child(div().absolute().size_full().rounded(px(12.)).border(px(1.)).border_color(if selected {
-                theme::accent_color().into()
-            } else {
-                theme.sidebar_divider
-            }))
+            // The selected Space's card has an accent edge over its picture.
+            .when(selected, |card| {
+                card.child(
+                    div().absolute().size_full().rounded(px(12.)).border(px(1.)).border_color(theme::accent_color()),
+                )
+            })
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(move |this, event: &gpui::MouseDownEvent, _, _| {
@@ -1440,7 +1490,7 @@ impl BrowserWindow {
             .flex_none()
             .relative()
             .w(px(SPACE_CARD_WIDTH))
-            .h(px(50. + height + 50.))
+            .h(px(SPACE_CARD_INSET * 2. + height))
             .map(|slot| match dragged {
                 Some(dx) => {
                     slot.child(gpui::deferred(div().absolute().left(px(dx)).size_full().child(card)).with_priority(1))
@@ -1451,7 +1501,7 @@ impl BrowserWindow {
     }
 
     /// The pointer moving or let go while a card is held: it follows sideways, and takes the place it is dropped at
-    /// (one card and its gap, 260 pt, a place), as AppKit's cards do.
+    /// (one card and its gap, 264 pt, a place), as AppKit's cards do.
     fn card_pointer(&mut self, x: f32, released: bool, cx: &mut Context<Self>) {
         let Some((space, start, _, moved)) = self.library.card_drag.clone() else { return };
         let dx = x - start;
@@ -1469,7 +1519,7 @@ impl BrowserWindow {
         }
         self.library.card_dragged = true;
         if let Some(index) = self.session.spaces.iter().position(|candidate| candidate.id == space) {
-            let step = SPACE_CARD_WIDTH + 20.;
+            let step = SPACE_CARD_WIDTH + SPACE_CARD_GAP;
             let target = (index as f32 + dx / step).round().max(0.) as usize;
             if self.session.move_space(&space, target) {
                 self.schedule_save(cx);
@@ -1479,16 +1529,72 @@ impl BrowserWindow {
     }
 }
 
-/// A card's glyph button, 24 pt, as AppKit's `.chrome` style draws it there.
-fn card_button(
-    id: &str,
-    symbol_name: &str,
-    label: &'static str,
-    x: f32,
-    y: f32,
+/// A list row, 8 pt in from the list's edge: its icon, a 14 pt name over a 12 pt detail, and a 12 pt hover fill
+/// that brightens the name. Text stops `trailing` short of the row's end, where its controls sit.
+#[allow(clippy::too_many_arguments)]
+fn library_row(
+    id: SharedString,
+    title: String,
+    detail: String,
+    icon: AnyElement,
+    width: f32,
+    trailing: f32,
+    hovered: bool,
     theme: &Theme,
 ) -> gpui::Stateful<gpui::Div> {
-    let glyph = symbol(symbol_name, 13.5, Weight::Semibold);
+    // A label draws 2 pt in from its frame.
+    let text_x = 42.;
+    let text_width = (width - text_x - trailing).max(0.);
+    div()
+        .id(id.clone())
+        .role(Role::Button)
+        .accessibility_id(id)
+        .aria_label(title.clone())
+        .absolute()
+        .left(px(8.))
+        .w(px(width))
+        .h(px(ROW_HEIGHT))
+        .rounded(px(12.))
+        .when(hovered, |row| row.bg(theme.library_row_hover))
+        .child(icon)
+        .child(
+            div()
+                .absolute()
+                .left(px(text_x))
+                .top(px(10.75))
+                .w(px(text_width))
+                .h(px(17.))
+                .text_size(px(14.))
+                .line_height(line(14.))
+                .text_color(if hovered { theme.library_row_title_hover } else { theme.library_row_title })
+                .truncate()
+                .child(title),
+        )
+        .child(
+            div()
+                .absolute()
+                .left(px(text_x))
+                .top(px(29.75))
+                .w(px(text_width))
+                .h(px(15.))
+                .text_size(px(12.))
+                .line_height(line(12.))
+                .text_color(theme.library_row_detail)
+                .truncate()
+                .child(detail),
+        )
+}
+
+/// A card's glyph button, 24 pt, with a hover fill.
+fn card_button(
+    id: &str,
+    glyph: crate::ui::symbols::Symbol,
+    label: &'static str,
+    (x, y): (f32, f32),
+    radius: f32,
+    color: gpui::Rgba,
+    theme: &Theme,
+) -> gpui::Stateful<gpui::Div> {
     let id = SharedString::from(id.to_owned());
     div()
         .id(id.clone())
@@ -1499,19 +1605,94 @@ fn card_button(
         .left(px(x))
         .top(px(y))
         .size(px(24.))
-        .rounded(px(9.))
+        .rounded(px(radius))
         .flex()
         .items_center()
         .justify_center()
         .hover(|button| button.bg(theme.row_hover))
-        .child(svg().path(glyph.path).w(glyph.size.width).h(glyph.size.height).text_color(theme.secondary_text))
+        .child(svg().path(glyph.path).w(glyph.size.width).h(glyph.size.height).text_color(color))
         .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+}
+
+/// The width of a line of the interface font.
+fn text_width(text: &str, size: f32, weight: FontWeight, window: &mut Window) -> f32 {
+    let text: SharedString = text.to_owned().into();
+    let font = gpui::Font { weight, ..gpui::font(theme::ui_font_family()) };
+    let run = gpui::TextRun {
+        len: text.len(),
+        font,
+        color: gpui::black(),
+        background_color: None,
+        underline: None,
+        strikethrough: None,
+    };
+    f32::from(window.text_system().shape_line(text, px(size), &[run], None).width)
+}
+
+/// A sunken capsule with a smiling avatar and the window profile's name, after a Space card's name.
+fn profile_chip(name: String, x: f32, y: f32, width: f32, theme: &Theme) -> AnyElement {
+    let (avatar, face) = (theme.library_space_avatar, theme.library_space_avatar_face);
+    let face_canvas = gpui::canvas(
+        |_, _, _| {},
+        move |bounds, _, window, _| {
+            let origin = bounds.origin;
+            let at = |x: f32, y: f32| origin + gpui::point(px(x), px(y));
+            // Two eyes and a smile in a 14 pt circle.
+            for eye in [7. - 2.4, 7. + 2.4] {
+                window.paint_quad(
+                    gpui::fill(gpui::Bounds::new(at(eye - 0.7, 3.6), gpui::size(px(1.4), px(2.6))), face)
+                        .corner_radii(px(0.7)),
+                );
+            }
+            let mut smile = gpui::PathBuilder::stroke(px(1.2));
+            let (cx, cy, radius) = (7., 7.2, 3.6f32);
+            let point = |degrees: f32| {
+                let angle = degrees.to_radians();
+                at(cx + radius * angle.cos(), cy + radius * angle.sin())
+            };
+            smile.move_to(point(30.));
+            for step in 1..=12 {
+                smile.line_to(point(30. + 120. * step as f32 / 12.));
+            }
+            if let Ok(path) = smile.build() {
+                window.paint_path(path, face);
+            }
+        },
+    )
+    .absolute()
+    .left(px(6.))
+    .top(px(2.))
+    .size(px(14.));
+    div()
+        .absolute()
+        .left(px(x))
+        .top(px(y))
+        .w(px(width))
+        .h(px(18.))
+        .rounded_full()
+        .bg(theme.library_space_chip)
+        .child(div().absolute().left(px(6.)).top(px(2.)).size(px(14.)).rounded_full().bg(avatar))
+        .child(face_canvas)
+        .child(
+            div()
+                .absolute()
+                .left(px(24.))
+                .top(px((18. - 13.) / 2.))
+                .w(px(width - 30.))
+                .text_size(px(11.))
+                .line_height(line(11.))
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_color(theme.library_space_card_control)
+                .truncate()
+                .child(name),
+        )
+        .into_any_element()
 }
 
 /// What a section without rows shows: its symbol, "Nothing here yet!" and a line on how to fill it.
 fn render_empty_state(section: LibrarySection, width: f32, height: Pixels, theme: &Theme) -> AnyElement {
     let mid = f32::from(height) / 2.;
-    let icon = symbol(section.symbol(), 36., Weight::Regular);
+    let icon = symbol(section.symbol(), 36., Weight::Light);
     div()
         .absolute()
         .left(px(COLUMN_WIDTH))
@@ -1569,6 +1750,31 @@ mod tests {
         assert_eq!(archive_detail("https://www.example.com/"), "example.com");
         assert_eq!(archive_detail("https://example.com/a/b?c=1"), "example.com/a/b?c=1");
         assert_eq!(archive_detail("file:///tmp/x"), "file:///tmp/x");
+    }
+
+    #[test]
+    fn finished_downloads_name_their_kind_and_site() {
+        let download = |file_name: &str, url: &str| Download {
+            page: Default::default(),
+            id: 1,
+            file_name: file_name.to_owned(),
+            url: url.to_owned(),
+            path: String::new(),
+            received_bytes: 0,
+            total_bytes: 0,
+            bytes_per_second: 0,
+            state: DownloadState::Complete,
+        };
+        assert_eq!(
+            download_detail(&download("main.zip", "https://codeload.github.com/a/b/zip/main")),
+            "Zip Archive from github.com"
+        );
+        assert_eq!(
+            download_detail(&download("Setup.dmg", "https://www.example.co.uk/x")),
+            "Disk Image from example.co.uk"
+        );
+        assert_eq!(download_detail(&download("notes.txt", "")), "Download");
+        assert_eq!(download_kind("clip.MOV"), "Movie");
     }
 
     #[test]

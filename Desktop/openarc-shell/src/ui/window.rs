@@ -2394,7 +2394,7 @@ impl Render for BrowserWindow {
         // The Library slides in over the sidebar's place while the sidebar fades, and the page makes room for it.
         let library_shown = self.library.shown.value();
         let library_moving = self.library.shown.is_running();
-        if library_moving {
+        if library_moving || self.library.spaces.is_running() {
             window.request_animation_frame();
         }
         let sidebar_shown = hidden < 1. && library_shown < 1.;
