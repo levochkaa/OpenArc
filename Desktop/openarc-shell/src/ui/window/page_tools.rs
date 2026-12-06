@@ -1,0 +1,375 @@
+//! The page tools the site control center's tiles run, as the Mac app's `BrowserChromeModel+PageTools`: Reader,
+//! Summarize, the video viewer and Dark Mode for This Site. The page side is the Mac app's own
+//! `OpenArcPageTools.js` with Readability, evaluated before each call as the Mac app does; the window asks the page
+//! what its buttons did while Reader or the video viewer shows. Adaptive Dark Mode and a site's exception are kept
+//! where the Mac app keeps them, and the core decides them (`site_controls`). Summaries need Apple Intelligence,
+//! which the shell can't reach: Summarize opens Reader and says so in the summary's place.
+
+use std::{collections::HashSet, time::Duration};
+
+use gpui::{Context, Window, actions};
+use openarc_core::site_controls::{ReaderSettings, SiteDarkMode};
+
+use super::BrowserWindow;
+use crate::{engine::PageId, session::TabId, ui::theme::Theme};
+
+actions!(openarc, [ToggleReader, SummarizePage, ToggleVideoViewer, ToggleSiteDarkMode]);
+
+const TOOLS: &str = include_str!("../../../../../Sources/Browser/Resources/OpenArcPageTools.js");
+const READABILITY: &str = include_str!("../../../../../Sources/BrowseriOS/Resources/Reader/Readability.js");
+const READERABLE: &str = include_str!("../../../../../Sources/BrowseriOS/Resources/Reader/Readability-readerable.js");
+
+const DARK_MODE_ENABLED: &str = "browser.adaptiveDarkMode.enabled";
+const DARK_MODE_EXCLUDED: &str = "browser.adaptiveDarkMode.excludedHosts";
+const READER_SETTINGS: &str = "browser.reader.settings";
+/// How often the shown page is asked what Reader's or the video viewer's buttons did.
+const POLL_INTERVAL: Duration = Duration::from_millis(400);
+/// What the summary says where Apple Intelligence would write it.
+const SUMMARY_UNAVAILABLE: &str = "Summaries use Apple Intelligence, which this window can't reach yet.";
+
+/// Which of the window's pages show Reader, the video viewer or dark mode.
+#[derive(Default)]
+pub(super) struct PageToolsState {
+    reader: HashSet<TabId>,
+    video: HashSet<TabId>,
+    dark: HashSet<TabId>,
+    polling: bool,
+}
+
+/// The tools' script, then `expression`, whose value the page answers with.
+fn call(expression: &str, readability: bool) -> String {
+    let mut parts = Vec::with_capacity(4);
+    if readability {
+        parts.push(READABILITY);
+        parts.push(READERABLE);
+    }
+    parts.push(TOOLS);
+    let tail = format!("(function () {{ return {expression}; }})()");
+    parts.push(&tail);
+    parts.join("\n;\n")
+}
+
+/// Adaptive Dark Mode as the Mac app keeps it.
+pub(super) fn site_dark_mode() -> SiteDarkMode {
+    SiteDarkMode {
+        enabled: openarc_native::defaults_bool(DARK_MODE_ENABLED, false),
+        excluded_hosts: openarc_native::defaults_strings(DARK_MODE_EXCLUDED),
+    }
+}
+
+fn save_site_dark_mode(dark: &SiteDarkMode) {
+    openarc_native::set_defaults_bool(DARK_MODE_ENABLED, dark.enabled);
+    openarc_native::set_defaults_strings(DARK_MODE_EXCLUDED, &dark.excluded_hosts);
+}
+
+/// Reader's settings as the Mac app keeps them (`BrowserReaderSettings`).
+fn reader_settings() -> ReaderSettings {
+    let stored = openarc_native::defaults_data(READER_SETTINGS)
+        .and_then(|data| serde_json::from_slice::<serde_json::Value>(&data).ok());
+    let field = |name: &str| stored.as_ref().and_then(|value| value.get(name).cloned());
+    ReaderSettings::valid(
+        field("theme").and_then(|value| value.as_str().map(str::to_owned)),
+        field("font").and_then(|value| value.as_str().map(str::to_owned)),
+        field("size").and_then(|value| value.as_i64()),
+    )
+}
+
+fn save_reader_settings(settings: &ReaderSettings) {
+    let data = serde_json::json!({ "theme": settings.theme, "font": settings.font, "size": settings.size });
+    openarc_native::set_defaults_data(READER_SETTINGS, Some(data.to_string().as_bytes()));
+}
+
+/// What Reader is given: its settings, whether it offers a summary, and its words.
+fn reader_options(can_summarize: bool, dark: bool) -> String {
+    let settings = reader_settings();
+    serde_json::json!({
+        "theme": settings.theme,
+        "font": settings.font,
+        "size": settings.size,
+        "canSummarize": can_summarize,
+        "dark": dark,
+        "labels": {
+            "summarize": "Summarize",
+            "summary": "Summary",
+            "close": "Close",
+            "appearance": "Appearance",
+            "themes": { "light": "Light", "sepia": "Sepia", "gray": "Gray", "dark": "Dark" },
+        },
+    })
+    .to_string()
+}
+
+/// A web page the tools work in.
+pub(super) fn is_web(url: &str) -> bool {
+    let scheme = url.split_once(':').map(|(scheme, _)| scheme.to_ascii_lowercase());
+    matches!(scheme.as_deref(), Some("http" | "https"))
+}
+
+impl BrowserWindow {
+    /// The shown page is a website the tools can work in.
+    pub(super) fn can_use_page_tools(&self) -> bool {
+        self.session.shown_tab().is_some_and(|tab| is_web(tab.url())) && self.shown_page().is_some()
+    }
+
+    pub(super) fn is_reader_shown(&self) -> bool {
+        self.session.shown_tab().is_some_and(|tab| self.page_tools.reader.contains(tab.id()))
+    }
+
+    /// Adaptive Dark Mode is on for the shown site, whatever the appearance.
+    pub(super) fn is_site_dark_mode_on(&self) -> bool {
+        self.session.shown_tab().is_some_and(|tab| site_dark_mode().is_on(tab.url()))
+    }
+
+    fn shown_tab_and_page(&self) -> Option<(TabId, PageId)> {
+        let tab = self.session.shown_tab()?;
+        is_web(tab.url()).then_some(())?;
+        Some((tab.id().to_owned(), self.pages.get(tab.id())?.page))
+    }
+
+    /// Show Reader: the page's article in Reader, or the page again.
+    pub(super) fn toggle_reader(&mut self, _: &ToggleReader, window: &mut Window, cx: &mut Context<Self>) {
+        let Some((tab, page)) = self.shown_tab_and_page() else { return };
+        if self.page_tools.reader.remove(&tab) {
+            self.engine.evaluate(page, &call("window.__openArcMacTools.closeReader()", false), Box::new(|_| {}));
+            cx.notify();
+        } else {
+            self.open_reader(tab, page, false, window, cx);
+        }
+    }
+
+    /// Summarize Page: Reader with the summary on top, which says that Apple Intelligence is out of reach.
+    pub(super) fn summarize_page(&mut self, _: &SummarizePage, window: &mut Window, cx: &mut Context<Self>) {
+        let Some((tab, page)) = self.shown_tab_and_page() else { return };
+        if self.page_tools.reader.contains(&tab) {
+            self.push_summary_unavailable(page);
+        } else {
+            self.open_reader(tab, page, true, window, cx);
+        }
+    }
+
+    fn open_reader(&mut self, tab: TabId, page: PageId, summarize: bool, window: &mut Window, cx: &mut Context<Self>) {
+        let dark = Theme::for_window(window).dark;
+        let script = call(&format!("window.__openArcMacTools.openReader({})", reader_options(summarize, dark)), true);
+        let done = Self::answer_to(window, cx, move |this, answer, window, cx| {
+            if answer.as_deref() != Some("opened") {
+                log::info!("Reader is not available for this page");
+                return;
+            }
+            this.page_tools.reader.insert(tab);
+            if summarize {
+                this.push_summary_unavailable(page);
+            }
+            this.schedule_page_tools_poll(window, cx);
+            cx.notify();
+        });
+        self.engine.evaluate(page, &script, done);
+    }
+
+    /// An engine's answer, handed to the window on its own thread.
+    pub(super) fn answer_to(
+        window: &mut Window,
+        cx: &mut Context<Self>,
+        then: impl FnOnce(&mut Self, Option<String>, &mut Window, &mut Context<Self>) + 'static,
+    ) -> Box<dyn FnOnce(Option<String>)> {
+        let browser = cx.entity().downgrade();
+        let mut async_cx = window.to_async(cx);
+        Box::new(move |answer| {
+            async_cx
+                .update(|window, cx| {
+                    browser.update(cx, |this, cx| then(this, answer, window, cx)).ok();
+                })
+                .ok();
+        })
+    }
+
+    fn push_summary_unavailable(&self, page: PageId) {
+        let update = serde_json::json!({ "text": "", "finished": true, "error": SUMMARY_UNAVAILABLE });
+        self.engine.evaluate(
+            page,
+            &call(&format!("window.__openArcMacTools.setSummary({update})"), false),
+            Box::new(|_| {}),
+        );
+    }
+
+    /// Show Video Viewer: the page's main video alone over the page; Escape puts it back.
+    pub(super) fn toggle_video_viewer(&mut self, _: &ToggleVideoViewer, window: &mut Window, cx: &mut Context<Self>) {
+        let Some((tab, page)) = self.shown_tab_and_page() else { return };
+        if self.page_tools.video.remove(&tab) {
+            self.engine.evaluate(page, &call("window.__openArcMacTools.closeVideoViewer()", false), Box::new(|_| {}));
+            cx.notify();
+            return;
+        }
+        let labels = serde_json::json!({
+            "summarize": "Summarize",
+            "summary": "Summary",
+            "close": "Close",
+            "appearance": "Appearance",
+            "themes": { "light": "Light", "sepia": "Sepia", "gray": "Gray", "dark": "Dark" },
+        });
+        let done = Self::answer_to(window, cx, move |this, answer, window, cx| {
+            if answer.as_deref() != Some("opened") {
+                log::info!("the page has no video to view");
+                return;
+            }
+            this.page_tools.video.insert(tab);
+            this.schedule_page_tools_poll(window, cx);
+            cx.notify();
+        });
+        self.engine.evaluate(page, &call(&format!("window.__openArcMacTools.openVideoViewer({labels})"), false), done);
+    }
+
+    /// Dark Mode for This Site: turns Adaptive Dark Mode on when it is off, and otherwise off or back on for the
+    /// site; the window's pages follow.
+    pub(super) fn toggle_site_dark_mode(
+        &mut self,
+        _: &ToggleSiteDarkMode,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(url) = self.session.shown_tab().map(|tab| tab.url().to_owned()).filter(|url| is_web(url)) else {
+            return;
+        };
+        let mut dark = site_dark_mode();
+        if dark.toggle(&url) {
+            save_site_dark_mode(&dark);
+            self.apply_site_dark_mode(window);
+            cx.notify();
+        }
+    }
+
+    /// Pages show dark or light again after Adaptive Dark Mode, a site's exception or the appearance changed.
+    pub(super) fn apply_site_dark_mode(&mut self, window: &Window) {
+        let appearance_dark = Theme::for_window(window).dark;
+        let dark = site_dark_mode();
+        let pages: Vec<(TabId, PageId, String)> = self
+            .pages
+            .iter()
+            .filter_map(|(tab, live)| Some((tab.clone(), live.page, self.session.tab(tab)?.url().to_owned())))
+            .filter(|(_, _, url)| is_web(url))
+            .collect();
+        for (tab, page, url) in pages {
+            let on = dark.shows_dark(&url, appearance_dark);
+            if on || self.page_tools.dark.contains(&tab) {
+                self.apply_dark_mode(&tab, page, on);
+            }
+        }
+    }
+
+    /// A page that finished loading gets its site's dark mode again; Reader and the video viewer went with the
+    /// document they showed over.
+    pub(super) fn page_tools_page_loaded(&mut self, tab: &TabId, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(live) = self.pages.get(tab) else { return };
+        let page = live.page;
+        let Some(url) = self.session.tab(tab).map(|tab| tab.url().to_owned()).filter(|url| is_web(url)) else {
+            return;
+        };
+        let on = site_dark_mode().shows_dark(&url, Theme::for_window(window).dark);
+        self.page_tools.dark.remove(tab);
+        if on {
+            self.apply_dark_mode(tab, page, true);
+        }
+        if self.page_tools.reader.contains(tab) || self.page_tools.video.contains(tab) {
+            self.schedule_page_tools_poll(window, cx);
+        }
+    }
+
+    /// The engine darkens the page itself and sites with a dark theme of their own show it; where it has no
+    /// DevTools the page's colors turn around instead.
+    fn apply_dark_mode(&mut self, tab: &TabId, page: PageId, on: bool) {
+        if on {
+            self.page_tools.dark.insert(tab.clone());
+        } else {
+            self.page_tools.dark.remove(tab);
+        }
+        let media =
+            if on { r#"{"features":[{"name":"prefers-color-scheme","value":"dark"}]}"# } else { r#"{"features":[]}"# };
+        let engine = self.engine.clone();
+        self.engine.devtools(
+            page,
+            "Emulation.setEmulatedMedia",
+            media,
+            Box::new(move |answer| {
+                if answer.is_none() {
+                    engine.evaluate(
+                        page,
+                        &call(&format!("window.__openArcMacTools.setDarkMode({on})"), false),
+                        Box::new(|_| {}),
+                    );
+                    return;
+                }
+                let automatic = if on { r#"{"enabled":true}"# } else { "{}" };
+                engine.devtools(page, "Emulation.setAutoDarkModeOverride", automatic, Box::new(|_| {}));
+            }),
+        );
+    }
+
+    fn schedule_page_tools_poll(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.page_tools.polling || (self.page_tools.reader.is_empty() && self.page_tools.video.is_empty()) {
+            return;
+        }
+        self.page_tools.polling = true;
+        cx.spawn_in(window, async move |this, cx| {
+            cx.background_executor().timer(POLL_INTERVAL).await;
+            this.update_in(cx, |this, window, cx| {
+                this.page_tools.polling = false;
+                this.poll_page_tools(window, cx);
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    /// Asks the shown page whether Reader or the video viewer closed, Reader's appearance changed, or its
+    /// Summarize was pressed.
+    fn poll_page_tools(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let shown = self
+            .shown_tab_and_page()
+            .filter(|(tab, _)| self.page_tools.reader.contains(tab) || self.page_tools.video.contains(tab));
+        let Some((tab, page)) = shown else {
+            self.schedule_page_tools_poll(window, cx);
+            return;
+        };
+        let done = Self::answer_to(window, cx, move |this, answer, window, cx| {
+            if let Some(poll) = answer.and_then(|text| serde_json::from_str::<serde_json::Value>(&text).ok()) {
+                this.handle_page_tools_poll(&poll, &tab, page, cx);
+            }
+            this.schedule_page_tools_poll(window, cx);
+        });
+        self.engine.evaluate(page, &call("window.__openArcMacTools.poll()", false), done);
+    }
+
+    fn handle_page_tools_poll(&mut self, poll: &serde_json::Value, tab: &TabId, page: PageId, cx: &mut Context<Self>) {
+        if let Some(settings) = poll.get("settings").filter(|settings| settings.is_object()) {
+            let text = |name: &str| settings.get(name).and_then(|value| value.as_str()).map(str::to_owned);
+            save_reader_settings(&ReaderSettings::valid(
+                text("theme"),
+                text("font"),
+                settings.get("size").and_then(|value| value.as_i64()),
+            ));
+        }
+        let flag = |name: &str| poll.get(name).and_then(|value| value.as_bool()).unwrap_or(false);
+        if !flag("reader") && self.page_tools.reader.remove(tab) {
+            cx.notify();
+        }
+        if !flag("video") && self.page_tools.video.remove(tab) {
+            cx.notify();
+        }
+        if flag("summaryRequested") {
+            self.push_summary_unavailable(page);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_call_runs_the_tools_then_answers_with_the_expression() {
+        let script = call("window.__openArcMacTools.poll()", false);
+        assert!(script.starts_with(TOOLS));
+        assert!(script.ends_with("(function () { return window.__openArcMacTools.poll(); })()"));
+        assert!(call("1", true).starts_with(READABILITY));
+        assert!(is_web("HTTPS://example.com") && !is_web("openarc://settings"));
+    }
+}

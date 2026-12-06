@@ -374,9 +374,12 @@ impl BrowserWindow {
                     .into_any_element()
             })
             .collect();
-        // The site's controls are not in the shell yet: the button shows, as AppKit's does, and does nothing.
         let site = action("browser.site.controls", "drawn.site-controls", px(5.), self, window, cx, site_tip)
-            .aria_label("Site Control Center");
+            .aria_label("Site Control Center")
+            .on_click(cx.listener(|this, _, window, cx| {
+                cx.stop_propagation();
+                this.open_extensions(&super::site_controls::OpenExtensions, window, cx);
+            }));
         div()
             .id("browser.sidebar.url")
             .role(Role::Button)

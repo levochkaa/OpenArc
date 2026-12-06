@@ -147,6 +147,7 @@ pub fn key_bindings(primary: &str) -> Vec<KeyBinding> {
         KeyBinding::new(crate::ui::keys(format!("{primary}-s")), ToggleSidebar, None),
         KeyBinding::new(crate::ui::keys(format!("{primary}-q")), Quit, None),
         KeyBinding::new(crate::ui::keys(format!("{primary}-f")), FindInPage, None),
+        KeyBinding::new(crate::ui::keys(format!("{primary}-e")), OpenExtensions, None),
     ]);
     bindings
 }
@@ -272,7 +273,12 @@ mod mini_player;
 mod notes;
 mod page_extras;
 pub use page_extras::{DescribeBoost, HideDistractingItems, ReopenClosedTab, WatchPage};
+mod page_tools;
 mod sidebar;
+mod site_controls;
+
+pub use page_tools::{SummarizePage, ToggleReader, ToggleSiteDarkMode, ToggleVideoViewer};
+pub use site_controls::OpenExtensions;
 mod split;
 mod switcher;
 pub mod windows;
@@ -431,6 +437,9 @@ pub struct BrowserWindow {
     boosts_state: boosts::BoostsState,
     /// Instant answers, Recently Closed, Notify Me, Handoff (`window/page_extras.rs`).
     page_extras: page_extras::PageExtrasState,
+    /// The site control center and the page tools its keys run.
+    site_controls: site_controls::SiteControlsState,
+    page_tools: page_tools::PageToolsState,
     /// Reads the control file of checks (`control.rs`).
     control_task: Option<Task<()>>,
     /// What the app menus were last set for.
@@ -513,6 +522,8 @@ impl BrowserWindow {
             boosts: crate::boosts::shared(),
             boosts_state: Default::default(),
             page_extras: Default::default(),
+            site_controls: Default::default(),
+            page_tools: Default::default(),
             session,
             storage,
             engine,
@@ -1192,6 +1203,7 @@ impl BrowserWindow {
                     // A page of another site closes the Boost editor.
                     if self.session.shown_tab().is_some_and(|shown| shown.id() == tab) {
                         self.sync_boost_editor(window, cx);
+                        self.refresh_site_controls(window, cx);
                     }
                 }
             }
@@ -1205,6 +1217,9 @@ impl BrowserWindow {
                 if let Some(tab) = tab_of(&page) {
                     self.session.set_loading(&tab, loading, can_go_back, can_go_forward);
                     self.note_loading(&tab, loading, cx);
+                    if !loading {
+                        self.page_tools_page_loaded(&tab, window, cx);
+                    }
                 }
             }
             PageEvent::OpenRequested { url, foreground, .. } => {
@@ -2718,6 +2733,11 @@ impl Render for BrowserWindow {
             .on_action(cx.listener(Self::view_easels))
             .on_action(cx.listener(Self::edit_current_site_boost))
             .on_action(cx.listener(Self::view_boosts))
+            .on_action(cx.listener(Self::open_extensions))
+            .on_action(cx.listener(Self::toggle_reader))
+            .on_action(cx.listener(Self::summarize_page))
+            .on_action(cx.listener(Self::toggle_video_viewer))
+            .on_action(cx.listener(Self::toggle_site_dark_mode))
             .on_action(cx.listener(Self::open_location))
             .on_action(cx.listener(Self::close_tab))
             .on_action(cx.listener(Self::reload))

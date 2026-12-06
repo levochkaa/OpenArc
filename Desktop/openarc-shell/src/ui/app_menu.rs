@@ -124,7 +124,6 @@ pub fn key_bindings(primary: &str) -> Vec<KeyBinding> {
         ("cmd-alt-c", "Inspect Elements"),
         ("cmd-alt-j", "JavaScript Console"),
         ("ctrl-d", "Turn on Developer Mode for this site"),
-        ("cmd-e", "Open Extensions"),
         ("cmd-y", "View History"),
         ("cmd-♡", "Set as Default Browser"),
     ];
@@ -319,7 +318,7 @@ pub fn menus(state: &MenuState) -> Vec<Menu> {
                 unavailable("Allow JavaScript from Apple Events"),
                 unavailable("Turn on Developer Mode for this site"),
             ])),
-            unavailable("Open Extensions"),
+            MenuItem::action("Open Extensions", super::window::OpenExtensions),
             MenuItem::separator(),
             MenuItem::os_action("Enter Full Screen", EnterFullScreen, OsAction::ToggleFullScreen),
         ]),
