@@ -52,6 +52,64 @@ import Testing
         #expect(panel.frame == window.frame)
     }
 
+    @Test func aPinchReachesTheControlsOfAPanelThatNeverBecomesKey() throws {
+        _ = NSApplication.shared
+        let screen = try #require(NSScreen.main)
+        // On screen, for AppKit to find the view under the pointer, but invisible.
+        let window = NSWindow(
+            contentRect: NSRect(
+                x: screen.visibleFrame.midX - 160,
+                y: screen.visibleFrame.midY - 90,
+                width: 320,
+                height: 180,
+            ),
+            styleMask: [.borderless], backing: .buffered, defer: false,
+        )
+        window.isReleasedWhenClosed = false
+        window.alphaValue = 0
+        window.orderFrontRegardless()
+        let controller = BrowserPictureInPictureWindowController(window: window)
+        defer {
+            controller.detach()
+            window.close()
+        }
+        controller.update(BrowserPictureInPictureState(userInfo: [
+            "visible": true, "naturalSize": NSValue(size: NSSize(width: 1280, height: 720)),
+        ]))
+        let panel = try #require(window.childWindows?.first { $0 is BrowserPictureInPicturePanel })
+        panel.alphaValue = 0
+        #expect(!panel.canBecomeKey && !panel.isKeyWindow)
+
+        let primaryTop = try #require(NSScreen.screens.first).frame.maxY
+        typealias SetWindowLocation = @convention(c) (CGEvent, CGPoint) -> Void
+        let setWindowLocation = try unsafeBitCast(
+            #require(dlsym(dlopen(nil, RTLD_NOW), "CGEventSetWindowLocation")),
+            to: SetWindowLocation.self,
+        )
+        func send(_ phase: Int64, _ magnification: Double) throws {
+            let event = try #require(CGEvent(source: nil))
+            event.type = try #require(CGEventType(rawValue: 29))
+            event.location = CGPoint(x: window.frame.midX, y: primaryTop - window.frame.midY)
+            try event.setIntegerValueField(#require(CGEventField(rawValue: 110)), value: 8)
+            try event.setDoubleValueField(#require(CGEventField(rawValue: 113)), value: magnification)
+            try event.setIntegerValueField(#require(CGEventField(rawValue: 132)), value: phase)
+            try event.setIntegerValueField(#require(CGEventField(rawValue: 51)), value: Int64(panel.windowNumber))
+            // The window server stamps where in the window an event lands; the
+            // center reads the same from either corner.
+            setWindowLocation(event, CGPoint(x: window.frame.width / 2, y: window.frame.height / 2))
+            let magnify = try #require(NSEvent(cgEvent: event))
+            #expect(panel.contentView?.bounds.contains(magnify.locationInWindow) == true, "\(magnify.locationInWindow)")
+            // The window, not its first responder, picks the view under the pointer.
+            panel.sendEvent(magnify)
+        }
+        try send(1, 0)
+        for _ in 0..<5 {
+            try send(2, 0.04)
+        }
+        #expect(abs(window.frame.width - 320 * pow(1.04, 5)) < 2)
+        try send(4, 0)
+    }
+
     @Test func theEngineStateReadsFromItsNotification() {
         let date = Date(timeIntervalSince1970: 100)
         let state = BrowserPictureInPictureState(userInfo: [
