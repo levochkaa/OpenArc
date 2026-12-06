@@ -378,8 +378,10 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   them; a file beside the session elsewhere): New Folder on a Today tab makes a folder in Today and renames it
   (`today-folder`, `today-folder-named` 0.2 %), its tabs indented, a closed one showing only the shown tab; Move to
   Folder, Remove from Folder or Group, the folder's menu (Rename…, Remove Folder, Archive Tabs in Folder) and the
-  heading's (Ungroup, Archive Tabs in Group); groups follow closes and drags. Tidy Tabs itself, which makes the
-  headings, is not in the shell. Tabs ▸ New Folder… and the Space menu's New Folder make an empty pinned folder
+  heading's (Ungroup, Archive Tabs in Group); groups follow closes and drags; headings Tidy Tabs left
+  (`today-headings` 0.2 %, the run seeding both copies with the same groups). Tidy Tabs itself asks Apple
+  Intelligence, which the shell can't reach and which has no fallback in the Mac app: the shell shows what the Mac
+  app shows without it, no Tidy button beside Clear and no grouping by itself. Tabs ▸ New Folder… and the Space menu's New Folder make an empty pinned folder
   and rename it, as the Mac app does (`new-folder`, `new-folder-named` 0.2 %).
 
 ### Drag and drop
@@ -488,7 +490,8 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   command bar.
 - Who is driving a window (`BrowserAgentPresenceView`, the stop button) is not in the shell: it does not serve the
   agent socket (`openarc` CLI and MCP), so no agent can drive it yet.
-- Group Tabs by Topic, Max's Tidy Tabs without a click: the shell has no Max and no Tidy Tabs.
+- Group Tabs by Topic, Max's Tidy Tabs without a click: it needs Apple Intelligence, as Tidy Tabs does, so the
+  shell runs it no more than the Mac app does where Apple Intelligence is unavailable.
 
 ### Over the page
 

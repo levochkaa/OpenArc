@@ -2956,6 +2956,8 @@ impl BrowserWindow {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let inset = px(10. + 2.);
+        // AppKit's label draws its text 2 pt in from its frame, on a 17 pt line.
+        let text_inset = px(2.);
         let group = group_id.to_owned();
         div()
             .id(SharedString::from(format!("browser.sidebar.today-group.{group_id}")))
@@ -2968,10 +2970,11 @@ impl BrowserWindow {
             .child(
                 div()
                     .absolute()
-                    .left(inset)
-                    .w((width - inset * 2.).max(px(0.)))
+                    .left(inset + text_inset)
+                    .w((width - (inset + text_inset) * 2.).max(px(0.)))
                     .top(TODAY_HEADING_HEIGHT - px(24.))
                     .h(px(17.))
+                    .line_height(px(17.))
                     .text_size(px(13.))
                     .font_weight(gpui::FontWeight::SEMIBOLD)
                     .text_color(theme.secondary_text)

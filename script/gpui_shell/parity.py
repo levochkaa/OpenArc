@@ -1385,6 +1385,8 @@ def play_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
         return tray_remove_step(step, copies, out)
     if "windows" in step:
         return windows_step(step, copies, out)
+    if "today_groups" in step:
+        return today_groups_step(step, copies, out)
     if "pip" in step:
         return pip_step(step, copies, out)
     if "peek" in step:
@@ -1938,6 +1940,49 @@ def report(results: list[dict], out: Path) -> Path:
 
 
 # MARK: - Main
+
+
+# MARK: - Today headings
+
+# Tidy Tabs' headings over Today (Space 1): both copies start again from the fixture with the same two groups kept
+# where the Mac app keeps them, as Tidy Tabs leaves them; the steps come last, so no other step sees the headings.
+TODAY_HEADINGS = [("Colors", ["Orange", "Violet"]), ("Reading", ["A Long Article Title"])]
+TODAY_HEADING_STEPS: list[dict] = [
+    {"name": "today-headings", "today_groups": TODAY_HEADINGS, "settle": 1.0},
+]
+SCENARIO.extend(TODAY_HEADING_STEPS)
+
+
+def today_groups_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
+    """Quits both copies, puts the fixture's session back with the step's headings over Space 1's Today tabs (found
+    by title in the fixture), and starts them again."""
+    database = FIXTURE / "Session" / "OpenArc.sqlite"
+    with sqlite3.connect(f"file:{database}?mode=ro", uri=True) as connection:
+        tabs = connection.execute(
+            "SELECT id, page_title FROM browser_tabs WHERE placement = 'temporary' AND space_id = 'default-space'"
+        ).fetchall()
+    groups = []
+    for index, (title, prefixes) in enumerate(step["today_groups"]):
+        ids = [tab_id for prefix in prefixes for tab_id, page_title in tabs if (page_title or "").startswith(prefix)]
+        groups.append({"id": f"PARITY-HEADING-{index}", "spaceID": "default-space", "title": title,
+                       "tabSyncIDs": ids})
+    data = json.dumps(groups, separators=(",", ":")).encode().hex()
+    for copy in copies:
+        copy.stop()
+        copy.restore_profile()
+        run(["/usr/bin/defaults", "write", copy.bundle_id, f"browser.max.todayGroups.Default.{copy.suffix}", "-data",
+             data])
+    for copy in copies:
+        copy.launch()
+        copy.find_window()
+    time.sleep(6)
+    for copy in copies:
+        copy.place()
+        copy.elements("browser.sidebar.")
+    time.sleep(step.get("settle", 1.0))
+    settle_both(copies, out / f"{step['name']}.settle")
+    shots = {copy.kind: copy.capture(out / f"{step['name']}.{copy.kind}.png") for copy in copies}
+    return {"name": step["name"], **compare(step["name"], shots["appkit"], shots["gpui"], out)}
 
 
 def main() -> None:
