@@ -440,7 +440,8 @@ impl Render for Onboarding {
             let shown = std::mem::replace(&mut self.index, index);
             let content = self.step_content(window, cx);
             self.index = shown;
-            div().absolute().inset_0().opacity(1. - fade).child(content)
+            // Each step in an element of its own: two steps' buttons share their identifiers (Continue).
+            div().id(("browser.onboarding.step", index)).absolute().inset_0().opacity(1. - fade).child(content)
         });
         div()
             .id("browser.onboarding")
@@ -450,7 +451,7 @@ impl Render for Onboarding {
             .size_full()
             .font_family(theme::ui_font_family())
             .children(leaving)
-            .child(div().absolute().inset_0().opacity(fade).child(content))
+            .child(div().id(("browser.onboarding.step", self.index)).absolute().inset_0().opacity(fade).child(content))
     }
 }
 
