@@ -85,6 +85,23 @@ final class BrowserMobileTabsViewController: UITableViewController, UITableViewD
         }
     }
 
+    /// The Spaces as a row of still pages while they slide sideways.
+    @MainActor private final class PhonePager {
+        /// Over the table's rows, holding a page for each Space in view.
+        let cover = UIView()
+        var pages = [String: UIView]()
+        var titles = [String: UILabel]()
+        /// How far the selected Space's page is from its place, positive to the right.
+        var offset: CGFloat = 0
+        /// Where the drag started from.
+        var dragStart: CGFloat = 0
+        /// Where the table's rows stay while the pages move over them.
+        var lockedOffsetY: CGFloat = 0
+        /// The slide onto the selected Space after a release.
+        var settle: (start: CFTimeInterval, from: CGFloat, velocity: CGFloat)?
+        var link: CADisplayLink?
+    }
+
     static let phoneSheetColor = UIColor(white: 0.2, alpha: 1)
     /// How far a row in a folder steps in, per level, in the phone sheet.
     static let phoneSheetIndent: CGFloat = 20
@@ -144,12 +161,8 @@ final class BrowserMobileTabsViewController: UITableViewController, UITableViewD
 
     private let phoneTitleButton = UIButton(type: .system)
     private var phoneSpaceItems = [String: UIBarButtonItem]()
-    /// A sideways drag between Spaces: the neighbor's rows slide in beside
-    /// the current ones.
-    private var phoneSpacePage: (spaceID: String, side: CGFloat, preview: UIView)?
-    /// The Space names over the phone sheet while a sideways drag moves them
-    /// with the rows: the current one and, once there is one, the neighbor's.
-    private var phoneTitleSlides: (current: UILabel, neighbor: UILabel?)?
+    /// Set while the Spaces page sideways, by a drag or a Space's button.
+    private var phonePager: PhonePager?
     /// Set while a folder opens or closes, so its rows move instead of the
     /// table reloading.
     private var rowChangeAnimation: RowChangeAnimation?
@@ -188,13 +201,13 @@ final class BrowserMobileTabsViewController: UITableViewController, UITableViewD
     }
 
     /// The Space tab the open mobile tab shows, marked in the rows.
-    private var highlightedTabID: String? {
-        guard workspace.profileDocument != nil else { return workspace.selectedTabID }
-        guard let selected = workspace.selectedTab, !selected.isPrivate else { return nil }
-        return workspace.spaceTabs
-            .first {
-                ($0.placement == .app || $0.spaceID == workspace.selectedSpaceID) && $0.urlString == selected.urlString
-            }?.id
+    private var highlightedTabID: String? { highlightedTabID(inSpace: workspace.selectedSpaceID) }
+
+    /// A page is as wide as the rows, without a status column at the side
+    /// (iPhone Duo), so the neighbor's rows come in right beside them.
+    private var phonePageWidth: CGFloat {
+        let safe = tableView.safeAreaInsets
+        return max(tableView.bounds.width - safe.left - safe.right, 1)
     }
 
     init(
@@ -267,6 +280,7 @@ final class BrowserMobileTabsViewController: UITableViewController, UITableViewD
     override func numberOfSections(in _: UITableView) -> Int { rows.count }
     override func viewDidDisappear(_ animated: Bool) {
         super.viewDidDisappear(animated)
+        endPhonePaging()
         dragAdmissionSuspended = true
         terminalRefreshTask?.cancel()
         terminalRefreshTask = nil
@@ -353,6 +367,11 @@ final class BrowserMobileTabsViewController: UITableViewController, UITableViewD
     }
 
     override func scrollViewDidScroll(_ scrollView: UIScrollView) {
+        // The table keeps scrolling enabled while the pages move, or its edge
+        // effect under the toolbar would go, so its rows are held in place.
+        if scrollView === tableView, let pager = phonePager, tableView.contentOffset.y != pager.lockedOffsetY {
+            tableView.contentOffset.y = pager.lockedOffsetY
+        }
         guard scrollView === tableView, !isApplyingHoverProjection, let session = hoverDropSession else { return }
         _ = tableView(tableView, dropSessionDidUpdate: session, withDestinationIndexPath: nil)
     }
@@ -377,8 +396,15 @@ final class BrowserMobileTabsViewController: UITableViewController, UITableViewD
         }
     }
 
+    private static func phonePagerRubberBand(_ overshoot: CGFloat) -> CGFloat {
+        overshoot / (1 + overshoot / 120)
+    }
+
     func render() {
         guard isViewLoaded else { return }
+        // The table changes once the pages over it have settled, so the bars'
+        // edge effects keep what they show while the pages move.
+        guard phonePager == nil else { return }
         if isHoldingRows || tableView.hasUncommittedUpdates {
             needsStructuralRefresh = true
             if renderedSpaceID != workspace.selectedSpaceID || renderedDocument !== workspace.profileDocument {
@@ -759,6 +785,16 @@ final class BrowserMobileTabsViewController: UITableViewController, UITableViewD
         }
     }
 
+    /// The tab of `spaceID` the open mobile tab shows.
+    private func highlightedTabID(inSpace spaceID: String?) -> String? {
+        guard workspace.profileDocument != nil else { return workspace.selectedTabID }
+        guard let selected = workspace.selectedTab, !selected.isPrivate else { return nil }
+        return workspace.spaceTabs
+            .first {
+                ($0.placement == .app || $0.spaceID == spaceID) && $0.urlString == selected.urlString
+            }?.id
+    }
+
     private func endSourceSession() {
         cancelPendingFolderExpansion(clearSession: true)
         sourceSessionID = nil
@@ -830,144 +866,236 @@ final class BrowserMobileTabsViewController: UITableViewController, UITableViewD
     }
 
     @objc private func phoneSpacePanned(_ gesture: UIPanGestureRecognizer) {
-        // A page is as wide as the rows, without a status column at the side
-        // (iPhone Duo), so the neighbor's rows come in right beside them.
-        let safe = tableView.safeAreaInsets
-        let width = tableView.bounds.width - safe.left - safe.right
-        guard let host = tableView.superview else { return }
-        let dx = gesture.translation(in: host).x
-        let top = tableView.contentOffset.y
         let spaces = workspace.spaces
-        guard let index = spaces.firstIndex(where: { $0.id == workspace.selectedSpaceID }) else { return }
+        guard let host = tableView.superview,
+              let index = spaces.firstIndex(where: { $0.id == workspace.selectedSpaceID }) else { return }
+        let width = phonePageWidth
         switch gesture.state {
         case .began, .changed:
-            // Dragging left brings in the next Space, right the previous one.
-            let side: CGFloat = dx < 0 ? 1 : -1
-            let neighbor = index + Int(side)
-            var offset = dx
-            if dx != 0, spaces.indices.contains(neighbor) {
-                if phoneSpacePage?.spaceID != spaces[neighbor].id {
-                    phoneSpacePage?.preview.removeFromSuperview()
-                    // In the table, so it scrolls with the rows and fades under
-                    // the bars as they do; the table's frame and with it the
-                    // bars stay put.
-                    let preview = phoneSpacePreview(for: spaces[neighbor].id)
-                    preview.frame.origin = CGPoint(x: side * width, y: top)
-                    tableView.addSubview(preview)
-                    phoneSpacePage = (spaces[neighbor].id, side, preview)
-                }
-            } else {
-                phoneSpacePage?.preview.removeFromSuperview()
-                phoneSpacePage = nil
-                // No Space that way: the rows give only a little.
-                offset = dx / (1 + abs(dx) / 120)
+            let pager = phonePager ?? beginPhonePaging()
+            if gesture.state == .began {
+                // A page caught while it settles goes on from where it is.
+                stopSettlingPhonePager()
+                pager.dragStart = pager.offset
             }
-            layoutPhoneSpacePage(offset: offset, width: width)
-        case .cancelled, .ended, .failed:
-            let velocity = gesture.velocity(in: host).x
-            let page = phoneSpacePage
-            let completes = gesture.state == .ended && page.map { page in
-                let projected = dx + velocity * 0.15
-                return -projected * page.side > width / 2
-            } ?? false
-            // Goes on at the finger's speed, capped where a critically
-            // damped spring would overshoot.
-            let target = completes ? -(page?.side ?? 0) * width : 0
-            let distance = target - dx
-            let duration = 0.32
-            let speed = abs(distance) > 1 ? min(max(velocity / distance, 0), 2 * .pi / duration) : 0
-            UIView.animate(springDuration: duration, bounce: 0, initialSpringVelocity: speed, delay: 0, options: [
-                .allowUserInteraction, .beginFromCurrentState,
-            ]) {
-                self.layoutPhoneSpacePage(offset: target, width: width)
-            } completion: { _ in
-                self.phoneSpacePage?.preview.removeFromSuperview()
-                self.phoneSpacePage = nil
-                self.tableView.contentOffset.x = 0
-                self.removePhoneTitleSlides()
-                if completes, let page {
-                    self.workspace.dismissFindInPage()
-                    self.workspace.selectSpace(id: page.spaceID)
-                    self.render()
-                    self.tableView.setContentOffset(
-                        CGPoint(x: 0, y: -self.tableView.adjustedContentInset.top), animated: false,
-                    )
+            // Past the first or the last Space the row gives only a little.
+            let raw = pager.dragStart + gesture.translation(in: host).x
+            let upper = CGFloat(index) * width
+            let lower = -CGFloat(spaces.count - 1 - index) * width
+            pager.offset =
+                if raw > upper {
+                    upper + Self.phonePagerRubberBand(raw - upper)
+                } else if raw < lower {
+                    lower - Self.phonePagerRubberBand(lower - raw)
                 } else {
-                    self.render()
+                    raw
                 }
-            }
+            layoutPhonePager()
+        case .cancelled, .ended, .failed:
+            guard let pager = phonePager else { return }
+            let velocity = gesture.state == .ended ? gesture.velocity(in: host).x : 0
+            // Released past half a page, counting the flick, it turns one
+            // page, never past the pages already in view.
+            let moved = -pager.offset / width
+            let projected = (-(pager.offset + velocity * 0.15) / width).rounded()
+            let step = gesture.state == .ended
+                ? Int(min(max(projected, moved.rounded(.down)), moved.rounded(.up)))
+                : 0
+            settlePhonePager(on: min(max(index + step, 0), spaces.count - 1), velocity: velocity)
         default: break
         }
     }
 
-    /// Moves the rows by `offset`, the neighbor's beside them, and crossfades
-    /// the title and the Space under the rows at the halfway point.
-    private func layoutPhoneSpacePage(offset: CGFloat, width: CGFloat) {
-        // The rows move inside the table, not the table: a layout pass
-        // would put a moved table back, and the bars' edge effects go with it.
-        tableView.contentOffset.x = -offset
-        let progress = min(abs(offset) / max(width, 1), 1)
-        let past = progress > 0.5 && phoneSpacePage != nil
-        let shownID = past ? phoneSpacePage?.spaceID : workspace.selectedSpaceID
-        // The Space names slide over the rows with them.
-        layoutPhoneTitleSlides(offset: offset, width: width, progress: progress)
-        highlightPhoneSpace(shownID)
-    }
-
-    /// Each Space's name rides with its rows, fading out as it leaves and in
-    /// as it comes.
-    private func layoutPhoneTitleSlides(offset: CGFloat, width: CGFloat, progress: CGFloat) {
-        // In the bar, not over the whole sheet: laying out the sheet would
-        // put the moved rows back in place.
-        guard let host = navigationController?.navigationBar, phoneTitleButton.window != nil else { return }
-        let slides = phoneTitleSlides ?? (phoneTitleLabel(workspace.selectedSpaceID, in: host), nil)
-        var neighbor = slides.neighbor
-        if neighbor?.accessibilityIdentifier != phoneSpacePage?.spaceID {
-            neighbor?.removeFromSuperview()
-            neighbor = phoneSpacePage.map { phoneTitleLabel($0.spaceID, in: host) }
+    /// Puts still pages of the Spaces over the rows, the selected one as it
+    /// is scrolled, so the row of pages can move without the table.
+    @discardableResult private func beginPhonePaging() -> PhonePager {
+        if let phonePager { return phonePager }
+        let pager = PhonePager()
+        // In the table, so the pages fade under the bars as the rows do.
+        pager.cover.backgroundColor = Self.phoneSheetColor
+        pager.cover.clipsToBounds = true
+        tableView.addSubview(pager.cover)
+        // A scroll still gliding stops where it is, and the rows hold still
+        // under the pages.
+        tableView.setContentOffset(tableView.contentOffset, animated: false)
+        pager.lockedOffsetY = tableView.contentOffset.y
+        phonePager = pager
+        if let id = workspace.selectedSpaceID {
+            pager.pages[id] = phoneSpacePreview(for: id)
         }
-        phoneTitleSlides = (slides.current, neighbor)
         phoneTitleButton.alpha = 0
-        // The names change nearly in place while the rows go all the way:
-        // each moves a sixth of the rows' way, the old one fading out over
-        // the first half and the new one in over the second.
-        let drift: CGFloat = 1 / 6
-        slides.current.transform = CGAffineTransform(translationX: offset * drift, y: 0)
-        slides.current.alpha = neighbor == nil ? 1 : max(0, 1 - progress * 1.8)
-        if let neighbor, let page = phoneSpacePage {
-            neighbor.transform = CGAffineTransform(translationX: (offset + page.side * width) * drift, y: 0)
-            neighbor.alpha = max(0, progress * 1.8 - 0.8)
+        return pager
+    }
+
+    /// Selects the Space on page `target` at once and lets the row of pages
+    /// settle on it from where it is, at `velocity`.
+    private func settlePhonePager(on target: Int, velocity: CGFloat) {
+        guard let pager = phonePager else { return }
+        let spaces = workspace.spaces
+        if let index = spaces.firstIndex(where: { $0.id == workspace.selectedSpaceID }), target != index,
+           spaces.indices.contains(target)
+        {
+            // The pages stay where they are while the Space under them changes.
+            pager.offset += CGFloat(target - index) * phonePageWidth
+            workspace.dismissFindInPage()
+            workspace.selectSpace(id: spaces[target].id)
+        }
+        pager.settle = (CACurrentMediaTime(), pager.offset, velocity)
+        if pager.link == nil {
+            let link = CADisplayLink(target: self, selector: #selector(stepPhonePager))
+            link.preferredFrameRateRange = CAFrameRateRange(minimum: 80, maximum: 120, preferred: 120)
+            link.add(to: .main, forMode: .common)
+            pager.link = link
+        }
+        layoutPhonePager()
+    }
+
+    private func stopSettlingPhonePager() {
+        phonePager?.link?.invalidate()
+        phonePager?.link = nil
+        phonePager?.settle = nil
+    }
+
+    /// The Mac sidebar's slide between Spaces: critically damped, 0.2 s response.
+    @objc private func stepPhonePager() {
+        guard let pager = phonePager, let settle = pager.settle else { return }
+        let omega = 2 * CGFloat.pi / 0.2
+        let time = CGFloat(CACurrentMediaTime() - settle.start)
+        let pull = settle.velocity + omega * settle.from
+        let decay = exp(-omega * time)
+        let offset = (settle.from + pull * time) * decay
+        let velocity = (settle.velocity - omega * pull * time) * decay
+        if abs(offset) < 0.5, abs(velocity) < 20 {
+            endPhonePaging()
+            return
+        }
+        pager.offset = offset
+        layoutPhonePager()
+    }
+
+    /// Lays out the pages and their names, each riding with its page as on
+    /// the Mac, and lights the Space nearest the middle in the toolbar.
+    private func layoutPhonePager() {
+        guard let pager = phonePager else { return }
+        let spaces = workspace.spaces
+        guard let base = spaces.firstIndex(where: { $0.id == workspace.selectedSpaceID }) else {
+            endPhonePaging()
+            return
+        }
+        let width = phonePageWidth
+        pager.cover.frame = tableView.bounds
+        placePhonePagerCover(pager.cover)
+        let host = navigationController?.navigationBar
+        for (index, space) in spaces.enumerated() {
+            let x = CGFloat(index - base) * width + pager.offset
+            guard abs(x) < tableView.bounds.width else {
+                pager.pages[space.id]?.removeFromSuperview()
+                pager.titles[space.id]?.isHidden = true
+                continue
+            }
+            let page = pager.pages[space.id] ?? phoneSpacePreview(for: space.id)
+            pager.pages[space.id] = page
+            if page.superview !== pager.cover {
+                pager.cover.addSubview(page)
+            }
+            page.frame.origin = CGPoint(x: x, y: 0)
+            guard let host, phoneTitleButton.window != nil else { continue }
+            let title = pager.titles[space.id] ?? phoneTitleLabel(space.id, in: host)
+            pager.titles[space.id] = title
+            title.isHidden = false
+            title.transform = CGAffineTransform(translationX: x, y: 0)
+        }
+        let nearest = base + Int((-pager.offset / width).rounded())
+        highlightPhoneSpace(spaces[min(max(nearest, 0), spaces.count - 1)].id)
+    }
+
+    /// Over the rows, under the bars' edge effects the table holds above them,
+    /// so those blur the pages as they blur the rows.
+    private func placePhonePagerCover(_ cover: UIView) {
+        let views = tableView.subviews.filter { $0 !== cover }
+        let lastRow = views.lastIndex { $0 is UITableViewCell } ?? -1
+        let effects = views.indices.first { index in
+            index > lastRow && NSStringFromClass(type(of: views[index])).hasPrefix("_")
+        }
+        if let effects {
+            tableView.insertSubview(cover, belowSubview: views[effects])
+        } else {
+            tableView.bringSubviewToFront(cover)
         }
     }
 
-    /// A still copy of the title for `spaceID`, where the title button shows its text.
+    /// Takes the still pages away once the row has settled: the table under
+    /// them shows the same rows.
+    private func endPhonePaging() {
+        guard let pager = phonePager else { return }
+        pager.link?.invalidate()
+        // The edge effect under the toolbar comes or goes with the new rows:
+        // the toolbar as it was fades out over it.
+        let band = phoneToolbarSnapshot()
+        phonePager = nil
+        let changesSpace = renderedSpaceID != workspace.selectedSpaceID
+        render()
+        if changesSpace {
+            tableView.setContentOffset(CGPoint(x: 0, y: -tableView.adjustedContentInset.top), animated: false)
+        }
+        tableView.layoutIfNeeded()
+        pager.cover.removeFromSuperview()
+        for title in pager.titles.values {
+            title.removeFromSuperview()
+        }
+        phoneTitleButton.alpha = 1
+        if let band {
+            UIView.animate(withDuration: 0.25, delay: 0, options: [.curveEaseOut, .allowUserInteraction]) {
+                band.alpha = 0
+            } completion: { _ in
+                band.removeFromSuperview()
+            }
+        }
+    }
+
+    /// A still picture of the toolbar and the edge just above it, over them.
+    private func phoneToolbarSnapshot() -> UIView? {
+        guard let container = navigationController?.view, let toolbar = navigationController?.toolbar,
+              !toolbar.isHidden, toolbar.window != nil else { return nil }
+        let frame = toolbar.convert(toolbar.bounds, to: container)
+        let rect = CGRect(
+            x: 0,
+            y: frame.minY - 24,
+            width: container.bounds.width,
+            height: container.bounds.height - frame.minY + 24,
+        )
+        guard let snapshot = container.resizableSnapshotView(
+            from: rect, afterScreenUpdates: false, withCapInsets: .zero,
+        ) else { return nil }
+        snapshot.frame = rect
+        snapshot.isUserInteractionEnabled = false
+        container.addSubview(snapshot)
+        return snapshot
+    }
+
+    /// A still copy of the title for `spaceID`, where the title button shows
+    /// its text, under the bar's buttons.
     private func phoneTitleLabel(_ spaceID: String?, in host: UIView) -> UILabel {
         let label = UILabel()
         label.text = phoneSpaceTitle(spaceID)
         label.font = .systemFont(ofSize: 22, weight: .bold)
         label.textColor = .white
         label.lineBreakMode = .byTruncatingTail
-        label.accessibilityIdentifier = spaceID
         label.isUserInteractionEnabled = false
         let leading = phoneTitleButton.configuration?.contentInsets.leading ?? 0
-        // As wide as the button can grow, not as the current name is.
         let frame = phoneTitleButton.convert(phoneTitleButton.bounds, to: host)
-        label.frame = CGRect(
-            x: frame.minX + leading, y: frame.minY,
-            width: max(host.bounds.width - frame.minX - leading - 64, frame.width - leading), height: frame.height,
-        )
-        host.addSubview(label)
+        let text = phoneTitleButton.titleLabel.map { $0.convert($0.bounds, to: host) }
+        let x = text.map(\.minX).flatMap { $0.isFinite ? $0 : nil } ?? frame.minX + leading
+        // As wide as the bar lets a name be, clear of the close button, not
+        // as the button showing the current name is.
+        let width = max(host.bounds.width - x - 64, frame.maxX - x, 0)
+        label.frame = CGRect(x: x, y: frame.minY, width: width, height: frame.height)
+        host.insertSubview(label, at: 0)
         return label
     }
 
-    private func removePhoneTitleSlides() {
-        phoneTitleSlides?.current.removeFromSuperview()
-        phoneTitleSlides?.neighbor?.removeFromSuperview()
-        phoneTitleSlides = nil
-        phoneTitleButton.alpha = 1
-    }
-
-    /// The rows another Space would show, laid out like the table at its top.
+    /// The rows `spaceID` shows, laid out as the table shows them: the
+    /// selected Space's as scrolled, another's from the top.
     private func phoneSpacePreview(for spaceID: String) -> UIView {
         let preview = UIView(frame: CGRect(origin: .zero, size: tableView.bounds.size))
         // The sheet's color shows through: a page there is narrower than the
@@ -980,7 +1108,10 @@ final class BrowserMobileTabsViewController: UITableViewController, UITableViewD
         let sections = sharedRows(
             document.snapshot, spaceID: spaceID, available: Set(tabs.map(\.id)), expanded: [],
         )
-        let selected = highlightedTabID
+        // The table's own rows are where the table has them.
+        let live = spaceID == renderedSpaceID && sections == rows
+        let top = tableView.contentOffset.y
+        let selected = highlightedTabID(inSpace: spaceID)
         let width = tableView.bounds.width
         let rowX = tableView.visibleCells.first?.frame.minX ?? 0
         let rowWidth = tableView.visibleCells.first?.frame.width ?? width
@@ -990,26 +1121,33 @@ final class BrowserMobileTabsViewController: UITableViewController, UITableViewD
             && sections.prefix(2).contains { !$0.isEmpty }
         for (section, sectionRows) in sections.enumerated() {
             if section == 2, divides {
+                if live {
+                    y = tableView.rectForHeader(inSection: 2).minY - top
+                }
                 let line = UIView(frame: CGRect(x: 29, y: y + 10, width: width - 58, height: 1))
                 line.backgroundColor = UIColor(white: 1, alpha: 0.14)
                 preview.addSubview(line)
                 y += 21
             }
-            for row in sectionRows {
+            for (item, row) in sectionRows.enumerated() {
+                if live {
+                    y = tableView.rectForRow(at: IndexPath(row: item, section: section)).minY - top
+                }
                 guard y < preview.bounds.height else { return preview }
+                defer { y += rowHeight }
+                guard y + rowHeight > 0 else { continue }
                 let cell = UITableViewCell(style: .default, reuseIdentifier: nil)
                 cell.frame = CGRect(x: rowX, y: y, width: rowWidth, height: rowHeight)
                 configure(cell, row: row, selectedTabID: selected)
                 cell.layoutIfNeeded()
                 preview.addSubview(cell)
-                y += rowHeight
             }
         }
         return preview
     }
 
     private func renderPhoneSheet(_ document: BrowserMobileProfileDocument?) {
-        guard phoneSpacePage == nil else { return }
+        guard phonePager == nil else { return }
         setPhoneTitle(phoneSpaceTitle(workspace.selectedSpaceID))
         phoneTitleButton.menu = document.map(spaceMenu)
         phoneTitleButton.isEnabled = workspace.isReady && document != nil
@@ -1036,13 +1174,19 @@ final class BrowserMobileTabsViewController: UITableViewController, UITableViewD
         setToolbarItems(workspace.spaces.count > 1 ? items : [], animated: false)
     }
 
+    /// The pages slide to the Space, as on the Mac.
     private func selectPhoneSpace(_ id: String) {
-        guard id != workspace.selectedSpaceID else { return }
-        workspace.dismissFindInPage()
-        UIView.transition(with: tableView, duration: 0.2, options: [.transitionCrossDissolve, .allowUserInteraction]) {
-            self.workspace.selectSpace(id: id)
-            self.render()
+        guard id != workspace.selectedSpaceID, let target = workspace.spaces.firstIndex(where: { $0.id == id })
+        else { return }
+        guard view.window != nil, !isHoldingRows else {
+            workspace.dismissFindInPage()
+            workspace.selectSpace(id: id)
+            render()
+            return
         }
+        beginPhonePaging()
+        stopSettlingPhonePager()
+        settlePhonePager(on: target, velocity: 0)
     }
 
     private func dragLabel(for item: BrowserSyncEntityReference) -> String {
