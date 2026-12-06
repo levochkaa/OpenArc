@@ -99,10 +99,33 @@ fn cached_session() -> std::sync::MutexGuard<'static, Option<Option<AuthSession>
     SESSION.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
-/// The session saved in the keychain.
+/// Outside macOS: keeps the session in the system's credential store (Credential Manager, the Secret Service), which
+/// the interface reaches and which answers later. `None` removes it.
+type Persistence = Box<dyn Fn(Option<Vec<u8>>) + Send + Sync>;
+static PERSISTENCE: std::sync::OnceLock<Persistence> = std::sync::OnceLock::new();
+
+/// Outside macOS, where the session is kept: what the interface's credential store calls the item.
+pub fn credential_key() -> String {
+    format!("openarc-account://{}/{SESSION_ACCOUNT}", keychain_service())
+}
+
+/// Outside macOS: how the session reaches the credential store from here on.
+pub fn set_persistence(persist: impl Fn(Option<Vec<u8>>) + Send + Sync + 'static) {
+    PERSISTENCE.set(Box::new(persist)).ok();
+}
+
+/// Outside macOS: the session the credential store held at launch, read before anything asks for it.
+pub fn restore_session(data: Option<&[u8]>) {
+    *cached_session() = Some(data.and_then(|data| AuthSession::from_json(&serde_json::from_slice(data).ok()?)));
+}
+
+/// The session saved in the keychain (macOS), or restored from the credential store at launch.
 pub fn load_session() -> Option<AuthSession> {
     if let Some(session) = cached_session().clone() {
         return session;
+    }
+    if !cfg!(target_os = "macos") {
+        return None;
     }
     let session = openarc_native::settings::keychain_data(&keychain_service(), SESSION_ACCOUNT)
         .and_then(|data| AuthSession::from_json(&serde_json::from_slice(&data).ok()?));
@@ -110,11 +133,19 @@ pub fn load_session() -> Option<AuthSession> {
     session
 }
 
+/// Saves the session. Outside macOS the credential store takes it a moment later.
 pub fn save_session(session: &AuthSession) -> bool {
     let data = session.json().to_string();
     *cached_session() = None;
-    let saved =
-        openarc_native::settings::set_keychain_data(&keychain_service(), SESSION_ACCOUNT, "", Some(data.as_bytes()));
+    let saved = match PERSISTENCE.get().filter(|_| !cfg!(target_os = "macos")) {
+        Some(persist) => {
+            persist(Some(data.into_bytes()));
+            true
+        }
+        None => {
+            openarc_native::settings::set_keychain_data(&keychain_service(), SESSION_ACCOUNT, "", Some(data.as_bytes()))
+        }
+    };
     if saved {
         *cached_session() = Some(Some(session.clone()));
     }
@@ -123,7 +154,13 @@ pub fn save_session(session: &AuthSession) -> bool {
 
 pub fn clear_session() -> bool {
     *cached_session() = None;
-    let cleared = openarc_native::settings::set_keychain_data(&keychain_service(), SESSION_ACCOUNT, "", None);
+    let cleared = match PERSISTENCE.get().filter(|_| !cfg!(target_os = "macos")) {
+        Some(persist) => {
+            persist(None);
+            true
+        }
+        None => openarc_native::settings::set_keychain_data(&keychain_service(), SESSION_ACCOUNT, "", None),
+    };
     if cleared {
         *cached_session() = Some(None);
     }

@@ -129,6 +129,8 @@ pub enum SyncCommand {
     LocalSaved,
     /// The app's Boosts changed here.
     BoostsEdited { previous: Vec<CoreBoost>, current: Vec<CoreBoost> },
+    /// Outside macOS: the session to keep in the system's credential store, or none to remove it.
+    PersistSession(Option<Vec<u8>>),
 }
 
 static COMMANDS: OnceLock<async_channel::Sender<SyncCommand>> = OnceLock::new();
