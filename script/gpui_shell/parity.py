@@ -691,6 +691,32 @@ SCENARIO: list[dict] = [
     {"name": "easel-library", "menubar_press": "Window > View Easels…", "gpui_action": "openarc::ViewEasels",
      "capture": "window", "settle": 1.2},
     {"name": "easel-library-closed", "press": "browser.library.back", "settle": 1.0},
+    # A page of the fixture's own site for Boosts in Violet's tab: a heading, two paragraphs and a box.
+    {"name": "boost-tab", "press": "browser.sidebar.tab.", "label": "Violet", "settle": 1.0},
+    {"name": "boost-page-open", "keys": ["cmd", "l"], "settle": 0.8},
+    {"name": "boost-page", "type": "openarc-parity.localhost:47731/boost.html\n", "settle": 2.5},
+    # View ▸ New Boost: the editor on the window's trailing edge, halfway down, for the page's site.
+    {"name": "boost-new", "menubar_press": "View > New Boost", "gpui_action": "openarc::EditBoost", "popup": True,
+     "popup_inset": 0, "settle": 1.5},
+    # The page's lightness turned around, then a font from the grid: the page takes each at once.
+    {"name": "boost-invert", "press": "browser.boost-editor.invert", "popup": True, "popup_inset": 0, "window": True,
+     "settle": 1.5},
+    {"name": "boost-font", "press": "browser.boost-editor.font.Georgia", "popup": True, "popup_inset": 0,
+     "window": True, "settle": 1.5},
+    # The contrast, brightness and saturation sliders under the tools; the panel grows down.
+    {"name": "boost-advanced", "press": "browser.boost-editor.advanced", "popup": True, "popup_inset": 0,
+     "settle": 1.0},
+    # Code: the CSS and JavaScript beside the editor, the CSS taking the keyboard; a rule typed applies.
+    {"name": "boost-code", "press": "browser.boost-editor.code", "popup": True, "popup_inset": 0, "settle": 1.2,
+     "keep_open": True},
+    {"name": "boost-css", "focus": "browser.boost-editor.css", "type": "h1 { color: teal; }", "gpui_type": True,
+     "settle": 1.5},
+    # View ▸ View Boosts: the Library's Boosts, the new one on its site's tile with its switch.
+    {"name": "boost-library", "menubar_press": "View > View Boosts", "gpui_action": "openarc::ViewBoosts",
+     "capture": "window", "settle": 1.5},
+    # Its switch turns the Boost off: the row says so and the page shows the site's own look.
+    {"name": "boost-switch", "press": "browser.library.row-switch.boost.", "settle": 1.5},
+    {"name": "boost-library-closed", "press": "browser.library.back", "settle": 1.0},
 ]
 
 
@@ -762,13 +788,21 @@ def play(steps: list[dict], out: Path, pointer: bool, mac_free: bool = False) ->
 def act(step: dict, copy: Copy, sent: dict | None = None) -> str | None:
     moment = time.clock_gettime_ns(time.CLOCK_UPTIME_RAW) / 1e6
     if "focus" in step:
-        # A field takes the keyboard first, as a click in it gives it.
-        run([str(BIN / "ax"), "focus", str(copy.pid), step["focus"]], check=False)
+        # A field takes the keyboard first, as a click in it gives it; GPUI builds a new window's tree once asked.
+        wait_until(lambda: run([str(BIN / "ax"), "focus", str(copy.pid), step["focus"]], check=False).returncode == 0,
+                   5, 0.5)
         time.sleep(0.3)
     if "keys" in step:
         moment = copy.keys(step["keys"])
     if "type" in step:
-        moment = copy.type(step["type"])
+        if copy.gpui and step.get("gpui_type"):
+            # A panel of the GPUI copy in the background reads keys by the Mac's layout, not the text posted with
+            # them: the text goes in through the control file, as typed.
+            answer = copy.control(f"type-boost-code {step['type']}")
+            if answer != "ok":
+                return answer
+        else:
+            moment = copy.type(step["type"])
     if sent is not None:
         sent[copy.kind] = moment
     if "swipe" in step:
@@ -924,8 +958,9 @@ def hover_capture(step: dict, copy: Copy, frame: list, path: Path) -> str | None
 MARGIN_OF_POPOVERS = 13
 
 
-def capture_popups(name: str, copies: tuple, out: Path, inset: float = MARGIN_OF_POPOVERS) -> dict:
-    """The popover each copy shows: its picture, and where it sits from the window's origin. Escape closes it."""
+def capture_popups(name: str, copies: tuple, out: Path, inset: float = MARGIN_OF_POPOVERS, close: bool = True) -> dict:
+    """The popover each copy shows: its picture, and where it sits from the window's origin. Escape closes it, unless
+    the next steps work in it (`keep_open`)."""
     result: dict = {}
     shots, placed = {}, {}
     for copy in copies:
@@ -955,7 +990,7 @@ def capture_popups(name: str, copies: tuple, out: Path, inset: float = MARGIN_OF
         image.crop(tuple(round(value * scale) for value in (card[0], card[1], card[0] + card[2],
                                                              card[1] + card[3]))).save(path)
         shots[copy.kind] = path
-    for copy in copies:
+    for copy in copies if close else ():
         copy.keys(["escape"])
     result["popup"] = placed
     if len(shots) == 2:
@@ -1061,7 +1096,7 @@ def play_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
             shots = {copy.kind: copy.capture(out / f"{name}-window.{copy.kind}.png") for copy in copies}
             result["window"] = compare(f"{name}-window", shots["appkit"], shots["gpui"], out)
             return result
-        result.update(capture_popups(name, copies, out))
+        result.update(capture_popups(name, copies, out, step.get("popup_inset", MARGIN_OF_POPOVERS)))
         return result
     if step.get("menubar"):
         # The app menus, item by item with their shortcuts, read over accessibility: no focus, no pointer.
@@ -1105,7 +1140,13 @@ def play_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
             if problem:
                 result[f"{copy.kind}_problem"] = problem
         time.sleep(step.get("settle", 1.0))
-        result.update(capture_popups(name, copies, out, step.get("popup_inset", MARGIN_OF_POPOVERS)))
+        result.update(capture_popups(name, copies, out, step.get("popup_inset", MARGIN_OF_POPOVERS),
+                                     not step.get("keep_open")))
+        if step.get("window"):
+            # What the press did to the page beside the panel.
+            settle_both(copies, out / f"{name}.settle")
+            shots = {copy.kind: copy.capture(out / f"{name}-window.{copy.kind}.png") for copy in copies}
+            result["window"] = compare(f"{name}-window", shots["appkit"], shots["gpui"], out)
         return result
     if "record" in step:
         frames_dir = out / "frames" / name

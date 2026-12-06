@@ -39,7 +39,8 @@ func milliseconds() -> Double { Double(clock_gettime_nsec_np(CLOCK_UPTIME_RAW)) 
 func post(_ combo: String, to pid: pid_t) -> Bool {
     // Characters typed with Shift, by the key under them.
     let shifted: [String: String] = [":": ";", "?": "/", "_": "-", "+": "=", "&": "7", "%": "5", "#": "3",
-                                    "*": "8", "~": "`", "!": "1", "(": "9", ")": "0"]
+                                    "*": "8", "~": "`", "!": "1", "(": "9", ")": "0", "{": "[", "}": "]",
+                                    "\"": "'", "<": ",", ">": ".", "|": "\\", "@": "2", "$": "4", "^": "6"]
     var parts = combo == "+" ? ["+"] : combo.split(separator: "+").map(String.init)
     let typed = parts.last ?? ""
     var shift = false
