@@ -669,6 +669,28 @@ SCENARIO: list[dict] = [
     {"name": "note-search-open", "keys": ["cmd", "t"], "settle": 0.8},
     {"name": "note-search", "type": "butter", "settle": 1.5},
     {"name": "note-search-closed", "keys": ["escape"], "settle": 0.8},
+    # File ▸ New Easel: a pinned tab at the end of the Space's pinned rows, its canvas with the title selected for
+    # typing; the title typed, Escape leaves it selected with its handles and text menu, and Shift-arrows move it.
+    {"name": "new-easel", "menubar_press": "File > New Easel", "gpui_action": "openarc::NewEasel", "capture": "window",
+     "settle": 1.5},
+    {"name": "easel-title-typed", "type": "Moodboard", "settle": 1.2},
+    {"name": "easel-title-selected", "keys": ["escape"], "settle": 1.0},
+    {"name": "easel-title-moved", "keys": ["shift", "down"], "settle": 1.0},
+    # The text menu: a larger style, then each font in turn (Hip, Fancy, Mono).
+    {"name": "easel-title-larger", "press_label_only": "Larger Text", "settle": 1.0},
+    {"name": "easel-font-hip", "press_label_only": "Change Font", "settle": 1.0},
+    {"name": "easel-font-fancy", "press_label_only": "Change Font", "settle": 1.0},
+    {"name": "easel-font-mono", "press_label_only": "Change Font", "settle": 1.0},
+    # The rectangle tool picked from the toolbar, then a rectangle dragged out on the canvas, and dragged away.
+    {"name": "easel-tool", "press": "browser.easel.tool.rectangle", "settle": 0.8},
+    {"name": "easel-rectangle", "drag": "browser.easel.canvas", "at": [420, 300, 2, 2], "by": [220, 140],
+     "settle": 1.2, "pointer": True},
+    {"name": "easel-rectangle-moved", "drag": "browser.easel.canvas", "at": [520, 360, 2, 2], "by": [-120, 90],
+     "settle": 1.2, "pointer": True},
+    # Window ▸ View Easels…: the Library's Easels, a card for the new one.
+    {"name": "easel-library", "menubar_press": "Window > View Easels…", "gpui_action": "openarc::ViewEasels",
+     "capture": "window", "settle": 1.2},
+    {"name": "easel-library-closed", "press": "browser.library.back", "settle": 1.0},
 ]
 
 

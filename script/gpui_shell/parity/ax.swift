@@ -374,9 +374,9 @@ case "presslabel":
     for window in windows where labelled == nil {
         _ = walk(window) { element in
             let role = attribute(element, kAXRoleAttribute) as? String ?? ""
-            let label = (attribute(element, kAXTitleAttribute) as? String).flatMap { $0.isEmpty ? nil : $0 }
-                ?? (attribute(element, kAXDescriptionAttribute) as? String) ?? ""
-            if role == "AXButton", label == arguments[3] {
+            // Its title, or its description: a button titled "Aa" may describe itself as "Change Font".
+            let labels = [kAXTitleAttribute, kAXDescriptionAttribute].compactMap { attribute(element, $0) as? String }
+            if role == "AXButton", labels.contains(arguments[3]) {
                 labelled = element
                 return false
             }
