@@ -25,10 +25,11 @@ const RECORD_WIDTH: f32 = 92.;
 const RESET_WIDTH: f32 = 72.;
 const EXTENSION_SHORTCUTS_URL: &str = "openarc://extensions/shortcuts";
 
-/// The keys the system keeps, with the menu item each belongs to (`BrowserShortcutStore.reservedShortcuts`).
+/// The keys the system keeps, and those of menu items outside the shortcut list, with the menu item each belongs to
+/// (`BrowserShortcutStore.reservedShortcuts`): a command given one would leave it to that item.
 fn reserved() -> Vec<(CoreShortcut, String)> {
     let shortcut = |key: &str, modifiers: u64| CoreShortcut { key_equivalent: key.to_owned(), modifiers };
-    vec![
+    let mut reserved = vec![
         (shortcut("z", COMMAND), t("browser.menu.undo")),
         (shortcut("z", COMMAND | SHIFT), t("browser.menu.redo")),
         (shortcut("x", COMMAND), t("browser.menu.cut")),
@@ -41,7 +42,21 @@ fn reserved() -> Vec<(CoreShortcut, String)> {
         (shortcut("h", COMMAND | OPTION), t("browser.menu.hide_others")),
         (shortcut("m", COMMAND), t("browser.menu.minimize")),
         (shortcut("w", COMMAND | SHIFT), t("browser.web_app.close_window_action")),
-    ]
+        (shortcut("b", COMMAND), t("browser.menu.bold")),
+        (shortcut("i", COMMAND), t("browser.menu.italic")),
+        (shortcut("u", COMMAND), t("browser.menu.underline")),
+        (shortcut(":", COMMAND), t("browser.menu.show_spelling")),
+        (shortcut(";", COMMAND), t("browser.menu.check_document")),
+        (shortcut("f", COMMAND | CONTROL), t("browser.menu.enter_full_screen")),
+    ];
+    // Control-1 to Control-4 go to the sidebar's first Spaces (`BrowserSpaceShortcuts`).
+    for index in 1..=crate::ui::app_menu::INDEXED_SPACES {
+        reserved.push((
+            shortcut(&index.to_string(), CONTROL),
+            super::tf("browser.space.default_title", &[&index.to_string()]),
+        ));
+    }
+    reserved
 }
 
 fn defaults() -> Vec<CoreCommandShortcut> {
@@ -393,6 +408,20 @@ mod tests {
         assert_eq!(display(&shortcut("i", COMMAND | OPTION)), "⌥⌘I");
         assert_eq!(display(&shortcut("n", COMMAND | CONTROL)), "⌃⌘N");
         assert_eq!(display(&shortcut("\u{f701}", COMMAND | OPTION)), "⌥⌘↓");
+    }
+
+    #[test]
+    fn a_menu_item_outside_the_shortcut_list_keeps_its_key() {
+        let shortcut = |key: &str, modifiers| CoreShortcut { key_equivalent: key.to_owned(), modifiers };
+        let table = table(Vec::new());
+        let conflict = |key: CoreShortcut| match table.conflict(key, Some(0)) {
+            CoreShortcutConflict::Reserved { index } => Some(reserved()[index as usize].1.clone()),
+            _ => None,
+        };
+        assert_eq!(conflict(shortcut("b", COMMAND)).as_deref(), Some("Bold"));
+        assert_eq!(conflict(shortcut("f", COMMAND | CONTROL)).as_deref(), Some("Enter Full Screen"));
+        assert_eq!(conflict(shortcut("1", CONTROL)).as_deref(), Some("Space 1"));
+        assert_eq!(conflict(shortcut("u", COMMAND | SHIFT)), None);
     }
 
     #[test]

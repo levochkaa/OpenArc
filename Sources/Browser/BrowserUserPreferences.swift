@@ -1329,7 +1329,8 @@ final class BrowserShortcutStore: ObservableObject, BrowserShortcutResolving {
         static let overrides = "browser.settings.shortcutOverrides"
     }
 
-    /// Keys the system keeps, with the menu item each belongs to.
+    /// Keys the system keeps, and those of menu items outside the shortcut list, with the menu item each belongs
+    /// to: a command given one would leave it to that item.
     private static let reservedShortcuts: [(shortcut: BrowserKeyboardShortcut, title: String)] = [
         (BrowserKeyboardShortcut("z"), BrowserStrings.menuUndo),
         (BrowserKeyboardShortcut("z", modifiers: [.command, .shift]), BrowserStrings.menuRedo),
@@ -1343,7 +1344,18 @@ final class BrowserShortcutStore: ObservableObject, BrowserShortcutResolving {
         (BrowserKeyboardShortcut("h", modifiers: [.command, .option]), BrowserStrings.menuHideOthers),
         (BrowserKeyboardShortcut("m"), BrowserStrings.menuMinimize),
         (BrowserKeyboardShortcut("w", modifiers: [.command, .shift]), BrowserStrings.webAppCloseWindowAction),
-    ]
+        (BrowserKeyboardShortcut("b"), BrowserStrings.menuBold),
+        (BrowserKeyboardShortcut("i"), BrowserStrings.menuItalic),
+        (BrowserKeyboardShortcut("u"), BrowserStrings.menuUnderline),
+        (BrowserKeyboardShortcut(":"), BrowserStrings.menuShowSpelling),
+        (BrowserKeyboardShortcut(";"), BrowserStrings.menuCheckDocument),
+        (BrowserKeyboardShortcut("f", modifiers: [.command, .control]), BrowserStrings.menuEnterFullScreen),
+    ] + (0..<BrowserSpaceShortcuts.maximumIndexedSpaces).compactMap { index in
+        BrowserSpaceShortcuts.shortcut(forSpaceIndex: index).map { (
+            $0,
+            BrowserStrings.defaultSpaceTitle(index: index + 1),
+        ) }
+    }
 
     /// The table of the last overrides any store read, shared while they stay the same.
     private static let sharedTable = Mutex<(

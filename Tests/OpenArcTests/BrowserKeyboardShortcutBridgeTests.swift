@@ -235,6 +235,28 @@ import Testing
     #expect(!store.setShortcut(BrowserKeyboardShortcut("w", modifiers: [.command, .shift]), for: .openHistory))
 }
 
+@Test func aMenuItemOutsideTheShortcutListKeepsItsKey() throws {
+    let suiteName = BrowserTestDefaults.suiteName("OpenArcTests")
+    let userDefaults = try #require(UserDefaults(suiteName: suiteName))
+    defer { userDefaults.removePersistentDomain(forName: suiteName) }
+    let store = BrowserShortcutStore(userDefaults: userDefaults)
+    #expect(store.conflictDescription(for: BrowserKeyboardShortcut("b"), excluding: .openHistory) == BrowserStrings
+        .menuBold)
+    #expect(!store.setShortcut(BrowserKeyboardShortcut("b"), for: .openHistory))
+    #expect(store.shortcut(for: .openHistory) != BrowserKeyboardShortcut("b"))
+    #expect(
+        store.conflictDescription(for: BrowserKeyboardShortcut("f", modifiers: [.command, .control]), excluding: nil)
+            == BrowserStrings.menuEnterFullScreen,
+    )
+    #expect(
+        store.conflictDescription(for: BrowserKeyboardShortcut("1", modifiers: [.control]), excluding: nil)
+            == BrowserStrings.defaultSpaceTitle(index: 1),
+    )
+    // The Font menu's keys come with Command alone; with Shift added the key stays free.
+    #expect(store
+        .conflictDescription(for: BrowserKeyboardShortcut("u", modifiers: [.command, .shift]), excluding: nil) == nil)
+}
+
 @Test func aKeyTheUserGaveACommandBeatsALaterReservedWindowKey() throws {
     let suiteName = BrowserTestDefaults.suiteName("OpenArcTests")
     let userDefaults = try #require(UserDefaults(suiteName: suiteName))

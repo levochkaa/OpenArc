@@ -4,6 +4,9 @@
 
 use gpui::{Action, KeyBinding, Menu, MenuItem, OsAction, SystemMenuType};
 
+/// The Spaces Control-1 to Control-4 go to, the sidebar's first (`BrowserSpaceShortcuts.maximumIndexedSpaces`).
+pub(crate) const INDEXED_SPACES: usize = 4;
+
 use super::{
     text_input,
     window::{
@@ -106,7 +109,7 @@ pub fn key_bindings(primary: &str) -> Vec<KeyBinding> {
             KeyBinding::new("ctrl-alt-n", NewNoteInSplitView, None),
         ]);
     }
-    for index in 0..9 {
+    for index in 0..INDEXED_SPACES {
         bindings.push(KeyBinding::new(key(format!("ctrl-{}", index + 1)), SelectSpace(index), None));
     }
     let unavailable_keys: &[(&str, &'static str)] = &[
