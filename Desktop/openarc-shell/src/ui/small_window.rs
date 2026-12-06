@@ -15,6 +15,7 @@ use openarc_core::web::search_engine::CoreSearchEngine;
 use crate::{
     engine::{PageEngine, PageEvent, PageId},
     platform::PageSurface,
+    ui::command_bar::{CommandBar, CommandBarEvent, CommandBarMode, Suggestion},
     ui::{
         chrome_button::{ButtonStyle, PressEffect, chrome_button},
         symbols::{Weight, symbol},
@@ -67,6 +68,106 @@ pub fn frame_in(visible: Bounds<Pixels>) -> Bounds<Pixels> {
             visible.origin.y + px(SCREEN_MARGIN),
         ),
         size: size(px(width), px(height)),
+    }
+}
+
+/// The launcher's width, and its distance from the visible area's top right corner.
+const LAUNCHER_WIDTH: Pixels = px(490.);
+const LAUNCHER_MARGIN: Pixels = px(20.);
+
+/// File ▸ New Small Window: a command bar at the screen's top right corner, above every window, asks where to go
+/// first, as the AppKit interface's `BrowserLittleWindowLauncher`; what it opens goes to a small window. Escape or a
+/// click elsewhere closes it.
+pub fn launch(cx: &mut App) {
+    let visible = cx
+        .primary_display()
+        .map(|display| display.visible_bounds())
+        .unwrap_or_else(|| Bounds::new(point(px(0.), px(0.)), size(px(1280.), px(800.))));
+    let bar_height = crate::ui::command_bar::panel_height(0, false);
+    let origin = point(visible.right() - LAUNCHER_MARGIN - LAUNCHER_WIDTH, visible.top() + LAUNCHER_MARGIN);
+    let options = WindowOptions {
+        window_bounds: Some(WindowBounds::Windowed(Bounds::new(origin, size(LAUNCHER_WIDTH, bar_height)))),
+        titlebar: None,
+        kind: gpui::WindowKind::PopUp,
+        focus: true,
+        show: true,
+        is_movable: false,
+        is_resizable: false,
+        is_minimizable: false,
+        window_background: gpui::WindowBackgroundAppearance::Opaque,
+        ..WindowOptions::default()
+    };
+    let opened = cx.open_window(options, |popup, cx| {
+        let theme = Theme::for_window(popup);
+        let bar = cx.new(|cx| {
+            let mut bar = CommandBar::new(CommandBarMode::NewTab, String::new(), theme, cx);
+            bar.width = LAUNCHER_WIDTH;
+            bar.in_popup = true;
+            bar.selection = theme.command_bar_neutral_selection;
+            bar
+        });
+        popup.focus(&bar.focus_handle(cx), cx);
+        // The panel takes the keyboard without bringing the app forward.
+        #[cfg(target_os = "macos")]
+        if let Some(view) = crate::platform::native_view(popup) {
+            // SAFETY: the launcher's own live window, on the main thread.
+            unsafe { openarc_native::pip::make_key_window(view) };
+        }
+        let handle = popup.window_handle();
+        cx.subscribe(&bar, move |bar, event: &CommandBarEvent, cx| {
+            let close = |cx: &mut App| {
+                handle.update(cx, |_, popup, _| popup.remove_window()).ok();
+            };
+            match event {
+                CommandBarEvent::QueryChanged(query) => {
+                    let suggestions = crate::ui::window::windows::front_suggestions(query, cx);
+                    let height = bar.update(cx, |bar, cx| {
+                        bar.set_suggestions(suggestions, cx);
+                        bar.height()
+                    });
+                    handle.update(cx, |_, popup, _| popup.resize(size(LAUNCHER_WIDTH, height))).ok();
+                }
+                CommandBarEvent::Confirmed(suggestion) => {
+                    let url = match suggestion {
+                        Suggestion::Open { url, .. } | Suggestion::SwitchToTab { url, .. } => Some(url.clone()),
+                        Suggestion::Note { .. } => None,
+                    };
+                    close(cx);
+                    if let Some(url) = url {
+                        cx.defer(move |cx| open(Some(url), cx));
+                    }
+                }
+                CommandBarEvent::OpenAnswer(url) => {
+                    let url = url.clone().or_else(|| {
+                        let query = bar.read(cx).query(cx);
+                        openarc_core::web::navigation::resolve_navigation(query, CoreSearchEngine::Google)
+                            .map(|resolved| resolved.resolved_url)
+                    });
+                    close(cx);
+                    if let Some(url) = url {
+                        cx.defer(move |cx| open(Some(url), cx));
+                    }
+                }
+                CommandBarEvent::Dismissed => close(cx),
+            }
+        })
+        .detach();
+        // A click elsewhere closes it, once it has been the active window.
+        bar.update(cx, |_, cx| {
+            let was_active = std::cell::Cell::new(false);
+            cx.observe_window_activation(popup, move |_, popup, cx| {
+                if popup.is_window_active() {
+                    was_active.set(true);
+                } else if was_active.get() {
+                    cx.emit(CommandBarEvent::Dismissed);
+                }
+            })
+            .detach();
+        });
+        bar
+    });
+    if let Err(error) = opened {
+        log::error!("cannot open the small window's launcher: {error:#}");
     }
 }
 

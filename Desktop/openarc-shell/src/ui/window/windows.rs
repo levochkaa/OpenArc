@@ -504,6 +504,15 @@ pub(crate) fn front_storage(cx: &App) -> Option<Rc<dyn crate::session::SessionSt
     front(cx).and_then(|front| front.read(cx).ok()).and_then(|view| view.storage.clone())
 }
 
+/// What the front window's command bar suggests for `query` in a new tab, for the small window's launcher.
+pub(crate) fn front_suggestions(query: &str, cx: &App) -> Vec<crate::ui::command_bar::Suggestion> {
+    let Some(front) = front(cx) else { return Vec::new() };
+    front
+        .read(cx)
+        .map(|view| view.suggestions(&crate::ui::command_bar::CommandBarMode::NewTab, query))
+        .unwrap_or_default()
+}
+
 /// An address from outside the browser windows (a small window's Open in) opens as a tab of the front window, shown.
 pub(crate) fn open_url_as_tab(url: &str, cx: &mut App) {
     let Some(front) = front(cx) else { return };
