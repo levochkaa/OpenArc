@@ -1533,7 +1533,7 @@ impl BrowserWindow {
             move |_, _, cx| set_press(&motion, false, cx)
         })
         .on_mouse_up_out(MouseButton::Left, move |_, _, cx| set_press(&motion, false, cx))
-        // Its menu lists the recently closed tabs.
+        // Its menu, and a long press on it, list the recently closed tabs.
         .on_mouse_down(
             MouseButton::Right,
             cx.listener(|this, event: &gpui::MouseDownEvent, window, cx| {
@@ -1541,7 +1541,17 @@ impl BrowserWindow {
                 this.show_recently_closed_menu(event.position, window, cx);
             }),
         )
-        .on_click(cx.listener(|this, _, window, cx| this.new_tab(&NewTab, window, cx)))
+        .on_mouse_down(
+            MouseButton::Left,
+            cx.listener(|this, event: &gpui::MouseDownEvent, window, cx| this.hold_new_tab(event.position, window, cx)),
+        )
+        .on_mouse_up(MouseButton::Left, cx.listener(|this, _, _, _| this.release_new_tab()))
+        .on_mouse_up_out(MouseButton::Left, cx.listener(|this, _, _, _| this.release_new_tab()))
+        .on_click(cx.listener(|this, _, window, cx| {
+            if !this.take_new_tab_long_press() {
+                this.new_tab(&NewTab, window, cx);
+            }
+        }))
         .into_any_element()
     }
 

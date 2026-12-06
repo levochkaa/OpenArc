@@ -10,8 +10,7 @@ use gpui::{Context, Entity, Task, Window, actions};
 
 use super::BrowserWindow;
 use crate::{
-    instant_answers,
-    page_watches::{self, Frequency, PageWatch},
+    instant_answers, page_watches,
     ui::command_bar::{CommandBar, CommandBarMode, Suggestion},
 };
 
@@ -24,6 +23,8 @@ pub struct ReopenClosedTab(pub String);
 
 /// How many closed tabs the menus list.
 const RECENTLY_CLOSED: usize = 12;
+/// How long a press on New Tab is held to list the closed tabs.
+const NEW_TAB_HOLD: Duration = Duration::from_millis(500);
 /// Fetched answers wait for typing to pause this long.
 const ANSWER_DEBOUNCE: Duration = Duration::from_millis(250);
 /// How often due watches are looked for.
@@ -42,6 +43,9 @@ pub(super) struct PageExtrasState {
     handoff: Option<(Option<(String, String)>, bool)>,
     watch_task: Option<Task<()>>,
     links_task: Option<Task<()>>,
+    /// A press on New Tab held long enough lists the closed tabs instead of opening the command bar.
+    new_tab_hold: Option<Task<()>>,
+    new_tab_held: bool,
     /// Where a press on the address row began, until it moves far enough to drag the page's link.
     link_drag: Option<gpui::Point<gpui::Pixels>>,
 }
@@ -211,7 +215,7 @@ impl BrowserWindow {
         self.schedule_save(cx);
     }
 
-    /// New Tab's menu: the latest closed tabs under their heading, as a long press on it shows them in the Mac app.
+    /// New Tab's menu, and a long press on it: the latest closed tabs under their heading.
     pub(super) fn show_recently_closed_menu(
         &mut self,
         position: gpui::Point<gpui::Pixels>,
@@ -235,6 +239,35 @@ impl BrowserWindow {
         .detach();
     }
 
+    /// A press on New Tab began: held for half a second, it shows the closed tabs.
+    pub(super) fn hold_new_tab(
+        &mut self,
+        position: gpui::Point<gpui::Pixels>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.page_extras.new_tab_held = false;
+        self.page_extras.new_tab_hold = Some(cx.spawn_in(window, async move |this, cx| {
+            cx.background_executor().timer(NEW_TAB_HOLD).await;
+            this.update_in(cx, |this, window, cx| {
+                this.page_extras.new_tab_hold = None;
+                this.page_extras.new_tab_held = true;
+                this.show_recently_closed_menu(position, window, cx);
+            })
+            .ok();
+        }));
+    }
+
+    /// The press on New Tab ended before it was held long enough.
+    pub(super) fn release_new_tab(&mut self) {
+        self.page_extras.new_tab_hold = None;
+    }
+
+    /// Whether the click that ends a press on New Tab was a long press, which showed the menu instead.
+    pub(super) fn take_new_tab_long_press(&mut self) -> bool {
+        std::mem::take(&mut self.page_extras.new_tab_held)
+    }
+
     // MARK: Page tools
 
     /// The shown page is on the web, where the page tools work.
@@ -255,10 +288,18 @@ impl BrowserWindow {
         if !self.can_watch_page() {
             return;
         }
+        #[cfg(target_os = "macos")]
+        self.show_watch_sheet(window, cx);
+        #[cfg(not(target_os = "macos"))]
+        let _ = (window, cx);
+    }
+
+    #[cfg(target_os = "macos")]
+    fn show_watch_sheet(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        use crate::page_watches::{Frequency, PageWatch};
         let Some(tab) = self.session.shown_tab() else { return };
         let (url, title) = (tab.url().to_owned(), tab.display_title());
         let existing = page_watches::watch_for(&url);
-        #[cfg(target_os = "macos")]
         {
             let Some(view) = crate::platform::native_view(window) else { return };
             let minute =
@@ -325,8 +366,6 @@ impl BrowserWindow {
                 );
             }
         }
-        #[cfg(not(target_os = "macos"))]
-        let _ = (existing, title, window, cx);
     }
 
     /// New Boost from Description works where Edit Boost does, in a sheet the Mac draws.
@@ -431,6 +470,7 @@ impl BrowserWindow {
 }
 
 /// A new watch's id, as a UUID.
+#[cfg(target_os = "macos")]
 fn new_watch_id() -> String {
     let mut bytes = [0u8; 16];
     let _ = getrandom::fill(&mut bytes);
