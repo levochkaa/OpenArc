@@ -5,6 +5,7 @@ pub mod engine;
 mod extensions;
 mod launch;
 pub mod media;
+pub mod notes;
 pub mod platform;
 mod profiles;
 pub mod session;

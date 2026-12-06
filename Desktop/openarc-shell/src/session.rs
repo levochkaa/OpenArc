@@ -148,6 +148,33 @@ pub trait SessionStorage {
         Vec::new()
     }
 
+    /// The profile's notes, kept in the session database as the Mac app keeps them, so both interfaces share them.
+    fn load_notes(&self) -> Result<Vec<openarc_core::store::records::CoreNote>> {
+        Ok(Vec::new())
+    }
+
+    fn save_note(&self, _note: openarc_core::store::records::CoreNote) -> Result<()> {
+        Ok(())
+    }
+
+    /// Deletes a note and its pictures.
+    fn delete_note(&self, _id: &str) -> Result<()> {
+        Ok(())
+    }
+
+    fn load_note_image(&self, _id: &str) -> Result<Option<Vec<u8>>> {
+        Ok(None)
+    }
+
+    fn save_note_images(&self, _images: HashMap<String, Vec<u8>>, _note_id: &str) -> Result<()> {
+        Ok(())
+    }
+
+    /// Drops the note's pictures its body no longer shows.
+    fn delete_note_images(&self, _note_id: &str, _keeping: Vec<String>) -> Result<()> {
+        Ok(())
+    }
+
     fn remove_archived(&self, _id: &str) -> bool {
         false
     }
@@ -260,6 +287,31 @@ impl SessionStorage for ProfileStorage {
 
     fn remove_archived(&self, id: &str) -> bool {
         self.store.remove_archive_entry(id.to_owned()).unwrap_or(false)
+    }
+
+    fn load_notes(&self) -> Result<Vec<openarc_core::store::records::CoreNote>> {
+        Ok(self.store.load_notes()?)
+    }
+
+    fn save_note(&self, note: openarc_core::store::records::CoreNote) -> Result<()> {
+        Ok(self.store.save_note(note)?)
+    }
+
+    fn delete_note(&self, id: &str) -> Result<()> {
+        Ok(self.store.delete_note(id.to_owned())?)
+    }
+
+    fn load_note_image(&self, id: &str) -> Result<Option<Vec<u8>>> {
+        Ok(self.store.load_note_image(id.to_owned())?.map(Vec::from))
+    }
+
+    fn save_note_images(&self, images: HashMap<String, Vec<u8>>, note_id: &str) -> Result<()> {
+        let images = images.into_iter().map(|(id, data)| (id, data.into())).collect();
+        Ok(self.store.save_note_images(images, note_id.to_owned())?)
+    }
+
+    fn delete_note_images(&self, note_id: &str, keeping: Vec<String>) -> Result<()> {
+        Ok(self.store.delete_note_images(note_id.to_owned(), keeping)?)
     }
 
     fn load_today_groups(&self) -> Vec<openarc_core::today_groups::CoreTodayGroup> {
@@ -480,6 +532,16 @@ impl Session {
         };
         self.tabs.push(Tab { record, loading: false, can_go_back: false, can_go_forward: false });
         self.select_tab(&id);
+        id
+    }
+
+    /// Opens a new tab at the top of the selected Space's other tabs and shows it, as a new note opens.
+    pub fn open_tab_at_top(&mut self, url: &str) -> TabId {
+        let first = self.rows(&self.selected_space.clone()).temporary.first().cloned();
+        let id = self.open_tab(url);
+        if let Some(first) = first {
+            self.move_tab_before(&id, &first);
+        }
         id
     }
 
@@ -1894,6 +1956,15 @@ mod tests {
         let id = session.open_tab("https://new.example/");
         assert_eq!(session.tab(&id).map(Tab::space_id), Some("home"));
         assert_eq!(session.rows("home").temporary.last(), Some(&id));
+        assert_eq!(session.shown_tab().map(Tab::id), Some(id.as_str()));
+    }
+
+    #[test]
+    fn a_note_opens_at_the_top_of_the_other_tabs() {
+        let mut session = sample();
+        session.select_space("work");
+        let id = session.open_tab_at_top("openarc://notes/A1");
+        assert_eq!(session.rows("work").temporary.first(), Some(&id));
         assert_eq!(session.shown_tab().map(Tab::id), Some(id.as_str()));
     }
 
