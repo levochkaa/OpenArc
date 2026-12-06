@@ -26,6 +26,9 @@ struct BrowserAgentError: Error {
     /// Focuses a field and empties it, so typed text replaces what it held.
     static let clearFieldFunction = coreAgentClearFieldFunction()
 
+    /// Who sent the request being answered, for the person to see while it acts.
+    @TaskLocal static var caller: BrowserAgentCaller?
+
     // MARK: Internal
 
     /// Windows an agent may reach. Incognito windows are left out.
@@ -40,6 +43,9 @@ struct BrowserAgentError: Error {
     /// Tabs whose last snapshot came from the page's own DOM: their refs live in the page, in `window[scriptRefsKey]`.
     var scriptRefTabs = [String: String]()
     let scriptRefsKey = "__openArcAgentRefs" + UUID().uuidString.prefix(8)
+
+    /// Callers by the process on the other end of the socket.
+    private var callers = [pid_t: BrowserAgentCaller]()
 
     init(
         models: @escaping () -> [BrowserChromeModel],
@@ -63,6 +69,16 @@ struct BrowserAgentError: Error {
 
     private static func color(hex: String) -> BrowserSpaceTheme.Color? {
         coreAgentColor(hex: hex).map { BrowserSpaceTheme.Color($0.red, $0.green, $0.blue) }
+    }
+
+    /// Answers one line from the client process `peer`.
+    func respond(toLine line: String, peer: pid_t) async -> String {
+        var caller: BrowserAgentCaller?
+        if peer > 0 {
+            caller = callers[peer] ?? BrowserAgentCaller.of(pid: peer)
+            callers[peer] = caller
+        }
+        return await Self.$caller.withValue(caller) { await respond(toLine: line) }
     }
 
     /// Answers one line of the socket protocol.

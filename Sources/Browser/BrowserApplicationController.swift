@@ -98,6 +98,7 @@ NSMenuDelegate, NSUserInterfaceValidations {
     private var agentServer: BrowserAgentServer?
     private var onboardingController: BrowserOnboardingWindowController?
     private var agentAccessObservation: AnyCancellable?
+    private var agentStopObserver: NSObjectProtocol?
 
     private var smallWindowExtensionPresenters = [ObjectIdentifier: BrowserNativeExtensionPopoverPresenter]()
     private var downloadHistories = [String: BrowserDownloadHistory]()
@@ -1644,8 +1645,16 @@ NSMenuDelegate, NSUserInterfaceValidations {
         controller.show()
     }
 
-    /// Runs the local socket for `openarc` while the setting is on.
+    /// Runs the local socket for `openarc` while the setting is on. Stop on an agent's pill turns it off, which
+    /// ends every agent's connection until the person turns it on again in Settings.
     private func startAgentAccessObservation() {
+        agentStopObserver = NotificationCenter.default.addObserver(
+            forName: BrowserAgentPresenceView.stopNotification,
+            object: nil,
+            queue: .main,
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.userPreferencesStore.agentAccessEnabled = false }
+        }
         agentAccessObservation = userPreferencesStore.$agentAccessEnabled
             .receive(on: RunLoop.main)
             .sink { [weak self] enabled in
@@ -1677,8 +1686,8 @@ NSMenuDelegate, NSUserInterfaceValidations {
         let socketArgument = ProcessInfo.processInfo.arguments.first { $0.hasPrefix("--agent-socket=") }
         let path = socketArgument.map { String($0.dropFirst("--agent-socket=".count)) } ?? BrowserAgentServer
             .defaultSocketPath
-        let server = BrowserAgentServer(path: path) { line in
-            await service.respond(toLine: line)
+        let server = BrowserAgentServer(path: path) { line, peer in
+            await service.respond(toLine: line, peer: peer)
         }
         if server.start() {
             agentServer = server

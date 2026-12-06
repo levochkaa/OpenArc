@@ -1532,6 +1532,16 @@ enum BrowserStrings {
         comment: "Button allowing an agent's sign-in.",
     )
 
+    static let agentPresenceStop = NSLocalizedString(
+        "browser.agent.presence_stop",
+        comment: "Button on the pill shown while an agent acts in a page; turns agent access off.",
+    )
+
+    static let agentCallerUnknown = NSLocalizedString(
+        "browser.agent.caller_unknown",
+        comment: "Names a program driving the browser when neither the agent nor its app is known.",
+    )
+
     static let agentSignInDeny = NSLocalizedString(
         "browser.agent.signin_deny",
         comment: "Button refusing an agent's sign-in.",
@@ -4525,6 +4535,27 @@ enum BrowserStrings {
         "browser.library.download_kind.audio",
         comment: "Library download row: the file's kind, before \"from\" and the site.",
     )
+
+    static func agentPresenceTitle(_ caller: String) -> String {
+        String(
+            format: NSLocalizedString(
+                "browser.agent.presence_title",
+                comment: "Pill shown while an agent acts in a page. Value: who, such as Claude Code in Terminal.",
+            ),
+            caller,
+        )
+    }
+
+    static func agentCallerInApp(agent: String, app: String) -> String {
+        String(
+            format: NSLocalizedString(
+                "browser.agent.caller_in_app",
+                comment: "Names an agent and the app it runs in. First value: agent, such as Codex. Second: app.",
+            ),
+            agent,
+            app,
+        )
+    }
 
     /// "Open in Preview": the app that opens the file by default.
     static func downloadsOpenIn(_ application: String) -> String {

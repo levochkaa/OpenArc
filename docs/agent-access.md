@@ -13,6 +13,8 @@ Spaces and layout: `openarc spaces`, `openarc space new Work --color '#5B5BF0' -
 
 Open your own tab with `openarc open <url> --background`, so the page the person is looking at stays on screen, and pass `--tab <id>` to later commands. A tab in the background draws nothing, so a click there is sent as the page's own pointer and mouse events from a script rather than through the engine's input; hover and typing go through the engine as usual.
 
+While an agent clicks, types or otherwise acts in a page, that window shows a pill at the top of the page naming it, such as "Claude Code in Terminal is using OpenArc", with the app's icon and Stop. It fades 4 seconds after the last action; reading pages and listing tabs don't show it. Stop turns Settings > Let agents control OpenArc off, which closes the socket and every agent's connection until the person turns it on again. The name comes from the processes between the socket's client (`LOCAL_PEERPID`) and launchd: the first known coding agent among them (`Core/openarc-core/src/agent/caller.rs`) and the outermost app bundle, skipping the `openarc` tool itself, which lives in OpenArc's bundle (`BrowserAgentCaller`, `BrowserAgentPresenceView`).
+
 Every action (`click`, `fill`, `type`, `press`, `choose`, `check`, `upload`, `hover`, `scroll`) waits for the page to settle, then answers with what it changed, so an agent goes on without another snapshot:
 
     Sign up — https://example.com/signup

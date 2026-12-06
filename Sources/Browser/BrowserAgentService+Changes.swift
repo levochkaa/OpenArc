@@ -23,6 +23,10 @@ extension BrowserAgentService {
         _ action: () async throws -> [String: Any],
     ) async throws -> [String: Any] {
         let (model, tab) = try await loadedTarget(params)
+        // The person sees who is acting in the window, and can stop it there.
+        let caller = Self.caller
+        if let caller { model.onAgentActivity?(caller) }
+        defer { if let caller { model.onAgentActivity?(caller) } }
         let reports = params["changes"] as? Bool ?? true
         let startURL = tab.urlString
         let tabsBefore = Set(model.tabs.map(\.id))

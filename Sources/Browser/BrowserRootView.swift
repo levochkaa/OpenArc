@@ -37,6 +37,7 @@ final class BrowserRootView: NSView {
     private let toolbar: BrowserSiteControlsNSView
     private lazy var developerToolbar = BrowserDeveloperToolbarView(model: model)
     private let captureToast = BrowserCaptureToastView()
+    private let agentPresence = BrowserAgentPresenceView()
     private lazy var maxOverlays = BrowserMaxOverlays(model: model, host: self)
     private let passwordPrompt = BrowserPasswordPromptView()
     private let downloadFlight = BrowserDownloadFlightView()
@@ -269,6 +270,7 @@ final class BrowserRootView: NSView {
         addSubview(linkStatus)
         addSubview(developerToolbar, positioned: .below, relativeTo: content)
         addSubview(captureToast)
+        addSubview(agentPresence)
         addSubview(passwordPrompt)
         addSubview(downloadFlight)
         downloadFlight.isHidden = true
@@ -295,6 +297,9 @@ final class BrowserRootView: NSView {
                     : nil
                 self.showCaptureToast { $0.showCopied(png: png) }
             }
+        }
+        model.onAgentActivity = { [weak self] caller in
+            self?.showAgentPresence(caller)
         }
         model.onCopiedCurrentURL = { [weak self] url in
             self?.showCaptureToast { $0.showCopiedURL(url) }
@@ -466,6 +471,7 @@ final class BrowserRootView: NSView {
             overlay.frame = bounds
         }
         layoutCaptureToast()
+        layoutAgentPresence()
         layoutPasswordPrompt()
         layoutDownloadFlight()
         maxOverlays.layout(
@@ -883,6 +889,24 @@ final class BrowserRootView: NSView {
         configure(captureToast)
         addSubview(captureToast, positioned: .above, relativeTo: nil)
         layoutCaptureToast()
+    }
+
+    private func showAgentPresence(_ caller: BrowserAgentCaller) {
+        agentPresence.show(caller)
+        addSubview(agentPresence, positioned: .above, relativeTo: nil)
+        layoutAgentPresence()
+    }
+
+    /// The agent's pill sits at the top middle of the page, inside its corner.
+    private func layoutAgentPresence() {
+        let page = windowGeometry.contentFrame
+        let width = min(agentPresence.preferredWidth, max(page.width - 32, 0))
+        agentPresence.frame = CGRect(
+            x: (page.midX - width / 2).rounded(),
+            y: page.minY + 10,
+            width: width,
+            height: BrowserAgentPresenceView.height,
+        )
     }
 
     private func layoutCaptureToast() {

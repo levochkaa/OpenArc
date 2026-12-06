@@ -86,6 +86,10 @@
 "browser.agent.signin_prompt" = "Sign in to %2$@ as %1$@?";
 "browser.agent.signin_detail" = "An agent is asking to sign in with this saved password. OpenArc fills it in, and the agent never sees it.";
 "browser.agent.signin_allow" = "Sign In";
+"browser.agent.presence_stop" = "Stop";
+"browser.agent.presence_title" = "%@ is using OpenArc";
+"browser.agent.caller_unknown" = "A program";
+"browser.agent.caller_in_app" = "%1$@ in %2$@";
 "browser.agent.signin_deny" = "Don't Allow";
 "browser.command_bar.switch_to_tab" = "Switch to Tab";
 "browser.onboarding.welcome_title" = "The browser you loved, still open.";

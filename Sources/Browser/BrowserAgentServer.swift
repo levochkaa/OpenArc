@@ -2,6 +2,7 @@
 
 import Darwin
 import Foundation
+import os
 
 // MARK: - BrowserAgentServer
 
@@ -16,12 +17,18 @@ final class BrowserAgentServer: @unchecked Sendable {
     }
 
     private let path: String
-    private let handler: @Sendable (String) async -> String
+    /// Answers one line from the client whose process is the second argument.
+    private let handler: @Sendable (String, pid_t) async -> String
     private let queue = DispatchQueue(label: "com.levochkaa.OpenArc.agent-server")
     private var listener: Int32 = -1
     private var source: DispatchSourceRead?
+    /// Connected clients, so stopping ends their connections too.
+    private let clients = OSAllocatedUnfairLock(initialState: Set<Int32>())
 
-    init(path: String = BrowserAgentServer.defaultSocketPath, handler: @escaping @Sendable (String) async -> String) {
+    init(
+        path: String = BrowserAgentServer.defaultSocketPath,
+        handler: @escaping @Sendable (String, pid_t) async -> String,
+    ) {
         self.path = path
         self.handler = handler
     }
@@ -40,6 +47,14 @@ final class BrowserAgentServer: @unchecked Sendable {
             buffer.copyBytes(from: bytes)
         }
         return address
+    }
+
+    /// The process on the other end of a connected socket.
+    private static func peerID(_ client: Int32) -> pid_t {
+        var pid: pid_t = 0
+        var size = socklen_t(MemoryLayout<pid_t>.size)
+        guard getsockopt(client, SOL_LOCAL, LOCAL_PEERPID, &pid, &size) == 0 else { return 0 }
+        return pid
     }
 
     @discardableResult func start() -> Bool {
@@ -76,6 +91,12 @@ final class BrowserAgentServer: @unchecked Sendable {
             unlink(path)
             listener = -1
         }
+        // Each client's loop sees its read end and closes its socket.
+        clients.withLock { clients in
+            for client in clients {
+                shutdown(client, SHUT_RDWR)
+            }
+        }
     }
 
     private func acceptClient() {
@@ -84,6 +105,9 @@ final class BrowserAgentServer: @unchecked Sendable {
         var noSigPipe: Int32 = 1
         setsockopt(client, SOL_SOCKET, SO_NOSIGPIPE, &noSigPipe, socklen_t(MemoryLayout<Int32>.size))
         let handler = handler
+        let peer = Self.peerID(client)
+        let clients = clients
+        clients.withLock { _ = $0.insert(client) }
         Task.detached {
             var pending = Data()
             var buffer = [UInt8](repeating: 0, count: 65536)
@@ -94,7 +118,7 @@ final class BrowserAgentServer: @unchecked Sendable {
                 while let newline = pending.firstIndex(of: 0x0A) {
                     let line = String(decoding: pending[pending.startIndex..<newline], as: UTF8.self)
                     pending.removeSubrange(pending.startIndex...newline)
-                    let response = await handler(line) + "\n"
+                    let response = await handler(line, peer) + "\n"
                     let bytes = Array(response.utf8)
                     var offset = 0
                     while offset < bytes.count {
@@ -104,6 +128,7 @@ final class BrowserAgentServer: @unchecked Sendable {
                     }
                 }
             }
+            clients.withLock { _ = $0.remove(client) }
             close(client)
         }
     }
