@@ -74,6 +74,15 @@ impl Tab {
         self.record.placement == CoreTabPlacement::SpacePinned
     }
 
+    /// A pinned tab showing another page than its pinned one, as the core compares them (`canResetToPinnedURL`).
+    pub fn is_away_from_pinned(&self) -> bool {
+        self.is_pinned()
+            && self.record.pinned_url_string.as_deref().is_some_and(|pinned| {
+                !pinned.is_empty()
+                    && !openarc_core::pinned_url::equivalent_pinned_urls(self.url().to_owned(), pinned.to_owned())
+            })
+    }
+
     pub fn is_favorite(&self) -> bool {
         self.record.placement == CoreTabPlacement::App
     }
@@ -462,6 +471,15 @@ impl Session {
         self.tabs.push(Tab { record, loading: false, can_go_back: false, can_go_forward: false });
         self.select_tab(&id);
         id
+    }
+
+    /// The pinned tabs of a Space away from their pinned pages, which Reset all tabs in this Space brings back.
+    pub fn resettable_tabs(&self, space_id: &str) -> Vec<TabId> {
+        self.tabs
+            .iter()
+            .filter(|tab| tab.space_id() == space_id && tab.is_away_from_pinned())
+            .map(|tab| tab.id().to_owned())
+            .collect()
     }
 
     /// A tab as the session stores it, for the Archive.
@@ -1963,6 +1981,18 @@ mod tests {
         assert_eq!(suffix("--runtime-suffix= my copy!! ").as_deref(), Some("my-copy"));
         assert_eq!(suffix("--runtime-suffix=..."), None);
         assert_eq!(suffix("--other"), None);
+    }
+
+    #[test]
+    fn reset_finds_pinned_tabs_away_from_their_pages_as_the_core_compares_them() {
+        let mut session = sample();
+        let a = session.tabs.iter_mut().find(|tab| tab.id() == "a").unwrap();
+        a.record.pinned_url_string = Some("https://a.example".to_owned());
+        // The same page with and without its trailing slash is not away.
+        assert!(session.resettable_tabs("work").is_empty());
+        session.set_url("a", "https://elsewhere.example/");
+        assert_eq!(session.resettable_tabs("work"), vec!["a".to_owned()]);
+        assert!(session.resettable_tabs("home").is_empty());
     }
 
     #[test]

@@ -1263,7 +1263,7 @@ impl BrowserWindow {
                         .on_click(cx.listener(
                             move |this, event: &gpui::ClickEvent, window, cx| {
                                 cx.stop_propagation();
-                                this.show_space_menu(&more_space, event.position(), window, cx);
+                                this.show_space_menu_from(&more_space, true, event.position(), window, cx);
                             },
                         )),
                     )
@@ -1271,7 +1271,7 @@ impl BrowserWindow {
                         MouseButton::Right,
                         cx.listener(move |this, event: &gpui::MouseDownEvent, window, cx| {
                             cx.stop_propagation();
-                            this.show_space_menu(&menu_space, event.position, window, cx);
+                            this.show_space_menu_from(&menu_space, true, event.position, window, cx);
                         }),
                     )
                     // The edge over the theme's picture.

@@ -770,8 +770,7 @@ impl BrowserWindow {
         let hovered = self.row_hovered(&id, window);
         let title: SharedString = tab.display_title().into();
         let indent = theme::FOLDER_INDENT * depth as f32;
-        let away = tab.is_pinned()
-            && tab.record.pinned_url_string.as_deref().is_some_and(|pinned| !pinned.is_empty() && pinned != tab.url());
+        let away = tab.is_away_from_pinned();
         let close_x = width - theme::CLOSE_BUTTON_TRAILING_PADDING - theme::CLOSE_BUTTON_SIZE;
         let (motion, scale) = row_press(&id, window, cx);
         // A pinned tab away from its page splits its hover in two: over its icon, "Back to Pinned URL" and a press
@@ -2032,6 +2031,28 @@ impl BrowserWindow {
 
 impl BrowserWindow {
     /// Back to Pinned URL: the pinned tab shows and goes back to its pinned page.
+    /// Reset all tabs in this Space: every pinned tab back to its pinned page. The shown one loads it there; the
+    /// others unload, so they open there next time, as the Mac app's `resetSpaceTabs`.
+    pub(super) fn reset_space_tabs(&mut self, space_id: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let shown = self.session.shown_tab().map(|tab| tab.id().to_owned());
+        for tab_id in self.session.resettable_tabs(space_id) {
+            if shown.as_deref() == Some(tab_id.as_str()) {
+                self.back_to_pinned_page(&tab_id, window, cx);
+                continue;
+            }
+            let Some(pinned) = self.session.tab(&tab_id).and_then(|tab| tab.record.pinned_url_string.clone()) else {
+                continue;
+            };
+            if let Some(live) = self.pages.remove(&tab_id) {
+                self.engine.close(live.page);
+                self.closing.insert(live.page, live.surface);
+            }
+            self.session.set_url(&tab_id, &pinned);
+        }
+        self.schedule_save(cx);
+        cx.notify();
+    }
+
     pub(super) fn back_to_pinned_page(&mut self, tab_id: &str, window: &mut Window, cx: &mut Context<Self>) {
         let Some(pinned) = self.session.tab(tab_id).and_then(|tab| tab.record.pinned_url_string.clone()) else {
             return;
@@ -2063,6 +2084,7 @@ enum SpaceMenuAction {
     NewFolder,
     ExportInto(String),
     Manage,
+    Reset,
     Delete,
     None,
 }
@@ -2073,6 +2095,19 @@ impl BrowserWindow {
     pub(super) fn show_space_menu(
         &mut self,
         space_id: &str,
+        position: gpui::Point<Pixels>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.show_space_menu_from(space_id, false, position, window, cx);
+    }
+
+    /// The Space's menu; a Library card's leaves out New Folder, Live Folders and Manage Spaces, as the AppKit
+    /// Library's `spaceMenu` does.
+    pub(super) fn show_space_menu_from(
+        &mut self,
+        space_id: &str,
+        card: bool,
         position: gpui::Point<Pixels>,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -2088,10 +2123,12 @@ impl BrowserWindow {
             (MenuItem::new("Edit Theme Color…", true), SpaceMenuAction::EditTheme),
             (MenuItem::new("Set Profile", false), SpaceMenuAction::None),
             (MenuItem::separator(), SpaceMenuAction::None),
-            (MenuItem::new("New Folder", true), SpaceMenuAction::NewFolder),
-            (MenuItem::new("Live Folders", false), SpaceMenuAction::None),
-            (MenuItem::new("Share Space…", false), SpaceMenuAction::None),
         ];
+        if !card {
+            items.push((MenuItem::new("New Folder", true), SpaceMenuAction::NewFolder));
+            items.push((MenuItem::new("Live Folders", false), SpaceMenuAction::None));
+        }
+        items.push((MenuItem::new("Share Space…", false), SpaceMenuAction::None));
         if !others.is_empty() {
             items.push((MenuItem::separator(), SpaceMenuAction::None));
             items.push((MenuItem::new(format!("Export “{title}” into Folder"), true), SpaceMenuAction::None));
@@ -2103,11 +2140,16 @@ impl BrowserWindow {
                 ));
             }
         }
+        if !card {
+            items.extend([
+                (MenuItem::separator(), SpaceMenuAction::None),
+                (MenuItem::new("Manage Spaces…", true), SpaceMenuAction::Manage),
+            ]);
+        }
+        let resettable = !self.session.resettable_tabs(space_id).is_empty();
         items.extend([
             (MenuItem::separator(), SpaceMenuAction::None),
-            (MenuItem::new("Manage Spaces…", true), SpaceMenuAction::Manage),
-            (MenuItem::separator(), SpaceMenuAction::None),
-            (MenuItem::new("Reset all tabs in this Space", false), SpaceMenuAction::None),
+            (MenuItem::new("Reset all tabs in this Space", resettable), SpaceMenuAction::Reset),
             (MenuItem::separator(), SpaceMenuAction::None),
             (MenuItem::new("Delete Space", self.session.spaces.len() > 1), SpaceMenuAction::Delete),
         ]);
@@ -2132,6 +2174,7 @@ impl BrowserWindow {
                     cx.notify();
                 }
                 SpaceMenuAction::Manage => this.open_library(super::library::LibrarySection::Spaces, window, cx),
+                SpaceMenuAction::Reset => this.reset_space_tabs(&space_id, window, cx),
                 SpaceMenuAction::Delete => {
                     for tab in this.session.space_tabs(&space_id) {
                         this.close_tab_quietly(&tab, window, cx);

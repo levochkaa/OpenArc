@@ -503,6 +503,9 @@ SCENARIO: list[dict] = [
      "pointer": True},
     {"name": "pinned-title-hover", "hover": "browser.sidebar.tab.", "label": "Violet", "inside": 120, "wait": 0.6,
      "pointer": True},
+    # Reset all tabs in this Space: the pinned tab away from its page goes back to it.
+    {"name": "space-reset", "menu": "browser.sidebar.space-header.", "right_click": True,
+     "choose": "Reset all tabs in this Space", "settle": 1.5, "pointer": True},
     {"name": "folder-collapse", "press": "browser.sidebar.folder.", "record": 0.6},
     {"name": "folder-expand", "press": "browser.sidebar.folder.", "record": 0.6},
     # A press on the Space's title row hides its pinned rows, and another shows them.
@@ -550,6 +553,8 @@ SCENARIO: list[dict] = [
      "capture": "window", "settle": 1.2},
     {"name": "manage-spaces-closed", "press": "browser.library.back", "settle": 1.0},
     # A Today tab closed goes to the Archive; the Library lists it under Today, and a click brings it back.
+    # In the first Space, whichever the steps before left shown.
+    {"name": "archive-space", "press": "browser.sidebar.select-space.", "settle": 1.2},
     {"name": "archive-select", "press": "browser.sidebar.tab.", "label": "Orange", "settle": 1.0},
     {"name": "archive-closed", "keys": ["cmd", "w"], "settle": 1.2},
     {"name": "archive-library", "menubar_press": "Window > Open Library…", "gpui_action": "openarc::ViewLibrary",

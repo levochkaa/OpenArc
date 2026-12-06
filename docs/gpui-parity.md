@@ -298,7 +298,9 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   half the delta and settle with velocity (`BrowserSpacePagerScrollNSView`).
 - Space header row and its menu (GPUI: the menu item for item, `space-menu`: Change Space Icon… with the picker, New
   Folder, Rename Space…, Edit Theme Color…, Export into Folder, Manage Spaces… (the Library on Spaces,
-  `manage-spaces` 0.8 %) and Delete Space work; Set Profile, Live Folders and Share Space… show unavailable); the Space dock in the footer with icons, press and hover (0.13 s /
+  `manage-spaces` 0.8 %), Reset all tabs in this Space (its pinned tabs back to their pages, the shown one loading
+  it and the others unloading, `space-reset` 0.1 %) and Delete Space work; Set Profile, Live Folders and Share
+  Space… show unavailable; a Library card's menu leaves out New Folder, Live Folders and Manage Spaces…, as AppKit's); the Space dock in the footer with icons, press and hover (0.13 s /
   0.25 s); Space creation (`BrowserSpaceCreationView`), icons (`BrowserSpaceIconCatalog`), profiles per Space. GPUI:
   dots that switch Spaces at once.
 - Theme editor (`BrowserSpaceThemeEditor`). GPUI: `ui/theme_editor.rs`, from the Space menu and Spaces ▸ Edit Theme…:
