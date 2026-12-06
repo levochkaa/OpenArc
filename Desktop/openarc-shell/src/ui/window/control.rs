@@ -7,6 +7,7 @@
 //!   press-folder <title>       a folder row
 //!   press-space-header         the selected Space's title row
 //!   action <name>              an action by its name, such as `openarc::NewTab`
+//!   open-in-split <title>      Open in Split View on the tab whose title starts with this, beside the shown one
 //!   state                      what the window shows, as one line of JSON (the Space's theme as stored)
 
 use std::{fmt::Write as _, path::PathBuf, time::Duration};
@@ -81,6 +82,26 @@ impl BrowserWindow {
                 self.session.toggle_pinned_section(&space);
                 self.schedule_save(cx);
                 cx.notify();
+                "ok".to_owned()
+            }
+            "open-in-split" => {
+                let Some(tab) = self
+                    .session
+                    .tabs()
+                    .iter()
+                    .find(|tab| tab.display_title().starts_with(argument))
+                    .map(|tab| tab.id().to_owned())
+                else {
+                    return format!("error: no tab {argument}");
+                };
+                let Some(shown) = self.session.shown_tab().map(|tab| tab.id().to_owned()) else {
+                    return "error: no tab shown".to_owned();
+                };
+                if self.session.open_in_split(&tab, &shown).is_none() {
+                    return "error: cannot split".to_owned();
+                }
+                self.show_current_tab(window, cx);
+                self.schedule_save(cx);
                 "ok".to_owned()
             }
             "action" => match cx.build_action(argument, None) {

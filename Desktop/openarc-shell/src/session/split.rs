@@ -33,6 +33,14 @@ impl Session {
         self.split_group_of(tab_id).map_or_else(|| vec![tab_id.to_owned()], |group| group.tab_ids)
     }
 
+    /// The panes shown with a tab: its Split View's, without the pinned ones closed back to their rows, whose pages
+    /// are gone; the tab itself always.
+    pub fn shown_split_panes(&self, tab_id: &str) -> Vec<TabId> {
+        let mut panes = self.split_panes(tab_id);
+        panes.retain(|id| id == tab_id || !self.unloaded.contains(id));
+        panes
+    }
+
     /// Whether Open in Split View would take `tab_id` beside `anchor_id`.
     pub fn can_open_in_split(&self, tab_id: &str, anchor_id: &str) -> bool {
         if tab_id == anchor_id || self.tab(tab_id).is_none() || self.tab(anchor_id).is_none() {
@@ -163,6 +171,19 @@ mod tests {
         assert!(session.separate_tab(&third));
         assert!(session.separate_tab("c"));
         assert_eq!(session.split_panes("b"), vec!["b".to_owned()]);
+    }
+
+    #[test]
+    fn a_closed_pinned_pane_stays_in_its_split_unshown() {
+        let mut session = sample();
+        session.open_in_split("b", "a").unwrap();
+        session.select_tab("a");
+        session.close_tab("a");
+        assert_eq!(session.split_panes("b"), vec!["a".to_owned(), "b".to_owned()]);
+        assert_eq!(session.shown_split_panes("b"), vec!["b".to_owned()]);
+        // Shown again, it loads and its Split View shows whole.
+        session.select_tab("a");
+        assert_eq!(session.shown_split_panes("b").len(), 2);
     }
 
     #[test]

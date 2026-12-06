@@ -569,13 +569,16 @@ SCENARIO: list[dict] = [
     # Open in Split View: Orange beside the page shown, focused; then ⌘W closes that pane.
     {"name": "split-open", "menu": "browser.sidebar.tab.", "label": "Orange", "choose": "Open in Split View",
      "right_click": True, "settle": 2.0, "pointer": True},
+    # The focused pane dragged by its grip to the other side: the panes swap.
+    {"name": "split-pane-drag", "drag": "browser.split.pane-bar.grip.", "at": [984, 10, 56, 8], "by": [-520, 0],
+     "settle": 1.5, "pointer": True},
     {"name": "split-vertical", "menubar_press": "View > Convert to Vertical Split View",
      "gpui_action": "openarc::ToggleSplitOrientation", "capture": "window", "settle": 1.5, "pointer": True},
     {"name": "split-expanded", "menubar_press": "View > Expand Current Split",
      "gpui_action": "openarc::ExpandCurrentSplit", "capture": "window", "settle": 1.5, "pointer": True},
     {"name": "split-all-shown", "menubar_press": "View > Show All Split Panes",
      "gpui_action": "openarc::ExpandCurrentSplit", "capture": "window", "settle": 1.5, "pointer": True},
-    {"name": "split-closed", "keys": ["cmd", "w"], "settle": 1.5, "pointer": True},
+    {"name": "split-closed", "keys": ["cmd", "w"], "settle": 4.0, "pointer": True},
     # Add Split View (⌃⇧=): an empty pane beside the page under the command bar; a page chosen there takes it.
     {"name": "split-add", "menubar_press": "View > Add Split View", "gpui_action": "openarc::AddSplitView",
      "capture": "window", "settle": 1.2},
@@ -886,7 +889,11 @@ def play_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
         return result
     if "drag" in step:
         # The real pointer presses an element, carries it `by` points and lets go, in each copy brought to the front.
-        frame = hover_frame({"hover": step["drag"], "label": step.get("label", "")}, copies)
+        # `at` places the press in the window, in points from its top left, for what lists no element.
+        hover = {"hover": step["drag"], "label": step.get("label", "")}
+        if "at" in step:
+            hover["at"] = step["at"]
+        frame = hover_frame(hover, copies)
         if frame is None:
             return {"name": name, "differs": 1.0, "gpui_problem": f"no element {step['drag']}*"}
         x, y, width, height = frame

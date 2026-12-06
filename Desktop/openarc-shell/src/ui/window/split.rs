@@ -220,13 +220,26 @@ impl BrowserWindow {
         self.session.split_group_of(shown.id()).filter(|group| group.tab_ids.len() > 1)
     }
 
+    /// The shown Split View as the window lays it out: without the pinned panes closed back to their rows, as the
+    /// Mac app's engine leaves out panes with no page; none when fewer than two panes are left.
+    pub(super) fn live_split(&self) -> Option<CoreTabSplitGroup> {
+        let shown = self.session.shown_tab()?.id().to_owned();
+        let mut group = self.shown_split()?;
+        let panes = self.session.shown_split_panes(&shown);
+        if panes.len() != group.tab_ids.len() {
+            group.tab_ids = panes;
+            group.fractions = None;
+        }
+        (group.tab_ids.len() > 1).then_some(group)
+    }
+
     /// Where Add Split View's empty pane is in the window, while it waits for the command bar's page.
     pub(super) fn split_placeholder_frame(&self) -> Option<Bounds<Pixels>> {
         self.pending_split_anchor.as_ref()?;
         let area = self.split_area?;
-        self.session.shown_tab()?;
+        let shown = self.session.shown_tab()?.id().to_owned();
         let group = self.shown_split();
-        let count = group.as_ref().map_or(1, |group| group.tab_ids.len()) + 1;
+        let count = self.session.shown_split_panes(&shown).len() + 1;
         let vertical = group.as_ref().is_some_and(|group| group.orientation == CoreTabSplitOrientation::Vertical);
         let frames = pane_frames(
             f32::from(area.size.width),
@@ -247,10 +260,14 @@ impl BrowserWindow {
     /// while the command bar asks for the page, or the shown page beside that empty pane.
     pub(super) fn displayed_split(&self) -> Option<CoreTabSplitGroup> {
         let adding = self.pending_split_anchor.is_some() && self.command_bar.is_some();
-        let mut group = self.shown_split();
+        let mut group = self.live_split();
         if adding {
             let shown = self.session.shown_tab()?.id().to_owned();
-            let mut grown = group.unwrap_or_else(|| CoreTabSplitGroup {
+            // The orientation stays the Split View's, even with only the shown pane of it left to show.
+            let left = group.or_else(|| {
+                self.shown_split().map(|group| CoreTabSplitGroup { tab_ids: vec![shown.clone()], ..group })
+            });
+            let mut grown = left.unwrap_or_else(|| CoreTabSplitGroup {
                 id: PLACEHOLDER.to_owned(),
                 tab_ids: vec![shown],
                 orientation: CoreTabSplitOrientation::Horizontal,
@@ -314,6 +331,28 @@ impl BrowserWindow {
             };
             let pane_id = SharedString::from(format!("browser.split.pane.{tab_id}"));
             let focus_tab = tab_id.clone();
+            // The focused pane's white glow, outside it: drawn under the pane, so the page covers its inside.
+            if is_focused && frames.len() > 1 {
+                area = area.child(
+                    div()
+                        .absolute()
+                        .left(px(frame.origin.x))
+                        .top(px(frame.origin.y))
+                        .w(px(frame.size.width))
+                        .h(px(frame.size.height))
+                        .rounded(theme::CONTENT_RADIUS)
+                        .shadow(vec![gpui::BoxShadow {
+                            color: gpui::Hsla::from(theme.split_focused_pane_glow).opacity(0.33),
+                            offset: point(px(0.), px(0.)),
+                            blur_radius: px(7.),
+                            spread_radius: px(0.),
+                            inset: false,
+                        }]),
+                );
+            }
+            // Where a pane dragged by its grip would land: outlined in the accent color.
+            let drop_target =
+                self.pane_drag.as_ref().is_some_and(|(_, target)| target.as_deref() == Some(tab_id.as_str()));
             area = area.child(
                 div()
                     .id(pane_id.clone())
@@ -362,16 +401,55 @@ impl BrowserWindow {
                                 .border(px(FOCUS_RING))
                                 .border_color(theme.split_focused_pane_border),
                         )
-                        // The grip that drags the pane, 24 × 2 at the top's middle.
-                        .child(
+                        // The grip that drags the pane, 24 × 2 at the top's middle, in a 56 × 8 hit area.
+                        .when(frames.len() > 1, |pane| {
+                            let grip_tab = focus_tab.clone();
+                            let dragging = self.pane_drag.is_some();
+                            pane.child(
+                                div()
+                                    .id(SharedString::from(format!("browser.split.pane-bar.grip.{grip_tab}")))
+                                    .role(Role::Splitter)
+                                    .accessibility_id(format!("browser.split.pane-bar.grip.{grip_tab}"))
+                                    .aria_label("Move Pane")
+                                    .absolute()
+                                    .left(px(((frame.size.width - 56.) / 2.).round()))
+                                    .top(px(0.))
+                                    .w(px(56.))
+                                    .h(px(8.))
+                                    .cursor(if dragging {
+                                        gpui::CursorStyle::ClosedHand
+                                    } else {
+                                        gpui::CursorStyle::OpenHand
+                                    })
+                                    .flex()
+                                    .items_center()
+                                    .justify_center()
+                                    .child(div().w(px(24.)).h(px(2.)).rounded(px(1.)).bg(if dragging {
+                                        theme.primary_text
+                                    } else {
+                                        theme.secondary_text
+                                    }))
+                                    .on_mouse_down(
+                                        MouseButton::Left,
+                                        cx.listener(move |this, _, _, cx| {
+                                            this.pane_drag = Some((grip_tab.clone(), None));
+                                            cx.stop_propagation();
+                                            cx.notify();
+                                        }),
+                                    ),
+                            )
+                        })
+                    })
+                    .when(drop_target, |pane| {
+                        let accent: gpui::Rgba = theme::accent_color().into();
+                        pane.child(
                             div()
                                 .absolute()
-                                .left(px(((frame.size.width - 24.) / 2.).round()))
-                                .top(px(3.))
-                                .w(px(24.))
-                                .h(px(2.))
-                                .rounded(px(1.))
-                                .bg(theme.secondary_text),
+                                .size_full()
+                                .rounded(theme::CONTENT_RADIUS)
+                                .bg(gpui::Rgba { a: 0.12, ..accent })
+                                .border(px(FOCUS_RING))
+                                .border_color(accent),
                         )
                     })
                     .on_mouse_down(
@@ -443,6 +521,60 @@ impl BrowserWindow {
             .into_any_element()
     }
 
+    /// The pointer moved with a pane's grip held: the pane it would land on lights up; let go, it moves there,
+    /// the pane under the pointer along the split's axis, or the first or last past either end.
+    pub(super) fn drag_split_pane(&mut self, position: gpui::Point<Pixels>, released: bool, cx: &mut Context<Self>) {
+        let Some((dragged, _)) = self.pane_drag.clone() else { return };
+        let Some(group) = self.live_split() else {
+            self.pane_drag = None;
+            return;
+        };
+        let Some(area) = self.split_area else { return };
+        let vertical = group.orientation == CoreTabSplitOrientation::Vertical;
+        let gap = f32::from(theme::CONTENT_EDGE_INSET);
+        let frames = pane_frames(
+            f32::from(area.size.width),
+            f32::from(area.size.height),
+            gap,
+            group.tab_ids.len(),
+            vertical,
+            group.fractions.as_deref(),
+        );
+        let along =
+            if vertical { f32::from(position.y - area.origin.y) } else { f32::from(position.x - area.origin.x) };
+        // The nearest pane center wins, so the gaps between panes split evenly.
+        let index = frames
+            .iter()
+            .enumerate()
+            .min_by(|(_, a), (_, b)| {
+                let center = |frame: &Bounds<f32>| {
+                    if vertical {
+                        frame.origin.y + frame.size.height / 2.
+                    } else {
+                        frame.origin.x + frame.size.width / 2.
+                    }
+                };
+                (center(a) - along).abs().total_cmp(&(center(b) - along).abs())
+            })
+            .map(|(index, _)| index);
+        let target = index.and_then(|index| group.tab_ids.get(index).cloned()).filter(|target| *target != dragged);
+        if released {
+            self.pane_drag = None;
+            // The place among every pane, unshown ones included.
+            let index = target
+                .as_ref()
+                .and_then(|target| self.session.split_panes(&dragged).iter().position(|id| id == target));
+            if let Some(index) = index
+                && self.session.move_split_pane(&dragged, index)
+            {
+                self.schedule_save(cx);
+            }
+        } else {
+            self.pane_drag = Some((dragged, target));
+        }
+        cx.notify();
+    }
+
     /// The pointer moved with a divider held: the two panes beside it take the room on either side of it.
     pub(super) fn drag_split_divider(&mut self, position: gpui::Point<Pixels>, released: bool, cx: &mut Context<Self>) {
         let Some((group_id, index)) = self.split_divider.clone() else { return };
@@ -451,7 +583,12 @@ impl BrowserWindow {
             self.schedule_save(cx);
             return;
         }
-        let Some(group) = self.shown_split().filter(|group| group.id == group_id) else { return };
+        // Sizes belong to every pane: with some unshown, the dividers stay.
+        let Some(group) = self.live_split().filter(|group| {
+            group.id == group_id && self.shown_split().is_some_and(|all| all.tab_ids.len() == group.tab_ids.len())
+        }) else {
+            return;
+        };
         let Some(area) = self.split_area else { return };
         let vertical = group.orientation == CoreTabSplitOrientation::Vertical;
         let gap = f32::from(theme::CONTENT_EDGE_INSET);

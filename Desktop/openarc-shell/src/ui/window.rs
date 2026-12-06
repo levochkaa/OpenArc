@@ -354,6 +354,8 @@ pub struct BrowserWindow {
     pending_split_anchor: Option<String>,
     /// Expand Current Split: the pane shown alone while its Split View stays.
     expanded_split_pane: Option<String>,
+    /// A pane held by its grip, and the pane it would land on.
+    pane_drag: Option<(String, Option<String>)>,
     /// Sites whose sign-ins the shell never asks to keep (Never), for this run.
     never_save_passwords: std::collections::HashSet<String>,
     /// Follows the window's activation: tabs count as viewed only while it is active.
@@ -474,6 +476,7 @@ impl BrowserWindow {
             pane_pages: Vec::new(),
             pending_split_anchor: None,
             expanded_split_pane: None,
+            pane_drag: None,
             never_save_passwords: Default::default(),
             window_title: String::new(),
             space_pager: Animated::new(0.),
@@ -587,7 +590,7 @@ impl BrowserWindow {
         let panes: Vec<String> = if expanded {
             Vec::new()
         } else {
-            self.session.split_panes(&tab_id).into_iter().filter(|pane| *pane != tab_id).collect()
+            self.session.shown_split_panes(&tab_id).into_iter().filter(|pane| *pane != tab_id).collect()
         };
         let mut pane_pages = Vec::new();
         for pane in &panes {
@@ -1274,13 +1277,14 @@ impl BrowserWindow {
             pinned_collapsed: space.is_pinned_section_collapsed,
             shown_pinned: self.session.shown_tab().is_some_and(|tab| tab.is_pinned()),
             spaces: self.session.spaces().iter().map(|space| space.title.clone()).collect(),
-            can_add_split: self.session.shown_tab().is_some_and(|tab| {
-                self.session.split_panes(tab.id()).len() < openarc_core::split_view::MAXIMUM_PANES
-            }),
+            can_add_split: self
+                .session
+                .shown_tab()
+                .is_some_and(|tab| self.session.split_panes(tab.id()).len() < openarc_core::split_view::MAXIMUM_PANES),
             in_split: self.shown_split().is_some(),
-            split_vertical: self.shown_split().is_some_and(|group| {
-                group.orientation == openarc_core::sync::model::CoreTabSplitOrientation::Vertical
-            }),
+            split_vertical: self
+                .shown_split()
+                .is_some_and(|group| group.orientation == openarc_core::sync::model::CoreTabSplitOrientation::Vertical),
             split_expanded: self.shown_split().is_some()
                 && self.expanded_split_pane == self.session.shown_tab().map(|tab| tab.id().to_owned()),
         }
@@ -2466,64 +2470,77 @@ impl Render for BrowserWindow {
                 )
             })
             // An expanded pane shows as a page alone, without its bar.
-            .child(match self.displayed_split().filter(|_| {
-                self.expanded_split_pane.is_none()
-                    || self.expanded_split_pane != self.session.shown_tab().map(|tab| tab.id().to_owned())
-            }) {
-                Some(group) => {
-                    let height = window.viewport_size().height - theme::CONTENT_EDGE_INSET * 2.;
-                    self.split_area = Some(gpui::Bounds::new(
-                        point(content_left, theme::CONTENT_EDGE_INSET),
-                        gpui::size(content_width, height),
-                    ));
-                    let split = self.render_split(&group, &theme, content_left, content_width, height, window, cx);
-                    // A held divider follows the pointer anywhere in the window.
-                    let browser = cx.entity().downgrade();
-                    let dragging = self.split_divider.is_some();
-                    div()
-                        .absolute()
-                        .size_full()
-                        .child(split)
-                        .when(dragging, |area| {
-                            area.child(
-                                gpui::canvas(
-                                    |_, _, _| {},
-                                    move |_, _, window, _| {
-                                        let moved = browser.clone();
-                                        window.on_mouse_event(move |event: &gpui::MouseMoveEvent, phase, _, cx| {
-                                            if phase == gpui::DispatchPhase::Bubble {
-                                                moved
-                                                    .update(cx, |this, cx| {
-                                                        this.drag_split_divider(event.position, false, cx)
+            .child(
+                match self.displayed_split().filter(|_| {
+                    self.expanded_split_pane.is_none()
+                        || self.expanded_split_pane != self.session.shown_tab().map(|tab| tab.id().to_owned())
+                }) {
+                    Some(group) => {
+                        let height = window.viewport_size().height - theme::CONTENT_EDGE_INSET * 2.;
+                        self.split_area = Some(gpui::Bounds::new(
+                            point(content_left, theme::CONTENT_EDGE_INSET),
+                            gpui::size(content_width, height),
+                        ));
+                        // The pane bars take their own clicks: a press on one never drags the window, as the
+                        // AppKit bars refuse to move it.
+                        window.set_titlebar_opaque_rect(Some(gpui::Bounds::new(
+                            point(content_left, theme::CONTENT_EDGE_INSET),
+                            gpui::size(content_width, px(split::PANE_BAR)),
+                        )));
+                        let split = self.render_split(&group, &theme, content_left, content_width, height, window, cx);
+                        // A held divider follows the pointer anywhere in the window.
+                        let browser = cx.entity().downgrade();
+                        let dragging = self.split_divider.is_some() || self.pane_drag.is_some();
+                        div()
+                            .absolute()
+                            .size_full()
+                            .child(split)
+                            .when(dragging, |area| {
+                                area.child(
+                                    gpui::canvas(
+                                        |_, _, _| {},
+                                        move |_, _, window, _| {
+                                            let moved = browser.clone();
+                                            window.on_mouse_event(move |event: &gpui::MouseMoveEvent, phase, _, cx| {
+                                                if phase == gpui::DispatchPhase::Bubble {
+                                                    moved
+                                                        .update(cx, |this, cx| {
+                                                            this.drag_split_divider(event.position, false, cx);
+                                                            this.drag_split_pane(event.position, false, cx);
+                                                        })
+                                                        .ok();
+                                                }
+                                            });
+                                            let up = browser.clone();
+                                            window.on_mouse_event(move |event: &gpui::MouseUpEvent, phase, _, cx| {
+                                                if phase == gpui::DispatchPhase::Bubble {
+                                                    up.update(cx, |this, cx| {
+                                                        this.drag_split_divider(event.position, true, cx);
+                                                        this.drag_split_pane(event.position, true, cx);
                                                     })
                                                     .ok();
-                                            }
-                                        });
-                                        let up = browser.clone();
-                                        window.on_mouse_event(move |event: &gpui::MouseUpEvent, phase, _, cx| {
-                                            if phase == gpui::DispatchPhase::Bubble {
-                                                up.update(cx, |this, cx| this.drag_split_divider(event.position, true, cx))
-                                                    .ok();
-                                            }
-                                        });
-                                    },
+                                                }
+                                            });
+                                        },
+                                    )
+                                    .absolute()
+                                    .size_full(),
                                 )
-                                .absolute()
-                                .size_full(),
-                            )
-                        })
-                        .into_any_element()
-                }
-                None => {
-                    let height = window.viewport_size().height - theme::CONTENT_EDGE_INSET * 2.;
-                    self.split_area = Some(gpui::Bounds::new(
-                        point(content_left, theme::CONTENT_EDGE_INSET),
-                        gpui::size(content_width, height),
-                    ));
-                    self.render_content(&theme, corners, content_left, content_width, page_frame_left, cx)
-                        .into_any_element()
-                }
-            })
+                            })
+                            .into_any_element()
+                    }
+                    None => {
+                        window.set_titlebar_opaque_rect(None);
+                        let height = window.viewport_size().height - theme::CONTENT_EDGE_INSET * 2.;
+                        self.split_area = Some(gpui::Bounds::new(
+                            point(content_left, theme::CONTENT_EDGE_INSET),
+                            gpui::size(content_width, height),
+                        ));
+                        self.render_content(&theme, corners, content_left, content_width, page_frame_left, cx)
+                            .into_any_element()
+                    }
+                },
+            )
             .children(library_panel)
             .children(hover_sidebar)
             .children(indicator)

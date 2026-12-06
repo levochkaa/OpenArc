@@ -350,13 +350,18 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   focused pane, the site in the middle copying the link, close) and the focused one ringed with its grip; the
   dividers drag the sizes (220 pt at least, snapping to equal within 14 pt, a double click evening a pair); a click
   in a pane's page or its sidebar chip focuses it; the sidebar shows the group as one row of chips at its first
-  pane's place; closing a pane dissolves a split of two (`split-open` 1.3 %, `split-closed` 0.8 %). View's
+  member's place in the sidebar; closing a pane dissolves a split of two, while a pinned pane closes back to its
+  row and stays in the split unshown until it is shown again, as AppKit's engine leaves out a pane with no page
+  (`split-open` 0.4 %, `split-closed` 0.2 %, `split-add-closed` 0.2 %). The focused pane's grip drags it to the
+  place under the pointer, the pane it would land on outlined (`split-pane-drag` 0.4 %); the pane bars take their
+  clicks themselves, so a press there never drags the window (`Window::set_titlebar_opaque_rect` in the GPUI fork,
+  as AppKit's bars answer `mouseDownCanMoveWindow` with false). View's
   Add Split View (⌃⇧=), Close this Split Pane (⌃⇧-), Separate Page from Split View, Separate All Tabs, Convert to
   Vertical or Horizontal Split View and Expand Current Split (the focused pane as a page alone, Show All Split Panes
-  bringing the others back) work, enabled as AppKit enables them (`split-vertical` 1.4 %, `split-expanded` 0.2 %,
-  `split-all-shown` 1.4 %). Add Split View shows its empty pane beside the page, ringed, with the command bar
-  centered in it, and the page chosen there takes it (`split-add` 1.8 %, `split-add-typed` 1.3 %). Not yet: pane
-  dragging by the grip, page drop zones, the pane bar's menus, renaming a split, and the focused pane's glow outside its ring.
+  bringing the others back) work, enabled as AppKit enables them (`split-vertical` 0.4 %, `split-expanded` 0.2 %,
+  `split-all-shown` 0.4 %). Add Split View shows its empty pane beside the page, ringed, with the command bar
+  centered in it, and the page chosen there takes it (`split-add` 1.3 %, `split-add-typed` 0.3 %). The focused
+  pane glows under its ring. Not yet: page drop zones, the pane bar's menus and renaming a split.
 - Developer Tools docked beside the page; extension side panel (0.08 s).
 
 ### Footer, Library and the rest

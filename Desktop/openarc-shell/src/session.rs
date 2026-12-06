@@ -22,8 +22,7 @@ use openarc_core::{
     },
     sync::model::{
         CoreFolderSnapshot, CoreSessionSnapshot, CoreSpaceSnapshot, CoreTabArchiveEntry, CoreTabPlacement,
-        CoreTabSnapshot,
-        DEFAULT_SPACE_ICON, DEFAULT_SPACE_ID,
+        CoreTabSnapshot, DEFAULT_SPACE_ICON, DEFAULT_SPACE_ID,
     },
     tab_selection::{CoreListedTab, CoreTabList},
     web::{
@@ -168,7 +167,8 @@ enum TodayGroupsPlace {
 /// The process's `--runtime-suffix=`, cleaned as the Mac app's `BrowserRuntimeIdentity` cleans it: letters, digits,
 /// `-`, `_` and `.` stay, any run of others becomes one `-`, and `-` and `.` go from the ends.
 fn runtime_suffix(arguments: impl IntoIterator<Item = String>) -> Option<String> {
-    let raw = arguments.into_iter().find_map(|argument| argument.strip_prefix("--runtime-suffix=").map(str::to_owned))?;
+    let raw =
+        arguments.into_iter().find_map(|argument| argument.strip_prefix("--runtime-suffix=").map(str::to_owned))?;
     let mut cleaned = String::new();
     let mut separated = false;
     for character in raw.trim().chars() {
@@ -304,6 +304,9 @@ pub struct Session {
     /// Today's headings and folders (`today.rs`), and Today as they last saw it, to tell a drag from other changes.
     today_groups: Vec<openarc_core::today_groups::CoreTodayGroup>,
     today_seen: Vec<openarc_core::today_groups::CoreTodaySpace>,
+    /// Pinned tabs and Favorites closed back to their row: their pages are gone until they are shown again, and a
+    /// Split View keeps them as panes it does not show, as the Mac app's `closedPinnedTabIDs`.
+    unloaded: std::collections::HashSet<TabId>,
 }
 
 impl Session {
@@ -343,6 +346,7 @@ impl Session {
             viewing: false,
             search_engine: CoreSearchEngine::Google,
             today_groups: Vec::new(),
+            unloaded: Default::default(),
             today_seen: Vec::new(),
         };
         session.restore_shown_tabs();
@@ -441,6 +445,7 @@ impl Session {
             self.touch(&previous);
         }
         self.touch(id);
+        self.unloaded.remove(id);
         let Some(tab) = self.tab_mut(id) else {
             return;
         };
@@ -544,6 +549,7 @@ impl Session {
             tab.record.pinned_url_string.clone(),
             tab.record.url_string.clone(),
         );
+        let stays = home.is_some();
         match home {
             Some(home) => {
                 if let Some(tab) = self.tab_mut(id)
@@ -552,12 +558,13 @@ impl Session {
                     tab.record.url_string = home;
                     tab.record.page_title = None;
                 }
+                self.unloaded.insert(id.to_owned());
             }
             None => self.tabs.retain(|tab| tab.id() != id),
         }
         self.selection_history.retain(|tab| tab != id);
-        // A closed pane leaves its Split View, which dissolves below two panes.
-        if self.split_groups.as_ref().is_some_and(|groups| !groups.is_empty()) {
+        // A closed pane leaves its Split View, which dissolves below two panes; a pinned one stays in it, unshown.
+        if !stays && self.split_groups.as_ref().is_some_and(|groups| !groups.is_empty()) {
             self.split_groups =
                 Some(openarc_core::split_view::removing(self.split_groups.as_deref().unwrap_or_default(), id));
         }
@@ -1238,7 +1245,8 @@ impl Session {
             .into_iter()
             .filter(|item| !matches!(item, CoreSidebarItem::Tab { id } if id == tab_id))
             .collect();
-        let Some(index) = siblings.iter().position(|item| matches!(item, CoreSidebarItem::Tab { id } if id == anchor_id))
+        let Some(index) =
+            siblings.iter().position(|item| matches!(item, CoreSidebarItem::Tab { id } if id == anchor_id))
         else {
             return false;
         };
@@ -2084,7 +2092,10 @@ mod tests {
         let mut session = sample();
         assert_eq!(session.create_space("   ", None, None), None);
         let id = session.create_space(" Reading ", Some("book"), None).unwrap();
-        assert_eq!(session.spaces.last().map(|space| (space.id.clone(), space.title.clone())), Some((id.clone(), "Reading".to_owned())));
+        assert_eq!(
+            session.spaces.last().map(|space| (space.id.clone(), space.title.clone())),
+            Some((id.clone(), "Reading".to_owned()))
+        );
         assert_eq!(session.spaces.last().unwrap().system_image_name, "book");
         assert_eq!(session.selected_space().id, id);
     }

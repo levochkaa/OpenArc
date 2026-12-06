@@ -760,14 +760,16 @@ impl BrowserWindow {
         // The rows in order with their heights; each sits at its own place, which moves when rows come or go
         // (0.12 s), and a row that comes fades in.
         let mut entries: Vec<(String, Pixels, AnyElement)> = Vec::new();
+        // A Split View is one row, at the place of whichever of its panes comes first in the sidebar; its other
+        // panes show in it.
+        let mut placed_splits = std::collections::HashSet::new();
         // A collapsed pinned section shows none of its rows; the divider stays.
         for row in rows.pinned.iter().filter(|_| !collapsed) {
             entries.push(match row {
                 SidebarRow::Tab { id, depth } => match self.split_row_members(id) {
-                    // A Split View is one row, at its first pane's place; its other panes show in it.
-                    Some(members) if members.first() != Some(id) => continue,
+                    Some(members) if !placed_splits.insert(members.clone()) => continue,
                     Some(members) => (
-                        format!("split:{id}"),
+                        format!("split:{}", members[0]),
                         theme::ROW_HEIGHT,
                         self.render_split_row(&members, *depth, width, theme, window, cx),
                     ),
@@ -799,9 +801,9 @@ impl BrowserWindow {
         for row in self.session.today_rows(&space.id) {
             entries.push(match row {
                 TodayRow::Tab { id, indent } => match self.split_row_members(&id) {
-                    Some(members) if members.first() != Some(&id) => continue,
+                    Some(members) if !placed_splits.insert(members.clone()) => continue,
                     Some(members) => (
-                        format!("split:{id}"),
+                        format!("split:{}", members[0]),
                         theme::ROW_HEIGHT,
                         self.render_split_row(&members, indent, width, theme, window, cx),
                     ),
