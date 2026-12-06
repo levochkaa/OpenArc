@@ -165,6 +165,8 @@ pub struct LibraryState {
     card_dragged: bool,
     /// Media's pictures as made small for their tiles.
     thumbnails: super::media::Thumbnails,
+    /// The section whose icon plays its motion, and since when.
+    icon_motion: Option<(LibrarySection, std::time::Instant)>,
     /// Finder's icons for downloaded files, by name extension.
     file_icons: HashMap<String, Option<std::sync::Arc<gpui::RenderImage>>>,
 }
@@ -184,6 +186,7 @@ impl Default for LibraryState {
             card_drag: None,
             card_dragged: false,
             thumbnails: Default::default(),
+            icon_motion: None,
             file_icons: HashMap::new(),
         }
     }
@@ -360,6 +363,10 @@ impl BrowserWindow {
             self.library.spaces.set(spaces, Curve::LIBRARY);
         } else {
             self.library.spaces.jump(spaces);
+        }
+        // A section that becomes the shown one plays its icon's motion as it fills in.
+        if section != self.library.last && !crate::ui::motion::reduce_motion() {
+            self.library.icon_motion = Some((section, std::time::Instant::now()));
         }
         self.library.section = Some(section);
         self.library.last = section;
@@ -780,7 +787,21 @@ impl BrowserWindow {
         let id: SharedString = format!("browser.library.section.{}", section.key()).into();
         let hovered = self.hovered_row.as_deref() == Some(id.as_ref()) && window.is_window_active();
         let tint = if selected { theme.library_section_selected_text } else { theme.library_section_text };
-        let icon = symbol(section.symbol(), 18., Weight::Regular);
+        let colors = super::library_icon::Colors {
+            outline: if selected { theme.library_section_selected_icon } else { theme.library_section_text },
+            fill: theme.library_section_selected_icon_fill,
+        };
+        let picture = self
+            .library
+            .icon_motion
+            .filter(|(playing, _)| selected && *playing == section)
+            .and_then(|(_, start)| super::library_icon::picture_at(section, start.elapsed().as_secs_f32()));
+        if picture.is_some() {
+            window.request_animation_frame();
+        } else if self.library.icon_motion.is_some_and(|(playing, _)| playing == section) {
+            self.library.icon_motion = None;
+        }
+        let icon = super::library_icon::image(section, selected, colors, window.scale_factor(), picture);
         let hover_id = id.clone();
         div()
             .id(id.clone())
@@ -796,16 +817,15 @@ impl BrowserWindow {
             .when(selected || hovered, |button| {
                 button.bg(if selected { theme.library_section_selected } else { theme.library_section_hover })
             })
-            .child(
-                div()
+            .children(icon.map(|icon| {
+                // The icon's middle sits 30.5 pt below the button's top.
+                let canvas = super::library_icon::CANVAS;
+                gpui::img(icon)
                     .absolute()
-                    .left(px(0.))
-                    .w(px(SECTION_SIZE.0))
-                    .top(px(20.))
-                    .flex()
-                    .justify_center()
-                    .child(svg().path(icon.path).w(icon.size.width).h(icon.size.height).text_color(tint)),
-            )
+                    .left(px((SECTION_SIZE.0 - canvas) / 2.))
+                    .top(px(30.5 - canvas / 2.))
+                    .size(px(canvas))
+            }))
             .child(
                 div()
                     .absolute()

@@ -253,6 +253,7 @@ mod create;
 mod header;
 mod extensions;
 mod library;
+mod library_icon;
 mod live;
 pub(crate) mod media;
 mod sidebar;
