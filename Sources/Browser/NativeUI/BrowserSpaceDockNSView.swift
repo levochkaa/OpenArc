@@ -84,6 +84,8 @@ final class BrowserSpaceDockNSView: BrowserNativeSurface {
             guard isReorderingEnabled, items.count > 1, abs(point.x - pressStart.x) > 4 else { return }
             items[pressedIndex].button.highlight(false)
             draggedID = items[pressedIndex].id
+            // The icon under the pointer moves with it: its name stays out of the way.
+            BrowserNativeTooltipPresenter.shared.isSuppressed = true
         }
         dragX = point.x
         animateLayout()
@@ -105,6 +107,7 @@ final class BrowserSpaceDockNSView: BrowserNativeSurface {
         }
         let target = targetIndex()
         self.draggedID = nil
+        BrowserNativeTooltipPresenter.shared.isSuppressed = false
         if target != pressedIndex {
             onMove(draggedID, target)
         }
