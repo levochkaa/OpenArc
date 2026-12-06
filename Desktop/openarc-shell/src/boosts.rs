@@ -208,6 +208,16 @@ impl BoostStore {
         self.set(boosts, self.enabled, urls)
     }
 
+    /// Whether pages run the Boosts (Settings ▸ Advanced ▸ Boosts).
+    pub fn is_enabled(&self) -> bool {
+        self.enabled
+    }
+
+    /// Turns every Boost on or off at once; returns what each of `urls` needs now, in order.
+    pub fn set_enabled(&mut self, enabled: bool, urls: &[String]) -> Vec<CoreBoostRefresh> {
+        self.set(self.boosts.clone(), enabled, urls)
+    }
+
     /// The list as it is now, saved, and what each page needs for it.
     fn set(&mut self, boosts: Vec<CoreBoost>, enabled: bool, urls: &[String]) -> Vec<CoreBoostRefresh> {
         if boosts == self.boosts && enabled == self.enabled {

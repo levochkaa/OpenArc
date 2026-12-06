@@ -126,7 +126,7 @@ pub(super) fn render(
                 key::BOOSTS_ENABLED,
                 true,
                 colors,
-                |_, _| {},
+                crate::ui::window::BrowserWindow::set_boosts_enabled,
             )],
             colors,
         )
