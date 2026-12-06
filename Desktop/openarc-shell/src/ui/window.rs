@@ -240,6 +240,7 @@ mod create;
 mod header;
 mod library;
 mod sidebar;
+mod split;
 
 impl crate::ui::tooltip::HasTooltips for BrowserWindow {
     fn tooltips(&mut self) -> &mut crate::ui::tooltip::Tooltips {
@@ -339,6 +340,12 @@ pub struct BrowserWindow {
     pager_swipe: Option<sidebar::PagerSwipe>,
     /// The swipe pulls the Library in rather than turning the page.
     library_swipe: bool,
+    /// Split View (`window/split.rs`): the divider held, the panes' area in the window, the pages the panes show
+    /// besides the focused one, and Add Split View's tab waiting for the command bar's page.
+    split_divider: Option<(String, usize)>,
+    split_area: Option<gpui::Bounds<Pixels>>,
+    pane_pages: Vec<PageId>,
+    pending_split_anchor: Option<String>,
     /// Sites whose sign-ins the shell never asks to keep (Never), for this run.
     never_save_passwords: std::collections::HashSet<String>,
     /// Follows the window's activation: tabs count as viewed only while it is active.
@@ -454,6 +461,10 @@ impl BrowserWindow {
             pending_space_commit: false,
             pager_swipe: None,
             library_swipe: false,
+            split_divider: None,
+            split_area: None,
+            pane_pages: Vec::new(),
+            pending_split_anchor: None,
             never_save_passwords: Default::default(),
             window_title: String::new(),
             space_pager: Animated::new(0.),
@@ -549,7 +560,8 @@ impl BrowserWindow {
         self.load_page(&tab_id, false, window, cx);
         let page = self.pages.get(&tab_id).map(|live| live.page);
         if self.shown_page != page {
-            if let Some(previous) = self.shown_page {
+            // A pane of the same Split View stays shown when focus moves to another.
+            if let Some(previous) = self.shown_page.filter(|previous| !self.pane_pages.contains(previous)) {
                 self.engine.set_hidden(previous, true);
                 if let Some(live) = self.pages.values().find(|live| live.page == previous) {
                     live.surface.hide();
@@ -560,6 +572,26 @@ impl BrowserWindow {
             }
             self.shown_page = page;
         }
+        // The other panes of a Split View show beside it; pages no longer in it hide.
+        let panes: Vec<String> =
+            self.session.split_panes(&tab_id).into_iter().filter(|pane| *pane != tab_id).collect();
+        let mut pane_pages = Vec::new();
+        for pane in &panes {
+            self.load_page(pane, false, window, cx);
+            if let Some(live) = self.pages.get(pane) {
+                self.engine.set_hidden(live.page, false);
+                pane_pages.push(live.page);
+            }
+        }
+        for previous in std::mem::take(&mut self.pane_pages) {
+            if !pane_pages.contains(&previous) && Some(previous) != self.shown_page {
+                self.engine.set_hidden(previous, true);
+                if let Some(live) = self.pages.values().find(|live| live.page == previous) {
+                    live.surface.hide();
+                }
+            }
+        }
+        self.pane_pages = pane_pages;
         if self.command_bar.is_none() {
             self.focus_page(window, cx);
         }
@@ -1102,7 +1134,16 @@ impl BrowserWindow {
                     }
                 }
             }
-            PageEvent::Focused(_) | PageEvent::AllClosed => {}
+            PageEvent::Focused(page) => {
+                // A click in a pane's page focuses that pane.
+                if let Some(tab) = tab_of(&page)
+                    && self.session.shown_tab().is_some_and(|shown| shown.id() != tab)
+                    && self.shown_split().is_some_and(|group| group.tab_ids.contains(&tab))
+                {
+                    self.focus_split_pane(&tab, window, cx);
+                }
+            }
+            PageEvent::AllClosed => {}
         }
         cx.notify();
     }
@@ -1831,17 +1872,28 @@ impl BrowserWindow {
                     self.show_current_tab(window, cx);
                 }
                 CommandBarMode::NewTab => {
-                    self.session.open_tab(&url);
+                    let opened = self.session.open_tab(&url);
+                    // Add Split View: the page joins the tab it was asked beside.
+                    if let Some(anchor) = self.pending_split_anchor.take() {
+                        self.session.open_in_split(&opened, &anchor);
+                    }
                     self.show_current_tab(window, cx);
                 }
             },
-            Suggestion::SwitchToTab { tab, .. } => self.select_tab(&tab, window, cx),
+            Suggestion::SwitchToTab { tab, .. } => match self.pending_split_anchor.take() {
+                Some(anchor) if self.session.can_open_in_split(&tab, &anchor) => {
+                    self.session.open_in_split(&tab, &anchor);
+                    self.show_current_tab(window, cx);
+                }
+                _ => self.select_tab(&tab, window, cx),
+            },
         }
         self.focus_page(window, cx);
         self.schedule_save(cx);
     }
 
     fn dismiss_command_bar(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.pending_split_anchor = None;
         if let Some(open) = self.close_command_bar(cx) {
             match open.focus_before {
                 Some(focus) if open.popup.is_none() => window.focus(&focus, cx),
@@ -2376,7 +2428,57 @@ impl Render for BrowserWindow {
                         ),
                 )
             })
-            .child(self.render_content(&theme, corners, content_left, content_width, page_frame_left, cx))
+            .child(match self.shown_split() {
+                Some(group) => {
+                    let height = window.viewport_size().height - theme::CONTENT_EDGE_INSET * 2.;
+                    self.split_area = Some(gpui::Bounds::new(
+                        point(content_left, theme::CONTENT_EDGE_INSET),
+                        gpui::size(content_width, height),
+                    ));
+                    let split = self.render_split(&group, &theme, content_left, content_width, height, window, cx);
+                    // A held divider follows the pointer anywhere in the window.
+                    let browser = cx.entity().downgrade();
+                    let dragging = self.split_divider.is_some();
+                    div()
+                        .absolute()
+                        .size_full()
+                        .child(split)
+                        .when(dragging, |area| {
+                            area.child(
+                                gpui::canvas(
+                                    |_, _, _| {},
+                                    move |_, _, window, _| {
+                                        let moved = browser.clone();
+                                        window.on_mouse_event(move |event: &gpui::MouseMoveEvent, phase, _, cx| {
+                                            if phase == gpui::DispatchPhase::Bubble {
+                                                moved
+                                                    .update(cx, |this, cx| {
+                                                        this.drag_split_divider(event.position, false, cx)
+                                                    })
+                                                    .ok();
+                                            }
+                                        });
+                                        let up = browser.clone();
+                                        window.on_mouse_event(move |event: &gpui::MouseUpEvent, phase, _, cx| {
+                                            if phase == gpui::DispatchPhase::Bubble {
+                                                up.update(cx, |this, cx| this.drag_split_divider(event.position, true, cx))
+                                                    .ok();
+                                            }
+                                        });
+                                    },
+                                )
+                                .absolute()
+                                .size_full(),
+                            )
+                        })
+                        .into_any_element()
+                }
+                None => {
+                    self.split_area = None;
+                    self.render_content(&theme, corners, content_left, content_width, page_frame_left, cx)
+                        .into_any_element()
+                }
+            })
             .children(library_panel)
             .children(hover_sidebar)
             .children(indicator)

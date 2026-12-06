@@ -1,0 +1,462 @@
+//! Split View in the window: the panes of the shown tab's group side by side, or one above the other, as the
+//! AppKit interface's `BrowserSplitPaneLayout` and `BrowserSplitPaneBarsView` lay them out: a content inset apart,
+//! each with a 32 pt bar over its page (back, forward, reload on the focused pane, the site in the middle that
+//! copies the link, close), the focused pane ringed; the dividers between them drag the sizes, snapping to equal
+//! halves within 14 pt and keeping panes at least 220 pt, and a double click evens a pair.
+
+use gpui::{
+    AnyElement, Bounds, Context, FontWeight, MouseButton, Pixels, Role, SharedString, Window, div, point, prelude::*,
+    px, size, svg,
+};
+use openarc_core::sync::model::{CoreTabSplitGroup, CoreTabSplitOrientation};
+
+use super::{BrowserWindow, PageCommand};
+use crate::ui::{
+    chrome_button::{ButtonStyle, PressEffect, chrome_button},
+    symbols::{Weight, symbol},
+    theme::{self, Theme},
+};
+
+pub const PANE_BAR: f32 = 32.;
+const MINIMUM_PANE: f32 = 220.;
+const EQUAL_SNAP: f32 = 14.;
+const FOCUS_RING: f32 = 2.;
+
+/// The sizes as fractions of the room the panes share: the group's own when they fit, else equal shares.
+fn weights(fractions: Option<&[f64]>, count: usize) -> Vec<f64> {
+    match fractions {
+        Some(sizes) if sizes.len() == count && sizes.iter().all(|size| size.is_finite() && *size > 0.) => {
+            let total: f64 = sizes.iter().sum();
+            sizes.iter().map(|size| size / total).collect()
+        }
+        _ => vec![1. / count as f64; count],
+    }
+}
+
+/// Each pane's frame in a `width` by `height` area, `gap` apart, in pane order, edges rounded so neighbors never
+/// overlap or leave a seam (`BrowserSplitPaneLayout.frames`).
+pub fn pane_frames(
+    width: f32,
+    height: f32,
+    gap: f32,
+    count: usize,
+    vertical: bool,
+    fractions: Option<&[f64]>,
+) -> Vec<Bounds<f32>> {
+    if count == 0 {
+        return Vec::new();
+    }
+    let length = if vertical { height } else { width };
+    let available = (length - gap * (count as f32 - 1.)).max(0.);
+    let mut edges = vec![0f32];
+    let mut total = 0f64;
+    for weight in weights(fractions, count) {
+        total += weight;
+        edges.push((available * total.min(1.) as f32).round());
+    }
+    edges[count] = available;
+    (0..count)
+        .map(|index| {
+            let start = edges[index] + gap * index as f32;
+            let extent = (edges[index + 1] - edges[index]).max(0.);
+            if vertical {
+                Bounds::new(point(0., start), size(width, extent))
+            } else {
+                Bounds::new(point(start, 0.), size(extent, height))
+            }
+        })
+        .collect()
+}
+
+/// The sizes after divider `index` moved so its gap centers on `position` along the axis: only its two panes
+/// change, each kept at least 220 pt, snapping to equal within 14 pt (`BrowserSplitPaneLayout.fractions`).
+pub fn moving_divider(
+    index: usize,
+    position: f32,
+    length: f32,
+    gap: f32,
+    count: usize,
+    fractions: Option<&[f64]>,
+) -> Option<Vec<f64>> {
+    if count < 2 || index + 1 >= count {
+        return None;
+    }
+    let available = (length - gap * (count as f32 - 1.)) as f64;
+    if available <= 0. {
+        return None;
+    }
+    let mut weights = weights(fractions, count);
+    let start = weights[..index].iter().sum::<f64>() * available;
+    let end = weights[..=index + 1].iter().sum::<f64>() * available;
+    let minimum = (MINIMUM_PANE as f64).min((end - start) / 2.);
+    let mut edge = ((position - gap * index as f32 - gap / 2.) as f64).max(start + minimum).min(end - minimum);
+    let middle = (start + end) / 2.;
+    if (edge - middle).abs() <= EQUAL_SNAP as f64 {
+        edge = middle;
+    }
+    weights[index] = (edge - start) / available;
+    weights[index + 1] = (end - edge) / available;
+    Some(weights)
+}
+
+/// The sizes after a divider's double click: its two neighbors even, the others kept.
+pub fn evening_divider(index: usize, count: usize, fractions: Option<&[f64]>) -> Option<Vec<f64>> {
+    if count < 2 || index + 1 >= count {
+        return None;
+    }
+    let mut weights = weights(fractions, count);
+    let pair = weights[index] + weights[index + 1];
+    weights[index] = pair / 2.;
+    weights[index + 1] = pair / 2.;
+    Some(weights)
+}
+
+/// A host as the pane bar shows it: without `www.`, or the whole address when it has none.
+fn bar_host(url: &str) -> String {
+    let host = url.split_once("://").map(|(_, rest)| {
+        let host = rest.split(['/', '?', '#']).next().unwrap_or_default();
+        // The host without its port, as `URL.host` gives it.
+        host.rsplit_once(':')
+            .filter(|(_, port)| port.chars().all(|c| c.is_ascii_digit()))
+            .map_or(host, |(host, _)| host)
+    });
+    match host {
+        Some(host) if !host.is_empty() => host.strip_prefix("www.").unwrap_or(host).to_owned(),
+        _ => url.to_owned(),
+    }
+}
+
+impl BrowserWindow {
+    /// The Split View the window shows: the shown tab's group, when it has its panes.
+    pub(super) fn shown_split(&self) -> Option<CoreTabSplitGroup> {
+        let shown = self.session.shown_tab()?;
+        self.session.split_group_of(shown.id()).filter(|group| group.tab_ids.len() > 1)
+    }
+
+    /// The panes of the shown Split View in the content area, `width` by `height`, with their pages.
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn render_split(
+        &mut self,
+        group: &CoreTabSplitGroup,
+        theme: &Theme,
+        left: Pixels,
+        width: Pixels,
+        height: Pixels,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let gap = f32::from(theme::CONTENT_EDGE_INSET);
+        let vertical = group.orientation == CoreTabSplitOrientation::Vertical;
+        let (w, h) = (f32::from(width), f32::from(height));
+        let frames = pane_frames(w, h, gap, group.tab_ids.len(), vertical, group.fractions.as_deref());
+        let focused = self.session.shown_tab().map(|tab| tab.id().to_owned());
+        let mut area =
+            div().id("browser.split").absolute().left(left).w(width).top(theme::CONTENT_EDGE_INSET).h(height);
+        for (index, (tab_id, frame)) in group.tab_ids.iter().zip(&frames).enumerate() {
+            let is_focused = focused.as_deref() == Some(tab_id.as_str());
+            let page = self.pages.get(tab_id).map(|live| {
+                live.surface.set_offset(point(px(0.), px(0.)), cx);
+                live.surface.element()
+            });
+            let bar = self.render_pane_bar(tab_id, is_focused, px(frame.size.width), theme, window, cx);
+            let pane_id = SharedString::from(format!("browser.split.pane.{tab_id}"));
+            let focus_tab = tab_id.clone();
+            area = area.child(
+                div()
+                    .id(pane_id.clone())
+                    .accessibility_id(pane_id)
+                    .absolute()
+                    .left(px(frame.origin.x))
+                    .top(px(frame.origin.y))
+                    .w(px(frame.size.width))
+                    .h(px(frame.size.height))
+                    .rounded(theme::CONTENT_RADIUS)
+                    .bg(theme.content_background)
+                    .shadow(vec![gpui::BoxShadow {
+                        color: gpui::hsla(0., 0., 0., 0.25),
+                        offset: point(px(0.), px(-1.)),
+                        blur_radius: px(3.),
+                        spread_radius: px(0.),
+                        inset: false,
+                    }])
+                    .child(bar)
+                    .children(page.map(|page| {
+                        div()
+                            .absolute()
+                            .left(px(0.))
+                            .top(px(PANE_BAR))
+                            .w(px(frame.size.width))
+                            .h(px((frame.size.height - PANE_BAR).max(0.)))
+                            .child(page)
+                    }))
+                    // The focused pane's ring, over its page's edge.
+                    .when(is_focused, |pane| {
+                        pane.child(
+                            div()
+                                .absolute()
+                                .size_full()
+                                .rounded(theme::CONTENT_RADIUS)
+                                .border(px(FOCUS_RING))
+                                .border_color(theme.split_focused_pane_border),
+                        )
+                        // The grip that drags the pane, 24 × 2 at the top's middle.
+                        .child(
+                            div()
+                                .absolute()
+                                .left(px(((frame.size.width - 24.) / 2.).round()))
+                                .top(px(3.))
+                                .w(px(24.))
+                                .h(px(2.))
+                                .rounded(px(1.))
+                                .bg(theme.secondary_text),
+                        )
+                    })
+                    .on_mouse_down(
+                        MouseButton::Left,
+                        cx.listener(move |this, _, window, cx| {
+                            if this.session.shown_tab().is_none_or(|tab| tab.id() != focus_tab) {
+                                this.focus_split_pane(&focus_tab, window, cx);
+                            }
+                        }),
+                    ),
+            );
+            // The divider after this pane: its whole gap takes the drag.
+            if index + 1 < frames.len() {
+                area = area.child(self.render_divider_between(group, index, frame, &frames[index + 1], vertical, cx));
+            }
+        }
+        area.into_any_element()
+    }
+
+    fn render_divider_between(
+        &mut self,
+        group: &CoreTabSplitGroup,
+        index: usize,
+        first: &Bounds<f32>,
+        second: &Bounds<f32>,
+        vertical: bool,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let (x, y, w, h) = if vertical {
+            let top = first.origin.y + first.size.height;
+            (first.origin.x, top, first.size.width, second.origin.y - top)
+        } else {
+            let left = first.origin.x + first.size.width;
+            (left, first.origin.y, second.origin.x - left, first.size.height)
+        };
+        let group_id = group.id.clone();
+        let even_group = group.id.clone();
+        let count = group.tab_ids.len();
+        let fractions = group.fractions.clone();
+        div()
+            .id(SharedString::from(format!("browser.split.divider.{index}")))
+            .role(Role::Splitter)
+            .accessibility_id(format!("browser.split.divider.{index}"))
+            .absolute()
+            .left(px(x))
+            .top(px(y))
+            .w(px(w))
+            .h(px(h))
+            .when(vertical, |divider| divider.cursor_row_resize())
+            .when(!vertical, |divider| divider.cursor_col_resize())
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(move |this, event: &gpui::MouseDownEvent, _, cx| {
+                    if event.click_count == 2 {
+                        if let Some(even) = evening_divider(index, count, fractions.as_deref())
+                            && this.session.set_split_fractions(&even_group, even)
+                        {
+                            this.schedule_save(cx);
+                        }
+                    } else {
+                        this.split_divider = Some((group_id.clone(), index));
+                    }
+                    cx.stop_propagation();
+                    cx.notify();
+                }),
+            )
+            .into_any_element()
+    }
+
+    /// The pointer moved with a divider held: the two panes beside it take the room on either side of it.
+    pub(super) fn drag_split_divider(&mut self, position: gpui::Point<Pixels>, released: bool, cx: &mut Context<Self>) {
+        let Some((group_id, index)) = self.split_divider.clone() else { return };
+        if released {
+            self.split_divider = None;
+            self.schedule_save(cx);
+            return;
+        }
+        let Some(group) = self.shown_split().filter(|group| group.id == group_id) else { return };
+        let Some(area) = self.split_area else { return };
+        let vertical = group.orientation == CoreTabSplitOrientation::Vertical;
+        let gap = f32::from(theme::CONTENT_EDGE_INSET);
+        let (along, length) = if vertical {
+            (f32::from(position.y - area.origin.y), f32::from(area.size.height))
+        } else {
+            (f32::from(position.x - area.origin.x), f32::from(area.size.width))
+        };
+        if let Some(fractions) =
+            moving_divider(index, along, length, gap, group.tab_ids.len(), group.fractions.as_deref())
+            && self.session.set_split_fractions(&group_id, fractions)
+        {
+            cx.notify();
+        }
+    }
+
+    /// A pane's bar: back and forward, reload on the focused pane, the site in the middle, which copies the link,
+    /// and close at the end.
+    fn render_pane_bar(
+        &mut self,
+        tab_id: &str,
+        focused: bool,
+        width: Pixels,
+        theme: &Theme,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let Some(tab) = self.session.tab(tab_id).cloned() else { return div().into_any_element() };
+        let style = ButtonStyle::current_url(theme);
+        let button = |name: &'static str, symbol_name: &'static str, label: &'static str, enabled: bool| {
+            (format!("browser.split.pane-bar.{name}.{tab_id}"), symbol_name, label, enabled)
+        };
+        let buttons = [
+            button("back", "chevron.left", "Back", tab.can_go_back),
+            button("forward", "chevron.right", "Forward", tab.can_go_forward),
+        ];
+        let y = px(((PANE_BAR - 28.) / 2.).round());
+        let mut bar = div()
+            .id(SharedString::from(format!("browser.split.pane-bar.{tab_id}")))
+            .role(Role::Toolbar)
+            .accessibility_id(format!("browser.split.pane-bar.{tab_id}"))
+            .aria_label(tab.display_title())
+            .absolute()
+            .left(px(0.))
+            .top(px(0.))
+            .w(width)
+            .h(px(PANE_BAR));
+        let mut x = px(4.);
+        for (id, symbol_name, label, enabled) in buttons {
+            let action = if symbol_name == "chevron.left" { PageCommand::Back } else { PageCommand::Forward };
+            let pane = tab_id.to_owned();
+            bar = bar.child(
+                chrome_button(id.clone(), symbol_name, style, PressEffect::None, enabled, theme, window, cx)
+                    .role(Role::Button)
+                    .accessibility_id(id)
+                    .aria_label(label)
+                    .absolute()
+                    .left(x)
+                    .top(y)
+                    .on_click(cx.listener(move |this, _, _, _| this.pane_command(&pane, action))),
+            );
+            x += px(28.);
+        }
+        if focused {
+            let pane = tab_id.to_owned();
+            let loading = tab.loading;
+            let id = format!("browser.split.pane-bar.reload.{tab_id}");
+            bar = bar.child(
+                chrome_button(
+                    id.clone(),
+                    if loading { "xmark" } else { "arrow.clockwise" },
+                    style,
+                    PressEffect::None,
+                    true,
+                    theme,
+                    window,
+                    cx,
+                )
+                .role(Role::Button)
+                .accessibility_id(id)
+                .aria_label(if loading { "Stop Loading" } else { "Reload" })
+                .absolute()
+                .left(x)
+                .top(y)
+                .on_click(cx.listener(move |this, _, _, _| {
+                    this.pane_command(&pane, if loading { PageCommand::Stop } else { PageCommand::Reload })
+                })),
+            );
+        }
+        let close_id = format!("browser.split.pane-bar.close.{tab_id}");
+        let close_tab = tab_id.to_owned();
+        bar = bar.child(
+            chrome_button(close_id.clone(), "xmark", style, PressEffect::None, true, theme, window, cx)
+                .role(Role::Button)
+                .accessibility_id(close_id)
+                .aria_label("Close Split Pane")
+                .absolute()
+                .right(px(4.))
+                .top(y)
+                .on_click(cx.listener(move |this, _, window, cx| this.close_tab_id(&close_tab, window, cx))),
+        );
+        // The site in the middle, between the buttons on either side.
+        let link = symbol("link", 11., Weight::Semibold);
+        let copy_url = tab.url().to_owned();
+        let host_id = format!("browser.split.pane-bar.copy-url.{tab_id}");
+        bar.child(
+            div().absolute().left(px(0.)).w(width).top(y).h(px(28.)).flex().justify_center().child(
+                div()
+                    .id(SharedString::from(host_id.clone()))
+                    .role(Role::Button)
+                    .accessibility_id(host_id)
+                    .aria_label("Copy URL")
+                    .max_w((width - px(4. + 28. * 3. + 4.) * 2.).max(px(0.)))
+                    .h(px(28.))
+                    .flex()
+                    .items_center()
+                    .gap(px(4.))
+                    .child(div().w(px(14.)).flex().justify_center().child(
+                        svg().path(link.path).w(link.size.width).h(link.size.height).text_color(theme.secondary_text),
+                    ))
+                    .child(
+                        div()
+                            .text_size(px(12.))
+                            .font_weight(FontWeight::MEDIUM)
+                            .text_color(if focused { theme.primary_text } else { theme.secondary_text })
+                            .truncate()
+                            .child(bar_host(tab.url())),
+                    )
+                    .on_click(cx.listener(move |_, _, _, cx| {
+                        if !copy_url.is_empty() {
+                            cx.write_to_clipboard(gpui::ClipboardItem::new_string(copy_url.clone()));
+                        }
+                    })),
+            ),
+        )
+        .into_any_element()
+    }
+
+    fn pane_command(&self, tab_id: &str, command: PageCommand) {
+        if let Some(live) = self.pages.get(tab_id) {
+            self.engine.command(live.page, command);
+        }
+    }
+
+    /// A pane takes the window's focus: it is the tab the window shows and acts on.
+    pub(super) fn focus_split_pane(&mut self, tab_id: &str, window: &mut Window, cx: &mut Context<Self>) {
+        self.session.set_split_focus(tab_id);
+        self.select_tab(tab_id, window, cx);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn panes_share_the_room_and_dividers_keep_their_rules() {
+        let frames = pane_frames(1000., 600., 10., 2, false, None);
+        assert_eq!(frames[0].origin.x, 0.);
+        assert_eq!(frames[0].size.width, 495.);
+        assert_eq!(frames[1].origin.x, 505.);
+        assert_eq!(frames[1].size.width, 495.);
+        // Near the middle the divider snaps to equal panes; far off, a pane keeps at least 220 pt.
+        let snapped = moving_divider(0, 505., 1000., 10., 2, None).unwrap();
+        assert!((snapped[0] - 0.5).abs() < 1e-9);
+        let squeezed = moving_divider(0, 10., 1000., 10., 2, None).unwrap();
+        assert!((squeezed[0] * 990. - 220.).abs() < 1e-6, "{squeezed:?}");
+        let even = evening_divider(0, 2, Some(&[0.3, 0.7])).unwrap();
+        assert_eq!(even, vec![0.5, 0.5]);
+        assert_eq!(bar_host("https://www.example.com/a"), "example.com");
+        assert_eq!(bar_host("http://openarc-parity.localhost:47731/x"), "openarc-parity.localhost");
+    }
+}

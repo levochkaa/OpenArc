@@ -33,6 +33,7 @@ use openarc_core::{
     },
 };
 
+mod split;
 mod today;
 
 pub use today::{TODAY_FOLDER_PREFIX, TodayRow};
@@ -555,6 +556,11 @@ impl Session {
             None => self.tabs.retain(|tab| tab.id() != id),
         }
         self.selection_history.retain(|tab| tab != id);
+        // A closed pane leaves its Split View, which dissolves below two panes.
+        if self.split_groups.as_ref().is_some_and(|groups| !groups.is_empty()) {
+            self.split_groups =
+                Some(openarc_core::split_view::removing(self.split_groups.as_deref().unwrap_or_default(), id));
+        }
         let shown_here = self.shown.get(&self.selected_space).is_some_and(|shown| shown == id);
         self.shown.retain(|_, shown| shown != id);
         if shown_here && let Some(next) = next {
@@ -1213,8 +1219,38 @@ impl Session {
             spaces: Some(spaces),
             pinned_tab_folders: Some(self.folders.clone()),
             tabs: self.tabs.iter().map(|tab| tab.record.clone()).collect(),
-            split_groups: None,
+            split_groups: self.split_groups.clone(),
         }
+    }
+
+    /// Puts a tab right after another in that one's section and folder, as the Mac app's `placeTab` does for a
+    /// Split View's new pane.
+    pub(crate) fn place_after(&mut self, tab_id: &str, anchor_id: &str) -> bool {
+        let Some(anchor) = self.tab(anchor_id).cloned() else { return false };
+        let container = CoreSidebarContainer {
+            section: section_of(anchor.record.placement),
+            space_id: (!anchor.is_favorite()).then(|| anchor.space_id().to_owned()),
+            folder_id: anchor.record.pinned_folder_id.clone(),
+        };
+        let siblings: Vec<CoreSidebarItem> = self
+            .tree()
+            .items(container.clone())
+            .into_iter()
+            .filter(|item| !matches!(item, CoreSidebarItem::Tab { id } if id == tab_id))
+            .collect();
+        let Some(index) = siblings.iter().position(|item| matches!(item, CoreSidebarItem::Tab { id } if id == anchor_id))
+        else {
+            return false;
+        };
+        let before = siblings.get(index + 1).cloned();
+        self.drop_tab(
+            tab_id,
+            container,
+            before,
+            anchor.space_id().to_owned(),
+            anchor.record.placement,
+            anchor.record.pinned_folder_id.clone(),
+        )
     }
 
     fn tree(&self) -> Arc<CoreSidebarTree> {

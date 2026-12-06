@@ -763,9 +763,20 @@ impl BrowserWindow {
         // A collapsed pinned section shows none of its rows; the divider stays.
         for row in rows.pinned.iter().filter(|_| !collapsed) {
             entries.push(match row {
-                SidebarRow::Tab { id, depth } => {
-                    (format!("tab:{id}"), theme::ROW_HEIGHT, self.render_tab_row(id, *depth, width, theme, window, cx))
-                }
+                SidebarRow::Tab { id, depth } => match self.split_row_members(id) {
+                    // A Split View is one row, at its first pane's place; its other panes show in it.
+                    Some(members) if members.first() != Some(id) => continue,
+                    Some(members) => (
+                        format!("split:{id}"),
+                        theme::ROW_HEIGHT,
+                        self.render_split_row(&members, *depth, width, theme, window, cx),
+                    ),
+                    None => (
+                        format!("tab:{id}"),
+                        theme::ROW_HEIGHT,
+                        self.render_tab_row(id, *depth, width, theme, window, cx),
+                    ),
+                },
                 SidebarRow::Folder { id, title, depth, expanded } => (
                     format!("folder:{id}"),
                     theme::ROW_HEIGHT,
@@ -787,9 +798,19 @@ impl BrowserWindow {
         // Today, with its groups' headings and folders (`session/today.rs`).
         for row in self.session.today_rows(&space.id) {
             entries.push(match row {
-                TodayRow::Tab { id, indent } => {
-                    (format!("tab:{id}"), theme::ROW_HEIGHT, self.render_tab_row(&id, indent, width, theme, window, cx))
-                }
+                TodayRow::Tab { id, indent } => match self.split_row_members(&id) {
+                    Some(members) if members.first() != Some(&id) => continue,
+                    Some(members) => (
+                        format!("split:{id}"),
+                        theme::ROW_HEIGHT,
+                        self.render_split_row(&members, indent, width, theme, window, cx),
+                    ),
+                    None => (
+                        format!("tab:{id}"),
+                        theme::ROW_HEIGHT,
+                        self.render_tab_row(&id, indent, width, theme, window, cx),
+                    ),
+                },
                 TodayRow::Folder { id, title, expanded } => (
                     format!("folder:{id}"),
                     theme::ROW_HEIGHT,
@@ -1502,6 +1523,8 @@ enum TabMenuAction {
     CopyLink,
     NewFolder(Vec<String>),
     NewTodayFolder(Vec<String>),
+    AddSplitView,
+    OpenInSplitView(String),
     MoveToTodayFolder(String),
     RemoveFromTodayGroup,
     Rename,
@@ -1597,15 +1620,21 @@ impl BrowserWindow {
             // Editing the address needs a prompt the shell does not have yet.
             items.push((MenuItem::new("Edit Pinned URL…", false).nested(1), TabMenuAction::None));
         }
-        // Split View is not in the shell yet: its items show as AppKit lists them, unavailable.
+        // Split View: the shown tab asks for a page beside it; another tab opens beside the shown one.
         let split_item = match shown.as_deref() {
-            Some(shown) if shown == tab_id => Some("Add Split View"),
-            Some(_) => Some("Open in Split View"),
+            Some(shown) if shown == tab_id => {
+                let room = self.session.split_panes(tab_id).len() < openarc_core::split_view::MAXIMUM_PANES;
+                Some((MenuItem::new("Add Split View", room), TabMenuAction::AddSplitView))
+            }
+            Some(shown) => Some((
+                MenuItem::new("Open in Split View", self.session.can_open_in_split(tab_id, shown)),
+                TabMenuAction::OpenInSplitView(shown.to_owned()),
+            )),
             None => None,
         };
-        if let Some(title) = split_item {
+        if let Some(item) = split_item.clone() {
             items.push((MenuItem::separator(), TabMenuAction::None));
-            items.push((MenuItem::new(title, false), TabMenuAction::None));
+            items.push(item);
         }
         let spaces = self.session.spaces_for_moving(tab_id);
         let can_duplicate = self.session.can_duplicate(tab_id);
@@ -1684,6 +1713,18 @@ impl BrowserWindow {
                 self.session.create_folder(&ids);
                 self.show_current_tab(window, cx);
                 self.schedule_save(cx);
+                return;
+            }
+            TabMenuAction::AddSplitView => {
+                self.pending_split_anchor = Some(tab_id.to_owned());
+                window.dispatch_action(Box::new(super::NewTab), cx);
+                return;
+            }
+            TabMenuAction::OpenInSplitView(anchor) => {
+                if self.session.open_in_split(tab_id, &anchor).is_some() {
+                    self.show_current_tab(window, cx);
+                    self.schedule_save(cx);
+                }
                 return;
             }
             TabMenuAction::NewTodayFolder(ids) => {
@@ -2252,6 +2293,98 @@ impl BrowserWindow {
         self.session.set_url(tab_id, &pinned);
         self.schedule_save(cx);
         cx.notify();
+    }
+}
+
+impl BrowserWindow {
+    /// The panes of the Split View a sidebar tab is in, when it has more than one.
+    fn split_row_members(&self, tab_id: &str) -> Option<Vec<String>> {
+        self.session.split_group_of(tab_id).map(|group| group.tab_ids).filter(|members| members.len() > 1)
+    }
+
+    /// A Split View's row: a chip a pane, in pane order, the focused one lit while the split shows, as the AppKit
+    /// row's `update(split:)` lays them out: 4 pt in and apart, 28 pt tall, sharing the row's width.
+    fn render_split_row(
+        &mut self,
+        members: &[String],
+        depth: usize,
+        width: Pixels,
+        theme: &Theme,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let shown = self.session.shown_tab().map(|tab| tab.id().to_owned());
+        let selected = shown.as_ref().is_some_and(|shown| members.contains(shown));
+        let indent = theme::FOLDER_INDENT * depth as f32;
+        let count = members.len() as f32;
+        let available = (width - indent - px(8.) - px(4.) * (count - 1.)).max(px(0.));
+        let chip_width = (available / count).floor();
+        let row_id: SharedString = format!("browser.sidebar.split.{}", members[0]).into();
+        let hovered = self.row_hovered(&row_id, window);
+        let hover_id = row_id.clone();
+        let mut row = div()
+            .id(row_id.clone())
+            .role(Role::Group)
+            .accessibility_id(row_id)
+            .aria_label(format!(
+                "Split View: {}",
+                members
+                    .iter()
+                    .filter_map(|id| self.session.tab(id))
+                    .map(|tab| tab.display_title())
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            ))
+            .relative()
+            .w(width)
+            .h(theme::ROW_HEIGHT)
+            .rounded(theme::ROW_RADIUS)
+            .when(selected, |row| row.bg(theme.row_selected))
+            .when(hovered && !selected, |row| row.bg(theme.row_hover))
+            .on_hover(cx.listener(move |this, hovered: &bool, _, cx| this.set_hovered_row(&hover_id, *hovered, cx)));
+        let mut x = indent + px(4.);
+        for member in members {
+            let Some(tab) = self.session.tab(member).cloned() else { continue };
+            let focused = selected && shown.as_deref() == Some(member.as_str());
+            let chip_id: SharedString = format!("browser.sidebar.split-member.{member}").into();
+            let pane = member.clone();
+            row = row.child(
+                div()
+                    .id(chip_id.clone())
+                    .role(Role::Button)
+                    .accessibility_id(chip_id)
+                    .aria_label(tab.display_title())
+                    .absolute()
+                    .left(x)
+                    .top((theme::ROW_HEIGHT - px(28.)) / 2.)
+                    .w(chip_width)
+                    .h(px(28.))
+                    .rounded(px(8.))
+                    .bg(if focused { theme.split_chip_focused } else { theme.split_chip })
+                    .child(div().absolute().left(px(7.)).top(px(6.)).size(px(16.)).child(page_icon(tab.url(), theme)))
+                    .child(
+                        div()
+                            .absolute()
+                            .left(px(7. + 16. + 6.))
+                            .right(px(7.))
+                            .top(px(5.5))
+                            .h(px(17.))
+                            .text_size(px(12.5))
+                            .font_weight(gpui::FontWeight::MEDIUM)
+                            .text_color(theme.primary_text)
+                            .truncate()
+                            .child(tab.display_title()),
+                    )
+                    .on_mouse_down(
+                        MouseButton::Left,
+                        cx.listener(move |this, _, window, cx| {
+                            this.focus_split_pane(&pane, window, cx);
+                        }),
+                    ),
+            );
+            x += chip_width + px(4.);
+        }
+        row.into_any_element()
     }
 }
 

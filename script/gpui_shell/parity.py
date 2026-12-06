@@ -566,6 +566,10 @@ SCENARIO: list[dict] = [
      "capture": "window", "settle": 1.0},
     {"name": "archive-section", "press": "browser.library.section.archive", "settle": 1.0},
     {"name": "archive-restored", "press_label_only": "Orange", "settle": 1.5},
+    # Open in Split View: Orange beside the page shown, focused; then ⌘W closes that pane.
+    {"name": "split-open", "menu": "browser.sidebar.tab.", "label": "Orange", "choose": "Open in Split View",
+     "right_click": True, "settle": 2.0, "pointer": True},
+    {"name": "split-closed", "keys": ["cmd", "w"], "settle": 1.5, "pointer": True},
     # Tabs ▸ New Folder…: an empty folder after the pinned rows, its name a field at once; then named.
     {"name": "new-folder", "menubar_press": "Tabs > New Folder…", "gpui_action": "openarc::NewFolder",
      "capture": "window", "settle": 1.2},
