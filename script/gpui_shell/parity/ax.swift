@@ -346,6 +346,12 @@ case "swipe":
         post(2, dx / Double(steps)) // changed
     }
     post(4, 0) // ended
+case "raiseall":
+    // Raises every window of the app over other apps' windows, back to front as AX lists them front first, so
+    // the front one stays in front.
+    for window in windows.reversed() {
+        AXUIElementPerformAction(window, kAXRaiseAction as CFString)
+    }
 case "pinch":
     // A pinch on a trackpad at a screen point (top-left origin): a gesture that begins, zooms by `step` in each of
     // `count` events and ends, through the system's event stream to the window under the pointer.

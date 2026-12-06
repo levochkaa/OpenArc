@@ -203,19 +203,34 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   (`browser.windows.additional`, `restoreWindowsOnLaunch`), and the Window menu lists each by its title (the
   Space's without a tab). The front window sets the menus and takes the control file's commands (`windows` lists
   the windows). Steps `new-window` 0.9 %, `new-window-bar-closed` 0.2 %, `new-window-tab` 0.2 % (the first window
-  0.1 %), `new-window-closed` 0.1 %, the frames alike. Left: the Window menu lists the windows newest first (AppKit
-  oldest first, as GPUI sets a new menu each time the front window changes); a tab dragged to another window or out
-  of every window; a new window's Favorites show their icons where AppKit's show placeholders until loaded; ⌘` is
-  the system's and stays unchecked (it needs the copy in front).
-- Small window (the standalone `BrowserPeekPanel`). GPUI (`ui/small_window.rs`): File ▸ New Small Window (⌥⌘N)
-  opens it in the screen's top right corner (its share of the visible area, 1185 x 832 pt on a 1728 x 1084 pt one,
-  820 x 640 pt at least), its address field taking the keyboard; its bar has the window controls, the address pill
-  with the host, Copy Link and the extension and split buttons, and Open in <Space> ⌘O, which opens the page as a
-  tab of the front window and closes the small window. An Option-Command-click opens a link in one when the person
-  set it so (the shim's `openURLString:disposition:userGesture:`; unchecked, as it needs a real click with the keys
-  held). Steps `small-window` 0.3 % at the same frame, `small-window-opened-in` 0.1 %. Left: AppKit asks where to go
-  in a launcher bar at the screen's top right first (`BrowserLittleWindowLauncher`), the shell in the window's own
-  field; Open in's Space menu, find, zoom and the closing of small windows unused for a while; links from other
+  0.1 %), `new-window-closed` 0.1 %, the frames alike. The Window menu lists the windows oldest first: AppKit
+  lists them anew, front first, each time GPUI sets the menus, and `openarc-native` puts them back in the order they
+  opened (`window-menu-order`, the same items in the same order). A sidebar tab let go outside its window goes to
+  the window on top at that point, as the screen says (another app's window over it counts as none): a window of the
+  profile shows it, its page coming along; a Blank Window opens its address as a tab and a Today tab leaves the
+  window it came from. Let go where no window of the app is, it opens in a new Blank Window there (40 pt left of
+  the point, its top 20 pt above, at its window's size). Steps `tab-move-out` 0.1 % (the new window at the same frame,
+  the first window 0.1 %) and `tab-move-to-window` 0.1 %, real pointer drags; in that run the window behind lay under
+  another app's window at the drop, so both copies opened a Blank Window there too, and a drop onto another window of
+  the app (`ax raiseall` now lifts the copy's windows first) is still unchecked live. Left: the drop line in the
+  other window's sidebar (the tab keeps its place there; AppKit puts it at the line), several tabs at once, a Today tab's live page
+  into a Blank Window (it loads anew); a new window's Favorites show their icons where AppKit's show placeholders
+  until loaded; ⌘` is the system's and stays unchecked (it needs the copy in front).
+- Blank windows (`BrowserWindowMode.blank`). GPUI: File ▸ Blank Window (⌃⌘N), and a tab dragged out of every
+  window, open a window of the profile outside its Spaces with a session of its own that nothing saves, its tabs
+  under This Window, its title Blank Window; before anything is typed its command bar offers the profile window's
+  latest pages after its own. Steps `blank-window` 1.2 % (the command bar's suggestions: the same pages, the
+  profile's own recent order), `blank-window-page` 0.1 %, `blank-window-closed` 0.1 %.
+- Small window (the standalone `BrowserPeekPanel`). GPUI (`ui/small_window.rs`): File ▸ New Small Window (⌥⌘N) first
+  asks where to go in a command bar 490 pt wide, 20 pt from the visible area's top right corner, above every window
+  (`BrowserLittleWindowLauncher`; Escape or a click elsewhere closes it), then opens the page in a small window in
+  that corner (its share of the visible area, 1185 x 832 pt on a 1728 x 1084 pt one, 820 x 640 pt at least); its bar
+  has the window controls, the address pill with the host, Copy Link and the extension and split buttons, and Open in
+  <Space> ⌘O, which opens the page as a tab of the front window and closes the small window. An Option-Command-click
+  opens a link in one when the person set it so (the shim's `openURLString:disposition:userGesture:`; unchecked, as it
+  needs a real click with the keys held). Steps `small-window` 0.3 % at the same frame (the page typed into the bar),
+  `small-window-opened-in` 0.1 %. Left: the launcher's own curve and look, unchecked (the step captures the small
+  window); Open in's Space menu, find, zoom and the closing of small windows unused for a while; links from other
   apps, which go through link rules.
 - Peek (`BrowserPeekPanel` over a window, Shift-click). GPUI (`ui/peek.rs`, `window/peek.rs`): the shim takes a
   Shift-click's new-window link (`browser.settings.peekEnabled`) to the window whose page it is; the card is a clear

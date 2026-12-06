@@ -1354,6 +1354,12 @@ def play_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
         result["menu_missing"] = [item for item in appkit if item not in gpui]
         result["menu_extra"] = [item for item in gpui if item not in appkit]
         result["differs"] = round((len(result["menu_missing"]) + len(result["menu_extra"])) / max(len(appkit), 1), 4)
+        if step.get("window_items"):
+            # The windows the Window menu lists, in its order.
+            listed = {kind: [item for item in items if item.startswith("Window >")] for kind, items in menus.items()}
+            result["window_items"] = listed
+            if listed["appkit"] != listed["gpui"]:
+                result["differs"] = 1.0
         return result
     if "menu" in step:
         frame = hover_frame({"hover": step["menu"], "label": step.get("label", "")}, copies)
@@ -1487,7 +1493,8 @@ WINDOW_STEPS: list[dict] = [
     {"name": "new-window-bar-closed", "windows": "keys", "keys": ["escape"], "settle": 1.0},
     {"name": "new-window-tab", "windows": "click", "press": "browser.sidebar.tab.", "label": "Orange", "settle": 2.0},
     {"name": "new-window-closed", "windows": "close", "settle": 1.5},
-    # File ▸ New Small Window, a page typed into it, then Open in, which makes it a tab of the window.
+    # File ▸ New Small Window, a page typed into the bar it asks with first, then Open in, which makes the small
+    # window's page a tab of the window.
     {"name": "small-window", "windows": "small", "url": "openarc-parity.localhost:47731/green.html", "settle": 2.5},
     {"name": "small-window-opened-in", "windows": "press", "press": "browser.peek.open-in", "settle": 2.0},
     # File ▸ New Incognito Window: a slate window without Spaces asking where to go; a page there; its close.
@@ -1499,6 +1506,29 @@ WINDOW_STEPS: list[dict] = [
 ]
 SCENARIO.extend(WINDOW_STEPS)
 
+# A sidebar tab carried out of its window with the real pointer: into the window behind, which shows it, and past
+# every window, which opens a Blank Window with it there.
+TAB_MOVE_STEPS: list[dict] = [
+    {"name": "tab-move-window", "windows": "new", "settle": 1.5},
+    {"name": "tab-move-bar-closed", "windows": "keys", "keys": ["escape"], "settle": 1.0},
+    # Both windows in the Window menu, the first one first.
+    {"name": "window-menu-order", "menubar": True, "window_items": True},
+    # The first window's left edge, which the new window (28 pt right and down) leaves uncovered.
+    {"name": "tab-move-to-window", "windows": "drag_out", "press": "browser.sidebar.tab.", "label": "Orange",
+     "to": [WINDOW_FRAME[0] + 12, WINDOW_FRAME[1] + 400], "settle": 2.0, "pointer": True},
+    {"name": "tab-move-window-closed", "windows": "close", "settle": 1.5},
+    {"name": "tab-move-out", "windows": "drag_out", "press": "browser.sidebar.tab.", "label": "Violet",
+     "to": [WINDOW_FRAME[0] + WINDOW_FRAME[2] + 200, WINDOW_FRAME[1] + 300], "settle": 2.5, "pointer": True},
+    {"name": "tab-move-out-closed", "windows": "close", "settle": 1.5},
+    # File ▸ Blank Window: a window of the profile without Spaces, its own tabs under This Window.
+    {"name": "blank-window", "windows": "new", "menu_path": "File > Blank Window",
+     "gpui_action": "openarc::NewBlankWindow", "settle": 1.5},
+    {"name": "blank-window-page", "windows": "keys", "type": "openarc-parity.localhost:47731/violet.html",
+     "keys": ["return"], "settle": 2.5},
+    {"name": "blank-window-closed", "windows": "close", "settle": 1.5},
+]
+SCENARIO.extend(TAB_MOVE_STEPS)
+
 # Where a window's close button sits, in points from its top left: both draw their controls in the sidebar.
 CLOSE_BUTTON = (22, 23)
 
@@ -1509,6 +1539,28 @@ def browser_windows(copy: Copy) -> list[dict]:
     found = [w for w in found if w.get("layer") == 0 and w.get("is_on_screen") and w["bounds"]["width"] > 400
              and w.get("title") != "OpenArc Engine Host"]
     return sorted(found, key=lambda w: w["window_id"])
+
+
+def drag_pointer(copy: Copy, start: tuple, end: tuple) -> None:
+    """The real pointer presses at `start`, carries to `end` (screen points) in 30 steps and lets go, the copy in
+    front with all its windows."""
+    run(["/usr/bin/swift", "-e", "import AppKit; _ = NSRunningApplication(processIdentifier: "
+         f"{copy.pid})?.activate(options: [])"], check=False)
+    time.sleep(0.5)
+    # Every window of the copy over the other apps', as a person who sees them all would have them.
+    run([str(BIN / "ax"), "raiseall", str(copy.pid)], check=False)
+    time.sleep(0.5)
+    script = ("import CoreGraphics; import Foundation\n"
+              f"let s = CGPoint(x: {start[0]}, y: {start[1]}); let e = CGPoint(x: {end[0]}, y: {end[1]})\n"
+              "func post(_ t: CGEventType, _ p: CGPoint) { CGEvent(mouseEventSource: nil, mouseType: t, "
+              "mouseCursorPosition: p, mouseButton: .left)?.post(tap: .cghidEventTap); usleep(16000) }\n"
+              "post(.mouseMoved, s); post(.leftMouseDown, s)\n"
+              "for i in 1...30 { let f = Double(i) / 30; post(.leftMouseDragged, CGPoint(x: s.x + (e.x - s.x) * f, "
+              "y: s.y + (e.y - s.y) * f)) }\n"
+              "post(.leftMouseUp, e)\n")
+    run(["/usr/bin/swift", "-e", script], check=False)
+    note_own_input()
+    time.sleep(0.3)
 
 
 def click_in_window(copy: Copy, window: dict, x: float, y: float) -> None:
@@ -1541,7 +1593,7 @@ def windows_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
             if not wait_until(lambda: len(browser_windows(copy)) > len(windows), 10, 0.3):
                 result[f"{copy.kind}_problem"] = "no new window"
         elif step["windows"] == "small":
-            # AppKit asks where to go in a bar first; the shell's window asks in its own address field.
+            # Both ask where to go in a bar at the screen's top right first.
             if copy.gpui:
                 answer = copy.control("action openarc::NewSmallWindow")
                 if answer != "ok":
@@ -1555,7 +1607,8 @@ def windows_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
             if not wait_until(lambda: len(browser_windows(copy)) > len(windows), 10, 0.3):
                 result[f"{copy.kind}_problem"] = "no small window"
         elif step["windows"] == "press":
-            if not copy.press(step["press"]):
+            # GPUI builds a new window's accessibility tree once a client asks for it.
+            if not wait_until(lambda: copy.press(step["press"]), 5, 0.5):
                 result[f"{copy.kind}_problem"] = f"pressing {step['press']} failed"
             wait_until(lambda: len(browser_windows(copy)) < len(windows), 10, 0.3)
         elif step["windows"] == "keys":
@@ -1579,6 +1632,19 @@ def windows_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
                     result[f"{copy.kind}_problem"] = answer
             else:
                 click_in_window(copy, newest, x + width / 2 - bounds["x"], y + height / 2 - bounds["y"])
+        elif step["windows"] == "drag_out" and newest:
+            # The real pointer carries the newest window's row to a point of the screen (`to`, in points), the copy in
+            # front, and lets go there.
+            bounds = newest["bounds"]
+            rows = [e for e in copy.elements(step["press"]) if e["label"].startswith(step.get("label", ""))
+                    and e["frame"] and bounds["x"] <= e["frame"][0] < bounds["x"] + bounds["width"]
+                    and bounds["y"] <= e["frame"][1] < bounds["y"] + bounds["height"]]
+            if not rows:
+                result[f"{copy.kind}_problem"] = f"no element {step['press']}* labelled {step.get('label')!r}"
+                continue
+            x, y, width, height = rows[0]["frame"]
+            drag_pointer(copy, (x + 40, y + height / 2), tuple(step["to"]))
+            wait_until(lambda: len(browser_windows(copy)) != len(windows), 3, 0.3)
         elif step["windows"] == "close" and newest and len(windows) > 1:
             click_in_window(copy, newest, *CLOSE_BUTTON)
             if not wait_until(lambda: len(browser_windows(copy)) < len(windows), 10, 0.3):
@@ -1600,7 +1666,7 @@ def windows_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
         result.update(compare(name, shots["appkit"], shots["gpui"], out))
     else:
         result["differs"] = 1.0
-    if step["windows"] in ("click", "press"):
+    if step["windows"] in ("click", "press", "drag_out"):
         # The first window, whose tab's page went to the new one.
         first = {copy.kind: copy.capture(out / f"{name}-first.{copy.kind}.png") for copy in copies}
         result["first_window"] = compare(f"{name}-first", first["appkit"], first["gpui"], out)
