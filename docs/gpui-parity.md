@@ -692,9 +692,17 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   shell yet (its button does nothing), so nothing but the control file makes a second Boost of a site.
 - Picture in Picture. The Chrome engine's video window (`video_overlay_window_native_widget_mac.mm`) hides Chrome's
   controls and posts `OpenArcPictureInPictureStateDidChange` for the app to draw its own over the video
-  (`BrowserPictureInPictureWindow`: the site's host on top, play, seek, volume, pinch and scroll to resize). The
-  shell has none of that window yet: a video it sends to Picture in Picture plays in the engine's window without
-  controls.
+  (`BrowserPictureInPictureWindow`). GPUI (`ui/pip.rs`, `openarc-native`'s `pip`): a clear borderless window over the
+  video window, its child, at its level, with the same continuous 6 pt corners and border: the site's host on top
+  (no icon), Back to Tab, Minimize and Close spelled out by width; play, ten seconds either way, the tracks or a call's
+  microphone, hang-up and camera; the seek bar, the time, mute and the level; Skip Ad. The controls fade (0.2 s) 3 s
+  after the pointer stops while the video plays and hide the pointer; a drag moves the video window, rubber-banded
+  past the screen's edges, and a fast release throws it into a corner on the same spring; its edges, a pinch and
+  ⌘-scroll resize it, two fingers move it; a double click goes back to the tab. The button that closed the window
+  decides whether the tab shows (`media::PictureInPictureExit`). Steps `pip-open` 1.4 % (the video window with its
+  controls, a muted still video stopped at 0:05; title glyphs drift by AppKit's 0.1 pt kerning), `pip-back` 0.1 %.
+  Left: a press does not shrink a key to 0.95; the gestures and the idle fade are unchecked against AppKit with the
+  real pointer.
 - Settings; About; onboarding; import; task manager.
 - The mini players over the footer (`BrowserMiniPlayerNSView`): a page with sound in the background, a call or a
   video gets a row with its controls above the dock, and the list ends above it. GPUI: `window/mini_player.rs` over

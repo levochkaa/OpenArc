@@ -1389,6 +1389,8 @@ def play_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
         return tray_remove_step(step, copies, out)
     if "windows" in step:
         return windows_step(step, copies, out)
+    if "pip" in step:
+        return pip_step(step, copies, out)
     if step.get("popup") and ("press" in step or "press_label_only" in step):
         # A press that opens a panel of its own, as the + over the dock does.
         for copy in copies:
@@ -1596,6 +1598,75 @@ def windows_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
         # The first window, whose tab's page went to the new one.
         first = {copy.kind: copy.capture(out / f"{name}-first.{copy.kind}.png") for copy in copies}
         result["first_window"] = compare(f"{name}-first", first["appkit"], first["gpui"], out)
+    return result
+
+
+# MARK: - Picture in Picture
+
+# A muted video (video.html) goes to Picture in Picture when the window picks another tab; the page stops it at 0:05
+# there, so both copies show the same time and keep their controls up. Each copy's video window and the controls over
+# it are captured together; Back to Tab closes the window and shows the video's tab again.
+PIP_STEPS: list[dict] = [
+    {"name": "pip-video-open", "keys": ["cmd", "l"], "settle": 0.5},
+    {"name": "pip-video", "type": "openarc-parity.localhost:47731/video.html\n", "settle": 3.0},
+    {"name": "pip-open", "pip": "press", "press": "browser.sidebar.tab.", "label": "Orange", "settle": 3.0},
+    {"name": "pip-back", "pip": "press_label", "press_label": "Back to Tab", "settle": 2.0},
+    {"name": "pip-video-closed", "keys": ["cmd", "w"], "settle": 1.0},
+]
+SCENARIO.extend(PIP_STEPS)
+
+
+def pip_windows(copy: Copy) -> list[dict]:
+    """The copy's Picture in Picture window and the controls over it at its frame, back to front."""
+    found = cua("list_windows", {"pid": copy.pid}).get("windows", [])
+    floating = [w for w in found if w.get("is_on_screen") and 0 < w.get("layer", 0) < 100
+                and w["bounds"]["width"] >= 200]
+    if not floating:
+        return []
+    video = max(floating, key=lambda w: w["bounds"]["width"] * w["bounds"]["height"])
+    return sorted((w for w in floating if w["bounds"] == video["bounds"]), key=lambda w: -w.get("z_index", 0))
+
+
+def pip_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
+    name = step["name"]
+    result: dict = {"name": name}
+    for copy in copies:
+        if step["pip"] == "press_label":
+            # GPUI builds a new window's accessibility tree once a client asks for it.
+            pressed = wait_until(lambda: run([str(BIN / "ax"), "presslabel", str(copy.pid), step["press_label"]],
+                                             check=False).returncode == 0, 5, 0.5)
+            note_own_input()
+            if not pressed:
+                result[f"{copy.kind}_problem"] = f"no button {step['press_label']!r}"
+        else:
+            problem = act(step, copy)
+            if problem:
+                result[f"{copy.kind}_problem"] = problem
+    time.sleep(step.get("settle", 1.0))
+    shots: dict = {}
+    for copy in copies:
+        windows = pip_windows(copy)
+        result[f"{copy.kind}_pip"] = ([round(windows[0]["bounds"][key]) for key in ("x", "y", "width", "height")]
+                                      if windows else None)
+        if not windows:
+            continue
+        # The video and the clear window over it, composed as the screen shows them.
+        picture = None
+        for index, window in enumerate(windows):
+            path = out / f"{name}.{copy.kind}.layer{index}.png"
+            run(["/usr/sbin/screencapture", "-x", "-o", f"-l{window['window_id']}", str(path)])
+            layer = Image.open(path).convert("RGBA")
+            picture = layer if picture is None else Image.alpha_composite(picture, layer.resize(picture.size))
+        path = out / f"{name}.{copy.kind}.png"
+        picture.convert("RGB").save(path)
+        shots[copy.kind] = path
+    if len(shots) == 2:
+        result.update(compare(name, shots["appkit"], shots["gpui"], out))
+    elif shots:
+        result["differs"] = 1.0
+    main = {copy.kind: copy.capture(out / f"{name}-window.{copy.kind}.png") for copy in copies}
+    result["window"] = compare(f"{name}-window", main["appkit"], main["gpui"], out)
+    result.setdefault("differs", result["window"]["differs"])
     return result
 
 

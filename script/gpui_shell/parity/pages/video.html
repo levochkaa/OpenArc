@@ -1,0 +1,15 @@
+<!doctype html>
+<meta charset=utf-8>
+<title>Video</title>
+<style>html,body{margin:0;height:100%;background:#1c1c1e;display:grid;place-items:center}video{width:640px;height:360px}</style>
+<body>
+<!-- A still picture with a silent track, muted: nothing here plays sound. -->
+<video src="video.webm" muted autoplay loop playsinline></video>
+<script>
+const video = document.querySelector("video");
+video.addEventListener("playing", () => { document.title = "Video playing"; });
+// In Picture in Picture the video stops at 0:05, so both windows show the same time and keep their controls.
+video.addEventListener("enterpictureinpicture", () => {
+  setTimeout(() => { video.pause(); video.currentTime = 5; }, 300);
+});
+</script>
