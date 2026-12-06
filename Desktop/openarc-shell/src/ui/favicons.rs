@@ -1,5 +1,5 @@
 //! Site icons: the icon each page showed last, as the engine recorded it in the profile's Favicons database, read
-//! through the Rust core (`CoreHistoryStore::page_icons`), the way the AppKit interface's `BrowserFaviconCache` gets
+//! through the Rust core (`CoreHistoryStore::page_own_icon`), the way the AppKit interface's `BrowserFaviconCache` gets
 //! the recorded ones.
 
 use std::{
@@ -34,8 +34,7 @@ pub fn icon(page_url: &str) -> Option<Arc<RenderImage>> {
         return known;
     }
     let image = STORE.get().and_then(|store| {
-        let data = store.page_icons(vec![page_url.to_owned()]).remove(page_url)?;
-        decode(&data)
+        decode(&store.page_own_icon(page_url)?)
     });
     ICONS.with(|icons| icons.borrow_mut().insert(page_url.to_owned(), image.clone()));
     image

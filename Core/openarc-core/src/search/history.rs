@@ -475,20 +475,7 @@ impl CoreHistoryStore {
 /// The page's own favicon before touch icons, which are larger but drawn on a plate; a page never visited
 /// takes its site's icon.
 fn icon(connection: &Connection, url: &str) -> rusqlite::Result<Option<Vec<u8>>> {
-    let own = connection
-        .query_row(
-            "SELECT b.image_data
-            FROM favicon_bitmaps b
-            JOIN icon_mapping m ON m.icon_id = b.icon_id
-            JOIN favicons f ON f.id = b.icon_id
-            WHERE m.page_url = ?
-            ORDER BY f.icon_type = 1 DESC, b.width DESC
-            LIMIT 1",
-            [url],
-            |row| Ok(f::blob(row, "image_data")),
-        )
-        .optional()?
-        .flatten();
+    let own = own_icon(connection, url)?;
     if own.is_some() {
         return Ok(own);
     }
@@ -507,6 +494,36 @@ fn icon(connection: &Connection, url: &str) -> rusqlite::Result<Option<Vec<u8>>>
         )
         .optional()?
         .flatten())
+}
+
+/// The page's own favicon before touch icons, and nothing for a page without one.
+fn own_icon(connection: &Connection, url: &str) -> rusqlite::Result<Option<Vec<u8>>> {
+    Ok(connection
+        .query_row(
+            "SELECT b.image_data
+            FROM favicon_bitmaps b
+            JOIN icon_mapping m ON m.icon_id = b.icon_id
+            JOIN favicons f ON f.id = b.icon_id
+            WHERE m.page_url = ?
+            ORDER BY f.icon_type = 1 DESC, b.width DESC
+            LIMIT 1",
+            [url],
+            |row| Ok(f::blob(row, "image_data")),
+        )
+        .optional()?
+        .flatten())
+}
+
+impl CoreHistoryStore {
+    /// The page's own saved icon, without its site's for a page that has none: a sidebar row of a page without an
+    /// icon shows the plain square, as the Mac app's rows do.
+    pub fn page_own_icon(&self, url: &str) -> Option<Vec<u8>> {
+        let path = self.history_file()?.with_file_name("Favicons");
+        if !f::exists(&path) {
+            return None;
+        }
+        own_icon(&open_for_reading(&path).ok()?, url).ok().flatten()
+    }
 }
 
 #[uniffi::export]
