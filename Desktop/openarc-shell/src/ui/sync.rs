@@ -498,7 +498,9 @@ fn prepare(host: &SyncHost, cx: &mut App) {
 fn perform(event: HostEvent, cx: &mut App) {
     match event {
         HostEvent::Snapshot(snapshot) => super::window::windows::apply_synced_session(snapshot, cx),
-        HostEvent::ArchiveChanged | HostEvent::MobileTabsChanged => {}
+        HostEvent::ArchiveChanged => super::window::windows::archive_did_change(cx),
+        // Nothing in the shell shows another device's mobile tabs yet.
+        HostEvent::MobileTabsChanged => {}
         HostEvent::BoostsChanged => apply_synced_boosts(cx),
         HostEvent::Succeeded(_) => {
             if let Some(runtime) = sync_runtime(cx) {

@@ -787,6 +787,18 @@ pub(crate) fn apply_synced_session(mut snapshot: openarc_core::sync::model::Core
     }
 }
 
+/// Sync changed the archive: the Library's archived tabs read again (`syncArchiveDidChange`).
+pub(crate) fn archive_did_change(cx: &mut App) {
+    for handle in profile_windows(cx) {
+        handle
+            .update(cx, |view, _, cx| {
+                view.library.archive_revision += 1;
+                cx.notify();
+            })
+            .ok();
+    }
+}
+
 /// What the front window's command bar suggests for `query` in a new tab, for the small window's launcher.
 pub(crate) fn front_suggestions(query: &str, cx: &App) -> Vec<crate::ui::command_bar::Suggestion> {
     let Some(front) = front(cx) else { return Vec::new() };
