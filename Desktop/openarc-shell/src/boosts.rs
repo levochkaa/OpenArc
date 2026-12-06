@@ -1,7 +1,7 @@
 //! Boosts: a site's own look and behavior (colors, a font, text size and case, its own CSS and JavaScript, and the
 //! page elements the user zapped), kept where the Mac app keeps them (`BrowserUserPreferencesStore.boosts`): the
 //! app's defaults under `browser.settings.boosts`, with the switch for all of them under
-//! `browser.settings.boostsEnabled`. The Rust core reads and writes the list, matches a page to its boost and makes
+//! `browser.settings.boostsEnabled`. The Rust core reads and writes the list, matches a page to its boosts and makes
 //! the scripts that add one to a page; this keeps the list and saves every change at once. No GPUI here, so it is
 //! tested on its own.
 
@@ -63,6 +63,25 @@ pub fn new_boost(host: &str) -> CoreBoost {
     }
 }
 
+/// The Boost an editor or zapping works on, as the Mac app's `BrowserBoostTarget`: its identity, and the site it is
+/// for until it is saved. A site may keep several Boosts, each with its own identity.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct BoostTarget {
+    pub id: String,
+    pub host: String,
+}
+
+impl BoostTarget {
+    /// A new Boost for `host`, beside those the site has.
+    pub fn new(host: &str) -> Self {
+        Self { id: crate::session::new_id(), host: host.to_owned() }
+    }
+
+    pub fn of(boost: &CoreBoost) -> Self {
+        Self { id: boost.sync_id.clone(), host: boost.host.clone() }
+    }
+}
+
 thread_local! {
     static SHARED: std::rc::Rc<std::cell::RefCell<BoostStore>> =
         std::rc::Rc::new(std::cell::RefCell::new(BoostStore::load()));
@@ -110,24 +129,40 @@ impl BoostStore {
         &self.boosts
     }
 
-    pub fn boost(&self, host: &str) -> Option<&CoreBoost> {
-        self.boosts.iter().find(|boost| boost.host == host)
+    /// The Boost with this identity.
+    pub fn boost(&self, id: &str) -> Option<&CoreBoost> {
+        self.boosts.iter().find(|boost| boost.sync_id == id)
     }
 
-    /// The host's Boost, or an empty one that is not saved yet.
-    pub fn boost_or_new(&self, host: &str) -> CoreBoost {
-        self.boost(host).cloned().unwrap_or_else(|| new_boost(host))
+    /// The Boost `target` names, or an empty one for its site that is not saved yet.
+    pub fn boost_or_new(&self, target: &BoostTarget) -> CoreBoost {
+        self.boost(&target.id)
+            .cloned()
+            .unwrap_or_else(|| CoreBoost { sync_id: target.id.clone(), ..new_boost(&target.host) })
     }
 
-    /// The boost of the page's closest domain that has one, on or off.
-    pub fn matching(&self, url: &str) -> Option<&CoreBoost> {
-        let host = host_of_url(url)?;
-        candidate_hosts(&host).iter().find_map(|candidate| self.boost(candidate))
+    /// The page's Boosts: those of its site, or of the closest domain above it that has any, on or off, in the
+    /// order they were made.
+    pub fn matching(&self, url: &str) -> Vec<&CoreBoost> {
+        let Some(host) = host_of_url(url) else { return Vec::new() };
+        candidate_hosts(&host)
+            .iter()
+            .map(|candidate| self.boosts.iter().filter(|boost| &boost.host == candidate).collect::<Vec<_>>())
+            .find(|found| !found.is_empty())
+            .unwrap_or_default()
     }
 
-    /// The host whose Boost a page edits: the closest existing one, else the page's own site.
+    /// The host whose Boosts a page edits: the closest one that has any, else the page's own site.
     pub fn editable_host(&self, url: &str) -> Option<String> {
-        self.matching(url).map(|boost| boost.host.clone()).or_else(|| host_of_url(url))
+        self.matching(url).first().map(|boost| boost.host.clone()).or_else(|| host_of_url(url))
+    }
+
+    /// Edit Boost and the page tools: the page's first Boost, or a new one for its site when it has none.
+    pub fn page_target(&self, url: &str) -> Option<BoostTarget> {
+        match self.matching(url).first() {
+            Some(boost) => Some(BoostTarget::of(boost)),
+            None => host_of_url(url).map(|host| BoostTarget::new(&host)),
+        }
     }
 
     /// The scripts a new document of the address runs, stylesheet first.
@@ -135,33 +170,41 @@ impl BoostStore {
         self.active.document_scripts(url.to_owned())
     }
 
-    /// Changes the host's Boost, creating it first. A Boost left with nothing to add and no name goes. Returns what
-    /// each of `urls` needs now, in order.
+    /// Changes the Boost `target` names, creating it for its site first. A Boost left with nothing to add and no name
+    /// goes; the site's other Boosts stay as they are. Returns what each of `urls` needs now, in order.
     pub fn update(
         &mut self,
-        host: &str,
+        target: &BoostTarget,
         urls: &[String],
         change: impl FnOnce(&mut CoreBoost),
     ) -> Vec<CoreBoostRefresh> {
-        let Some(host) = core::normalized_host(host.to_owned()) else {
+        let existing = self.boost(&target.id);
+        let Some(host) = core::normalized_host(existing.map_or(&target.host, |boost| &boost.host).clone()) else {
             return vec![CoreBoostRefresh::None; urls.len()];
         };
-        let mut boost = self.boost_or_new(&host);
+        let mut boost = self.boost_or_new(target);
         change(&mut boost);
+        boost.sync_id.clone_from(&target.id);
         let boosts = core::boosts_putting(self.boosts.clone(), boost, host);
         self.set(boosts, self.enabled, urls)
     }
 
-    /// Puts the host's Boost back as it was: `None` removes it.
-    pub fn restore(&mut self, host: &str, boost: Option<CoreBoost>, urls: &[String]) -> Vec<CoreBoostRefresh> {
+    /// Puts the Boost back as it was: `None` removes it.
+    pub fn restore(
+        &mut self,
+        target: &BoostTarget,
+        boost: Option<CoreBoost>,
+        urls: &[String],
+    ) -> Vec<CoreBoostRefresh> {
         match boost {
-            Some(boost) => self.update(host, urls, |current| *current = boost),
-            None => self.remove(host, urls),
+            Some(boost) => self.update(target, urls, |current| *current = boost),
+            None => self.remove(&target.id, urls),
         }
     }
 
-    pub fn remove(&mut self, host: &str, urls: &[String]) -> Vec<CoreBoostRefresh> {
-        let boosts = self.boosts.iter().filter(|boost| boost.host != host).cloned().collect();
+    /// Removes the Boost with this identity, leaving its site's others.
+    pub fn remove(&mut self, id: &str, urls: &[String]) -> Vec<CoreBoostRefresh> {
+        let boosts = self.boosts.iter().filter(|boost| boost.sync_id != id).cloned().collect();
         self.set(boosts, self.enabled, urls)
     }
 
@@ -192,12 +235,12 @@ impl BoostStore {
     }
 }
 
-/// Zapping in one tab's page: each clicked element joins the host's Boost.
+/// Zapping in one tab's page: each clicked element joins one of the site's Boosts.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ZapSession {
     pub id: u64,
     pub tab: String,
-    pub host: String,
+    pub target: BoostTarget,
     pub missed_polls: u32,
 }
 
@@ -223,27 +266,32 @@ mod tests {
 
     const PAGE: &str = "http://openarc-parity.localhost:47731/red.html";
 
+    fn target(id: &str, host: &str) -> BoostTarget {
+        BoostTarget { id: id.to_owned(), host: host.to_owned() }
+    }
+
     #[test]
     fn a_page_edits_its_own_site_until_a_parent_domain_has_a_boost() {
         let mut store = BoostStore::with(Vec::new(), true);
         assert_eq!(store.editable_host(PAGE).as_deref(), Some("openarc-parity.localhost"));
         assert_eq!(store.editable_host("https://www.example.com/a").as_deref(), Some("example.com"));
         assert_eq!(store.editable_host("openarc://notes/1"), None);
-        store.update("example.com", &[], |boost| boost.css = "body { color: red }".to_owned());
+        store.update(&target("a", "example.com"), &[], |boost| boost.css = "body { color: red }".to_owned());
         assert_eq!(store.editable_host("https://docs.example.com/").as_deref(), Some("example.com"));
+        assert_eq!(store.page_target("https://docs.example.com/"), Some(target("a", "example.com")));
+        assert_eq!(store.page_target("openarc://notes/1"), None);
     }
 
     #[test]
     fn an_edit_restyles_the_sites_pages_and_new_javascript_reloads_them() {
         let mut store = BoostStore::with(Vec::new(), true);
         let urls = vec![PAGE.to_owned(), "https://example.com/".to_owned()];
-        let refreshes = store.update("openarc-parity.localhost", &urls, |boost| {
-            boost.css = "body { background: teal }".to_owned();
-        });
+        let teal = target("teal", "openarc-parity.localhost");
+        let refreshes = store.update(&teal, &urls, |boost| boost.css = "body { background: teal }".to_owned());
         assert!(matches!(refreshes[0], CoreBoostRefresh::Restyle { .. }));
         assert_eq!(refreshes[1], CoreBoostRefresh::None);
         assert_eq!(store.document_scripts(PAGE).len(), 1);
-        let refreshes = store.update("openarc-parity.localhost", &urls, |boost| boost.java_script = "1".to_owned());
+        let refreshes = store.update(&teal, &urls, |boost| boost.java_script = "1".to_owned());
         assert_eq!(refreshes[0], CoreBoostRefresh::Reload);
         assert_eq!(store.document_scripts(PAGE).len(), 2);
     }
@@ -251,15 +299,40 @@ mod tests {
     #[test]
     fn a_boost_left_empty_goes_and_an_unchanged_one_is_not_saved() {
         let mut store = BoostStore::with(Vec::new(), true);
-        store.update("example.com", &[], |_| {});
+        let site = target("a", "example.com");
+        store.update(&site, &[], |_| {});
         assert!(store.boosts().is_empty());
-        store.update("example.com", &[], |boost| boost.zapped_selectors.push("#ad".to_owned()));
+        store.update(&site, &[], |boost| boost.zapped_selectors.push("#ad".to_owned()));
         assert_eq!(store.boosts().len(), 1);
-        let before = store.boost("example.com").cloned();
-        store.update("example.com", &[], |boost| boost.zapped_selectors.clear());
+        let before = store.boost("a").cloned();
+        store.update(&site, &[], |boost| boost.zapped_selectors.clear());
         assert!(store.boosts().is_empty());
-        store.restore("example.com", before, &[]);
-        assert_eq!(store.boost("example.com").map(|boost| boost.zapped_selectors.len()), Some(1));
+        store.restore(&site, before, &[]);
+        assert_eq!(store.boost("a").map(|boost| boost.zapped_selectors.len()), Some(1));
+    }
+
+    #[test]
+    fn a_site_keeps_several_boosts_each_on_its_own() {
+        let mut store = BoostStore::with(Vec::new(), true);
+        let first = target("first", "openarc-parity.localhost");
+        let second = BoostTarget::new("openarc-parity.localhost");
+        store.update(&first, &[], |boost| boost.css = "h1 { color: teal }".to_owned());
+        store.update(&second, &[], |boost| {
+            boost.css = "p { color: navy }".to_owned();
+            boost.title = Some("Second".to_owned());
+        });
+        let ids: Vec<&str> = store.matching(PAGE).iter().map(|boost| boost.sync_id.as_str()).collect();
+        assert_eq!(ids, ["first", second.id.as_str()], "Both apply, in the order they were made");
+        let scripts = store.document_scripts(PAGE);
+        assert!(scripts[0].contains("teal") && scripts[0].contains("navy"));
+        // Edit Boost opens the first; a change of one leaves the other.
+        assert_eq!(store.page_target(PAGE), Some(first.clone()));
+        store.update(&second, &[], |boost| boost.is_enabled = false);
+        assert!(store.boost("first").is_some_and(|boost| boost.is_enabled));
+        assert!(!store.document_scripts(PAGE)[0].contains("navy"));
+        store.remove("first", &[]);
+        assert_eq!(store.boosts().len(), 1);
+        assert_eq!(store.boost(&second.id).and_then(|boost| boost.title.as_deref()), Some("Second"));
     }
 
     #[test]
@@ -268,7 +341,7 @@ mod tests {
         boost.css = "p {}".to_owned();
         let store = BoostStore::with(vec![boost], false);
         assert!(store.document_scripts(PAGE).is_empty());
-        assert!(store.matching(PAGE).is_some());
+        assert!(!store.matching(PAGE).is_empty());
     }
 
     #[test]

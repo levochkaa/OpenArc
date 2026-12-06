@@ -21,7 +21,7 @@ use resvg::tiny_skia::{
 };
 
 use crate::{
-    boosts::{self, BoostStore},
+    boosts::{self, BoostStore, BoostTarget},
     ui::{
         code_editor::{CodeEditor, CodeEditorEvent},
         symbols::{Weight, symbol},
@@ -364,7 +364,7 @@ fn wheel_image(tint: Option<&CoreBoostTint>, palette: &Palette, scale: f32) -> O
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum BoostEditorEvent {
-    /// The host's Boost as it is now; `None` takes it away.
+    /// The editor's Boost as it is now; `None` takes it away.
     Set(Option<CoreBoost>),
     Close,
     /// Escape: zapping ends first, then the editor closes.
@@ -409,7 +409,7 @@ struct Button<'a> {
 }
 
 pub struct BoostEditor {
-    host: String,
+    target: BoostTarget,
     store: Rc<RefCell<BoostStore>>,
     focus_handle: FocusHandle,
     /// Changes this editor can take back, newest last.
@@ -439,9 +439,9 @@ impl Focusable for BoostEditor {
 }
 
 impl BoostEditor {
-    pub fn new(host: String, store: Rc<RefCell<BoostStore>>, height: f32, cx: &mut Context<Self>) -> Self {
+    pub fn new(target: BoostTarget, store: Rc<RefCell<BoostStore>>, height: f32, cx: &mut Context<Self>) -> Self {
         Self {
-            host,
+            target,
             store,
             focus_handle: cx.focus_handle(),
             undo: Vec::new(),
@@ -458,17 +458,17 @@ impl BoostEditor {
         }
     }
 
-    pub fn host(&self) -> &str {
-        &self.host
+    pub fn target(&self) -> &BoostTarget {
+        &self.target
     }
 
     fn boost(&self) -> CoreBoost {
-        self.store.borrow().boost_or_new(&self.host)
+        self.store.borrow().boost_or_new(&self.target)
     }
 
     /// The height the controls need now.
     pub fn wanted_height(&self, window: &Window) -> f32 {
-        let zapped = self.store.borrow().boost(&self.host).map_or(0, |boost| boost.zapped_selectors.len());
+        let zapped = self.store.borrow().boost(&self.target.id).map_or(0, |boost| boost.zapped_selectors.len());
         height(self.advanced, self.zapping.then(|| zap_hint_height(window)), zapped)
     }
 
@@ -493,7 +493,7 @@ impl BoostEditor {
     }
 
     fn record_undo(&mut self) {
-        self.undo.push(self.store.borrow().boost(&self.host).cloned());
+        self.undo.push(self.store.borrow().boost(&self.target.id).cloned());
     }
 
     /// Takes back the last change.
@@ -644,7 +644,7 @@ impl BoostEditor {
 
     fn show_title_menu(&mut self, below: (f32, f32), window: &mut Window, cx: &mut Context<Self>) {
         use openarc_native::MenuItem;
-        let has_content = self.store.borrow().boost(&self.host).is_some_and(boosts::has_content);
+        let has_content = self.store.borrow().boost(&self.target.id).is_some_and(boosts::has_content);
         let items = vec![
             MenuItem::new("Rename this Boost…", true),
             MenuItem::new("Reset All Edits", has_content),
@@ -1107,8 +1107,8 @@ impl Render for BoostEditor {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let palette = Palette::for_window(window);
         let dark = matches!(window.appearance(), gpui::WindowAppearance::Dark | gpui::WindowAppearance::VibrantDark);
-        let stored = self.store.borrow().boost(&self.host).cloned();
-        let boost = stored.clone().unwrap_or_else(|| boosts::new_boost(&self.host));
+        let stored = self.store.borrow().boost(&self.target.id).cloned();
+        let boost = stored.clone().unwrap_or_else(|| self.store.borrow().boost_or_new(&self.target));
         let colors = boost.colors.clone().unwrap_or_else(default_colors);
         let title = boosts::display_title(&boost);
         let title_fit = text_width(&title, 13., FontWeight::SEMIBOLD, window).ceil() + 4. + 12. + 5. + 16.;

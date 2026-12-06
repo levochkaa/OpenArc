@@ -14,9 +14,10 @@
 //!   extension-action <id>      what the engine says the extension's action did, as its JSON
 //!   space-profile <folder>     Set Profile on the selected Space, asking first as the menu does
 //!   state                      what the window shows, as one line of JSON (the Space's theme as stored)
-//!   boosts                     the Boosts, `host on|off title css:<bytes> js:<bytes> zapped:<count>` a line, then the
-//!                              host whose editor shows
-//!   edit-boost                 New Boost for the shown page, as the + menu's
+//!   boosts                     the Boosts, `host on|off title css:<bytes> js:<bytes> zapped:<count> id:<id>` a line,
+//!                              then the Boost whose editor shows, `editor: host id:<id>`
+//!   edit-boost                 Edit Boost for the shown page (its first Boost or a new one), as the + menu's
+//!   new-boost                  one more Boost for the shown page's site, as the site control center's New Boost…
 //!   boost-css <css>            the open editor's Boost takes this CSS, as the code panel's
 //!   type-boost-code <text>     types into the code panel's editor (`\n` for a new line), as its keys do
 
@@ -155,6 +156,10 @@ impl BrowserWindow {
                 self.edit_current_site_boost(&super::EditBoost, window, cx);
                 "ok".to_owned()
             }
+            "new-boost" => {
+                self.new_current_site_boost(window, cx);
+                "ok".to_owned()
+            }
             "type-boost-code" => {
                 if self.type_boost_code(&argument.replace("\\n", "\n"), cx) {
                     "ok".to_owned()
@@ -163,9 +168,9 @@ impl BrowserWindow {
                 }
             }
             "boost-css" => {
-                let Some(host) = self.boost_editor_host() else { return "error: no Boost editor".to_owned() };
+                let Some(target) = self.boost_editor_target() else { return "error: no Boost editor".to_owned() };
                 let css = argument.to_owned();
-                self.boost_code_from_control(&host, css, cx);
+                self.boost_code_from_control(&target, css, cx);
                 "ok".to_owned()
             }
             _ => format!("error: unknown command {command}"),
