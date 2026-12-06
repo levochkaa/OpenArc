@@ -399,11 +399,15 @@ impl BrowserWindow {
                     let task = cx.spawn(async move |this, cx| {
                         cx.background_executor().timer(LONG_PRESS).await;
                         this.update(cx, |this, cx| {
-                            if let Some(motion) = this.mini_players.motion.get_mut(&tab) {
-                                motion.long_pressed = true;
-                                motion.hold = None;
+                            let Some(motion) = this.mini_players.motion.get_mut(&tab) else { return };
+                            motion.long_pressed = true;
+                            motion.hold = None;
+                            // The pointer left the player while the button was held: the player closed, and the
+                            // volume row stays shut rather than open under a player nobody points at.
+                            if !motion.expanded {
+                                return;
                             }
-                            let shows = this.mini_players.motion.get(&tab).is_some_and(|motion| motion.shows_volume);
+                            let shows = motion.shows_volume;
                             this.set_mini_player_volume_shown(&tab, !shows, cx);
                         })
                         .ok();
