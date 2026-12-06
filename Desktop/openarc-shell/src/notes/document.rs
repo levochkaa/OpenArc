@@ -319,14 +319,15 @@ impl Document {
             .collect()
     }
 
-    /// The marks typing at `offset` takes: the character's before it in its paragraph, else the one after.
+    /// The marks typing at `offset` takes: the character's before it, a line break's too (which took the marks
+    /// typed before it), else the first one's; never a link or a picture.
     pub fn typing_marks(&self, offset: usize) -> Marks {
-        let paragraph = self.paragraph_range(self.paragraph_at(offset));
-        if offset > paragraph.start {
+        let offset = offset.min(self.text.len());
+        if offset > 0 {
             let before = self.text[..offset].chars().next_back().map_or(1, char::len_utf8);
             return self.marks_at(offset - before).for_typing();
         }
-        if offset < paragraph.end { self.marks_at(offset).for_typing() } else { Marks::default() }
+        if offset < self.text.len() { self.marks_at(offset).for_typing() } else { Marks::default() }
     }
 
     fn style(&mut self, marks: &Marks) -> u16 {
@@ -488,6 +489,33 @@ impl Document {
             change(&mut marks);
             self.marks[offset] = self.style(&marks);
         }
+    }
+
+    /// Links an address typed just before `end` once a space or line break follows it, as the Mac app's text
+    /// detects links while typing: a word starting with `http://`, `https://`, `mailto:` or `www.`, its closing
+    /// punctuation left out. Returns whether it linked one.
+    pub fn link_typed_address(&mut self, end: usize) -> bool {
+        let start = self.paragraph_range(self.paragraph_at(end)).start;
+        let before = &self.text[start..end];
+        let word_start = before.rfind(char::is_whitespace).map_or(0, |index| index + 1);
+        let word = before[word_start..].trim_end_matches(['.', ',', ';', ':', '!', '?', ')', '"', '\'']);
+        let lower = word.to_ascii_lowercase();
+        let address = if ["http://", "https://", "mailto:"]
+            .iter()
+            .any(|scheme| lower.starts_with(scheme) && lower.len() > scheme.len())
+        {
+            word.to_owned()
+        } else if lower.starts_with("www.") && word.len() > 4 && word[4..].contains('.') {
+            format!("http://{word}")
+        } else {
+            return false;
+        };
+        let range = start + word_start..start + word_start + word.len();
+        if self.link_at(range.start).is_some() {
+            return false;
+        }
+        self.set_link(Some(&address), &range);
+        true
     }
 
     // MARK: Shortcuts
@@ -676,6 +704,18 @@ mod tests {
     }
 
     #[test]
+    fn typed_addresses_link() {
+        let mut document = Document::from_markdown("see https://example.com/a. and www.example.org");
+        assert!(document.link_typed_address("see https://example.com/a.".len()));
+        assert!(document.link_typed_address(document.len()));
+        assert!(!document.link_typed_address(3));
+        assert_eq!(
+            document.to_markdown(),
+            "see [https://example.com/a](https://example.com/a). and [www.example.org](http://www.example.org)"
+        );
+    }
+
+    #[test]
     fn numbers_count_within_a_level() {
         let document = Document::from_markdown("1. a\n    1. b\n    2. c\n2. d\ntext\n1. e");
         assert_eq!(document.list_numbers(), vec![1, 1, 2, 2, 0, 1]);
@@ -696,6 +736,11 @@ mod tests {
         let document = Document::from_markdown("a **b** [c](https://x.y)");
         assert!(document.typing_marks(3).bold);
         assert!(!document.typing_marks(2).bold);
+        // A line break typed in bold keeps bold for the next line.
+        let mut typed = Document::new();
+        let bold = Marks { bold: true, ..Marks::default() };
+        typed.replace(0..0, "a\n", &bold);
+        assert!(typed.typing_marks(2).bold);
         assert_eq!(document.typing_marks(document.len()).link, None);
     }
 }

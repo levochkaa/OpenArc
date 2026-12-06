@@ -271,6 +271,8 @@ struct ParagraphLayout {
     line_height: Pixels,
     /// How far the glyphs sit below where GPUI would center them in a line.
     shift: Pixels,
+    /// The spacing after it, which its last line's selection takes in, as a line fragment does.
+    after: Pixels,
     ascent: Pixels,
     descent: Pixels,
     line: WrappedLine,
@@ -608,6 +610,10 @@ impl NoteEditor {
                 self.body.select(caret, caret);
                 // Text typed after a shortcut is plain again.
                 self.body.typing = Some(Marks::default());
+            }
+            // An address typed before a space or a line break becomes a link.
+            if applied.is_none() && (text == " " || text == "\n") {
+                self.body.document.link_typed_address(caret - 1);
             }
         }
         self.changed(field, cx);
@@ -1161,6 +1167,7 @@ impl NoteEditor {
                     x: style.indent,
                     line_height: image_size.height,
                     shift: px(0.),
+                    after: style.after,
                     ascent,
                     descent,
                     line,
@@ -1231,6 +1238,7 @@ impl NoteEditor {
                 x: style.indent,
                 line_height,
                 shift,
+                after: style.after,
                 ascent,
                 descent,
                 line,
@@ -1401,10 +1409,8 @@ impl NoteEditor {
                     continue;
                 }
                 let y = paragraph.top + paragraph.line_height * row as f32;
-                rects.push(Bounds::new(
-                    origin + point(paragraph.x + x1, y),
-                    size((x2 - x1).max(px(4.)), paragraph.line_height),
-                ));
+                let height = paragraph.line_height + if last_row { paragraph.after } else { px(0.) };
+                rects.push(Bounds::new(origin + point(paragraph.x + x1, y), size((x2 - x1).max(px(4.)), height)));
             }
         }
         rects
@@ -1598,8 +1604,6 @@ impl NoteEditor {
             .h(FORMAT_BAR_HEIGHT)
             .rounded(px(8.))
             .bg(theme.command_bar_panel_tint)
-            .border_1()
-            .border_color(theme.command_bar_panel_border)
             // 18 % black, a Gaussian of 8 pt, 2 pt down.
             .shadow(vec![gpui::BoxShadow {
                 color: gpui::hsla(0., 0., 0., 0.18),
@@ -1609,6 +1613,8 @@ impl NoteEditor {
                 inset: false,
             }])
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+            // The border is drawn over the bar, as AppKit strokes it, and takes no room.
+            .child(div().absolute().inset_0().rounded(px(8.)).border_1().border_color(theme.command_bar_panel_border))
             .children(children)
     }
 
