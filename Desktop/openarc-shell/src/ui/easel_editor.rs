@@ -2,21 +2,30 @@
 //! a width of 1000 Easel points scaled to the view, the tools float at the bottom leading corner and Share at the
 //! bottom trailing one. Shapes, pen strokes, text, pictures and page captures; selection with corner handles, moving
 //! with alignment guides, resizing, the color picker above a selected shape and the text menu beside selected text,
-//! typing in place, the object and canvas menus, undo, copy and paste. Every change is saved at once.
+//! typing in place with formats and lists, text shrunk to its frame, several objects selected together, link cards
+//! with their live pages, pinch zoom, the object and canvas menus, undo, copy and paste. Every change is saved at
+//! once.
 
-use std::{cell::RefCell, collections::HashMap, ops::Range, rc::Rc, sync::Arc};
+use std::{
+    cell::RefCell,
+    collections::HashMap,
+    ops::Range,
+    rc::Rc,
+    sync::{Arc, OnceLock},
+};
 
 use gpui::{
     App, Bounds, ClipboardEntry, ClipboardItem, Context, Corners, CursorStyle, ElementInputHandler, EntityInputHandler,
-    EventEmitter, ExternalPaths, FocusHandle, Focusable, Font, FontWeight, Hsla, KeyBinding, LineCap, LineJoin,
-    MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, PathBuilder, PathStyle, Pixels, Point, RenderImage,
-    Role, ScrollHandle, SharedString, StrokeOptions, TextAlign, TextRun, UTF16Selection, UnderlineStyle, Window,
-    WrappedLine, actions, canvas, div, fill, point, prelude::*, px, size, svg,
+    EventEmitter, ExternalPaths, FocusHandle, Focusable, Font, FontStyle, FontWeight, Hsla, KeyBinding, LineCap,
+    LineJoin, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, PathBuilder, PathStyle, PinchEvent, Pixels,
+    Point, RenderImage, Role, ScrollHandle, SharedString, StrikethroughStyle, StrokeOptions, TextAlign, TextRun,
+    UTF16Selection, UnderlineStyle, Window, WrappedLine, actions, canvas, div, fill, point, prelude::*, px, size, svg,
 };
 use openarc_core::easels::{
     self as core, CoreEaselCapture, CoreEaselColor, CoreEaselContent, CoreEaselDocument, CoreEaselFont,
-    CoreEaselFontWeight, CoreEaselHandle, CoreEaselObject, CoreEaselPalette, CoreEaselPoint, CoreEaselRect,
-    CoreEaselShape, CoreEaselShapeKind, CoreEaselSize, CoreEaselText, CoreEaselTextStyle,
+    CoreEaselFontWeight, CoreEaselHandle, CoreEaselLink, CoreEaselObject, CoreEaselPalette, CoreEaselPoint,
+    CoreEaselRect, CoreEaselShape, CoreEaselShapeKind, CoreEaselSize, CoreEaselText, CoreEaselTextFormat,
+    CoreEaselTextFormatKind, CoreEaselTextStyle,
 };
 use unicode_segmentation::UnicodeSegmentation as _;
 
@@ -25,7 +34,9 @@ use crate::{
         self, EaselStore,
         editor::{self, EaselEditor, Tool},
     },
+    engine::{PageEngine, PageId},
     notes::document::{byte_to_utf16, utf16_to_byte},
+    platform::PageSurface,
     ui::{
         symbols::{Weight, symbol},
         text_input,
@@ -77,6 +88,11 @@ actions!(
         TextStart,
         TextEnd,
         Newline,
+        Bold,
+        Italic,
+        Underline,
+        Strikethrough,
+        LinkText,
     ]
 );
 
@@ -128,6 +144,7 @@ pub fn key_bindings(primary: &str) -> Vec<KeyBinding> {
         KeyBinding::new(key(format!("{p}-c")), text_input::Copy, canvas),
         KeyBinding::new(key(format!("{p}-x")), text_input::Cut, canvas),
         KeyBinding::new(key(format!("{p}-v")), text_input::Paste, canvas),
+        KeyBinding::new(key(format!("{p}-a")), text_input::SelectAll, canvas),
         KeyBinding::new("escape", Cancel, text),
         KeyBinding::new("backspace", Backspace, text),
         KeyBinding::new("shift-backspace", Backspace, text),
@@ -157,6 +174,11 @@ pub fn key_bindings(primary: &str) -> Vec<KeyBinding> {
         KeyBinding::new(key(format!("{p}-v")), text_input::Paste, text),
         KeyBinding::new(key(format!("{p}-z")), Undo, text),
         KeyBinding::new(key(format!("{p}-shift-z")), Redo, text),
+        KeyBinding::new(key(format!("{p}-b")), Bold, text),
+        KeyBinding::new(key(format!("{p}-i")), Italic, text),
+        KeyBinding::new(key(format!("{p}-u")), Underline, text),
+        KeyBinding::new(key(format!("{p}-shift-x")), Strikethrough, text),
+        KeyBinding::new(key(format!("{p}-k")), LinkText, text),
     ];
     if cfg!(target_os = "macos") {
         bindings.extend([
@@ -182,6 +204,8 @@ pub enum EaselEvent {
     OpenPage(String),
     /// The capture button.
     Capture,
+    /// A link card's or a text link's address, to open in a new tab.
+    OpenLink(String),
 }
 
 /// A drag on the canvas, in Easel points.
@@ -191,6 +215,17 @@ enum Drag {
         id: String,
         start: CoreEaselRect,
         from: CoreEaselPoint,
+    },
+    /// Several selected objects, each from its own frame.
+    MoveGroup {
+        starts: Vec<(String, CoreEaselRect)>,
+        from: CoreEaselPoint,
+    },
+    /// A rectangle drawn over the canvas selects what it touches, added to `base`.
+    Marquee {
+        from: CoreEaselPoint,
+        to: CoreEaselPoint,
+        base: Vec<String>,
     },
     Resize {
         id: String,
@@ -213,15 +248,38 @@ enum Drag {
 struct Typing {
     id: String,
     text: String,
+    /// Bold, italic, underlined, struck-through and linked parts, in UTF-16 units.
+    formats: Vec<CoreEaselTextFormat>,
     selection: Range<usize>,
     reversed: bool,
     marked: Option<Range<usize>>,
     goal_x: Option<Pixels>,
-    undo: Vec<(String, Range<usize>)>,
-    redo: Vec<(String, Range<usize>)>,
+    undo: Vec<TypingState>,
+    redo: Vec<TypingState>,
+}
+
+/// The text being typed as one step of its undo had it.
+struct TypingState {
+    text: String,
+    formats: Vec<CoreEaselTextFormat>,
+    selection: Range<usize>,
 }
 
 impl Typing {
+    fn state(&self) -> TypingState {
+        TypingState { text: self.text.clone(), formats: self.formats.clone(), selection: self.selection.clone() }
+    }
+
+    /// A range of the text in UTF-16 units, as formats count.
+    fn utf16(&self, range: &Range<usize>) -> (u32, u32) {
+        let start = byte_to_utf16(&self.text, range.start);
+        (start as u32, (byte_to_utf16(&self.text, range.end) - start) as u32)
+    }
+
+    fn utf16_len(&self) -> u32 {
+        byte_to_utf16(&self.text, self.text.len()) as u32
+    }
+
     fn caret(&self) -> usize {
         if self.reversed { self.selection.start } else { self.selection.end }
     }
@@ -384,37 +442,90 @@ const SERIF_FAMILY: &str = "Georgia";
 #[cfg(target_os = "linux")]
 const SERIF_FAMILY: &str = "DejaVu Serif";
 
-/// The Mac's serif and monospaced system faces are hidden from font lists, so they load from their files: New
-/// York from the system, and SF Mono's weights from Terminal, as one variable file gives only its regular weight.
-pub fn load_fonts(cx: &App) {
-    if !cfg!(target_os = "macos") {
-        return;
+/// The faces Hip, Fancy and Mono are set in, shipped with the app: their files and family names.
+const BUNDLED_FONTS: [(&[&str], &str); 3] = [
+    (&["Inter.ttf"], "Inter"),
+    (&["EBGaramond.ttf"], "EB Garamond"),
+    (&["SpaceMono-Regular.ttf", "SpaceMono-Bold.ttf"], "Space Mono"),
+];
+
+/// Which of Inter, EB Garamond and Space Mono loaded; the system's faces stand in for a missing one.
+static BUNDLED: OnceLock<[bool; 3]> = OnceLock::new();
+
+/// Where the app keeps its fonts: the bundle's Resources on macOS, `fonts` beside the program elsewhere, and the
+/// source tree's for a build run in place.
+fn font_directories() -> Vec<std::path::PathBuf> {
+    let mut directories = Vec::new();
+    if let Ok(program) = std::env::current_exe() {
+        if let Some(contents) =
+            program.ancestors().find(|folder| folder.file_name().is_some_and(|name| name == "Contents"))
+        {
+            directories.push(contents.join("Resources"));
+        }
+        if let Some(folder) = program.parent() {
+            directories.push(folder.join("fonts"));
+        }
     }
-    let system = std::path::Path::new("/System/Library/Fonts");
-    let terminal = std::path::Path::new("/System/Applications/Utilities/Terminal.app/Contents/Resources/Fonts");
-    let files = [
-        system.join("NewYork.ttf"),
-        system.join("NewYorkItalic.ttf"),
-        terminal.join("SF-Mono-Regular.otf"),
-        terminal.join("SF-Mono-Bold.otf"),
-    ];
-    let fonts: Vec<std::borrow::Cow<'static, [u8]>> =
-        files.iter().filter_map(|path| std::fs::read(path).ok()).map(std::borrow::Cow::Owned).collect();
+    directories.push(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../Sources/Browser/Resources/Fonts"));
+    directories
+}
+
+/// Loads the faces the Easel's text is set in. Inter, EB Garamond and Space Mono come with the app. The Mac's serif
+/// and monospaced system faces, which stand in when those are missing, are hidden from font lists, so they load from
+/// their files: New York from the system, and SF Mono's weights from Terminal, as one variable file gives only its
+/// regular weight.
+pub fn load_fonts(cx: &App) {
+    let directories = font_directories();
+    let mut loaded = [false; 3];
+    let mut fonts: Vec<std::borrow::Cow<'static, [u8]>> = Vec::new();
+    for (index, (files, _)) in BUNDLED_FONTS.iter().enumerate() {
+        let datas: Vec<Vec<u8>> = files
+            .iter()
+            .filter_map(|file| directories.iter().find_map(|directory| std::fs::read(directory.join(file)).ok()))
+            .collect();
+        if datas.len() == files.len() {
+            loaded[index] = true;
+            fonts.extend(datas.into_iter().map(std::borrow::Cow::Owned));
+        }
+    }
+    if cfg!(target_os = "macos") {
+        let system = std::path::Path::new("/System/Library/Fonts");
+        let terminal = std::path::Path::new("/System/Applications/Utilities/Terminal.app/Contents/Resources/Fonts");
+        let files = [
+            system.join("NewYork.ttf"),
+            system.join("NewYorkItalic.ttf"),
+            terminal.join("SF-Mono-Regular.otf"),
+            terminal.join("SF-Mono-Bold.otf"),
+        ];
+        fonts.extend(files.iter().filter_map(|path| std::fs::read(path).ok()).map(std::borrow::Cow::Owned));
+    }
     if let Err(error) = cx.text_system().add_fonts(fonts) {
         log::warn!("the Easel's fonts did not load: {error:#}");
+        loaded = [false; 3];
     }
+    let _ = BUNDLED.set(loaded);
+}
+
+fn bundled(index: usize) -> bool {
+    BUNDLED.get().is_some_and(|loaded| loaded[index])
 }
 
 fn easel_font(font: CoreEaselFont, weight: CoreEaselFontWeight) -> Font {
-    let family = match font {
-        CoreEaselFont::Clean | CoreEaselFont::Hip => theme::ui_font_family(),
-        CoreEaselFont::Mono => MONO_FAMILY,
-        CoreEaselFont::Fancy => SERIF_FAMILY,
+    // Inter and EB Garamond take the weight on their axis; Space Mono has a regular and a bold face.
+    let (family, bundled) = match font {
+        CoreEaselFont::Clean => (theme::ui_font_family(), false),
+        CoreEaselFont::Hip if bundled(0) => (BUNDLED_FONTS[0].1, true),
+        CoreEaselFont::Fancy if bundled(1) => (BUNDLED_FONTS[1].1, true),
+        CoreEaselFont::Mono if bundled(2) => (BUNDLED_FONTS[2].1, true),
+        CoreEaselFont::Hip => (theme::ui_font_family(), false),
+        CoreEaselFont::Mono => (MONO_FAMILY, false),
+        CoreEaselFont::Fancy => (SERIF_FAMILY, false),
     };
     Font {
         weight: match weight {
             CoreEaselFontWeight::Regular => FontWeight::NORMAL,
             CoreEaselFontWeight::Bold => FontWeight::BOLD,
+            CoreEaselFontWeight::Heavy if bundled => FontWeight::EXTRA_BOLD,
             // Core Text's heavy face reads as weight 780 and its black one as 810: 800 would pick black.
             CoreEaselFontWeight::Heavy => FontWeight(780.),
             CoreEaselFontWeight::Black => FontWeight::BLACK,
@@ -423,18 +534,67 @@ fn easel_font(font: CoreEaselFont, weight: CoreEaselFontWeight) -> Font {
     }
 }
 
+/// The link color, as the system draws links.
+fn link_color(dark: bool) -> Hsla {
+    if dark { gpui::rgb(0x419cff).into() } else { gpui::rgb(0x0068da).into() }
+}
+
+/// How a part of a text looks: its own formats over the style's font, and the composing underline.
+fn styled_run(
+    len: usize,
+    font: &Font,
+    color: Hsla,
+    format: Option<&CoreEaselTextFormat>,
+    marked: bool,
+    dark: bool,
+) -> TextRun {
+    let mut font = font.clone();
+    let mut color = color;
+    let (mut underline, mut strikethrough) = (marked, false);
+    if let Some(format) = format {
+        if format.bold && font.weight < FontWeight::BOLD {
+            font.weight = FontWeight::BOLD;
+        }
+        if format.italic {
+            font.style = FontStyle::Italic;
+        }
+        underline |= format.underline;
+        strikethrough = format.strikethrough;
+        if format.link.is_some() {
+            color = link_color(dark);
+            underline = true;
+        }
+    }
+    TextRun {
+        len,
+        font,
+        color,
+        background_color: None,
+        underline: underline.then_some(UnderlineStyle { color: Some(color), thickness: px(1.), wavy: false }),
+        strikethrough: strikethrough.then_some(StrikethroughStyle { color: Some(color), thickness: px(1.) }),
+    }
+}
+
 fn run(len: usize, font: Font, color: Hsla) -> TextRun {
     TextRun { len, font, color, background_color: None, underline: None, strikethrough: None }
 }
 
-/// A text box's lines `width` wide, at `scale` view points to an Easel point.
+/// What a text box's lines are laid out with: the text's formats and the composing range, in the string's bytes.
+#[derive(Clone, Copy, Default)]
+struct Marks<'a> {
+    formats: &'a [CoreEaselTextFormat],
+    marked: Option<&'a Range<usize>>,
+    dark: bool,
+}
+
+/// A text box's lines `width` wide, at `scale` view points to an Easel point (its fit to the frame included).
 fn layout_text(
     text: &CoreEaselText,
     string: &str,
     width: Pixels,
     scale: f32,
     color: Hsla,
-    marked: Option<&Range<usize>>,
+    marks: Marks,
     window: &Window,
 ) -> TextLayout {
     let metrics = core::font_metrics(text.font, text.style);
@@ -447,26 +607,41 @@ fn layout_text(
     let line_height = natural * multiple;
     // The baseline sits at the ascent times the multiple; GPUI centers the glyphs in the line.
     let shift = probe.ascent * multiple - probe.ascent - (line_height - natural) / 2.;
+    // Where a format or the composing range starts or ends, in bytes, with the format from there on.
+    let formats: Vec<(Range<usize>, &CoreEaselTextFormat)> = marks
+        .formats
+        .iter()
+        .map(|format| {
+            let start = utf16_to_byte(string, format.location as usize);
+            (start..utf16_to_byte(string, (format.location + format.length) as usize), format)
+        })
+        .filter(|(range, _)| !range.is_empty())
+        .collect();
     let mut paragraphs = Vec::new();
     let mut top = px(0.);
     let mut start = 0;
     for piece in string.split('\n') {
-        let mut runs = vec![run(piece.len(), font.clone(), color)];
-        // The text the input method composes is underlined.
-        if let Some(marked) = marked {
-            let local =
-                marked.start.saturating_sub(start).min(piece.len())..marked.end.saturating_sub(start).min(piece.len());
-            if !local.is_empty() {
-                let underline = Some(UnderlineStyle { color: Some(color), thickness: px(1.), wavy: false });
-                runs = [
-                    run(local.start, font.clone(), color),
-                    TextRun { underline, ..run(local.len(), font.clone(), color) },
-                    run(piece.len() - local.end, font.clone(), color),
-                ]
-                .into_iter()
-                .filter(|run| run.len > 0)
-                .collect();
-            }
+        let end = start + piece.len();
+        let mut cuts: Vec<usize> = vec![start, end];
+        for (range, _) in &formats {
+            cuts.extend([range.start, range.end]);
+        }
+        if let Some(marked) = marks.marked {
+            cuts.extend([marked.start, marked.end]);
+        }
+        cuts.retain(|cut| (start..=end).contains(cut));
+        cuts.sort_unstable();
+        cuts.dedup();
+        let mut runs: Vec<TextRun> = cuts
+            .windows(2)
+            .map(|pair| {
+                let format = formats.iter().find(|(range, _)| range.contains(&pair[0])).map(|(_, format)| *format);
+                let marked = marks.marked.is_some_and(|marked| marked.contains(&pair[0]));
+                styled_run(pair[1] - pair[0], &font, color, format, marked, marks.dark)
+            })
+            .collect();
+        if runs.is_empty() {
+            runs.push(run(0, font.clone(), color));
         }
         let line = text_system
             .shape_text(SharedString::from(piece.to_owned()), font_size, &runs, Some(width.max(px(1.))), None)
@@ -477,18 +652,52 @@ fn layout_text(
         let height = line_height * rows.len() as f32;
         paragraphs.push(Paragraph { start, line, rows, top });
         top += height;
-        start += piece.len() + 1;
+        start = end + 1;
     }
     TextLayout { paragraphs, line_height, shift, width, center: text.style != CoreEaselTextStyle::Body, height: top }
 }
 
-/// How tall a text box `width` Easel points wide is for its text, in Easel points.
-fn measure(text: &CoreEaselText, width: f64, window: &Window) -> f64 {
-    let string = if text.string.is_empty() { PLACEHOLDER } else { text.string.as_str() };
+/// How tall a text box `width` Easel points wide is for its text at `fit` of its style's size, in Easel points.
+fn measure(text: &CoreEaselText, width: f64, fit: f64, window: &Window) -> f64 {
+    let (string, formats) =
+        if text.string.is_empty() { (PLACEHOLDER, &[][..]) } else { (text.string.as_str(), text.formats.as_slice()) };
     let inner = px(((width - 2. * TEXT_INSET).max(1.)) as f32);
-    let layout = layout_text(text, string, inner, 1., gpui::black(), None, window);
+    let marks = Marks { formats, ..Marks::default() };
+    let layout = layout_text(text, string, inner, fit as f32, gpui::black(), marks, window);
     let metrics = core::font_metrics(text.font, text.style);
-    (f32::from(layout.height) as f64).ceil().max((metrics.size * metrics.line_height).ceil()) + 4.
+    (f32::from(layout.height) as f64).ceil().max((metrics.size * fit * metrics.line_height).ceil()) + 4.
+}
+
+/// How much a text shrinks to fit its fixed frame, from 1 (its style's size) down to a quarter.
+fn text_fit(text: &CoreEaselText, frame: CoreEaselSize, window: &Window) -> f64 {
+    if measure(text, frame.width, 1., window) <= frame.height + 0.5 {
+        return 1.;
+    }
+    let (mut low, mut high) = (0.25, 1.);
+    for _ in 0..10 {
+        let middle = (low + high) / 2.;
+        if measure(text, frame.width, middle, window) <= frame.height + 0.5 {
+            low = middle;
+        } else {
+            high = middle;
+        }
+    }
+    low
+}
+
+/// The rectangle two corners span.
+fn rect_between(from: CoreEaselPoint, to: CoreEaselPoint) -> CoreEaselRect {
+    CoreEaselRect {
+        x: from.x.min(to.x),
+        y: from.y.min(to.y),
+        width: (to.x - from.x).abs(),
+        height: (to.y - from.y).abs(),
+    }
+}
+
+fn union(a: CoreEaselRect, b: CoreEaselRect) -> CoreEaselRect {
+    let (x, y) = (a.x.min(b.x), a.y.min(b.y));
+    CoreEaselRect { x, y, width: a.max_x().max(b.max_x()) - x, height: a.max_y().max(b.max_y()) - y }
 }
 
 fn color(rgb: u32, alpha: f32) -> Hsla {
@@ -611,6 +820,16 @@ fn paint_picture(
     dark: bool,
     window: &mut Window,
 ) {
+    paint_picture_in(image, rect, Corners::all(radius), dark, window);
+}
+
+fn paint_picture_in(
+    image: Option<Arc<RenderImage>>,
+    rect: Bounds<Pixels>,
+    radius: Corners<Pixels>,
+    dark: bool,
+    window: &mut Window,
+) {
     let gray = if dark { gpui::hsla(0., 0., 0.41, 1.) } else { gpui::hsla(0., 0., 0., 0.1) };
     let Some(image) = image else {
         window.paint_quad(fill(rect, gray).corner_radii(radius));
@@ -626,7 +845,143 @@ fn paint_picture(
     let scale = (f32::from(rect.size.width) / w).max(f32::from(rect.size.height) / h);
     let drawn = size(px(w * scale), px(h * scale));
     let image_bounds = Bounds::new(rect.center() - point(drawn.width / 2., drawn.height / 2.), drawn);
-    window.paint_image(rect, image_bounds, Corners::all(radius), image, 0, false).ok();
+    window.paint_image(rect, image_bounds, radius, image, 0, false).ok();
+}
+
+/// A pasted address: the page's picture across the top, then its site, title and summary, on a rounded card.
+fn paint_link_card(
+    link: &CoreEaselLink,
+    picture: Option<Arc<RenderImage>>,
+    rect: Bounds<Pixels>,
+    scale: f32,
+    dark: bool,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    let radius = px(CARD_RADIUS * scale);
+    let card_fill: Hsla = if dark { gpui::hsla(0., 0., 0.16, 1.) } else { gpui::white() };
+    window.paint_quad(fill(rect, card_fill).corner_radii(radius));
+    let inset = px(12. * scale);
+    let mut top = rect.top();
+    if let Some(picture) = picture {
+        let height = (rect.size.width * 9. / 16.).min((rect.size.height - px(88. * scale)).max(px(0.)));
+        let area = Bounds::new(rect.origin, size(rect.size.width, height));
+        let corners = Corners { top_left: radius, top_right: radius, bottom_left: px(0.), bottom_right: px(0.) };
+        paint_picture_in(Some(picture), area, corners, dark, window);
+        top += height;
+    }
+    top += inset - px(2. * scale);
+    let width = (rect.size.width - inset * 2.).max(px(1.));
+    let secondary = if dark { gpui::hsla(0., 0., 1., 0.55) } else { gpui::hsla(0., 0., 0., 0.5) };
+    let ink = if dark { gpui::white() } else { gpui::black() };
+    let host = core::link_host(link.url_string.clone());
+    let summary = link.summary.clone().unwrap_or_default();
+    let lines = [
+        (host.as_str(), 11., FontWeight::MEDIUM, secondary, 1),
+        (link.title.as_str(), 14., FontWeight::SEMIBOLD, ink, 2),
+        (summary.as_str(), 12., FontWeight::NORMAL, secondary, 3),
+    ];
+    for (string, font_size, weight, color, count) in lines {
+        let bottom = rect.bottom() - inset / 2.;
+        if string.is_empty() || top >= bottom {
+            continue;
+        }
+        let font = Font { weight, ..gpui::font(theme::ui_font_family()) };
+        let height = paint_wrapped(
+            string,
+            &font,
+            px(font_size * scale),
+            color,
+            Bounds::new(point(rect.left() + inset, top), size(width, bottom - top)),
+            count,
+            window,
+            cx,
+        );
+        top += height + px(3. * scale);
+    }
+    let edge = if dark { gpui::hsla(0., 0., 0.41, 1.) } else { gpui::hsla(0., 0., 0., 0.1) };
+    window.paint_quad(gpui::outline(rect, edge, gpui::BorderStyle::Solid).corner_radii(radius));
+}
+
+/// The bar over a live card's page, which moves it: its site and title, on the card's rounded top.
+fn paint_live_link_bar(
+    link: &CoreEaselLink,
+    rect: Bounds<Pixels>,
+    scale: f32,
+    dark: bool,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    let radius = px(CARD_RADIUS * scale);
+    let bar_fill = if dark { gpui::hsla(0., 0., 0.22, 1.) } else { gpui::hsla(0., 0., 0.93, 1.) };
+    window.paint_quad(fill(rect, bar_fill).corner_radii(Corners {
+        top_left: radius,
+        top_right: radius,
+        bottom_left: px(0.),
+        bottom_right: px(0.),
+    }));
+    let color = if dark { gpui::hsla(0., 0., 1., 0.7) } else { gpui::hsla(0., 0., 0., 0.6) };
+    let font = Font { weight: FontWeight::MEDIUM, ..gpui::font(theme::ui_font_family()) };
+    let label = format!("{} — {}", core::link_host(link.url_string.clone()), link.title);
+    let width = (rect.size.width - px(20. * scale)).max(px(1.));
+    let line = truncated(&label, px(11. * scale), &font, color, width, window);
+    let height = line.ascent + line.descent;
+    let at = point(rect.left() + px(10. * scale), rect.center().y - height / 2.);
+    line.paint(at, height, TextAlign::Left, None, window, cx).ok();
+}
+
+/// Text wrapped by words at most `lines` lines and `bounds` tall, from the top of `bounds`, its last visible line cut
+/// with an ellipsis. Returns the height it took.
+#[allow(clippy::too_many_arguments)]
+fn paint_wrapped(
+    string: &str,
+    font: &Font,
+    font_size: Pixels,
+    color: Hsla,
+    bounds: Bounds<Pixels>,
+    lines: usize,
+    window: &mut Window,
+    cx: &mut App,
+) -> Pixels {
+    let text_system = window.text_system().clone();
+    let shape = |text: &str| {
+        text_system
+            .shape_text(
+                SharedString::from(text.to_owned()),
+                font_size,
+                &[run(text.len(), font.clone(), color)],
+                Some(bounds.size.width),
+                None,
+            )
+            .ok()
+            .and_then(|mut lines| lines.pop())
+            .unwrap_or_default()
+    };
+    let probe = text_system.shape_line("X".into(), font_size, &[run(1, font.clone(), color)], None);
+    let line_height = probe.ascent + probe.descent;
+    let room = ((f32::from(bounds.size.height) / f32::from(line_height)).floor() as usize).max(1);
+    let lines = lines.min(room);
+    let whole = shape(string);
+    let rows = rows_of(&whole);
+    if rows.len() <= lines {
+        whole.paint(bounds.origin, line_height, TextAlign::Left, Some(bounds), window, cx).ok();
+        return (line_height * rows.len() as f32).min(bounds.size.height);
+    }
+    let last = rows[lines - 1].start;
+    if lines > 1 {
+        shape(&string[..last]).paint(bounds.origin, line_height, TextAlign::Left, Some(bounds), window, cx).ok();
+    }
+    let rest = truncated(string[last..].trim_start(), font_size, font, color, bounds.size.width, window);
+    rest.paint(
+        bounds.origin + point(px(0.), line_height * (lines - 1) as f32),
+        line_height,
+        TextAlign::Left,
+        None,
+        window,
+        cx,
+    )
+    .ok();
+    (line_height * lines as f32).min(bounds.size.height)
 }
 
 /// `text` shaped at most `width` wide, its end cut with an ellipsis.
@@ -683,7 +1038,35 @@ pub struct EaselView {
     images_revision: u64,
     /// The text being typed as last laid out, and where its text origin was painted in the window.
     typing_layout: Option<(Rc<TextLayout>, Point<Pixels>)>,
+    /// How far a pinch zoomed in on the canvas, from 1 (its width filling the view) to 4.
+    zoom: f32,
+    /// The engine live link cards show their pages with, once the window gives it.
+    pages: Option<LinkPages>,
+    /// The page of each live link card, by object.
+    live_pages: HashMap<String, LivePage>,
+    /// Pages asked to close, kept until the engine says they did.
+    closing_pages: Vec<(PageId, PageSurface)>,
+    /// Link cards waiting for their page's answer.
+    fetching: std::collections::HashSet<String>,
 }
+
+/// What live link cards need of the window: its engine, the profile the Easel's Space keeps, and the shortcuts a
+/// page must leave to the window.
+pub struct LinkPages {
+    pub engine: Rc<dyn PageEngine>,
+    pub profile_path: Option<String>,
+    pub reserve: fn(&gpui::NativeView),
+}
+
+/// A live link card's page.
+struct LivePage {
+    url: String,
+    page: PageId,
+    surface: PageSurface,
+}
+
+/// The browser a page's answer is asked as, for a card's title, summary and picture.
+const USER_AGENT: &str = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15";
 
 impl EventEmitter<EaselEvent> for EaselView {}
 
@@ -721,6 +1104,97 @@ impl EaselView {
             images: HashMap::new(),
             images_revision,
             typing_layout: None,
+            zoom: 1.,
+            pages: None,
+            live_pages: HashMap::new(),
+            closing_pages: Vec::new(),
+            fetching: std::collections::HashSet::new(),
+        }
+    }
+
+    /// Lets live link cards show their pages with the window's engine.
+    pub fn set_pages(&mut self, pages: LinkPages, cx: &mut Context<Self>) {
+        self.pages = Some(pages);
+        cx.notify();
+    }
+
+    /// The engine made a page: a surface that waits for it (Linux) fits it in.
+    pub fn page_created(&self, page: PageId) {
+        if let Some(live) = self.live_pages.values().find(|live| live.page == page) {
+            live.surface.page_created();
+        }
+    }
+
+    /// A page the Easel closed is gone: its surface can go.
+    pub fn page_closed(&mut self, page: PageId) {
+        self.closing_pages.retain(|(closing, _)| *closing != page);
+    }
+
+    /// Closes every live page as the editor goes: the window keeps their surfaces until they are gone.
+    pub fn release_pages(&mut self) -> Vec<(PageId, PageSurface)> {
+        let ids: Vec<String> = self.live_pages.keys().cloned().collect();
+        for id in ids {
+            self.close_live_page(&id);
+        }
+        std::mem::take(&mut self.closing_pages)
+    }
+
+    fn close_live_page(&mut self, id: &str) {
+        let Some(live) = self.live_pages.remove(id) else { return };
+        if let Some(pages) = &self.pages {
+            live.surface.yield_focus();
+            pages.engine.close(live.page);
+        }
+        self.closing_pages.push((live.page, live.surface));
+    }
+
+    /// Each live link card has its page, at the address it shows; cards that are no longer live let theirs go.
+    fn sync_live_pages(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let wanted: Vec<(String, String, CoreEaselRect)> = self
+            .document()
+            .map(|document| {
+                document
+                    .objects
+                    .iter()
+                    .filter_map(|object| {
+                        let link = editor::link_of(object).filter(|link| link.is_live)?;
+                        let url = link.video_url_string.clone().unwrap_or_else(|| link.url_string.clone());
+                        Some((object.id.clone(), url, object.frame))
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+        let gone: Vec<String> = self
+            .live_pages
+            .iter()
+            .filter(|(id, live)| !wanted.iter().any(|(wanted, url, _)| wanted == *id && *url == live.url))
+            .map(|(id, _)| id.clone())
+            .collect();
+        for id in gone {
+            self.close_live_page(&id);
+        }
+        let Some(pages) = &self.pages else { return };
+        let (engine, profile_path, reserve) = (pages.engine.clone(), pages.profile_path.clone(), pages.reserve);
+        for (id, url, frame) in wanted {
+            if self.live_pages.contains_key(&id) {
+                continue;
+            }
+            let surface = match PageSurface::new(window, cx, reserve) {
+                Ok(surface) => surface,
+                Err(error) => {
+                    log::error!("no page surface for a live link card: {error:#}");
+                    return;
+                }
+            };
+            surface.set_background(gpui::Hsla::from(Theme::for_window(window).content_background), cx);
+            let rect = self.view_rect(frame);
+            let size = (f32::from(rect.size.width) as i32, f32::from(rect.size.height) as i32);
+            // SAFETY: the surface's handle is live while the surface is, which the Easel keeps until the page closed.
+            let page =
+                unsafe { engine.create_page_in_profile(surface.parent(), size, &url, false, profile_path.as_deref()) };
+            let Some(page) = page else { continue };
+            surface.set_page(page, engine.clone());
+            self.live_pages.insert(id, LivePage { url, page, surface });
         }
     }
 
@@ -791,8 +1265,41 @@ impl EaselView {
         self.saved(cx);
     }
 
-    fn scale(&self) -> f32 {
+    /// View points per Easel point with the canvas filling the view's width, before a pinch zooms it.
+    fn base_scale(&self) -> f32 {
         f32::from(self.size.width).max(1.) / core::easel_width() as f32
+    }
+
+    /// View points per Easel point.
+    fn scale(&self) -> f32 {
+        self.base_scale() * self.zoom
+    }
+
+    /// A pinch zooms in on the canvas, from its width filling the view to four times that, around the pinch.
+    fn pinch(&mut self, event: &PinchEvent, cx: &mut Context<Self>) {
+        let zoom = (self.zoom * (1. + event.delta)).clamp(1., 4.);
+        if zoom == self.zoom {
+            return;
+        }
+        let at = self.document_point(event.position);
+        self.zoom = zoom;
+        // The point under the pinch stays under it.
+        let scale = self.scale();
+        let origin = event.position - point(px(at.x as f32 * scale), px(at.y as f32 * scale));
+        let offset = self.scroll.offset() + (origin - self.origin);
+        let content = size(self.size.width * zoom, self.canvas_height());
+        self.scroll.set_offset(point(
+            offset.x.clamp((self.size.width - content.width).min(px(0.)), px(0.)),
+            offset.y.clamp((self.size.height - content.height).min(px(0.)), px(0.)),
+        ));
+        self.origin = origin;
+        cx.notify();
+    }
+
+    /// The canvas's height in view points: 400 Easel points past its last object, and at least the view's.
+    fn canvas_height(&self) -> Pixels {
+        let bottom = self.document().map_or(0., easels::content_bottom) + BOTTOM_ROOM;
+        px(bottom as f32 * self.scale()).max(self.size.height)
     }
 
     fn document(&self) -> Option<&CoreEaselDocument> {
@@ -824,7 +1331,7 @@ impl EaselView {
     }
 
     fn measure_with(window: &Window) -> impl Fn(&CoreEaselText, f64) -> f64 + '_ {
-        move |text, width| measure(text, width, window)
+        move |text, width| measure(text, width, 1., window)
     }
 
     fn image(&mut self, name: &str) -> Option<Arc<RenderImage>> {
@@ -856,7 +1363,7 @@ impl EaselView {
         if let Some(editor) = &mut self.editor {
             editor.tool = tool;
             if tool != Tool::Pointer {
-                editor.selected = None;
+                editor.set_selected(None);
             }
         }
         window.focus(&self.focus, cx);
@@ -865,7 +1372,7 @@ impl EaselView {
 
     fn hit(&self, point: CoreEaselPoint) -> Option<String> {
         let document = &self.editor.as_ref()?.document;
-        core::hit(point, &document.objects, (8. / self.scale()) as f64).map(str::to_owned)
+        core::hit(point, &document.objects, (8. / self.base_scale()) as f64).map(str::to_owned)
     }
 
     fn handle_points(&self, object: &CoreEaselObject) -> Vec<(CoreEaselHandle, CoreEaselPoint)> {
@@ -878,7 +1385,7 @@ impl EaselView {
                 (CoreEaselHandle::ArrowEnd, frame.point(shape.arrow_end)),
             ];
         }
-        let pad = (4. / self.scale()) as f64;
+        let pad = (4. / self.base_scale()) as f64;
         let edge = frame.inset(-pad, -pad);
         vec![
             (CoreEaselHandle::TopLeft, CoreEaselPoint { x: edge.x, y: edge.y }),
@@ -889,7 +1396,7 @@ impl EaselView {
     }
 
     fn handle_at(&self, point: CoreEaselPoint, object: &CoreEaselObject) -> Option<CoreEaselHandle> {
-        let reach = (7. / self.scale()) as f64;
+        let reach = (7. / self.base_scale()) as f64;
         self.handle_points(object)
             .into_iter()
             .find(|(_, at)| (at.x - point.x).hypot(at.y - point.y) <= reach)
@@ -898,13 +1405,14 @@ impl EaselView {
 
     /// The open arrow's place on a capture, in Easel points; `None` on a capture too small for it.
     fn capture_open_rect(&self, frame: CoreEaselRect) -> Option<CoreEaselRect> {
-        let rect = self.view_rect(frame);
-        let (width, height) = (f32::from(rect.size.width), f32::from(rect.size.height));
+        // In the canvas's points before a pinch's zoom, which scales the bar with it.
+        let scale = self.base_scale();
+        let (x, y, width, height) =
+            (frame.x as f32 * scale, frame.y as f32 * scale, frame.width as f32 * scale, frame.height as f32 * scale);
         if width <= 80. || height <= 50. {
             return None;
         }
-        let scale = self.scale();
-        let (x, y) = (f32::from(rect.right()) - 35., f32::from(rect.bottom()) - 42. + 6.5);
+        let (x, y) = (x + width - 35., y + height - 42. + 6.5);
         Some(CoreEaselRect {
             x: (x / scale) as f64,
             y: (y / scale) as f64,
@@ -921,6 +1429,11 @@ impl EaselView {
                     && self.handle_at(point, selected).is_some()
                 {
                     return CursorStyle::Crosshair;
+                }
+                if let Some(drag) = &self.drag
+                    && matches!(drag, Drag::Marquee { .. })
+                {
+                    return CursorStyle::Arrow;
                 }
                 match self.hit(point).and_then(|id| editor::object(&editor.document, &id).cloned()) {
                     Some(object) => {
@@ -958,15 +1471,19 @@ impl EaselView {
         match editor.tool {
             Tool::Pointer => {
                 let hit = self.hit(point);
+                // Shift or Command adds to the selection or takes out of it.
+                let extends = event.modifiers.shift || event.modifiers.platform;
                 let editor = self.editor.as_mut().expect("checked");
-                if event.click_count == 2
+                if !extends
+                    && event.click_count == 2
                     && let Some(id) = hit.clone()
                     && editor::object(&editor.document, &id).and_then(editor::text_of).is_some()
                 {
                     self.begin_typing(&id, false, window, cx);
                     return;
                 }
-                if let Some(selected) = editor.selected_object().cloned()
+                if !extends
+                    && let Some(selected) = editor.selected_object().cloned()
                     && let Some(handle) = self.handle_at(point, &selected)
                 {
                     self.drag = Some(Drag::Resize { id: selected.id.clone(), handle, start: selected });
@@ -975,8 +1492,32 @@ impl EaselView {
                 }
                 let editor = self.editor.as_mut().expect("checked");
                 match hit.and_then(|id| editor::object(&editor.document, &id).cloned()) {
+                    Some(object) if extends => {
+                        editor.toggle_selection(&object.id);
+                        if editor.is_selected(&object.id) {
+                            self.begin_group_move(point);
+                        }
+                    }
+                    Some(object) if editor.selection().len() > 1 && editor.is_selected(&object.id) => {
+                        self.begin_group_move(point);
+                    }
                     Some(object) => {
-                        editor.selected = Some(object.id.clone());
+                        editor.set_selected(Some(object.id.clone()));
+                        // ⌘-click follows a link in a text.
+                        if event.modifiers.platform
+                            && let Some(url) = self.text_link_at(point, &object, window)
+                        {
+                            cx.emit(EaselEvent::OpenLink(url));
+                            cx.notify();
+                            return;
+                        }
+                        if event.click_count == 2
+                            && let Some(link) = editor::link_of(&object)
+                        {
+                            cx.emit(EaselEvent::OpenLink(link.url_string.clone()));
+                            cx.notify();
+                            return;
+                        }
                         if event.click_count == 1
                             && let Some(capture) = editor::capture_of(&object)
                             && self.capture_open_rect(object.frame).is_some_and(|open| open.contains(point))
@@ -987,7 +1528,11 @@ impl EaselView {
                         }
                         self.drag = Some(Drag::Move { id: object.id.clone(), start: object.frame, from: point });
                     }
-                    None => editor.selected = None,
+                    None => {
+                        let base = if extends { editor.selection().to_vec() } else { Vec::new() };
+                        editor.select(base.clone());
+                        self.drag = Some(Drag::Marquee { from: point, to: point, base });
+                    }
                 }
             }
             Tool::Text => {
@@ -1028,7 +1573,7 @@ impl EaselView {
             return;
         }
         let Some(editor) = &self.editor else { return };
-        let scale = self.scale() as f64;
+        let scale = self.base_scale() as f64;
         match self.drag.clone() {
             Some(Drag::Move { id, start, from }) => {
                 let mut frame = start.offset(point.x - from.x, point.y - from.y);
@@ -1047,6 +1592,42 @@ impl EaselView {
                 }
                 self.set_live(&id, |object| object.frame = frame);
             }
+            Some(Drag::MoveGroup { starts, from }) => {
+                let (mut dx, mut dy) = (point.x - from.x, point.y - from.y);
+                self.guides = (Vec::new(), Vec::new());
+                if editor.document.uses_alignment_guides
+                    && !event.modifiers.platform
+                    && let Some(union) = starts.iter().map(|(_, frame)| *frame).reduce(union)
+                {
+                    let others: Vec<CoreEaselRect> = editor
+                        .document
+                        .objects
+                        .iter()
+                        .filter(|object| !starts.iter().any(|(id, _)| *id == object.id))
+                        .map(|object| object.frame)
+                        .collect();
+                    let snap = core::snap_offset(union.offset(dx, dy), others, 6. / scale);
+                    dx += snap.offset.x;
+                    dy += snap.offset.y;
+                    self.guides = (snap.verticals, snap.horizontals);
+                }
+                for (id, start) in starts {
+                    self.set_live(&id, |object| object.frame = start.offset(dx, dy));
+                }
+            }
+            Some(Drag::Marquee { from, base, .. }) => {
+                let mut ids = base.clone();
+                ids.extend(
+                    self.editor
+                        .as_ref()
+                        .map(|editor| editor.objects_intersecting(rect_between(from, point)))
+                        .unwrap_or_default(),
+                );
+                if let Some(editor) = &mut self.editor {
+                    editor.select(ids);
+                }
+                self.drag = Some(Drag::Marquee { from, to: point, base });
+            }
             Some(Drag::Resize { id, handle, start }) => {
                 if let Some(shape) = editor::shape_of(&start)
                     && shape.kind == CoreEaselShapeKind::Arrow
@@ -1059,11 +1640,8 @@ impl EaselView {
                     });
                 } else {
                     let keeps_aspect = event.modifiers.shift || editor::file_name(&start).is_some();
-                    let mut frame = core::resized_frame(start.frame, handle, point, keeps_aspect);
-                    if let Some(text) = editor::text_of(&start) {
-                        frame.height = measure(text, frame.width, window);
-                        frame.y = start.frame.y;
-                    }
+                    // A text box keeps the frame it is dragged to; its text shrinks to fit it.
+                    let frame = core::resized_frame(start.frame, handle, point, keeps_aspect);
                     self.set_live(&id, |object| object.frame = frame);
                 }
             }
@@ -1095,6 +1673,18 @@ impl EaselView {
                 }
                 _ => false,
             },
+            Drag::MoveGroup { starts, .. } => {
+                match starts.first().and_then(|(id, start)| {
+                    live.as_ref().and_then(|document| editor::object(document, id)).map(|object| (object.frame, *start))
+                }) {
+                    Some((frame, start)) if frame != start => {
+                        editor.move_selection(frame.x - start.x, frame.y - start.y);
+                        true
+                    }
+                    _ => false,
+                }
+            }
+            Drag::Marquee { .. } => false,
             Drag::Resize { id, .. } => match live.as_ref().and_then(|document| editor::object(document, &id)) {
                 Some(object) => {
                     editor.replace_object(object.clone(), "Resize");
@@ -1131,9 +1721,26 @@ impl EaselView {
 
     fn nudge(&mut self, dx: f64, dy: f64, cx: &mut Context<Self>) {
         let Some(editor) = &mut self.editor else { return };
-        let Some(object) = editor.selected_object().cloned() else { return };
-        editor.set_frame(object.frame.offset(dx, dy), &object.id, "Move");
+        if editor.selection().is_empty() {
+            return;
+        }
+        editor.move_selection(dx, dy);
         self.saved(cx);
+    }
+
+    fn begin_group_move(&mut self, from: CoreEaselPoint) {
+        let Some(editor) = &self.editor else { return };
+        let starts = editor.selected_objects().into_iter().map(|object| (object.id, object.frame)).collect();
+        self.drag = Some(Drag::MoveGroup { starts, from });
+    }
+
+    /// Select All: every object, with the pointer tool.
+    fn select_all_objects(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.end_typing(true, window, cx);
+        let Some(editor) = &mut self.editor else { return };
+        editor.tool = Tool::Pointer;
+        editor.select_all();
+        cx.notify();
     }
 
     fn cancel(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -1145,18 +1752,21 @@ impl EaselView {
         if editor.tool != Tool::Pointer {
             editor.tool = Tool::Pointer;
         } else {
-            editor.selected = None;
+            editor.set_selected(None);
         }
         cx.notify();
     }
 
     fn undo(&mut self, redo: bool, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(typing) = &mut self.typing {
+            let current = typing.state();
             let (from, to) =
                 if redo { (&mut typing.redo, &mut typing.undo) } else { (&mut typing.undo, &mut typing.redo) };
-            if let Some((text, selection)) = from.pop() {
-                to.push((std::mem::replace(&mut typing.text, text), typing.selection.clone()));
-                typing.selection = selection;
+            if let Some(state) = from.pop() {
+                to.push(current);
+                typing.text = state.text;
+                typing.formats = state.formats;
+                typing.selection = state.selection;
                 typing.marked = None;
                 self.typing_changed(window, cx);
                 return;
@@ -1172,7 +1782,7 @@ impl EaselView {
 
     fn delete_selection(&mut self, cx: &mut Context<Self>) {
         let Some(editor) = &mut self.editor else { return };
-        if editor.selected.is_some() {
+        if !editor.selection().is_empty() {
             editor.delete_selection();
             self.saved(cx);
         }
@@ -1189,11 +1799,12 @@ impl EaselView {
             self.end_typing(true, window, cx);
         }
         let editor = self.editor.as_mut().expect("checked");
-        editor.selected = Some(id.to_owned());
+        editor.set_selected(Some(id.to_owned()));
         let end = text.string.len();
         self.typing = Some(Typing {
             id: id.to_owned(),
             text: text.string,
+            formats: text.formats,
             selection: if select_all { 0..end } else { end..end },
             reversed: false,
             marked: None,
@@ -1212,7 +1823,7 @@ impl EaselView {
         self.typing_layout = None;
         if commit && let Some(editor) = &mut self.editor {
             let before = editor.document.clone();
-            editor.commit_text(&typing.id, &typing.text, &Self::measure_with(window));
+            editor.commit_text(&typing.id, &typing.text, typing.formats);
             if editor.document != before {
                 self.saved(cx);
             }
@@ -1223,38 +1834,31 @@ impl EaselView {
         cx.notify();
     }
 
-    /// Keeps the text being typed, as the editor goes or the app quits: its box keeps the height it grew to.
+    /// Keeps the text being typed, as the editor goes or the app quits.
     pub fn finish_typing(&mut self, cx: &mut Context<Self>) {
         let Some(typing) = self.typing.take() else { return };
-        let height = self
-            .live
-            .take()
-            .and_then(|document| editor::object(&document, &typing.id).map(|object| object.frame.height));
+        self.live = None;
         self.typing_layout = None;
         if let Some(editor) = &mut self.editor {
             let before = editor.document.clone();
-            let fallback =
-                editor::object(&before, &typing.id).map_or(editor::empty_text_height(), |object| object.frame.height);
-            editor.commit_text(&typing.id, &typing.text, &|_, _| height.unwrap_or(fallback));
+            editor.commit_text(&typing.id, &typing.text, typing.formats);
             if editor.document != before {
                 self.saved(cx);
             }
         }
     }
 
-    /// The text changed while typing: its box grows to its lines.
+    /// The text changed while typing: its frame stays, and what would overflow it shrinks as it is typed.
     fn typing_changed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let _ = window;
         let Some(typing) = &self.typing else { return };
-        let (id, string) = (typing.id.clone(), typing.text.clone());
+        let (id, string, formats) = (typing.id.clone(), typing.text.clone(), typing.formats.clone());
         self.offers_title = false;
         let Some(object) = self.document().and_then(|document| editor::object(document, &id)).cloned() else { return };
         let Some(mut text) = editor::text_of(&object).cloned() else { return };
         text.string = string;
-        let height = measure(&text, object.frame.width, window);
-        self.set_live(&id, |object| {
-            object.content = CoreEaselContent::Text { text };
-            object.frame.height = height;
-        });
+        text.formats = formats;
+        self.set_live(&id, |object| object.content = CoreEaselContent::Text { text });
         cx.notify();
     }
 
@@ -1266,18 +1870,112 @@ impl EaselView {
         cx: &mut Context<Self>,
     ) {
         let Some(typing) = &mut self.typing else { return };
-        let range = range.or(typing.marked.clone()).unwrap_or(typing.selection.clone());
+        let mut range = range.or(typing.marked.clone()).unwrap_or(typing.selection.clone());
+        let mut new_text = new_text.to_owned();
+        let mut caret = None;
+        // Lists start and continue as they are typed.
+        if typing.marked.is_none() {
+            let (location, length) = typing.utf16(&range);
+            if let Some(edit) = core::list_edit(typing.text.clone(), location, length, new_text.clone()) {
+                range = utf16_to_byte(&typing.text, edit.location as usize)
+                    ..utf16_to_byte(&typing.text, (edit.location + edit.length) as usize);
+                caret = Some(edit.caret as usize);
+                new_text = edit.text;
+            }
+        }
         let coalesce = new_text.chars().count() == 1 && range.is_empty() && !new_text.contains(char::is_whitespace);
         if !coalesce || typing.undo.is_empty() {
-            typing.undo.push((typing.text.clone(), typing.selection.clone()));
+            typing.undo.push(typing.state());
             typing.redo.clear();
         }
-        typing.text.replace_range(range.clone(), new_text);
-        let caret = range.start + new_text.len();
+        let (location, removed) = typing.utf16(&range);
+        let length = typing.utf16_len();
+        typing.formats = core::formats_after_edit(
+            std::mem::take(&mut typing.formats),
+            length,
+            location,
+            removed,
+            new_text.encode_utf16().count() as u32,
+        );
+        typing.text.replace_range(range.clone(), &new_text);
+        let caret = caret.map_or(range.start + new_text.len(), |caret| utf16_to_byte(&typing.text, caret));
         typing.select(caret, caret);
         typing.marked = None;
         typing.goal_x = None;
         self.typing_changed(window, cx);
+    }
+
+    /// ⌘B, ⌘I, ⌘U, ⇧⌘X turn a format on for the selection, or off when all of it has it.
+    fn toggle_format(&mut self, kind: CoreEaselTextFormatKind, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(typing) = &mut self.typing else { return };
+        if typing.selection.is_empty() {
+            return;
+        }
+        let (location, length) = typing.utf16(&typing.selection);
+        typing.undo.push(typing.state());
+        typing.redo.clear();
+        let total = typing.utf16_len();
+        typing.formats = core::toggle_format(std::mem::take(&mut typing.formats), total, location, length, kind);
+        self.typing_changed(window, cx);
+    }
+
+    /// ⌘K: links the selection to an address, or removes its link.
+    fn link_text(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(typing) = &self.typing else { return };
+        if typing.selection.is_empty() {
+            return;
+        }
+        let (location, length) = typing.utf16(&typing.selection);
+        let current = core::text_link_at(typing.formats.clone(), location).unwrap_or_default();
+        let id = typing.id.clone();
+        cx.spawn_in(window, async move |this, cx| {
+            let Some(answer) = openarc_native::link_prompt("Link to", &current, "https://", "Link", "Remove Link")
+            else {
+                return;
+            };
+            let link = match answer {
+                openarc_native::LinkAnswer::Link(typed) => core::typed_link(typed),
+                openarc_native::LinkAnswer::Remove => None,
+            };
+            this.update_in(cx, |this, window, cx| {
+                let Some(typing) = &mut this.typing else { return };
+                if typing.id != id {
+                    return;
+                }
+                typing.undo.push(typing.state());
+                typing.redo.clear();
+                let total = typing.utf16_len();
+                typing.formats =
+                    core::set_text_link(std::mem::take(&mut typing.formats), total, location, length, link);
+                this.typing_changed(window, cx);
+                window.focus(&this.text_focus, cx);
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    /// The link of a text under an Easel point, laid out as the canvas draws it.
+    fn text_link_at(&self, at: CoreEaselPoint, object: &CoreEaselObject, window: &Window) -> Option<String> {
+        let text = editor::text_of(object).filter(|text| text.formats.iter().any(|format| format.link.is_some()))?;
+        let size = CoreEaselSize { width: object.frame.width, height: object.frame.height };
+        let fit = text_fit(text, size, window) as f32;
+        let width = px(((object.frame.width - 2. * TEXT_INSET).max(1.)) as f32);
+        let marks = Marks { formats: &text.formats, ..Marks::default() };
+        let layout = layout_text(text, &text.string, width, fit, gpui::black(), marks, window);
+        let local = point(px((at.x - object.frame.x - TEXT_INSET) as f32), px((at.y - object.frame.y) as f32));
+        if local.y < px(0.) || local.y > layout.height {
+            return None;
+        }
+        let index = layout.index_at(local);
+        // The character the point is over: before or after the nearest boundary.
+        let before = text.string[..index].chars().next_back().map(|ch| index - ch.len_utf8());
+        [Some(index), before].into_iter().flatten().filter(|at| *at < text.string.len()).find_map(|at| {
+            let position = layout.position(at);
+            let next = layout.position(at + text.string[at..].chars().next().map_or(0, char::len_utf8));
+            let inside = local.x >= position.x.min(next.x) - px(2.) && local.x <= position.x.max(next.x) + px(2.);
+            inside.then(|| core::text_link_at(text.formats.clone(), byte_to_utf16(&text.string, at) as u32)).flatten()
+        })
     }
 
     fn typing_move(&mut self, to: impl FnOnce(&Typing) -> usize, extend: bool, cx: &mut Context<Self>) {
@@ -1410,7 +2108,7 @@ impl EaselView {
     }
 
     fn step_text_style(&mut self, larger: bool, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(id) = self.editor.as_ref().and_then(|editor| editor.selected.clone()) else { return };
+        let Some(id) = self.editor.as_ref().and_then(|editor| editor.selected().map(str::to_owned)) else { return };
         let was_typing = self.typing.as_ref().is_some_and(|typing| typing.id == id);
         self.end_typing(true, window, cx);
         if let Some(editor) = &mut self.editor
@@ -1424,7 +2122,7 @@ impl EaselView {
     }
 
     fn cycle_font(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(id) = self.editor.as_ref().and_then(|editor| editor.selected.clone()) else { return };
+        let Some(id) = self.editor.as_ref().and_then(|editor| editor.selected().map(str::to_owned)) else { return };
         let was_typing = self.typing.as_ref().is_some_and(|typing| typing.id == id);
         self.end_typing(true, window, cx);
         if let Some(editor) = &mut self.editor {
@@ -1451,16 +2149,23 @@ impl EaselView {
             return;
         }
         let Some(editor) = &self.editor else { return };
-        let Some(object) = editor.selected_object().cloned() else { return };
-        // The object travels as a one-object Easel in the stored format, with where its picture is.
-        let carrier = CoreEaselDocument { objects: vec![object.clone()], ..editor.document.clone() };
+        let objects = editor.selected_objects();
+        let Some(object) = objects.first().cloned() else { return };
+        // The objects travel as an Easel in the stored format, with where their pictures are.
+        let carrier = CoreEaselDocument { objects, ..editor.document.clone() };
         let Some(json) = core::easel_document_write(carrier).and_then(|bytes| String::from_utf8(bytes.0).ok()) else {
             return;
         };
         let metadata = serde_json::json!({ "easelObject": json, "easel": self.easel_id });
-        let text = editor::text_of(&object).map(|text| text.string.clone()).unwrap_or_default();
+        // The first object's text or address goes along for other apps.
+        let text = match &object.content {
+            CoreEaselContent::Text { text } => text.string.clone(),
+            CoreEaselContent::Link { link } => link.url_string.clone(),
+            _ => String::new(),
+        };
         let mut entries = vec![ClipboardEntry::String(gpui::ClipboardString::new(text).with_json_metadata(metadata))];
-        if let Some(name) = editor::file_name(&object)
+        if editor::link_of(&object).is_none()
+            && let Some(name) = editor::file_name(&object)
             && let Some(data) = self.store.borrow_mut().image_data(name, &self.easel_id)
         {
             entries.push(ClipboardEntry::Image(gpui::Image::from_bytes(gpui::ImageFormat::Png, data.to_vec())));
@@ -1497,11 +2202,7 @@ impl EaselView {
                         let data = self.store.borrow_mut().image_data(&name, &source);
                         if let Some(data) = data {
                             let copied = self.store.borrow_mut().add_image(data.to_vec(), &self.easel_id, "png");
-                            match &mut object.content {
-                                CoreEaselContent::Image { image } => image.file_name = copied,
-                                CoreEaselContent::Capture { capture } => capture.file_name = copied,
-                                _ => {}
-                            }
+                            editor::set_file_name(&mut object, copied);
                         }
                     }
                     if let CoreEaselContent::Text { text } = &mut object.content {
@@ -1524,6 +2225,11 @@ impl EaselView {
             })
             .collect();
         if self.insert_pictures(pictures, center, cx) {
+            return;
+        }
+        // A web address becomes a card that fills in from its page.
+        if let Some(url) = item.text().and_then(core::link_address) {
+            self.insert_link(&url, center, cx);
             return;
         }
         if let Some(text) = item.text().map(|text| text.trim().to_owned()).filter(|text| !text.is_empty())
@@ -1561,6 +2267,37 @@ impl EaselView {
         any
     }
 
+    /// A card for a web address, filled in from its page: the picture across the top, then the site, the title and
+    /// the summary (`og:` tags, read by the core). The page's answer joins the step that inserted the card.
+    fn insert_link(&mut self, url: &str, center: CoreEaselPoint, cx: &mut Context<Self>) {
+        let Some(editor) = &mut self.editor else { return };
+        let id = editor.insert_link(url, center);
+        self.saved(cx);
+        self.fetching.insert(id.clone());
+        let (url, easel_id) = (url.to_owned(), self.easel_id.clone());
+        let executor = cx.background_executor().clone();
+        cx.spawn(async move |this, cx| {
+            let page = executor.spawn(async move { fetch_link(&url) }).await;
+            this.update(cx, |this, cx| {
+                this.fetching.remove(&id);
+                let Some((mut link, picture)) = page else { return };
+                if this.easel_id != easel_id {
+                    return;
+                }
+                if let Some(png) = picture {
+                    link.file_name = Some(this.store.borrow_mut().add_image(png, &easel_id, "png"));
+                }
+                if let Some(editor) = &mut this.editor
+                    && editor.fill_link(link, &id)
+                {
+                    this.saved(cx);
+                }
+            })
+            .ok();
+        })
+        .detach();
+    }
+
     fn choose_images(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let center = self.visible_center();
         let paths = cx.prompt_for_paths(gpui::PathPromptOptions {
@@ -1579,10 +2316,10 @@ impl EaselView {
 
     fn visible_center(&self) -> CoreEaselPoint {
         let scale = self.scale();
-        let offset = -f32::from(self.scroll.offset().y);
+        let offset = -self.scroll.offset();
         CoreEaselPoint {
-            x: (f32::from(self.size.width) / 2. / scale) as f64,
-            y: ((offset + f32::from(self.size.height) / 2.) / scale) as f64,
+            x: ((f32::from(offset.x) + f32::from(self.size.width) / 2.) / scale) as f64,
+            y: ((f32::from(offset.y) + f32::from(self.size.height) / 2.) / scale) as f64,
         }
     }
 
@@ -1597,12 +2334,43 @@ impl EaselView {
         let hit =
             core::hit(point, &editor.document.objects, (8. / (f32::from(self.size.width).max(1.) / 1000.)) as f64)
                 .map(str::to_owned);
-        editor.selected = hit.clone();
+        editor.set_selected(hit.clone());
         cx.notify();
         let can_paste = cx.read_from_clipboard().is_some_and(|item| !item.entries().is_empty());
         let mut items: Vec<(MenuItem, MenuChoice)> = Vec::new();
         match hit.as_deref().and_then(|id| editor::object(&editor.document, id)).cloned() {
             Some(object) => {
+                // The links in a text, each once.
+                let mut text_links: Vec<String> = Vec::new();
+                for link in editor::text_of(&object)
+                    .into_iter()
+                    .flat_map(|text| &text.formats)
+                    .filter_map(|format| format.link.clone())
+                {
+                    if !text_links.contains(&link) {
+                        text_links.push(link);
+                    }
+                }
+                for link in &text_links {
+                    let name = core::link_host(link.clone());
+                    items.push((MenuItem::new(format!("Open {name}"), true), MenuChoice::OpenLink(link.clone())));
+                }
+                if !text_links.is_empty() {
+                    items.push((MenuItem::separator(), MenuChoice::None));
+                }
+                if let Some(link) = editor::link_of(&object) {
+                    let title = if link.is_live {
+                        "Show as Card"
+                    } else if link.video_url_string.is_some() {
+                        "Play Video"
+                    } else {
+                        "Show Live Page"
+                    };
+                    items.push((MenuItem::new(title, true), MenuChoice::LinkLive(!link.is_live)));
+                    items.push((MenuItem::new("Open Page", true), MenuChoice::OpenLink(link.url_string.clone())));
+                    items.push((MenuItem::new("Copy Page Link", true), MenuChoice::CopyLink(link.url_string.clone())));
+                    items.push((MenuItem::separator(), MenuChoice::None));
+                }
                 if let Some(capture) = editor::capture_of(&object) {
                     items.push((MenuItem::new("Open Page", true), MenuChoice::OpenPage(capture.url_string.clone())));
                     items.push((
@@ -1662,6 +2430,11 @@ impl EaselView {
                 cx.emit(EaselEvent::OpenPage(url));
                 return;
             }
+            MenuChoice::OpenLink(url) => {
+                cx.emit(EaselEvent::OpenLink(url));
+                return;
+            }
+            MenuChoice::LinkLive(live) => editor.set_link_live(live, id),
             MenuChoice::CopyLink(url) => {
                 cx.write_to_clipboard(ClipboardItem::new_string(url));
                 return;
@@ -1671,7 +2444,7 @@ impl EaselView {
             MenuChoice::BringToFront => editor.bring_to_front(id),
             MenuChoice::SendToBack => editor.send_to_back(id),
             MenuChoice::Delete => {
-                editor.selected = Some(id.to_owned());
+                editor.set_selected(Some(id.to_owned()));
                 editor.delete_selection();
             }
             MenuChoice::Cut => return self.copy(true, window, cx),
@@ -1710,7 +2483,8 @@ impl EaselView {
         let scale = self.scale();
         let origin = bounds.origin;
         let typing_id = self.typing.as_ref().map(|typing| typing.id.clone());
-        let selected = self.editor.as_ref().and_then(|editor| editor.selected.clone());
+        let selected = self.editor.as_ref().and_then(|editor| editor.selected().map(str::to_owned));
+        let selection = self.editor.as_ref().map(|editor| editor.selection().to_vec()).unwrap_or_default();
         let ink = ink(document.palette, dark);
         for object in &document.objects {
             if typing_id.as_deref() == Some(object.id.as_str()) {
@@ -1727,13 +2501,17 @@ impl EaselView {
                     let string = if hint { PLACEHOLDER } else { text.string.as_str() };
                     let color = if hint { Hsla { a: 0.35, ..ink } } else { ink };
                     let inset = px(TEXT_INSET as f32 * scale);
+                    // A frame keeps its size; text that would overflow it shrinks.
+                    let size = CoreEaselSize { width: object.frame.width, height: object.frame.height };
+                    let fit = text_fit(text, size, window) as f32;
+                    let formats = if hint { &[][..] } else { text.formats.as_slice() };
                     let layout = layout_text(
                         text,
                         string,
                         (rect.size.width - inset * 2.).max(px(1.)),
-                        scale,
+                        scale * fit,
                         color,
-                        None,
+                        Marks { formats, marked: None, dark },
                         window,
                     );
                     layout.paint(rect.origin + point(inset, px(0.)), window, cx);
@@ -1749,14 +2527,27 @@ impl EaselView {
                     let edge = if dark { gpui::hsla(0., 0., 0.41, 1.) } else { gpui::hsla(0., 0., 0., 0.1) };
                     window.paint_quad(gpui::outline(rect, edge, gpui::BorderStyle::Solid).corner_radii(radius));
                 }
-                // A link card (from main): its picture, if it has one, in the card's frame for now.
                 CoreEaselContent::Link { link } => {
-                    let radius = px(CARD_RADIUS * scale);
-                    if let Some(file_name) = &link.file_name {
-                        paint_picture(self.image(file_name), rect, radius, dark, window);
+                    let picture = link.file_name.as_deref().and_then(|name| self.image(name));
+                    if link.is_live {
+                        // The live page covers all but the bar; the card under it shows while the page loads.
+                        let bar = px(core::LINK_LIVE_BAR_HEIGHT as f32 * scale);
+                        let below = Bounds::new(
+                            rect.origin + point(px(0.), bar),
+                            size(rect.size.width, (rect.size.height - bar).max(px(1.))),
+                        );
+                        paint_link_card(link, picture, below, scale, dark, window, cx);
+                        paint_live_link_bar(
+                            link,
+                            Bounds::new(rect.origin, size(rect.size.width, bar)),
+                            scale,
+                            dark,
+                            window,
+                            cx,
+                        );
+                    } else {
+                        paint_link_card(link, picture, rect, scale, dark, window, cx);
                     }
-                    let edge = if dark { gpui::hsla(0., 0., 0.41, 1.) } else { gpui::hsla(0., 0., 0., 0.1) };
-                    window.paint_quad(gpui::outline(rect, edge, gpui::BorderStyle::Solid).corner_radii(radius));
                 }
             }
         }
@@ -1781,10 +2572,23 @@ impl EaselView {
         {
             self.paint_typing(object.frame, text, ink, origin, window, cx);
         }
-        if matches!(self.drag, None | Some(Drag::Select))
-            && let Some(object) = selected.as_deref().and_then(|id| editor::object(&document, id))
-        {
-            self.paint_selection(object, origin, dark, window);
+        if matches!(self.drag, None | Some(Drag::Select) | Some(Drag::Marquee { .. })) {
+            if let Some(object) = selected.as_deref().and_then(|id| editor::object(&document, id)) {
+                self.paint_selection(object, true, origin, dark, window);
+            } else {
+                // Several selected objects show their outlines, without handles.
+                for object in document.objects.iter().filter(|object| selection.contains(&object.id)) {
+                    self.paint_selection(object, false, origin, dark, window);
+                }
+            }
+        }
+        if let Some(Drag::Marquee { from, to, .. }) = &self.drag {
+            let rect = self.view_rect(rect_between(*from, *to)) + origin;
+            if rect.size.width > px(0.) || rect.size.height > px(0.) {
+                let tint = selection_color();
+                window.paint_quad(fill(rect, Hsla { a: 0.12, ..tint }));
+                window.paint_quad(gpui::outline(rect, tint, gpui::BorderStyle::Solid));
+            }
         }
         if self.typing.is_some() {
             let handler = ElementInputHandler::new(bounds, cx.entity());
@@ -1806,7 +2610,14 @@ impl EaselView {
         let rect = self.view_rect(frame) + origin;
         let inset = px(TEXT_INSET as f32 * scale);
         let width = (rect.size.width - inset * 2.).max(px(10.));
-        let layout = Rc::new(layout_text(text, &typing.text, width, scale, ink, typing.marked.as_ref(), window));
+        // What would overflow the frame shrinks as it is typed.
+        let mut typed = text.clone();
+        typed.string = typing.text.clone();
+        typed.formats = typing.formats.clone();
+        let fit = text_fit(&typed, CoreEaselSize { width: frame.width, height: frame.height }, window) as f32;
+        let dark = Theme::for_window(window).dark;
+        let marks = Marks { formats: &typing.formats, marked: typing.marked.as_ref(), dark };
+        let layout = Rc::new(layout_text(text, &typing.text, width, scale * fit, ink, marks, window));
         let text_origin = rect.origin + point(inset, px(0.));
         let active = window.is_window_active() && self.text_focus.is_focused(window);
         if !typing.selection.is_empty() {
@@ -1834,25 +2645,39 @@ impl EaselView {
         self.typing_layout = Some((layout, text_origin));
     }
 
-    fn paint_selection(&self, object: &CoreEaselObject, origin: Point<Pixels>, dark: bool, window: &mut Window) {
+    /// The selection's outline, and the handles of the one selected object. A pinch's zoom scales them with the
+    /// canvas.
+    fn paint_selection(
+        &self,
+        object: &CoreEaselObject,
+        handles: bool,
+        origin: Point<Pixels>,
+        dark: bool,
+        window: &mut Window,
+    ) {
         let tint = selection_color();
-        let scale = self.scale();
-        if editor::shape_of(object).is_none_or(|shape| shape.kind != CoreEaselShapeKind::Arrow) {
+        let (scale, zoom) = (self.scale(), self.zoom);
+        let is_arrow = editor::shape_of(object).is_some_and(|shape| shape.kind == CoreEaselShapeKind::Arrow);
+        if !is_arrow || !handles {
             // A 2 pt line along a box 4 pt out from the object, its corners 6 pt round.
-            let rect = (self.view_rect(object.frame) + origin).dilate(px(5.));
+            let rect = (self.view_rect(object.frame) + origin).dilate(px(5. * zoom));
             window.paint_quad(gpui::quad(
                 rect,
-                px(7.),
+                px(7. * zoom),
                 gpui::transparent_black(),
-                px(2.),
+                px(2. * zoom),
                 tint,
                 gpui::BorderStyle::Solid,
             ));
         }
+        if !handles {
+            return;
+        }
         for (_, at) in self.handle_points(object) {
             let center = origin + point(px(at.x as f32 * scale), px(at.y as f32 * scale));
-            let dot = Bounds::new(center - point(px(4.25), px(4.25)), size(px(8.5), px(8.5)));
-            window.paint_quad(gpui::quad(dot, px(4.25), background(dark), px(1.5), tint, gpui::BorderStyle::Solid));
+            let half = px(4.25 * zoom);
+            let dot = Bounds::new(center - point(half, half), size(half * 2., half * 2.));
+            window.paint_quad(gpui::quad(dot, half, background(dark), px(1.5 * zoom), tint, gpui::BorderStyle::Solid));
         }
     }
 
@@ -2090,7 +2915,7 @@ impl EaselView {
                             cx.listener(move |this, _, _, cx| {
                                 cx.stop_propagation();
                                 let Some(editor) = &mut this.editor else { return };
-                                let Some(id) = editor.selected.clone() else { return };
+                                let Some(id) = editor.selected().map(str::to_owned) else { return };
                                 editor.set_color(choice, &id);
                                 this.saved(cx);
                             }),
@@ -2190,6 +3015,8 @@ impl EaselView {
 enum MenuChoice {
     None,
     OpenPage(String),
+    OpenLink(String),
+    LinkLive(bool),
     CopyLink(String),
     Live(bool),
     MakeTitle,
@@ -2202,6 +3029,30 @@ enum MenuChoice {
     Duplicate,
     Palette(CoreEaselPalette),
     Guides(bool),
+}
+
+/// A page's answer for its link card, off the main thread: its title, summary and video, and its picture at most
+/// 1200 pixels on its long side, as PNG.
+fn fetch_link(url: &str) -> Option<(CoreEaselLink, Option<Vec<u8>>)> {
+    let html = openarc_native::fetch_page(url, USER_AGENT, "text/html,application/xhtml+xml", "html", 2_000_000)?;
+    let page = openarc_core::max_text::page_content(String::from_utf8_lossy(&html).into_owned(), Some(url.to_owned()));
+    let picture = page.image_url.as_deref().and_then(|image| {
+        let data = openarc_native::fetch_page(image, USER_AGENT, "image/*", "", 8_000_000)?;
+        let image = image::load_from_memory(&data).ok()?;
+        let image = if image.width().max(image.height()) > 1200 { image.thumbnail(1200, 1200) } else { image };
+        let mut png = Vec::new();
+        image.write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png).ok()?;
+        Some(png)
+    });
+    let link = CoreEaselLink {
+        url_string: url.to_owned(),
+        title: page.title.unwrap_or_else(|| core::link_host(url.to_owned())),
+        summary: page.description,
+        file_name: None,
+        video_url_string: page.video_url,
+        is_live: false,
+    };
+    Some((link, picture))
 }
 
 /// A floating panel at the bottom of the Easel: white, or black in dark mode, with a faint edge and shadow.
@@ -2319,6 +3170,15 @@ impl EntityInputHandler for EaselView {
             .map(|range| utf16_to_byte(&typing.text, range.start)..utf16_to_byte(&typing.text, range.end))
             .or(typing.marked.clone())
             .unwrap_or(typing.selection.clone());
+        let (location, removed) = typing.utf16(&range);
+        let length = typing.utf16_len();
+        typing.formats = core::formats_after_edit(
+            std::mem::take(&mut typing.formats),
+            length,
+            location,
+            removed,
+            new_text.encode_utf16().count() as u32,
+        );
         typing.text.replace_range(range.clone(), new_text);
         typing.marked = (!new_text.is_empty()).then(|| range.start..range.start + new_text.len());
         let selected = new_selected_range_utf16
@@ -2368,12 +3228,41 @@ impl Render for EaselView {
             .overflow_hidden()
             .bg(background(dark))
             .font_family(theme::ui_font_family());
+        if self.editor.is_none() {
+            return root.child(self.render_missing(dark));
+        }
+        self.sync_live_pages(window, cx);
         let Some(editor) = &self.editor else {
             return root.child(self.render_missing(dark));
         };
         let scale = self.scale();
-        let bottom = easels::content_bottom(self.document().unwrap_or(&editor.document)) + BOTTOM_ROOM;
-        let height = px(bottom as f32 * scale).max(self.size.height);
+        let height = self.canvas_height();
+        let width = self.size.width * self.zoom;
+        // Each live link card's page, under its bar.
+        let live_pages: Vec<gpui::AnyElement> = self
+            .document()
+            .map(|document| {
+                document
+                    .objects
+                    .iter()
+                    .filter_map(|object| {
+                        let live = self.live_pages.get(&object.id)?;
+                        let rect = self.view_rect(object.frame);
+                        let bar = px(core::LINK_LIVE_BAR_HEIGHT as f32 * scale);
+                        Some(
+                            div()
+                                .absolute()
+                                .left(rect.left())
+                                .top(rect.top() + bar)
+                                .w(rect.size.width)
+                                .h((rect.size.height - bar).max(px(1.)))
+                                .child(live.surface.element())
+                                .into_any_element(),
+                        )
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
         let selected = self.drag.is_none().then(|| editor.selected_object().cloned()).flatten();
         let palette = editor.document.palette;
         let picker = selected
@@ -2416,10 +3305,27 @@ impl Render for EaselView {
             .on_action(cx.listener(|this, _: &text_input::Copy, window, cx| this.copy(false, window, cx)))
             .on_action(cx.listener(|this, _: &text_input::Cut, window, cx| this.copy(true, window, cx)))
             .on_action(cx.listener(|this, _: &text_input::Paste, window, cx| this.paste(None, window, cx)))
-            .on_action(cx.listener(|this, _: &text_input::SelectAll, _, cx| {
+            .on_action(cx.listener(|this, _: &text_input::SelectAll, window, cx| {
+                if this.typing.is_none() {
+                    this.select_all_objects(window, cx);
+                    return;
+                }
                 this.typing_move(|_| 0, false, cx);
                 this.typing_move(|typing| typing.text.len(), true, cx);
             }))
+            .on_action(
+                cx.listener(|this, _: &Bold, window, cx| this.toggle_format(CoreEaselTextFormatKind::Bold, window, cx)),
+            )
+            .on_action(cx.listener(|this, _: &Italic, window, cx| {
+                this.toggle_format(CoreEaselTextFormatKind::Italic, window, cx)
+            }))
+            .on_action(cx.listener(|this, _: &Underline, window, cx| {
+                this.toggle_format(CoreEaselTextFormatKind::Underline, window, cx)
+            }))
+            .on_action(cx.listener(|this, _: &Strikethrough, window, cx| {
+                this.toggle_format(CoreEaselTextFormatKind::Strikethrough, window, cx)
+            }))
+            .on_action(cx.listener(|this, _: &LinkText, window, cx| this.link_text(window, cx)))
             .on_action(cx.listener(|this, _: &Backspace, window, cx| this.typing_delete(true, false, window, cx)))
             .on_action(
                 cx.listener(|this, _: &DeleteWordBackward, window, cx| this.typing_delete(true, true, window, cx)),
@@ -2459,8 +3365,9 @@ impl Render for EaselView {
                     .id("browser.easel.scroll")
                     .absolute()
                     .inset_0()
-                    .overflow_y_scroll()
+                    .overflow_scroll()
                     .track_scroll(&self.scroll)
+                    .on_pinch(cx.listener(|this, event: &PinchEvent, _, cx| this.pinch(event, cx)))
                     .child(
                         div()
                             .id("browser.easel.canvas")
@@ -2468,7 +3375,8 @@ impl Render for EaselView {
                             .accessibility_id("browser.easel.canvas")
                             .aria_label("Easel Canvas")
                             .relative()
-                            .w_full()
+                            .w(width)
+                            .flex_none()
                             .h(height)
                             .cursor(self.cursor())
                             .on_mouse_down(MouseButton::Left, cx.listener(Self::mouse_down))
@@ -2498,6 +3406,7 @@ impl Render for EaselView {
                                 .absolute()
                                 .inset_0(),
                             )
+                            .children(live_pages)
                             .when(typing, |content| {
                                 content.child(div().absolute().size(px(1.)).track_focus(&self.text_focus))
                             })

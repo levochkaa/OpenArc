@@ -7,7 +7,8 @@ use gpui::{AnyElement, AppContext as _, Context, Entity, Pixels, Subscription, W
 use super::BrowserWindow;
 use crate::{
     easels,
-    ui::easel_editor::{EaselEvent, EaselView},
+    engine::PageId,
+    ui::easel_editor::{EaselEvent, EaselView, LinkPages},
 };
 
 /// The Easels the window shows, and their editors.
@@ -135,8 +136,12 @@ impl BrowserWindow {
             if wanted.iter().any(|(wanted_tab, easel)| wanted_tab == tab && *easel == editor.read(cx).easel_id) {
                 kept.push(entry);
             } else {
-                // Text being typed stays.
-                editor.update(cx, |editor, cx| editor.finish_typing(cx));
+                // Text being typed stays; live link cards' pages close.
+                let closing = editor.update(cx, |editor, cx| {
+                    editor.finish_typing(cx);
+                    editor.release_pages()
+                });
+                self.closing.extend(closing);
             }
         }
         self.easels_state.editors = kept;
@@ -145,7 +150,22 @@ impl BrowserWindow {
                 continue;
             }
             let store = self.easels.clone();
-            let editor = cx.new(|cx| EaselView::new(easel_id.clone(), store, cx));
+            // Live link cards open their pages in the profile of the Easel's Space.
+            let profile = self
+                .session
+                .tab(&tab)
+                .filter(|row| !row.is_favorite())
+                .and_then(|row| self.session.space_profile(row.space_id()));
+            let pages = LinkPages {
+                engine: self.engine.clone(),
+                profile_path: crate::profiles::path(profile.as_deref()),
+                reserve: super::reserve_shortcuts,
+            };
+            let editor = cx.new(|cx| {
+                let mut editor = EaselView::new(easel_id.clone(), store, cx);
+                editor.set_pages(pages, cx);
+                editor
+            });
             let event_tab = tab.clone();
             let subscription = cx.subscribe_in(&editor, window, move |this, editor, event, window, cx| {
                 this.easel_event(&event_tab, editor, event, window, cx)
@@ -190,6 +210,12 @@ impl BrowserWindow {
                 self.show_current_tab(window, cx);
                 self.schedule_save(cx);
             }
+            EaselEvent::OpenLink(url) => {
+                // A link card's page or a text's link, in a new tab.
+                self.session.open_tab(url);
+                self.show_current_tab(window, cx);
+                self.schedule_save(cx);
+            }
             EaselEvent::Capture => {
                 // Outlining part of a page beside the Easel needs the area capture the shell does not have yet;
                 // without a page beside it, a split opens with the command bar to pick one, as the Mac app does.
@@ -228,6 +254,13 @@ impl BrowserWindow {
         if changed {
             self.schedule_save(cx);
             cx.notify();
+        }
+    }
+
+    /// The engine made or closed a page: a live link card's is the Easel's to place or let go.
+    pub(super) fn easel_page_event(&mut self, page: PageId, closed: bool, cx: &mut Context<Self>) {
+        for (_, editor, _, _) in &self.easels_state.editors {
+            editor.update(cx, |editor, _| if closed { editor.page_closed(page) } else { editor.page_created(page) });
         }
     }
 

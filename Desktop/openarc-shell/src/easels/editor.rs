@@ -3,8 +3,8 @@
 
 use openarc_core::easels::{
     self as core, CoreEaselCapture, CoreEaselColor, CoreEaselContent, CoreEaselDocument, CoreEaselFont, CoreEaselImage,
-    CoreEaselObject, CoreEaselPalette, CoreEaselPoint, CoreEaselRect, CoreEaselShape, CoreEaselShapeKind,
-    CoreEaselSize, CoreEaselText, CoreEaselTextStyle,
+    CoreEaselLink, CoreEaselObject, CoreEaselPalette, CoreEaselPoint, CoreEaselRect, CoreEaselShape,
+    CoreEaselShapeKind, CoreEaselSize, CoreEaselText, CoreEaselTextFormat, CoreEaselTextStyle,
 };
 
 /// The editor's tools, in the toolbar's order.
@@ -89,7 +89,8 @@ pub type Measure<'a> = &'a dyn Fn(&CoreEaselText, f64) -> f64;
 
 pub struct EaselEditor {
     pub document: CoreEaselDocument,
-    pub selected: Option<String>,
+    /// The selected objects, in the order they were picked.
+    selection: Vec<String>,
     pub tool: Tool,
     undo: Vec<(CoreEaselDocument, &'static str)>,
     redo: Vec<(CoreEaselDocument, &'static str)>,
@@ -117,17 +118,40 @@ pub fn capture_of(object: &CoreEaselObject) -> Option<&CoreEaselCapture> {
     }
 }
 
+pub fn link_of(object: &CoreEaselObject) -> Option<&CoreEaselLink> {
+    match &object.content {
+        CoreEaselContent::Link { link } => Some(link),
+        _ => None,
+    }
+}
+
 /// The picture file an object shows.
 pub fn file_name(object: &CoreEaselObject) -> Option<&str> {
     match &object.content {
         CoreEaselContent::Image { image } => Some(&image.file_name),
         CoreEaselContent::Capture { capture } => Some(&capture.file_name),
+        CoreEaselContent::Link { link } => link.file_name.as_deref(),
         _ => None,
+    }
+}
+
+/// Points the object's picture at another file, as a pasted copy keeps its own.
+pub fn set_file_name(object: &mut CoreEaselObject, name: String) {
+    match &mut object.content {
+        CoreEaselContent::Image { image } => image.file_name = name,
+        CoreEaselContent::Capture { capture } => capture.file_name = name,
+        CoreEaselContent::Link { link } => link.file_name = Some(name),
+        _ => {}
     }
 }
 
 pub fn object<'a>(document: &'a CoreEaselDocument, id: &str) -> Option<&'a CoreEaselObject> {
     document.objects.iter().find(|object| object.id == id)
+}
+
+/// Whether two frames overlap or touch, as `CGRect.intersects` has it for a line drawn over the canvas.
+fn intersects(a: CoreEaselRect, b: CoreEaselRect) -> bool {
+    a.x <= b.max_x() && b.x <= a.max_x() && a.y <= b.max_y() && b.y <= a.max_y()
 }
 
 fn index(document: &CoreEaselDocument, id: &str) -> Option<usize> {
@@ -146,11 +170,87 @@ impl EaselEditor {
     }
 
     pub fn with_clock(document: CoreEaselDocument, now: fn() -> f64) -> Self {
-        Self { document, selected: None, tool: Tool::Pointer, undo: Vec::new(), redo: Vec::new(), now }
+        Self { document, selection: Vec::new(), tool: Tool::Pointer, undo: Vec::new(), redo: Vec::new(), now }
+    }
+
+    /// The selected object while only one is; its handles, colors and text keys act on it.
+    pub fn selected(&self) -> Option<&str> {
+        match self.selection.as_slice() {
+            [id] => Some(id),
+            _ => None,
+        }
+    }
+
+    pub fn set_selected(&mut self, id: Option<String>) {
+        self.selection = id.into_iter().collect();
+    }
+
+    pub fn selection(&self) -> &[String] {
+        &self.selection
+    }
+
+    pub fn is_selected(&self, id: &str) -> bool {
+        self.selection.iter().any(|selected| selected == id)
     }
 
     pub fn selected_object(&self) -> Option<&CoreEaselObject> {
-        self.selected.as_deref().and_then(|id| object(&self.document, id))
+        self.selected().and_then(|id| object(&self.document, id))
+    }
+
+    /// The selected objects in the document's order.
+    pub fn selected_objects(&self) -> Vec<CoreEaselObject> {
+        self.document.objects.iter().filter(|object| self.is_selected(&object.id)).cloned().collect()
+    }
+
+    /// Selects these objects, the ones the document still has.
+    pub fn select(&mut self, ids: Vec<String>) {
+        let mut selection: Vec<String> = Vec::new();
+        for id in ids {
+            if !selection.contains(&id) && object(&self.document, &id).is_some() {
+                selection.push(id);
+            }
+        }
+        self.selection = selection;
+    }
+
+    /// Adds the object to the selection, or takes it out when it is in.
+    pub fn toggle_selection(&mut self, id: &str) {
+        if self.is_selected(id) {
+            self.selection.retain(|selected| selected != id);
+        } else {
+            let mut ids = self.selection.clone();
+            ids.push(id.to_owned());
+            self.select(ids);
+        }
+    }
+
+    pub fn select_all(&mut self) {
+        self.select(self.document.objects.iter().map(|object| object.id.clone()).collect());
+    }
+
+    /// The objects a rectangle touches, in the document's order.
+    pub fn objects_intersecting(&self, rect: CoreEaselRect) -> Vec<String> {
+        self.document
+            .objects
+            .iter()
+            .filter(|object| intersects(object.frame, rect))
+            .map(|object| object.id.clone())
+            .collect()
+    }
+
+    /// Moves every selected object by the offset in one undo step.
+    pub fn move_selection(&mut self, dx: f64, dy: f64) {
+        if self.selection.is_empty() || (dx == 0. && dy == 0.) {
+            return;
+        }
+        let ids = self.selection.clone();
+        self.change("Move", |document| {
+            for object in &mut document.objects {
+                if ids.contains(&object.id) {
+                    object.frame = core::normalized_frame(object.frame.offset(dx, dy));
+                }
+            }
+        });
     }
 
     pub fn can_undo(&self) -> bool {
@@ -170,9 +270,10 @@ impl EaselEditor {
         self.drop_missing_selection();
     }
 
+    /// Drops selected objects the document no longer has.
     fn drop_missing_selection(&mut self) {
-        if self.selected.as_deref().is_some_and(|id| object(&self.document, id).is_none()) {
-            self.selected = None;
+        if self.selection.iter().any(|id| object(&self.document, id).is_none()) {
+            self.select(self.selection.clone());
         }
     }
 
@@ -212,7 +313,7 @@ impl EaselEditor {
         let id = object.id.clone();
         self.change("Insert", |document| document.objects.push(object));
         if select {
-            self.selected = Some(id.clone());
+            self.set_selected(Some(id.clone()));
         }
         id
     }
@@ -277,6 +378,55 @@ impl EaselEditor {
         )
     }
 
+    /// A card for a web address, its address the title until the page answers.
+    pub fn insert_link(&mut self, url: &str, center: CoreEaselPoint) -> String {
+        let link = CoreEaselLink {
+            url_string: url.to_owned(),
+            title: url.to_owned(),
+            summary: None,
+            file_name: None,
+            video_url_string: None,
+            is_live: false,
+        };
+        self.insert(
+            CoreEaselObject {
+                id: crate::session::new_id(),
+                frame: core::link_frame(center),
+                content: CoreEaselContent::Link { link },
+            },
+            true,
+        )
+    }
+
+    /// The page of a link card answered: its title, summary and picture join the card in the step that inserted it,
+    /// and a first picture makes the card taller. Returns whether the card changed.
+    pub fn fill_link(&mut self, link: CoreEaselLink, id: &str) -> bool {
+        let Some(index) = index(&self.document, id) else { return false };
+        let Some(old) = link_of(&self.document.objects[index]) else { return false };
+        if old.url_string != link.url_string || *old == link {
+            return false;
+        }
+        let had_picture = old.file_name.is_some();
+        let object = &mut self.document.objects[index];
+        object.frame = core::link_filled_frame(object.frame, had_picture, link.file_name.is_some());
+        object.content = CoreEaselContent::Link { link };
+        true
+    }
+
+    /// Shows a link card as its live page or video, or back as the card, its top leading corner kept.
+    pub fn set_link_live(&mut self, live: bool, id: &str) {
+        self.change("Arrange", |document| {
+            let Some(index) = index(document, id) else { return };
+            let object = &mut document.objects[index];
+            let CoreEaselContent::Link { link } = &mut object.content else { return };
+            if link.is_live == live {
+                return;
+            }
+            link.is_live = live;
+            object.frame = core::link_live_frame(object.frame, live, link.file_name.is_some());
+        });
+    }
+
     /// A picture `size` points large, at most 400 wide, centered on `center`.
     pub fn insert_image(&mut self, file_name: String, size: CoreEaselSize, center: CoreEaselPoint) -> String {
         let fitted = core::fitted(size, 400.);
@@ -296,8 +446,11 @@ impl EaselEditor {
     }
 
     pub fn delete_selection(&mut self) {
-        let Some(id) = self.selected.take() else { return };
-        self.change("Delete", |document| document.objects.retain(|object| object.id != id));
+        let ids = std::mem::take(&mut self.selection);
+        if ids.is_empty() {
+            return;
+        }
+        self.change("Delete", |document| document.objects.retain(|object| !ids.contains(&object.id)));
     }
 
     /// A copy 20 points down and right; a copied title is ordinary text.
@@ -370,23 +523,18 @@ impl EaselEditor {
         });
     }
 
-    /// Typing ends: an empty box goes, unless it is the title; changed text keeps its new height.
-    pub fn commit_text(&mut self, id: &str, string: &str, measure: Measure) {
+    /// Typing ends: an empty box goes, unless it is the title; the frame stays as it was, its text shrinking to fit.
+    pub fn commit_text(&mut self, id: &str, string: &str, formats: Vec<CoreEaselTextFormat>) {
         let Some(object) = object(&self.document, id) else { return };
         let Some(text) = text_of(object) else { return };
         if string.trim().is_empty() && !text.is_title {
             self.change("Typing", |document| document.objects.retain(|object| object.id != id));
-            self.selected = None;
-        } else if string != text.string {
+            self.set_selected(None);
+        } else if string != text.string || formats != text.formats {
             let mut text = text.clone();
             text.string = string.to_owned();
-            let height = measure(&text, object.frame.width);
-            self.change("Typing", |document| {
-                if let Some(index) = index(document, id) {
-                    document.objects[index].content = CoreEaselContent::Text { text };
-                    document.objects[index].frame.height = height;
-                }
-            });
+            text.formats = formats;
+            self.update_content(id, "Typing", |content| *content = CoreEaselContent::Text { text });
         }
     }
 
@@ -471,12 +619,12 @@ mod tests {
     fn every_change_is_one_undo_step() {
         let mut editor = editor();
         let id = editor.insert_shape(CoreEaselShapeKind::Circle, point(300., 300.), point(300., 300.), false);
-        assert_eq!(editor.selected.as_deref(), Some(id.as_str()));
+        assert_eq!(editor.selected(), Some(id.as_str()));
         editor.set_color(CoreEaselColor::DarkBlue, &id);
         assert!(editor.undo());
         assert_eq!(shape_of(object(&editor.document, &id).unwrap()).unwrap().color, CoreEaselColor::Red);
         assert!(editor.undo());
-        assert!(editor.selected.is_none());
+        assert!(editor.selected().is_none());
         assert_eq!(editor.document.objects.len(), 1);
         assert!(editor.redo());
         assert_eq!(editor.document.objects.len(), 2);
@@ -487,7 +635,7 @@ mod tests {
     fn a_duplicated_title_is_ordinary_text() {
         let mut editor = editor();
         let title = crate::easels::title_object(&editor.document).unwrap().id.clone();
-        editor.selected = Some(title.clone());
+        editor.set_selected(Some(title.clone()));
         let copy = editor.duplicate_selection().unwrap();
         let copied = object(&editor.document, &copy).unwrap();
         assert!(!text_of(copied).unwrap().is_title);
@@ -501,12 +649,14 @@ mod tests {
         let mut editor = editor();
         let id = editor.insert_text(point(100., 100.), "");
         assert_eq!(object(&editor.document, &id).unwrap().frame.height, 22.);
-        editor.commit_text(&id, "  ", &|_, _| 22.);
+        editor.commit_text(&id, "  ", Vec::new());
         assert!(object(&editor.document, &id).is_none());
         let id = editor.insert_text(point(100., 100.), "");
-        editor.commit_text(&id, "Hello", &|_, _| 40.);
-        assert_eq!(object(&editor.document, &id).unwrap().frame.height, 40.);
+        editor.commit_text(&id, "Hello", Vec::new());
+        // The frame stays as drawn: its text shrinks to fit it.
+        assert_eq!(object(&editor.document, &id).unwrap().frame.height, 22.);
         assert!(editor.step_text_style(&id, true, &|_, _| 50.));
+        assert_eq!(object(&editor.document, &id).unwrap().frame.height, 50.);
         assert_eq!(text_of(object(&editor.document, &id).unwrap()).unwrap().style, CoreEaselTextStyle::H2);
     }
 
@@ -519,5 +669,48 @@ mod tests {
             object(&editor.document, &id).unwrap().frame,
             CoreEaselRect { x: -80., y: 0., width: 100., height: 50. }
         );
+    }
+
+    #[test]
+    fn several_objects_select_move_and_delete_together() {
+        let mut editor = editor();
+        let first = editor.insert_shape(CoreEaselShapeKind::Rectangle, point(10., 300.), point(110., 360.), false);
+        let second = editor.insert_shape(CoreEaselShapeKind::Circle, point(400., 300.), point(500., 400.), false);
+        assert_eq!(editor.objects_intersecting(CoreEaselRect { x: 0., y: 290., width: 420., height: 20. }).len(), 2);
+        editor.set_selected(Some(first.clone()));
+        editor.toggle_selection(&second);
+        assert_eq!(editor.selection(), [first.clone(), second.clone()]);
+        assert!(editor.selected().is_none());
+        editor.move_selection(5., -10.);
+        assert_eq!(object(&editor.document, &first).unwrap().frame.y, 290.);
+        assert_eq!(object(&editor.document, &second).unwrap().frame.x, 405.);
+        // One step undoes the move of both.
+        assert!(editor.undo());
+        assert_eq!(object(&editor.document, &second).unwrap().frame.x, 400.);
+        editor.toggle_selection(&first);
+        assert_eq!(editor.selected(), Some(second.as_str()));
+        editor.select_all();
+        assert_eq!(editor.selection().len(), 3);
+        editor.delete_selection();
+        assert!(editor.document.objects.is_empty());
+        assert!(editor.undo());
+        assert_eq!(editor.document.objects.len(), 3);
+    }
+
+    #[test]
+    fn a_link_card_fills_in_within_the_step_that_made_it() {
+        let mut editor = editor();
+        let id = editor.insert_link("https://example.com", point(500., 300.));
+        assert_eq!(object(&editor.document, &id).unwrap().frame.height, 96.);
+        let mut link = link_of(object(&editor.document, &id).unwrap()).unwrap().clone();
+        link.title = "Example".to_owned();
+        link.file_name = Some("a.png".to_owned());
+        assert!(editor.fill_link(link, &id));
+        assert_eq!(object(&editor.document, &id).unwrap().frame.height, 268.);
+        editor.set_link_live(true, &id);
+        assert_eq!(object(&editor.document, &id).unwrap().frame.width, 480.);
+        assert!(editor.undo());
+        assert!(editor.undo());
+        assert!(object(&editor.document, &id).is_none(), "One undo takes the card and its page's answer");
     }
 }

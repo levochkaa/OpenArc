@@ -1218,6 +1218,7 @@ impl BrowserWindow {
                 self.permission_requests.retain(|request| request.page != page);
                 self.sync_permission_prompt(window, cx);
                 self.closing.remove(&page);
+                self.easel_page_event(page, true, cx);
                 if let Some(tab) = self.tabs_by_page.remove(&page) {
                     self.pages.remove(&tab);
                     self.tab_media.forget(&tab);
@@ -1227,6 +1228,7 @@ impl BrowserWindow {
                 if let Some(live) = self.pages.values().find(|live| live.page == page) {
                     live.surface.page_created();
                 }
+                self.easel_page_event(page, false, cx);
             }
             PageEvent::ReservedKey(_, id) => {
                 if let Some(action) = self.reserved_actions.get(id as usize) {
