@@ -6,7 +6,7 @@
 
 use std::{cell::RefCell, collections::HashSet, path::PathBuf, time::SystemTime};
 
-use openarc_core::userscripts::{CoreUserScript, CoreUserScriptFile, read_folder};
+use openarc_core::userscripts::{CoreUserScript, CoreUserScriptFile, CoreUserScriptFolder, read_folder};
 
 use crate::engine::PageId;
 
@@ -57,8 +57,22 @@ fn signature(folder: &std::path::Path) -> Signature {
     files
 }
 
+/// The config folder's `scripts`, where `openarc scripts install` puts a script.
+pub fn folder() -> PathBuf {
+    config_folder().join("scripts")
+}
+
 /// The scripts of a folder, read through the core.
 pub fn read(folder: &std::path::Path, generation: u64) -> Vec<CoreUserScript> {
+    let folder = read_with_problems(folder, generation);
+    for problem in &folder.problems {
+        log::warn!("userscript {}: {}", problem.file_name, problem.message);
+    }
+    folder.scripts
+}
+
+/// The scripts of a folder and the files that are not scripts, as `openarc scripts list` shows them.
+pub fn read_with_problems(folder: &std::path::Path, generation: u64) -> CoreUserScriptFolder {
     let files = signature(folder)
         .into_iter()
         .filter_map(|(file_name, ..)| {
@@ -66,11 +80,7 @@ pub fn read(folder: &std::path::Path, generation: u64) -> Vec<CoreUserScript> {
             Some(CoreUserScriptFile { file_name, contents })
         })
         .collect();
-    let folder = read_folder(files, generation);
-    for problem in &folder.problems {
-        log::warn!("userscript {}: {}", problem.file_name, problem.message);
-    }
-    folder.scripts
+    read_folder(files, generation)
 }
 
 /// The scripts a frame's new document runs as it starts: none in a private page, and those that leave frames alone
@@ -79,7 +89,7 @@ pub fn page_scripts(page: PageId, main_frame: bool) -> Vec<String> {
     if PRIVATE_PAGES.with(|pages| pages.borrow().contains(&page)) {
         return Vec::new();
     }
-    let folder = config_folder().join("scripts");
+    let folder = folder();
     let current = signature(&folder);
     SCRIPTS.with(|scripts| {
         let mut scripts = scripts.borrow_mut();

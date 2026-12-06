@@ -532,8 +532,12 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   The first request of a program asks the person in the same alert (Allow, Allow Once, Don't Allow), remembered in
   the same defaults; while an agent acts, the window shows the pill naming it with the app's icon and Stop, which
   turns agent access off. A socket another app already answers on is left to it. Steps `agent-consent` 0.0 %,
-  `agent-presence` 0.5 %, `agent-presence-gone` 0.4 %, through each copy's own `openarc` on its own socket. Left:
-  sign-ins, userscripts, themes and plugins commands, history, notes and downloads.
+  `agent-presence` 0.5 %, `agent-presence-gone` 0.4 %, through each copy's own `openarc` on its own socket. Also
+  served, each answer checked alike against the AppKit copy's through the copies' own `openarc`: history, notes,
+  note, downloads, download (the tab's cookies and referrer reach the server), logins, signin (the same alert; the
+  password lands in the page and `eval` is refused after), `scripts list|install|test|uninstall`, `themes
+  list|use` and `plugins list`. Left: `plugins enable|disable|run` (the shell starts no plugin host), `upload`,
+  `bookmarks`, `split`, `commandbar`, `commands`, `command`.
 - Group Tabs by Topic, Max's Tidy Tabs without a click: it needs Apple Intelligence, as Tidy Tabs does, so the
   shell runs it no more than the Mac app does where Apple Intelligence is unavailable.
 

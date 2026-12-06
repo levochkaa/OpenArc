@@ -35,6 +35,9 @@ use crate::{
     },
 };
 
+mod customize;
+mod data;
+
 type Params = Map<String, Value>;
 type Answer = Result<Value, String>;
 type Pending<'a> = Pin<Box<dyn Future<Output = Answer> + 'a>>;
@@ -397,6 +400,16 @@ fn handle<'a>(cx: &'a AsyncApp, method: String, params: Params, caller: Option<C
             "space.update" => update_space(cx, &params),
             "pin" => pin(cx, &params),
             "batch" => batch(cx, &params, caller).await,
+            "history" => data::history(cx, &params).await,
+            "notes" => data::notes(cx, &params),
+            "note" => data::note(cx, &params),
+            "downloads" => data::downloads(cx, &params),
+            "download" => data::download(cx, &params).await,
+            "logins" => data::logins(&params),
+            "signin" => data::sign_in(cx, &params).await,
+            method if method.starts_with("scripts.") => customize::scripts(cx, method, &params).await,
+            method if method.starts_with("themes.") => customize::themes(cx, method, &params),
+            method if method.starts_with("plugins.") => customize::plugins(method),
             _ => Err(format!("Unknown command {method}. Run `openarc help`.")),
         }
     })

@@ -32,6 +32,31 @@ pub(crate) struct AgentSpace {
     pub selected: bool,
 }
 
+/// A note as an agent reads it.
+pub(crate) struct AgentNote {
+    pub id: String,
+    pub title: String,
+    /// Seconds since 1970.
+    pub created: f64,
+    pub updated: f64,
+    pub markdown: String,
+    /// The line around the query's first match, or the note's first words.
+    pub snippet: String,
+}
+
+impl AgentNote {
+    fn of(note: &crate::notes::Note, snippet: String) -> Self {
+        Self {
+            id: note.id.clone(),
+            title: note.display_title(),
+            created: note.created_at,
+            updated: note.updated_at,
+            markdown: note.markdown.clone(),
+            snippet,
+        }
+    }
+}
+
 /// The pill's height, its distance below the page's top, and its padding.
 const PRESENCE_HEIGHT: Pixels = px(30.);
 const PRESENCE_TOP: Pixels = px(10.);
@@ -167,6 +192,61 @@ impl BrowserWindow {
             cx.notify();
         }
         self.session.tab(tab).is_some_and(|tab| tab.is_pinned())
+    }
+
+    /// The person's notes, read-only: those matching `query`, or the latest edited ones that have something in them.
+    pub(crate) fn agent_notes(&self, query: &str, limit: usize) -> Vec<AgentNote> {
+        let query = query.trim();
+        let notes: Vec<&crate::notes::Note> = if query.is_empty() {
+            self.notes.notes().into_iter().filter(|note| !note.is_empty()).take(limit).collect()
+        } else {
+            self.notes.search(query, limit)
+        };
+        notes
+            .into_iter()
+            .map(|note| {
+                let snippet = (!query.is_empty())
+                    .then(|| crate::notes::NotesStore::snippet(note, query))
+                    .flatten()
+                    .unwrap_or_else(|| {
+                        openarc_core::notes::note_plain_text(note.markdown.clone())
+                            .replace('\n', " ")
+                            .chars()
+                            .take(160)
+                            .collect()
+                    });
+                AgentNote::of(note, snippet)
+            })
+            .collect()
+    }
+
+    pub(crate) fn agent_note(&self, id: &str) -> Option<AgentNote> {
+        self.notes.note(id).map(|note| AgentNote::of(note, String::new()))
+    }
+
+    /// This run's downloads, newest first, each with when it started (seconds since 1970) and the engine's name.
+    pub(crate) fn agent_downloads(&self) -> Vec<(crate::engine::Download, Option<f64>, &'static str)> {
+        self.downloads
+            .iter()
+            .map(|download| {
+                let started =
+                    self.library.seen.get(&download.id).and_then(|seen| {
+                        seen.duration_since(std::time::UNIX_EPOCH).ok().map(|since| since.as_secs_f64())
+                    });
+                (download.clone(), started, self.engine.name())
+            })
+            .collect()
+    }
+
+    /// Fills a kept sign-in into the page's main frame while its address is still on `origin`. False where the
+    /// engine fills none.
+    pub(crate) fn agent_fill_password(&self, page: PageId, origin: &str, username: &str, password: &str) -> bool {
+        if self.engine.name() != "chrome" {
+            return false;
+        }
+        // The main frame is the one without an id.
+        self.engine.fill_password(page, "", origin, username, password);
+        true
     }
 
     /// The agent's pill at the top middle of the page, inside its corner, while one acts in this window.

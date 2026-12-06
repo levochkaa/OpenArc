@@ -1,5 +1,6 @@
 //! macOS: the agent socket's native pieces: the process on the other end of a connection and the programs it runs
-//! under, the app it runs in, and the question the person answers before an agent drives the browser.
+//! under, the app it runs in, the question the person answers before an agent drives the browser, the saved sign-ins'
+//! names and a download with a page's cookies.
 
 use std::ffi::{CStr, CString, c_char, c_void};
 
@@ -27,6 +28,14 @@ mod ffi {
             done: extern "C" fn(*mut c_void, i32),
             context: *mut c_void,
         );
+        pub fn oa_agent_keychain_accounts(prefix: *const c_char) -> *mut c_char;
+        pub fn oa_agent_download(
+            url: *const c_char,
+            cookie: *const c_char,
+            user_agent: *const c_char,
+            referer: *const c_char,
+            destination: *const c_char,
+        ) -> *mut c_char;
         pub fn free(pointer: *mut c_void);
     }
 }
@@ -114,7 +123,7 @@ pub enum Answer {
 }
 
 /// The question in an alert over every app, from the main queue outside the caller's work; `done` gets the answer
-/// there. Brings the app forward only when `activate`.
+/// there. Brings the app forward only when `activate`. An empty second button is left out.
 #[allow(clippy::too_many_arguments)]
 pub fn ask(
     title: &str,
@@ -154,4 +163,37 @@ pub fn ask(
             Box::into_raw(done).cast(),
         );
     }
+}
+
+/// The login keychain's internet passwords whose server starts with `prefix`: each one's server and account. No
+/// password is read.
+pub fn keychain_accounts(prefix: &str) -> Vec<(String, String)> {
+    let prefix = c(prefix);
+    // SAFETY: a valid C string; the string comes back allocated.
+    take(unsafe { ffi::oa_agent_keychain_accounts(prefix.as_ptr()) })
+        .map(|text| {
+            text.lines()
+                .filter_map(|line| line.split_once('\t'))
+                .map(|(server, account)| (server.to_owned(), account.to_owned()))
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// Fetches `url` with these headers (empty ones left out) and none of the system's cookies, and writes the body to
+/// `destination`: the answer's JSON (`status`, `bytes`, `file`, `contentType`, or `error`). Waits for the answer, so
+/// call it off the main thread.
+pub fn download(url: &str, cookie: &str, user_agent: &str, referer: &str, destination: &str) -> String {
+    let [url, cookie, user_agent, referer, destination] = [url, cookie, user_agent, referer, destination].map(c);
+    // SAFETY: valid C strings; the string comes back allocated.
+    take(unsafe {
+        ffi::oa_agent_download(
+            url.as_ptr(),
+            cookie.as_ptr(),
+            user_agent.as_ptr(),
+            referer.as_ptr(),
+            destination.as_ptr(),
+        )
+    })
+    .unwrap_or_else(|| "{}".to_owned())
 }

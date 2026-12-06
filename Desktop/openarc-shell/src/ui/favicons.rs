@@ -27,6 +27,17 @@ pub fn set_profile(directory: PathBuf) {
     let _ = STORE.set(CoreHistoryStore::new(vec![directory.to_string_lossy().into_owned()]));
 }
 
+/// The pages the profile visited, from the same history the icons come from: the best matches of `query`, or the
+/// latest when it is empty, for agents (`openarc history`). The engine keeps its database locked, so this reads a
+/// copy of it first and waits for that: call it off the main thread.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+pub fn history_pages(query: &str, maximum: u32) -> Vec<openarc_core::import::CoreSearchDocument> {
+    let Some(store) = STORE.get() else { return Vec::new() };
+    store.prepare_search_index();
+    store.wait_for_search_index();
+    store.pages(query.to_owned(), maximum)
+}
+
 /// The page's recorded icon, if the engine has one.
 pub fn icon(page_url: &str) -> Option<Arc<RenderImage>> {
     if page_url.is_empty() {

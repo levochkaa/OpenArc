@@ -3,6 +3,7 @@
 // (`BrowserAgentCaller`, `BrowserAgentGate`).
 
 #import <AppKit/AppKit.h>
+#import <Security/Security.h>
 
 #include <libproc.h>
 #include <stdlib.h>
@@ -114,7 +115,7 @@ uint8_t* oa_agent_app_icon_png(const char* path, double points, double scale, si
 
 /// Asks the person whether an agent may drive the browser, in an alert over every app as the AppKit interface asks:
 /// `done` gets 0 for Allow, 1 for Allow Once, 2 for Don't Allow and 3 when nobody answered within `timeout`
-/// seconds. The alert runs from the main queue, outside whatever the caller is doing; it brings the app forward
+/// seconds. An empty `allow_once` leaves that button out, as the question before a sign-in has none. The alert runs from the main queue, outside whatever the caller is doing; it brings the app forward
 /// only when `activate` is set.
 void oa_agent_ask(const char* title,
                   const char* detail,
@@ -142,9 +143,14 @@ void oa_agent_ask(const char* title,
       if (path.length) {
         alert.icon = [NSWorkspace.sharedWorkspace iconForFile:path];
       }
-      for (NSString* button in buttons) {
-        [alert addButtonWithTitle:button];
-      }
+      // A button without a title is left out; the answer still names the place it had.
+      NSMutableArray<NSNumber*>* places = [NSMutableArray array];
+      [buttons enumerateObjectsUsingBlock:^(NSString* button, NSUInteger place, BOOL* __unused stop) {
+        if (button.length) {
+          [alert addButtonWithTitle:button];
+          [places addObject:@(place)];
+        }
+      }];
       alert.buttons.lastObject.keyEquivalent = @"\e";
       NSTimer* timer = [NSTimer timerWithTimeInterval:timeout
                                               repeats:NO
@@ -154,11 +160,101 @@ void oa_agent_ask(const char* title,
       [NSRunLoop.mainRunLoop addTimer:timer forMode:NSModalPanelRunLoopMode];
       NSModalResponse response = [alert runModal];
       [timer invalidate];
-      int answer = response == NSAlertFirstButtonReturn    ? 0
-                   : response == NSAlertSecondButtonReturn ? 1
-                   : response == NSModalResponseAbort      ? 3
-                                                           : 2;
+      const NSInteger pressed = response - NSAlertFirstButtonReturn;
+      int answer = response == NSModalResponseAbort                       ? 3
+                   : pressed >= 0 && pressed < (NSInteger)places.count ? places[pressed].intValue
+                                                                         : 2;
       done(context, answer);
     }
   });
+}
+
+/// The accounts of the login keychain's internet passwords whose server starts with `prefix`: a line each, the server
+/// and the account split by a tab. Attributes only: no password is read, so nothing asks the person.
+char* oa_agent_keychain_accounts(const char* prefix) {
+  @autoreleasepool {
+    NSString* start = OpenArcAgentString(prefix) ?: @"";
+    NSDictionary* query = @{
+      (__bridge id)kSecClass : (__bridge id)kSecClassInternetPassword,
+      (__bridge id)kSecMatchLimit : (__bridge id)kSecMatchLimitAll,
+      (__bridge id)kSecReturnAttributes : @YES,
+    };
+    CFTypeRef result = NULL;
+    NSMutableArray<NSString*>* lines = [NSMutableArray array];
+    if (SecItemCopyMatching((__bridge CFDictionaryRef)query, &result) == errSecSuccess) {
+      NSArray<NSDictionary*>* items = CFBridgingRelease(result);
+      for (NSDictionary* item in items) {
+        NSString* server = item[(__bridge id)kSecAttrServer];
+        NSString* account = item[(__bridge id)kSecAttrAccount];
+        if ([server isKindOfClass:NSString.class] && [server hasPrefix:start] && [account isKindOfClass:NSString.class]) {
+          [lines addObject:[NSString stringWithFormat:@"%@\t%@", server, account]];
+        }
+      }
+    }
+    return strdup([lines componentsJoinedByString:@"\n"].UTF8String ?: "");
+  }
+}
+
+/// Fetches `url` with the cookie, user agent and referrer given (each may be empty), without the system's own
+/// cookies, and writes the body to `destination`. Answers a JSON object: `status`, `bytes`, `file` (the name the
+/// answer suggests), `contentType`, or `error`. Call it off the main thread: it waits for the answer.
+char* oa_agent_download(const char* url,
+                        const char* cookie,
+                        const char* user_agent,
+                        const char* referer,
+                        const char* destination) {
+  @autoreleasepool {
+    NSURL* address = [NSURL URLWithString:OpenArcAgentString(url) ?: @""];
+    NSMutableDictionary* answer = [NSMutableDictionary dictionary];
+    if (address == nil) {
+      answer[@"error"] = @"That is not an address.";
+    } else {
+      NSMutableURLRequest* request = [NSMutableURLRequest requestWithURL:address];
+      request.HTTPShouldHandleCookies = NO;
+      NSDictionary<NSString*, NSString*>* headers = @{
+        @"Cookie" : OpenArcAgentString(cookie) ?: @"",
+        @"User-Agent" : OpenArcAgentString(user_agent) ?: @"",
+        @"Referer" : OpenArcAgentString(referer) ?: @"",
+      };
+      [headers enumerateKeysAndObjectsUsingBlock:^(NSString* name, NSString* value, BOOL* __unused stop) {
+        if (value.length) {
+          [request setValue:value forHTTPHeaderField:name];
+        }
+      }];
+      NSURLSessionConfiguration* configuration = NSURLSessionConfiguration.ephemeralSessionConfiguration;
+      configuration.HTTPCookieStorage = nil;
+      NSURLSession* session = [NSURLSession sessionWithConfiguration:configuration];
+      dispatch_semaphore_t finished = dispatch_semaphore_create(0);
+      __block NSData* body = nil;
+      __block NSURLResponse* response = nil;
+      __block NSError* failure = nil;
+      [[session dataTaskWithRequest:request
+                  completionHandler:^(NSData* data, NSURLResponse* answered, NSError* error) {
+                    body = data;
+                    response = answered;
+                    failure = error;
+                    dispatch_semaphore_signal(finished);
+                  }] resume];
+      dispatch_semaphore_wait(finished, DISPATCH_TIME_FOREVER);
+      [session finishTasksAndInvalidate];
+      NSString* target = OpenArcAgentString(destination) ?: @"";
+      if (failure != nil) {
+        answer[@"error"] = failure.localizedDescription ?: @"The download failed.";
+      } else if (![body ?: [NSData data] writeToFile:target options:NSDataWritingAtomic error:&failure]) {
+        answer[@"error"] = failure.localizedDescription ?: @"The file could not be written.";
+      } else {
+        NSHTTPURLResponse* http = [response isKindOfClass:NSHTTPURLResponse.class] ? (NSHTTPURLResponse*)response : nil;
+        answer[@"status"] = @(http.statusCode);
+        answer[@"bytes"] = @(body.length);
+        answer[@"file"] = response.suggestedFilename ?: address.lastPathComponent ?: @"";
+        NSString* type = [http valueForHTTPHeaderField:@"Content-Type"];
+        if (type.length) {
+          answer[@"contentType"] = type;
+        }
+      }
+    }
+    NSData* json = [NSJSONSerialization dataWithJSONObject:answer options:0 error:nil];
+    NSString* text = json ? [[NSString alloc] initWithData:json encoding:NSUTF8StringEncoding] : @"{}";
+    return strdup(text.UTF8String ?: "{}");
+  }
 }
