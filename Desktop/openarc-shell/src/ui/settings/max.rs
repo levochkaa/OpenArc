@@ -2,11 +2,10 @@
 //! Ask row (`BrowserMaxSettingsViewController`). The shell runs none of the features yet; the switches keep the
 //! choice both interfaces read.
 
-use gpui::{AnyElement, Context, FontWeight, IntoElement, ParentElement, Rgba, Styled, Window, div, px, svg};
+use gpui::{AnyElement, Context, FontWeight, IntoElement, ParentElement, Rgba, Styled, Window, div, px};
 use openarc_core::preferences::CoreMaxSettings;
 
 use super::{SettingsWindow, controls, controls::Colors, prefs, prefs::key, refresh, t, tf};
-use crate::ui::symbols::{self, Weight};
 
 /// `BrowserMaxFeature`: stored name, title key and the symbol on its picture.
 const FEATURES: [(&str, &str, &str); 7] = [
@@ -19,9 +18,8 @@ const FEATURES: [(&str, &str, &str); 7] = [
     ("tidyDownloads", "browser.max.tidy_downloads", "arrow.down.doc"),
 ];
 
-/// The brand's blue and cream (`BrowserOnboardingPalette`).
+/// The brand's blue (`BrowserOnboardingPalette`).
 pub(super) const BRAND_BLUE: Rgba = Rgba { r: 0x31 as f32 / 255., g: 0x39 as f32 / 255., b: 0xfb as f32 / 255., a: 1. };
-pub(super) const CREAM: Rgba = Rgba { r: 1., g: 0xfa as f32 / 255., b: 0xdd as f32 / 255., a: 1. };
 
 fn settings() -> CoreMaxSettings {
     let features: Vec<String> = FEATURES.iter().map(|(name, ..)| (*name).to_owned()).collect();
@@ -55,23 +53,13 @@ pub(super) fn render(
         Some(banner) => gpui::img(banner).w_full().h(px(132.)).into_any_element(),
         None => div().w_full().h(px(132.)).rounded(px(controls::CARD_RADIUS)).bg(BRAND_BLUE).into_any_element(),
     };
-    let sparkles = symbols::symbol("sparkles", 12., Weight::Semibold);
-    let enable_label = div()
-        .flex()
-        .flex_row()
-        .items_center()
-        .gap(px(10.))
-        .child(
-            div()
-                .size(px(controls::BADGE_SIDE))
-                .rounded(px(5.))
-                .bg(BRAND_BLUE)
-                .flex()
-                .items_center()
-                .justify_center()
-                .child(svg().path(sparkles.path).w(sparkles.size.width).h(sparkles.size.height).text_color(CREAM)),
-        )
-        .child(controls::text(t("browser.max.enable"), 15., FontWeight::MEDIUM, colors.label));
+    let badge = drawn(view, "badge", &[], [0.; 3], 26., 26.);
+    let enable_label = div().flex().flex_row().items_center().gap(px(10.)).child(badge).child(controls::text(
+        t("browser.max.enable"),
+        15.,
+        FontWeight::MEDIUM,
+        colors.label,
+    ));
     let turn_on_all = controls::button(
         "browser.settings.max.turn-on-all",
         t(if all_enabled { "browser.max.turn_off_all" } else { "browser.max.turn_on_all" }),
@@ -101,7 +89,7 @@ pub(super) fn render(
     );
     let features: Vec<AnyElement> = FEATURES
         .iter()
-        .map(|(name, title, symbol)| {
+        .map(|(name, title, _)| {
             let on = current.enabled_features.iter().any(|enabled| enabled == name);
             let name = *name;
             let control = controls::switch(
@@ -120,7 +108,15 @@ pub(super) fn render(
                     refresh(cx);
                 },
             );
-            feature_row(picture(symbol, colors), t(title), t(&format!("{title}.detail")), control, colors)
+            let words = scene_words(name);
+            let words: Vec<&str> = words.iter().map(String::as_str).collect();
+            feature_row(
+                drawn(view, name, &words, [0.; 3], 96., 64.),
+                t(title),
+                t(&format!("{title}.detail")),
+                control,
+                colors,
+            )
         })
         .collect();
     let provider =
@@ -146,8 +142,10 @@ pub(super) fn render(
     );
     vec![
         banner,
+        // A wrapping label keeps 2 pt of its width either side of its lines.
         div()
-            .px(px(4.))
+            .pl(px(4.))
+            .pr(px(8.))
             .py(px(2.))
             .child(controls::text(t("browser.max.intro"), 13., FontWeight::NORMAL, colors.label))
             .into_any_element(),
@@ -169,7 +167,14 @@ pub(super) fn render(
             .into_any_element(),
         controls::card(
             vec![feature_row(
-                picture("bubble.left.and.text.bubble.right", colors),
+                drawn(
+                    view,
+                    "askAI",
+                    &[&t("browser.max.picture.ask"), &provider_title],
+                    provider_color(provider),
+                    96.,
+                    64.,
+                ),
                 t("browser.max.ask_ai"),
                 tf("browser.max.ask_ai.detail", &[&provider_title]),
                 ask,
@@ -181,19 +186,47 @@ pub(super) fn render(
     ]
 }
 
-/// A feature's picture: its symbol on the brand's blue.
-fn picture(symbol: &str, _colors: &Colors) -> gpui::Div {
-    let glyph = symbols::symbol(symbol, 18., Weight::Medium);
-    div()
-        .flex_none()
-        .w(px(64.))
-        .h(px(48.))
-        .rounded(px(8.))
-        .bg(BRAND_BLUE)
-        .flex()
-        .items_center()
-        .justify_center()
-        .child(svg().path(glyph.path).w(glyph.size.width).h(glyph.size.height).text_color(CREAM))
+/// The words a feature's scene shows.
+fn scene_words(feature: &str) -> Vec<String> {
+    match feature {
+        "instantLinks" => vec![t("browser.max.picture.searching")],
+        "askOnPage" => vec![t("browser.max.picture.question")],
+        "tidyTabTitles" => vec![t("browser.max.picture.tab_title"), t("browser.max.rename_hint")],
+        "tidyDownloads" => vec![t("browser.max.download_renamed"), t("browser.max.picture.renamed_file")],
+        _ => Vec::new(),
+    }
+}
+
+/// The assistant's color in the command bar (`BrowserAISearchProvider.commandBarColor`).
+fn provider_color(provider: &str) -> [f64; 3] {
+    let [red, green, blue] = match provider {
+        "claude" => [217, 119, 87],
+        "gemini" => [66, 133, 244],
+        "perplexity" => [32, 128, 141],
+        "deepSeek" => [77, 107, 254],
+        _ => [117, 169, 156],
+    };
+    [red as f64 / 255., green as f64 / 255., blue as f64 / 255.]
+}
+
+/// A picture of the pane as the Mac app draws it (`BrowserMaxFeaturePicture`), or the brand's blue where it cannot.
+fn drawn(
+    view: &mut SettingsWindow,
+    feature: &str,
+    words: &[&str],
+    color: [f64; 3],
+    width: f32,
+    height: f32,
+) -> gpui::Div {
+    let key = format!("max-picture:{feature}:{}:{color:?}", words.join("|"));
+    let picture = view.picture(&key, || {
+        openarc_native::settings::max_picture_png(feature, words, color, width as f64, height as f64)
+    });
+    let frame = div().flex_none().w(px(width)).h(px(height));
+    match picture {
+        Some(picture) => frame.child(gpui::img(picture).size_full()),
+        None => frame.rounded(px(9.)).bg(BRAND_BLUE),
+    }
 }
 
 fn feature_row(

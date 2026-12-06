@@ -577,3 +577,246 @@ void oa_settings_light_window(void* view) {
     ((__bridge NSView*)view).window.appearance = [NSAppearance appearanceNamed:NSAppearanceNameAqua];
   }
 }
+
+// MARK: Max's feature pictures (`BrowserMaxFeaturePicture`)
+
+static NSColor* MaxInk(void) { return [NSColor colorWithSRGBRed:0.11 green:0.11 blue:0.16 alpha:1]; }
+static NSColor* MaxGray(void) { return [NSColor colorWithSRGBRed:0.55 green:0.56 blue:0.62 alpha:1]; }
+static NSColor* MaxLine(void) { return [NSColor colorWithSRGBRed:0.84 green:0.85 blue:0.89 alpha:1]; }
+static NSColor* MaxBlue(void) { return [NSColor colorWithSRGBRed:0.25 green:0.3 blue:0.93 alpha:1]; }
+
+static void MaxText(NSString* string, CGFloat size, NSFontWeight weight, NSColor* color, NSPoint point, CGFloat width) {
+  NSMutableParagraphStyle* style = [[NSMutableParagraphStyle alloc] init];
+  style.lineBreakMode = NSLineBreakByTruncatingTail;
+  [[[NSAttributedString alloc] initWithString:string ?: @""
+                                   attributes:@{
+                                     NSFontAttributeName : [NSFont systemFontOfSize:size weight:weight],
+                                     NSForegroundColorAttributeName : color,
+                                     NSParagraphStyleAttributeName : style,
+                                   }] drawInRect:NSMakeRect(point.x, point.y, MAX(width, 0), size * 1.4)];
+}
+
+static void MaxSymbol(NSString* name, CGFloat size, NSFontWeight weight, NSColor* color, NSRect rect) {
+  NSImageSymbolConfiguration* configuration = [[NSImageSymbolConfiguration configurationWithPointSize:size weight:weight]
+      configurationByApplyingConfiguration:[NSImageSymbolConfiguration configurationWithPaletteColors:@[ color ]]];
+  NSImage* image = [[NSImage imageWithSystemSymbolName:name accessibilityDescription:nil]
+      imageWithSymbolConfiguration:configuration];
+  if (!image) {
+    return;
+  }
+  [image drawInRect:NSMakeRect(NSMidX(rect) - image.size.width / 2, NSMidY(rect) - image.size.height / 2,
+                               image.size.width, image.size.height)
+           fromRect:NSZeroRect
+          operation:NSCompositingOperationSourceOver
+           fraction:1
+     respectFlipped:YES
+              hints:nil];
+}
+
+static void MaxRounded(NSRect rect, CGFloat radius) {
+  [[NSBezierPath bezierPathWithRoundedRect:rect xRadius:radius yRadius:radius] fill];
+}
+
+static void MaxScene(NSString* feature, NSArray<NSString*>* strings, NSRect tile) {
+  NSString* (^string)(NSUInteger) = ^NSString*(NSUInteger index) {
+    return index < strings.count ? strings[index] : @"";
+  };
+  if ([feature isEqual:@"autoTidyTabs"]) {
+    NSColor* ink = [NSColor colorWithSRGBRed:0.24 green:0.46 blue:0.36 alpha:1];
+    CGFloat y = NSMaxY(tile) - 12;
+    NSArray* groups = @[ @[ @34.0, @26.0 ], @[ @28.0 ] ];
+    for (NSArray* widths in groups) {
+      MaxSymbol(@"chevron.down", 7, NSFontWeightBold, ink, NSMakeRect(NSMinX(tile) + 6, y - 4, 8, 8));
+      [ink setFill];
+      MaxRounded(NSMakeRect(NSMinX(tile) + 16, y - 2, 30, 4), 2);
+      y -= 9;
+      for (NSNumber* width in widths) {
+        [[ink colorWithAlphaComponent:0.45] setFill];
+        MaxRounded(NSMakeRect(NSMinX(tile) + 16, y - 2, width.doubleValue, 4), 2);
+        y -= 7;
+      }
+      y -= 3;
+    }
+  } else if ([feature isEqual:@"tidyTabs"]) {
+    CGFloat midY = NSMidY(tile);
+    NSBezierPath* wave = [NSBezierPath bezierPath];
+    wave.lineWidth = 1.4;
+    wave.lineCapStyle = NSLineCapStyleRound;
+    [wave moveToPoint:NSMakePoint(NSMinX(tile) + 4, midY)];
+    for (CGFloat x = NSMinX(tile) + 4; x < NSMinX(tile) + 50;) {
+      x += 1;
+      [wave lineToPoint:NSMakePoint(x, midY + sin((x - NSMinX(tile)) / 7 * 2 * M_PI) * 2)];
+    }
+    [[NSColor colorWithSRGBRed:0.55 green:0.5 blue:0.78 alpha:1] setStroke];
+    [wave stroke];
+    NSColor* accent = [NSColor colorWithSRGBRed:0.42 green:0.38 blue:0.62 alpha:1];
+    MaxSymbol(@"paintbrush.pointed.fill", 11, NSFontWeightSemibold, accent,
+              NSMakeRect(NSMinX(tile) + 54, midY - 8, 16, 16));
+    MaxSymbol(@"xmark", 9, NSFontWeightBold, accent, NSMakeRect(NSMinX(tile) + 72, midY - 8, 14, 16));
+  } else if ([feature isEqual:@"instantLinks"]) {
+    [[NSColor colorWithSRGBRed:0.47 green:0.66 blue:0.79 alpha:1] setFill];
+    NSRectFill(NSMakeRect(NSMinX(tile), NSMinY(tile), NSWidth(tile), 10));
+    MaxSymbol(@"rays", 8, NSFontWeightRegular, MaxGray(), NSMakeRect(NSMinX(tile) + 5, NSMinY(tile) + 16, 10, 10));
+    MaxText(string(0), 6.5, NSFontWeightMedium, MaxInk(), NSMakePoint(NSMinX(tile) + 17, NSMinY(tile) + 16),
+            NSWidth(tile) - 20);
+    [MaxLine() setFill];
+    MaxRounded(NSMakeRect(NSMinX(tile) + 6, NSMinY(tile) + 32, NSWidth(tile) - 12, 6), 2);
+    MaxRounded(NSMakeRect(NSMinX(tile) + 6, NSMinY(tile) + 43, NSWidth(tile) - 12, 6), 2);
+  } else if ([feature isEqual:@"fiveSecondPreviews"]) {
+    NSRect card = NSMakeRect(NSMinX(tile) + 10, NSMinY(tile) + 5, NSWidth(tile) - 20, NSHeight(tile) + 6);
+    [NSColor.whiteColor setFill];
+    MaxRounded(card, 3);
+    NSRect picture = NSMakeRect(NSMinX(card) + 3, NSMinY(card) + 3, NSWidth(card) - 6, 22);
+    [[[NSGradient alloc] initWithColors:@[
+      [NSColor colorWithSRGBRed:0.36 green:0.27 blue:0.2 alpha:1],
+      [NSColor colorWithSRGBRed:0.78 green:0.62 blue:0.42 alpha:1],
+      [NSColor colorWithSRGBRed:0.3 green:0.24 blue:0.2 alpha:1]
+    ]] drawInRect:picture angle:20];
+    const CGFloat widths[3] = {0.92, 0.8, 0.88};
+    for (int index = 0; index < 3; index++) {
+      CGFloat y = NSMaxY(picture) + 5 + index * 6;
+      [[MaxInk() colorWithAlphaComponent:0.75] setFill];
+      [[NSBezierPath bezierPathWithOvalInRect:NSMakeRect(NSMinX(card) + 4, y + 0.5, 2, 2)] fill];
+      [MaxLine() setFill];
+      NSRectFill(NSMakeRect(NSMinX(card) + 9, y, (NSWidth(card) - 13) * widths[index], 3));
+    }
+  } else if ([feature isEqual:@"askOnPage"]) {
+    NSRect bar = NSMakeRect(NSMinX(tile) + 6, NSMinY(tile) + 8, NSWidth(tile) - 12, 14);
+    [MaxInk() setFill];
+    MaxRounded(bar, 4);
+    MaxSymbol(@"magnifyingglass", 6.5, NSFontWeightSemibold, [NSColor.whiteColor colorWithAlphaComponent:0.7],
+              NSMakeRect(NSMinX(bar) + 3, NSMinY(bar) + 2, 10, 10));
+    MaxText(string(0), 6.5, NSFontWeightMedium, NSColor.whiteColor, NSMakePoint(NSMinX(bar) + 14, NSMinY(bar) + 3),
+            NSWidth(bar) - 16);
+    NSRect answer = NSMakeRect(NSMinX(bar), NSMaxY(bar) + 3, NSWidth(bar), 24);
+    [MaxInk() setFill];
+    MaxRounded(answer, 4);
+    MaxSymbol(@"sparkles", 6, NSFontWeightSemibold, [NSColor.whiteColor colorWithAlphaComponent:0.6],
+              NSMakeRect(NSMinX(answer) + 3, NSMinY(answer) + 3, 8, 8));
+    [[NSColor.whiteColor colorWithAlphaComponent:0.55] setFill];
+    NSRectFillUsingOperation(NSMakeRect(NSMinX(answer) + 6, NSMinY(answer) + 12, NSWidth(answer) - 12, 3),
+                             NSCompositingOperationSourceOver);
+    NSRectFillUsingOperation(NSMakeRect(NSMinX(answer) + 6, NSMinY(answer) + 18, (NSWidth(answer) - 12) * 0.6, 3),
+                             NSCompositingOperationSourceOver);
+  } else if ([feature isEqual:@"tidyTabTitles"]) {
+    NSRect pill = NSMakeRect(NSMinX(tile) + 5, NSMidY(tile) - 9, NSWidth(tile) - 10, 18);
+    [NSColor.whiteColor setFill];
+    MaxRounded(pill, 4);
+    [[NSColor colorWithSRGBRed:0.45 green:0.18 blue:0.36 alpha:1] setFill];
+    MaxRounded(NSMakeRect(NSMinX(pill) + 4, NSMidY(pill) - 3, 7, 6), 1.5);
+    MaxText(string(0), 5.8, NSFontWeightBold, MaxBlue(), NSMakePoint(NSMinX(pill) + 14, NSMinY(pill) + 2),
+            NSWidth(pill) - 16);
+    MaxText(string(1), 5, NSFontWeightMedium, [MaxBlue() colorWithAlphaComponent:0.75],
+            NSMakePoint(NSMinX(pill) + 14, NSMinY(pill) + 10), NSWidth(pill) - 16);
+    [[NSColor.whiteColor colorWithAlphaComponent:0.85] setFill];
+    const CGFloat points[6][2] = {{0.15, 0.2}, {0.42, 0.12}, {0.78, 0.18}, {0.88, 0.82}, {0.3, 0.86}, {0.6, 0.9}};
+    for (int index = 0; index < 6; index++) {
+      NSPoint center = NSMakePoint(NSMinX(tile) + NSWidth(tile) * points[index][0],
+                                   NSMinY(tile) + NSHeight(tile) * points[index][1]);
+      [[NSBezierPath bezierPathWithOvalInRect:NSMakeRect(center.x - 0.8, center.y - 0.8, 1.6, 1.6)] fill];
+    }
+  } else if ([feature isEqual:@"tidyDownloads"]) {
+    NSRect card = NSMakeRect(NSMinX(tile) + 6, NSMidY(tile) - 14, NSWidth(tile) - 12, 28);
+    [NSColor.whiteColor setFill];
+    MaxRounded(card, 4);
+    MaxText(string(0), 4.6, NSFontWeightMedium, MaxBlue(), NSMakePoint(NSMinX(card) + 4, NSMinY(card) + 3),
+            NSWidth(card) - 22);
+    MaxSymbol(@"arrow.uturn.backward", 4.5, NSFontWeightBold, MaxGray(), NSMakeRect(NSMaxX(card) - 15, NSMinY(card) + 3, 6, 6));
+    MaxSymbol(@"xmark", 4.5, NSFontWeightBold, MaxGray(), NSMakeRect(NSMaxX(card) - 8, NSMinY(card) + 3, 6, 6));
+    MaxText(string(1), 7, NSFontWeightSemibold, MaxInk(), NSMakePoint(NSMinX(card) + 4, NSMinY(card) + 10),
+            NSWidth(card) - 8);
+    [[[NSAttributedString alloc] initWithString:@"387404876.pdf"
+                                     attributes:@{
+                                       NSFontAttributeName : [NSFont systemFontOfSize:5],
+                                       NSForegroundColorAttributeName : MaxGray(),
+                                       NSStrikethroughStyleAttributeName : @(NSUnderlineStyleSingle),
+                                     }] drawAtPoint:NSMakePoint(NSMinX(card) + 4, NSMinY(card) + 19)];
+  }
+}
+
+/// A Max feature's picture in Settings (`BrowserMaxFeaturePicture`), `width` × `height` points: the feature's scene on
+/// its colored tile in a white frame; `askAI` draws the command bar asking the assistant `strings[1]` in the color
+/// `red`, `green`, `blue`; `badge` the brand square before Enable Max. `strings` are the scene's words, a line each.
+uint8_t* oa_settings_max_picture_png(const char* feature, const char* strings, double red, double green, double blue,
+                                     double width, double height, double scale, size_t* length) {
+  @autoreleasepool {
+    NSString* name = OpenArcString(feature) ?: @"";
+    NSArray<NSString*>* words = [OpenArcString(strings) ?: @"" componentsSeparatedByString:@"\n"];
+    NSBitmapImageRep* bitmap =
+        [[NSBitmapImageRep alloc] initWithBitmapDataPlanes:NULL
+                                                pixelsWide:(NSInteger)ceil(width * scale)
+                                                pixelsHigh:(NSInteger)ceil(height * scale)
+                                             bitsPerSample:8
+                                           samplesPerPixel:4
+                                                  hasAlpha:YES
+                                                  isPlanar:NO
+                                            colorSpaceName:NSCalibratedRGBColorSpace
+                                               bytesPerRow:0
+                                              bitsPerPixel:0];
+    bitmap.size = NSMakeSize(width, height);
+    bitmap = [bitmap bitmapImageRepByRetaggingWithColorSpace:NSColorSpace.sRGBColorSpace];
+    [NSGraphicsContext saveGraphicsState];
+    NSGraphicsContext* bitmapGraphics = [NSGraphicsContext graphicsContextWithBitmapImageRep:bitmap];
+    CGContextRef context = bitmapGraphics.CGContext;
+    CGContextTranslateCTM(context, 0, height);
+    CGContextScaleCTM(context, 1, -1);
+    NSGraphicsContext.currentContext = [NSGraphicsContext graphicsContextWithCGContext:context flipped:YES];
+    NSRect bounds = NSMakeRect(0, 0, width, height);
+    if ([name isEqual:@"badge"]) {
+      [OpenArcBrandBlue() setFill];
+      MaxRounded(bounds, 6);
+      MaxSymbol(@"sparkles", 13, NSFontWeightSemibold, NSColor.whiteColor, bounds);
+    } else {
+      NSColor* background;
+      NSColor* provider = [NSColor colorWithSRGBRed:red green:green blue:blue alpha:1];
+      NSDictionary* tiles = @{
+        @"tidyTabs" : [NSColor colorWithSRGBRed:0.85 green:0.82 blue:0.96 alpha:1],
+        @"autoTidyTabs" : [NSColor colorWithSRGBRed:0.78 green:0.9 blue:0.84 alpha:1],
+        @"instantLinks" : [NSColor colorWithSRGBRed:0.93 green:0.95 blue:0.97 alpha:1],
+        @"fiveSecondPreviews" : [NSColor colorWithSRGBRed:0.8 green:0.78 blue:0.96 alpha:1],
+        @"askOnPage" : [NSColor colorWithSRGBRed:0.98 green:0.84 blue:0.62 alpha:1],
+        @"tidyTabTitles" : [NSColor colorWithSRGBRed:0.6 green:0.43 blue:0.58 alpha:1],
+        @"tidyDownloads" : OpenArcBrandBlue(),
+      };
+      background = [name isEqual:@"askAI"] ? ([provider blendedColorWithFraction:0.55 ofColor:NSColor.whiteColor] ?: provider)
+                                           : (tiles[name] ?: NSColor.grayColor);
+      [NSColor.whiteColor setFill];
+      MaxRounded(bounds, 9);
+      NSRect tile = NSInsetRect(bounds, 3, 3);
+      [NSGraphicsContext saveGraphicsState];
+      [[NSBezierPath bezierPathWithRoundedRect:tile xRadius:6.5 yRadius:6.5] addClip];
+      [background setFill];
+      NSRectFill(tile);
+      if ([name isEqual:@"askAI"]) {
+        NSRect bar = NSMakeRect(NSMinX(tile) + 6, NSMidY(tile) - 9, NSWidth(tile) + 10, 18);
+        [NSColor.whiteColor setFill];
+        MaxRounded(bar, 5);
+        MaxSymbol(@"magnifyingglass", 7, NSFontWeightSemibold, MaxInk(), NSMakeRect(NSMinX(bar) + 4, NSMinY(bar) + 4, 10, 10));
+        NSAttributedString* chipTitle = [[NSAttributedString alloc]
+            initWithString:words.count > 1 ? words[1] : @""
+                attributes:@{
+                  NSFontAttributeName : [NSFont systemFontOfSize:5.5 weight:NSFontWeightBold],
+                  NSForegroundColorAttributeName : NSColor.whiteColor,
+                }];
+        NSRect chip = NSMakeRect(NSMinX(bar) + 16, NSMinY(bar) + 4, chipTitle.size.width + 8, 10);
+        [provider setFill];
+        MaxRounded(chip, 5);
+        [chipTitle drawAtPoint:NSMakePoint(NSMinX(chip) + 4, NSMinY(chip) + 1.5)];
+        MaxText(words.count > 0 ? words[0] : @"", 6, NSFontWeightRegular, MaxGray(),
+                NSMakePoint(NSMaxX(chip) + 3, NSMinY(bar) + 5), NSMaxX(bar) - NSMaxX(chip) - 4);
+      } else {
+        MaxScene(name, words, tile);
+      }
+      [NSGraphicsContext restoreGraphicsState];
+    }
+    [NSGraphicsContext restoreGraphicsState];
+    NSData* png = [bitmap representationUsingType:NSBitmapImageFileTypePNG properties:@{}];
+    if (!png.length) {
+      return NULL;
+    }
+    uint8_t* bytes = malloc(png.length);
+    memcpy(bytes, png.bytes, png.length);
+    *length = png.length;
+    return bytes;
+  }
+}

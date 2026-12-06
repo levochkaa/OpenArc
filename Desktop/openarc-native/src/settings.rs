@@ -44,6 +44,17 @@ mod ffi {
         ) -> bool;
         pub fn oa_settings_copy_text(text: *const c_char);
         pub fn oa_settings_light_window(view: *mut std::ffi::c_void);
+        pub fn oa_settings_max_picture_png(
+            feature: *const c_char,
+            strings: *const c_char,
+            red: f64,
+            green: f64,
+            blue: f64,
+            width: f64,
+            height: f64,
+            scale: f64,
+            length: *mut usize,
+        ) -> *mut u8;
         pub fn oa_settings_text_png(
             text: *const c_char,
             size: f64,
@@ -490,6 +501,36 @@ pub fn light_window(view: *mut std::ffi::c_void) {
     }
     #[cfg(not(target_os = "macos"))]
     let _ = view;
+}
+
+/// macOS: a picture of Settings ▸ Max as the Mac app draws it: a feature's scene (`tidyTabs` and the others) with
+/// its words, `askAI` (the words, then the assistant's name, in its sRGB `color`), or `badge`.
+pub fn max_picture_png(feature: &str, words: &[&str], color: [f64; 3], width: f64, height: f64) -> Option<Vec<u8>> {
+    #[cfg(target_os = "macos")]
+    {
+        let mut length = 0;
+        let [red, green, blue] = color;
+        // SAFETY: valid C strings and an out-parameter; AppKit drawing on the main thread.
+        let bytes = unsafe {
+            ffi::oa_settings_max_picture_png(
+                c(feature).as_ptr(),
+                c(&words.join("\n")).as_ptr(),
+                red,
+                green,
+                blue,
+                width,
+                height,
+                2.,
+                &mut length,
+            )
+        };
+        take_bytes(bytes, length)
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = (feature, words, color, width, height);
+        None
+    }
 }
 
 static CHANGED: std::sync::Mutex<Vec<Box<dyn Fn() + Send>>> = std::sync::Mutex::new(Vec::new());
