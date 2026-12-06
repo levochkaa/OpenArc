@@ -213,6 +213,11 @@ pub trait PageEngine {
         let _ = (profile_path, extension_id);
         None
     }
+    /// Sets the scripts each frame's new document runs as it starts, in the page's own world, from the frame's
+    /// address (a site's Boost). Engines without such a hook run none.
+    fn set_document_scripts(&self, provider: Box<dyn Fn(&str) -> Vec<String>>) {
+        let _ = provider;
+    }
     /// Runs `script` in the page; `done` gets its value as text, `None` where the engine cannot run scripts.
     fn evaluate(&self, page: PageId, script: &str, done: Box<dyn FnOnce(Option<String>)>) {
         let _ = (page, script);
@@ -492,6 +497,9 @@ impl PageEngine for ChromeEngine {
 
     fn evaluate(&self, page: PageId, script: &str, done: Box<dyn FnOnce(Option<String>)>) {
         openarc_chrome::evaluate(page, script, done);
+    }
+    fn set_document_scripts(&self, provider: Box<dyn Fn(&str) -> Vec<String>>) {
+        openarc_chrome::set_document_scripts(move |_, frame_url, _, _| provider(frame_url));
     }
     fn installed_extensions(&self, profile_path: &str) -> Option<String> {
         openarc_chrome::installed_extensions(profile_path)

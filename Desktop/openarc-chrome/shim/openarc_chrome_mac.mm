@@ -39,6 +39,10 @@ typedef struct oa_chrome_callbacks {
                         const char* title);
   void (*picture_in_picture_changed)(void* context, oa_page_id page, bool active);
   void (*capture_changed)(void* context, oa_page_id page, bool video, bool audio);
+  /// The scripts a frame's new document runs as it starts, in the page's own world: the shell hands each to `add`
+  /// with `list`, in order, before it returns.
+  void (*document_scripts)(void* context, oa_page_id page, const char* frame_url, const char* document_url,
+                           bool main_frame, void (*add)(void* list, const char* script), void* list);
 } oa_chrome_callbacks;
 
 static oa_chrome_callbacks g_callbacks;
@@ -173,6 +177,27 @@ static oa_page_id Register(id<BrowserChromePage> page);
 }
 
 - (void)chromePage:(id)page didChangeStatus:(NSString*)status {
+}
+
+static void AddDocumentScript(void* list, const char* script) {
+  NSString* text = script ? [NSString stringWithUTF8String:script] : nil;
+  if (text.length > 0) {
+    [(__bridge NSMutableArray<NSString*>*)list addObject:text];
+  }
+}
+
+// A frame's new document starts: the shell's scripts for it (a site's Boost) run in the page's own world, as the
+// Mac app's tabs give them.
+- (NSArray<NSString*>*)chromePage:(id)page
+    scriptsForDocumentInFrameWithURLString:(NSString*)frameURLString
+                         documentURLString:(NSString*)documentURLString
+                                 mainFrame:(BOOL)mainFrame {
+  NSMutableArray<NSString*>* scripts = [NSMutableArray array];
+  if (g_callbacks.document_scripts) {
+    g_callbacks.document_scripts(g_callbacks.context, self.pageID, Text(frameURLString), Text(documentURLString),
+                                 mainFrame, AddDocumentScript, (__bridge void*)scripts);
+  }
+  return scripts;
 }
 
 - (void)chromePage:(id)page renderProcessTerminatedWithErrorCode:(NSInteger)errorCode {

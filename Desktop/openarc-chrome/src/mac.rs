@@ -30,6 +30,32 @@ struct Callbacks {
     media_changed: extern "C" fn(*mut c_void, PageId, bool, bool, bool, bool, *const c_char),
     picture_in_picture_changed: extern "C" fn(*mut c_void, PageId, bool),
     capture_changed: extern "C" fn(*mut c_void, PageId, bool, bool),
+    document_scripts: DocumentScripts,
+}
+
+type DocumentScripts = extern "C" fn(
+    *mut c_void,
+    PageId,
+    *const c_char,
+    *const c_char,
+    bool,
+    extern "C" fn(*mut c_void, *const c_char),
+    *mut c_void,
+);
+
+/// What a frame's new document runs as it starts: from the page, its frame's address, the page's address and
+/// whether it is the main frame.
+type ScriptProvider = Box<dyn Fn(PageId, &str, &str, bool) -> Vec<String>>;
+
+thread_local! {
+    static DOCUMENT_SCRIPTS: std::cell::RefCell<Option<ScriptProvider>> = const { std::cell::RefCell::new(None) };
+}
+
+/// Sets what every frame's new document runs as it starts, in the page's own world, as the Mac app's tabs run a
+/// site's Boost: called on the main thread for each document with the page, its frame's address, the page's address
+/// and whether it is the main frame.
+pub fn set_document_scripts(provider: impl Fn(PageId, &str, &str, bool) -> Vec<String> + 'static) {
+    DOCUMENT_SCRIPTS.with(|slot| *slot.borrow_mut() = Some(Box::new(provider)));
 }
 
 type DownloadUpdated =
@@ -202,6 +228,23 @@ extern "C" fn download_updated(
         state: crate::DownloadState::from_raw(state),
     }));
 }
+extern "C" fn document_scripts(
+    _context: *mut c_void,
+    page: PageId,
+    frame_url: *const c_char,
+    document_url: *const c_char,
+    main_frame: bool,
+    add: extern "C" fn(*mut c_void, *const c_char),
+    list: *mut c_void,
+) {
+    let scripts = DOCUMENT_SCRIPTS.with(|slot| {
+        slot.borrow().as_ref().map(|provider| provider(page, &text(frame_url), &text(document_url), main_frame))
+    });
+    for script in scripts.unwrap_or_default() {
+        let Ok(script) = CString::new(script) else { continue };
+        add(list, script.as_ptr());
+    }
+}
 extern "C" fn page_opened(context: *mut c_void, opener: PageId, page: PageId, url: *const c_char, foreground: bool) {
     sink(context)(PageEvent::Opened { opener, page, url: text(url), foreground });
 }
@@ -245,6 +288,7 @@ pub fn run(args: &[String], sink: impl Fn(PageEvent) + 'static, ready: impl FnOn
         media_changed,
         picture_in_picture_changed,
         capture_changed,
+        document_scripts,
     };
     // Chromium keeps argv for the whole process.
     let strings: &'static [CString] =

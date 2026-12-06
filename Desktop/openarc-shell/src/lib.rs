@@ -1,6 +1,7 @@
 //! OpenArc's GPUI desktop shell: a second desktop interface over the Rust core, the same on macOS,
 //! Windows and Linux (docs/gpui-shell.md).
 
+pub mod boosts;
 pub mod easels;
 pub mod engine;
 mod extensions;

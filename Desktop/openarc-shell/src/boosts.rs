@@ -1,0 +1,283 @@
+//! Boosts: a site's own look and behavior (colors, a font, text size and case, its own CSS and JavaScript, and the
+//! page elements the user zapped), kept where the Mac app keeps them (`BrowserUserPreferencesStore.boosts`): the
+//! app's defaults under `browser.settings.boosts`, with the switch for all of them under
+//! `browser.settings.boostsEnabled`. The Rust core reads and writes the list, matches a page to its boost and makes
+//! the scripts that add one to a page; this keeps the list and saves every change at once. No GPUI here, so it is
+//! tested on its own.
+
+use std::sync::Arc;
+
+use openarc_core::{
+    boosts::{self as core, CoreBoost, CoreBoostCatalog, CoreBoostRefresh},
+    preferences,
+};
+
+const KEY: &str = "browser.settings.boosts";
+const ENABLED_KEY: &str = "browser.settings.boostsEnabled";
+
+/// The name of a Boost the user has not renamed.
+pub const DEFAULT_TITLE: &str = "My Boost";
+
+/// The sizes the editor offers, 1 being the site's own.
+pub const TEXT_ZOOM_LEVELS: [f64; 5] = [0.9, 1., 1.1, 1.25, 1.5];
+
+/// The site of a web address: its lowercased host without a trailing dot or a leading `www.`; none for other schemes.
+pub fn host_of_url(url: &str) -> Option<String> {
+    core::host_of_url(url.to_owned())
+}
+
+/// The host, then each parent domain: `a.b.c`, `b.c`, `c`.
+pub fn candidate_hosts(host: &str) -> Vec<String> {
+    core::candidate_hosts(host.to_owned())
+}
+
+/// The name lists and the editor show.
+pub fn display_title(boost: &CoreBoost) -> String {
+    core::boost_display_title(boost.title.clone()).unwrap_or_else(|| DEFAULT_TITLE.to_owned())
+}
+
+/// The page's size, 1 when the site keeps its own.
+pub fn zoom(boost: &CoreBoost) -> f64 {
+    core::boost_facts(boost.clone()).zoom
+}
+
+/// Something to add to pages, whether or not the boost is on.
+pub fn has_content(boost: &CoreBoost) -> bool {
+    core::boost_facts(boost.clone()).has_content
+}
+
+/// An empty Boost for `host`, not saved yet, with a new identity across devices.
+pub fn new_boost(host: &str) -> CoreBoost {
+    CoreBoost {
+        sync_id: crate::session::new_id(),
+        host: host.to_owned(),
+        is_enabled: true,
+        css: String::new(),
+        java_script: String::new(),
+        zapped_selectors: Vec::new(),
+        title: None,
+        colors: None,
+        font_family: None,
+        text_case: None,
+        text_zoom: None,
+    }
+}
+
+thread_local! {
+    static SHARED: std::rc::Rc<std::cell::RefCell<BoostStore>> =
+        std::rc::Rc::new(std::cell::RefCell::new(BoostStore::load()));
+}
+
+/// The app's Boosts, read once, shared by every window and the pages' document scripts. Main thread only.
+pub fn shared() -> std::rc::Rc<std::cell::RefCell<BoostStore>> {
+    SHARED.with(std::rc::Rc::clone)
+}
+
+/// The app's Boosts: the list in the order they were made, and the switch that turns all of them off. Pages read
+/// the active ones through [`BoostStore::document_scripts`] as their documents start.
+pub struct BoostStore {
+    boosts: Vec<CoreBoost>,
+    enabled: bool,
+    /// What pages apply: the boosts, or none while Boosts are off.
+    active: Arc<CoreBoostCatalog>,
+    /// Kept in memory only, as in tests.
+    persists: bool,
+}
+
+impl BoostStore {
+    /// The Mac app's Boosts, read from the app's defaults. Boosts saved before sync get their identities as they
+    /// are read, and are saved again with them.
+    pub fn load() -> Self {
+        let stored = openarc_native::defaults_data(KEY).map(|data| preferences::boosts_read(data.into()));
+        let enabled = openarc_native::defaults_bool(ENABLED_KEY, true);
+        let needs_save = stored.as_ref().is_some_and(|stored| stored.needs_save);
+        let mut store = Self::with(stored.map(|stored| stored.boosts).unwrap_or_default(), enabled);
+        store.persists = true;
+        if needs_save {
+            store.save();
+        }
+        store
+    }
+
+    /// Boosts kept in memory only.
+    pub fn with(boosts: Vec<CoreBoost>, enabled: bool) -> Self {
+        let active = CoreBoostCatalog::new();
+        active.update(if enabled { boosts.clone() } else { Vec::new() });
+        Self { boosts, enabled, active, persists: false }
+    }
+
+    pub fn boosts(&self) -> &[CoreBoost] {
+        &self.boosts
+    }
+
+    pub fn boost(&self, host: &str) -> Option<&CoreBoost> {
+        self.boosts.iter().find(|boost| boost.host == host)
+    }
+
+    /// The host's Boost, or an empty one that is not saved yet.
+    pub fn boost_or_new(&self, host: &str) -> CoreBoost {
+        self.boost(host).cloned().unwrap_or_else(|| new_boost(host))
+    }
+
+    /// The boost of the page's closest domain that has one, on or off.
+    pub fn matching(&self, url: &str) -> Option<&CoreBoost> {
+        let host = host_of_url(url)?;
+        candidate_hosts(&host).iter().find_map(|candidate| self.boost(candidate))
+    }
+
+    /// The host whose Boost a page edits: the closest existing one, else the page's own site.
+    pub fn editable_host(&self, url: &str) -> Option<String> {
+        self.matching(url).map(|boost| boost.host.clone()).or_else(|| host_of_url(url))
+    }
+
+    /// The scripts a new document of the address runs, stylesheet first.
+    pub fn document_scripts(&self, url: &str) -> Vec<String> {
+        self.active.document_scripts(url.to_owned())
+    }
+
+    /// Changes the host's Boost, creating it first. A Boost left with nothing to add and no name goes. Returns what
+    /// each of `urls` needs now, in order.
+    pub fn update(
+        &mut self,
+        host: &str,
+        urls: &[String],
+        change: impl FnOnce(&mut CoreBoost),
+    ) -> Vec<CoreBoostRefresh> {
+        let Some(host) = core::normalized_host(host.to_owned()) else {
+            return vec![CoreBoostRefresh::None; urls.len()];
+        };
+        let mut boost = self.boost_or_new(&host);
+        change(&mut boost);
+        let boosts = core::boosts_putting(self.boosts.clone(), boost, host);
+        self.set(boosts, self.enabled, urls)
+    }
+
+    /// Puts the host's Boost back as it was: `None` removes it.
+    pub fn restore(&mut self, host: &str, boost: Option<CoreBoost>, urls: &[String]) -> Vec<CoreBoostRefresh> {
+        match boost {
+            Some(boost) => self.update(host, urls, |current| *current = boost),
+            None => self.remove(host, urls),
+        }
+    }
+
+    pub fn remove(&mut self, host: &str, urls: &[String]) -> Vec<CoreBoostRefresh> {
+        let boosts = self.boosts.iter().filter(|boost| boost.host != host).cloned().collect();
+        self.set(boosts, self.enabled, urls)
+    }
+
+    /// The list as it is now, saved, and what each page needs for it.
+    fn set(&mut self, boosts: Vec<CoreBoost>, enabled: bool, urls: &[String]) -> Vec<CoreBoostRefresh> {
+        if boosts == self.boosts && enabled == self.enabled {
+            return vec![CoreBoostRefresh::None; urls.len()];
+        }
+        self.boosts = boosts;
+        self.enabled = enabled;
+        self.save();
+        let updated = CoreBoostCatalog::new();
+        updated.update(if enabled { self.boosts.clone() } else { Vec::new() });
+        let refreshes = self.active.refreshes(updated.clone(), urls.to_vec());
+        self.active = updated;
+        refreshes
+    }
+
+    fn save(&self) {
+        if !self.persists {
+            return;
+        }
+        // The core declines a list with a number that is not finite, as the Mac app's encoder throws; the stored
+        // list stays as it was then.
+        if let Some(data) = preferences::boosts_write(self.boosts.clone()) {
+            openarc_native::set_defaults_data(KEY, Some(&data));
+        }
+    }
+}
+
+/// Zapping in one tab's page: each clicked element joins the host's Boost.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ZapSession {
+    pub id: u64,
+    pub tab: String,
+    pub host: String,
+    pub missed_polls: u32,
+}
+
+impl ZapSession {
+    pub const POLL_INTERVAL: std::time::Duration = std::time::Duration::from_millis(250);
+    /// Polls the page may miss in a row, such as while it is busy, before zapping ends.
+    pub const MISSED_POLL_LIMIT: u32 = 8;
+}
+
+/// The page scripts of zapping: start, poll, stop.
+pub fn zap_scripts() -> core::CoreBoostZapScripts {
+    core::boost_zap_scripts()
+}
+
+/// A zap poll's answer: the selectors clicked since the last one, and whether zapping ended in the page.
+pub fn zap_poll(answer: Option<String>) -> Option<core::CoreZapPoll> {
+    core::zap_poll(answer)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const PAGE: &str = "http://openarc-parity.localhost:47731/red.html";
+
+    #[test]
+    fn a_page_edits_its_own_site_until_a_parent_domain_has_a_boost() {
+        let mut store = BoostStore::with(Vec::new(), true);
+        assert_eq!(store.editable_host(PAGE).as_deref(), Some("openarc-parity.localhost"));
+        assert_eq!(store.editable_host("https://www.example.com/a").as_deref(), Some("example.com"));
+        assert_eq!(store.editable_host("openarc://notes/1"), None);
+        store.update("example.com", &[], |boost| boost.css = "body { color: red }".to_owned());
+        assert_eq!(store.editable_host("https://docs.example.com/").as_deref(), Some("example.com"));
+    }
+
+    #[test]
+    fn an_edit_restyles_the_sites_pages_and_new_javascript_reloads_them() {
+        let mut store = BoostStore::with(Vec::new(), true);
+        let urls = vec![PAGE.to_owned(), "https://example.com/".to_owned()];
+        let refreshes = store.update("openarc-parity.localhost", &urls, |boost| {
+            boost.css = "body { background: teal }".to_owned();
+        });
+        assert!(matches!(refreshes[0], CoreBoostRefresh::Restyle { .. }));
+        assert_eq!(refreshes[1], CoreBoostRefresh::None);
+        assert_eq!(store.document_scripts(PAGE).len(), 1);
+        let refreshes = store.update("openarc-parity.localhost", &urls, |boost| boost.java_script = "1".to_owned());
+        assert_eq!(refreshes[0], CoreBoostRefresh::Reload);
+        assert_eq!(store.document_scripts(PAGE).len(), 2);
+    }
+
+    #[test]
+    fn a_boost_left_empty_goes_and_an_unchanged_one_is_not_saved() {
+        let mut store = BoostStore::with(Vec::new(), true);
+        store.update("example.com", &[], |_| {});
+        assert!(store.boosts().is_empty());
+        store.update("example.com", &[], |boost| boost.zapped_selectors.push("#ad".to_owned()));
+        assert_eq!(store.boosts().len(), 1);
+        let before = store.boost("example.com").cloned();
+        store.update("example.com", &[], |boost| boost.zapped_selectors.clear());
+        assert!(store.boosts().is_empty());
+        store.restore("example.com", before, &[]);
+        assert_eq!(store.boost("example.com").map(|boost| boost.zapped_selectors.len()), Some(1));
+    }
+
+    #[test]
+    fn boosts_turned_off_add_nothing_to_pages() {
+        let mut boost = new_boost("openarc-parity.localhost");
+        boost.css = "p {}".to_owned();
+        let store = BoostStore::with(vec![boost], false);
+        assert!(store.document_scripts(PAGE).is_empty());
+        assert!(store.matching(PAGE).is_some());
+    }
+
+    #[test]
+    fn a_boost_without_a_name_shows_the_default_one() {
+        let mut boost = new_boost("example.com");
+        assert_eq!(display_title(&boost), DEFAULT_TITLE);
+        boost.title = Some("  ".to_owned());
+        assert_eq!(display_title(&boost), DEFAULT_TITLE);
+        boost.title = Some("Calm".to_owned());
+        assert_eq!(display_title(&boost), "Calm");
+    }
+}
