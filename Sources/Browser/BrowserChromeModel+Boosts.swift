@@ -4,7 +4,7 @@ import Foundation
 
 // MARK: - BrowserBoostZapSession
 
-/// Zapping in one tab's page: each clicked element joins the host's Boost.
+/// Zapping in one tab's page: each clicked element joins one of the host's Boosts.
 struct BrowserBoostZapSession: Equatable {
     static let pollInterval: TimeInterval = 0.25
     /// Polls the page may miss in a row, such as while it is busy, before zapping ends.
@@ -12,8 +12,17 @@ struct BrowserBoostZapSession: Equatable {
 
     let id = UUID()
     let tabID: String
+    let boostID: String
     let host: String
     var missedPolls = 0
+}
+
+// MARK: - BrowserBoostTarget
+
+/// The Boost an editor works on: its identity, and the site it is for until it is saved.
+struct BrowserBoostTarget: Equatable {
+    let id: String
+    let host: String
 }
 
 // MARK: - BrowserChromeModel + Boosts
@@ -31,40 +40,54 @@ extension BrowserChromeModel {
 
     /// The current page's site, or a domain above it, has a Boost.
     var currentSiteHasBoost: Bool {
-        currentTab.flatMap { userPreferencesStore.boosts.matchingBoost(forURLString: $0.urlString) } != nil
+        !currentSiteBoosts.isEmpty
     }
 
     /// A Boost is adding something to the current page.
     var currentSiteHasActiveBoost: Bool {
-        currentTab.flatMap { userPreferencesStore.boosts.applicableBoost(forURLString: $0.urlString) } != nil
+        currentTab.map { !userPreferencesStore.boosts.applicableBoosts(forURLString: $0.urlString).isEmpty } ?? false
     }
 
-    /// The host's Boost, or an empty one that is not saved yet.
-    func boost(forHost host: String) -> BrowserBoost {
-        userPreferencesStore.boosts.boost(forHost: host) ?? BrowserBoost(host: host)
+    /// The Boost with `target`'s identity, or an empty one for its site that is not saved yet.
+    func boost(_ target: BrowserBoostTarget) -> BrowserBoost {
+        userPreferencesStore.boosts.boost(id: target.id) ?? BrowserBoost(host: target.host, syncID: target.id)
     }
 
-    func updateBoost(host: String, _ change: (inout BrowserBoost) -> Void) {
-        userPreferencesStore.boosts.updateBoost(host: host, change)
+    func updateBoost(_ target: BrowserBoostTarget, _ change: (inout BrowserBoost) -> Void) {
+        userPreferencesStore.boosts.updateBoost(id: target.id, host: target.host, change)
     }
 
-    func removeBoost(host: String) {
-        if boostZapSession?.host == host {
+    func removeBoost(id: String) {
+        if boostZapSession?.boostID == id {
             stopZapping()
         }
-        userPreferencesStore.boosts.removeBoost(host: host)
+        userPreferencesStore.boosts.removeBoost(id: id)
     }
 
-    /// The current page's Boost, if its site or a domain above it has one.
-    var currentSiteBoost: BrowserBoost? {
-        currentTab.flatMap { userPreferencesStore.boosts.matchingBoost(forURLString: $0.urlString) }
+    /// The current page's Boosts: those of its site, or of the closest domain above it that has any.
+    var currentSiteBoosts: [BrowserBoost] {
+        currentTab.map { userPreferencesStore.boosts.matchingBoosts(forURLString: $0.urlString) } ?? []
     }
 
-    /// New Boost or Edit Boost: opens the editor for the current page's site.
+    /// Edit Boost: opens the editor on the current site's first Boost, or a new one when it has none.
     @discardableResult func editCurrentSiteBoost() -> Bool {
         guard canEditBoost, let host = currentBoostHost, let onEditBoost else { return false }
-        onEditBoost(host)
+        onEditBoost(currentSiteBoosts.first.map { BrowserBoostTarget(id: $0.syncID, host: $0.host) }
+            ?? BrowserBoostTarget(id: UUID().uuidString, host: host))
         return true
+    }
+
+    /// New Boost: one more Boost for the current site, beside those it has.
+    @discardableResult func newCurrentSiteBoost() -> Bool {
+        guard canEditBoost, let host = currentBoostHost, let onEditBoost else { return false }
+        onEditBoost(BrowserBoostTarget(id: UUID().uuidString, host: host))
+        return true
+    }
+
+    /// Opens the editor on one Boost of the current site.
+    func editBoost(id: String) {
+        guard let boost = userPreferencesStore.boosts.boost(id: id) else { return }
+        onEditBoost?(BrowserBoostTarget(id: boost.syncID, host: boost.host))
     }
 
     /// Whether the editor of `host` still belongs to the current page: a page
@@ -79,11 +102,13 @@ extension BrowserChromeModel {
     }
 
     /// Opens the site of a Boost in a new tab with its editor.
-    func openBoostedSite(host: String) {
-        guard !isIncognito, let url = URL(string: "https://\(host)/") else { return }
+    func openBoostedSite(id: String) {
+        guard !isIncognito, let boost = userPreferencesStore.boosts.boost(id: id),
+              let url = URL(string: "https://\(boost.host)/")
+        else { return }
         closeLibrary()
         openURLInNewTab(url)
-        onEditBoost?(host)
+        onEditBoost?(BrowserBoostTarget(id: boost.syncID, host: boost.host))
     }
 
     /// The Library's Boosts.
@@ -93,14 +118,15 @@ extension BrowserChromeModel {
         return true
     }
 
-    func setBoostEnabled(host: String, _ isEnabled: Bool) {
-        updateBoost(host: host) { $0.isEnabled = isEnabled }
+    func setBoostEnabled(id: String, _ isEnabled: Bool) {
+        guard let boost = userPreferencesStore.boosts.boost(id: id) else { return }
+        updateBoost(BrowserBoostTarget(id: id, host: boost.host)) { $0.isEnabled = isEnabled }
     }
 
     /// A blank name goes back to the default one.
-    func renameBoost(host: String, title: String) {
+    func renameBoost(_ target: BrowserBoostTarget, title: String) {
         let title = title.trimmingCharacters(in: .whitespacesAndNewlines)
-        updateBoost(host: host) { $0.title = title.isEmpty ? nil : title }
+        updateBoost(target) { $0.title = title.isEmpty ? nil : title }
     }
 
     /// Open pages take the new boosts: a changed stylesheet is replaced in
@@ -122,11 +148,11 @@ extension BrowserChromeModel {
 
     // MARK: Zapping
 
-    /// Lets the user click elements of the current page to hide them for the host.
-    func startZapping(host: String) {
+    /// Lets the user click elements of the current page to hide them with one of its site's Boosts.
+    func startZapping(_ target: BrowserBoostTarget) {
         guard let tabID = selectedTabID else { return }
         stopZapping()
-        let session = BrowserBoostZapSession(tabID: tabID, host: host)
+        let session = BrowserBoostZapSession(tabID: tabID, boostID: target.id, host: target.host)
         boostZapSession = session
         evaluateJavaScript(BrowserBoostScript.zapStartScript, inTabWithID: tabID) { [weak self] answer in
             guard let self, boostZapSession?.id == session.id else { return }
@@ -143,7 +169,10 @@ extension BrowserChromeModel {
         guard let session = boostZapSession else { return }
         boostZapSession = nil
         evaluateJavaScript(BrowserBoostScript.zapStopScript, inTabWithID: session.tabID) { [weak self] answer in
-            self?.recordZapped(BrowserBoostScript.zapPoll(fromJSON: answer)?.picked ?? [], host: session.host)
+            self?.recordZapped(
+                BrowserBoostScript.zapPoll(fromJSON: answer)?.picked ?? [],
+                in: BrowserBoostTarget(id: session.boostID, host: session.host),
+            )
         }
     }
 
@@ -161,7 +190,7 @@ extension BrowserChromeModel {
             }
             return
         }
-        recordZapped(poll.picked, host: session.host)
+        recordZapped(poll.picked, in: BrowserBoostTarget(id: session.boostID, host: session.host))
         guard boostZapSession?.id == sessionID else { return }
         if poll.done {
             boostZapSession = nil
@@ -193,9 +222,9 @@ extension BrowserChromeModel {
     }
 
     /// Zapped elements stay hidden, so their Boost turns on.
-    private func recordZapped(_ selectors: [String], host: String) {
+    private func recordZapped(_ selectors: [String], in target: BrowserBoostTarget) {
         guard !selectors.isEmpty else { return }
-        updateBoost(host: host) { boost in
+        updateBoost(target) { boost in
             boost.zappedSelectors += selectors
             boost.isEnabled = true
         }

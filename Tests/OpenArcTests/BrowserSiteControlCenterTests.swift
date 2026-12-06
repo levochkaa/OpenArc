@@ -151,22 +151,23 @@ import Testing
 
     let boost = try #require(buttons[1] as? BrowserNativePressableView)
     boost.onClick(nil)
-    #expect(actions == [.newBoost])
+    #expect(actions == [.editBoost])
     #expect(
-        siteControlView("browser.site-control.boost-row", in: view)?.isHidden == true,
+        siteControlView(prefix: "browser.site-control.boost-row.", in: view) == nil,
         "No Boost, no Boosts section",
     )
     fixture.model.updateBoost(host: "meet.example") { $0.css = "a {}" }
     controller.refresh()
+    let id = try #require(fixture.model.userPreferencesStore.boosts.first?.syncID)
     let boostRow = try #require(siteControlView(
-        "browser.site-control.boost-row",
+        "browser.site-control.boost-row.\(id)",
         in: view,
     ) as? BrowserNativePressableView)
     #expect(!boostRow.isHidden)
     boostRow.onClick(nil)
     #expect(fixture.model.boost(forHost: "meet.example").isEnabled == false, "A click on the Boost turns it off")
-    (siteControlView("browser.site-control.boost-row.edit", in: view) as? BrowserNativePressableView)?.onClick(nil)
-    #expect(actions == [.newBoost, .newBoost])
+    (siteControlView("browser.site-control.boost-edit.\(id)", in: view) as? BrowserNativePressableView)?.onClick(nil)
+    #expect(actions == [.editBoost, .editSiteBoost(id)])
 
     // A page that moves to another origin while the popover is open shows that
     // site's settings: a plain HTTP page without any, and not secure.
@@ -174,6 +175,13 @@ import Testing
     controller.refresh()
     #expect(security.accessibilityLabel() == BrowserStrings.siteControlNotSecure)
     #expect(siteControlView("browser.site-control.setting.camera", in: view)?.isHidden ?? true)
+}
+
+@MainActor private func siteControlView(prefix: String, in view: NSView) -> NSView? {
+    if view.accessibilityIdentifier().hasPrefix(prefix) {
+        return view
+    }
+    return view.subviews.lazy.compactMap { siteControlView(prefix: prefix, in: $0) }.first
 }
 
 @MainActor private func siteControlView(_ identifier: String, in view: NSView) -> NSView? {
@@ -207,8 +215,9 @@ import Testing
     row.onClick = { _ in toggles += 1 }
     row.onEdit = { edits += 1 }
     row.update(BrowserBoost(host: "example.com"))
+    row.boostID = "b"
     row.layoutSubtreeIfNeeded()
-    let arrow = try #require(siteControlView("browser.site-control.boost-row.edit", in: row))
+    let arrow = try #require(siteControlView("browser.site-control.boost-edit.b", in: row))
     let arrowCenter = row.convert(NSPoint(x: arrow.bounds.midX, y: arrow.bounds.midY), from: arrow)
     // hitTest takes a point in the superview's coordinates; the row's frame starts at zero.
     #expect(row.hitTest(arrowCenter) === arrow)

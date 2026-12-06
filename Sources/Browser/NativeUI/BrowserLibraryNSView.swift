@@ -766,6 +766,7 @@ final class BrowserLibraryNSView: NSView, NSTextFieldDelegate {
         let defaultTitle = BrowserStrings.boostDefaultTitle
         return model.userPreferencesStore.boosts.compactMap { boost -> Row? in
             let host = boost.host
+            let id = boost.syncID
             let title = boost.displayTitle(defaultTitle: defaultTitle)
             if !query.isEmpty, !title.lowercased().contains(query), !host.contains(query) {
                 return nil
@@ -777,30 +778,30 @@ final class BrowserLibraryNSView: NSView, NSTextFieldDelegate {
                 faviconPageURL: "https://\(host)/",
                 fileIcon: nil,
                 progress: nil,
-                onOpen: { [weak model] in model?.openBoostedSite(host: host) },
+                onOpen: { [weak model] in model?.openBoostedSite(id: id) },
                 menu: { [weak self, weak model] in
                     let menu = BrowserNativeMenus.menu()
                     BrowserNativeMenus.add(BrowserStrings.boostRenameMenu, to: menu) {
                         guard let self, let model else { return }
                         BrowserBoostDialogs.rename(
-                            title: model.boost(forHost: host).title ?? "",
+                            title: model.boost(BrowserBoostTarget(id: id, host: host)).title ?? "",
                             in: self.window,
-                        ) { model.renameBoost(host: host, title: $0) }
+                        ) { model.renameBoost(BrowserBoostTarget(id: id, host: host), title: $0) }
                     }
                     BrowserNativeMenus.add(
                         isEnabled ? BrowserStrings.boostTurnOff : BrowserStrings.boostTurnOn,
                         to: menu,
-                    ) { model?.setBoostEnabled(host: host, !isEnabled) }
+                    ) { model?.setBoostEnabled(id: id, !isEnabled) }
                     menu.addItem(.separator())
                     BrowserNativeMenus.add(BrowserStrings.boostDeleteMenu, to: menu) {
                         guard let self else { return }
-                        BrowserBoostDialogs.confirmDelete(in: self.window) { model?.removeBoost(host: host) }
+                        BrowserBoostDialogs.confirmDelete(in: self.window) { model?.removeBoost(id: id) }
                     }
                     return menu
                 },
-                identity: "boost.\(host)",
+                identity: "boost.\(id)",
                 isOn: isEnabled,
-                onToggle: { [weak model] on in model?.setBoostEnabled(host: host, on) },
+                onToggle: { [weak model] on in model?.setBoostEnabled(id: id, on) },
             ))
         }
     }

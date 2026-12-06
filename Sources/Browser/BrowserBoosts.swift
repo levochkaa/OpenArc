@@ -50,7 +50,7 @@ struct BrowserBoost: Codable, Equatable, Identifiable {
     /// The page's size, 1 for the site's own.
     var textZoom: Double?
 
-    var id: String { host }
+    var id: String { syncID }
 
     /// Something to add to pages, whether or not the boost is on.
     var hasContent: Bool { facts.hasContent }
@@ -223,17 +223,22 @@ extension BrowserBoost {
 // MARK: - [BrowserBoost] + matching
 
 extension [BrowserBoost] {
-    func boost(forHost host: String) -> BrowserBoost? {
-        first { $0.host == host }
+    func boost(id: String) -> BrowserBoost? {
+        first { $0.syncID == id }
     }
 
-    /// The boost of the closest domain that has one, on or off.
-    func matchingBoost(forURLString urlString: String) -> BrowserBoost? {
+    /// A site's boosts, in the order they were made.
+    func boosts(forHost host: String) -> [BrowserBoost] {
+        filter { $0.host == host }
+    }
+
+    /// The boosts of the closest domain that has any, on or off.
+    func matchingBoosts(forURLString urlString: String) -> [BrowserBoost] {
         BrowserBoost.catalog(for: self).matching(url: urlString).map { self[Int($0)] }
     }
 
-    /// The boost a page applies: the closest domain's boost that is on and adds something.
-    func applicableBoost(forURLString urlString: String) -> BrowserBoost? {
+    /// The boosts a page applies: the closest domain's boosts that are on and add something.
+    func applicableBoosts(forURLString urlString: String) -> [BrowserBoost] {
         BrowserBoost.catalog(for: self).applicable(url: urlString).map { self[Int($0)] }
     }
 
@@ -242,17 +247,19 @@ extension [BrowserBoost] {
         BrowserBoost.catalog(for: self).editableHost(url: urlString)
     }
 
-    /// Changes the host's boost, creating it first. A boost left with nothing
-    /// to add and no name is removed.
-    mutating func updateBoost(host: String, _ change: (inout BrowserBoost) -> Void) {
-        guard let host = BrowserBoost.normalizedHost(host) else { return }
-        var boost = boost(forHost: host) ?? BrowserBoost(host: host)
+    /// Changes the boost with `id`, creating it for `host` first. A boost left
+    /// with nothing to add and no name is removed.
+    mutating func updateBoost(id: String, host: String, _ change: (inout BrowserBoost) -> Void) {
+        let existing = boost(id: id)
+        guard let host = BrowserBoost.normalizedHost(existing?.host ?? host) else { return }
+        var boost = existing ?? BrowserBoost(host: host, syncID: id)
         change(&boost)
+        boost.syncID = id
         self = coreBoostsPutting(boosts: map(\.core), boost: boost.core, host: host).map(BrowserBoost.init)
     }
 
-    mutating func removeBoost(host: String) {
-        removeAll { $0.host == host }
+    mutating func removeBoost(id: String) {
+        removeAll { $0.syncID == id }
     }
 }
 
@@ -353,8 +360,7 @@ enum BrowserBoostScript {
 
     /// The scripts a new document of the address runs, stylesheet first.
     static func documentScripts(forURLString urlString: String, in boosts: [BrowserBoost]) -> [String] {
-        guard let boost = boosts.applicableBoost(forURLString: urlString) else { return [] }
-        return documentScripts(for: boost)
+        BrowserBoost.catalog(for: boosts).documentScripts(url: urlString)
     }
 
     static func documentScripts(for boost: BrowserBoost) -> [String] {

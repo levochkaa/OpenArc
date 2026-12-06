@@ -206,7 +206,7 @@ private let styledRecord = BrowserSyncBoostRecord(
     }
 }
 
-@Test func theNewestWriteOfAHostWinsAndQueuedWritesOverlayTheServer() throws {
+@Test func everyBoostOfAHostShowsAndQueuedWritesOverlayTheServer() throws {
     var baseline = BrowserSyncBoostBaseline()
     try baseline.apply([
         BoostSyncServer.event(seq: 1, id: "a", record: BoostSyncServer.record("example.com", css: "a")),
@@ -215,7 +215,7 @@ private let styledRecord = BrowserSyncBoostRecord(
         BoostSyncServer.event(seq: 4, id: "gone", record: nil),
     ])
     let server = BrowserSyncBoostState(baseline: baseline, pending: [])
-    #expect(server.winners.map(\.id) == ["b", "c"], "Two devices made a boost for one host: the later write shows")
+    #expect(server.entries.map(\.id) == ["a", "b", "c"], "Two boosts for one host both show, by host, then identity")
     #expect(server.liveIDs(forHost: "example.com") == ["a", "b"])
 
     let queued = BrowserSyncBoostState(baseline: baseline, pending: [
@@ -225,13 +225,13 @@ private let styledRecord = BrowserSyncBoostRecord(
             .upsert(id: "gone", record: BoostSyncServer.record("gone.org")),
         ])),
     ])
-    #expect(queued.winners.map(\.id) == ["a"], "A queued edit is the newest write")
-    #expect(queued.winners.first?.record.css == "edited")
+    #expect(queued.entries.map(\.id) == ["a", "b"], "A queued delete leaves the host's other boost")
+    #expect(queued.entries.first?.record.css == "edited", "A queued edit is the newest write")
     #expect(queued.deleted == ["c", "gone"], "A queued write never revives a deleted boost")
     #expect(queued.knows("c") && !queued.knows("new"))
 }
 
-@Test func enablingSyncUploadsUnknownLocalBoostsAndTakesOverTheServersBoostOfTheSameHost() throws {
+@Test func enablingSyncUploadsUnknownLocalBoostsBesideTheServersOnes() throws {
     var baseline = BrowserSyncBoostBaseline()
     try baseline.apply([
         BoostSyncServer.event(seq: 1, id: "server", record: BoostSyncServer.record("example.com", css: "server")),
@@ -244,13 +244,14 @@ private let styledRecord = BrowserSyncBoostRecord(
         BrowserSyncBoostEntry(id: "deleted", record: BoostSyncServer.record("deleted.org")),
         BrowserSyncBoostEntry(id: "server", record: BoostSyncServer.record("example.com", css: "server")),
     ]
+    // A local boost keeps its own identity beside the server's boost of the same host.
     #expect(state.adoptionOperations(for: local) == [
-        .upsert(id: "server", record: BoostSyncServer.record("example.com", css: "mine")),
+        .upsert(id: "mine", record: BoostSyncServer.record("example.com", css: "mine")),
         .upsert(id: "new", record: BoostSyncServer.record("new.org")),
     ])
 }
 
-@Test func localEditsReplaceTheirBoostRetireDuplicatesAndNeverReviveADeletion() throws {
+@Test func localEditsReplaceOnlyTheirOwnBoostAndNeverReviveADeletion() throws {
     var baseline = BrowserSyncBoostBaseline()
     try baseline.apply([
         BoostSyncServer.event(seq: 1, id: "old", record: BoostSyncServer.record("example.com", css: "old")),
@@ -264,15 +265,15 @@ private let styledRecord = BrowserSyncBoostRecord(
     let operations = BrowserBoostSyncMerge.operations(
         changedIDs: ["kept", "gone"], removed: ["news": "news.org"], local: [edited, revived], state: state,
     )
+    // A site may have several boosts: the edit leaves the host's other one alone.
     #expect(operations == [
         .upsert(id: "kept", record: edited.syncRecord),
-        .delete(id: "old"),
         .delete(id: "news"),
     ])
-    // Removing a host deletes its hidden duplicates too, so none of them shows up afterwards.
+    // Removing a boost deletes only it.
     #expect(BrowserBoostSyncMerge.operations(
         changedIDs: [], removed: ["kept": "example.com"], local: [], state: state,
-    ) == [.delete(id: "kept"), .delete(id: "old")])
+    ) == [.delete(id: "kept")])
     // An unchanged boost needs no write.
     let unchanged = BrowserBoost(host: "news.org", css: "a {}", syncID: "news")
     #expect(BrowserBoostSyncMerge.operations(
@@ -355,7 +356,7 @@ private let styledRecord = BrowserSyncBoostRecord(
         return
     }
     #expect(adoption.operations == [.upsert(id: "b", record: local[0].record)])
-    #expect(try device.store.loadSyncBoostState()?.winners == local, "Queued writes show before the server answers")
+    #expect(try device.store.loadSyncBoostState()?.entries == local, "Queued writes show before the server answers")
 
     // Rows survive a reopen with their identity and bytes.
     let bytes = try device.outboxBytes()
@@ -370,7 +371,7 @@ private let styledRecord = BrowserSyncBoostRecord(
         id: adoption.id, protocolVersion: 6, events: [receipt], for: device.owner,
     )
     #expect(try reopened.pendingSyncQueue(for: device.owner).isEmpty)
-    #expect(try reopened.loadSyncBoostState()?.winners == local)
+    #expect(try reopened.loadSyncBoostState()?.entries == local)
     #expect(try reopened.syncBoostRevision(for: device.owner) > revision)
     #expect(try reopened.loadSnapshotStrict() == device.snapshotBefore, "Boosts never touch Spaces or tabs")
 }
@@ -388,7 +389,7 @@ private let styledRecord = BrowserSyncBoostRecord(
         events: device.server.log + [stale], cursor: 10, for: device.owner,
         localBoosts: [.init(id: "b", record: BoostSyncServer.record("example.com"))],
     )
-    #expect(try device.store.loadSyncBoostState()?.winners == [])
+    #expect(try device.store.loadSyncBoostState()?.entries == [])
     #expect(try device.store.pendingSyncQueue(for: device.owner).isEmpty, "A deleted boost is not uploaded again")
 }
 
@@ -483,7 +484,7 @@ private let styledRecord = BrowserSyncBoostRecord(
     #expect(a.preferences.boosts.map(\.syncRecord) == b.preferences.boosts.map(\.syncRecord))
 }
 
-@Test @MainActor func concurrentBoostsForOneHostSettleOnTheLaterWrite() async throws {
+@Test @MainActor func boostsTwoDevicesMadeForOneHostBothStay() async throws {
     let server = BoostSyncServer()
     let a = try BoostSyncDevice(server: server, name: "a")
     let b = try BoostSyncDevice(server: server, name: "b")
@@ -500,17 +501,10 @@ private let styledRecord = BrowserSyncBoostRecord(
     b.bridge.flush()
     await b.service.waitForPendingOperations()
     await a.pull()
-    #expect(a.preferences.boosts.map(\.css) == ["from b"])
-    #expect(b.preferences.boosts.map(\.css) == ["from b"])
-    #expect(server.live.count == 2, "Both writes reached the server")
-
-    // The next edit of the host retires the hidden duplicate.
-    a.preferences.boosts.updateBoost(host: "example.com") { $0.css = "settled" }
-    a.bridge.flush()
-    await a.service.waitForPendingOperations()
-    #expect(server.live.values.map(\.css) == ["settled"])
     await b.pull()
-    #expect(b.preferences.boosts.map(\.css) == ["settled"])
+    #expect(server.live.count == 2, "Both writes reached the server")
+    #expect(Set(a.preferences.boosts.map(\.css)) == ["from a", "from b"], "A site keeps both boosts")
+    #expect(Set(b.preferences.boosts.map(\.css)) == ["from a", "from b"])
 }
 
 @Test @MainActor func aServerWithoutBoostsKeepsTabSyncAndBoostsReturnWithIt() async throws {
@@ -533,7 +527,7 @@ private let styledRecord = BrowserSyncBoostRecord(
     await device.pull()
     #expect(server.calls(of: "a").suffix(2) == ["pull:5:\(cursor)", "pull:6:0"])
     #expect(try device.store.syncPullProtocolVersion(for: device.owner) == 6)
-    #expect(try device.store.loadSyncBoostState()?.winners.map(\.record.css) == ["kept"])
+    #expect(try device.store.loadSyncBoostState()?.entries.map(\.record.css) == ["kept"])
     #expect(try device.store.pendingSyncQueue(for: device.owner).isEmpty, "A boost the server has is not sent again")
 }
 

@@ -76,7 +76,7 @@ final class BrowserBoostEditorViewController: NSViewController {
 
     static let width = BrowserBoostEditorLayout.width
 
-    let host: String
+    let target: BrowserBoostTarget
     /// Closes the editor's panels.
     var onClose: () -> Void = {}
     /// Zapping started: the page takes the keyboard and the pointer.
@@ -147,9 +147,11 @@ final class BrowserBoostEditorViewController: NSViewController {
     /// A drag of the wheel or a slider records one undo step at its start.
     private var isContinuousChange = false
 
-    init(model: BrowserChromeModel, host: String) {
+    var host: String { target.host }
+
+    init(model: BrowserChromeModel, target: BrowserBoostTarget) {
         self.model = model
-        self.host = host
+        self.target = target
         super.init(nibName: nil, bundle: nil)
     }
 
@@ -269,7 +271,7 @@ final class BrowserBoostEditorViewController: NSViewController {
             onClose()
             return
         }
-        let boost = model.boost(forHost: host)
+        let boost = model.boost(target)
         titleButton.title = boost.displayTitle(defaultTitle: BrowserStrings.boostDefaultTitle)
         undoButton.isInteractionEnabled = !undoStack.isEmpty
         undoButton.alphaValue = undoStack.isEmpty ? 0.4 : 1
@@ -290,7 +292,7 @@ final class BrowserBoostEditorViewController: NSViewController {
         sizeButton.isActive = boost.zoom != 1
         caseButton.title = boost.textCase.map(Self.caseTitle) ?? BrowserStrings.boostEditorCase
         caseButton.isActive = boost.textCase != nil
-        let zapping = model.boostZapSession?.host == host
+        let zapping = model.boostZapSession?.boostID == target.id
         zapButton.isActive = zapping
         zapButton.isInteractionEnabled = zapping || model.currentBoostHost == host
         zapHint.isHidden = !zapping
@@ -435,7 +437,7 @@ final class BrowserBoostEditorViewController: NSViewController {
         if !isContinuousChange {
             recordUndo()
         }
-        model.updateBoost(host: host) { boost in
+        model.updateBoost(target) { boost in
             edit(&boost)
             boost.isEnabled = true
         }
@@ -460,14 +462,14 @@ final class BrowserBoostEditorViewController: NSViewController {
     }
 
     private func recordUndo() {
-        undoStack.append(model.userPreferencesStore.boosts.boost(forHost: host))
+        undoStack.append(model.userPreferencesStore.boosts.boost(id: target.id))
     }
 
     private func restore(_ boost: BrowserBoost?) {
         if let boost {
-            model.updateBoost(host: host) { $0 = boost }
+            model.updateBoost(target) { $0 = boost }
         } else {
-            model.userPreferencesStore.boosts.removeBoost(host: host)
+            model.userPreferencesStore.boosts.removeBoost(id: target.id)
         }
         refresh()
     }
@@ -480,14 +482,14 @@ final class BrowserBoostEditorViewController: NSViewController {
         BrowserNativeMenus.add(
             BrowserStrings.boostEditorResetAll,
             to: menu,
-            enabled: model.userPreferencesStore.boosts.boost(forHost: host)?.hasContent == true,
+            enabled: model.userPreferencesStore.boosts.boost(id: target.id)?.hasContent == true,
         ) { [weak self] in
             guard let self else { return }
-            if model.boostZapSession?.host == host {
+            if model.boostZapSession?.boostID == target.id {
                 model.stopZapping()
             }
             change { boost in
-                boost = BrowserBoost(host: boost.host, title: boost.title)
+                boost = BrowserBoost(host: boost.host, title: boost.title, syncID: boost.syncID)
             }
         }
         menu.addItem(.separator())
@@ -497,7 +499,7 @@ final class BrowserBoostEditorViewController: NSViewController {
 
     private func showSizeMenu() {
         let menu = BrowserNativeMenus.menu()
-        let current = model.boost(forHost: host).zoom
+        let current = model.boost(target).zoom
         for level in BrowserBoostTextZoom.levels {
             let item = BrowserNativeMenus.add(Self.percent(level), to: menu) { [weak self] in
                 self?.change { $0.textZoom = level == 1 ? nil : level }
@@ -509,7 +511,7 @@ final class BrowserBoostEditorViewController: NSViewController {
 
     private func showCaseMenu() {
         let menu = BrowserNativeMenus.menu()
-        let current = model.boost(forHost: host).textCase
+        let current = model.boost(target).textCase
         for textCase in [nil] + BrowserBoostTextCase.allCases.map(Optional.some) {
             let item = BrowserNativeMenus.add(Self.caseMenuTitle(textCase), to: menu) { [weak self] in
                 self?.change { $0.textCase = textCase }
@@ -521,17 +523,17 @@ final class BrowserBoostEditorViewController: NSViewController {
 
     private func rename() {
         BrowserBoostDialogs
-            .rename(title: model.boost(forHost: host).title ?? "", in: view.window) { [weak self] title in
+            .rename(title: model.boost(target).title ?? "", in: view.window) { [weak self] title in
                 guard let self else { return }
                 recordUndo()
-                model.renameBoost(host: host, title: title)
+                model.renameBoost(target, title: title)
             }
     }
 
     private func delete() {
         BrowserBoostDialogs.confirmDelete(in: view.window) { [weak self] in
             guard let self else { return }
-            model.removeBoost(host: host)
+            model.removeBoost(id: target.id)
             onClose()
         }
     }
@@ -539,11 +541,11 @@ final class BrowserBoostEditorViewController: NSViewController {
     // MARK: Zapping
 
     private func toggleZapping() {
-        if model.boostZapSession?.host == host {
+        if model.boostZapSession?.boostID == target.id {
             model.stopZapping()
             return
         }
-        model.startZapping(host: host)
+        model.startZapping(target)
         onStartZapping()
     }
 
@@ -1197,7 +1199,7 @@ final class BrowserBoostCodeViewController: NSViewController, NSTextViewDelegate
 
     // MARK: Internal
 
-    let host: String
+    let target: BrowserBoostTarget
     var onClose: () -> Void = {}
 
     private let model: BrowserChromeModel
@@ -1218,9 +1220,11 @@ final class BrowserBoostCodeViewController: NSViewController, NSTextViewDelegate
     )
     private var pendingCSSCommit: DispatchWorkItem?
 
-    init(model: BrowserChromeModel, host: String) {
+    var host: String { target.host }
+
+    init(model: BrowserChromeModel, target: BrowserBoostTarget) {
         self.model = model
-        self.host = host
+        self.target = target
         super.init(nibName: nil, bundle: nil)
     }
 
@@ -1233,7 +1237,7 @@ final class BrowserBoostCodeViewController: NSViewController, NSTextViewDelegate
         root.setAccessibilityLabel(BrowserStrings.boostEditorCode)
         root.setAccessibilityIdentifier("browser.boost-editor.code-panel")
         view = root
-        let boost = model.boost(forHost: host)
+        let boost = model.boost(target)
         tabs.selectedSegment = 0
         tabs.segmentStyle = .automatic
         tabs.controlSize = .small
@@ -1349,8 +1353,8 @@ final class BrowserBoostCodeViewController: NSViewController, NSTextViewDelegate
         pendingCSSCommit?.cancel()
         pendingCSSCommit = nil
         let css = cssView.textView.string
-        guard css != model.boost(forHost: host).css else { return }
-        model.updateBoost(host: host) { boost in
+        guard css != model.boost(target).css else { return }
+        model.updateBoost(target) { boost in
             boost.css = css
             boost.isEnabled = true
         }
@@ -1358,8 +1362,8 @@ final class BrowserBoostCodeViewController: NSViewController, NSTextViewDelegate
 
     private func commitJavaScript() {
         let javaScript = javaScriptView.textView.string
-        guard javaScript != model.boost(forHost: host).javaScript else { return }
-        model.updateBoost(host: host) { boost in
+        guard javaScript != model.boost(target).javaScript else { return }
+        model.updateBoost(target) { boost in
             boost.javaScript = javaScript
             boost.isEnabled = true
         }
@@ -1510,13 +1514,13 @@ private final class BrowserBoostPanelContainer: NSView {
     private var observers = [NSObjectProtocol]()
     private var isClosed = false
 
-    var host: String { editor.host }
+    var target: BrowserBoostTarget { editor.target }
     /// The editor panel's frame on screen.
     var panelFrame: NSRect { panel.frame }
 
-    init(model: BrowserChromeModel, host: String, parent: NSWindow) {
+    init(model: BrowserChromeModel, target: BrowserBoostTarget, parent: NSWindow) {
         self.model = model
-        self.editor = BrowserBoostEditorViewController(model: model, host: host)
+        self.editor = BrowserBoostEditorViewController(model: model, target: target)
         self.parentWindow = parent
         self.panel = BrowserBoostPanel(content: editor.view)
         panel.appearance = parent.appearance
@@ -1553,7 +1557,7 @@ private final class BrowserBoostPanelContainer: NSView {
 
     /// Escape ends zapping first, then closes the editor.
     func escape() -> Bool {
-        if model.boostZapSession?.host == host {
+        if model.boostZapSession?.boostID == target.id {
             model.stopZapping()
         } else {
             close()
@@ -1565,7 +1569,7 @@ private final class BrowserBoostPanelContainer: NSView {
         guard !isClosed else { return }
         isClosed = true
         code?.commitPendingEdits()
-        if model.boostZapSession?.host == host {
+        if model.boostZapSession?.boostID == target.id {
             model.stopZapping()
         }
         for window in [codePanel, panel].compactMap(\.self) {
@@ -1588,7 +1592,7 @@ private final class BrowserBoostPanelContainer: NSView {
             editor.isCodeOpen = false
             return
         }
-        let controller = BrowserBoostCodeViewController(model: model, host: host)
+        let controller = BrowserBoostCodeViewController(model: model, target: target)
         controller.onClose = { [weak self] in self?.toggleCode() }
         let codePanel = BrowserBoostPanel(content: controller.view)
         codePanel.appearance = panel.appearance

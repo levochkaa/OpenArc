@@ -366,7 +366,7 @@ final class BrowserRootView: NSView {
         }
         model.onPortraitCapture = { [weak self] in self?.presentPortraitCapture(png: $0) }
         model.onEditSpaceTheme = { [weak self] in self?.presentSpaceThemeEditor(spaceID: $0) }
-        model.onEditBoost = { [weak self] in self?.presentBoostEditor(host: $0) }
+        model.onEditBoost = { [weak self] in self?.presentBoostEditor($0) }
         model.onShareURL = { [weak self] url in
             guard let self else { return }
             popoverAnchor.frame = CGRect(x: bounds.midX, y: 40, width: 1, height: 1)
@@ -1405,13 +1405,13 @@ final class BrowserRootView: NSView {
     /// The Boost editor floats on the window's trailing edge and stays open
     /// while the page is used, so zapping can click it; its close button,
     /// Escape, another site's page or another site's editor closes it.
-    private func presentBoostEditor(host: String) {
-        if let boostEditor, boostEditor.host == host {
+    private func presentBoostEditor(_ target: BrowserBoostTarget) {
+        if let boostEditor, boostEditor.target == target {
             return
         }
         boostEditor?.close()
         guard let window else { return }
-        let editor = BrowserBoostEditorPanelController(model: model, host: host, parent: window)
+        let editor = BrowserBoostEditorPanelController(model: model, target: target, parent: window)
         editor.editor.onStartZapping = { [weak self] in
             self?.window?.makeKey()
             self?.model.focusSelectedPage()

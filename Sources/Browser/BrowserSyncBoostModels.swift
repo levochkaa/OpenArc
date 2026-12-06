@@ -291,9 +291,8 @@ struct BrowserSyncBoostState: Equatable {
     var live = [String: Live]()
     var deleted = Set<String>()
 
-    /// One boost per host, the most recently written, ordered by host. Two devices can each create a
-    /// boost for one host before they hear of the other.
-    var winners: [BrowserSyncBoostEntry] { coreSyncBoostWinners(state: core).map(BrowserSyncBoostEntry.init) }
+    /// Every live boost, ordered by host, then by identity. A site may have several.
+    var entries: [BrowserSyncBoostEntry] { coreSyncBoostEntries(state: core).map(BrowserSyncBoostEntry.init) }
 
     init(live: [String: Live], deleted: Set<String>) {
         self.live = live
@@ -313,9 +312,8 @@ struct BrowserSyncBoostState: Equatable {
         coreSyncBoostLiveIds(state: core, host: host)
     }
 
-    /// Writes that bring local boosts the server has not seen into sync. A
-    /// local boost for a host the server already has replaces that boost's
-    /// content: enabling sync is the latest write.
+    /// Writes that bring local boosts the server has not seen into sync, each
+    /// under its own identity.
     func adoptionOperations(for local: [BrowserSyncBoostEntry]) -> [BrowserSyncBoostOperation] {
         coreSyncBoostAdoptionOperations(state: core, local: local.map(\.core)).map(BrowserSyncBoostOperation.init)
     }

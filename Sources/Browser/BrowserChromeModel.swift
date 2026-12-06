@@ -517,7 +517,7 @@ enum BrowserWindowMode: Equatable {
     /// The profile's shared links; Copy URL as Quote publishes through it when signed in.
     var shareStore: BrowserShareStore?
     /// UI-only: opens the window's Boost editor for a site's host.
-    var onEditBoost: ((String) -> Void)?
+    var onEditBoost: ((BrowserBoostTarget) -> Void)?
     /// Zapping in a page for a Boost, while it lasts.
     @Published var boostZapSession: BrowserBoostZapSession?
     /// Easels on disk; tests give the model a store of their own.

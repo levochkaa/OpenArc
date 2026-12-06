@@ -457,10 +457,47 @@ import Testing
         #expect(frame.evaluateScript("root.children[1].textContent")?.toString() == "a {}")
     }
 
+    @Test func aSiteKeepsSeveralBoostsEachOnItsOwn() throws {
+        let (model, _) = makeBoostModel(urls: ["https://news.example.com/a"])
+        var edited = [BrowserBoostTarget]()
+        model.onEditBoost = { edited.append($0) }
+        #expect(model.editCurrentSiteBoost())
+        let first = try #require(edited.last)
+        model.updateBoost(first) { $0.css = "a { color: red }" }
+        #expect(model.newCurrentSiteBoost())
+        let second = try #require(edited.last)
+        #expect(second.id != first.id && second.host == "news.example.com")
+        model.updateBoost(second) {
+            $0.zappedSelectors = ["#ad"]
+            $0.title = "Calm"
+        }
+
+        #expect(model.currentSiteBoosts.map(\.syncID) == [first.id, second.id])
+        let boosts = model.userPreferencesStore.boosts
+        #expect(boosts.applicableBoosts(forURLString: "https://news.example.com/b").count == 2)
+        let scripts = BrowserBoostScript.documentScripts(forURLString: "https://news.example.com/b", in: boosts)
+        #expect(scripts.count == 1, "Both boosts share the page's one style element")
+        #expect(scripts.first?.contains("color: red") == true && scripts.first?.contains("#ad") == true)
+
+        // Turning one off leaves the other on the page.
+        model.setBoostEnabled(id: first.id, false)
+        let left = model.userPreferencesStore.boosts.applicableBoosts(forURLString: "https://news.example.com/b")
+        #expect(left.map(\.syncID) == [second.id])
+        // Edit Boost opens the site's first one; the control center can open any of them.
+        #expect(model.editCurrentSiteBoost())
+        #expect(edited.last == first)
+        model.editBoost(id: second.id)
+        #expect(edited.last == second)
+
+        model.removeBoost(id: first.id)
+        #expect(model.currentSiteBoosts.map(\.syncID) == [second.id])
+        #expect(model.boost(second).title == "Calm")
+    }
+
     @Test func theCurrentSiteHasABoostToEdit() {
         let (model, _) = makeBoostModel(urls: ["https://news.example.com/a"])
         var edited = [String]()
-        model.onEditBoost = { edited.append($0) }
+        model.onEditBoost = { edited.append($0.host) }
         #expect(model.currentBoostHost == "news.example.com")
         #expect(!model.currentSiteHasBoost)
         #expect(model.editCurrentSiteBoost())
@@ -488,7 +525,7 @@ import Testing
         #expect(driver.evaluatedScripts.last?.code == BrowserBoostScript.zapStartScript)
         #expect(model.boostZapSession == nil, "A page that cannot zap ends it")
 
-        let session = BrowserBoostZapSession(tabID: tabID, host: "example.com")
+        let session = BrowserBoostZapSession(tabID: tabID, host: "example.com", in: model)
         model.boostZapSession = session
         model.handleZapPoll(##"{"picked":["#ad",".promo"],"done":false}"##, sessionID: session.id)
         #expect(model.boost(forHost: "example.com").zappedSelectors == ["#ad", ".promo"])
@@ -501,7 +538,7 @@ import Testing
         #expect(model.boostZapSession == nil)
         #expect(model.boost(forHost: "example.com").zappedSelectors == ["#ad", ".promo"])
 
-        model.boostZapSession = BrowserBoostZapSession(tabID: tabID, host: "example.com")
+        model.boostZapSession = BrowserBoostZapSession(tabID: tabID, host: "example.com", in: model)
         model.stopZapping()
         #expect(model.boostZapSession == nil)
         #expect(driver.evaluatedScripts.last?.code == BrowserBoostScript.zapStopScript)

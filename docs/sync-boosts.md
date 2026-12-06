@@ -8,7 +8,7 @@ A boost's identity is `BrowserBoost.syncID`, a UUID made with the boost, not its
 
 - An upsert carries the whole boost, name and styling included, and replaces it. The last write the server commits wins; there is no field merge, so an upsert without a name or styling clears them.
 - A delete is permanent. An upsert of a deleted boost is rejected with reason `deleted` and the tombstone; the device then drops its copy. An edit made offline does not bring a deleted boost back.
-- Two devices can each make a boost for one host before they hear of the other. Both records live on the server; each device shows the most recently written one (`BrowserSyncBoostState.winners`: highest server sequence, queued local writes above all of them). The next local edit of that host deletes the hidden one, and removing the host deletes every boost of it, so a hidden duplicate never reappears.
+- A site may have several boosts, each with its own identity, so two devices that each make a boost for one host keep both (`BrowserSyncBoostState.entries`, ordered by host, then identity). An edit replaces only its own boost and a removal deletes only it. Turning sync on uploads local boosts beside the server's, each under its own identity. Versions before December 2026 kept one boost per host and, on their next edit of a host, delete its other boosts.
 
 ## Protocol version 6
 

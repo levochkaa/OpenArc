@@ -12,8 +12,12 @@ final class BrowserSiteControlCenterViewController: NSViewController {
 
     enum Action: Equatable {
         case copyURL
-        /// The current site's Boost editor.
+        /// The current site's Boost editor: its first Boost, or a new one.
+        case editBoost
+        /// One more Boost for the current site.
         case newBoost
+        /// The editor of one of the current site's Boosts.
+        case editSiteBoost(String)
         /// The Library's Boosts.
         case manageBoosts
         case capture
@@ -67,7 +71,8 @@ final class BrowserSiteControlCenterViewController: NSViewController {
         size: 13,
         weight: .semibold,
     )
-    private let boostRow = BrowserSiteBoostRowView()
+    /// A row per Boost of the site, in the order they were made.
+    private var boostRows = [BrowserSiteBoostRowView]()
     private let manage = BrowserActionButton(BrowserStrings.extensionsManageAction, action: {})
     private let divider = BrowserNativeSurface()
     private let security = BrowserNativeSurface()
@@ -94,7 +99,7 @@ final class BrowserSiteControlCenterViewController: NSViewController {
             symbol: "paintbrush.pointed",
             title: BrowserStrings.siteControlNewBoost,
             identifier: "boost",
-            action: .newBoost,
+            action: .editBoost,
         ) {
             $0.canEditBoost
         },
@@ -191,13 +196,6 @@ final class BrowserSiteControlCenterViewController: NSViewController {
         manage.setAccessibilityIdentifier("browser.extensions.manage")
         manage.onAction = { [weak self] in self?.onManage() }
         root.addSubview(boostsHeading)
-        root.addSubview(boostRow)
-        boostRow.setAccessibilityIdentifier("browser.site-control.boost-row")
-        boostRow.onClick = { [weak model] _ in
-            guard let model, let boost = model.currentSiteBoost else { return }
-            model.setBoostEnabled(host: boost.host, !boost.isEnabled)
-        }
-        boostRow.onEdit = { [weak self] in self?.onAction(.newBoost) }
         root.addSubview(settingsHeading)
         root.addSubview(divider)
         divider.fillColor = .separatorColor
@@ -312,18 +310,34 @@ final class BrowserSiteControlCenterViewController: NSViewController {
         let rows = (items.count + columns - 1) / columns
         y += CGFloat(rows) * itemHeight + CGFloat(max(rows - 1, 0)) * tileGap
 
-        // The site's Boost: a click turns it on or off, the arrow edits it.
-        let boost = model.isIncognito ? nil : model.currentSiteBoost
-        boostsHeading.isHidden = boost == nil
-        boostRow.isHidden = boost == nil
-        if let boost {
+        // The site's Boosts: a click turns one on or off, its arrow edits it.
+        let boosts = model.isIncognito ? [] : model.currentSiteBoosts
+        boostsHeading.isHidden = boosts.isEmpty
+        while boostRows.count < boosts.count {
+            let row = BrowserSiteBoostRowView()
+            root.addSubview(row)
+            boostRows.append(row)
+        }
+        while boostRows.count > boosts.count {
+            boostRows.removeLast().removeFromSuperview()
+        }
+        if !boosts.isEmpty {
             y += spacing + 6
             boostsHeading.frame = NSRect(x: padding, y: y, width: content, height: 18)
             y += 18 + 6
-            boostRow.update(boost)
             let rowHeight = BrowserChromeLayout.siteControlSettingRowHeight
-            boostRow.frame = NSRect(x: padding - 4, y: y, width: content + 8, height: rowHeight)
-            y += rowHeight
+            for (row, boost) in zip(boostRows, boosts) {
+                let id = boost.syncID
+                row.boostID = id
+                row.onClick = { [weak model] _ in
+                    guard let model, let boost = model.userPreferencesStore.boosts.boost(id: id) else { return }
+                    model.setBoostEnabled(id: id, !boost.isEnabled)
+                }
+                row.onEdit = { [weak self] in self?.onAction(.editSiteBoost(id)) }
+                row.update(boost)
+                row.frame = NSRect(x: padding - 4, y: y, width: content + 8, height: rowHeight)
+                y += rowHeight
+            }
         }
 
         // The site's settings that differ from the defaults.
@@ -615,6 +629,13 @@ final class BrowserSiteBoostRowView: BrowserNativePressableView {
     // MARK: Internal
 
     var onEdit: () -> Void = {}
+    /// The Boost the row shows, which names the row and its arrow for accessibility.
+    var boostID = "" {
+        didSet {
+            setAccessibilityIdentifier("browser.site-control.boost-row.\(boostID)")
+            edit.setAccessibilityIdentifier("browser.site-control.boost-edit.\(boostID)")
+        }
+    }
 
     // MARK: Private
 
@@ -639,7 +660,6 @@ final class BrowserSiteBoostRowView: BrowserNativePressableView {
         edit.cornerRadius = 12
         edit.tooltipTitle = BrowserStrings.boostEdit
         edit.setAccessibilityLabel(BrowserStrings.boostEdit)
-        edit.setAccessibilityIdentifier("browser.site-control.boost-row.edit")
         edit.onClick = { [weak self] _ in self?.onEdit() }
         addSubview(edit)
     }

@@ -225,28 +225,15 @@ impl CoreSyncBoostState {
         Self { live, deleted }
     }
 
-    /// One boost per host, the most recently written, ordered by host. Two devices can each create a
-    /// boost for one host before they hear of the other.
-    pub fn winners(&self) -> Vec<CoreSyncBoostEntry> {
-        let mut best: Vec<(&str, &CoreSyncBoostLive)> = Vec::new();
-        let mut ids: Vec<&String> = self.live.keys().collect();
-        ids.sort();
-        for id in ids {
-            let live = &self.live[id];
-            match best.iter_mut().find(|(_, current)| same(&current.record.host, &live.record.host)) {
-                Some(slot) => {
-                    if slot.1.rank > live.rank || (slot.1.rank == live.rank && order(slot.0, id).is_gt()) {
-                        continue;
-                    }
-                    *slot = (id.as_str(), live);
-                }
-                None => best.push((id.as_str(), live)),
-            }
-        }
-        best.sort_by(|left, right| order(&left.1.record.host, &right.1.record.host));
-        best.into_iter()
-            .map(|(id, live)| CoreSyncBoostEntry { id: id.to_owned(), record: live.record.clone() })
-            .collect()
+    /// Every live boost, ordered by host, then by identity. A site may have several.
+    pub fn entries(&self) -> Vec<CoreSyncBoostEntry> {
+        let mut entries: Vec<CoreSyncBoostEntry> = self
+            .live
+            .iter()
+            .map(|(id, live)| CoreSyncBoostEntry { id: id.clone(), record: live.record.clone() })
+            .collect();
+        entries.sort_by(|left, right| order(&left.record.host, &right.record.host).then_with(|| order(&left.id, &right.id)));
+        entries
     }
 
     pub fn knows(&self, id: &str) -> bool {
@@ -260,31 +247,13 @@ impl CoreSyncBoostState {
         ids
     }
 
-    /// Writes that bring local boosts the server has not seen into sync. A local boost for a host the
-    /// server already has replaces that boost's content: enabling sync is the latest write.
+    /// Writes that bring local boosts the server has not seen into sync, each under its own identity.
     pub fn adoption_operations(&self, local: &[CoreSyncBoostEntry]) -> Vec<CoreSyncBoostOperation> {
-        let winners = self.winners();
-        let mut operations = Vec::new();
-        let mut adopted_hosts: Vec<&str> = Vec::new();
-        for entry in local.iter().filter(|entry| !self.knows(&entry.id) && record_is_syncable(&entry.record)) {
-            if adopted_hosts.iter().any(|host| same(host, &entry.record.host)) {
-                continue;
-            }
-            adopted_hosts.push(&entry.record.host);
-            match winners.iter().find(|winner| same(&winner.record.host, &entry.record.host)) {
-                Some(winner) => {
-                    if winner.record != entry.record {
-                        operations.push(CoreSyncBoostOperation::Upsert {
-                            id: winner.id.clone(),
-                            record: entry.record.clone(),
-                        });
-                    }
-                }
-                None => operations
-                    .push(CoreSyncBoostOperation::Upsert { id: entry.id.clone(), record: entry.record.clone() }),
-            }
-        }
-        operations
+        local
+            .iter()
+            .filter(|entry| !self.knows(&entry.id) && record_is_syncable(&entry.record))
+            .map(|entry| CoreSyncBoostOperation::Upsert { id: entry.id.clone(), record: entry.record.clone() })
+            .collect()
     }
 }
 
@@ -331,9 +300,9 @@ pub fn sync_boost_state(baseline: CoreSyncBoostBaseline, pending: Vec<CoreQueued
     CoreSyncBoostState::new(&baseline, &pending)
 }
 
-#[uniffi::export(name = "core_sync_boost_winners")]
-pub fn sync_boost_winners(state: CoreSyncBoostState) -> Vec<CoreSyncBoostEntry> {
-    state.winners()
+#[uniffi::export(name = "core_sync_boost_entries")]
+pub fn sync_boost_entries(state: CoreSyncBoostState) -> Vec<CoreSyncBoostEntry> {
+    state.entries()
 }
 
 #[uniffi::export(name = "core_sync_boost_live_ids")]

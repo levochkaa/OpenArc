@@ -49,7 +49,9 @@ import SecurityInterface
             let urlString = model.currentTab?.urlString ?? ""
             switch action {
             case .copyURL: _ = model.copySelectedTabLink()
-            case .newBoost: model.editCurrentSiteBoost()
+            case .editBoost: model.editCurrentSiteBoost()
+            case .newBoost: model.newCurrentSiteBoost()
+            case .editSiteBoost(let id): model.editBoost(id: id)
             case .manageBoosts: model.viewBoosts()
             case .capture: _ = model.beginAreaCapture()
             case .captureFullPage: _ = model.captureFullPageSelectedTabToPasteboard()

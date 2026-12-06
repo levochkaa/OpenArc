@@ -581,42 +581,52 @@ pub fn candidate_hosts(host: String) -> Vec<String> {
     candidates
 }
 
-fn position(boosts: &[CoreBoost], host: &str) -> Option<usize> {
-    boosts.iter().position(|boost| same(&boost.host, host))
+/// The places of `host`'s boosts, in list order.
+fn positions(boosts: &[CoreBoost], host: &str) -> Vec<usize> {
+    boosts.iter().enumerate().filter(|(_, boost)| same(&boost.host, host)).map(|(index, _)| index).collect()
 }
 
-/// The boost of the closest domain that has one, on or off.
-fn matching(boosts: &[CoreBoost], url: &str) -> Option<usize> {
-    let host = host_of_url(url.to_owned())?;
-    candidate_hosts(host).iter().find_map(|candidate| position(boosts, candidate))
+/// The boosts of the closest domain that has any, on or off, in list order.
+fn matching(boosts: &[CoreBoost], url: &str) -> Vec<usize> {
+    let Some(host) = host_of_url(url.to_owned()) else { return Vec::new() };
+    candidate_hosts(host).iter().map(|candidate| positions(boosts, candidate)).find(|found| !found.is_empty()).unwrap_or_default()
 }
 
-/// The boost a page applies: the closest domain's boost that is on and adds something.
-fn applicable(boosts: &[CoreBoost], url: &str) -> Option<usize> {
-    let host = host_of_url(url.to_owned())?;
-    candidate_hosts(host).iter().find_map(|candidate| {
-        position(boosts, candidate).filter(|&index| boosts[index].is_enabled && boosts[index].has_content())
-    })
+/// The boosts a page applies: those of the closest domain with a boost that is on and adds something, each
+/// of them that is on and adds something, in list order.
+fn applicable(boosts: &[CoreBoost], url: &str) -> Vec<usize> {
+    let Some(host) = host_of_url(url.to_owned()) else { return Vec::new() };
+    candidate_hosts(host)
+        .iter()
+        .map(|candidate| {
+            positions(boosts, candidate)
+                .into_iter()
+                .filter(|&index| boosts[index].is_enabled && boosts[index].has_content())
+                .collect::<Vec<_>>()
+        })
+        .find(|found| !found.is_empty())
+        .unwrap_or_default()
 }
 
 #[cfg(test)]
 pub fn boosts_matching(boosts: Vec<CoreBoost>, url: String) -> Option<u32> {
-    matching(&boosts, &url).map(|index| index as u32)
+    matching(&boosts, &url).first().map(|&index| index as u32)
 }
 
 #[cfg(test)]
 pub fn boosts_applicable(boosts: Vec<CoreBoost>, url: String) -> Option<u32> {
-    applicable(&boosts, &url).map(|index| index as u32)
+    applicable(&boosts, &url).first().map(|&index| index as u32)
 }
 
 /// The host whose boost a page edits: the closest existing one, else the page's own site.
 #[cfg(test)]
 pub fn boosts_editable_host(boosts: Vec<CoreBoost>, url: String) -> Option<String> {
-    matching(&boosts, &url).map(|index| boosts[index].host.clone()).or_else(|| host_of_url(url))
+    matching(&boosts, &url).first().map(|&index| boosts[index].host.clone()).or_else(|| host_of_url(url))
 }
 
-/// The boosts with `boost`, just changed, kept under `host`: zapped selectors once each and none blank, colors
-/// and size that change nothing and a blank name left out. A boost left with nothing to add and no name goes.
+/// The boosts with `boost`, just changed, kept under `host` in the place of the boost with its identity: zapped
+/// selectors once each and none blank, colors and size that change nothing and a blank name left out. A boost
+/// left with nothing to add and no name goes. A site may have several boosts.
 #[uniffi::export(name = "core_boosts_putting")]
 pub fn boosts_putting(mut boosts: Vec<CoreBoost>, mut boost: CoreBoost, host: String) -> Vec<CoreBoost> {
     boost.host.clone_from(&host);
@@ -631,7 +641,7 @@ pub fn boosts_putting(mut boosts: Vec<CoreBoost>, mut boost: CoreBoost, host: St
     if boost.title.as_deref().is_some_and(is_blank) {
         boost.title = None;
     }
-    match position(&boosts, &host) {
+    match boosts.iter().position(|existing| same(&existing.sync_id, &boost.sync_id)) {
         Some(index) if boost.is_empty() => {
             boosts.remove(index);
         }
@@ -659,6 +669,30 @@ impl CoreBoostStyle {
             page_stylesheet: boost.active_page_stylesheet(),
             tint: boost.active_tint_filter(),
         })
+    }
+
+    /// Several boosts on one page: every stylesheet in list order, so a later boost wins ties, and the page
+    /// rules and tint of the last boost that has them.
+    fn of_all(boosts: &[&CoreBoost]) -> Self {
+        match boosts {
+            [] => Self::default(),
+            [boost] => Self::of(Some(boost)),
+            _ => Self {
+                stylesheet: boosts
+                    .iter()
+                    .map(|boost| boost.active_stylesheet())
+                    .filter(|sheet| !sheet.is_empty())
+                    .collect::<Vec<_>>()
+                    .join("\n"),
+                page_stylesheet: boosts
+                    .iter()
+                    .rev()
+                    .map(|boost| boost.active_page_stylesheet())
+                    .find(|sheet| !sheet.is_empty())
+                    .unwrap_or_default(),
+                tint: boosts.iter().rev().find_map(|boost| boost.active_tint_filter()),
+            },
+        }
     }
 
     fn is_empty(&self) -> bool {
@@ -794,15 +828,31 @@ pub fn java_script_script(java_script: String) -> String {
     )
 }
 
-fn document_scripts(boost: &CoreBoost) -> Vec<String> {
+/// The JavaScript of every boost on a page, each in its own `try`, so one boost's mistake leaves the others
+/// running.
+fn combined_java_script(boosts: &[&CoreBoost]) -> String {
+    let scripts: Vec<&str> =
+        boosts.iter().map(|boost| boost.active_java_script()).filter(|script| !script.is_empty()).collect();
+    match scripts.as_slice() {
+        [] => String::new(),
+        [script] => (*script).to_owned(),
+        _ => scripts
+            .iter()
+            .map(|script| format!("try {{\n{script}\n}} catch (error) {{\n  console.error('Boost:', error);\n}}"))
+            .collect::<Vec<_>>()
+            .join("\n"),
+    }
+}
+
+fn document_scripts(boosts: &[&CoreBoost]) -> Vec<String> {
     let mut scripts = Vec::new();
-    let style = CoreBoostStyle::of(Some(boost));
+    let style = CoreBoostStyle::of_all(boosts);
     if !style.is_empty() {
         scripts.push(style_script(style));
     }
-    let java_script = boost.active_java_script();
+    let java_script = combined_java_script(boosts);
     if !java_script.is_empty() {
-        scripts.push(java_script_script(java_script.to_owned()));
+        scripts.push(java_script_script(java_script));
     }
     scripts
 }
@@ -810,7 +860,7 @@ fn document_scripts(boost: &CoreBoost) -> Vec<String> {
 /// The scripts a new document of the boost runs, stylesheet first.
 #[uniffi::export(name = "core_boost_document_scripts")]
 pub fn boost_document_scripts(boost: CoreBoost) -> Vec<String> {
-    document_scripts(&boost)
+    document_scripts(&[&boost])
 }
 
 /// WebKit's user scripts: every boost's scripts, each run only where its boost is the one that applies. They
@@ -822,12 +872,20 @@ pub fn webkit_user_scripts(boosts: Vec<CoreBoost>) -> Vec<String> {
         return Vec::new();
     }
     let hosts = literal(&Json::Array(active.iter().map(|boost| Json::String(boost.host.clone())).collect()));
-    active
-        .iter()
-        .flat_map(|boost| {
-            let host = string_literal(&boost.host);
+    // The boosts of one site run as one set of scripts: they share the page's style element.
+    let mut sites: Vec<Vec<&CoreBoost>> = Vec::new();
+    for boost in active {
+        match sites.iter_mut().find(|site| same(&site[0].host, &boost.host)) {
+            Some(site) => site.push(boost),
+            None => sites.push(vec![boost]),
+        }
+    }
+    sites
+        .into_iter()
+        .flat_map(|site| {
+            let host = string_literal(&site[0].host);
             let hosts = hosts.clone();
-            document_scripts(boost).into_iter().map(move |script| {
+            document_scripts(&site).into_iter().map(move |script| {
                 format!(
                     r"(function () {{
   var hosts = {hosts};
@@ -860,17 +918,16 @@ pub enum CoreBoostRefresh {
 }
 
 fn refresh(url: &str, old: &[CoreBoost], new: &[CoreBoost]) -> CoreBoostRefresh {
-    let before = applicable(old, url).map(|index| &old[index]);
-    let after = applicable(new, url).map(|index| &new[index]);
+    let before: Vec<&CoreBoost> = applicable(old, url).into_iter().map(|index| &old[index]).collect();
+    let after: Vec<&CoreBoost> = applicable(new, url).into_iter().map(|index| &new[index]).collect();
     if before == after {
         return CoreBoostRefresh::None;
     }
-    let script = |boost: Option<&CoreBoost>| boost.map_or("", CoreBoost::active_java_script).to_owned();
-    if !same(&script(before), &script(after)) {
+    if !same(&combined_java_script(&before), &combined_java_script(&after)) {
         return CoreBoostRefresh::Reload;
     }
-    let style = CoreBoostStyle::of(after);
-    let old_style = CoreBoostStyle::of(before);
+    let style = CoreBoostStyle::of_all(&after);
+    let old_style = CoreBoostStyle::of_all(&before);
     if same(&style.stylesheet, &old_style.stylesheet)
         && same(&style.page_stylesheet, &old_style.page_stylesheet)
         && style.tint == old_style.tint
@@ -928,23 +985,24 @@ impl CoreBoostCatalog {
     /// The scripts a new document of the address runs, stylesheet first.
     pub fn document_scripts(&self, url: String) -> Vec<String> {
         let boosts = self.boosts();
-        applicable(&boosts, &url).map(|index| document_scripts(&boosts[index])).unwrap_or_default()
+        let applied: Vec<&CoreBoost> = applicable(&boosts, &url).into_iter().map(|index| &boosts[index]).collect();
+        document_scripts(&applied)
     }
 
-    /// The place of the boost of the closest domain that has one, on or off.
-    pub fn matching(&self, url: String) -> Option<u32> {
-        matching(&self.boosts(), &url).map(|index| index as u32)
+    /// The places of the boosts of the closest domain that has any, on or off.
+    pub fn matching(&self, url: String) -> Vec<u32> {
+        matching(&self.boosts(), &url).into_iter().map(|index| index as u32).collect()
     }
 
-    /// The place of the boost a page applies: the closest domain's boost that is on and adds something.
-    pub fn applicable(&self, url: String) -> Option<u32> {
-        applicable(&self.boosts(), &url).map(|index| index as u32)
+    /// The places of the boosts a page applies: the closest domain's boosts that are on and add something.
+    pub fn applicable(&self, url: String) -> Vec<u32> {
+        applicable(&self.boosts(), &url).into_iter().map(|index| index as u32).collect()
     }
 
-    /// The host whose boost a page edits: the closest existing one, else the page's own site.
+    /// The host whose boosts a page edits: the closest one that has any, else the page's own site.
     pub fn editable_host(&self, url: String) -> Option<String> {
         let boosts = self.boosts();
-        matching(&boosts, &url).map(|index| boosts[index].host.clone()).or_else(|| host_of_url(url))
+        matching(&boosts, &url).first().map(|&index| boosts[index].host.clone()).or_else(|| host_of_url(url))
     }
 
     /// What each open page needs when these boosts become `updated`.
@@ -1038,9 +1096,9 @@ pub struct CoreRemovedBoost {
     pub host: String,
 }
 
-/// Writes for local edits. A changed boost replaces its synced record and retires the host's other synced
-/// boosts; a removed boost is deleted with the host's others, unless another local boost now holds the host.
-/// A boost deleted elsewhere stays deleted: the edit does not bring it back.
+/// Writes for local edits. A changed boost replaces its synced record and a removed boost is deleted; a site
+/// may keep several boosts, each with its own identity. A boost deleted elsewhere stays deleted: the edit does
+/// not bring it back.
 #[uniffi::export(name = "core_boost_sync_operations")]
 pub fn boost_sync_operations(
     changed_ids: Vec<String>,
@@ -1063,13 +1121,7 @@ pub fn boost_sync_operations(
         if live(&boost.sync_id).is_none_or(|live| live.record != record) {
             operations.push(CoreSyncBoostOperation::Upsert { id: boost.sync_id.clone(), record });
         }
-        for other in state.live_ids(&boost.host) {
-            if !same(&other, &boost.sync_id) && deleting.insert(canonical(&other).into_owned()) {
-                operations.push(CoreSyncBoostOperation::Delete { id: other });
-            }
-        }
     }
-    let local_hosts: FastSet<String> = local.iter().map(|boost| canonical(&boost.host).into_owned()).collect();
     removed.sort_by(|left, right| order(&left.id, &right.id));
     for entry in removed {
         if live(&entry.id).is_some()
@@ -1078,40 +1130,30 @@ pub fn boost_sync_operations(
         {
             operations.push(CoreSyncBoostOperation::Delete { id: entry.id.clone() });
         }
-        if local_hosts.contains(canonical(&entry.host).as_ref()) {
-            continue;
-        }
-        for other in state.live_ids(&entry.host) {
-            if deleting.insert(canonical(&other).into_owned()) {
-                operations.push(CoreSyncBoostOperation::Delete { id: other });
-            }
-        }
     }
     operations
 }
 
-/// The boosts to show: each host's synced boost in this device's order, then hosts that are new here. A
-/// local boost sync does not know yet stays.
+/// The boosts to show: the synced version of each local boost in this device's order, then synced boosts that
+/// are new here. A local boost sync does not know yet stays; one deleted elsewhere goes.
 #[uniffi::export(name = "core_boost_sync_merged")]
 pub fn boost_sync_merged(local: Vec<CoreBoost>, state: CoreSyncBoostState) -> Vec<CoreBoost> {
-    let winners = state.winners();
-    let winner = |host: &str| winners.iter().find(|entry| same(&entry.record.host, host));
+    let entries = state.entries();
+    let entry = |id: &str| entries.iter().find(|entry| same(&entry.id, id));
     let mut result = Vec::new();
     let mut shown: FastSet<String> = FastSet::default();
     for boost in local {
-        if shown.contains(canonical(&boost.host).as_ref()) {
+        if !shown.insert(canonical(&boost.sync_id).into_owned()) {
             continue;
         }
-        if let Some(entry) = winner(&boost.host) {
-            shown.insert(canonical(&boost.host).into_owned());
+        if let Some(entry) = entry(&boost.sync_id) {
             result.push(boost_from_sync(entry.clone()));
         } else if !state.knows(&boost.sync_id) {
-            shown.insert(canonical(&boost.host).into_owned());
             result.push(boost);
         }
     }
-    for entry in &winners {
-        if shown.insert(canonical(&entry.record.host).into_owned()) {
+    for entry in &entries {
+        if shown.insert(canonical(&entry.id).into_owned()) {
             result.push(boost_from_sync(entry.clone()));
         }
     }
@@ -1240,9 +1282,10 @@ mod tests {
     fn edit(boosts: &[CoreBoost], edit: &Value) -> Vec<CoreBoost> {
         let mut boosts = boosts.to_vec();
         if let Some(host) = normalized_host(text(&edit["host"])) {
-            let mut changed = position(&boosts, &host).map_or_else(
+            let mut changed = positions(&boosts, &host).first().copied().map_or_else(
                 || CoreBoost {
-                    sync_id: String::new(),
+                    // Each new boost has its own identity, as the app gives it.
+                    sync_id: format!("new {host}"),
                     host: host.clone(),
                     is_enabled: true,
                     css: String::new(),
@@ -1293,7 +1336,14 @@ mod tests {
                 changed.java_script = String::new();
                 changed.zapped_selectors = Vec::new();
             }
-            changed.sync_id = "edited".to_owned();
+            // An edit keeps the boost's identity; a new boost takes one of its own.
+            if changed.sync_id.starts_with("new ") {
+                let taken = |id: &str| boosts.iter().any(|boost| boost.sync_id == id);
+                changed.sync_id = (1..)
+                    .map(|number| if number == 1 { "edited".to_owned() } else { format!("edited {number}") })
+                    .find(|id| !taken(id))
+                    .unwrap_or_default();
+            }
             boosts = boosts_putting(boosts, changed, host);
         }
         if let Some(removed) = edit["remove"].as_str() {
@@ -1303,7 +1353,8 @@ mod tests {
     }
 
     /// The Swift boosts' answers for made-up boosts, pages, edits and sync states
-    /// (`tests/fixtures/boost-cases.json.gz`).
+    /// (`tests/fixtures/boost-cases.json.gz`). Answers that changed when a site could keep several boosts were
+    /// written again from the core and checked by hand (2026-12-06).
     #[test]
     #[allow(clippy::too_many_lines)]
     fn boosts_match_the_swift_ones() {
@@ -1342,13 +1393,13 @@ mod tests {
                         "hasContent": facts.has_content, "hasStyle": facts.has_style, "isEmpty": facts.is_empty,
                         "zoom": facts.zoom, "js": facts.active_java_script, "sheet": facts.active_stylesheet,
                         "page": facts.active_page_stylesheet, "tint": tint_value(facts.active_tint_filter.as_ref()),
-                        "record": record_value(&sync_record(boost)), "scripts": document_scripts(boost),
+                        "record": record_value(&sync_record(boost)), "scripts": document_scripts(&[boost]),
                         "title": boost.title.clone().filter(|title| !is_blank(title)).unwrap_or_else(|| "DEFAULT".to_owned()),
                     })
                 })
                 .collect();
             check(format!("case {number} facts"), json!(facts), &expected["facts"]);
-            let hosts = |index: Option<usize>| index.map(|index| boosts[index].host.clone());
+            let hosts = |found: Vec<usize>| found.first().map(|&index| boosts[index].host.clone());
             check(
                 format!("case {number} matching"),
                 json!(urls.iter().map(|url| hosts(matching(&boosts, url))).collect::<Vec<_>>()),

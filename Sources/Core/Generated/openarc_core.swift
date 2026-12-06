@@ -1212,9 +1212,9 @@ public func FfiConverterTypeCoreBookmarkStore_lift(_ handle: UInt64) throws -> C
 public protocol CoreBoostCatalogProtocol: AnyObject, Sendable {
     
     /**
-     * The place of the boost a page applies: the closest domain's boost that is on and adds something.
+     * The places of the boosts a page applies: the closest domain's boosts that are on and add something.
      */
-    func applicable(url: String)  -> UInt32?
+    func applicable(url: String)  -> [UInt32]
     
     /**
      * The scripts a new document of the address runs, stylesheet first.
@@ -1222,14 +1222,14 @@ public protocol CoreBoostCatalogProtocol: AnyObject, Sendable {
     func documentScripts(url: String)  -> [String]
     
     /**
-     * The host whose boost a page edits: the closest existing one, else the page's own site.
+     * The host whose boosts a page edits: the closest one that has any, else the page's own site.
      */
     func editableHost(url: String)  -> String?
     
     /**
-     * The place of the boost of the closest domain that has one, on or off.
+     * The places of the boosts of the closest domain that has any, on or off.
      */
-    func matching(url: String)  -> UInt32?
+    func matching(url: String)  -> [UInt32]
     
     /**
      * What each open page needs when these boosts become `updated`.
@@ -1305,10 +1305,10 @@ public convenience init() {
 
     
     /**
-     * The place of the boost a page applies: the closest domain's boost that is on and adds something.
+     * The places of the boosts a page applies: the closest domain's boosts that are on and add something.
      */
-open func applicable(url: String) -> UInt32?  {
-    return try!  FfiConverterOptionUInt32.lift(try! rustCall() {
+open func applicable(url: String) -> [UInt32]  {
+    return try!  FfiConverterSequenceUInt32.lift(try! rustCall() {
         uniffiCallStatus in
     uniffi_openarc_core_fn_method_coreboostcatalog_applicable(
             self.uniffiCloneHandle(),
@@ -1331,7 +1331,7 @@ open func documentScripts(url: String) -> [String]  {
 }
     
     /**
-     * The host whose boost a page edits: the closest existing one, else the page's own site.
+     * The host whose boosts a page edits: the closest one that has any, else the page's own site.
      */
 open func editableHost(url: String) -> String?  {
     return try!  FfiConverterOptionString.lift(try! rustCall() {
@@ -1344,10 +1344,10 @@ open func editableHost(url: String) -> String?  {
 }
     
     /**
-     * The place of the boost of the closest domain that has one, on or off.
+     * The places of the boosts of the closest domain that has any, on or off.
      */
-open func matching(url: String) -> UInt32?  {
-    return try!  FfiConverterOptionUInt32.lift(try! rustCall() {
+open func matching(url: String) -> [UInt32]  {
+    return try!  FfiConverterSequenceUInt32.lift(try! rustCall() {
         uniffiCallStatus in
     uniffi_openarc_core_fn_method_coreboostcatalog_matching(
             self.uniffiCloneHandle(),
@@ -38944,8 +38944,8 @@ public func coreBoostStyleScript(style: CoreBoostStyle) -> String  {
 })
 }
 /**
- * The boosts to show: each host's synced boost in this device's order, then hosts that are new here. A
- * local boost sync does not know yet stays.
+ * The boosts to show: the synced version of each local boost in this device's order, then synced boosts that
+ * are new here. A local boost sync does not know yet stays; one deleted elsewhere goes.
  */
 public func coreBoostSyncMerged(local: [CoreBoost], state: CoreSyncBoostState) -> [CoreBoost]  {
     return try!  FfiConverterSequenceTypeCoreBoost.lift(try! rustCall() {
@@ -38957,9 +38957,9 @@ public func coreBoostSyncMerged(local: [CoreBoost], state: CoreSyncBoostState) -
 })
 }
 /**
- * Writes for local edits. A changed boost replaces its synced record and retires the host's other synced
- * boosts; a removed boost is deleted with the host's others, unless another local boost now holds the host.
- * A boost deleted elsewhere stays deleted: the edit does not bring it back.
+ * Writes for local edits. A changed boost replaces its synced record and a removed boost is deleted; a site
+ * may keep several boosts, each with its own identity. A boost deleted elsewhere stays deleted: the edit does
+ * not bring it back.
  */
 public func coreBoostSyncOperations(changedIds: [String], removed: [CoreRemovedBoost], local: [CoreBoost], state: CoreSyncBoostState) -> [CoreSyncBoostOperation]  {
     return try!  FfiConverterSequenceTypeCoreSyncBoostOperation.lift(try! rustCall() {
@@ -39059,8 +39059,9 @@ public func coreBoostZapScripts() -> CoreBoostZapScripts  {
 })
 }
 /**
- * The boosts with `boost`, just changed, kept under `host`: zapped selectors once each and none blank, colors
- * and size that change nothing and a blank name left out. A boost left with nothing to add and no name goes.
+ * The boosts with `boost`, just changed, kept under `host` in the place of the boost with its identity: zapped
+ * selectors once each and none blank, colors and size that change nothing and a blank name left out. A boost
+ * left with nothing to add and no name goes. A site may have several boosts.
  */
 public func coreBoostsPutting(boosts: [CoreBoost], boost: CoreBoost, host: String) -> [CoreBoost]  {
     return try!  FfiConverterSequenceTypeCoreBoost.lift(try! rustCall() {
@@ -42689,6 +42690,14 @@ public func coreSyncBoostBaselineApply(baseline: CoreSyncBoostBaseline, events: 
     )
 })
 }
+public func coreSyncBoostEntries(state: CoreSyncBoostState) -> [CoreSyncBoostEntry]  {
+    return try!  FfiConverterSequenceTypeCoreSyncBoostEntry.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_sync_boost_entries(
+        FfiConverterTypeCoreSyncBoostState_lower(state),uniffiCallStatus
+    )
+})
+}
 public func coreSyncBoostEventRecord(data: CoreSyncEventBoostData) -> CoreSyncBoostRecord?  {
     return try!  FfiConverterOptionTypeCoreSyncBoostRecord.lift(try! rustCall() {
         uniffiCallStatus in
@@ -42748,14 +42757,6 @@ public func coreSyncBoostStyleIsSyncable(style: CoreSyncBoostStyle) -> Bool  {
         uniffiCallStatus in
     uniffi_openarc_core_fn_func_core_sync_boost_style_is_syncable(
         FfiConverterTypeCoreSyncBoostStyle_lower(style),uniffiCallStatus
-    )
-})
-}
-public func coreSyncBoostWinners(state: CoreSyncBoostState) -> [CoreSyncBoostEntry]  {
-    return try!  FfiConverterSequenceTypeCoreSyncBoostEntry.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_openarc_core_fn_func_core_sync_boost_winners(
-        FfiConverterTypeCoreSyncBoostState_lower(state),uniffiCallStatus
     )
 })
 }
@@ -44019,10 +44020,10 @@ private let initializationResult: InitializationResult = {
     if (uniffi_openarc_core_checksum_func_core_boost_style_script() != 45016) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_openarc_core_checksum_func_core_boost_sync_merged() != 45726) {
+    if (uniffi_openarc_core_checksum_func_core_boost_sync_merged() != 1443) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_openarc_core_checksum_func_core_boost_sync_operations() != 50212) {
+    if (uniffi_openarc_core_checksum_func_core_boost_sync_operations() != 22215) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_boost_sync_record() != 59099) {
@@ -44049,7 +44050,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_openarc_core_checksum_func_core_boost_zap_scripts() != 65446) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_openarc_core_checksum_func_core_boosts_putting() != 21749) {
+    if (uniffi_openarc_core_checksum_func_core_boosts_putting() != 30194) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_chrome_theme_parse() != 20392) {
@@ -45081,6 +45082,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_openarc_core_checksum_func_core_sync_boost_baseline_apply() != 16200) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_openarc_core_checksum_func_core_sync_boost_entries() != 4495) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_openarc_core_checksum_func_core_sync_boost_event_record() != 22373) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -45100,9 +45104,6 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_sync_boost_style_is_syncable() != 59417) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_openarc_core_checksum_func_core_sync_boost_winners() != 56992) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_sync_format_activity() != 33788) {
@@ -45426,16 +45427,16 @@ private let initializationResult: InitializationResult = {
     if (uniffi_openarc_core_checksum_method_corebookmarkstore_update_bookmark_address() != 40347) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_openarc_core_checksum_method_coreboostcatalog_applicable() != 11856) {
+    if (uniffi_openarc_core_checksum_method_coreboostcatalog_applicable() != 54456) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_method_coreboostcatalog_document_scripts() != 41022) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_openarc_core_checksum_method_coreboostcatalog_editable_host() != 27736) {
+    if (uniffi_openarc_core_checksum_method_coreboostcatalog_editable_host() != 30143) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_openarc_core_checksum_method_coreboostcatalog_matching() != 45161) {
+    if (uniffi_openarc_core_checksum_method_coreboostcatalog_matching() != 63353) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_method_coreboostcatalog_refreshes() != 42072) {
