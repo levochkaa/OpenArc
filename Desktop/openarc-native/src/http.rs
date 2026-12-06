@@ -1,0 +1,318 @@
+//! HTTP requests on Windows (WinHTTP) and Linux (the system's libcurl, loaded when first needed): what the Mac's URL
+//! loading does for `request`. Both follow the system's TLS settings and decompress gzip answers.
+
+/// How long a request may take, as on the Mac.
+const CONNECT_TIMEOUT_SECONDS: i32 = 20;
+const TOTAL_TIMEOUT_SECONDS: i32 = 30;
+
+#[cfg(windows)]
+pub fn request(method: &str, url: &str, headers: &[(&str, &str)], body: Option<&[u8]>) -> Option<(u16, Vec<u8>)> {
+    use std::ffi::c_void;
+
+    use windows_sys::Win32::Networking::WinHttp::*;
+
+    fn wide(text: &str) -> Vec<u16> {
+        text.encode_utf16().chain(std::iter::once(0)).collect()
+    }
+
+    /// Closes the handle when it goes.
+    struct Handle(*mut c_void);
+    impl Drop for Handle {
+        fn drop(&mut self) {
+            if !self.0.is_null() {
+                // SAFETY: a handle WinHTTP returned, closed once.
+                unsafe { WinHttpCloseHandle(self.0) };
+            }
+        }
+    }
+
+    let address = wide(url);
+    let mut parts = URL_COMPONENTS {
+        dwStructSize: std::mem::size_of::<URL_COMPONENTS>() as u32,
+        dwHostNameLength: u32::MAX,
+        dwUrlPathLength: u32::MAX,
+        dwExtraInfoLength: u32::MAX,
+        dwSchemeLength: u32::MAX,
+        ..Default::default()
+    };
+    // SAFETY: a NUL-terminated wide string and a sized structure; the parts point into `address`.
+    if unsafe { WinHttpCrackUrl(address.as_ptr(), 0, 0, &mut parts) } == 0 {
+        return None;
+    }
+    let slice = |pointer: *mut u16, length: u32| -> Vec<u16> {
+        if pointer.is_null() {
+            return vec![0];
+        }
+        // SAFETY: WinHTTP's part of `address`, `length` characters long.
+        let mut part = unsafe { std::slice::from_raw_parts(pointer, length as usize) }.to_vec();
+        part.push(0);
+        part
+    };
+    let host = slice(parts.lpszHostName, parts.dwHostNameLength);
+    let mut path = slice(parts.lpszUrlPath, parts.dwUrlPathLength);
+    path.pop();
+    path.extend(slice(parts.lpszExtraInfo, parts.dwExtraInfoLength));
+    if path.len() == 1 {
+        path = wide("/");
+    }
+    let secure = parts.nScheme == 2;
+    let agent = wide("OpenArc");
+    // SAFETY: valid wide strings; every handle closes as it goes out of scope.
+    unsafe {
+        let session = Handle(WinHttpOpen(
+            agent.as_ptr(),
+            WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,
+            std::ptr::null(),
+            std::ptr::null(),
+            0,
+        ));
+        if session.0.is_null() {
+            return None;
+        }
+        let timeout = CONNECT_TIMEOUT_SECONDS * 1000;
+        WinHttpSetTimeouts(session.0, timeout, timeout, TOTAL_TIMEOUT_SECONDS * 1000, TOTAL_TIMEOUT_SECONDS * 1000);
+        let decompression = WINHTTP_DECOMPRESSION_FLAG_GZIP | WINHTTP_DECOMPRESSION_FLAG_DEFLATE;
+        WinHttpSetOption(
+            session.0,
+            WINHTTP_OPTION_DECOMPRESSION,
+            (&decompression as *const u32).cast(),
+            std::mem::size_of::<u32>() as u32,
+        );
+        let connection = Handle(WinHttpConnect(session.0, host.as_ptr(), parts.nPort, 0));
+        if connection.0.is_null() {
+            return None;
+        }
+        let verb = wide(method);
+        let request = Handle(WinHttpOpenRequest(
+            connection.0,
+            verb.as_ptr(),
+            path.as_ptr(),
+            std::ptr::null(),
+            std::ptr::null(),
+            std::ptr::null(),
+            if secure { WINHTTP_FLAG_SECURE } else { 0 },
+        ));
+        if request.0.is_null() {
+            return None;
+        }
+        let lines: String = headers.iter().map(|(name, value)| format!("{name}: {value}\r\n")).collect();
+        let lines = wide(&lines);
+        let (data, length) = body.map_or((std::ptr::null(), 0), |body| (body.as_ptr().cast(), body.len() as u32));
+        if WinHttpSendRequest(request.0, lines.as_ptr(), u32::MAX, data, length, length, 0) == 0
+            || WinHttpReceiveResponse(request.0, std::ptr::null_mut()) == 0
+        {
+            return None;
+        }
+        let mut status = 0u32;
+        let mut size = std::mem::size_of::<u32>() as u32;
+        if WinHttpQueryHeaders(
+            request.0,
+            WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER,
+            std::ptr::null(),
+            (&mut status as *mut u32).cast(),
+            &mut size,
+            std::ptr::null_mut(),
+        ) == 0
+        {
+            return None;
+        }
+        let mut answer = Vec::new();
+        loop {
+            let mut available = 0u32;
+            if WinHttpQueryDataAvailable(request.0, &mut available) == 0 {
+                return None;
+            }
+            if available == 0 {
+                break;
+            }
+            let start = answer.len();
+            answer.resize(start + available as usize, 0);
+            let mut read = 0u32;
+            if WinHttpReadData(request.0, answer[start..].as_mut_ptr().cast(), available, &mut read) == 0 {
+                return None;
+            }
+            answer.truncate(start + read as usize);
+        }
+        Some((status as u16, answer))
+    }
+}
+
+#[cfg(target_os = "linux")]
+pub fn request(method: &str, url: &str, headers: &[(&str, &str)], body: Option<&[u8]>) -> Option<(u16, Vec<u8>)> {
+    use std::ffi::{CString, c_char, c_int, c_long, c_void};
+
+    let curl = curl::library()?;
+    let [Ok(method), Ok(url)] = [method, url].map(CString::new) else { return None };
+    let lines: Vec<CString> =
+        headers.iter().filter_map(|(name, value)| CString::new(format!("{name}: {value}")).ok()).collect();
+    // An empty value asks for every encoding libcurl decodes.
+    let encodings = c"";
+    let mut answer: Vec<u8> = Vec::new();
+
+    extern "C" fn write(data: *const c_char, size: usize, count: usize, answer: *mut c_void) -> usize {
+        let length = size * count;
+        // SAFETY: libcurl hands `length` readable bytes and the `Vec` given as its write data.
+        unsafe {
+            (*answer.cast::<Vec<u8>>()).extend_from_slice(std::slice::from_raw_parts(data.cast::<u8>(), length));
+        }
+        length
+    }
+
+    // SAFETY: the functions come from libcurl with their documented signatures; every option's value outlives
+    // `perform`, and the handle and header list are freed after it.
+    unsafe {
+        let handle = (curl.easy_init)();
+        if handle.is_null() {
+            return None;
+        }
+        let mut list: *mut c_void = std::ptr::null_mut();
+        for line in &lines {
+            list = (curl.slist_append)(list, line.as_ptr());
+        }
+        let set = curl.easy_setopt;
+        set(handle, curl::OPT_URL, url.as_ptr());
+        set(handle, curl::OPT_CUSTOMREQUEST, method.as_ptr());
+        set(handle, curl::OPT_HTTPHEADER, list);
+        set(handle, curl::OPT_NOSIGNAL, 1 as c_long);
+        set(handle, curl::OPT_CONNECTTIMEOUT, CONNECT_TIMEOUT_SECONDS as c_long);
+        set(handle, curl::OPT_TIMEOUT, TOTAL_TIMEOUT_SECONDS as c_long);
+        set(handle, curl::OPT_ACCEPT_ENCODING, encodings.as_ptr());
+        set(handle, curl::OPT_WRITEFUNCTION, write as extern "C" fn(*const c_char, usize, usize, *mut c_void) -> usize);
+        set(handle, curl::OPT_WRITEDATA, (&mut answer as *mut Vec<u8>).cast::<c_void>());
+        if let Some(body) = body {
+            set(handle, curl::OPT_POSTFIELDSIZE_LARGE, body.len() as i64);
+            set(handle, curl::OPT_POSTFIELDS, body.as_ptr());
+        }
+        let performed = (curl.easy_perform)(handle);
+        let mut status: c_long = 0;
+        (curl.easy_getinfo)(handle, curl::INFO_RESPONSE_CODE, &mut status as *mut c_long);
+        (curl.slist_free_all)(list);
+        (curl.easy_cleanup)(handle);
+        let status: c_int = status as c_int;
+        (performed == 0 && status > 0).then(|| (status as u16, answer))
+    }
+}
+
+#[cfg(target_os = "linux")]
+mod curl {
+    use std::ffi::{c_char, c_int, c_long, c_void};
+    use std::sync::OnceLock;
+
+    pub const OPT_WRITEDATA: c_int = 10001;
+    pub const OPT_URL: c_int = 10002;
+    pub const OPT_TIMEOUT: c_int = 13;
+    pub const OPT_POSTFIELDS: c_int = 10015;
+    pub const OPT_HTTPHEADER: c_int = 10023;
+    pub const OPT_CUSTOMREQUEST: c_int = 10036;
+    pub const OPT_CONNECTTIMEOUT: c_int = 78;
+    pub const OPT_NOSIGNAL: c_int = 99;
+    pub const OPT_ACCEPT_ENCODING: c_int = 10102;
+    pub const OPT_WRITEFUNCTION: c_int = 20011;
+    pub const OPT_POSTFIELDSIZE_LARGE: c_int = 30120;
+    pub const INFO_RESPONSE_CODE: c_int = 0x200002;
+    const GLOBAL_DEFAULT: c_long = 3;
+    const RTLD_NOW: c_int = 2;
+
+    unsafe extern "C" {
+        fn dlopen(filename: *const c_char, flags: c_int) -> *mut c_void;
+        fn dlsym(handle: *mut c_void, symbol: *const c_char) -> *mut c_void;
+    }
+
+    pub struct Curl {
+        pub easy_init: unsafe extern "C" fn() -> *mut c_void,
+        pub easy_setopt: unsafe extern "C" fn(*mut c_void, c_int, ...) -> c_int,
+        pub easy_perform: unsafe extern "C" fn(*mut c_void) -> c_int,
+        pub easy_getinfo: unsafe extern "C" fn(*mut c_void, c_int, ...) -> c_int,
+        pub easy_cleanup: unsafe extern "C" fn(*mut c_void),
+        pub slist_append: unsafe extern "C" fn(*mut c_void, *const c_char) -> *mut c_void,
+        pub slist_free_all: unsafe extern "C" fn(*mut c_void),
+    }
+
+    /// libcurl, loaded and set up once; `None` where the system has none.
+    pub fn library() -> Option<&'static Curl> {
+        static CURL: OnceLock<Option<Curl>> = OnceLock::new();
+        CURL.get_or_init(|| {
+            // SAFETY: dlopen and dlsym with NUL-terminated names; each symbol is cast to its documented signature.
+            unsafe {
+                let handle = [c"libcurl.so.4", c"libcurl-gnutls.so.4"]
+                    .iter()
+                    .map(|name| dlopen(name.as_ptr(), RTLD_NOW))
+                    .find(|handle| !handle.is_null())?;
+                let symbol = |name: &std::ffi::CStr| {
+                    let pointer = dlsym(handle, name.as_ptr());
+                    (!pointer.is_null()).then_some(pointer)
+                };
+                let global_init: unsafe extern "C" fn(c_long) -> c_int =
+                    std::mem::transmute(symbol(c"curl_global_init")?);
+                global_init(GLOBAL_DEFAULT);
+                Some(Curl {
+                    easy_init: std::mem::transmute(symbol(c"curl_easy_init")?),
+                    easy_setopt: std::mem::transmute(symbol(c"curl_easy_setopt")?),
+                    easy_perform: std::mem::transmute(symbol(c"curl_easy_perform")?),
+                    easy_getinfo: std::mem::transmute(symbol(c"curl_easy_getinfo")?),
+                    easy_cleanup: std::mem::transmute(symbol(c"curl_easy_cleanup")?),
+                    slist_append: std::mem::transmute(symbol(c"curl_slist_append")?),
+                    slist_free_all: std::mem::transmute(symbol(c"curl_slist_free_all")?),
+                })
+            }
+        })
+        .as_ref()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::io::{Read, Write};
+
+    /// A server on this machine that answers one request with `answer` and hands back what it was sent.
+    fn serve_once(answer: &'static [u8]) -> (String, std::thread::JoinHandle<Vec<u8>>) {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}/v1/sync/pull?x=1", listener.local_addr().unwrap());
+        let served = std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            let mut request = Vec::new();
+            let mut buffer = [0u8; 4096];
+            loop {
+                let read = stream.read(&mut buffer).unwrap();
+                request.extend_from_slice(&buffer[..read]);
+                let text = String::from_utf8_lossy(&request);
+                if let Some(end) = text.find("\r\n\r\n") {
+                    let length = text
+                        .lines()
+                        .find_map(|line| line.to_ascii_lowercase().strip_prefix("content-length:").map(str::to_owned))
+                        .map_or(0, |length| length.trim().parse::<usize>().unwrap());
+                    if request.len() >= end + 4 + length {
+                        break;
+                    }
+                }
+            }
+            stream.write_all(answer).unwrap();
+            request
+        });
+        (url, served)
+    }
+
+    #[test]
+    fn a_post_carries_its_headers_and_body_and_reads_the_answer() {
+        let (url, served) = serve_once(b"HTTP/1.1 409 Conflict\r\nContent-Length: 4\r\nConnection: close\r\n\r\nbusy");
+        let answer = super::request(
+            "POST",
+            &url,
+            &[("Content-Type", "application/json"), ("Authorization", "Bearer token")],
+            Some(br#"{"cursor":0}"#),
+        );
+        assert_eq!(answer, Some((409, b"busy".to_vec())));
+        let request = String::from_utf8(served.join().unwrap()).unwrap();
+        assert!(request.starts_with("POST /v1/sync/pull?x=1 HTTP/1.1\r\n"), "{request}");
+        assert!(request.contains("Authorization: Bearer token\r\n"), "{request}");
+        assert!(request.ends_with(r#"{"cursor":0}"#), "{request}");
+    }
+
+    #[test]
+    fn no_answer_reads_as_none() {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}/", listener.local_addr().unwrap());
+        drop(listener);
+        assert_eq!(super::request("GET", &url, &[], None), None);
+    }
+}

@@ -17,6 +17,8 @@ pub use x11::PageHolder;
 mod windows;
 #[cfg(windows)]
 pub use windows::{PageContainer, order_window_back, place_owned_popup};
+#[cfg(any(target_os = "linux", windows))]
+mod http;
 
 #[cfg(target_os = "macos")]
 mod ffi {
@@ -392,8 +394,8 @@ pub fn fetch(url: &str) -> Option<Vec<u8>> {
     }
 }
 
-/// Sends an HTTP request and waits for it (macOS, through the system's URL loading): the answer's status and body,
-/// `None` when no answer came. Call it off the main thread. None elsewhere for now.
+/// Sends an HTTP request and waits for it, through the system's URL loading on macOS, WinHTTP on Windows and libcurl
+/// on Linux: the answer's status and body, `None` when no answer came. Call it off the main thread.
 pub fn request(method: &str, url: &str, headers: &[(&str, &str)], body: Option<&[u8]>) -> Option<(u16, Vec<u8>)> {
     #[cfg(target_os = "macos")]
     {
@@ -428,7 +430,9 @@ pub fn request(method: &str, url: &str, headers: &[(&str, &str)], body: Option<&
         };
         (status > 0).then(|| (status as u16, answer))
     }
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(any(target_os = "linux", windows))]
+    return http::request(method, url, headers, body);
+    #[cfg(not(any(target_os = "macos", target_os = "linux", windows)))]
     {
         let _ = (method, url, headers, body);
         None
