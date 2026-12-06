@@ -284,10 +284,12 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   cast, so AppKit's `castActiveTab` reaches no browser there either. The AppKit title no longer cuts "Peek" to "Pe…"
   (its width is the cell's, which counts the label's insets). Both interfaces mean the app to quit with its window
   (`applicationShouldTerminateAfterLastWindowClosed`, GPUI's last window): on the Chrome engine the engine's hidden
-  host window stays on screen, so AppKit's rule never fired; both now quit explicitly when the window closes. The
-  process still stays: the Chrome engine does not end it after `CloseAllBrowsersAndQuit`, for the browser copies'
-  ⌘Q as well, which needs the engine. Left: the extensions' control center (the button is off) and installing a site
-  from the shell (File ▸ Install Current Site as App).
+  host window stays on screen, so AppKit's rule never fired; both now quit explicitly when the window closes. A
+  copy started with `--remote-debugging-port` (every copy of this check and of the smoke test) outlived its quit:
+  Chrome without a start-up window keeps running for its DevTools client until `Browser.close`. Both interfaces now
+  send it at quit (docs/chrome-engine.md); a browser copy's ⌘Q and a web app's ⌘Q or closed window end every process
+  within a second, and a cookie set a second before quitting is there after the relaunch. Left: the extensions'
+  control center (the button is off) and installing a site from the shell (File ▸ Install Current Site as App).
 
 ### Sidebar header and site controls
 
