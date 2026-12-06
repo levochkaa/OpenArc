@@ -4665,6 +4665,9 @@ NSMenuDelegate, NSUserInterfaceValidations {
         } else {
             chromeModel.handleApplicationWillResignActive()
         }
+        if !BrowserWindowPresentation.current.activatesApplication {
+            chromeModel.keepSyncRunningInBackground()
+        }
 
         let rootView = BrowserRootView(model: chromeModel, updateController: updateController)
         let hostingView = rootView

@@ -3271,6 +3271,13 @@ enum BrowserWindowMode: Equatable {
         syncCoordinator?.schedulePull()
     }
 
+    /// A copy an automated check started in the background (`BrowserWindowPresentation`) stands in for a person
+    /// using it: its sync runs as in an app in front.
+    func keepSyncRunningInBackground() {
+        syncCoordinator?.setRuntimeActive(true)
+        syncCoordinator?.schedulePull()
+    }
+
     func handleApplicationWillResignActive() {
         guard isViewingActivityActive, !isShuttingDown else { return }
         persistCurrentViewingActivity()
