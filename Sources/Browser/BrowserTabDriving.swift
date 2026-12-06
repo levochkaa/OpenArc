@@ -243,6 +243,9 @@ enum BrowserPageTranslationState: Int {
     @discardableResult func importCookies(_ cookies: [BrowserImportedCookie], profileCachePath: String?) -> Int
     /// Pages kept drawn below the shown one, for switches without a blank pane.
     func setWarmTabs(_ tabIDs: [String])
+    /// Pages an agent drives, kept drawn below the shown one so its clicks and keys go through the engine's own
+    /// input as a person's do.
+    func setAgentTabs(_ tabIDs: [String])
     /// Tells extensions which pages are this window's tabs.
     func reportExtensionTabs(windowKey: String, focused: Bool, tabs: [BrowserExtensionTabReport])
     func tabID(forBrowserIdentifier browserIdentifier: Int32) -> String?

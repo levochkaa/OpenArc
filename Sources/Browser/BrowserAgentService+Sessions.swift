@@ -35,6 +35,15 @@ extension BrowserAgentService {
             }
             sessions[name] = nil
         }
+        refreshAgentTabs()
+    }
+
+    /// Tells each window which of its pages agents drive: the sessions' own tabs and those an action runs in.
+    func refreshAgentTabs() {
+        let driven = Set(sessions.values.flatMap(\.owned)).union(actingTabs)
+        for model in models() {
+            model.setAgentTabs(driven)
+        }
     }
 
     /// Makes `id` the session's tab; one it `opened` is also its to close.
@@ -45,6 +54,7 @@ extension BrowserAgentService {
         }
         state.current = id
         sessions[session] = state
+        refreshAgentTabs()
     }
 
     /// Forgets a tab the session closed; its latest other tab becomes its current one.
@@ -55,6 +65,7 @@ extension BrowserAgentService {
             state.current = state.owned.last { tab($0) != nil }
         }
         sessions[session] = state
+        refreshAgentTabs()
     }
 
     /// Takes the page the person is looking at as the session's tab, and answers with what can be acted on there.

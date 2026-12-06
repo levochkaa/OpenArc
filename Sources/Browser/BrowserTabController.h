@@ -289,6 +289,9 @@ typedef NS_ENUM(NSInteger, BrowserTabCloseRequestOutcome) {
 /// Tabs kept drawn but unseen, so showing one needs no new frame: the shown tab
 /// of each other Space.
 - (void)setWarmTabIDs:(NSArray<NSString *> *)tabIDs;
+/// Tabs an agent drives, kept drawn below the shown page like warm tabs, so the page
+/// counts as visible and takes the engine's own input.
+- (void)setAgentTabIDs:(NSArray<NSString *> *)tabIDs;
 /// `tabs` holds tabID, index, active and pinned. Pages without a live browser
 /// are left out. Repeating the same report does nothing.
 - (void)reportExtensionTabsForWindowKey:(NSString *)windowKey

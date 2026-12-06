@@ -154,6 +154,7 @@ import Foundation
 
     var reportedExtensionTabs = [BrowserExtensionTabReport]()
     var warmTabIDs = [String]()
+    var agentTabIDs = [String]()
     var reportedExtensionWindowFocus = false
     var tabIDsByBrowserIdentifier = [Int32: String]()
     var translationRequests = [(tabID: String, language: String)]()
@@ -235,6 +236,10 @@ import Foundation
 
     func setWarmTabs(_ tabIDs: [String]) {
         warmTabIDs = tabIDs
+    }
+
+    func setAgentTabs(_ tabIDs: [String]) {
+        agentTabIDs = tabIDs
     }
 
     func reportExtensionTabs(windowKey _: String, focused: Bool, tabs: [BrowserExtensionTabReport]) {

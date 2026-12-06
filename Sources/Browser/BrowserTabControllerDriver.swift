@@ -413,6 +413,10 @@ import Foundation
         controller.setWarmTabIDs(tabIDs)
     }
 
+    func setAgentTabs(_ tabIDs: [String]) {
+        controller.setAgentTabIDs(tabIDs)
+    }
+
     func reportExtensionTabs(windowKey: String, focused: Bool, tabs: [BrowserExtensionTabReport]) {
         controller.reportExtensionTabs(
             forWindowKey: windowKey,

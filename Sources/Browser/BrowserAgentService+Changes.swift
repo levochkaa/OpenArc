@@ -31,6 +31,18 @@ extension BrowserAgentService {
         let startURL = tab.urlString
         let tabsBefore = Set(model.tabs.map(\.id))
         let before = reports ? await controls(model, tab) : nil
+        // The page is drawn while the agent acts, so its input goes through the engine.
+        actingTabs.insert(tab.id)
+        refreshAgentTabs()
+        defer {
+            actingTabs.remove(tab.id)
+            refreshAgentTabs()
+        }
+        if !focusEmulatedTabs.contains(tab.id),
+           await (try? devTools(model, tab.id, "Emulation.setFocusEmulationEnabled", ["enabled": true])) != nil
+        {
+            focusEmulatedTabs.insert(tab.id)
+        }
         // Watching starts before the action, so the requests it sends count, and so do its dialogs.
         _ = try? await run(model, tab.id, script: coreAgentQuietWatchScript(key: quietKey))
         _ = try? await run(model, tab.id, script: coreAgentDialogShimScript(key: dialogKey))

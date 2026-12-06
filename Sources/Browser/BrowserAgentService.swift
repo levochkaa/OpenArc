@@ -38,6 +38,10 @@ struct BrowserAgentError: Error {
 
     /// Each agent session's tabs: the ones it opened, and the one its commands go to.
     var sessions = [String: BrowserAgentSession]()
+    /// Tabs an action is running in now; with the sessions' own tabs, they are kept drawn (`refreshAgentTabs`).
+    var actingTabs = Set<String>()
+    /// Tabs told to act as focused, so a page in the background takes keys as the front one does.
+    var focusEmulatedTabs = Set<String>()
 
     /// Refs by DOM node, for the document (`documentID`) the snapshot read; a new document drops them.
     var refsByTab = [String: (document: String, refs: [Int: String])]()
@@ -408,9 +412,15 @@ struct BrowserAgentError: Error {
     func click(_ params: [String: Any], count: Int = 1) async throws -> [String: Any] {
         let (model, tab) = try await loadedTarget(params)
         let target = try await node(params, model, tab)
-        // A tab behind the shown one draws nothing, so the engine can't aim a pointer press at it; the
-        // element gets the same events from a script instead.
-        if try await run(model, tab.id, script: "document.visibilityState") as? String == "hidden" {
+        // A page an agent drives is kept drawn behind the shown one; it shows within a moment. One that stays
+        // hidden (several panes on screen, or an engine that keeps it so) draws nothing, so the engine can't aim
+        // a pointer press at it, and the element gets the same events from a script instead.
+        var hidden = try await run(model, tab.id, script: "document.visibilityState") as? String == "hidden"
+        for _ in 0..<5 where hidden {
+            try? await Task.sleep(for: .milliseconds(100))
+            hidden = try await run(model, tab.id, script: "document.visibilityState") as? String == "hidden"
+        }
+        if hidden {
             try await waitUntilEnabled(target, model, tab.id)
             _ = try await call(BrowserAgentSnapshot.clickScript, arguments: [count], on: target, model, tab.id)
             return pageSummary(model, tab.id)
@@ -657,6 +667,7 @@ struct BrowserAgentError: Error {
         model.closeTab(id: tab.id)
         refsByTab[tab.id] = nil
         refLabels[tab.id] = nil
+        focusEmulatedTabs.remove(tab.id)
         scriptRefTabs[tab.id] = nil
         sealedTabs[tab.id] = nil
         return ["closed": tab.id]

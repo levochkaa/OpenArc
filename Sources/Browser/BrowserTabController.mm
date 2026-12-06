@@ -5088,6 +5088,7 @@ bool IsOptionCommandClick(cef_window_open_disposition_t disposition, bool user_g
   NSMutableDictionary<NSString *, BrowserScreenSharePicker *> *_screenSharePickers;
   NSString *_lastExtensionTabsJSON;
   NSSet<NSString *> *_warmTabIDs;
+  NSSet<NSString *> *_agentTabIDs;
   // The shown tab closed and the model has not picked the next one yet: the other Spaces' pages kept drawn
   // below it stay hidden, so none of them flashes in its place.
   BOOL _activeTabClosedAwaitingSelection;
@@ -9605,6 +9606,15 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
   [self updateBrowserVisibilityFocusingActiveTab:NO];
 }
 
+- (void)setAgentTabIDs:(NSArray<NSString *> *)tabIDs {
+  NSSet<NSString *> *next = [NSSet setWithArray:tabIDs];
+  if ([_agentTabIDs isEqualToSet:next]) {
+    return;
+  }
+  _agentTabIDs = next;
+  [self updateBrowserVisibilityFocusingActiveTab:NO];
+}
+
 - (void)reportExtensionTabsForWindowKey:(NSString *)windowKey
                                 focused:(BOOL)focused
                                    tabs:(NSArray<NSDictionary<NSString *, id> *> *)tabs {
@@ -10734,8 +10744,10 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
       // switching to it shows its page at once instead of a blank pane. Chromium
       // stops drawing into a hidden or transparent view. Split View leaves gaps
       // between panes that would show it, so only a single page keeps it.
+      // A page an agent drives is kept drawn the same way, so it takes the engine's own input.
+      NSString *entryID = ToNSString(entry.first);
       const bool warm = !keptVisible && visibleKeys.size() == 1 && !_activeTabClosedAwaitingSelection &&
-                        [_warmTabIDs containsObject:ToNSString(entry.first)];
+                        ([_warmTabIDs containsObject:entryID] || [_agentTabIDs containsObject:entryID]);
       browserView.hidden = !keptVisible && !warm;
       if (keptVisible || warm) {
         [browserView.superview addSubview:browserView positioned:NSWindowBelow relativeTo:nil];

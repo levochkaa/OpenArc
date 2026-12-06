@@ -1492,6 +1492,17 @@ class SmokeTest:
         title = self.instance.cli("read", "h1", session="smoke-a").get("text")
         if title != "Agent actions":
             wrong["read"] = title
+        # The agent's tab stays behind the person's, yet its click and keys arrive as a person's do.
+        self.instance.cli("fill", "#name", "bg", session="smoke-a")
+        self.instance.cli("press", "Enter", session="smoke-a")
+        self.instance.cli("click", "#go", session="smoke-a")
+        page = self.instance.eval("window.smoke", opened.get("tab")) or {}
+        steps["background-input"] = page
+        if (page.get("go") or {}).get("trusted") is not True or (page.get("enter") or {}).get("trusted") is not True:
+            wrong["background-input"] = page
+        if not wait_until(lambda: next((t for t in self.instance.cli("tabs") if t["id"] == person), {}).get("selected"),
+                          3, 0.25):
+            wrong["person-view"] = "the agent's input took the person's view"
         try:
             self.instance.cli("close", "--tab", person, session="smoke-a")
             wrong["close"] = "the agent closed the person's tab"

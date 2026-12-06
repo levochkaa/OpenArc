@@ -492,6 +492,7 @@ enum BrowserWindowMode: Equatable {
     var onCopiedCurrentURL: ((URL) -> Void)?
     /// An agent acts in one of this window's pages: the window shows who, with a way to stop it.
     var onAgentActivity: ((BrowserAgentCaller) -> Void)?
+
     /// The page's zoom changed through a command; the window shows the new value.
     var onZoomChanged: ((Int) -> Void)?
     /// Hands tabs dropped on another window of this app to that window; false when it takes none.
@@ -1462,6 +1463,11 @@ enum BrowserWindowMode: Equatable {
             group.cancelAll()
             return first
         }
+    }
+
+    /// Keeps the pages agents drive drawn, so their input goes through the engine as a person's does.
+    func setAgentTabs(_ ids: Set<String>) {
+        tabDriver.setAgentTabs(tabs.map(\.id).filter(ids.contains))
     }
 
     /// Use Selection to Find: the page copies its selection to the find
