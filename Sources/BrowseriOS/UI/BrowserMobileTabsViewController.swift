@@ -91,12 +91,17 @@ final class BrowserMobileTabsViewController: UITableViewController, UITableViewD
         let cover = UIView()
         var pages = [String: UIView]()
         var titles = [String: UILabel]()
+        /// Holds the names in the bar, cut off where the close button starts.
+        let titleClip = UIView()
         /// How far the selected Space's page is from its place, positive to the right.
         var offset: CGFloat = 0
         /// Where the drag started from.
         var dragStart: CGFloat = 0
         /// Where the table's rows stay while the pages move over them.
         var lockedOffsetY: CGFloat = 0
+        /// Whether the table's rows reach under the toolbar, which then blurs
+        /// what is under it; otherwise the pages end where it starts.
+        var blursUnderToolbar = true
         /// The slide onto the selected Space after a release.
         var settle: (start: CFTimeInterval, from: CGFloat, velocity: CGFloat)?
         var link: CADisplayLink?
@@ -919,6 +924,8 @@ final class BrowserMobileTabsViewController: UITableViewController, UITableViewD
         // under the pages.
         tableView.setContentOffset(tableView.contentOffset, animated: false)
         pager.lockedOffsetY = tableView.contentOffset.y
+        pager.blursUnderToolbar = tableView.contentSize.height - tableView.contentOffset.y
+            > tableView.bounds.height - tableView.adjustedContentInset.bottom
         phonePager = pager
         if let id = workspace.selectedSpaceID {
             pager.pages[id] = phoneSpacePreview(for: id)
@@ -984,8 +991,11 @@ final class BrowserMobileTabsViewController: UITableViewController, UITableViewD
         }
         let width = phonePageWidth
         pager.cover.frame = tableView.bounds
+        if !pager.blursUnderToolbar {
+            pager.cover.frame.size.height -= tableView.adjustedContentInset.bottom
+        }
         placePhonePagerCover(pager.cover)
-        let host = navigationController?.navigationBar
+        let host = (navigationController?.navigationBar).map { phonePagerTitleClip(pager, in: $0) }
         for (index, space) in spaces.enumerated() {
             let x = CGFloat(index - base) * width + pager.offset
             guard abs(x) < tableView.bounds.width else {
@@ -1007,6 +1017,21 @@ final class BrowserMobileTabsViewController: UITableViewController, UITableViewD
         }
         let nearest = base + Int((-pager.offset / width).rounded())
         highlightPhoneSpace(spaces[min(max(nearest, 0), spaces.count - 1)].id)
+    }
+
+    /// The names slide in and out from under the close button, whose
+    /// see-through circle would show them.
+    private func phonePagerTitleClip(_ pager: PhonePager, in bar: UINavigationBar) -> UIView {
+        let clip = pager.titleClip
+        if clip.superview !== bar {
+            clip.clipsToBounds = true
+            clip.isUserInteractionEnabled = false
+            bar.insertSubview(clip, at: 0)
+        }
+        let close = navigationItem.rightBarButtonItem?.customView
+        let end = close.flatMap { $0.window == nil ? nil : $0.convert($0.bounds, to: bar).minX } ?? bar.bounds.width
+        clip.frame = CGRect(x: 0, y: 0, width: end, height: bar.bounds.height)
+        return clip
     }
 
     /// Over the rows, under the bars' edge effects the table holds above them,
@@ -1040,9 +1065,7 @@ final class BrowserMobileTabsViewController: UITableViewController, UITableViewD
         }
         tableView.layoutIfNeeded()
         pager.cover.removeFromSuperview()
-        for title in pager.titles.values {
-            title.removeFromSuperview()
-        }
+        pager.titleClip.removeFromSuperview()
         phoneTitleButton.alpha = 1
         if let band {
             UIView.animate(withDuration: 0.25, delay: 0, options: [.curveEaseOut, .allowUserInteraction]) {
@@ -1055,18 +1078,24 @@ final class BrowserMobileTabsViewController: UITableViewController, UITableViewD
 
     /// A still picture of the toolbar and the edge just above it, over them.
     private func phoneToolbarSnapshot() -> UIView? {
-        guard let container = navigationController?.view, let toolbar = navigationController?.toolbar,
-              !toolbar.isHidden, toolbar.window != nil else { return nil }
-        let frame = toolbar.convert(toolbar.bounds, to: container)
-        let rect = CGRect(
-            x: 0,
-            y: frame.minY - 24,
-            width: container.bounds.width,
-            height: container.bounds.height - frame.minY + 24,
+        guard let container = navigationController?.view, container.window != nil,
+              workspace.spaces.count > 1 else { return nil }
+        // The toolbar covers the table's bottom inset.
+        let top = tableView.convert(
+            CGPoint(x: 0, y: tableView.bounds.maxY - tableView.adjustedContentInset.bottom), to: container,
         )
-        guard let snapshot = container.resizableSnapshotView(
-            from: rect, afterScreenUpdates: false, withCapInsets: .zero,
-        ) else { return nil }
+        .y
+        let rect = CGRect(x: 0, y: top - 24, width: container.bounds.width, height: container.bounds.height - top + 24)
+        // Drawn into an image: a snapshot view would follow the edge effect
+        // as it changes.
+        let format = UIGraphicsImageRendererFormat(for: container.traitCollection)
+        let image = UIGraphicsImageRenderer(size: rect.size, format: format).image { _ in
+            container.drawHierarchy(
+                in: CGRect(origin: CGPoint(x: -rect.minX, y: -rect.minY), size: container.bounds.size),
+                afterScreenUpdates: false,
+            )
+        }
+        let snapshot = UIImageView(image: image)
         snapshot.frame = rect
         snapshot.isUserInteractionEnabled = false
         container.addSubview(snapshot)
