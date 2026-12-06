@@ -543,6 +543,10 @@ SCENARIO: list[dict] = [
     {"name": "library-easels", "press": "browser.library.section.easels", "settle": 0.8},
     {"name": "library-spaces", "press": "browser.library.section.spaces", "settle": 1.0},
     {"name": "library-closed", "press": "browser.library.back", "settle": 1.0},
+    # Spaces ▸ Manage Spaces…: the Library on Spaces.
+    {"name": "manage-spaces", "menubar_press": "Spaces > Manage Spaces…", "gpui_action": "openarc::ManageSpaces",
+     "capture": "window", "settle": 1.2},
+    {"name": "manage-spaces-closed", "press": "browser.library.back", "settle": 1.0},
     # A Today tab closed goes to the Archive; the Library lists it under Today, and a click brings it back.
     {"name": "archive-select", "press": "browser.sidebar.tab.", "label": "Orange", "settle": 1.0},
     {"name": "archive-closed", "keys": ["cmd", "w"], "settle": 1.2},

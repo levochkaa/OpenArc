@@ -2062,6 +2062,7 @@ enum SpaceMenuAction {
     EditTheme,
     NewFolder,
     ExportInto(String),
+    Manage,
     Delete,
     None,
 }
@@ -2104,7 +2105,7 @@ impl BrowserWindow {
         }
         items.extend([
             (MenuItem::separator(), SpaceMenuAction::None),
-            (MenuItem::new("Manage Spaces…", false), SpaceMenuAction::None),
+            (MenuItem::new("Manage Spaces…", true), SpaceMenuAction::Manage),
             (MenuItem::separator(), SpaceMenuAction::None),
             (MenuItem::new("Reset all tabs in this Space", false), SpaceMenuAction::None),
             (MenuItem::separator(), SpaceMenuAction::None),
@@ -2130,6 +2131,7 @@ impl BrowserWindow {
                     }
                     cx.notify();
                 }
+                SpaceMenuAction::Manage => this.open_library(super::library::LibrarySection::Spaces, window, cx),
                 SpaceMenuAction::Delete => {
                     for tab in this.session.space_tabs(&space_id) {
                         this.close_tab_quietly(&tab, window, cx);

@@ -297,8 +297,8 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
 - The pager: horizontal slide on a critically damped 0.2 s spring, two-finger swipes that follow the fingers at
   half the delta and settle with velocity (`BrowserSpacePagerScrollNSView`).
 - Space header row and its menu (GPUI: the menu item for item, `space-menu`: Change Space Icon… with the picker, New
-  Folder, Rename Space…, Edit Theme Color…, Export into Folder and Delete Space work; Set Profile, Live Folders, Share
-  Space… and Manage Spaces… show unavailable); the Space dock in the footer with icons, press and hover (0.13 s /
+  Folder, Rename Space…, Edit Theme Color…, Export into Folder, Manage Spaces… (the Library on Spaces,
+  `manage-spaces` 0.8 %) and Delete Space work; Set Profile, Live Folders and Share Space… show unavailable); the Space dock in the footer with icons, press and hover (0.13 s /
   0.25 s); Space creation (`BrowserSpaceCreationView`), icons (`BrowserSpaceIconCatalog`), profiles per Space. GPUI:
   dots that switch Spaces at once.
 - Theme editor (`BrowserSpaceThemeEditor`). GPUI: `ui/theme_editor.rs`, from the Space menu and Spaces ▸ Edit Theme…:
@@ -352,12 +352,13 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
 - Notes, Easels and Boosts editors; Settings; About; onboarding; import; task manager; picture in picture.
 - The app menus and every shortcut of `BrowserKeyboardShortcuts` (the shortcut editor, non-Latin layouts through
   the physical-key monitor). GPUI: the menus list AppKit's items in its order with its shortcuts (`app-menus` reads
-  both menu bars over accessibility: 0.7 %, only Set as Default Browser's ⌘♡ is missing). What the shell does works:
+  both menu bars over accessibility: 0.0 %). What the shell does works:
   Hide, Hide Others, Show All, Close Window, Copy URL and Copy URL as Markdown, Stop Loading, Hide or Show Sidebar,
   Collapse or Expand Pinned Tabs, Enter Full Screen (⌃⌘F, set again after AppKit gives it Globe-F), Rename Space,
   each Space by ⌃1…⌃9, Unpin Tab, New Folder…, Duplicate Tab, Rename Tab, Reset Tab to Original URL, Next and
   Previous Tab (⌥⌘↓/↑ and ⇧⌘]/[ in the sidebar's order: `next-tab`, `previous-tab` 0.3 %), Collapse and Expand All
-  Folders, Clear Today, Minimize, Zoom and Bring All to Front with AppKit's own selectors (GPUI patch 0011), so
+  Folders, Clear Today, Edit Theme…, Manage Spaces…, Open Library… (⇧⌘L), View Downloads… (⇧⌘J), View Media…,
+  Minimize, Zoom and Bring All to Front with AppKit's own selectors (GPUI patch 0011), so
   AppKit adds its window items after Zoom as in the AppKit interface. The window takes the shown page's title, as the
   Window menu lists it. The rest shows unavailable with AppKit's shortcut (`app_menu::Unavailable`). Left: Writing
   Tools sits after Format instead of after Find (AppKit places it by the text items' selectors), and every item

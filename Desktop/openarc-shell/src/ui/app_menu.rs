@@ -9,9 +9,9 @@ use super::{
     window::{
         BringAllToFront, ClearToday, CloseTab, CloseWindow, CollapseAllFolders, CopyUrl, CopyUrlAsMarkdown,
         DuplicateTab, EditSpaceTheme, EnterFullScreen, ExpandAllFolders, FindInPage, GoBack, GoForward, HideApp,
-        HideOtherApps, MinimizeWindow, NewFolder, NewTab, NextSpace, NextTab, OpenLocation, PreviousSpace, PreviousTab,
-        Quit, Reload, RenameSpace, RenameTab, ResetTab, SelectSpace, ShowAllApps, StopLoading, ToggleOpenPinnedTabs,
-        ToggleSidebar, UnpinTab, ViewDownloads, ViewLibrary, ViewMedia, ZoomWindow,
+        HideOtherApps, ManageSpaces, MinimizeWindow, NewFolder, NewTab, NextSpace, NextTab, OpenLocation,
+        PreviousSpace, PreviousTab, Quit, Reload, RenameSpace, RenameTab, ResetTab, SelectSpace, ShowAllApps,
+        StopLoading, ToggleOpenPinnedTabs, ToggleSidebar, UnpinTab, ViewDownloads, ViewLibrary, ViewMedia, ZoomWindow,
     },
 };
 
@@ -105,6 +105,7 @@ pub fn key_bindings(primary: &str) -> Vec<KeyBinding> {
         ("ctrl-d", "Turn on Developer Mode for this site"),
         ("cmd-e", "Open Extensions"),
         ("cmd-y", "View History"),
+        ("cmd-♡", "Set as Default Browser"),
     ];
     // Only the Mac shows these items; elsewhere their keys stay the page's.
     if cfg!(target_os = "macos") {
@@ -292,7 +293,7 @@ pub fn menus(state: &MenuState) -> Vec<Menu> {
             ]
             .into_iter()
             .chain(spaces)
-            .chain([MenuItem::separator(), unavailable("Manage Spaces…")]),
+            .chain([MenuItem::separator(), MenuItem::action("Manage Spaces…", ManageSpaces)]),
         ),
         Menu::new("Tabs").items([
             MenuItem::action("New Tab…", NewTab),

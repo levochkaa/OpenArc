@@ -63,6 +63,7 @@ actions!(
         ViewDownloads,
         ViewLibrary,
         ViewMedia,
+        ManageSpaces,
     ]
 );
 
@@ -2235,6 +2236,9 @@ impl Render for BrowserWindow {
             .on_action(cx.listener(Self::find_in_page))
             .on_action(cx.listener(Self::view_downloads))
             .on_action(cx.listener(|this, _: &ViewLibrary, window, cx| this.toggle_library(window, cx)))
+            .on_action(cx.listener(|this, _: &ManageSpaces, window, cx| {
+                this.open_library(library::LibrarySection::Spaces, window, cx)
+            }))
             .on_action(cx.listener(|this, _: &ViewMedia, window, cx| {
                 this.open_library(library::LibrarySection::Media, window, cx)
             }))
