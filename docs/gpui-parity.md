@@ -383,8 +383,9 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   it opens there in a Split View, before or after that pane (`page_drop_at`, tested). Checked live in GPUI; the
   AppKit copy starts that drag as a system dragging session, which the harness's posted events do not start, so
   `parity.py` has no step for it yet (its drag steps take `hold`, capturing while the element is held, and `slow`).
-  Not yet: the page moving aside while a tab is held over a page not split, and a drop in the middle of a pane
-  replacing it.
+  In the middle of a shown split's pane the whole pane lights up and the tab takes its place, keeping its size,
+  as `replaceSplitPane`. Not yet: the page sliding aside (0.2 s, keeping its size, clipped) while a tab is held over
+  a page not split: a native page in GPUI is never clipped, so it needs a clipping holder first.
 - Developer Tools docked beside the page; extension side panel (0.08 s).
 
 ### Footer, Library and the rest

@@ -83,6 +83,8 @@ pub fn page_drop_edge(at: gpui::Point<f32>, pane: Bounds<f32>) -> Option<PageDro
 #[derive(Clone, Debug, PartialEq)]
 pub struct PageDrop {
     pub anchor: String,
+    /// In the middle of a shown split's pane: the tab takes that pane's place.
+    pub replaces: bool,
     pub insertion: crate::session::SplitInsertion,
     pub orientation: CoreTabSplitOrientation,
     /// In window coordinates.
@@ -227,7 +229,22 @@ impl BrowserWindow {
         let nearer = (pane.origin.x + pane.size.width / 2. > at.x)
             .then_some(PageDropEdge::Leading)
             .unwrap_or(PageDropEdge::Trailing);
-        let edge = page_drop_edge(at, pane).or(split.is_none().then_some(nearer))?;
+        let Some(edge) = page_drop_edge(at, pane).or(split.is_none().then_some(nearer)) else {
+            // The middle of a split's pane: the tab takes its place.
+            if anchor == PLACEHOLDER || !self.session.can_replace_split_pane(&anchor, dragged) {
+                return None;
+            }
+            return Some(PageDrop {
+                anchor,
+                replaces: true,
+                insertion: crate::session::SplitInsertion::End,
+                orientation: CoreTabSplitOrientation::Horizontal,
+                preview: Bounds::new(
+                    area.origin + point(px(pane.origin.x), px(pane.origin.y)),
+                    size(px(pane.size.width), px(pane.size.height)),
+                ),
+            });
+        };
         if split.as_ref().is_some_and(|group| group.orientation != edge.orientation())
             || anchor == PLACEHOLDER
             || !self.session.can_open_in_split(dragged, &anchor)
@@ -237,6 +254,7 @@ impl BrowserWindow {
         let half = edge.half(pane);
         Some(PageDrop {
             anchor,
+            replaces: false,
             insertion: if matches!(edge, PageDropEdge::Leading | PageDropEdge::Top) {
                 crate::session::SplitInsertion::Before
             } else {
@@ -253,7 +271,12 @@ impl BrowserWindow {
     /// The tab let go over the page joins it where the preview showed.
     pub(super) fn drop_on_page(&mut self, dragged: &str, window: &mut Window, cx: &mut Context<Self>) -> bool {
         let Some(drop) = self.page_drop.take() else { return false };
-        if self.session.open_in_split_at(dragged, &drop.anchor, drop.insertion, drop.orientation).is_some() {
+        let done = if drop.replaces {
+            self.session.replace_split_pane(&drop.anchor, dragged)
+        } else {
+            self.session.open_in_split_at(dragged, &drop.anchor, drop.insertion, drop.orientation).is_some()
+        };
+        if done {
             self.show_current_tab(window, cx);
             self.schedule_save(cx);
         }

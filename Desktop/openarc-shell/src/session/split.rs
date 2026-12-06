@@ -116,6 +116,39 @@ impl Session {
         Some(tab_id)
     }
 
+    /// Whether a tab dropped in the middle of `anchor_id`'s pane would take its place: any tab but a Favorite.
+    pub fn can_replace_split_pane(&self, anchor_id: &str, tab_id: &str) -> bool {
+        anchor_id != tab_id
+            && self.split_group_of(anchor_id).is_some()
+            && self.tab(tab_id).is_some_and(|tab| !tab.is_favorite())
+    }
+
+    /// A tab dropped in the middle of a pane takes that pane's place, keeping its size; the pane's tab stays in the
+    /// sidebar, after the split, as the Mac app's `replaceSplitPane`. A pane of the same split swaps places instead.
+    pub fn replace_split_pane(&mut self, anchor_id: &str, tab_id: &str) -> bool {
+        if !self.can_replace_split_pane(anchor_id, tab_id) {
+            return false;
+        }
+        let Some(group) = self.split_group_of(anchor_id) else { return false };
+        let Some(index) = group.tab_ids.iter().position(|id| id == anchor_id) else { return false };
+        if group.tab_ids.iter().any(|id| id == tab_id) {
+            return self.move_split_pane(tab_id, index);
+        }
+        let mut groups = removing(&self.groups(), tab_id);
+        self.place_after(tab_id, anchor_id);
+        let Some(slot) = groups.iter_mut().find(|candidate| candidate.id == group.id) else { return false };
+        slot.tab_ids[index] = tab_id.to_owned();
+        slot.focused_tab_id = Some(tab_id.to_owned());
+        let last = slot.tab_ids.last().cloned();
+        self.split_groups = Some(groups);
+        if let Some(last) = last {
+            self.place_after(anchor_id, &last);
+        }
+        self.prune_split_groups();
+        self.select_tab(tab_id);
+        true
+    }
+
     /// Separate: a tab leaves its Split View, which dissolves below two panes.
     pub fn separate_tab(&mut self, tab_id: &str) -> bool {
         if self.split_group_of(tab_id).is_none() {
@@ -240,6 +273,19 @@ mod tests {
         assert!(session.separate_tab(&third));
         assert!(session.separate_tab("c"));
         assert_eq!(session.split_panes("b"), vec!["b".to_owned()]);
+    }
+
+    #[test]
+    fn a_tab_dropped_in_a_pane_takes_its_place() {
+        let mut session = sample();
+        session.open_in_split("c", "b").unwrap();
+        let third = session.open_tab("https://e.example/");
+        assert!(session.replace_split_pane("c", &third));
+        let panes = session.split_panes(&third);
+        assert_eq!(panes.len(), 2);
+        assert_eq!(panes[1], third);
+        assert!(!panes.contains(&"c".to_owned()));
+        assert!(session.tab("c").is_some());
     }
 
     #[test]
