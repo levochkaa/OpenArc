@@ -245,8 +245,9 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   with the shortcut's keys (`reload-tooltip`, 5 %: the current-URL row's site button, which AppKit shows while the
   pointer is over the header). AppKit lists no header button over accessibility, so the hover steps place the
   pointer by the GPUI copy's layout. The footer's Library (beside it) and New Space and Space buttons (capsules
-  above them, ⌃1 to ⌃4 on the first four Spaces) show theirs too (`space-tooltip` 0.0 %). Left: AppKit's Library
-  button showed no tooltip in `library-tooltip` (2.2 %), to find out why (its downloads tray).
+  above them, ⌃1 to ⌃4 on the first four Spaces) show theirs too (`space-tooltip` 1.9 %, `library-tooltip` 4.7 %
+  with the downloads tray over the Library button; what differs lies mostly outside the windows, which the hover
+  steps capture with the screen around them).
 - Row context menus. GPUI: a tab row shows AppKit's menu, item for item, as the system menu on the Mac (Copy Link
   with its shortcut, Share, New Folder, Rename…, Replace Pinned URL with Current, Duplicate, Move to with the Spaces'
   icons, Remove Pin, the Archive items with their shortcut), and Change Icon…: the picker (Emoji with search and
@@ -401,24 +402,43 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
 
 - Library button with the downloads tray on hover, download flight badge, Library window
   (`BrowserLibraryNSView`, spring 0.2 s, the sidebar fading and scaling around it), Archive window.
+  GPUI: the Library button draws AppKit's `BrowserLibraryButtonGlyph` (`library_glyph.rs`, tiny-skia): a box with a
+  star, a dot and a triangle, matching it at rest to a few pixels; on hover the star stands up and glows while the
+  dot and the triangle duck and pop (0.6 s), leaving lays it flat (0.3 s), and the button's press pulls it in; a
+  running download shows its arrow instead. Its hover shows the downloads tray (`window/library_tray.rs`, as
+  `BrowserDownloadsTrayView`): 0.15 s after the pointer arrives, the download folder's newest files and the running
+  downloads rise from the button over the list (0.19 s) while the list fades out (0.1 s), and sink back (0.12 s)
+  before it returns (0.14 s); a row opens its file, its menu copies, opens, shows or trashes it, a running one shows
+  its ring and Cancel. The list fades into a color sampled from the sidebar's background, as GPUI has no masks; a
+  row's date reads the file's creation time where AppKit reads when it was added to the folder (a minute apart in
+  the run). Left: dragging a tray row's file out, and its full name as a tooltip.
   GPUI: the Library (`window/library.rs`) takes the sidebar's place from Window ▸ Open Library… (⇧⌘L), View
   Downloads (⇧⌘J) and the Library button (Downloads while one runs), sliding in on the 0.2 s critically damped spring
-  while the sidebar fades and the page makes room: the column of sections, Exit Library, the window controls, the
-  search field and the filter; Downloads by day; a card per Space like its sidebar on its theme, a click going to it
-  (`library-open`, `library-downloads`, `library-easels` 0.4 %, `library-spaces` 0.8 %, `library-closed` 0.1 %).
+  while the sidebar fades and the page makes room; moving to or from Spaces widens or narrows it on the same spring.
+  The column of sections is 112 pt wide with a shade that lightens toward a 1 pt light edge, bold labels and its own
+  selected and hover fills; its icons are drawn in parts as AppKit's `BrowserLibrarySectionIcon` (tiny-skia,
+  `window/library_icon.rs`), filled while chosen, and the section that becomes shown plays its motion (0.33 s,
+  Boosts 0.43 s, 120 pictures a second; the `library-downloads` and `library-spaces` recordings show the same
+  pictures as AppKit's). Exit Library, the window controls, the search field (a dimmer 17 pt magnifier and a 14 pt
+  medium prompt) and the filter (14 pt); rows 56 pt high with 14 pt names over 12 pt details and a brightening
+  hover, under 12 pt day headers; Downloads by day with Finder's file icon and, once finished, the file's kind and
+  site ("Zip Archive from github.com"); a card per Space like its sidebar on its theme, 28 pt in and 24 pt apart,
+  the window's profile in a chip after its name and a brush for its theme, a click going to it (`library-open`
+  0.4 %, `library-downloads` 0.4 %, `library-easels` 0.4 %, `library-spaces` 0.6 %, `library-closed` 0.2 %,
+  `manage-spaces` 0.6 %, `archive-library` 0.6 %). AppKit's copy, recorded, shows Spaces at their full width at once
+  rather than on its spring; the shell keeps the spring the timing table gives.
   A Today tab closed by hand goes to the profile's Archive in the same write as the session, as the Mac app archives
   it (a Space deleted takes its tabs without archiving); Archived Tabs lists them by day with a filter by Space, a
-  click restoring the page as a new tab last in Today, shown, and the row's menu restores or deletes it
-  (`archive-closed`, `archive-section` 0.4 %, `archive-restored` 0.1 %; an archived row shows the page's own icon,
-  where the Mac app falls back to its site's). A download row's menu, from a right click or its "…" while the
-  pointer is over it, is the Mac app's (Open or Open Image, Copy File or Copy Image, Show in Finder, Remove from
+  click restoring the page as a new tab last in Today, shown, and the row's menu restores or deletes it; a row shows
+  the page's icon or its site's, as AppKit's (`archive-closed`, `archive-section` 0.4 %, `archive-restored`
+  0.2 %). A download row's menu, from a right click or its "…" while the pointer is over it, is the Mac app's (Open or Open Image, Copy File or Copy Image, Show in Finder, Remove from
   List, Move to Trash; Cancel Download while it runs); a Space card's ✎ edits its theme and its "…" and right click
   show the Space's menu (`library-space-menu`); a card dragged sideways follows the pointer over the others and
-  takes the place it is let go at, a card and its gap a place (`library-card-drag` 0.8 %, and the sidebar after it
-  shows the selected Space, `library-closed` 0.1 %). Media lists the pictures in Documents, Desktop, the screenshots folder, the captures and the download
+  takes the place it is let go at, a card and its gap a place (`library-card-drag` 0.6 %, and the sidebar after it
+  shows the selected Space, `library-closed` 0.2 %). Media lists the pictures in Documents, Desktop, the screenshots folder, the captures and the download
   folder (Settings' hidden ones left out, `hiddenMediaSources`), newest first, at most 120, as 132 pt tiles two to
   a row, each picture made small with ImageIO (`thumbnail_png`, as `BrowserImageThumbnailer`) and fitted in a
-  white frame; a click opens it, its menu shows it in Finder (`library-media` 1.4 %: the scenario hides
+  white frame; a click opens it, its menu shows it in Finder (`library-media` 0.3 %: the scenario hides
   Documents, Desktop and screenshots, whose reading would stop a copy on a permission prompt, and puts two
   pictures in the run's downloads). Easels, Boosts and Mobile show the empty state, as the shell has none of
   them.
