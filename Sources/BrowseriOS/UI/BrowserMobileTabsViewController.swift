@@ -99,9 +99,6 @@ final class BrowserMobileTabsViewController: UITableViewController, UITableViewD
         var dragStart: CGFloat = 0
         /// Where the table's rows stay while the pages move over them.
         var lockedOffsetY: CGFloat = 0
-        /// Whether the table's rows reach under the toolbar, which then blurs
-        /// what is under it; otherwise the pages end where it starts.
-        var blursUnderToolbar = true
         /// The slide onto the selected Space after a release.
         var settle: (start: CFTimeInterval, from: CGFloat, velocity: CGFloat)?
         var link: CADisplayLink?
@@ -924,8 +921,18 @@ final class BrowserMobileTabsViewController: UITableViewController, UITableViewD
         // under the pages.
         tableView.setContentOffset(tableView.contentOffset, animated: false)
         pager.lockedOffsetY = tableView.contentOffset.y
-        pager.blursUnderToolbar = tableView.contentSize.height - tableView.contentOffset.y
-            > tableView.bounds.height - tableView.adjustedContentInset.bottom
+        // The toolbar blurs what is under it only while the table's rows
+        // reach under it. Rows that end above it get room to reach under,
+        // so the blur takes in the pages as they slide by; over nothing it
+        // looks as it does without them.
+        let under = tableView.contentSize.height - tableView.contentOffset.y
+            - (tableView.bounds.height - tableView.adjustedContentInset.bottom)
+        if under < 1, tableView.tableFooterView == nil {
+            tableView.tableFooterView = UIView(
+                frame: CGRect(x: 0, y: 0, width: tableView.bounds.width, height: 1 - under + 40),
+            )
+            tableView.contentOffset.y = pager.lockedOffsetY
+        }
         phonePager = pager
         if let id = workspace.selectedSpaceID {
             pager.pages[id] = phoneSpacePreview(for: id)
@@ -991,9 +998,6 @@ final class BrowserMobileTabsViewController: UITableViewController, UITableViewD
         }
         let width = phonePageWidth
         pager.cover.frame = tableView.bounds
-        if !pager.blursUnderToolbar {
-            pager.cover.frame.size.height -= tableView.adjustedContentInset.bottom
-        }
         placePhonePagerCover(pager.cover)
         let host = (navigationController?.navigationBar).map { phonePagerTitleClip(pager, in: $0) }
         for (index, space) in spaces.enumerated() {
@@ -1062,6 +1066,7 @@ final class BrowserMobileTabsViewController: UITableViewController, UITableViewD
         // the toolbar as it was fades out over it.
         let band = phoneToolbarSnapshot()
         phonePager = nil
+        tableView.tableFooterView = nil
         let changesSpace = renderedSpaceID != workspace.selectedSpaceID
         render()
         if changesSpace {
