@@ -2120,6 +2120,19 @@ impl Render for BrowserWindow {
             super::app_menu::set(&menus, cx);
             self.menu_state = Some(menus);
         }
+        // The keys and the menus act from the focused element up: focus left on a page no longer shown (its Space
+        // left the screen, or a Space without pages is shown), or on nothing, would reach none of the window's
+        // actions, so it comes back to the shown page, or to the window. A field just given focus is not drawn yet
+        // and keeps it.
+        let shown_tab = self.session.shown_tab().map(|tab| tab.id().to_owned());
+        let stale = window.focused(cx).is_none_or(|focused| {
+            self.pages
+                .iter()
+                .any(|(tab, live)| Some(tab) != shown_tab.as_ref() && live.surface.focus_handle(cx) == focused)
+        });
+        if stale {
+            self.focus_page(window, cx);
+        }
         let command_bar = self.render_command_bar(window, cx);
         // The sidebar and the page slide together. While they move the page keeps the larger of its two widths,
         // so no gap opens beside it, and takes its final width when they stop.

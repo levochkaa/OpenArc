@@ -133,7 +133,7 @@ impl BrowserWindow {
         let shown = self.session.shown_tab();
         let space = self.session.selected_space();
         format!(
-            "{{\"space\":{},\"shown\":{},\"url\":{},\"sidebar\":{},\"pinned_collapsed\":{},\"command_bar\":{},\"find_bar\":{},\"favorites\":{},\"pinned\":[{}],\"tabs\":{},\"downloads\":{},\"theme\":{}}}",
+            "{{\"space\":{},\"shown\":{},\"url\":{},\"sidebar\":{},\"pinned_collapsed\":{},\"command_bar\":{},\"find_bar\":{},\"favorites\":{},\"pinned\":[{}],\"tabs\":{},\"downloads\":{},\"theme\":{},\"library\":{}}}",
             text(&space.title),
             text(&shown.map(|tab| tab.display_title()).unwrap_or_default()),
             text(shown.map_or("", |tab| tab.url())),
@@ -146,6 +146,7 @@ impl BrowserWindow {
             titles(&rows.temporary),
             self.downloads.len(),
             space.color_name.as_deref().map_or("null".to_owned(), text),
+            self.library.section.map_or("null".to_owned(), |section| text(section.title())),
         )
     }
 }
