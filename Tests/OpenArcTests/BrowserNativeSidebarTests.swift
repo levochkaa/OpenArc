@@ -642,8 +642,7 @@ import Testing
         let symbol = try inkBounds(0..<Int(30 * scale))
         let text = try inkBounds(Int(30 * scale)..<Int(115 * scale))
         #expect(abs(symbol.midY - text.midY) <= scale * 0.75)
-        // Within a device pixel, which on a 1x screen rounds the gap a whole point.
-        #expect(text.minX - symbol.maxX <= 14 * scale + 1)
+        #expect((text.minX - symbol.maxX) / scale <= 14)
         #expect(!window.isVisible)
         let data = try #require(bitmap.representation(using: .png, properties: [:]))
         try data.write(to: URL(fileURLWithPath: "/tmp/openarc-new-tab-native.png"))
@@ -699,9 +698,10 @@ import Testing
             }
             surface.layoutSubtreeIfNeeded()
         }
-        // The text's vertical middle and its width, in points.
+        // The text's vertical middle and its width, in points, as the window's display draws them:
+        // a 1x display rounds the title and its editor to whole pixels.
         func textMetrics() throws -> (midY: CGFloat, width: CGFloat) {
-            let bitmap = try #require(doubleScaleBitmap(of: surface))
+            let bitmap = try #require(surface.bitmapImageRepForCachingDisplay(in: surface.bounds))
             surface.cacheDisplay(in: surface.bounds, to: bitmap)
             let scale = CGFloat(bitmap.pixelsWide) / surface.bounds.width
             let columns = Int(row.renameField.frame.minX * scale)..<Int((row.renameField.frame.minX + 40) * scale)
@@ -729,13 +729,16 @@ import Testing
         let editor = try textMetrics()
 
         // The text stays put as editing begins, within half a pixel of antialiasing
-        // (the Space's 13 pt title rounds one edge row differently); a 1x screen
-        // rounds by whole points.
+        // (the Space's dimmer title leaves one edge row lighter than the editor's).
         let pixel = 1 / window.backingScaleFactor
-        #expect(abs(title.midY - editor.midY) <= max(0.25, pixel), "title \(title), editor \(editor)")
+        #expect(abs(title.midY - editor.midY) <= pixel / 2, "title \(title), editor \(editor)")
         // The same font draws the same width.
         #expect(abs(title.width - editor.width) <= 0.5, "title \(title), editor \(editor)")
-        #expect(abs(title.midY - surface.bounds.midY) <= max(0.75, pixel), "title \(title), row \(surface.bounds.midY)")
+        // A 1x display puts the text on a whole pixel, up to one from the middle.
+        #expect(
+            abs(title.midY - surface.bounds.midY) <= max(0.75, pixel),
+            "title \(title), row \(surface.bounds.midY)",
+        )
         #expect(!window.isVisible)
     }
 

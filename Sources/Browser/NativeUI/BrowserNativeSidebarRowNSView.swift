@@ -359,7 +359,7 @@ final class BrowserNativeSidebarRowNSView: BrowserNativePressableView, NSTextFie
         // Share the rename field's frame so the title glyphs stay centered and do not jump on rename.
         // The pinned URL caption lifts the title to keep the two-line stack centered.
         let titleHeight = titleLineHeight
-        let titleY = (height - titleHeight) / 2 - 7.5 * captionProgress
+        let titleY = backingPixelY((height - titleHeight) / 2 - 7.5 * captionProgress)
         titleLabel.frame = NSRect(
             x: titleX,
             y: titleY,
@@ -375,10 +375,15 @@ final class BrowserNativeSidebarRowNSView: BrowserNativePressableView, NSTextFie
         updateDisclosureTransform()
         renameField.frame = NSRect(
             x: titleX,
-            y: (height - 17) / 2 + BrowserSidebarRenameNSTextField.editorLineLift,
+            y: backingPixelY((height - 17) / 2) + BrowserSidebarRenameNSTextField.editorLineLift,
             width: titleWidth,
             height: 17,
         )
+    }
+
+    override func viewDidChangeBackingProperties() {
+        super.viewDidChangeBackingProperties()
+        needsLayout = true
     }
 
     override func draw(_: NSRect) {
@@ -878,6 +883,17 @@ final class BrowserNativeSidebarRowNSView: BrowserNativePressableView, NSTextFie
 
     /// Chips: 28 pt tall, equal widths, 4 pt apart and 4 pt inside the
     /// row's own rounded surface.
+    /// `y` moved up onto a whole pixel of the window's display. Between two pixels, a 1x
+    /// display draws the title's text a pixel lower than its rename editor's, so the text
+    /// jumped as renaming began; a 2x display keeps half points as they are.
+    private func backingPixelY(_ y: CGFloat) -> CGFloat {
+        guard let window else { return y }
+        let scale = window.backingScaleFactor
+        let windowY = convert(NSPoint(x: 0, y: y), to: nil).y
+        let aligned = (windowY * scale).rounded(.up) / scale
+        return convert(NSPoint(x: 0, y: aligned), from: nil).y
+    }
+
     private func layoutSplitChips() {
         let inset: CGFloat = 4
         let spacing: CGFloat = 4
