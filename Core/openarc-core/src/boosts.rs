@@ -75,6 +75,11 @@ const INVERT_FUNCTIONS: &str = "invert(1) hue-rotate(180deg)";
 pub const STYLE_ELEMENT_ID: &str = "openarc-boost-style";
 pub const FILTER_ELEMENT_ID: &str = "openarc-boost-filters";
 pub const TINT_FILTER_ID: &str = "openarc-boost-tint";
+/// The id and name of the meta element that asks an engine to paint the colors itself (Chromium/chromium_src,
+/// `openarc_boost_colors.h`), which keeps pictures out of the tint.
+pub const COLORS_ELEMENT_ID: &str = "openarc-boost-colors";
+/// What such an engine marks the meta element with; without it the page takes the CSS filter.
+pub const PAINTED_COLORS_ATTRIBUTE: &str = "data-openarc-painted";
 
 /// The fonts the editor's grid offers and the generic family each falls back to.
 const FONTS: [(&str, &str); 20] = [
@@ -221,6 +226,30 @@ fn color_rules(colors: &CoreBoostColors, filter_id: &str) -> Vec<String> {
     rules
 }
 
+/// The colors as the meta element names them for an engine that paints them: `invert`, the tint's tables
+/// (`red`, `green`, `blue`) and how much of a color stays (`original`), `contrast` and `brightness`.
+fn colors_content(colors: &CoreBoostColors) -> String {
+    let mut parts = Vec::new();
+    if colors.inverts_lightness {
+        parts.push("invert".to_owned());
+    }
+    if let Some(tint) = &colors.tint {
+        let filter = tint_filter(tint, colors.original_saturation);
+        for (name, values) in [("red", &filter.red), ("green", &filter.green), ("blue", &filter.blue)] {
+            let values: Vec<String> = values.iter().map(ToString::to_string).collect();
+            parts.push(format!("{name} {}", values.join(" ")));
+        }
+        parts.push(format!("original {}", filter.original));
+    }
+    if colors.contrast != 1.0 {
+        parts.push(format!("contrast {}", css_number(colors.contrast)));
+    }
+    if colors.brightness != 1.0 {
+        parts.push(format!("brightness {}", css_number(colors.brightness)));
+    }
+    parts.join("; ")
+}
+
 impl CoreBoost {
     fn has_style(&self) -> bool {
         self.colors.as_ref().is_some_and(|colors| !colors_are_original(colors))
@@ -271,18 +300,33 @@ impl CoreBoost {
 
     /// The rules only the top document gets, empty while the boost is off: the page's size and its colors.
     fn active_page_stylesheet(&self) -> String {
-        if !self.is_enabled {
+        [self.active_zoom_stylesheet(), self.active_color_stylesheet()]
+            .into_iter()
+            .filter(|sheet| !sheet.is_empty())
+            .collect::<Vec<_>>()
+            .join("\n")
+    }
+
+    fn active_zoom_stylesheet(&self) -> String {
+        let zoom = self.zoom();
+        if !self.is_enabled || zoom == 1.0 {
             return String::new();
         }
-        let mut parts = Vec::new();
-        let zoom = self.zoom();
-        if zoom != 1.0 {
-            parts.push(format!("html {{ zoom: {} !important; }}", css_number(zoom)));
-        }
-        if let Some(colors) = self.colors.as_ref().filter(|colors| !colors_are_original(colors)) {
-            parts.extend(color_rules(colors, TINT_FILTER_ID));
-        }
-        parts.join("\n")
+        format!("html {{ zoom: {} !important; }}", css_number(zoom))
+    }
+
+    fn active_colors(&self) -> Option<&CoreBoostColors> {
+        self.colors.as_ref().filter(|colors| self.is_enabled && !colors_are_original(colors))
+    }
+
+    /// The colors as CSS filters, for an engine that does not paint them.
+    fn active_color_stylesheet(&self) -> String {
+        self.active_colors().map(|colors| color_rules(colors, TINT_FILTER_ID).join("\n")).unwrap_or_default()
+    }
+
+    /// The colors for an engine that paints them, empty when the page keeps its own.
+    fn active_colors_content(&self) -> String {
+        self.active_colors().map(colors_content).unwrap_or_default()
     }
 
     fn active_tint_filter(&self) -> Option<CoreBoostTintFilter> {
@@ -387,6 +431,7 @@ pub struct CoreBoostElementIds {
     pub style: String,
     pub filter: String,
     pub tint: String,
+    pub colors: String,
 }
 
 #[uniffi::export(name = "core_boost_element_ids")]
@@ -395,6 +440,7 @@ pub fn boost_element_ids() -> CoreBoostElementIds {
         style: STYLE_ELEMENT_ID.to_owned(),
         filter: FILTER_ELEMENT_ID.to_owned(),
         tint: TINT_FILTER_ID.to_owned(),
+        colors: COLORS_ELEMENT_ID.to_owned(),
     }
 }
 
@@ -654,11 +700,15 @@ pub fn boosts_putting(mut boosts: Vec<CoreBoost>, mut boost: CoreBoost, host: St
 
 // MARK: - Scripts
 
-/// What a page's style element and SVG filter hold for a boost.
+/// What a page's style element, colors meta element and SVG filter hold for a boost. The top document takes
+/// the page's size and its colors: painted by the engine when it can (`colors`), else as CSS filters
+/// (`color_stylesheet`, with the tint's SVG filter).
 #[derive(Clone, Debug, Default, PartialEq, uniffi::Record)]
 pub struct CoreBoostStyle {
     pub stylesheet: String,
     pub page_stylesheet: String,
+    pub color_stylesheet: String,
+    pub colors: String,
     pub tint: Option<CoreBoostTintFilter>,
 }
 
@@ -666,37 +716,43 @@ impl CoreBoostStyle {
     fn of(boost: Option<&CoreBoost>) -> Self {
         boost.map_or_else(Self::default, |boost| Self {
             stylesheet: boost.active_stylesheet(),
-            page_stylesheet: boost.active_page_stylesheet(),
+            page_stylesheet: boost.active_zoom_stylesheet(),
+            color_stylesheet: boost.active_color_stylesheet(),
+            colors: boost.active_colors_content(),
             tint: boost.active_tint_filter(),
         })
     }
 
-    /// Several boosts on one page: every stylesheet in list order, so a later boost wins ties, and the page
-    /// rules and tint of the last boost that has them.
+    /// Several boosts on one page: every stylesheet in list order, so a later boost wins ties, and the page's
+    /// size and colors and the tint of the last boost that has them.
     fn of_all(boosts: &[&CoreBoost]) -> Self {
         match boosts {
             [] => Self::default(),
             [boost] => Self::of(Some(boost)),
-            _ => Self {
-                stylesheet: boosts
-                    .iter()
-                    .map(|boost| boost.active_stylesheet())
-                    .filter(|sheet| !sheet.is_empty())
-                    .collect::<Vec<_>>()
-                    .join("\n"),
-                page_stylesheet: boosts
-                    .iter()
-                    .rev()
-                    .map(|boost| boost.active_page_stylesheet())
-                    .find(|sheet| !sheet.is_empty())
-                    .unwrap_or_default(),
-                tint: boosts.iter().rev().find_map(|boost| boost.active_tint_filter()),
-            },
+            _ => {
+                let page = boosts.iter().rev().find(|boost| !boost.active_page_stylesheet().is_empty());
+                Self {
+                    stylesheet: boosts
+                        .iter()
+                        .map(|boost| boost.active_stylesheet())
+                        .filter(|sheet| !sheet.is_empty())
+                        .collect::<Vec<_>>()
+                        .join("\n"),
+                    page_stylesheet: page.map(|boost| boost.active_zoom_stylesheet()).unwrap_or_default(),
+                    color_stylesheet: page.map(|boost| boost.active_color_stylesheet()).unwrap_or_default(),
+                    colors: page.map(|boost| boost.active_colors_content()).unwrap_or_default(),
+                    tint: boosts.iter().rev().find_map(|boost| boost.active_tint_filter()),
+                }
+            }
         }
     }
 
     fn is_empty(&self) -> bool {
-        self.stylesheet.is_empty() && self.page_stylesheet.is_empty() && self.tint.is_none()
+        self.stylesheet.is_empty()
+            && self.page_stylesheet.is_empty()
+            && self.color_stylesheet.is_empty()
+            && self.colors.is_empty()
+            && self.tint.is_none()
     }
 }
 
@@ -735,8 +791,9 @@ fn tint_literal(tint: Option<&CoreBoostTintFilter>) -> String {
 }
 
 /// Puts the stylesheet last in the document, replacing an earlier one, and moves it last again once the
-/// page is parsed, so its rules win ties. The top document also takes the page rules and the tint's SVG
-/// filter. An empty style removes both.
+/// page is parsed, so its rules win ties. The top document also takes the page rules and the colors: a meta
+/// element an engine that paints them marks, else the CSS filters and the tint's SVG filter. An empty style
+/// removes them all.
 #[uniffi::export(name = "core_boost_style_script")]
 pub fn style_script(style: CoreBoostStyle) -> String {
     format!(
@@ -745,10 +802,14 @@ pub fn style_script(style: CoreBoostStyle) -> String {
   var css = {css};
   var pageCSS = {page};
   if (isTop && pageCSS) css = css ? css + '\n' + pageCSS : pageCSS;
+  var colorCSS = isTop ? {color_css} : '';
+  var colors = isTop ? {colors} : '';
   var tint = isTop ? {tint} : null;
   var id = {id};
   var filterID = {filter};
   var tintID = {tint_id};
+  var colorsID = {colors_id};
+  var painted = {painted};
   var tintKey = tint ? JSON.stringify(tint) : '';
   function node(name, attributes, parent) {{
     var element = document.createElementNS('http://www.w3.org/2000/svg', name);
@@ -778,30 +839,52 @@ pub fn style_script(style: CoreBoostStyle) -> String {
     }}, filter);
     return svg;
   }}
+  function paintsColors(root) {{
+    var meta = document.getElementById(colorsID);
+    if (!colors || !root) {{ if (meta) meta.remove(); return false; }}
+    if (!meta) {{
+      meta = document.createElement('meta');
+      meta.setAttribute('id', colorsID);
+      meta.setAttribute('name', colorsID);
+    }}
+    if (meta.getAttribute('content') !== colors) meta.setAttribute('content', colors);
+    if (meta.parentNode !== root) root.appendChild(meta);
+    if (meta.hasAttribute(painted)) return true;
+    meta.remove();
+    return false;
+  }}
   function apply() {{
     var root = document.documentElement;
     var style = document.getElementById(id);
     var svg = document.getElementById(filterID);
-    if (svg && (!tint || svg.getAttribute('data-key') !== tintKey)) {{ svg.remove(); svg = null; }}
-    if (!css) {{ if (style) style.remove(); return; }}
+    var native = paintsColors(root);
+    var sheet = native || !colorCSS ? css : css ? css + '\n' + colorCSS : colorCSS;
+    var filter = native ? null : tint;
+    if (svg && (!filter || svg.getAttribute('data-key') !== tintKey)) {{ svg.remove(); svg = null; }}
+    if (!sheet && !colors) {{ if (style) style.remove(); return; }}
     if (!root) {{ document.addEventListener('readystatechange', apply, {{ once: true }}); return; }}
-    if (tint && !svg) svg = filterElement();
+    if (!sheet) {{ if (style) style.remove(); return; }}
+    if (filter && !svg) svg = filterElement();
     if (svg && svg.parentNode !== root) root.appendChild(svg);
     if (!style) {{ style = document.createElement('style'); style.id = id; }}
-    if (style.textContent !== css) style.textContent = css;
+    if (style.textContent !== sheet) style.textContent = sheet;
     if (style.parentNode !== root || style.nextSibling) root.appendChild(style);
   }}
   apply();
-  if (css && document.readyState === 'loading') {{
+  if ((css || colorCSS || colors) && document.readyState === 'loading') {{
     document.addEventListener('DOMContentLoaded', apply, {{ once: true }});
   }}
 }})();"#,
         css = string_literal(&style.stylesheet),
         page = string_literal(&style.page_stylesheet),
+        color_css = string_literal(&style.color_stylesheet),
+        colors = string_literal(&style.colors),
         tint = tint_literal(style.tint.as_ref()),
         id = string_literal(STYLE_ELEMENT_ID),
         filter = string_literal(FILTER_ELEMENT_ID),
         tint_id = string_literal(TINT_FILTER_ID),
+        colors_id = string_literal(COLORS_ELEMENT_ID),
+        painted = string_literal(PAINTED_COLORS_ATTRIBUTE),
     )
 }
 
@@ -930,6 +1013,8 @@ fn refresh(url: &str, old: &[CoreBoost], new: &[CoreBoost]) -> CoreBoostRefresh 
     let old_style = CoreBoostStyle::of_all(&before);
     if same(&style.stylesheet, &old_style.stylesheet)
         && same(&style.page_stylesheet, &old_style.page_stylesheet)
+        && same(&style.color_stylesheet, &old_style.color_stylesheet)
+        && style.colors == old_style.colors
         && style.tint == old_style.tint
     {
         return CoreBoostRefresh::None;
@@ -1206,6 +1291,50 @@ mod tests {
         result + rest
     }
 
+    #[test]
+    fn colors_go_to_the_meta_element_and_stay_as_css_filters_for_other_engines() {
+        let boost = CoreBoost {
+            sync_id: "a".to_owned(),
+            host: "example.com".to_owned(),
+            is_enabled: true,
+            css: String::new(),
+            java_script: String::new(),
+            zapped_selectors: Vec::new(),
+            title: None,
+            colors: Some(CoreBoostColors {
+                tint: Some(CoreBoostTint { hue: 200.0, saturation: 0.5, secondary_hue_offset: 30.0 }),
+                inverts_lightness: true,
+                contrast: 1.2,
+                brightness: 1.0,
+                original_saturation: 0.25,
+            }),
+            font_family: None,
+            text_case: None,
+            text_zoom: Some(1.1),
+        };
+        let style = CoreBoostStyle::of_all(&[&boost]);
+        assert_eq!(style.page_stylesheet, "html { zoom: 1.1 !important; }");
+        assert!(style.color_stylesheet.starts_with("html { filter: invert(1) hue-rotate(180deg) url(#"));
+        let tint = tint_filter(boost.colors.as_ref().unwrap().tint.as_ref().unwrap(), 0.25);
+        let numbers = |values: &[f64]| values.iter().map(ToString::to_string).collect::<Vec<_>>().join(" ");
+        assert_eq!(
+            style.colors,
+            format!(
+                "invert; red {}; green {}; blue {}; original {}; contrast 1.2",
+                numbers(&tint.red),
+                numbers(&tint.green),
+                numbers(&tint.blue),
+                tint.original
+            )
+        );
+        assert_eq!(boost.active_page_stylesheet(), format!("{}\n{}", style.page_stylesheet, style.color_stylesheet));
+        let script = style_script(style);
+        assert!(script.contains(COLORS_ELEMENT_ID) && script.contains(PAINTED_COLORS_ATTRIBUTE));
+
+        let off = CoreBoost { is_enabled: false, ..boost };
+        assert!(CoreBoostStyle::of_all(&[&off]).is_empty());
+    }
+
     fn text(value: &Value) -> String {
         value.as_str().unwrap().to_owned()
     }
@@ -1354,7 +1483,8 @@ mod tests {
 
     /// The Swift boosts' answers for made-up boosts, pages, edits and sync states
     /// (`tests/fixtures/boost-cases.json.gz`). Answers that changed when a site could keep several boosts were
-    /// written again from the core and checked by hand (2026-12-06).
+    /// written again from the core and checked by hand (2026-12-06), and so were the style scripts when the
+    /// colors went to a meta element for engines that paint them (the same day).
     #[test]
     #[allow(clippy::too_many_lines)]
     fn boosts_match_the_swift_ones() {

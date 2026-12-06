@@ -310,37 +310,32 @@ enum BrowserBoostScript {
         var done: Bool
     }
 
-    /// What a page's style element and SVG filter hold for a Boost.
+    /// What a page's style element, colors meta element and SVG filter hold
+    /// for a Boost. The top document takes the page rules and the colors:
+    /// painted by an engine that can, else as CSS filters with the tint's SVG
+    /// filter.
     struct Style: Equatable {
         var stylesheet = ""
         var pageStylesheet = ""
+        var colorStylesheet = ""
+        var colors = ""
         var tint: BrowserBoostTintFilter?
 
-        var isEmpty: Bool {
-            stylesheet.isEmpty && pageStylesheet.isEmpty && tint == nil
-        }
-
         var core: CoreBoostStyle {
-            CoreBoostStyle(stylesheet: stylesheet, pageStylesheet: pageStylesheet, tint: tint?.core)
-        }
-
-        init(stylesheet: String = "", pageStylesheet: String = "", tint: BrowserBoostTintFilter? = nil) {
-            self.stylesheet = stylesheet
-            self.pageStylesheet = pageStylesheet
-            self.tint = tint
-        }
-
-        init(_ boost: BrowserBoost?) {
-            let facts = boost?.facts
-            self.stylesheet = facts?.activeStylesheet ?? ""
-            self.pageStylesheet = facts?.activePageStylesheet ?? ""
-            self.tint = facts?.activeTintFilter.map(BrowserBoostTintFilter.init)
+            CoreBoostStyle(
+                stylesheet: stylesheet,
+                pageStylesheet: pageStylesheet,
+                colorStylesheet: colorStylesheet,
+                colors: colors,
+                tint: tint?.core,
+            )
         }
     }
 
     static let styleElementID = elementIDs.style
     static let filterElementID = elementIDs.filter
     static let tintFilterID = elementIDs.tint
+    static let colorsElementID = elementIDs.colors
     /// Starts zapping in the page: the element under the pointer is outlined,
     /// a click hides it and records its selector, Escape ends. Answers
     /// "started", or "active" when the page already zaps.
@@ -370,15 +365,25 @@ enum BrowserBoostScript {
     static func styleScript(
         stylesheet: String,
         pageStylesheet: String = "",
+        colorStylesheet: String = "",
+        colors: String = "",
         tint: BrowserBoostTintFilter? = nil,
     ) -> String {
-        styleScript(Style(stylesheet: stylesheet, pageStylesheet: pageStylesheet, tint: tint))
+        styleScript(Style(
+            stylesheet: stylesheet,
+            pageStylesheet: pageStylesheet,
+            colorStylesheet: colorStylesheet,
+            colors: colors,
+            tint: tint,
+        ))
     }
 
     /// Puts the stylesheet last in the document, replacing an earlier one, and
     /// moves it last again once the page is parsed, so its rules win ties. The
-    /// top document also takes the page rules and the tint's SVG filter, which
-    /// color the frames inside it too. An empty style removes both.
+    /// top document also takes the page rules and the colors: a meta element
+    /// that an engine painting them marks (CEF and the Chrome engine), else the
+    /// CSS filters and the tint's SVG filter, which color the frames inside it
+    /// too. An empty style removes them all.
     static func styleScript(_ style: Style) -> String {
         coreBoostStyleScript(style: style.core)
     }

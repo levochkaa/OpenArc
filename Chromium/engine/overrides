@@ -27,3 +27,15 @@ services/preferences/tracked/pref_hash_filter.cc
 services/preferences/tracked/pref_hash_filter.h
 services/preferences/tracked/pref_hash_store_impl.cc
 components/os_crypt/common/keychain_password_mac.mm
+third_party/blink/renderer/platform/BUILD.gn
+third_party/blink/renderer/platform/graphics/openarc_boost_colors.cc
+third_party/blink/renderer/platform/graphics/openarc_boost_colors.h
+third_party/blink/renderer/platform/graphics/gradient.cc
+third_party/blink/renderer/platform/graphics/graphics_context.cc
+third_party/blink/renderer/core/frame/local_frame_view.cc
+third_party/blink/renderer/core/html/html_meta_element.cc
+third_party/blink/renderer/core/paint/box_painter_base.cc
+third_party/blink/renderer/core/paint/frame_painter.cc
+third_party/blink/renderer/core/paint/frame_painter.h
+third_party/blink/renderer/core/paint/text_painter.cc
+third_party/blink/renderer/core/paint/theme_painter.cc

@@ -8452,13 +8452,15 @@ public struct CoreBoostElementIds: Equatable, Hashable {
     public var style: String
     public var filter: String
     public var tint: String
+    public var colors: String
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(style: String, filter: String, tint: String) {
+    public init(style: String, filter: String, tint: String, colors: String) {
         self.style = style
         self.filter = filter
         self.tint = tint
+        self.colors = colors
     }
 
     
@@ -8479,7 +8481,8 @@ public struct FfiConverterTypeCoreBoostElementIds: FfiConverterRustBuffer {
             try CoreBoostElementIds(
                 style: FfiConverterString.read(from: &buf), 
                 filter: FfiConverterString.read(from: &buf), 
-                tint: FfiConverterString.read(from: &buf)
+                tint: FfiConverterString.read(from: &buf), 
+                colors: FfiConverterString.read(from: &buf)
         )
     }
 
@@ -8487,6 +8490,7 @@ public struct FfiConverterTypeCoreBoostElementIds: FfiConverterRustBuffer {
         FfiConverterString.write(value.style, into: &buf)
         FfiConverterString.write(value.filter, into: &buf)
         FfiConverterString.write(value.tint, into: &buf)
+        FfiConverterString.write(value.colors, into: &buf)
     }
 }
 
@@ -8645,18 +8649,24 @@ public func FfiConverterTypeCoreBoostFont_lift(_ buf: RustBuffer) throws -> Core
 
 
 /**
- * What a page's style element and SVG filter hold for a boost.
+ * What a page's style element, colors meta element and SVG filter hold for a boost. The top document takes
+ * the page's size and its colors: painted by the engine when it can (`colors`), else as CSS filters
+ * (`color_stylesheet`, with the tint's SVG filter).
  */
 public struct CoreBoostStyle: Equatable, Hashable {
     public var stylesheet: String
     public var pageStylesheet: String
+    public var colorStylesheet: String
+    public var colors: String
     public var tint: CoreBoostTintFilter?
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(stylesheet: String, pageStylesheet: String, tint: CoreBoostTintFilter?) {
+    public init(stylesheet: String, pageStylesheet: String, colorStylesheet: String, colors: String, tint: CoreBoostTintFilter?) {
         self.stylesheet = stylesheet
         self.pageStylesheet = pageStylesheet
+        self.colorStylesheet = colorStylesheet
+        self.colors = colors
         self.tint = tint
     }
 
@@ -8678,6 +8688,8 @@ public struct FfiConverterTypeCoreBoostStyle: FfiConverterRustBuffer {
             try CoreBoostStyle(
                 stylesheet: FfiConverterString.read(from: &buf), 
                 pageStylesheet: FfiConverterString.read(from: &buf), 
+                colorStylesheet: FfiConverterString.read(from: &buf), 
+                colors: FfiConverterString.read(from: &buf), 
                 tint: FfiConverterOptionTypeCoreBoostTintFilter.read(from: &buf)
         )
     }
@@ -8685,6 +8697,8 @@ public struct FfiConverterTypeCoreBoostStyle: FfiConverterRustBuffer {
     public static func write(_ value: CoreBoostStyle, into buf: inout [UInt8]) {
         FfiConverterString.write(value.stylesheet, into: &buf)
         FfiConverterString.write(value.pageStylesheet, into: &buf)
+        FfiConverterString.write(value.colorStylesheet, into: &buf)
+        FfiConverterString.write(value.colors, into: &buf)
         FfiConverterOptionTypeCoreBoostTintFilter.write(value.tint, into: &buf)
     }
 }
@@ -39074,8 +39088,9 @@ public func coreBoostRgb(hue: Double, saturation: Double, lightness: Double) -> 
 }
 /**
  * Puts the stylesheet last in the document, replacing an earlier one, and moves it last again once the
- * page is parsed, so its rules win ties. The top document also takes the page rules and the tint's SVG
- * filter. An empty style removes both.
+ * page is parsed, so its rules win ties. The top document also takes the page rules and the colors: a meta
+ * element an engine that paints them marks, else the CSS filters and the tint's SVG filter. An empty style
+ * removes them all.
  */
 public func coreBoostStyleScript(style: CoreBoostStyle) -> String  {
     return try!  FfiConverterString.lift(try! rustCall() {
@@ -44159,7 +44174,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_openarc_core_checksum_func_core_boost_rgb() != 53427) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_openarc_core_checksum_func_core_boost_style_script() != 45016) {
+    if (uniffi_openarc_core_checksum_func_core_boost_style_script() != 53386) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_boost_sync_merged() != 1443) {

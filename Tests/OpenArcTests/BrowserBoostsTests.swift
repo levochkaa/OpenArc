@@ -77,6 +77,34 @@ import Testing
         """)
     }
 
+    /// The fake document's meta elements, which an engine that paints a
+    /// Boost's colors marks as Blink does once one is in the document.
+    private static func addMetaSupport(to context: JSContext, enginePaintsColors: Bool) {
+        context.evaluateScript("""
+        var enginePaintsColors = \(enginePaintsColors);
+        document.createElement = function (name) {
+          var node = element();
+          node.tagName = name;
+          node.attributes = {};
+          node.setAttribute = function (key, value) {
+            node.attributes[key] = String(value);
+            if (key === 'id') node.id = String(value);
+          };
+          node.getAttribute = function (key) { return key in node.attributes ? node.attributes[key] : null; };
+          node.hasAttribute = function (key) { return key in node.attributes; };
+          return node;
+        };
+        var appendToRoot = root.appendChild;
+        root.appendChild = function (node) {
+          appendToRoot(node);
+          if (enginePaintsColors && node.tagName === 'meta' &&
+              node.getAttribute('name') === \(literal(BrowserBoostScript.colorsElementID))) {
+            node.setAttribute('data-openarc-painted', '');
+          }
+        };
+        """)
+    }
+
     @Test func aPageBelongsToItsHostWithoutWWWOrATrailingDot() {
         #expect(BrowserBoost.host(ofURLString: "https://www.Example.com./a?b") == "example.com")
         #expect(BrowserBoost.host(ofURLString: "http://news.example.com:8080/") == "news.example.com")
@@ -455,6 +483,46 @@ import Testing
         #expect(frame.exception == nil)
         #expect(frame.evaluateScript("root.children.length")?.toInt32() == 2, "A frame gets no filter")
         #expect(frame.evaluateScript("root.children[1].textContent")?.toString() == "a {}")
+    }
+
+    @Test func anEngineThatPaintsTheColorsGetsTheMetaElementAndOthersTheCSSFilters() throws {
+        var boost = BrowserBoost(host: "example.com", css: "a {}")
+        boost.colors = BrowserBoostColors(tint: .init(hue: 200, saturation: 0.6))
+        let script = try #require(BrowserBoostScript.documentScripts(for: boost).first)
+
+        let painting = try Self.domContext(hostname: "example.com")
+        Self.addSVGSupport(to: painting)
+        Self.addMetaSupport(to: painting, enginePaintsColors: true)
+        painting.evaluateScript(script)
+        #expect(painting.exception == nil, "\(String(describing: painting.exception))")
+        let meta = "elements[\(Self.literal(BrowserBoostScript.colorsElementID))]"
+        #expect(painting.evaluateScript("\(meta).attributes.content")?.toString().hasPrefix("red ") == true)
+        #expect(
+            painting.evaluateScript("elements[\(Self.literal(BrowserBoostScript.filterElementID))]")?
+                .isUndefined == true,
+            "No SVG filter",
+        )
+        #expect(
+            painting.evaluateScript("elements[\(Self.literal(BrowserBoostScript.styleElementID))].textContent")?
+                .toString() == "a {}",
+            "No CSS filter",
+        )
+
+        let other = try Self.domContext(hostname: "example.com")
+        Self.addSVGSupport(to: other)
+        Self.addMetaSupport(to: other, enginePaintsColors: false)
+        other.evaluateScript(script)
+        #expect(other.exception == nil, "\(String(describing: other.exception))")
+        #expect(other.evaluateScript(meta)?.isUndefined == true, "The meta element goes again")
+        #expect(other.evaluateScript("elements[\(Self.literal(BrowserBoostScript.filterElementID))]")?
+            .isObject == true)
+        #expect(other.evaluateScript("elements[\(Self.literal(BrowserBoostScript.styleElementID))].textContent")?
+            .toString()
+            .contains("url(#\(BrowserBoostScript.tintFilterID))") == true)
+
+        // Turning the colors off takes the meta element away.
+        painting.evaluateScript(BrowserBoostScript.styleScript(stylesheet: "a {}"))
+        #expect(painting.evaluateScript(meta)?.isUndefined == true)
     }
 
     @Test func aSiteKeepsSeveralBoostsEachOnItsOwn() throws {
