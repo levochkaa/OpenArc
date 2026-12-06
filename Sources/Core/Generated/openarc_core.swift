@@ -7388,6 +7388,75 @@ public func FfiConverterTypeCoreTabList_lift(_ handle: UInt64) throws -> CoreTab
 
 
 /**
+ * What the person reads: the agent, the app it runs in, or both.
+ */
+public struct CoreAgentCaller: Equatable, Hashable {
+    /**
+     * "Claude Code", or `None` when no known agent is among the programs.
+     */
+    public var agent: String?
+    /**
+     * The path of the outermost app bundle among the programs, for its name and icon.
+     */
+    public var appPath: String?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * "Claude Code", or `None` when no known agent is among the programs.
+         */agent: String?, 
+        /**
+         * The path of the outermost app bundle among the programs, for its name and icon.
+         */appPath: String?) {
+        self.agent = agent
+        self.appPath = appPath
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreAgentCaller: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreAgentCaller: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreAgentCaller {
+        return
+            try CoreAgentCaller(
+                agent: FfiConverterOptionString.read(from: &buf), 
+                appPath: FfiConverterOptionString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreAgentCaller, into buf: inout [UInt8]) {
+        FfiConverterOptionString.write(value.agent, into: &buf)
+        FfiConverterOptionString.write(value.appPath, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreAgentCaller_lift(_ buf: RustBuffer) throws -> CoreAgentCaller {
+    return try FfiConverterTypeCoreAgentCaller.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreAgentCaller_lower(_ value: CoreAgentCaller) -> RustBuffer {
+    return FfiConverterTypeCoreAgentCaller.lower(value)
+}
+
+
+/**
  * A Space color from `#rrggbb`, as red, green and blue from 0 to 1.
  */
 public struct CoreAgentColor: Equatable, Hashable {
@@ -37970,6 +38039,112 @@ public func coreAgentTree(json: String) -> CoreAgentTree?  {
     )
 })
 }
+/**
+ * The caller from the executable paths from the socket's client outward to the first process without a parent;
+ * a program inside an app bundle stops the walk at that app.
+ */
+public func coreAgentCaller(executables: [String]) -> CoreAgentCaller  {
+    return try!  FfiConverterTypeCoreAgentCaller_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_agent_caller(
+        FfiConverterSequenceString.lower(executables),uniffiCallStatus
+    )
+})
+}
+/**
+ * An outline cut to `limit` characters: runs of disabled controls fold into one line, then what can be acted on
+ * stays first, then headings and other landmarks, then text, each kept in page order. A last line says how much
+ * was left out and how to see it.
+ */
+public func coreAgentBudget(text: String, limit: UInt32) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_agent_budget(
+        FfiConverterString.lower(text),
+        FfiConverterUInt32.lower(limit),uniffiCallStatus
+    )
+})
+}
+/**
+ * The controls an action added, changed and removed, from the `-i` outlines before and after it:
+ *
+ * ```text
+ * + textbox "Title" [ref=e21] [required]
+ * ~ textbox "Date" [ref=e27] value="2026-11-09" (was value="2026-11-06")
+ * + 48 options ("12:00 AM" … "11:30 PM"; e8…e55)
+ * - 11 removed: e11 e12 e13 …
+ * ```
+ *
+ * A ref names one DOM node for as long as its page lives, so a ref on both sides is the same control.
+ */
+public func coreAgentChanges(before: String, after: String, limit: UInt32) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_agent_changes(
+        FfiConverterString.lower(before),
+        FfiConverterString.lower(after),
+        FfiConverterUInt32.lower(limit),uniffiCallStatus
+    )
+})
+}
+public func coreAgentChangesBudget() -> UInt32  {
+    return try!  FfiConverterUInt32.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_agent_changes_budget(uniffiCallStatus
+    )
+})
+}
+/**
+ * Called on an element with the point a click will land on, in its frame's viewport: `null` when the click would
+ * reach it, else `{disabled: true}` or `{covered: "dialog \"Cookies\""}` naming what is on top.
+ */
+public func coreAgentClickCheckFunction() -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_agent_click_check_function(uniffiCallStatus
+    )
+})
+}
+public func coreAgentPageChangeBudget() -> UInt32  {
+    return try!  FfiConverterUInt32.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_agent_page_change_budget(uniffiCallStatus
+    )
+})
+}
+/**
+ * `{quiet, pending}`: how long the page watched by `quiet_watch_script` has had no DOM change or finished request,
+ * in ms, and how many requests are still out; `null` once the page has gone. With `stop`, it stops watching.
+ */
+public func coreAgentQuietPollScript(key: String, stop: Bool) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_agent_quiet_poll_script(
+        FfiConverterString.lower(key),
+        FfiConverterBool.lower(stop),uniffiCallStatus
+    )
+})
+}
+/**
+ * Starts watching the page under `window[key]`: DOM changes, and requests sent through `fetch` and
+ * `XMLHttpRequest` until they finish. Run before an action, so the requests it sends count. The platform polls
+ * `quiet_poll_script` from outside, as a hidden tab's own timers run late.
+ */
+public func coreAgentQuietWatchScript(key: String) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_agent_quiet_watch_script(
+        FfiConverterString.lower(key),uniffiCallStatus
+    )
+})
+}
+public func coreAgentSnapshotBudget() -> UInt32  {
+    return try!  FfiConverterUInt32.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_agent_snapshot_budget(uniffiCallStatus
+    )
+})
+}
 public func coreArrangementLongestIncreasingSubsequence(values: [Int64]) -> [UInt32]  {
     return try!  FfiConverterSequenceUInt32.lift(try! rustCall() {
         uniffiCallStatus in
@@ -43207,6 +43382,33 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_agent_tree() != 3641) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_agent_caller() != 62196) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_agent_budget() != 39550) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_agent_changes() != 64523) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_agent_changes_budget() != 59007) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_agent_click_check_function() != 50280) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_agent_page_change_budget() != 5211) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_agent_quiet_poll_script() != 18604) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_agent_quiet_watch_script() != 7331) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_agent_snapshot_budget() != 4133) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_arrangement_longest_increasing_subsequence() != 33021) {

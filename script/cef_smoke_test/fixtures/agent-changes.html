@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Smoke Agent Changes</title>
+<style>
+  #banner { position: fixed; inset: auto 0 0 0; height: 160px; background: #222; color: #fff; padding: 16px; }
+  #under { position: fixed; bottom: 60px; left: 40px; }
+</style>
+</head>
+<body>
+<h1>Agent changes</h1>
+<input id="title" aria-label="Title" autocomplete="off">
+<button id="save" type="button" disabled>Save</button>
+<button id="load" type="button">Load results</button>
+<ul id="results"></ul>
+<a id="next" href="two.html">Next page</a>
+<button id="under" type="button">Under the banner</button>
+<div id="banner" role="dialog" aria-label="Cookies">
+  We use cookies.
+  <button id="accept" type="button">Accept</button>
+</div>
+<script>
+  // What the agent's actions did, read back by the smoke test.
+  window.smoke = {};
+  const title = document.getElementById("title");
+  const save = document.getElementById("save");
+  // The form enables Save a moment after a title is typed, as forms that validate on input do.
+  title.addEventListener("input", () => setTimeout(() => { save.disabled = !title.value; }, 400));
+  save.addEventListener("click", (e) => { window.smoke.saved = {trusted: e.isTrusted, title: title.value}; });
+  // Results arrive from a request that takes 700 ms.
+  document.getElementById("load").addEventListener("click", async () => {
+    const names = await (await fetch("/slow?ms=700")).json();
+    const list = document.getElementById("results");
+    for (const name of names) {
+      const item = document.createElement("li");
+      const link = document.createElement("a");
+      link.href = "#" + name.toLowerCase();
+      link.textContent = name;
+      item.append(link);
+      list.append(item);
+    }
+  });
+  document.getElementById("under").addEventListener("click", () => { window.smoke.under = true; });
+  document.getElementById("accept").addEventListener("click", () => document.getElementById("banner").remove());
+</script>
+</body>
+</html>

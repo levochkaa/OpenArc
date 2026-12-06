@@ -1,0 +1,521 @@
+//! What an agent reads after it acts, and how much of a page it reads at once: outlines fit a budget that keeps
+//! what can be acted on first, and an action answers with the controls it added, changed and removed, so the agent
+//! needs no second snapshot to go on.
+
+use std::collections::{HashMap, HashSet};
+
+use crate::import::foundation::characters;
+
+/// The characters of a snapshot an agent reads by default; `--full` lifts it up to `MAXIMUM_LENGTH`.
+pub const SNAPSHOT_BUDGET: usize = 12_000;
+/// The characters of the outline that follows an action which loaded another page.
+pub const PAGE_CHANGE_BUDGET: usize = 6_000;
+/// The characters of the changes an action reports.
+pub const CHANGES_BUDGET: usize = 4_000;
+
+/// Childless sibling controls in a row that are all disabled fold into one line from this many.
+const DISABLED_RUN: usize = 3;
+/// Added controls of one role in a row fold into one line from this many.
+const ADDED_RUN: usize = 6;
+/// Removed controls are listed one by one up to this many, then counted.
+const REMOVED_LISTED: usize = 5;
+
+/// Roles that frame what the controls mean, kept before plain text when an outline is cut.
+const LANDMARK_ROLES: [&str; 10] =
+    ["heading", "dialog", "alertdialog", "alert", "form", "navigation", "main", "table", "Iframe", "status"];
+
+/// A line of an outline: `  - role "name" [ref=e3] value="…" [checked]`.
+struct Line<'a> {
+    text: &'a str,
+    depth: usize,
+    role: &'a str,
+    name: Option<&'a str>,
+    reference: Option<&'a str>,
+    disabled: bool,
+}
+
+impl<'a> Line<'a> {
+    fn read(text: &'a str) -> Self {
+        let body = text.trim_start_matches(' ');
+        let depth = (text.len() - body.len()) / 2;
+        let item = body.strip_prefix("- ").unwrap_or(body);
+        let role = item.split([' ', '"']).next().unwrap_or("");
+        let name = item[role.len()..]
+            .strip_prefix(" \"")
+            .and_then(|rest| rest.find("\" ").or_else(|| rest.strip_suffix('"').map(str::len)).map(|end| &rest[..end]));
+        let reference = item.find("[ref=").and_then(|start| {
+            let rest = &item[start + 5..];
+            rest.find(']').map(|end| &rest[..end])
+        });
+        Self { text, depth, role, name, reference, disabled: item.contains("[disabled]") }
+    }
+
+    /// 0 for what can be acted on, 1 for what frames it, 2 for the rest.
+    fn priority(&self) -> u8 {
+        if self.reference.is_some() {
+            0
+        } else if LANDMARK_ROLES.contains(&self.role) {
+            1
+        } else {
+            2
+        }
+    }
+
+    /// The line without its indent and list marker.
+    fn item(&self) -> &'a str {
+        let body = self.text.trim_start_matches(' ');
+        body.strip_prefix("- ").unwrap_or(body)
+    }
+}
+
+fn plural(role: &str, count: usize) -> String {
+    if count == 1 {
+        role.to_owned()
+    } else if role.ends_with('x') || role.ends_with('s') {
+        format!("{role}es")
+    } else {
+        format!("{role}s")
+    }
+}
+
+fn quoted(name: Option<&str>) -> String {
+    name.map_or_else(|| "unnamed".to_owned(), |name| format!("\"{name}\""))
+}
+
+/// Folds runs of disabled sibling controls with no children: `- 108 disabled buttons ("Seat 1A" … "Seat 30F")`.
+fn fold_disabled(lines: &[&str]) -> Vec<String> {
+    let parsed: Vec<Line> = lines.iter().map(|line| Line::read(line)).collect();
+    let mut output = Vec::with_capacity(lines.len());
+    let mut index = 0;
+    while index < parsed.len() {
+        let first = &parsed[index];
+        let mut end = index;
+        if first.disabled && first.reference.is_some() {
+            while end + 1 < parsed.len() {
+                let next = &parsed[end + 1];
+                if next.depth != first.depth || next.role != first.role || !next.disabled {
+                    break;
+                }
+                end += 1;
+            }
+        }
+        // A run's last member must have no children of its own, or the fold would orphan them.
+        let childless = parsed.get(end + 1).is_none_or(|next| next.depth <= first.depth);
+        let count = end - index + 1;
+        if count >= DISABLED_RUN && childless {
+            output.push(format!(
+                "{}- {count} disabled {} ({} … {})",
+                "  ".repeat(first.depth),
+                plural(first.role, count),
+                quoted(first.name),
+                quoted(parsed[end].name),
+            ));
+            index = end + 1;
+        } else {
+            output.push(first.text.to_owned());
+            index += 1;
+        }
+    }
+    output
+}
+
+/// An outline cut to `limit` characters: runs of disabled controls fold into one line, then what can be acted on
+/// stays first, then headings and other landmarks, then text, each kept in page order. A last line says how much
+/// was left out and how to see it.
+#[uniffi::export(name = "core_agent_budget")]
+pub fn budget(text: String, limit: u32) -> String {
+    let limit = limit as usize;
+    let lines: Vec<&str> = text.split('\n').collect();
+    let folded = fold_disabled(&lines);
+    let length: usize = folded.iter().map(|line| characters(line).len() + 1).sum();
+    if length <= limit + 1 {
+        return folded.join("\n");
+    }
+    let parsed: Vec<Line> = folded.iter().map(|line| Line::read(line)).collect();
+    let mut kept = vec![false; parsed.len()];
+    let mut used = 0;
+    // Headings and other landmarks first, up to a fifth of the budget, as they say what the controls are for; then
+    // the controls, then the rest of the landmarks, then text.
+    for (priority, share) in [(1, limit / 5), (0, limit), (1, limit), (2, limit)] {
+        for (index, line) in parsed.iter().enumerate() {
+            if kept[index] || line.priority() != priority {
+                continue;
+            }
+            let cost = characters(line.text).len() + 1;
+            if used + cost > share.min(limit) {
+                continue;
+            }
+            used += cost;
+            kept[index] = true;
+        }
+    }
+    let left_out = kept.iter().filter(|kept| !**kept).count();
+    let controls_left_out = parsed.iter().zip(&kept).filter(|(line, kept)| !**kept && line.priority() == 0).count();
+    let mut output: Vec<&str> =
+        parsed.iter().zip(&kept).filter(|(_, kept)| **kept).map(|(line, _)| line.text).collect();
+    let note = if controls_left_out > 0 {
+        format!(
+            "… {left_out} more lines left out, {controls_left_out} of them controls; snapshot one part with a ref or \
+             a selector, or pass --full."
+        )
+    } else {
+        format!("… {left_out} lines of text left out; `read` prints the page's text, or pass --full.")
+    };
+    output.push(&note);
+    output.join("\n")
+}
+
+/// The controls an action added, changed and removed, from the `-i` outlines before and after it:
+///
+/// ```text
+/// + textbox "Title" [ref=e21] [required]
+/// ~ textbox "Date" [ref=e27] value="2026-11-09" (was value="2026-11-06")
+/// + 48 options ("12:00 AM" … "11:30 PM"; e8…e55)
+/// - 11 removed: e11 e12 e13 …
+/// ```
+///
+/// A ref names one DOM node for as long as its page lives, so a ref on both sides is the same control.
+#[uniffi::export(name = "core_agent_changes")]
+pub fn changes(before: String, after: String, limit: u32) -> String {
+    let old: Vec<Line> = before.split('\n').map(Line::read).filter(|line| line.reference.is_some()).collect();
+    let new: Vec<Line> = after.split('\n').map(Line::read).filter(|line| line.reference.is_some()).collect();
+    let old_by_ref: HashMap<&str, &Line> = old.iter().map(|line| (line.reference.unwrap_or(""), line)).collect();
+    let new_refs: HashSet<&str> = new.iter().filter_map(|line| line.reference).collect();
+    let mut output: Vec<String> = Vec::new();
+    let mut added: Vec<&Line> = Vec::new();
+    let flush = |added: &mut Vec<&Line>, output: &mut Vec<String>| {
+        let mut index = 0;
+        while index < added.len() {
+            let role = added[index].role;
+            let end = added[index..].iter().position(|line| line.role != role).map_or(added.len(), |at| index + at);
+            if end - index >= ADDED_RUN {
+                output.push(format!(
+                    "+ {} {} ({} … {}; {}…{})",
+                    end - index,
+                    plural(role, end - index),
+                    quoted(added[index].name),
+                    quoted(added[end - 1].name),
+                    added[index].reference.unwrap_or(""),
+                    added[end - 1].reference.unwrap_or(""),
+                ));
+            } else {
+                output.extend(added[index..end].iter().map(|line| format!("+ {}", line.item())));
+            }
+            index = end;
+        }
+        added.clear();
+    };
+    for line in &new {
+        let reference = line.reference.unwrap_or("");
+        match old_by_ref.get(reference) {
+            None => added.push(line),
+            Some(previous) => {
+                flush(&mut added, &mut output);
+                output.extend(changed(previous.item(), line.item()));
+            }
+        }
+    }
+    flush(&mut added, &mut output);
+    let removed: Vec<&Line> = old.iter().filter(|line| !new_refs.contains(line.reference.unwrap_or(""))).collect();
+    if removed.len() <= REMOVED_LISTED {
+        output.extend(removed.iter().map(|line| format!("- {}", line.item())));
+    } else {
+        let refs: Vec<&str> = removed.iter().take(8).filter_map(|line| line.reference).collect();
+        let more = if removed.len() > refs.len() { " …" } else { "" };
+        output.push(format!("- {} removed: {}{more}", removed.len(), refs.join(" ")));
+    }
+    if output.is_empty() {
+        return "(no visible changes)".to_owned();
+    }
+    let mut text = String::new();
+    let mut used = 0;
+    for (index, line) in output.iter().enumerate() {
+        let cost = characters(line).len() + 1;
+        if used + cost > limit as usize {
+            text += &format!("… {} more changes; `snapshot -i` lists them all.", output.len() - index);
+            return text;
+        }
+        used += cost;
+        text += line;
+        text.push('\n');
+    }
+    text.pop();
+    text
+}
+
+/// The states and values after a line's role and name: `[ref=e1]`, `value="x"`, `[checked]`.
+fn attributes(item: &str) -> Vec<&str> {
+    let mut found = Vec::new();
+    let mut rest = item;
+    while let Some(start) = rest.find(['[', '=']) {
+        if rest[start..].starts_with('[') {
+            let Some(end) = rest[start..].find(']') else { break };
+            found.push(&rest[start..=start + end]);
+            rest = &rest[start + end + 1..];
+        } else {
+            // `key="value"`: the key runs back to the space before it, the value to the quote before a space or the end.
+            let key = rest[..start].rfind(' ').map_or(0, |space| space + 1);
+            let value = &rest[start + 1..];
+            let Some(close) = value.strip_prefix('"').and_then(|inner| {
+                inner.match_indices('"').find(|(at, _)| inner[at + 1..].is_empty() || inner[at + 1..].starts_with(' '))
+            }) else {
+                rest = &rest[start + 1..];
+                continue;
+            };
+            let end = start + 1 + close.0 + 2;
+            found.push(&rest[key..end]);
+            rest = &rest[end..];
+        }
+    }
+    found
+}
+
+/// Focus moves with every action; on its own it is no change.
+fn without_focus(item: &str) -> String {
+    item.replace(" [focused]", "")
+}
+
+/// `~ <after> (was <the states and values it had that it lost>)`; `None` when only focus moved.
+fn changed(before: &str, after: &str) -> Option<String> {
+    if without_focus(before) == without_focus(after) {
+        return None;
+    }
+    let now = attributes(after);
+    let lost: Vec<&str> = attributes(before)
+        .into_iter()
+        .filter(|attribute| *attribute != "[focused]" && !now.contains(attribute))
+        .collect();
+    Some(if lost.is_empty() { format!("~ {after}") } else { format!("~ {after} (was {})", lost.join(" ")) })
+}
+
+/// Starts watching the page under `window[key]`: DOM changes, and requests sent through `fetch` and
+/// `XMLHttpRequest` until they finish. Run before an action, so the requests it sends count. The platform polls
+/// `quiet_poll_script` from outside, as a hidden tab's own timers run late.
+#[uniffi::export(name = "core_agent_quiet_watch_script")]
+pub fn quiet_watch_script(key: String) -> String {
+    let key = super::javascript_literal(key);
+    format!(
+        r"(() => {{
+  if (window[{key}]) window[{key}].stop();
+  const state = {{last: performance.now(), pending: 0}};
+  const settled = () => {{ state.pending = Math.max(0, state.pending - 1); state.last = performance.now(); }};
+  // Style alone changes with every animation frame of a carousel or a spinner; it says nothing about the page.
+  const observer = new MutationObserver((records) => {{
+    if (records.some((r) => r.type !== 'attributes' || r.attributeName !== 'style')) state.last = performance.now();
+  }});
+  observer.observe(document, {{subtree: true, childList: true, attributes: true, characterData: true}});
+  const fetch = window.fetch;
+  const watchedFetch = function(...args) {{
+    state.pending++;
+    const answer = fetch.apply(this, args);
+    answer.then(settled, settled);
+    return answer;
+  }};
+  if (fetch) window.fetch = watchedFetch;
+  const prototype = window.XMLHttpRequest && XMLHttpRequest.prototype;
+  const send = prototype && prototype.send;
+  const watchedSend = function(...args) {{
+    state.pending++;
+    this.addEventListener('loadend', settled, {{once: true}});
+    return send.apply(this, args);
+  }};
+  if (send) prototype.send = watchedSend;
+  state.stop = () => {{
+    observer.disconnect();
+    if (window.fetch === watchedFetch) window.fetch = fetch;
+    if (send && prototype.send === watchedSend) prototype.send = send;
+    delete window[{key}];
+  }};
+  window[{key}] = state;
+  return 0;
+}})()"
+    )
+}
+
+/// `{quiet, pending}`: how long the page watched by `quiet_watch_script` has had no DOM change or finished request,
+/// in ms, and how many requests are still out; `null` once the page has gone. With `stop`, it stops watching.
+#[uniffi::export(name = "core_agent_quiet_poll_script")]
+pub fn quiet_poll_script(key: String, stop: bool) -> String {
+    let key = super::javascript_literal(key);
+    format!(
+        r"(() => {{
+  const state = window[{key}];
+  if (!state) return null;
+  const answer = {{quiet: performance.now() - state.last, pending: state.pending}};
+  if ({stop}) state.stop();
+  return answer;
+}})()"
+    )
+}
+
+/// Called on an element with the point a click will land on, in its frame's viewport: `null` when the click would
+/// reach it, else `{disabled: true}` or `{covered: "dialog \"Cookies\""}` naming what is on top.
+#[uniffi::export(name = "core_agent_click_check_function")]
+pub fn click_check_function() -> String {
+    r#"function(x, y) {
+  if (this.disabled || this.getAttribute('aria-disabled') === 'true') return {disabled: true};
+  // A frame's elements sit at other coordinates than the page's; the engine aims at those itself.
+  if (window.parent !== window) return null;
+  const root = this.getRootNode();
+  const hit = (root.elementFromPoint ? root : document).elementFromPoint(x, y);
+  if (!hit || hit === this || this.contains(hit) || hit.contains(this)) return null;
+  if (this.labels && [...this.labels].some((label) => label === hit || label.contains(hit))) return null;
+  const blocker = hit.closest('dialog, [role=dialog], [role=alertdialog], [aria-modal=true]') || hit;
+  const role = blocker.getAttribute('role') || (blocker.tagName === 'DIALOG' ? 'dialog' : blocker.tagName.toLowerCase());
+  const name = (blocker.getAttribute('aria-label') || blocker.innerText || '').replace(/\s+/g, ' ').trim().slice(0, 60);
+  return {covered: name ? role + ' "' + name + '"' : role};
+}"#
+    .to_owned()
+}
+
+#[uniffi::export(name = "core_agent_snapshot_budget")]
+pub fn snapshot_budget() -> u32 {
+    SNAPSHOT_BUDGET as u32
+}
+
+#[uniffi::export(name = "core_agent_page_change_budget")]
+pub fn page_change_budget() -> u32 {
+    PAGE_CHANGE_BUDGET as u32
+}
+
+#[uniffi::export(name = "core_agent_changes_budget")]
+pub fn changes_budget() -> u32 {
+    CHANGES_BUDGET as u32
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn short_outlines_stay_whole() {
+        let text = "- heading \"Hi\"\n  - link \"Home\" [ref=e1]".to_owned();
+        assert_eq!(budget(text.clone(), 1000), text);
+    }
+
+    #[test]
+    fn disabled_runs_fold() {
+        let text = [
+            "- list",
+            "  - button \"1A\" [ref=e1] [disabled]",
+            "  - button \"1B\" [ref=e2] [disabled]",
+            "  - button \"1C\" [ref=e3] [disabled]",
+            "  - button \"1D\" [ref=e4]",
+        ]
+        .join("\n");
+        assert_eq!(budget(text, 1000), "- list\n  - 3 disabled buttons (\"1A\" … \"1C\")\n  - button \"1D\" [ref=e4]");
+    }
+
+    #[test]
+    fn a_disabled_run_with_children_stays() {
+        let text = [
+            "- button \"1A\" [ref=e1] [disabled]",
+            "- button \"1B\" [ref=e2] [disabled]",
+            "- button \"1C\" [ref=e3] [disabled]",
+            "  - StaticText \"inside\"",
+        ]
+        .join("\n");
+        assert_eq!(budget(text.clone(), 1000), text);
+    }
+
+    #[test]
+    fn cutting_keeps_controls_first() {
+        let mut lines = vec!["- heading \"Results\"".to_owned()];
+        for index in 0..50 {
+            lines.push(format!("  - StaticText \"a long line of text number {index} that says little\""));
+            lines.push(format!("  - link \"Result {index}\" [ref=e{index}]"));
+        }
+        let cut = budget(lines.join("\n"), 1200);
+        assert!(characters(&cut).len() < 1400);
+        assert!(cut.contains("link \"Result 0\""));
+        assert!(cut.contains("heading \"Results\""));
+        assert!(!cut.contains("StaticText"));
+        assert!(cut.ends_with("pass --full."));
+        let links = cut.lines().filter(|line| line.contains("[ref=")).count();
+        assert!(links > 20, "{links} links kept");
+    }
+
+    #[test]
+    fn changes_list_added_changed_and_removed() {
+        let before = [
+            "- textbox \"Date\" [ref=e1] value=\"2026-11-06\"",
+            "- button \"Save\" [ref=e2]",
+            "- link \"Old\" [ref=e3]",
+        ]
+        .join("\n");
+        let after = [
+            "- heading \"Saved\"",
+            "- textbox \"Date\" [ref=e1] value=\"2026-11-09\"",
+            "- button \"Save\" [ref=e2]",
+            "- textbox \"Title\" [ref=e4] [required]",
+        ]
+        .join("\n");
+        assert_eq!(
+            changes(before, after, 4000),
+            "~ textbox \"Date\" [ref=e1] value=\"2026-11-09\" (was value=\"2026-11-06\")\n\
+             + textbox \"Title\" [ref=e4] [required]\n\
+             - link \"Old\" [ref=e3]"
+        );
+    }
+
+    #[test]
+    fn many_added_options_fold() {
+        let before = "- combobox \"Start\" [ref=e1]".to_owned();
+        let mut after = vec!["- combobox \"Start\" [ref=e1] [expanded]".to_owned()];
+        for index in 2..=49 {
+            after.push(format!("  - option \"{index}:00\" [ref=e{index}]"));
+        }
+        assert_eq!(
+            changes(before, after.join("\n"), 4000),
+            "~ combobox \"Start\" [ref=e1] [expanded]\n+ 48 options (\"2:00\" … \"49:00\"; e2…e49)"
+        );
+    }
+
+    #[test]
+    fn many_removed_are_counted() {
+        let before = (1..=11).map(|index| format!("- link \"{index}\" [ref=e{index}]")).collect::<Vec<_>>().join("\n");
+        assert_eq!(changes(before, String::new(), 4000), "- 11 removed: e1 e2 e3 e4 e5 e6 e7 e8 …");
+    }
+
+    #[test]
+    fn nothing_changed() {
+        let text = "- link \"A\" [ref=e1]".to_owned();
+        assert_eq!(changes(text.clone(), text, 4000), "(no visible changes)");
+    }
+
+    #[test]
+    fn changes_are_cut_to_the_limit() {
+        let after = (1..=40)
+            .map(|index| format!("- link \"Link {index}\" [ref=e{index}]\n- button \"B{index}\" [ref=b{index}]"));
+        let report = changes(String::new(), after.collect::<Vec<_>>().join("\n"), 200);
+        assert!(report.ends_with("`snapshot -i` lists them all."));
+        assert!(characters(&report).len() < 300);
+    }
+
+    #[test]
+    fn lines_read_their_parts() {
+        let line = Line::read("    - textbox \"Say \\\"hi\\\"\" [ref=e12] value=\"x\" [disabled]");
+        assert_eq!(line.depth, 2);
+        assert_eq!(line.role, "textbox");
+        assert_eq!(line.reference, Some("e12"));
+        assert!(line.disabled);
+        let plain = Line::read("- StaticText \"Hello\"");
+        assert_eq!(plain.name, Some("Hello"));
+        assert_eq!(plain.priority(), 2);
+    }
+    #[test]
+    fn focus_alone_is_no_change() {
+        let before =
+            "- textbox \"Title\" [ref=e1] value=\"Smoke title\" [focused]\n- button \"Save\" [ref=e2] [disabled]";
+        let after = "- textbox \"Title\" [ref=e1] value=\"Smoke title\"\n- button \"Save\" [ref=e2] [focused]";
+        assert_eq!(changes(before.into(), after.into(), 4000), "~ button \"Save\" [ref=e2] [focused] (was [disabled])");
+    }
+
+    #[test]
+    fn attributes_keep_quoted_values_whole() {
+        assert_eq!(
+            attributes("textbox \"Name\" [ref=e1] value=\"a b [c]\" [required]"),
+            ["[ref=e1]", "value=\"a b [c]\"", "[required]"]
+        );
+    }
+}

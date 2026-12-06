@@ -98,20 +98,20 @@ struct BrowserAgentError: Error {
         case "reload": try await reload(params)
         case "read": try await read(params)
         case "snapshot": try await snapshot(params)
-        case "click": try await click(params)
-        case "fill": try await fill(params)
-        case "type": try await type(params)
-        case "press": try await press(params)
-        case "scroll": try await scroll(params)
+        case "click": try await reportingChanges(params) { try await self.click(params) }
+        case "fill": try await reportingChanges(params) { try await self.fill(params) }
+        case "type": try await reportingChanges(params) { try await self.type(params) }
+        case "press": try await reportingChanges(params) { try await self.press(params) }
+        case "scroll": try await reportingChanges(params) { try await self.scroll(params) }
         case "screenshot": try await screenshot(params)
         case "eval": try await evaluate(params)
         case "wait": try await wait(params)
-        case "hover": try await hover(params)
-        case "dblclick": try await click(params, count: 2)
-        case "choose": try await choose(params)
-        case "check": try await check(params, on: true)
-        case "uncheck": try await check(params, on: false)
-        case "upload": try await upload(params)
+        case "hover": try await reportingChanges(params) { try await self.hover(params) }
+        case "dblclick": try await reportingChanges(params) { try await self.click(params, count: 2) }
+        case "choose": try await reportingChanges(params) { try await self.choose(params) }
+        case "check": try await reportingChanges(params) { try await self.check(params, on: true) }
+        case "uncheck": try await reportingChanges(params) { try await self.check(params, on: false) }
+        case "upload": try await reportingChanges(params) { try await self.upload(params) }
         case "pdf": try await pdf(params)
         case "viewport": try await viewport(params)
         case "history": try history(params)
@@ -129,6 +129,7 @@ struct BrowserAgentError: Error {
         case "pin": try pin(params)
         case "split": try split(params)
         case "commandbar": try commandBar(params)
+        case "batch": try await batch(params)
         case "commands": try commands(params)
         case "command": try command(params)
         case let method where method.hasPrefix("scripts."): try await scripts(method, params)
@@ -267,6 +268,27 @@ struct BrowserAgentError: Error {
 
     func snapshot(_ params: [String: Any]) async throws -> [String: Any] {
         let (model, tab) = try await loadedTarget(params)
+        let (outline, previous) = try await outline(params, model, tab)
+        // An agent reads a budget of the page, what it can act on first; `full` lifts it.
+        let limit = params["full"] as? Bool == true
+            ? UInt32(BrowserAgentSnapshot.maximumLength)
+            : coreAgentSnapshotBudget()
+        var result = pageSummary(model, tab.id)
+        result["snapshot"] = coreAgentBudget(text: outline, limit: limit)
+        result["diff"] = coreAgentBudget(
+            text: previous.map { BrowserAgentSnapshot.diff(from: $0, to: outline) } ?? outline,
+            limit: limit,
+        )
+        return result
+    }
+
+    /// The whole outline of the page or of the element `params` names, and the last one taken with the same scope
+    /// and filter on the same page, for a diff.
+    func outline(
+        _ params: [String: Any],
+        _ model: BrowserChromeModel,
+        _ tab: BrowserChromeModel.Tab,
+    ) async throws -> (outline: String, previous: String?) {
         let interactive = params["interactive"] as? Bool ?? false
         let outline: String
         if await (try? devTools(model, tab.id, "Accessibility.enable")) != nil {
@@ -301,10 +323,7 @@ struct BrowserAgentError: Error {
         let previous = outlines?.outlines[key]
         outlines?.outlines[key] = outline
         outlinesByTab[tab.id] = outlines
-        var result = pageSummary(model, tab.id)
-        result["snapshot"] = outline
-        result["diff"] = previous.map { BrowserAgentSnapshot.diff(from: $0, to: outline) } ?? outline
-        return result
+        return (outline, previous)
     }
 
     // MARK: Acting
@@ -383,11 +402,11 @@ struct BrowserAgentError: Error {
         // A tab behind the shown one draws nothing, so the engine can't aim a pointer press at it; the
         // element gets the same events from a script instead.
         if try await run(model, tab.id, script: "document.visibilityState") as? String == "hidden" {
+            try await waitUntilEnabled(target, model, tab.id)
             _ = try await call(BrowserAgentSnapshot.clickScript, arguments: [count], on: target, model, tab.id)
-            await settleAfterClick(model, tab.id)
             return pageSummary(model, tab.id)
         }
-        let point = try await center(of: target, model, tab.id)
+        let point = try await clickPoint(of: target, params, model, tab.id)
         var events = [("mouseMoved", 0, 0)]
         for click in 1...count {
             events += [("mousePressed", 1, click), ("mouseReleased", 0, click)]
@@ -400,7 +419,6 @@ struct BrowserAgentError: Error {
             }
             _ = try await devTools(model, tab.id, "Input.dispatchMouseEvent", event)
         }
-        await settleAfterClick(model, tab.id)
         return pageSummary(model, tab.id)
     }
 
@@ -466,16 +484,6 @@ struct BrowserAgentError: Error {
         ) else { throw BrowserAgentError("That element is not in the page's accessibility tree.") }
         refsByTab[tab.id] = (tab.urlString, refs)
         return outline
-    }
-
-    /// A click may start a navigation: gives it a moment to show, and waits for the page it started.
-    private func settleAfterClick(_ model: BrowserChromeModel, _ tabID: String) async {
-        let before = model.tabs.first { $0.id == tabID }?.urlString
-        try? await Task.sleep(for: .milliseconds(250))
-        let tab = model.tabs.first { $0.id == tabID }
-        if tab?.isLoading == true || tab?.urlString != before {
-            await waitForLoad(model, tabID)
-        }
     }
 
     // MARK: Private

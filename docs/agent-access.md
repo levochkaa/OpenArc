@@ -13,7 +13,21 @@ Spaces and layout: `openarc spaces`, `openarc space new Work --color '#5B5BF0' -
 
 Open your own tab with `openarc open <url> --background`, so the page the person is looking at stays on screen, and pass `--tab <id>` to later commands. A tab in the background draws nothing, so a click there is sent as the page's own pointer and mouse events from a script rather than through the engine's input; hover and typing go through the engine as usual.
 
-Reading a page: `snapshot -i` lists what can be acted on, `snapshot <@ref|selector>` one part of the page, and `snapshot -i --diff` only the lines that changed since the last snapshot with the same options. Same-site frames show under their frame; cross-site frames run in another process and are left out. `screenshot --annotate` draws each ref's box and name on the picture, `screenshot --element <target>` takes one element, `pdf [path]` prints the page.
+Every action (`click`, `fill`, `type`, `press`, `choose`, `check`, `upload`, `hover`, `scroll`) waits for the page to settle, then answers with what it changed, so an agent goes on without another snapshot:
+
+    Sign up — https://example.com/signup
+    ~ textbox "Email" [ref=e4] value="ada@example.com" (was value="ada@")
+    ~ button "Create account" [ref=e9] (was [disabled])
+    + 48 options ("12:00 AM" … "11:30 PM"; e10…e57)
+    - 11 removed: e11 e12 e13 …
+
+`+` lines are new controls with their refs, `~` changed ones with the states and values they lost in `(was …)`, and `-` removed ones; focus moving alone is no change. They are compared by ref from the `-i` outlines before and after (`Core/openarc-core/src/agent/report.rs`). After a navigation the answer is `url: old → new` and the new page's controls instead; a tab the action opened shows as `opened tab <id>`. Settling means the navigation the action started has loaded, or else that the `fetch` and `XMLHttpRequest` requests the action sent have finished and the DOM has had no changes for 120 ms: at most 1.5 s, or 5 s while requests are out. Style changes alone, as an animation makes, don't count. The watcher wraps `fetch` and `XMLHttpRequest.prototype.send` from just before the action until the page settles, then puts them back. The service polls that from outside the page, since a background tab runs the page's timers late. `--no-changes` (MCP `changes: false`) skips the report.
+
+A click first waits up to 1.5 s for a disabled control to turn on, then checks that the point it aims at belongs to the element. Something on top, such as a cookie banner or a dialog, is named in the error instead of being clicked; a sticky bar gets one scroll to the middle first.
+
+`openarc batch` reads command lines from standard input and runs them in order on one connection, stopping at the first that fails (`--keep-going` runs the rest); MCP's `browser_batch` takes the same lines as `commands`. Each step prints its own answer under its line.
+
+Reading a page: `snapshot -i` lists what can be acted on, `snapshot <@ref|selector>` one part of the page, and `snapshot -i --diff` only the lines that changed since the last snapshot with the same options. A snapshot longer than 12,000 characters is cut to that: runs of three or more disabled controls fold into one line, then controls are kept first, then headings and other landmarks, then text, in page order, and a last line says what was left out. `--full` prints all of it, up to 120,000 characters. Same-site frames show under their frame; cross-site frames run in another process and are left out. `screenshot --annotate` draws each ref's box and name on the picture, `screenshot --element <target>` takes one element, `pdf [path]` prints the page.
 
 Forms: `fill`, `choose <target> <option>` for list boxes, `check` and `uncheck`, `upload <target> <file>`, `hover`, `dblclick`. Layout checks: `viewport 390 844 --mobile`, then `viewport --reset`.
 

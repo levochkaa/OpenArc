@@ -1,0 +1,201 @@
+// BrowserAgentService+Changes.swift
+
+import Foundation
+
+// MARK: - Settling and reporting changes
+
+/// An action waits for the page to settle, then answers with what it changed: the controls it added, changed and
+/// removed, a new page's controls when it loaded one, and tabs it opened. The agent goes on from that answer
+/// instead of taking another snapshot.
+extension BrowserAgentService {
+    /// How long the page must go without a DOM change or a finished request to count as settled; the longest
+    /// wait for that, and the longest while requests the action sent are still out (a long poll never ends).
+    static let quietSpan = 0.12
+    static let quietLimit = 1.5
+    static let pendingLimit = 5.0
+    /// How long a click waits for a disabled control to turn on.
+    static let enabledLimit = 1.5
+
+    /// Runs an action, waits for the page to settle and adds `changes` to its result unless `params["changes"]`
+    /// is false.
+    func reportingChanges(
+        _ params: [String: Any],
+        _ action: () async throws -> [String: Any],
+    ) async throws -> [String: Any] {
+        let (model, tab) = try await loadedTarget(params)
+        let reports = params["changes"] as? Bool ?? true
+        let startURL = tab.urlString
+        let tabsBefore = Set(model.tabs.map(\.id))
+        let before = reports ? await controls(model, tab) : nil
+        // Watching starts before the action, so the requests it sends count.
+        _ = try? await run(model, tab.id, script: coreAgentQuietWatchScript(key: quietKey))
+        var result: [String: Any]
+        do {
+            result = try await action()
+        } catch {
+            _ = try? await run(model, tab.id, script: coreAgentQuietPollScript(key: quietKey, stop: true))
+            throw error
+        }
+        await settle(model, tab.id, from: startURL)
+        guard reports else { return result }
+        var report = [String]()
+        for opened in model.tabs where !tabsBefore.contains(opened.id) {
+            report.append("opened tab \(opened.id): \(opened.urlString)")
+        }
+        guard let current = model.tabs.first(where: { $0.id == tab.id }) else {
+            report.append("the tab closed")
+            result["changes"] = report.joined(separator: "\n")
+            return result
+        }
+        result.merge(pageSummary(model, tab.id)) { _, summary in summary }
+        if current.urlString != startURL {
+            report.append("url: \(startURL) → \(current.urlString)")
+            if let after = await controls(model, current) {
+                report.append(after.isEmpty
+                    ? "(the page has no controls; `read` prints its text)"
+                    : coreAgentBudget(text: after, limit: coreAgentPageChangeBudget()))
+            }
+        } else if let before, let after = await controls(model, current) {
+            report.append(coreAgentChanges(before: before, after: after, limit: coreAgentChangesBudget()))
+        }
+        result["changes"] = report.joined(separator: "\n")
+        return result
+    }
+
+    /// The page's `-i` outline, whole.
+    private func controls(_ model: BrowserChromeModel, _ tab: BrowserChromeModel.Tab) async -> String? {
+        try? await outline(["tab": tab.id, "interactive": true], model, tab).outline
+    }
+
+    /// Waits for a navigation the action started, then for the requests it sent to finish and the DOM to stay
+    /// unchanged for `quietSpan`: at most `quietLimit`, or `pendingLimit` while requests are out. The wait is
+    /// polled from here, as a hidden tab runs the page's own timers late.
+    func settle(_ model: BrowserChromeModel, _ tabID: String, from url: String) async {
+        try? await Task.sleep(for: .milliseconds(60))
+        let tab = model.tabs.first { $0.id == tabID }
+        if tab?.isLoading == true || tab?.urlString != url {
+            // A new document has no watcher: its load is the wait.
+            await waitForLoad(model, tabID)
+            return
+        }
+        let start = Date()
+        while true {
+            let elapsed = Date().timeIntervalSince(start)
+            guard let state = try? await run(
+                model,
+                tabID,
+                script: coreAgentQuietPollScript(key: quietKey, stop: false),
+            ) as? [String: Any],
+                  let quiet = state["quiet"] as? Double
+            else { return }
+            let pending = state["pending"] as? Int ?? 0
+            if pending == 0, quiet >= Self.quietSpan * 1000 { break }
+            if elapsed >= (pending > 0 ? Self.pendingLimit : Self.quietLimit) { break }
+            // A request the action sent may load another page.
+            if model.tabs.first(where: { $0.id == tabID })?.urlString != url {
+                await waitForLoad(model, tabID)
+                return
+            }
+            try? await Task.sleep(for: .milliseconds(40))
+        }
+        _ = try? await run(model, tabID, script: coreAgentQuietPollScript(key: quietKey, stop: true))
+    }
+
+    private var quietKey: String {
+        scriptRefsKey + "Quiet"
+    }
+
+    /// Where a click on `target` lands: its centre, once the element is enabled and nothing covers that point. A
+    /// covered element is scrolled to the middle once, as a sticky bar may sit over it, before the click is refused.
+    func clickPoint(
+        of target: [String: Any],
+        _ params: [String: Any],
+        _ model: BrowserChromeModel,
+        _ tabID: String,
+    ) async throws -> (x: Double, y: Double) {
+        try await waitUntilEnabled(target, model, tabID)
+        var point = try await center(of: target, model, tabID)
+        for attempt in 0..<2 {
+            let check = try await call(
+                coreAgentClickCheckFunction(),
+                arguments: [point.x, point.y],
+                on: target,
+                model,
+                tabID,
+            ) as? [String: Any]
+            guard let covered = check?["covered"] as? String else { return point }
+            guard attempt == 0 else {
+                let name = params["ref"] as? String ?? params["selector"] as? String ?? "That element"
+                throw BrowserAgentError(
+                    "\(name) is covered by \(covered). Close or answer that first (`snapshot -i` lists its "
+                        + "controls), or scroll the page.",
+                )
+            }
+            _ = try await call(
+                "function() { this.scrollIntoView({block: 'center', inline: 'center', behavior: 'instant'}); }",
+                on: target,
+                model,
+                tabID,
+            )
+            point = try await center(of: target, model, tabID)
+        }
+        return point
+    }
+
+    /// Waits up to `enabledLimit` for a disabled control to turn on, as a form often enables its button a moment
+    /// after the last field is filled.
+    func waitUntilEnabled(_ target: [String: Any], _ model: BrowserChromeModel, _ tabID: String) async throws {
+        let start = Date()
+        while true {
+            let check = try await call(
+                coreAgentClickCheckFunction(),
+                arguments: [-1, -1],
+                on: target,
+                model,
+                tabID,
+            ) as? [String: Any]
+            guard check?["disabled"] as? Bool == true else { return }
+            guard Date().timeIntervalSince(start) < Self.enabledLimit else {
+                throw BrowserAgentError("That control is disabled. Fill what the form still needs first.")
+            }
+            try? await Task.sleep(for: .milliseconds(150))
+        }
+    }
+
+    /// Runs `params["steps"]` (`{method, params, line}`) in order on one connection, stopping at the first that fails
+    /// unless `keepGoing`; each answers with its own result or error.
+    func batch(_ params: [String: Any]) async throws -> [[String: Any]] {
+        guard let steps = params["steps"] as? [[String: Any]], !steps.isEmpty else {
+            throw BrowserAgentError("Missing steps.")
+        }
+        let keepGoing = params["keepGoing"] as? Bool ?? false
+        var answers = [[String: Any]]()
+        var failed = false
+        for step in steps {
+            let method = step["method"] as? String ?? ""
+            var stepParams = step["params"] as? [String: Any] ?? [:]
+            if stepParams["profile"] == nil, let profile = params["profile"] {
+                stepParams["profile"] = profile
+            }
+            var answer: [String: Any] = ["method": method, "line": step["line"] as? String ?? method]
+            if stepParams["showDiff"] as? Bool == true {
+                answer["showDiff"] = true
+            }
+            if failed {
+                answer["skipped"] = true
+            } else if method == "batch" {
+                answer["error"] = "A batch can't hold another batch."
+                failed = !keepGoing
+            } else {
+                do {
+                    answer["result"] = try await handle(method: method, params: stepParams)
+                } catch {
+                    answer["error"] = (error as? BrowserAgentError)?.message ?? error.localizedDescription
+                    failed = !keepGoing
+                }
+            }
+            answers.append(answer)
+        }
+        return answers
+    }
+}

@@ -43,6 +43,9 @@ enum AgentPage: String, CaseIterable, CustomTestStringConvertible {
             return json(["quads": [[10, 20, 30, 20, 30, 40, 10, 40]]])
         case "DOM.resolveNode":
             return json(["object": ["objectId": "field"]])
+        case "Runtime.callFunctionOn":
+            let value = script(params["functionDeclaration"] as? String ?? "")
+            return json(["result": ["type": "object", "value": value ?? NSNull()]])
         case "Accessibility.getFullAXTree":
             return json(["nodes": [
                 ["nodeId": "1", "role": ["value": "RootWebArea"], "childIds": ["2"]],
@@ -88,9 +91,19 @@ enum AgentPage: String, CaseIterable, CustomTestStringConvertible {
     return (service, driver)
 }
 
-/// The page's point for an element script: the middle of #go, as the DevTools page's quad has it.
+/// The page's point for an element script: the middle of #go, as the DevTools page's quad has it. Nothing covers
+/// it and it is enabled.
 private func elementCenter(_ expression: String) -> Any? {
-    expression.contains("getClientRects") ? [20.0, 30.0] : nil
+    if expression.contains("getClientRects") { return [20.0, 30.0] }
+    return clickCheck(expression, answer: nil)
+}
+
+/// The answer to the check a click makes before pressing: `answer` (`nil` for "go ahead"), wrapped as a page
+/// without DevTools returns an element script's value.
+private func clickCheck(_ expression: String, answer: [String: Any]?) -> Any? {
+    guard expression.contains("elementFromPoint") else { return nil }
+    guard expression.contains("const e =") else { return answer }
+    return ["found": true, "value": answer.map { $0 as Any } ?? NSNull()]
 }
 
 @MainActor private func mouseEvents(_ driver: FakeBrowserTabDriver) -> [[String: Any]] {
@@ -132,14 +145,18 @@ private func elementCenter(_ expression: String) -> Any? {
             cleared = calls.contains("Runtime.callFunctionOn")
         }
         #expect(cleared)
-        #expect(calls.last == "Input.insertText")
-        #expect(driver.devToolsCalls.last?.params["text"] as? String == "hello")
+        // The change report reads the page after typing, so the text is the last input, not the last call.
+        #expect(calls.last { $0.hasPrefix("Input.") } == "Input.insertText")
+        #expect(driver.devToolsCalls.last { $0.method == "Input.insertText" }?.params["text"] as? String == "hello")
     }
 
     @Test(arguments: AgentPage.allCases) func aSnapshotRefLeadsTheNextClick(page: AgentPage) async throws {
         let (service, driver) = makeAgent(page) { expression in
             if expression.contains("store.byRef") {
                 return #"- button "Go" [ref=e1]"#
+            }
+            if expression.contains("elementFromPoint") {
+                return clickCheck(expression, answer: nil)
             }
             if expression.contains(#"byRef.get("e1")"#) {
                 return [20.0, 30.0]
@@ -158,6 +175,59 @@ private func elementCenter(_ expression: String) -> Any? {
             _ = try await service.handle(method: "click", params: ["ref": "@e9"])
         }
         #expect(error?.message == "No @e9 on this page. Take a fresh snapshot.")
+    }
+
+    @Test(arguments: AgentPage.allCases) func aCoveredClickNamesWhatCoversIt(page: AgentPage) async {
+        let (service, driver) = makeAgent(page) { expression in
+            if expression.contains("getClientRects") { return [20.0, 30.0] }
+            if expression.contains("scrollIntoView"), !expression.contains("elementFromPoint") {
+                return expression.contains("const e =") ? ["found": true] : nil
+            }
+            return clickCheck(expression, answer: ["covered": #"dialog "Cookies""#])
+        }
+        let error = await #expect(throws: BrowserAgentError.self) {
+            _ = try await service.handle(method: "click", params: ["selector": "#go"])
+        }
+        #expect(error?.message.hasPrefix(#"#go is covered by dialog "Cookies"."#) == true)
+        #expect(mouseEvents(driver).filter { $0["type"] as? String == "mousePressed" }.isEmpty)
+    }
+
+    @Test(arguments: AgentPage.allCases) func anActionReportsTheControlsItAdded(page: AgentPage) async throws {
+        var clicked = false
+        let (service, driver) = makeAgent(page) { expression in
+            if expression.contains("store.byRef") {
+                return clicked ? "- button \"Go\" [ref=e1]\n- link \"Result\" [ref=e2]" : "- button \"Go\" [ref=e1]"
+            }
+            if expression.contains("pending") { return ["quiet": 500.0, "pending": 0] }
+            return elementCenter(expression)
+        }
+        let answer = driver.devToolsAnswer
+        driver.devToolsAnswer = { method, params in
+            if method == "Input.dispatchMouseEvent" { clicked = true }
+            return answer?(method, params)
+        }
+        let result = try await service.handle(method: "click", params: ["selector": "#go"]) as? [String: Any]
+        if page == .scriptsOnly {
+            #expect(result?["changes"] as? String == #"+ link "Result" [ref=e2]"#)
+        } else {
+            // The DevTools page's tree is the same before and after.
+            #expect(result?["changes"] as? String == "(no visible changes)")
+        }
+        let quiet = try await service.handle(method: "click", params: ["selector": "#go", "changes": false])
+        #expect((quiet as? [String: Any])?["changes"] == nil)
+    }
+
+    @Test func aBatchStopsAtTheFirstFailure() async throws {
+        let (service, _) = makeAgent(.devTools, script: elementCenter)
+        let answers = try await service.handle(method: "batch", params: ["steps": [
+            ["method": "type", "params": ["text": "a", "changes": false], "line": "type a"],
+            ["method": "click", "params": ["selector": "#nothing"], "line": "click #nothing"],
+            ["method": "press", "params": ["key": "Enter"], "line": "press Enter"],
+        ]]) as? [[String: Any]]
+        #expect(answers?.count == 3)
+        #expect(answers?[0]["result"] != nil)
+        #expect(answers?[1]["error"] as? String == "Nothing matches #nothing.")
+        #expect(answers?[2]["skipped"] as? Bool == true)
     }
 
     @Test(arguments: AgentPage.allCases) func keysAndTextGoThroughInput(page: AgentPage) async throws {

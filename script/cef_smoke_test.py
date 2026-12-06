@@ -178,6 +178,20 @@ class QuietHandler(http.server.SimpleHTTPRequestHandler):
         self.send_header("Cache-Control", "no-store")
         super().end_headers()
 
+    def do_GET(self) -> None:
+        # `/slow?ms=N` answers after N ms, as a slow API does.
+        if self.path.startswith("/slow"):
+            query = dict(part.split("=", 1) for part in self.path.partition("?")[2].split("&") if "=" in part)
+            time.sleep(min(int(query.get("ms", "500")), 10000) / 1000)
+            body = b'["Alpha", "Beta", "Gamma"]'
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+            return
+        super().do_GET()
+
 
 class FixtureServer:
     def __init__(self, directory: Path):
@@ -856,6 +870,7 @@ class SmokeTest:
         self.check("webassembly", self.check_webassembly)
         self.check("proprietary-codecs", self.check_codecs)
         self.check("agent-actions", self.check_agent_actions)
+        self.check("agent-changes", self.check_agent_changes)
         self.check("extension-sees-tabs", self.check_extension_tabs, needs=("chromium-extensions", "extension-tab-list"))
         self.check("passkeys", self.check_passkeys, needs=("webauthn",))
         self.check("media-devices", self.check_media_devices)
@@ -1336,6 +1351,66 @@ class SmokeTest:
         return {"evidence": f"snapshot gave 4 refs; fill + type wrote 'smoketest'; Enter, the Go click ({activation}), "
                             f"the checkbox and a click 3000 px down (scrolled to {far['scrolled']}) arrived as "
                             "trusted events", **details}
+
+    def check_agent_changes(self) -> dict:
+        """Actions answer with what they changed after the page settles; a covered or disabled target is handled;
+        a batch runs several commands in one call."""
+        tab = self.open_tab("agent-changes", self.server.url("agent-changes.html"))
+        self.select(tab)
+        steps: dict = {}
+        outline = self.instance.cli("snapshot", "--tab", tab, "-i")["snapshot"]
+        refs = {}
+        for role, name in (("textbox", "Title"), ("button", "Save"), ("button", "Load results"),
+                           ("button", "Under the banner"), ("button", "Accept"), ("link", "Next page")):
+            found = re.search(rf'- {role} "{name}" \[ref=(e\d+)\]', outline)
+            if not found:
+                raise CheckFailed(f"the interactive snapshot has no {role} \"{name}\" with a ref",
+                                  {"snapshot": outline})
+            refs[name] = "@" + found.group(1)
+        wrong = {}
+        # Results come from a 700 ms request: settling waits for it, and the answer lists them with refs.
+        loaded = self.instance.cli("click", "--tab", tab, refs["Load results"])
+        steps["load"] = loaded.get("changes")
+        if not re.search(r'^\+ link "Gamma" \[ref=e\d+\]', steps["load"] or "", re.M):
+            wrong["load"] = steps["load"]
+        # The banner covers this button: the click fails and names it instead of landing on the banner.
+        try:
+            self.instance.cli("click", "--tab", tab, refs["Under the banner"])
+            wrong["covered"] = "the click went through"
+        except RuntimeError as error:
+            steps["covered"] = str(error)
+            if "Cookies" not in str(error):
+                wrong["covered"] = str(error)
+        # One batch: fill the title, wait out Save's 400 ms delay, click it, accept the banner.
+        env = dict(os.environ, OPENARC_AGENT_SOCKET=self.instance.socket)
+        script = (f'fill --tab {tab} {refs["Title"]} "Smoke title"\n'
+                  f'click --tab {tab} {refs["Save"]}\n'
+                  f'click --tab {tab} {refs["Accept"]}\n')
+        batch = subprocess.run([str(self.instance.cli_path), "batch"], input=script, text=True,
+                               capture_output=True, timeout=60, env=env, check=False)
+        steps["batch"] = batch.stdout.strip()
+        if batch.returncode != 0 or "failed:" in batch.stdout or "[3] click" not in batch.stdout:
+            wrong["batch"] = (batch.stdout + batch.stderr).strip()[:600]
+        if "- button \"Accept\"" not in batch.stdout and "removed" not in batch.stdout:
+            wrong["batch-accept"] = "accepting the banner did not report it gone"
+        page = self.instance.eval("window.smoke", tab) or {}
+        steps["page"] = page
+        if (page.get("saved") or {}).get("title") != "Smoke title":
+            wrong["saved"] = page.get("saved")
+        # A navigation answers with the new address and the new page's controls.
+        moved = self.instance.cli("click", "--tab", tab, refs["Next page"])
+        steps["navigate"] = moved.get("changes")
+        if "two.html" not in (steps["navigate"] or "").split("\n")[0]:
+            wrong["navigate"] = steps["navigate"]
+        self.instance.cli("close", tab)
+        details = {"method": "agent-changes.html: results from a 700 ms request after a click, a Save button enabled "
+                             "400 ms after typing, a fixed cookie banner over a button, a link to two.html",
+                   "steps": steps}
+        if wrong:
+            raise CheckFailed(f"unexpected answers: {wrong}", details)
+        return {"evidence": "the late results came back as + links with refs; the covered click named the "
+                            "Cookies dialog; a 3-step batch filled, waited for Save and accepted the banner; "
+                            "the link answered with url: … two.html", **details}
 
     def check_extension_tabs(self) -> dict:
         tab = self.start_tab()

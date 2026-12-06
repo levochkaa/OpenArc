@@ -177,6 +177,24 @@ pub fn command(arguments: Vec<String>) -> CoreAgentCliCommand {
             }
         }
         Some("mcp") => CoreAgentCliCommand::Mcp,
+        Some("batch") => {
+            let mut script = String::new();
+            if let Err(error) = std::io::Read::read_to_string(&mut std::io::stdin(), &mut script) {
+                return CoreAgentCliCommand::Failure { message: format!("Can't read the commands: {error}") };
+            }
+            let json = arguments.iter().any(|argument| argument == "--json");
+            let keep_going = arguments.iter().any(|argument| argument == "--keep-going");
+            match batch(&script.lines().collect::<Vec<_>>(), keep_going) {
+                Ok(params) => CoreAgentCliCommand::Request {
+                    method: "batch".into(),
+                    params: Value::Object(params).to_string(),
+                    json,
+                    show_diff: false,
+                    path_keys: Vec::new(),
+                },
+                Err(message) => CoreAgentCliCommand::Failure { message },
+            }
+        }
         Some(_) => match parse(&arguments) {
             Ok((method, params, json)) => {
                 let show_diff = params.get("showDiff") == Some(&Value::Bool(true));
@@ -224,6 +242,9 @@ fn parse(arguments: &[String]) -> Result<(String, Map<String, Value>, bool), Str
             }
             "--annotate" | "--background" | "--close" | "--diff" | "--full" | "--landscape" | "--mobile"
             | "--reset" | "-i" => flags.push(argument),
+            "--no-changes" => {
+                params.insert("changes".into(), false.into());
+            }
             "--color" | "--element" | "--icon" | "--limit" | "--profile" | "--title" => {
                 index += 1;
                 let value = arguments.get(index).ok_or_else(|| format!("{argument} needs a value."))?;
@@ -280,6 +301,9 @@ fn parse(arguments: &[String]) -> Result<(String, Map<String, Value>, bool), Str
             }
             if flag("--diff") {
                 params.insert("showDiff".into(), true.into());
+            }
+            if flag("--full") {
+                params.insert("full".into(), true.into());
             }
         }
         "read" | "wait" => {
@@ -406,6 +430,143 @@ fn parse(arguments: &[String]) -> Result<(String, Map<String, Value>, bool), Str
         _ => {}
     }
     Ok((method.to_owned(), params, json))
+}
+
+// MARK: - Batches
+
+/// A line of a batch as a shell splits it: words between spaces, quotes keeping spaces, backslash escaping the next
+/// character outside single quotes.
+fn words(line: &str) -> Result<Vec<String>, String> {
+    let mut words = Vec::new();
+    let mut word = String::new();
+    let mut started = false;
+    let mut quote: Option<char> = None;
+    let mut characters = line.chars();
+    while let Some(character) = characters.next() {
+        match (quote, character) {
+            (Some(open), close) if open == close => quote = None,
+            (Some('\''), other) => word.push(other),
+            (_, '\\') => {
+                word.push(characters.next().ok_or("A line ends with a backslash.")?);
+                started = true;
+            }
+            (Some(_), other) => word.push(other),
+            (None, '"' | '\'') => {
+                quote = Some(character);
+                started = true;
+            }
+            (None, space) if space.is_whitespace() => {
+                if started || !word.is_empty() {
+                    words.push(std::mem::take(&mut word));
+                }
+                started = false;
+            }
+            (None, other) => word.push(other),
+        }
+    }
+    if quote.is_some() {
+        return Err(format!("A quote is left open in: {line}"));
+    }
+    if started || !word.is_empty() {
+        words.push(word);
+    }
+    Ok(words)
+}
+
+/// A path as the shell meant it: `~` is the home folder, a relative path starts in the working folder.
+fn absolute(path: &str) -> String {
+    let home = std::env::var("HOME").unwrap_or_default();
+    let expanded = if path == "~" {
+        home
+    } else if let Some(rest) = path.strip_prefix("~/") {
+        format!("{home}/{rest}")
+    } else {
+        path.to_owned()
+    };
+    if expanded.starts_with('/') {
+        return expanded;
+    }
+    std::env::current_dir().map_or(expanded.clone(), |folder| folder.join(&expanded).to_string_lossy().into_owned())
+}
+
+/// The `batch` request for command lines as `openarc` takes them, without the tool's name; blank lines and lines
+/// starting with `#` are left out. The browser runs them in order and stops at the first failure unless
+/// `keep_going`.
+fn batch(lines: &[&str], keep_going: bool) -> Result<Map<String, Value>, String> {
+    let mut steps = Vec::new();
+    for line in lines {
+        let line = line.trim();
+        if line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+        let mut arguments = words(line)?;
+        if arguments.first().map(String::as_str) == Some("openarc") {
+            arguments.remove(0);
+        }
+        if matches!(
+            arguments.first().map(String::as_str),
+            Some("batch" | "mcp" | "skill" | "scripts" | "themes" | "plugins")
+        ) {
+            return Err(format!("A batch can't run `{line}`."));
+        }
+        let (method, mut params, _) = parse(&arguments).map_err(|message| format!("{line}: {message}"))?;
+        if let Some(Value::String(path)) = params.get_mut("path") {
+            *path = absolute(path);
+        }
+        if let Some(Value::Array(files)) = params.get_mut("files") {
+            for file in files.iter_mut() {
+                if let Some(path) = file.as_str() {
+                    *file = absolute(path).into();
+                }
+            }
+        }
+        steps.push(serde_json::json!({"method": method, "params": params, "line": line}));
+    }
+    if steps.is_empty() {
+        return Err("Give the commands on standard input, one per line.".into());
+    }
+    let mut params = Map::new();
+    params.insert("steps".into(), steps.into());
+    params.insert("keepGoing".into(), keep_going.into());
+    Ok(params)
+}
+
+/// What an action did, as an agent reads it: the page, then the changes it made.
+fn action_report(value: &Value) -> Option<String> {
+    let members = value.as_object()?;
+    let changes = members.get("changes")?.as_str()?;
+    let title = members.get("title").and_then(Value::as_str).unwrap_or_default();
+    let url = members.get("url").and_then(Value::as_str).unwrap_or_default();
+    let page = match (title.is_empty(), url.is_empty()) {
+        (true, true) => String::new(),
+        (true, false) => format!("{url}\n"),
+        (false, true) => format!("{title}\n"),
+        (false, false) => format!("{title} — {url}\n"),
+    };
+    Some(format!("{page}{changes}"))
+}
+
+/// Each step of a batch under its command line, then what failed or did not run.
+fn batch_output(value: &Value) -> String {
+    let mut text = String::new();
+    for (index, step) in value.as_array().into_iter().flatten().enumerate() {
+        let line = step["line"].as_str().unwrap_or_default();
+        text += &format!("[{}] {line}\n", index + 1);
+        if let Some(error) = step["error"].as_str() {
+            text += &format!("failed: {error}\n");
+        } else if step["skipped"] == Value::Bool(true) {
+            text += "not run\n";
+        } else {
+            let method = step["method"].as_str().unwrap_or_default().to_owned();
+            let diff = step["showDiff"] == Value::Bool(true);
+            let result = step.get("result").cloned().unwrap_or(Value::Null);
+            text += &output(method, result.to_string(), false, diff);
+            if !text.ends_with('\n') {
+                text.push('\n');
+            }
+        }
+    }
+    text
 }
 
 // MARK: - Output as Foundation printed it
@@ -609,8 +770,12 @@ pub fn output(method: String, result: String, json: bool, diff: bool) -> String 
     if let Some(readable) = customize::output(&method, &value) {
         return readable;
     }
+    if let Some(report) = action_report(&value) {
+        return report + "\n";
+    }
     match method.as_str() {
         "snapshot" => text(if diff { "diff" } else { "snapshot" }),
+        "batch" => batch_output(&value),
         "read" => text("text"),
         "tabs" => lines(&|tab| {
             let marker = if as_bool(tab.get("selected")) == Some(true) { "*" } else { " " };
@@ -742,6 +907,20 @@ pub fn mcp_step(line: String) -> CoreAgentMcpStep {
             {
                 path_keys.push("files".to_owned());
             }
+            if method == "batch" {
+                let lines: Vec<&str> = arguments
+                    .get("commands")
+                    .and_then(Value::as_array)
+                    .map(|commands| commands.iter().filter_map(Value::as_str).collect())
+                    .unwrap_or_default();
+                let keep_going = arguments.get("keepGoing") == Some(&Value::Bool(true));
+                match batch(&lines, keep_going) {
+                    Ok(params) => arguments = params,
+                    Err(message) => {
+                        return CoreAgentMcpStep::Reply { line: error_reply(id, -32602, message) };
+                    }
+                }
+            }
             let show_diff = method == "snapshot" && arguments.remove("diff") == Some(Value::Bool(true));
             return CoreAgentMcpStep::Call {
                 id: id.to_string(),
@@ -784,13 +963,15 @@ pub fn mcp_tool_reply(id: String, result: String, show_diff: bool) -> String {
     {
         content.push(serde_json::json!({"type": "image", "data": image, "mimeType": "image/png"}));
     }
-    let text = result
-        .as_object()
-        .and_then(|members| {
-            [if show_diff { "diff" } else { "snapshot" }, "text", "markdown"]
-                .iter()
-                .find_map(|key| members.get(*key).and_then(Value::as_str))
-                .map(str::to_owned)
+    let text = action_report(&result)
+        .or_else(|| result.as_array().filter(|_| is_batch(&result)).map(|_| batch_output(&result)))
+        .or_else(|| {
+            result.as_object().and_then(|members| {
+                [if show_diff { "diff" } else { "snapshot" }, "text", "markdown"]
+                    .iter()
+                    .find_map(|key| members.get(*key).and_then(Value::as_str))
+                    .map(str::to_owned)
+            })
         })
         .unwrap_or_else(|| match &result {
             Value::Object(_) | Value::Array(_) => compact(&result),
@@ -798,6 +979,11 @@ pub fn mcp_tool_reply(id: String, result: String, show_diff: bool) -> String {
         });
     content.push(serde_json::json!({"type": "text", "text": text}));
     reply(&id, serde_json::json!({"content": content}))
+}
+
+/// A batch's answer: steps that each carry their command line.
+fn is_batch(value: &Value) -> bool {
+    value.as_array().is_some_and(|steps| !steps.is_empty() && steps.iter().all(|step| step.get("line").is_some()))
 }
 
 /// The answer to a tool call the browser could not answer.
@@ -859,7 +1045,7 @@ mod tests {
                 }
                 Err(message) => json!({"error": message}),
             };
-            let mut wanted = want["parse"].clone();
+            let mut wanted = updated_texts(&want["parse"]);
             if let Some(params) = wanted.get("params").and_then(Value::as_str) {
                 wanted["params"] = normalized(serde_json::from_str(params).unwrap());
             }
@@ -872,7 +1058,7 @@ mod tests {
                 case["json"].as_bool().unwrap(),
                 case["diff"].as_bool().unwrap(),
             );
-            if printed != want["output"].as_str().unwrap() {
+            if printed != updated_texts(&want["output"]).as_str().unwrap() {
                 failures.push(format!(
                     "output {} {}:\n  got  {printed:?}\n  want {:?}",
                     case["method"], case["result"], want["output"]
@@ -899,6 +1085,22 @@ mod tests {
         }
         // A number the old tool could not send crashed it; now the command fails with a message.
         assert!(matches!(command(vec!["scroll".into(), "inf".into()]), CoreAgentCliCommand::Failure { .. }));
+    }
+
+    /// The Swift tool's usage and guide in `value`'s strings, replaced by today's: the fixtures hold the texts as
+    /// the Swift tool had them (`tests/fixtures/agent-cli-swift-*`), and the texts have grown since.
+    fn updated_texts(value: &Value) -> Value {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
+        let old_usage = std::fs::read_to_string(root.join("agent-cli-swift-usage.txt")).unwrap();
+        let old_skill = std::fs::read_to_string(root.join("agent-cli-swift-skill.md")).unwrap();
+        match value {
+            Value::String(text) => text.replace(&old_usage, USAGE).replace(&old_skill, SKILL_GUIDE).into(),
+            Value::Array(items) => Value::Array(items.iter().map(updated_texts).collect()),
+            Value::Object(members) => {
+                Value::Object(members.iter().map(|(key, value)| (key.clone(), updated_texts(value))).collect())
+            }
+            other => other.clone(),
+        }
     }
 
     /// A reply as a value; a text that is JSON compares as JSON, since Swift wrote its keys in hash order.
@@ -965,9 +1167,30 @@ mod tests {
                         let arguments: Value = serde_json::from_str(arguments).unwrap();
                         json!(format!("CALL {method} {} {show_diff}", normalized(arguments)))
                     }
-                    None => reply_value(line),
+                    None => updated_texts(&reply_value(line)),
                 })
                 .collect();
+            // The catalog has grown since the Swift server: every tool and argument it had must still be there.
+            if let (Some(got_tools), Some(wanted_tools)) = (
+                got.first().and_then(|reply| reply.pointer("/result/tools")).and_then(Value::as_array),
+                wanted.first().and_then(|reply| reply.pointer("/result/tools")).and_then(Value::as_array),
+            ) {
+                for tool in wanted_tools {
+                    let found = got_tools.iter().find(|candidate| candidate["name"] == tool["name"]);
+                    let kept = found.is_some_and(|found| {
+                        found["inputSchema"]["required"] == tool["inputSchema"]["required"]
+                            && tool["inputSchema"]["properties"]
+                                .as_object()
+                                .into_iter()
+                                .flatten()
+                                .all(|(key, _)| found["inputSchema"]["properties"].get(key).is_some())
+                    });
+                    if !kept {
+                        failures.push(format!("{line}: {} changed: {found:?}", tool["name"]));
+                    }
+                }
+                continue;
+            }
             if got != wanted {
                 failures.push(format!("{line}:\n  got  {got:?}\n  want {wanted:?}"));
             }
@@ -978,5 +1201,55 @@ mod tests {
             failures.len(),
             failures[..failures.len().min(5)].join("\n")
         );
+    }
+    #[test]
+    fn batch_lines_split_as_a_shell_does() {
+        assert_eq!(words(r#"fill @e3 "Ada Lovelace""#).unwrap(), ["fill", "@e3", "Ada Lovelace"]);
+        assert_eq!(words(r"type it\'s").unwrap(), ["type", "it's"]);
+        assert_eq!(words("eval 'a \\ b'").unwrap(), ["eval", "a \\ b"]);
+        assert_eq!(words(r#"fill @e1 """#).unwrap(), ["fill", "@e1", ""]);
+        assert!(words("fill @e1 \"open").is_err());
+    }
+
+    #[test]
+    fn a_batch_sends_its_steps() {
+        let params = batch(&["# sign up", "openarc fill @e3 \"Ada\"", "", "click @e5 --no-changes"], false).unwrap();
+        assert_eq!(params["keepGoing"], json!(false));
+        assert_eq!(
+            params["steps"],
+            json!([
+                {"method": "fill", "params": {"ref": "@e3", "text": "Ada"}, "line": "openarc fill @e3 \"Ada\""},
+                {"method": "click", "params": {"ref": "@e5", "changes": false}, "line": "click @e5 --no-changes"},
+            ])
+        );
+        assert!(batch(&["batch"], false).is_err());
+        assert!(batch(&["# nothing"], false).is_err());
+    }
+
+    #[test]
+    fn actions_print_what_changed() {
+        let result =
+            json!({"tab": "t1", "title": "Form", "url": "https://a.test/", "changes": "+ button \"Save\" [ref=e9]"});
+        assert_eq!(
+            output("click".into(), result.to_string(), false, false),
+            "Form — https://a.test/\n+ button \"Save\" [ref=e9]\n"
+        );
+        let steps = json!([
+            {"line": "click @e1", "method": "click", "result": {"title": "", "url": "https://a.test/", "changes": "(no visible changes)"}},
+            {"line": "click @e2", "method": "click", "error": "No @e2 on this page."},
+            {"line": "read", "method": "read", "skipped": true},
+        ]);
+        assert_eq!(
+            output("batch".into(), steps.to_string(), false, false),
+            "[1] click @e1\nhttps://a.test/\n(no visible changes)\n[2] click @e2\nfailed: No @e2 on this page.\n[3] read\nnot run\n"
+        );
+        let reply: Value = serde_json::from_str(&mcp_tool_reply("1".into(), steps.to_string(), false)).unwrap();
+        assert!(reply["result"]["content"][0]["text"].as_str().unwrap().starts_with("[1] click @e1"));
+    }
+
+    #[test]
+    fn snapshots_take_full() {
+        let (_, params, _) = parse(&["snapshot".into(), "-i".into(), "--full".into()]).unwrap();
+        assert_eq!(params["full"], json!(true));
     }
 }

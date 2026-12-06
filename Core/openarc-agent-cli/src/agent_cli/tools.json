@@ -138,7 +138,11 @@
       "name" : "browser_snapshot",
       "properties" : {
         "diff" : {
-          "description" : "Return only the lines changed since the last snapshot with the same options, after an action.",
+          "description" : "Return only the lines changed since the last snapshot with the same options.",
+          "type" : "boolean"
+        },
+        "full" : {
+          "description" : "The whole outline. By default a long page is cut to about 12,000 characters, controls kept first.",
           "type" : "boolean"
         },
         "interactive" : {
@@ -160,6 +164,27 @@
       },
       "required" : [
 
+      ]
+    },
+    {
+      "description" : "Run several commands in one call, in order, stopping at the first that fails. Each is an openarc command line without `openarc`, such as `fill @e3 \"Ada\"` or `click @e5`. Each action answers with what it changed.",
+      "method" : "batch",
+      "name" : "browser_batch",
+      "properties" : {
+        "commands" : {
+          "description" : "Command lines, as `openarc help` lists them.",
+          "items" : {
+            "type" : "string"
+          },
+          "type" : "array"
+        },
+        "keepGoing" : {
+          "description" : "Run the rest after a command fails.",
+          "type" : "boolean"
+        }
+      },
+      "required" : [
+        "commands"
       ]
     },
     {
@@ -263,7 +288,7 @@
       ]
     },
     {
-      "description" : "Click an element.",
+      "description" : "Click an element. Answers with what changed: controls added, changed (~) and removed, or the new page's controls after a navigation, so no new snapshot is needed.",
       "method" : "click",
       "name" : "browser_click",
       "properties" : {

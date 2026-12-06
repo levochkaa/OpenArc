@@ -11,10 +11,11 @@ Pages
   close [tab]              Close a tab
 
 Reading
-  snapshot [-i] [--diff] [target]
+  snapshot [-i] [--diff] [--full] [target]
                            Page outline with refs; -i shows only what you can act on, a
                            target narrows it to one element, --diff prints what changed
-                           since the last snapshot
+                           since the last snapshot. A long page is cut to about 12,000
+                           characters, controls first; --full prints all of it
   read [selector]          Page text
   screenshot [path] [--full] [--annotate] [--element <target>]
                            --annotate draws each ref's box and name on the picture
@@ -23,7 +24,9 @@ Reading
   wait <selector> | --text <text> | --ms <n>
   viewport <width> <height> [--mobile] | viewport --reset
 
-Acting (a target is @e3 from a snapshot, or a CSS selector)
+Acting (a target is @e3 from a snapshot, or a CSS selector). Each action waits for the
+page to settle and prints what it changed: + added, ~ changed and - removed controls, or
+the new page's controls after a navigation; --no-changes leaves that out
   click <target> | dblclick <target> | hover <target>
   fill <target> <text>     Replace a field's contents
   choose <target> <option...>  Pick list box options by value or text
@@ -36,6 +39,10 @@ Acting (a target is @e3 from a snapshot, or a CSS selector)
 Sign-ins
   logins [host]            Saved sign-ins, without passwords
   signin [username]        Fill the saved password for this page; OpenArc asks you first
+
+Several at once
+  batch [--keep-going]     Run command lines from standard input in order, on one
+                           connection; stops at the first that fails
 
 Spaces and layout
   spaces                   List Spaces

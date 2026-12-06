@@ -830,5 +830,8 @@ pub fn maximum_length() -> u32 {
     MAXIMUM_LENGTH as u32
 }
 
+pub mod caller;
+pub mod report;
+
 #[cfg(test)]
 mod fixture_tests;

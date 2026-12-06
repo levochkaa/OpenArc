@@ -1,0 +1,75 @@
+openarc: control a running OpenArc from a shell or an agent.
+
+Turn on Settings > Let agents control OpenArc first.
+
+Pages
+  open <url> [--background]  Open a new tab and wait for it; --background keeps the shown one
+  navigate <url>           Load an address in the current tab
+  back | forward | reload
+  tabs                     List tabs; * marks the selected one
+  select <tab>             Show a tab
+  close [tab]              Close a tab
+
+Reading
+  snapshot [-i] [--diff] [target]
+                           Page outline with refs; -i shows only what you can act on, a
+                           target narrows it to one element, --diff prints what changed
+                           since the last snapshot
+  read [selector]          Page text
+  screenshot [path] [--full] [--annotate] [--element <target>]
+                           --annotate draws each ref's box and name on the picture
+  pdf [path] [--landscape] Print the page to a PDF
+  eval <javascript>        Run a script and print its value
+  wait <selector> | --text <text> | --ms <n>
+  viewport <width> <height> [--mobile] | viewport --reset
+
+Acting (a target is @e3 from a snapshot, or a CSS selector)
+  click <target> | dblclick <target> | hover <target>
+  fill <target> <text>     Replace a field's contents
+  choose <target> <option...>  Pick list box options by value or text
+  check <target> | uncheck <target>
+  upload <target> <file...>    Put files into a file field
+  type <text>              Type at the focus
+  press <key>              Enter, Tab, Escape, ArrowDown, a...
+  scroll [dy]
+
+Sign-ins
+  logins [host]            Saved sign-ins, without passwords
+  signin [username]        Fill the saved password for this page; OpenArc asks you first
+
+Spaces and layout
+  spaces                   List Spaces
+  space new <title> [--color #rrggbb] [--icon symbol]
+  space select <space>     By id or title
+  space set <space> [--title t] [--color #rrggbb] [--icon symbol]
+  pin [tab]                Pin or unpin a tab in the shown Space
+  split <url>              Open beside the current page in Split View
+  commandbar [text]        Show the command bar with text typed in; --close hides it
+
+Your browsing
+  history [query] [--limit n]  Pages you visited: the best matches, or the latest
+  notes [query]            Your notes, latest first; note <id> prints one
+  downloads                Recent downloads and where they are
+  download <url> [path]    Fetch with this profile's cookies and save it
+  profiles                 Profiles with open windows; --profile <id> picks one
+
+Browser
+  bookmarks [query]
+  commands                 Everything the command bar can run
+  command <id>             Run one
+
+Customizing
+  scripts new|test|install|list|uninstall
+                           Userscripts; openarc scripts help explains them
+  themes list|use <name>   Interface themes; openarc themes help explains them
+  plugins list|enable|disable|run
+                           Plugins; openarc plugins help explains them
+
+Agents
+  mcp                      Run as an MCP server on stdin and stdout
+  skill                    Print a guide for agents
+  skill install [--path <dir>]  Add the openarc skill to the coding agents on this Mac
+
+Options: --tab <id> on any page command; --profile <id> picks a profile's window;
+--json for raw output.
+Set OPENARC_AGENT_SOCKET to use another socket.
