@@ -554,6 +554,13 @@ NSMenuDelegate, NSUserInterfaceValidations {
         if closedWindow === webAppWindowSession?.window {
             webAppWindowSession?.chromeModel.prepareForTermination()
             webAppWindowSession = nil
+            // An installed site's app quits with its window. AppKit's own rule for that
+            // (`applicationShouldTerminateAfterLastWindowClosed`) never fires on the Chrome
+            // engine, whose hidden host window stays on screen.
+            DispatchQueue.main.async { [weak self] in
+                guard let self, !isTerminationRequested else { return }
+                NSApp.terminate(nil)
+            }
             return
         }
 

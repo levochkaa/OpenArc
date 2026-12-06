@@ -1,5 +1,6 @@
 // BrowserWebAppsTests.swift
 
+import AppKit
 import Foundation
 import Testing
 
@@ -322,4 +323,16 @@ private func fallbackWebAppMetadata(pageURL: URL) -> BrowserWebAppInstallMetadat
         backgroundColor: nil,
         iconURL: nil,
     )
+}
+
+@MainActor @Test func webAppTitleIsWideEnoughForItsWholeText() {
+    let label = NSTextField(labelWithString: "Peek")
+    label.font = .systemFont(ofSize: 12.5, weight: .medium)
+    label.lineBreakMode = .byTruncatingTail
+    let width = BrowserWebAppToolbarNSView.titleWidth(of: label, room: 600)
+    let text = ("Peek" as NSString).size(withAttributes: [.font: label.font as Any]).width
+
+    // The label draws its text inside 2 pt on each side.
+    #expect(width >= ceil(text + 4))
+    #expect(BrowserWebAppToolbarNSView.titleWidth(of: label, room: 20) == 20)
 }

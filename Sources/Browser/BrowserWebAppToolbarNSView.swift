@@ -124,11 +124,7 @@ final class BrowserWebAppToolbarNSView: NSView {
         extensions.frame = more.frame.offsetBy(dx: -(size + spacing), dy: 0)
         let sideReserve = max(reload.frame.maxX, bounds.width - extensions.frame.minX) + BrowserWebAppLayout
             .minimumTitlePadding
-        let titleWidth = min(
-            ceil(heading.intrinsicContentSize.width),
-            BrowserWebAppLayout.titleMaximumWidth,
-            max(bounds.width - sideReserve * 2, 0),
-        )
+        let titleWidth = Self.titleWidth(of: heading, room: max(bounds.width - sideReserve * 2, 0))
         heading.frame = NSRect(
             x: (bounds.width - titleWidth) / 2,
             y: (bounds.height - 17) / 2,
@@ -142,6 +138,13 @@ final class BrowserWebAppToolbarNSView: NSView {
         if window == nil {
             closePopovers()
         }
+    }
+
+    /// The title's width: all of its text where the room allows. A truncating label draws its text inside its cell's
+    /// insets, so its intrinsic width, which leaves those out, would cut a short title such as "Peek" to "Pe…".
+    static func titleWidth(of label: NSTextField, room: CGFloat) -> CGFloat {
+        let text = label.cell.map(\.cellSize.width) ?? label.intrinsicContentSize.width
+        return min(ceil(text), BrowserWebAppLayout.titleMaximumWidth, room)
     }
 
     func refresh() {
