@@ -43,6 +43,23 @@ mod ffi {
             length: usize,
         ) -> bool;
         pub fn oa_settings_copy_text(text: *const c_char);
+        pub fn oa_settings_light_window(view: *mut std::ffi::c_void);
+        pub fn oa_settings_text_png(
+            text: *const c_char,
+            size: f64,
+            weight: f64,
+            rounded: bool,
+            red: f64,
+            green: f64,
+            blue: f64,
+            alpha: f64,
+            max_width: f64,
+            alignment: i32,
+            scale: f64,
+            width: *mut f64,
+            height: *mut f64,
+            length: *mut usize,
+        ) -> *mut u8;
         pub fn oa_settings_framework_version(name: *const c_char) -> *mut c_char;
         pub fn oa_settings_symbol_png(
             name: *const c_char,
@@ -413,6 +430,66 @@ pub fn framework_version(name: &str) -> Option<String> {
         let _ = name;
         None
     }
+}
+
+/// How [`text_image`] sets a label.
+#[derive(Clone, Copy, Debug)]
+pub struct TextLook {
+    pub size: f64,
+    /// An `NSFontWeight`.
+    pub weight: f64,
+    pub rounded: bool,
+    /// sRGB red, green, blue and alpha.
+    pub color: [f64; 4],
+    pub max_width: f64,
+    pub centered: bool,
+}
+
+/// macOS: text as AppKit's wrapping label sets it, for faces GPUI cannot pick (the rounded system face): PNG at
+/// `scale` pixels a point and its size in points.
+pub fn text_image(text: &str, look: TextLook, scale: f64) -> Option<(Vec<u8>, f64, f64)> {
+    #[cfg(target_os = "macos")]
+    {
+        let (mut width, mut height, mut length) = (0., 0., 0);
+        let [red, green, blue, alpha] = look.color;
+        // SAFETY: a valid C string and out-parameters; AppKit drawing on the main thread.
+        let bytes = unsafe {
+            ffi::oa_settings_text_png(
+                c(text).as_ptr(),
+                look.size,
+                look.weight,
+                look.rounded,
+                red,
+                green,
+                blue,
+                alpha,
+                look.max_width,
+                i32::from(look.centered),
+                scale,
+                &mut width,
+                &mut height,
+                &mut length,
+            )
+        };
+        take_bytes(bytes, length).map(|png| (png, width, height))
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = (text, look, scale);
+        None
+    }
+}
+
+/// macOS: keeps the light appearance on the window holding `view` (a GPUI window's content view), whatever the
+/// system's. Does nothing for a null view and elsewhere.
+pub fn light_window(view: *mut std::ffi::c_void) {
+    #[cfg(target_os = "macos")]
+    if !view.is_null() {
+        // SAFETY: the caller's live window's view, on the main thread.
+        unsafe { ffi::oa_settings_light_window(view) };
+    }
+    #[cfg(not(target_os = "macos"))]
+    let _ = view;
 }
 
 static CHANGED: std::sync::Mutex<Vec<Box<dyn Fn() + Send>>> = std::sync::Mutex::new(Vec::new());

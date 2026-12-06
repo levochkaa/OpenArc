@@ -509,3 +509,71 @@ char* oa_settings_framework_version(const char* name) {
     return [value isKindOfClass:NSString.class] && [value length] ? strdup([value UTF8String]) : NULL;
   }
 }
+
+/// Text set as an `NSTextField` wrapping label sets it, `max_width` points wide at most: the system font at `size`
+/// and `weight`, rounded when asked, in sRGB `red`, `green`, `blue`, `alpha`, aligned left (0) or centered (1). PNG
+/// bytes at `scale` pixels a point, and the label's size in points.
+uint8_t* oa_settings_text_png(const char* text, double size, double weight, bool rounded, double red, double green,
+                              double blue, double alpha, double max_width, int alignment, double scale, double* width,
+                              double* height, size_t* length) {
+  @autoreleasepool {
+    NSFont* font = [NSFont systemFontOfSize:size weight:(NSFontWeight)weight];
+    if (rounded) {
+      NSFontDescriptor* descriptor = [font.fontDescriptor fontDescriptorWithDesign:NSFontDescriptorSystemDesignRounded];
+      font = (descriptor ? [NSFont fontWithDescriptor:descriptor size:size] : nil) ?: font;
+    }
+    NSMutableParagraphStyle* paragraph = [[NSMutableParagraphStyle alloc] init];
+    paragraph.alignment = alignment == 1 ? NSTextAlignmentCenter : NSTextAlignmentLeft;
+    NSAttributedString* string = [[NSAttributedString alloc]
+        initWithString:OpenArcString(text) ?: @""
+            attributes:@{
+              NSFontAttributeName : font,
+              NSForegroundColorAttributeName : [NSColor colorWithSRGBRed:red green:green blue:blue alpha:alpha],
+              NSParagraphStyleAttributeName : paragraph,
+            }];
+    NSTextField* label = [NSTextField wrappingLabelWithString:@""];
+    label.attributedStringValue = string;
+    label.preferredMaxLayoutWidth = max_width;
+    // As Auto Layout sizes a wrapping label: as wide as its text, at most `max_width`, as tall as its lines then.
+    NSSize fitting = [label.cell cellSizeForBounds:NSMakeRect(0, 0, max_width, CGFLOAT_MAX)];
+    fitting.width = ceil(MIN(MAX(fitting.width, 1), max_width));
+    fitting.height = ceil(MAX(fitting.height, 1));
+    label.frame = NSMakeRect(0, 0, fitting.width, fitting.height);
+    NSBitmapImageRep* bitmap = [label bitmapImageRepForCachingDisplayInRect:label.bounds];
+    if (!bitmap) {
+      return NULL;
+    }
+    // Drawn at `scale`, whatever the screen's.
+    bitmap = [[NSBitmapImageRep alloc] initWithBitmapDataPlanes:NULL
+                                                     pixelsWide:(NSInteger)(fitting.width * scale)
+                                                     pixelsHigh:(NSInteger)(fitting.height * scale)
+                                                  bitsPerSample:8
+                                                samplesPerPixel:4
+                                                       hasAlpha:YES
+                                                       isPlanar:NO
+                                                 colorSpaceName:NSCalibratedRGBColorSpace
+                                                    bytesPerRow:0
+                                                   bitsPerPixel:0];
+    bitmap.size = fitting;
+    bitmap = [bitmap bitmapImageRepByRetaggingWithColorSpace:NSColorSpace.sRGBColorSpace];
+    label.appearance = [NSAppearance appearanceNamed:NSAppearanceNameAqua];
+    [label cacheDisplayInRect:label.bounds toBitmapImageRep:bitmap];
+    NSData* png = [bitmap representationUsingType:NSBitmapImageFileTypePNG properties:@{}];
+    if (!png.length) {
+      return NULL;
+    }
+    uint8_t* bytes = malloc(png.length);
+    memcpy(bytes, png.bytes, png.length);
+    *width = fitting.width;
+    *height = fitting.height;
+    *length = png.length;
+    return bytes;
+  }
+}
+
+/// Keeps the light appearance on the window holding `view`, as the welcome does in dark mode too.
+void oa_settings_light_window(void* view) {
+  @autoreleasepool {
+    ((__bridge NSView*)view).window.appearance = [NSAppearance appearanceNamed:NSAppearanceNameAqua];
+  }
+}
