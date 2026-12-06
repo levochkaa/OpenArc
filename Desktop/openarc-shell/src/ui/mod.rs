@@ -81,6 +81,7 @@ pub fn install(cx: &mut App) {
     settings::install(cx);
     about::install(cx);
     cx.on_action(|_: &window::windows::NewIncognitoWindow, cx| cx.defer(window::windows::new_incognito_window));
+    cx.on_action(|_: &window::windows::NewBlankWindow, cx| cx.defer(window::windows::new_blank_window));
     cx.on_action(|_: &Quit, cx| cx.quit());
     cx.bind_keys(app_menu::key_bindings(primary));
     cx.on_action(|_: &window::HideApp, cx| cx.hide());

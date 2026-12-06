@@ -106,7 +106,6 @@ pub fn key_bindings(primary: &str) -> Vec<KeyBinding> {
         ("cmd-b", "Bold"),
         ("cmd-i", "Italic"),
         ("cmd-u", "Underline"),
-        ("ctrl-cmd-n", "Blank Window"),
         ("cmd-shift-t", "Restore Last Closed Tab"),
         ("cmd-shift-2", "Capture…"),
         ("cmd-shift-s", "Save Page As"),
@@ -134,6 +133,7 @@ pub fn key_bindings(primary: &str) -> Vec<KeyBinding> {
     ];
     // Only the Mac shows these items; elsewhere their keys stay the page's.
     if cfg!(target_os = "macos") {
+        bindings.push(KeyBinding::new("ctrl-cmd-n", super::window::windows::NewBlankWindow, None));
         bindings.extend(unavailable_keys.iter().map(|(keys, title)| KeyBinding::new(keys, Unavailable(title), None)));
     }
     bindings
@@ -174,7 +174,7 @@ pub fn menus(state: &MenuState) -> Vec<Menu> {
         Menu::new("File").items([
             MenuItem::action("New Tab…", NewTab),
             MenuItem::action("New Window", super::window::windows::NewWindow),
-            unavailable("Blank Window"),
+            MenuItem::action("Blank Window", super::window::windows::NewBlankWindow),
             MenuItem::action("New Incognito Window", super::window::windows::NewIncognitoWindow),
             MenuItem::action("New Small Window", super::small_window::NewSmallWindow),
             MenuItem::action("New Easel", NewEasel),

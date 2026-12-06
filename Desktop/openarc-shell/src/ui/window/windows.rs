@@ -19,7 +19,7 @@ use crate::{
     ui::theme::Theme,
 };
 
-actions!(openarc, [NewWindow, NewIncognitoWindow]);
+actions!(openarc, [NewWindow, NewIncognitoWindow, NewBlankWindow]);
 
 /// The Mac app's record of the windows besides the first (`BrowserAdditionalWindowRecord`), in its defaults.
 const ADDITIONAL_WINDOWS_KEY: &str = "browser.windows.additional";
@@ -41,6 +41,9 @@ pub struct Opening {
     pub sidebar_width: Option<Pixels>,
     /// An incognito window: a session of its own that no one saves, and pages that keep nothing.
     pub incognito: bool,
+    /// A Blank Window: a session of its own that no one saves, outside the Spaces, with the profile's pages; tabs
+    /// dragged out of every window land in one.
+    pub blank: bool,
 }
 
 /// What a window knows of its place among the others.
@@ -50,6 +53,8 @@ pub(super) struct WindowRole {
     pub(super) additional: bool,
     /// An incognito window: outside the profile's windows, which share their session.
     pub(super) incognito: bool,
+    /// A Blank Window: outside them too, with the profile's pages.
+    pub(super) blank: bool,
     /// Full screen with the sidebar away: the page fills the screen, as AppKit's `pageFillsScreen`.
     pub(super) fills_screen: bool,
 }
@@ -237,7 +242,8 @@ fn open(
     opening: Opening,
     cx: &mut App,
 ) -> anyhow::Result<WindowHandle<BrowserWindow>> {
-    let incognito = opening.incognito;
+    // An incognito or Blank Window keeps a session of its own.
+    let incognito = opening.incognito || opening.blank;
     let (engine, profile_storage, activate) = {
         let windows = cx.global::<Windows>();
         (windows.engine.clone(), windows.storage.clone(), windows.activate)
@@ -297,6 +303,7 @@ pub(crate) fn new_window(cx: &mut App) {
         tab: None,
         sidebar_width: Some(sidebar_width),
         incognito: false,
+        blank: false,
     };
     if let Err(error) = open(session, None, bounds, opening, cx) {
         log::error!("cannot open a window: {error:#}");
@@ -322,6 +329,24 @@ pub(crate) fn new_incognito_window(cx: &mut App) {
     let opening = Opening { incognito: true, ..Opening::default() };
     if let Err(error) = open(Session::new(None), None, bounds, opening, cx) {
         log::error!("cannot open an incognito window: {error:#}");
+    }
+}
+
+/// File ▸ Blank Window: a window of the profile outside its Spaces, beside the front one as a new window opens, with
+/// a session of its own that nothing saves; the command bar asks where to go.
+pub(crate) fn new_blank_window(cx: &mut App) {
+    let bounds = match front(cx).and_then(|source| source.update(cx, |_, window, _| window.window_bounds()).ok()) {
+        Some(WindowBounds::Fullscreen(bounds)) => WindowBounds::Fullscreen(bounds),
+        Some(WindowBounds::Windowed(bounds) | WindowBounds::Maximized(bounds)) => {
+            WindowBounds::Windowed(constrained(offset(bounds), cx))
+        }
+        None => {
+            WindowBounds::Windowed(Bounds::centered(None, size(px(FIRST_WINDOW_SIZE.0), px(FIRST_WINDOW_SIZE.1)), cx))
+        }
+    };
+    let opening = Opening { blank: true, ..Opening::default() };
+    if let Err(error) = open(Session::new(None), None, bounds, opening, cx) {
+        log::error!("cannot open a blank window: {error:#}");
     }
 }
 
@@ -469,6 +494,128 @@ pub(crate) fn remove_page_owner(id: EntityId, cx: &mut App) {
     if cx.has_global::<Windows>() {
         cx.global_mut::<Windows>().small.retain(|entry| entry.id != id);
     }
+}
+
+/// A tab let go outside its window at `point` (global): the window under it takes it, as the AppKit sidebar's
+/// `finishDragging` hands it over. A window of the same profile lists the same tabs and shows it, its page coming
+/// along; a Blank Window opens its address as a tab of its own, and a tab of Today leaves the window it came from.
+/// Outside every window the tab goes to a new Blank Window there, at its window's size. Incognito windows neither
+/// give nor take tabs.
+pub(crate) fn move_tab_out(source: EntityId, tab: TabId, point: gpui::Point<Pixels>, cx: &mut App) {
+    let Some(windows) = cx.try_global::<Windows>() else { return };
+    let Some(from) = windows.entries.iter().find(|entry| entry.view.entity_id() == source) else { return };
+    let from_handle = from.handle;
+    let Ok((incognito, own_session, url, temporary, size)) = from_handle.update(cx, |view, window, _| {
+        let record = view.session.tab_record(&tab);
+        (
+            view.windows.incognito,
+            view.windows.blank,
+            view.session.tab(&tab).map(|tab| tab.url().to_owned()).unwrap_or_default(),
+            record.is_some_and(|record| record.placement == openarc_core::sync::model::CoreTabPlacement::Temporary),
+            window.bounds().size,
+        )
+    }) else {
+        return;
+    };
+    if incognito || url.is_empty() {
+        return;
+    }
+    // The other window on top at the point: on the Mac the screen says which, another app's included, and a point
+    // under another app's window is outside every window of this one.
+    #[cfg(target_os = "macos")]
+    let top = openarc_native::window_number_at(f64::from(f32::from(point.x)), f64::from(f32::from(point.y)));
+    let mut under: Vec<(u64, WindowHandle<BrowserWindow>, bool, bool)> = Vec::new();
+    let others: Vec<(WindowHandle<BrowserWindow>, u64)> = cx
+        .global::<Windows>()
+        .entries
+        .iter()
+        .filter(|entry| entry.view.entity_id() != source)
+        .map(|entry| (entry.handle, entry.forward))
+        .collect();
+    for (handle, forward) in others {
+        if let Ok((on_top, incognito, blank)) = handle.update(cx, |view, window, _| {
+            #[cfg(target_os = "macos")]
+            // SAFETY: the window's own live view, on the main thread.
+            let on_top = crate::platform::native_view(window)
+                .is_some_and(|view| unsafe { openarc_native::window_number(view) } == top);
+            #[cfg(not(target_os = "macos"))]
+            let on_top = window.bounds().contains(&point);
+            (on_top, view.windows.incognito, view.windows.blank)
+        }) && on_top
+        {
+            under.push((forward, handle, incognito, blank));
+        }
+    }
+    let target = under.into_iter().max_by_key(|(forward, ..)| *forward);
+    let leaves = |cx: &mut App| {
+        if temporary {
+            from_handle
+                .update(cx, |view, window, cx| {
+                    view.session.close_tab(&tab);
+                    view.show_current_tab(window, cx);
+                    view.schedule_save(cx);
+                    cx.notify();
+                })
+                .ok();
+        }
+    };
+    match target {
+        Some((_, _, true, _)) => {}
+        Some((_, handle, false, blank)) if !blank && !own_session => {
+            // The same tabs: the window shows it, taking its page.
+            let tab = tab.clone();
+            handle
+                .update(cx, |view, window, cx| {
+                    view.select_tab(&tab, window, cx);
+                    window.activate_window();
+                })
+                .ok();
+        }
+        Some((_, handle, false, _)) => {
+            handle
+                .update(cx, |view, window, cx| {
+                    view.session.open_tab(&url);
+                    view.show_current_tab(window, cx);
+                    view.schedule_save(cx);
+                    window.activate_window();
+                    cx.notify();
+                })
+                .ok();
+            leaves(cx);
+        }
+        None => {
+            let visible = cx
+                .displays()
+                .into_iter()
+                .map(|display| display.visible_bounds())
+                .find(|visible| visible.contains(&point))
+                .or_else(|| cx.primary_display().map(|display| display.visible_bounds()));
+            let bounds = match visible {
+                Some(visible) => dropped_frame(point, size, visible),
+                None => Bounds::new(point, size),
+            };
+            let mut session = Session::new(None);
+            session.open_tab(&url);
+            let opening = Opening { blank: true, ..Opening::default() };
+            match open(session, None, WindowBounds::Windowed(bounds), opening, cx) {
+                Ok(handle) => {
+                    handle.update(cx, |_, window, _| window.activate_window()).ok();
+                    leaves(cx);
+                }
+                Err(error) => log::error!("cannot open a window for the tab: {error:#}"),
+            }
+        }
+    }
+}
+
+/// A window dropped at `point`: 40 pt left of it and its top 20 pt above it, kept on the screen's visible area at
+/// `size` (no smaller than a window can be).
+fn dropped_frame(point: gpui::Point<Pixels>, size: gpui::Size<Pixels>, visible: Bounds<Pixels>) -> Bounds<Pixels> {
+    let width = size.width.max(px(WINDOW_MIN_SIZE.0)).min(visible.size.width);
+    let height = size.height.max(px(WINDOW_MIN_SIZE.1)).min(visible.size.height);
+    let x = (point.x - px(40.)).max(visible.left()).min(visible.right() - width);
+    let y = (point.y - px(20.)).max(visible.top()).min(visible.bottom() - height);
+    Bounds::new(gpui::point(x, y), gpui::size(width, height))
 }
 
 /// A Shift-clicked link: Peek over the window whose page it is (macOS: the Chrome engine reports them).
@@ -648,6 +795,7 @@ fn restore_additional(cx: &mut App) {
             tab: record.selected_tab_sync_id,
             sidebar_width: Some(sidebar_width),
             incognito: false,
+            blank: false,
         };
         if let Err(error) = open(session, None, WindowBounds::Windowed(bounds), opening, cx) {
             log::error!("cannot restore a window: {error:#}");
@@ -656,9 +804,86 @@ fn restore_additional(cx: &mut App) {
 }
 
 impl BrowserWindow {
+    /// The command bar's suggestions in this window. Before anything is typed, a Blank Window also offers the latest
+    /// pages of the profile's windows, as pages to open here, after its own.
+    pub(super) fn suggestions_here(
+        &self,
+        mode: &crate::ui::command_bar::CommandBarMode,
+        query: &str,
+        cx: &App,
+    ) -> Vec<crate::ui::command_bar::Suggestion> {
+        use crate::ui::command_bar::{MAXIMUM_VISIBLE_SUGGESTIONS, Suggestion};
+        let mut suggestions = self.suggestions(mode, query);
+        if !self.windows.blank || !query.is_empty() {
+            return suggestions;
+        }
+        let profile = cx
+            .try_global::<Windows>()
+            .and_then(|windows| {
+                windows.entries.iter().filter(|entry| !entry.incognito).max_by_key(|entry| entry.forward)
+            })
+            .and_then(|entry| entry.view.upgrade());
+        let Some(profile) = profile else { return suggestions };
+        let url_of = |suggestion: &Suggestion| match suggestion {
+            Suggestion::Open { url, .. } | Suggestion::SwitchToTab { url, .. } => Some(url.clone()),
+            Suggestion::Note { .. } => None,
+        };
+        let mut seen: std::collections::HashSet<String> = suggestions.iter().filter_map(url_of).collect();
+        let others = profile.read(cx).session.recent_tabs(MAXIMUM_VISIBLE_SUGGESTIONS);
+        for tab in others {
+            if suggestions.len() >= MAXIMUM_VISIBLE_SUGGESTIONS {
+                break;
+            }
+            if tab.url().is_empty() || !seen.insert(tab.url().to_owned()) {
+                continue;
+            }
+            suggestions.push(Suggestion::Open { url: tab.url().to_owned(), title: tab.display_title(), search: false });
+        }
+        suggestions
+    }
+
+    /// Watches where a held sidebar tab is let go: outside the window it moves to the window under it, or to a new
+    /// one ([`move_tab_out`]).
+    pub(super) fn render_tab_drag_watch(&self, cx: &mut Context<Self>) -> gpui::AnyElement {
+        use gpui::{IntoElement as _, ParentElement as _, Styled as _};
+        let browser = cx.entity().downgrade();
+        gpui::div()
+            .absolute()
+            .size_full()
+            .child(
+                gpui::canvas(
+                    |_, _, _| {},
+                    move |_, _, window, _| {
+                        let browser = browser.clone();
+                        window.on_mouse_event(move |event: &gpui::MouseUpEvent, phase, window, cx| {
+                            if phase != gpui::DispatchPhase::Bubble {
+                                return;
+                            }
+                            let Some(view) = browser.upgrade() else { return };
+                            let Some(tab) = view.update(cx, |this, _| this.tab_drag.take()) else { return };
+                            let size = window.viewport_size();
+                            let inside = event.position.x >= px(0.)
+                                && event.position.y >= px(0.)
+                                && event.position.x < size.width
+                                && event.position.y < size.height;
+                            if inside {
+                                return;
+                            }
+                            let point = window.bounds().origin + event.position;
+                            let source = view.entity_id();
+                            cx.defer(move |cx| move_tab_out(source, tab, point, cx));
+                        });
+                    },
+                )
+                .size_full(),
+            )
+            .into_any_element()
+    }
+
     /// Sets the window up as `opening` says, as it is made.
     pub(super) fn apply_opening(&mut self, opening: &Opening) {
         self.windows.incognito = opening.incognito;
+        self.windows.blank = opening.blank;
         if !opening.additional {
             return;
         }
@@ -687,6 +912,11 @@ impl BrowserWindow {
         self.windows.incognito
     }
 
+    /// An incognito or Blank Window: its own tabs under a heading, no Spaces.
+    pub(super) fn is_spaceless(&self) -> bool {
+        self.windows.incognito || self.windows.blank
+    }
+
     /// The window's colors: an incognito window's background is a dark slate, and its empty page too.
     pub(super) fn window_theme(&self, theme: crate::ui::theme::Theme) -> crate::ui::theme::Theme {
         if !self.windows.incognito {
@@ -701,6 +931,9 @@ impl BrowserWindow {
 
     /// The window's title while it shows no tab: the Space's, or an incognito window's own.
     pub(super) fn title_without_tab(&self) -> String {
+        if self.windows.blank {
+            return "Blank Window".to_owned();
+        }
         if self.windows.incognito {
             return "New Incognito Window".to_owned();
         }

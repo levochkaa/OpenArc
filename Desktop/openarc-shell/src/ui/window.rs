@@ -414,6 +414,8 @@ pub struct BrowserWindow {
     split_area: Option<gpui::Bounds<Pixels>>,
     pane_pages: Vec<PageId>,
     pending_split_anchor: Option<String>,
+    /// The sidebar tab held now: let go outside the window, it goes to another window or a new one.
+    tab_drag: Option<TabId>,
     /// Expand Current Split: the pane shown alone while its Split View stays.
     expanded_split_pane: Option<String>,
     /// A pane held by its grip, and the pane it would land on.
@@ -588,6 +590,7 @@ impl BrowserWindow {
             split_area: None,
             pane_pages: Vec::new(),
             pending_split_anchor: None,
+            tab_drag: None,
             expanded_split_pane: None,
             pane_drag: None,
             page_drop: None,
@@ -1941,7 +1944,7 @@ impl BrowserWindow {
         let events = cx.subscribe_in(&bar, window, |this, bar, event: &CommandBarEvent, window, cx| match event {
             CommandBarEvent::QueryChanged(query) => {
                 let mode = bar.read(cx).mode.clone();
-                let suggestions = this.suggestions(&mode, query);
+                let suggestions = this.suggestions_here(&mode, query, cx);
                 bar.update(cx, |bar, cx| bar.set_suggestions(suggestions, cx));
                 this.update_instant_answer(bar, query, cx);
                 this.fit_command_bar_popup(cx);
@@ -1960,7 +1963,7 @@ impl BrowserWindow {
         };
         let query = bar.read(cx).query(cx);
         let mode = bar.read(cx).mode.clone();
-        let suggestions = self.suggestions(&mode, &query);
+        let suggestions = self.suggestions_here(&mode, &query, cx);
         bar.update(cx, |bar, cx| bar.set_suggestions(suggestions, cx));
         self.command_bar = Some(OpenCommandBar { bar, mode, focus_before, popup, _subscriptions: vec![events] });
         self.fit_command_bar_popup(cx);
@@ -2251,7 +2254,7 @@ impl BrowserWindow {
         let bar = open.bar.clone();
         let mode = bar.read(cx).mode.clone();
         let query = bar.read(cx).query(cx);
-        let suggestions = self.suggestions(&mode, &query);
+        let suggestions = self.suggestions_here(&mode, &query, cx);
         bar.update(cx, |bar, cx| bar.set_suggestions(suggestions, cx));
         self.fit_command_bar_popup(cx);
     }
@@ -2818,6 +2821,7 @@ impl Render for BrowserWindow {
             .on_drag_move(cx.listener(|this, event: &DragMoveEvent<DraggedTab>, _, cx| {
                 // Over the page, a held tab shows the half it would take; over the sidebar, none.
                 let tab = event.drag(cx).tab.clone();
+                this.tab_drag = Some(tab.clone());
                 let over_page = this.split_area.is_some_and(|area| event.event.position.x >= area.origin.x);
                 let drop = over_page.then(|| this.page_drop_at(&tab, event.event.position)).flatten();
                 if this.page_drop != drop {
@@ -2986,6 +2990,7 @@ impl Render for BrowserWindow {
                 },
             )
             .children(self.render_page_drop(cx))
+            .child(self.render_tab_drag_watch(cx))
             .children(library_panel)
             .children(hover_sidebar)
             .children(indicator)

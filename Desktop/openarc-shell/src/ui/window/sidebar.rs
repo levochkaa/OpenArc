@@ -915,9 +915,10 @@ impl BrowserWindow {
         // A Split View is one row, at the place of whichever of its panes comes first in the sidebar; its other
         // panes show in it.
         let mut placed_splits = std::collections::HashSet::new();
-        // An incognito window has no Spaces: its tabs go under a heading of their own.
-        if self.is_incognito() {
-            entries.push(("incognito".into(), INCOGNITO_HEADING_HEIGHT, incognito_heading(theme)));
+        // An incognito or Blank Window has no Spaces: its tabs go under a heading of their own.
+        if self.is_spaceless() {
+            let title = if self.is_incognito() { "Incognito Tabs" } else { "This Window" };
+            entries.push(("incognito".into(), INCOGNITO_HEADING_HEIGHT, incognito_heading(title, theme)));
         }
         // A collapsed pinned section shows none of its rows; the divider stays.
         for row in rows.pinned.iter().filter(|_| !collapsed) {
@@ -1073,7 +1074,7 @@ impl BrowserWindow {
             .overflow_y_scroll()
             .child(div().relative().w(width).h(total).children(placed));
         // An incognito window shows no Space's title above its tabs.
-        let title_row = (!self.is_incognito()).then_some(title_row);
+        let title_row = (!self.is_spaceless()).then_some(title_row);
         div().size_full().flex().flex_col().children(title_row).child(list).into_any_element()
     }
 
@@ -1666,7 +1667,7 @@ impl BrowserWindow {
             .session
             .spaces
             .iter()
-            .filter(|_| !self.is_incognito())
+            .filter(|_| !self.is_spaceless())
             .map(|space| {
                 let icon = if space.system_image_name == default_icon {
                     "space.dot".to_owned()
@@ -3405,7 +3406,7 @@ impl BrowserWindow {
 /// The heading over an incognito window's tabs, in place of a Space's title.
 const INCOGNITO_HEADING_HEIGHT: Pixels = px(18.);
 
-fn incognito_heading(theme: &Theme) -> AnyElement {
+fn incognito_heading(title: &'static str, theme: &Theme) -> AnyElement {
     div()
         .size_full()
         .px(theme::ROW_PADDING)
@@ -3416,6 +3417,6 @@ fn incognito_heading(theme: &Theme) -> AnyElement {
         .text_size(px(11.5))
         .font_weight(gpui::FontWeight::SEMIBOLD)
         .text_color(theme.secondary_text)
-        .child("Incognito Tabs")
+        .child(title)
         .into_any_element()
 }
