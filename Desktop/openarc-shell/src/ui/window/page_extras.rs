@@ -1,0 +1,441 @@
+//! What the window adds around its pages, as the Mac app's `BrowserChromeModel+PageTools` and its app controller:
+//! the command bar's instant answers (`crate::instant_answers`), Archive ▸ Recently Closed and New Tab's menu of
+//! closed tabs, Notify Me (`crate::page_watches`) with its sheet and its checks, New Boost from Description's sheet,
+//! Hide Distracting Items, and Handoff of the shown page. Sheets are AppKit's own on the Mac, as the Mac app shows
+//! them; elsewhere their items are unavailable.
+
+use std::{cell::RefCell, time::Duration};
+
+use gpui::{Context, Entity, Task, Window, actions};
+
+use super::BrowserWindow;
+use crate::{
+    instant_answers,
+    page_watches::{self, Frequency, PageWatch},
+    ui::command_bar::{CommandBar, CommandBarMode, Suggestion},
+};
+
+actions!(openarc, [WatchPage, DescribeBoost, HideDistractingItems]);
+
+/// Archive ▸ Recently Closed ▸ a tab, by its Archive entry: it opens again where it was, shown.
+#[derive(Clone, Debug, PartialEq, gpui::Action)]
+#[action(namespace = openarc, no_json)]
+pub struct ReopenClosedTab(pub String);
+
+/// How many closed tabs the menus list.
+const RECENTLY_CLOSED: usize = 12;
+/// Fetched answers wait for typing to pause this long.
+const ANSWER_DEBOUNCE: Duration = Duration::from_millis(250);
+/// How often due watches are looked for.
+const WATCH_INTERVAL: Duration = Duration::from_secs(300);
+/// What New Boost from Description says where the Mac app writes the Boost with Apple Intelligence.
+const DESCRIBE_UNAVAILABLE: &str =
+    "Boosts from a description use Apple Intelligence, which this window can't reach yet.";
+
+#[derive(Default)]
+pub(super) struct PageExtrasState {
+    answer_task: Option<Task<()>>,
+    /// The latest closed tabs as the menus list them (entry id and title), for the Archive's revision they were read
+    /// at.
+    recently_closed: RefCell<Option<(u64, Vec<(String, String)>)>>,
+    /// The page the window last offered through Handoff, and whether it was the key window then.
+    handoff: Option<(Option<(String, String)>, bool)>,
+    watch_task: Option<Task<()>>,
+    links_task: Option<Task<()>>,
+    /// Where a press on the address row began, until it moves far enough to drag the page's link.
+    link_drag: Option<gpui::Point<gpui::Pixels>>,
+}
+
+impl BrowserWindow {
+    /// The first window takes the pages other devices and Notify Me's notifications open, and checks the due
+    /// watches while it runs.
+    pub(super) fn start_page_extras(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let (sender, receiver) = async_channel::unbounded::<String>();
+        openarc_native::page_tools::handle_links(move |url| {
+            let _ = sender.try_send(url);
+        });
+        self.page_extras.links_task = Some(cx.spawn_in(window, async move |this, cx| {
+            while let Ok(url) = receiver.recv().await {
+                if this.update_in(cx, |this, window, cx| this.open_link_in_new_tab(&url, window, cx)).is_err() {
+                    break;
+                }
+            }
+        }));
+        self.page_extras.watch_task = Some(cx.spawn(async move |_, cx| {
+            loop {
+                for watch in page_watches::due() {
+                    let checked = watch.clone();
+                    if let Some(message) =
+                        cx.background_executor().spawn(async move { page_watches::check(&checked) }).await
+                    {
+                        openarc_native::page_tools::notify(
+                            &format!("page-watch-{}", watch.id),
+                            &watch.title,
+                            &message,
+                            &watch.url,
+                        );
+                    }
+                }
+                cx.background_executor().timer(WATCH_INTERVAL).await;
+            }
+        }));
+    }
+
+    /// A page from another device or a clicked notification: a new tab, shown.
+    fn open_link_in_new_tab(&mut self, url: &str, window: &mut Window, cx: &mut Context<Self>) {
+        self.session.open_tab(url);
+        self.show_current_tab(window, cx);
+        self.focus_page(window, cx);
+        self.schedule_save(cx);
+    }
+
+    // MARK: Instant answers
+
+    /// Sums and conversions answer at once; fetched answers once typing pauses, keeping the last one of the same
+    /// kind until the next arrives.
+    pub(super) fn update_instant_answer(&mut self, bar: &Entity<CommandBar>, query: &str, cx: &mut Context<Self>) {
+        self.page_extras.answer_task = None;
+        let text = query.trim().to_owned();
+        // The address the bar opened with, unedited, asks nothing.
+        let unedited = match &bar.read(cx).mode {
+            CommandBarMode::Location(tab) => self.session.tab(tab).is_some_and(|tab| tab.url() == text),
+            CommandBarMode::NewTab => false,
+        };
+        if text.is_empty() || unedited {
+            self.set_instant_answer(bar, None, cx);
+            return;
+        }
+        if let Some(local) = instant_answers::local_answer(&text) {
+            self.set_instant_answer(bar, Some(local), cx);
+            return;
+        }
+        let Some(kind) = instant_answers::network_kind(&text) else {
+            self.set_instant_answer(bar, None, cx);
+            return;
+        };
+        // An answer of another kind would answer other text.
+        if bar.read(cx).answer().is_some_and(|answer| answer.kind != kind) {
+            self.set_instant_answer(bar, None, cx);
+        }
+        let bar = bar.downgrade();
+        self.page_extras.answer_task = Some(cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(ANSWER_DEBOUNCE).await;
+            let asked = text.clone();
+            let answer = cx.background_executor().spawn(async move { instant_answers::fetch(&asked) }).await;
+            let picture = answer.as_ref().and_then(|answer| answer.picture.clone());
+            let shown = this
+                .update(cx, |this, cx| {
+                    let Some(bar) = bar.upgrade() else { return false };
+                    if bar.read(cx).query(cx) != text {
+                        return false;
+                    }
+                    this.set_instant_answer(&bar, answer, cx);
+                    true
+                })
+                .unwrap_or(false);
+            let Some(url) = picture.filter(|_| shown) else { return };
+            let fetched = url.clone();
+            let Some(image) =
+                cx.background_executor().spawn(async move { instant_answers::fetch_picture(&fetched) }).await
+            else {
+                return;
+            };
+            if let Some(bar) = bar.upgrade() {
+                bar.update(cx, |bar, cx| bar.set_answer_picture(&url, image, cx));
+            }
+        }));
+    }
+
+    fn set_instant_answer(
+        &mut self,
+        bar: &Entity<CommandBar>,
+        answer: Option<instant_answers::InstantAnswer>,
+        cx: &mut Context<Self>,
+    ) {
+        bar.update(cx, |bar, cx| bar.set_answer(answer, cx));
+        self.fit_command_bar_popup(cx);
+    }
+
+    /// A click on an answer that opens: its page, or a search for the typed text.
+    pub(super) fn open_instant_answer(&mut self, url: Option<String>, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(open) = &self.command_bar else { return };
+        let query = open.bar.read(cx).query(cx);
+        let suggestion = match url {
+            Some(url) => Suggestion::Open { title: url.clone(), url, search: false },
+            None => {
+                let Some(resolution) = self.session.resolve(&query) else { return };
+                Suggestion::Open { url: resolution.resolved_url, title: resolution.display_text, search: true }
+            }
+        };
+        self.confirm_suggestion(suggestion, window, cx);
+    }
+
+    // MARK: Recently Closed
+
+    /// The latest closed tabs, newest first, from the Archive: entry id and title (its address without one).
+    pub(super) fn recently_closed(&self) -> Vec<(String, String)> {
+        let revision = self.library.archive_revision;
+        if let Some((read_at, entries)) = self.page_extras.recently_closed.borrow().as_ref()
+            && *read_at == revision
+        {
+            return entries.clone();
+        }
+        let entries: Vec<(String, String)> =
+            self.storage
+                .as_ref()
+                .map(|storage| storage.archived("", RECENTLY_CLOSED))
+                .unwrap_or_default()
+                .into_iter()
+                .map(|entry| {
+                    let url = entry.tab.url_string.clone();
+                    let title = entry.title.clone().filter(|title| !title.is_empty()).unwrap_or_else(|| {
+                        openarc_core::search::text::page_address(url.clone()).unwrap_or(url.clone())
+                    });
+                    (entry.id, title)
+                })
+                .collect();
+        *self.page_extras.recently_closed.borrow_mut() = Some((revision, entries.clone()));
+        entries
+    }
+
+    /// Opens a closed tab again where it was, and shows it.
+    pub(super) fn reopen_closed_tab(&mut self, action: &ReopenClosedTab, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(storage) = self.storage.clone() else { return };
+        let Some(entry) = storage.archived("", 200).into_iter().find(|entry| entry.id == action.0) else { return };
+        let Some(tab) = self.session.restore_archived_tab(&entry.tab) else { return };
+        if let Err(error) = storage.restore_archived(self.session.snapshot(), &entry.id, &tab) {
+            log::error!("reopening the closed tab failed: {error:#}");
+        }
+        self.library.archive_revision += 1;
+        self.select_tab(&tab, window, cx);
+        self.schedule_save(cx);
+    }
+
+    /// New Tab's menu: the latest closed tabs under their heading, as a long press on it shows them in the Mac app.
+    pub(super) fn show_recently_closed_menu(
+        &mut self,
+        position: gpui::Point<gpui::Pixels>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        use openarc_native::MenuItem;
+        let Some(anchor) = crate::platform::MenuAnchor::of(window) else { return };
+        let entries = self.recently_closed();
+        let mut items = vec![MenuItem::new("Recently Closed", false)];
+        if entries.is_empty() {
+            items.push(MenuItem::new("No Closed Tabs", false));
+        } else {
+            items.extend(entries.iter().map(|(_, title)| MenuItem::new(title.clone(), true).symbol("globe")));
+        }
+        cx.spawn_in(window, async move |this, cx| {
+            let Some(chosen) = anchor.show(position, &items) else { return };
+            let Some((id, _)) = chosen.checked_sub(1).and_then(|index| entries.get(index).cloned()) else { return };
+            this.update_in(cx, |this, window, cx| this.reopen_closed_tab(&ReopenClosedTab(id), window, cx)).ok();
+        })
+        .detach();
+    }
+
+    // MARK: Page tools
+
+    /// The shown page is on the web, where the page tools work.
+    pub(super) fn shown_page_is_web(&self) -> bool {
+        self.session.shown_tab().is_some_and(|tab| {
+            let url = tab.url().to_ascii_lowercase();
+            url.starts_with("http://") || url.starts_with("https://")
+        })
+    }
+
+    /// Notify Me works on a web page, in a sheet the Mac draws.
+    pub(super) fn can_watch_page(&self) -> bool {
+        cfg!(target_os = "macos") && self.shown_page_is_web()
+    }
+
+    /// Notify Me: asks what to look for on the page and how often, or shows its watch with Stop Notifying.
+    fn watch_page(&mut self, _: &WatchPage, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.can_watch_page() {
+            return;
+        }
+        let Some(tab) = self.session.shown_tab() else { return };
+        let (url, title) = (tab.url().to_owned(), tab.display_title());
+        let existing = page_watches::watch_for(&url);
+        #[cfg(target_os = "macos")]
+        {
+            let Some(view) = crate::platform::native_view(window) else { return };
+            let minute =
+                existing.as_ref().map_or_else(|| page_watches::minute_of_day_now() + 1, |watch| watch.daily_minute);
+            let frequency = existing
+                .as_ref()
+                .and_then(|watch| Frequency::ALL.iter().position(|frequency| *frequency == watch.frequency))
+                .unwrap_or(2);
+            let condition = existing.as_ref().map(|watch| watch.condition.clone()).unwrap_or_default();
+            let browser = cx.entity().downgrade();
+            let mut async_cx = window.to_async(cx);
+            // SAFETY: the window's own view, on the main thread.
+            unsafe {
+                openarc_native::page_tools::watch_sheet(
+                    view,
+                    &condition,
+                    frequency,
+                    (minute % (24 * 60)) as i32,
+                    existing.is_some(),
+                    move |answer| {
+                        use openarc_native::page_tools::WatchSheetAnswer;
+                        match answer {
+                            WatchSheetAnswer::Cancel => {}
+                            WatchSheetAnswer::Stop => {
+                                if let Some(existing) = &existing {
+                                    page_watches::remove(&existing.id);
+                                }
+                            }
+                            WatchSheetAnswer::Save { condition, frequency, minute } => {
+                                let watch = PageWatch {
+                                    id: existing.as_ref().map_or_else(new_watch_id, |watch| watch.id.clone()),
+                                    url: url.clone(),
+                                    title: if title.is_empty() { url.clone() } else { title.clone() },
+                                    condition,
+                                    frequency: Frequency::ALL.get(frequency).copied().unwrap_or(Frequency::Daily),
+                                    daily_minute: i64::from(minute),
+                                    created_at: existing
+                                        .as_ref()
+                                        .map_or_else(page_watches::now, |watch| watch.created_at),
+                                    last_checked: existing.as_ref().and_then(|watch| watch.last_checked),
+                                    last_text: existing.as_ref().and_then(|watch| watch.last_text.clone()),
+                                    last_notified: existing.as_ref().and_then(|watch| watch.last_notified),
+                                };
+                                let first = watch.last_text.is_none();
+                                page_watches::save(watch.clone());
+                                // Asks for notifications now, while the person is here, and reads the page as it
+                                // is today.
+                                openarc_native::page_tools::request_notifications();
+                                if first {
+                                    async_cx
+                                        .update(|_, cx| {
+                                            cx.background_executor()
+                                                .spawn(async move {
+                                                    page_watches::check(&watch);
+                                                })
+                                                .detach();
+                                        })
+                                        .ok();
+                                }
+                            }
+                        }
+                        async_cx.update(|_, cx| browser.update(cx, |_, cx| cx.notify()).ok()).ok();
+                    },
+                );
+            }
+        }
+        #[cfg(not(target_os = "macos"))]
+        let _ = (existing, title, window, cx);
+    }
+
+    /// New Boost from Description works where Edit Boost does, in a sheet the Mac draws.
+    pub(super) fn can_describe_boost(&self) -> bool {
+        cfg!(target_os = "macos") && self.current_boost_host().is_some()
+    }
+
+    fn describe_boost(&mut self, _: &DescribeBoost, window: &mut Window, _: &mut Context<Self>) {
+        let Some(host) = self.current_boost_host().filter(|_| self.can_describe_boost()) else { return };
+        #[cfg(target_os = "macos")]
+        if let Some(view) = crate::platform::native_view(window) {
+            // SAFETY: the window's own view, on the main thread.
+            unsafe { openarc_native::page_tools::boost_description_sheet(view, &host, DESCRIBE_UNAVAILABLE) };
+        }
+        #[cfg(not(target_os = "macos"))]
+        let _ = (host, window, DESCRIBE_UNAVAILABLE);
+    }
+
+    // MARK: Handoff
+
+    /// Offers the shown web page to the person's other devices, as the key window does in the Mac app; called as
+    /// the window draws, it tells the system only of changes.
+    pub(super) fn update_handoff(&mut self, window: &Window) {
+        let page = self
+            .session
+            .shown_tab()
+            .filter(|_| self.shown_page_is_web())
+            .map(|tab| (tab.url().to_owned(), tab.display_title()));
+        let state = (page, window.is_window_active());
+        if self.page_extras.handoff.as_ref() == Some(&state) {
+            return;
+        }
+        #[cfg(target_os = "macos")]
+        if let Some(view) = crate::platform::native_view(window) {
+            // SAFETY: the window's own view, on the main thread.
+            unsafe {
+                openarc_native::page_tools::set_activity(
+                    view,
+                    state.0.as_ref().map(|(url, title)| (url.as_str(), title.as_str())),
+                )
+            };
+        }
+        self.page_extras.handoff = Some(state);
+    }
+
+    // MARK: Dragging the page's link
+
+    /// Dragging the address out of the address row hands out the page's link, with its title, as to Messages or the
+    /// desktop (macOS); a click still opens the command bar.
+    pub(super) fn page_link_drag(row: gpui::Stateful<gpui::Div>, cx: &mut Context<Self>) -> gpui::Stateful<gpui::Div> {
+        use gpui::{InteractiveElement as _, MouseButton};
+        row.on_mouse_down(
+            MouseButton::Left,
+            cx.listener(|this, event: &gpui::MouseDownEvent, _, _| this.page_extras.link_drag = Some(event.position)),
+        )
+        .on_mouse_up(MouseButton::Left, cx.listener(|this, _, _, _| this.page_extras.link_drag = None))
+        .on_mouse_move(cx.listener(|this, event: &gpui::MouseMoveEvent, window, _| {
+            let Some(origin) = this.page_extras.link_drag else { return };
+            if event.pressed_button != Some(MouseButton::Left) {
+                this.page_extras.link_drag = None;
+                return;
+            }
+            let moved = event.position - origin;
+            if f32::from(moved.x).hypot(f32::from(moved.y)) < 4. {
+                return;
+            }
+            this.page_extras.link_drag = None;
+            this.begin_page_link_drag(window);
+        }))
+    }
+
+    fn begin_page_link_drag(&self, window: &Window) {
+        if !self.shown_page_is_web() {
+            return;
+        }
+        let Some(tab) = self.session.shown_tab() else { return };
+        #[cfg(target_os = "macos")]
+        if let Some(view) = crate::platform::native_view(window) {
+            let icon = crate::ui::favicons::icon_data(tab.url());
+            // SAFETY: the window's own view, on the main thread, while the pointer's drag is handled.
+            unsafe {
+                openarc_native::page_tools::begin_link_drag(view, tab.url(), &tab.display_title(), icon.as_deref())
+            };
+        }
+        #[cfg(not(target_os = "macos"))]
+        let _ = (tab, window);
+    }
+
+    /// The actions of this file, on the window's root.
+    pub(super) fn page_extra_actions(
+        root: gpui::Stateful<gpui::Div>,
+        cx: &mut Context<Self>,
+    ) -> gpui::Stateful<gpui::Div> {
+        use gpui::InteractiveElement as _;
+        root.on_action(cx.listener(Self::watch_page))
+            .on_action(cx.listener(Self::describe_boost))
+            .on_action(cx.listener(Self::reopen_closed_tab))
+            .on_action(
+                cx.listener(|this, _: &HideDistractingItems, window, cx| this.hide_distracting_items(window, cx)),
+            )
+    }
+}
+
+/// A new watch's id, as a UUID.
+fn new_watch_id() -> String {
+    let mut bytes = [0u8; 16];
+    let _ = getrandom::fill(&mut bytes);
+    bytes[6] = (bytes[6] & 0x0f) | 0x40;
+    bytes[8] = (bytes[8] & 0x3f) | 0x80;
+    let hex: String = bytes.iter().map(|byte| format!("{byte:02X}")).collect();
+    format!("{}-{}-{}-{}-{}", &hex[..8], &hex[8..12], &hex[12..16], &hex[16..20], &hex[20..])
+}

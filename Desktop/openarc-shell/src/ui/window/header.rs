@@ -391,6 +391,7 @@ impl BrowserWindow {
             .overflow_hidden()
             .bg(theme.current_url_row)
             .hover(|style| style.bg(theme.current_url_row_hover))
+            .map(|row| Self::page_link_drag(row, cx))
             .on_click(|_, window, cx| window.dispatch_action(Box::new(OpenLocation), cx))
             .when(magnifier_opacity > 0., |row| {
                 row.child(

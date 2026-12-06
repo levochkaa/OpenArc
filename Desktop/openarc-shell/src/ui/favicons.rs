@@ -63,6 +63,11 @@ pub fn store(page_url: &str, data: &[u8]) -> bool {
     true
 }
 
+/// The page's recorded icon as the engine stored it, for a picture drawn outside GPUI.
+pub fn icon_data(page_url: &str) -> Option<Vec<u8>> {
+    STORE.get()?.page_own_icon(page_url)
+}
+
 /// Fetches an icon's address off the main thread (macOS).
 pub async fn fetch(icon_url: String, executor: gpui::BackgroundExecutor) -> Option<Vec<u8>> {
     executor.spawn(async move { openarc_native::fetch(&icon_url) }).await

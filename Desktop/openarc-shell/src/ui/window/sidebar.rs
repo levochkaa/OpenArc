@@ -1533,6 +1533,14 @@ impl BrowserWindow {
             move |_, _, cx| set_press(&motion, false, cx)
         })
         .on_mouse_up_out(MouseButton::Left, move |_, _, cx| set_press(&motion, false, cx))
+        // Its menu lists the recently closed tabs.
+        .on_mouse_down(
+            MouseButton::Right,
+            cx.listener(|this, event: &gpui::MouseDownEvent, window, cx| {
+                cx.stop_propagation();
+                this.show_recently_closed_menu(event.position, window, cx);
+            }),
+        )
         .on_click(cx.listener(|this, _, window, cx| this.new_tab(&NewTab, window, cx)))
         .into_any_element()
     }

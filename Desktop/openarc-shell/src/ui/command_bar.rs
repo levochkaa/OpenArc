@@ -8,6 +8,7 @@ use gpui::{
 };
 
 use crate::{
+    instant_answers::{InstantAnswer, Kind},
     session::TabId,
     ui::{
         favicons,
@@ -33,6 +34,9 @@ const ROW_PADDING: Pixels = px(13.);
 /// Above and below the list of suggestions.
 const LIST_INSET: Pixels = px(8.);
 const CORNER_RADIUS: Pixels = px(14.);
+/// The instant answer's card above the list (`BrowserInstantAnswerCardView`), and the gap above it.
+const ANSWER_HEIGHT: Pixels = px(66.);
+const ANSWER_TOP_GAP: Pixels = px(8.);
 /// At most this many rows show; the list scrolls past them.
 pub const MAXIMUM_VISIBLE_SUGGESTIONS: usize = 5;
 
@@ -75,6 +79,8 @@ pub enum Suggestion {
 pub enum CommandBarEvent {
     QueryChanged(String),
     Confirmed(Suggestion),
+    /// A click on an answer that opens a page: its own, or a search for the typed text.
+    OpenAnswer(Option<String>),
     Dismissed,
 }
 
@@ -90,6 +96,10 @@ pub struct CommandBar {
     theme: Theme,
     /// The selected row's fill: the selected Space's color, or blue without one.
     pub selection: gpui::Rgba,
+    /// The answer to the typed text above the list, its picture once fetched, and whether a click just copied it.
+    answer: Option<InstantAnswer>,
+    answer_picture: Option<std::sync::Arc<gpui::RenderImage>>,
+    answer_copied: Option<gpui::Task<()>>,
     _subscription: Subscription,
 }
 
@@ -122,7 +132,58 @@ impl CommandBar {
             in_popup: false,
             selection: theme.command_bar_neutral_selection,
             theme,
+            answer: None,
+            answer_picture: None,
+            answer_copied: None,
             _subscription: subscription,
+        }
+    }
+
+    pub fn answer(&self) -> Option<&InstantAnswer> {
+        self.answer.as_ref()
+    }
+
+    /// Shows the answer above the list, or none.
+    pub fn set_answer(&mut self, answer: Option<InstantAnswer>, cx: &mut Context<Self>) {
+        if self.answer == answer {
+            return;
+        }
+        self.answer = answer;
+        self.answer_picture = None;
+        self.answer_copied = None;
+        cx.notify();
+    }
+
+    /// The picture of the answer at `url`, fetched; a later answer's picture is not this one's.
+    pub fn set_answer_picture(
+        &mut self,
+        url: &str,
+        picture: std::sync::Arc<gpui::RenderImage>,
+        cx: &mut Context<Self>,
+    ) {
+        if self.answer.as_ref().and_then(|answer| answer.picture.as_deref()) == Some(url) {
+            self.answer_picture = Some(picture);
+            cx.notify();
+        }
+    }
+
+    /// A click on the answer: it copies a sum or a conversion, saying so for 1.5 s, or opens its page.
+    fn activate_answer(&mut self, cx: &mut Context<Self>) {
+        let Some(answer) = &self.answer else { return };
+        match &answer.copy {
+            Some(text) => {
+                cx.write_to_clipboard(gpui::ClipboardItem::new_string(text.clone()));
+                self.answer_copied = Some(cx.spawn(async move |this, cx| {
+                    cx.background_executor().timer(std::time::Duration::from_millis(1500)).await;
+                    this.update(cx, |this, cx| {
+                        this.answer_copied = None;
+                        cx.notify();
+                    })
+                    .ok();
+                }));
+                cx.notify();
+            }
+            None => cx.emit(CommandBarEvent::OpenAnswer(answer.open.clone())),
         }
     }
 
@@ -138,7 +199,7 @@ impl CommandBar {
 
     /// The panel's height for its suggestions, which a pop-up window takes.
     pub fn height(&self) -> Pixels {
-        panel_height(self.suggestions.len())
+        panel_height(self.suggestions.len(), self.answer.is_some())
     }
 
     fn confirm(&mut self, cx: &mut Context<Self>) {
@@ -297,15 +358,19 @@ impl CommandBar {
     }
 }
 
-/// The panel's height with `rows` suggestions.
-pub fn panel_height(rows: usize) -> Pixels {
+/// The panel's height with `rows` suggestions, and an answer above them or not.
+pub fn panel_height(rows: usize, answer: bool) -> Pixels {
     let visible = rows.min(MAXIMUM_VISIBLE_SUGGESTIONS);
+    let answer_height = if answer { px(1.) + ANSWER_TOP_GAP + ANSWER_HEIGHT } else { px(0.) };
     OUTER_PADDING
         + FIELD_HEIGHT
+        + answer_height
         + if visible > 0 {
-            px(1.) + list_height(visible) + if rows > visible { OUTER_PADDING } else { px(0.) }
+            (if answer { px(0.) } else { px(1.) })
+                + list_height(visible)
+                + if rows > visible { OUTER_PADDING } else { px(0.) }
         } else {
-            OUTER_PADDING
+            OUTER_PADDING * if answer { 2. } else { 1. }
         }
 }
 
@@ -320,6 +385,155 @@ pub fn top_inset(height: Pixels) -> Pixels {
     let centered = (height - estimated) / 2.;
     let maximum = (height - estimated - px(92.)).max(px(8.));
     centered.max(px(92.)).min(maximum)
+}
+
+/// A symbol scaled to fit a square `side` points wide, keeping its shape, as an image view scaling proportionally
+/// up or down draws it.
+fn fitted(size: gpui::Size<Pixels>, side: f32) -> gpui::Size<Pixels> {
+    let scale = (side / f32::from(size.width)).min(side / f32::from(size.height));
+    gpui::size(size.width * scale, size.height * scale)
+}
+
+/// The tile's color: a hue per kind of answer, as the command bar's site chips have.
+fn answer_tile_color(kind: Kind) -> gpui::Rgba {
+    let (red, green, blue) = match kind {
+        Kind::Calculation => (1.00, 0.58, 0.00),
+        Kind::Conversion => (0.35, 0.34, 0.84),
+        Kind::Currency => (0.20, 0.68, 0.35),
+        Kind::Weather => (0.20, 0.56, 0.96),
+        Kind::Flight => (0.10, 0.45, 0.80),
+        Kind::Encyclopedia => (0.40, 0.40, 0.42),
+    };
+    gpui::Rgba { r: red, g: green, b: blue, a: 1. }
+}
+
+impl CommandBar {
+    /// The answer's card (`BrowserInstantAnswerCardView`): a tile with its symbol or picture, the answer in large
+    /// type, what it answers below, and where it comes from at the end, with copy or open. A click copies a sum or
+    /// opens the answer's page.
+    fn render_answer(&self, cx: &mut Context<Self>) -> Option<gpui::AnyElement> {
+        let answer = self.answer.as_ref()?;
+        let theme = &self.theme;
+        let copies = answer.copy.is_some();
+        let copied = self.answer_copied.is_some();
+        let source = if copied { Some("Copied".to_owned()) } else { answer.source.clone() };
+        let action = symbol(
+            if copied {
+                "checkmark"
+            } else if copies {
+                "doc.on.doc"
+            } else {
+                "arrow.up.right"
+            },
+            12.,
+            if copied { Weight::Bold } else { Weight::Semibold },
+        );
+        let glyph = symbol(answer.symbol, 20., Weight::Semibold);
+        let resting = gpui::Rgba { a: theme.command_bar_panel_border.a * 0.55, ..theme.command_bar_panel_border };
+        let tile = div()
+            .absolute()
+            .left(px(11.))
+            .top((ANSWER_HEIGHT - px(44.)) / 2.)
+            .size(px(44.))
+            .rounded(px(9.))
+            .overflow_hidden()
+            .bg(answer_tile_color(answer.kind))
+            .map(|tile| match &self.answer_picture {
+                Some(picture) => tile.child(gpui::img(picture.clone()).size_full()),
+                None => tile.flex().items_center().justify_center().child(
+                    // Scaled into the tile's middle 22 pt, as the AppKit tile fits its symbol.
+                    svg()
+                        .path(glyph.path.clone())
+                        .w(fitted(glyph.size, 22.).width)
+                        .h(fitted(glyph.size, 22.).height)
+                        .text_color(gpui::white()),
+                ),
+            });
+        let text_left = px(11. + 44. + 12. + 2.);
+        // AppKit sizes the source's label to its text plus 4 pt, at most 140, 8 pt before the action's symbol.
+        let source_right = px(14. + 14. + 8. + 2.);
+        let card = div()
+            .id("browser.command.instant-answer")
+            .role(Role::Button)
+            .accessibility_id("browser.command.instant-answer")
+            .aria_label(format!("{}, {}", answer.title, answer.subtitle))
+            .relative()
+            .mt(ANSWER_TOP_GAP)
+            .mx(OUTER_PADDING * 2.)
+            .h(ANSWER_HEIGHT)
+            .flex_none()
+            .rounded(px(10.))
+            .bg(resting)
+            .hover(|style| style.bg(theme.command_bar_suggestion_selected))
+            .on_click(cx.listener(|this, _, _, cx| this.activate_answer(cx)))
+            .child(tile)
+            .child(
+                div()
+                    .absolute()
+                    .left(text_left)
+                    .right(source_right + px(12.))
+                    .top(ANSWER_HEIGHT / 2. - px(24.))
+                    .h(px(25.))
+                    .overflow_hidden()
+                    .whitespace_nowrap()
+                    .text_ellipsis()
+                    .text_size(px(20.))
+                    .line_height(px(24.))
+                    .font_weight(gpui::FontWeight::SEMIBOLD)
+                    .text_color(theme.primary_text)
+                    .child(answer.title.clone()),
+            )
+            .child(
+                div()
+                    .absolute()
+                    .left(text_left)
+                    .right(source_right + px(12.))
+                    .top(ANSWER_HEIGHT / 2. + px(3.))
+                    .h(px(16.))
+                    .overflow_hidden()
+                    .whitespace_nowrap()
+                    .text_ellipsis()
+                    .text_size(px(12.))
+                    .line_height(px(15.))
+                    .font_weight(gpui::FontWeight::MEDIUM)
+                    .text_color(theme.secondary_text)
+                    .child(answer.subtitle.clone()),
+            )
+            .children(source.map(|source| {
+                div()
+                    .absolute()
+                    .right(source_right)
+                    .top((ANSWER_HEIGHT - px(15.)) / 2.)
+                    .h(px(15.))
+                    .max_w(px(136.))
+                    .overflow_hidden()
+                    .whitespace_nowrap()
+                    .text_ellipsis()
+                    .text_size(px(11.))
+                    .line_height(px(14.))
+                    .font_weight(gpui::FontWeight::MEDIUM)
+                    .text_color(theme.secondary_text)
+                    .child(source)
+            }))
+            .child(
+                div()
+                    .absolute()
+                    .right(px(14.))
+                    .top((ANSWER_HEIGHT - px(14.)) / 2.)
+                    .size(px(14.))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .child(
+                        svg()
+                            .path(action.path.clone())
+                            .w(fitted(action.size, 14.).width)
+                            .h(fitted(action.size, 14.).height)
+                            .text_color(theme.secondary_text),
+                    ),
+            );
+        Some(card.into_any_element())
+    }
 }
 
 impl Focusable for CommandBar {
@@ -340,6 +554,7 @@ impl Render for CommandBar {
         };
         let magnifier = symbol(field_symbol, 18., Weight::Semibold);
         let rows_empty = self.suggestions.is_empty();
+        let answer = self.render_answer(cx);
         let rows: Vec<_> = self
             .suggestions
             .clone()
@@ -426,22 +641,24 @@ impl Render for CommandBar {
                             .child(self.input.clone()),
                     ),
             )
-            .when(!rows.is_empty(), |panel| {
-                panel
-                    .child(div().mx(OUTER_PADDING * 2.).h(px(1.)).flex_none().bg(theme.command_bar_panel_border))
-                    .child(
-                        div()
-                            .id("browser.command.suggestion-scroll")
-                            .mx(OUTER_PADDING * 2.)
-                            .h(list_height(rows.len().min(MAXIMUM_VISIBLE_SUGGESTIONS)))
-                            .overflow_y_scroll()
-                            .py(LIST_INSET)
-                            .flex()
-                            .flex_col()
-                            .gap(ROW_SPACING)
-                            .children(rows),
-                    )
+            .when(!rows.is_empty() || answer.is_some(), |panel| {
+                panel.child(div().mx(OUTER_PADDING * 2.).h(px(1.)).flex_none().bg(theme.command_bar_panel_border))
             })
-            .when(rows_empty, |panel| panel.pb(OUTER_PADDING))
+            .children(answer)
+            .when(!rows.is_empty(), |panel| {
+                panel.child(
+                    div()
+                        .id("browser.command.suggestion-scroll")
+                        .mx(OUTER_PADDING * 2.)
+                        .h(list_height(rows.len().min(MAXIMUM_VISIBLE_SUGGESTIONS)))
+                        .overflow_y_scroll()
+                        .py(LIST_INSET)
+                        .flex()
+                        .flex_col()
+                        .gap(ROW_SPACING)
+                        .children(rows),
+                )
+            })
+            .when(rows_empty, |panel| panel.pb(OUTER_PADDING * if self.answer.is_some() { 2. } else { 1. }))
     }
 }

@@ -7,6 +7,7 @@ use gpui::{Action, KeyBinding, Menu, MenuItem, OsAction, SystemMenuType};
 use super::{
     text_input,
     window::{
+        DescribeBoost, HideDistractingItems, ReopenClosedTab, WatchPage,
         AddSplitView, BringAllToFront, ChangeSpaceProfile, ClearToday, CloseSplitPane, CloseTab, CloseWindow,
         CollapseAllFolders, CopyUrl, CopyUrlAsMarkdown, DuplicateTab, EditBoost, EditSpaceTheme, EnterFullScreen,
         ExpandAllFolders, ExpandCurrentSplit, FindInPage, GoBack, GoForward, HideApp, HideOtherApps, ManageSpaces,
@@ -41,6 +42,11 @@ pub struct MenuState {
     /// The shown page is a website, whose Boost the editor can make or edit, and whether its site has one.
     pub can_edit_boost: bool,
     pub site_has_boost: bool,
+    /// Archive ▸ Recently Closed: the latest closed tabs, by Archive entry and title.
+    pub recently_closed: Vec<(String, String)>,
+    /// Notify Me and New Boost from Description can show their sheets for the shown page.
+    pub can_watch_page: bool,
+    pub can_describe_boost: bool,
 }
 
 fn unavailable(title: &'static str) -> MenuItem {
@@ -101,6 +107,9 @@ pub fn key_bindings(primary: &str) -> Vec<KeyBinding> {
         ("cmd-shift-s", "Save Page As"),
         ("cmd-p", "Print"),
         ("ctrl-cmd-shift-c", "Copy URL as Quote"),
+        ("ctrl-cmd-h", "Highlight Selection"),
+        ("ctrl-cmd-r", "Show Reader"),
+        ("cmd-alt-s", "Back to Search Results"),
         ("cmd-alt-f", "Find and Replace"),
         ("cmd-g", "Find Next"),
         ("cmd-shift-g", "Find Previous"),
@@ -196,6 +205,7 @@ pub fn menus(state: &MenuState) -> Vec<Menu> {
             MenuItem::action("Copy URL", CopyUrl),
             MenuItem::action("Copy URL as Markdown", CopyUrlAsMarkdown),
             unavailable("Copy URL as Quote"),
+            unavailable("Highlight Selection"),
             MenuItem::os_action("Paste", text_input::Paste, OsAction::Paste),
             unavailable("Paste and Match Style"),
             unavailable("Delete"),
@@ -284,6 +294,14 @@ pub fn menus(state: &MenuState) -> Vec<Menu> {
             unavailable("Zoom In"),
             unavailable("Zoom Out"),
             MenuItem::separator(),
+            unavailable("Show Reader"),
+            unavailable("Summarize Page"),
+            unavailable("Show Video Viewer"),
+            unavailable("Dark Mode for This Site"),
+            MenuItem::action("Hide Distracting Items", HideDistractingItems).disabled(!state.can_edit_boost),
+            MenuItem::action("Notify Me…", WatchPage).disabled(!state.can_watch_page),
+            MenuItem::action("New Boost from Description…", DescribeBoost).disabled(!state.can_describe_boost),
+            MenuItem::separator(),
             unavailable("Open Picture in Picture"),
             unavailable("Cast"),
             unavailable("Open Page in WebKit"),
@@ -357,8 +375,18 @@ pub fn menus(state: &MenuState) -> Vec<Menu> {
         Menu::new("Archive").items([
             MenuItem::action("Go Back", GoBack),
             MenuItem::action("Go Forward", GoForward),
+            unavailable("Back to Search Results"),
             MenuItem::separator(),
             unavailable("View History"),
+            MenuItem::submenu(Menu::new("Recently Closed").items(if state.recently_closed.is_empty() {
+                vec![unavailable("No Closed Tabs")]
+            } else {
+                state
+                    .recently_closed
+                    .iter()
+                    .map(|(id, title)| MenuItem::action(title.clone(), ReopenClosedTab(id.clone())))
+                    .collect()
+            })),
             MenuItem::submenu(Menu::new("From iPhone").items([unavailable("No Tabs on iPhone or iPad")])),
             unavailable("View Archive…"),
             unavailable("Clear Archive…"),

@@ -489,6 +489,16 @@ impl BrowserWindow {
 
     // MARK: Zapping
 
+    /// Hide Distracting Items: zapping for the shown site's Boost starts, or stops when it runs.
+    pub(super) fn hide_distracting_items(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.boosts_state.zap.is_some() {
+            self.stop_zapping(cx);
+            self.sync_boost_editor(window, cx);
+        } else if let Some(target) = self.current_site_boost_target() {
+            self.start_zapping(target, window, cx);
+        }
+    }
+
     /// Lets the person click elements of the shown page to hide them with one of its site's Boosts.
     fn start_zapping(&mut self, target: BoostTarget, window: &mut Window, cx: &mut Context<Self>) {
         let Some(tab) = self.session.shown_tab().map(|tab| tab.id().to_owned()) else { return };

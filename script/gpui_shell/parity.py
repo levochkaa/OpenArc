@@ -611,6 +611,19 @@ SCENARIO: list[dict] = [
     {"name": "command-bar", "keys": ["cmd", "t"], "settle": 0.8},
     {"name": "command-bar-typed", "type": "47731", "settle": 1.0},
     {"name": "command-bar-closed", "keys": ["escape"], "settle": 0.6},
+    # Instant answers above the list: a sum and a unit conversion, worked out as they are typed.
+    {"name": "answer-open", "keys": ["cmd", "t"], "settle": 0.8},
+    {"name": "answer-sum", "type": "12*(3+4)", "settle": 1.2},
+    {"name": "answer-sum-closed", "keys": ["escape"], "settle": 0.6},
+    {"name": "answer-conversion-open", "keys": ["cmd", "t"], "settle": 0.8},
+    {"name": "answer-conversion", "type": "10 km in miles", "settle": 1.2},
+    {"name": "answer-conversion-closed", "keys": ["escape"], "settle": 0.6},
+    # View ▸ Notify Me…: the sheet asking what to wait for on the page; Escape cancels it.
+    {"name": "notify-me", "menubar_press": "View > Notify Me…", "gpui_action": "openarc::WatchPage", "popup": True,
+     "popup_inset": 0, "settle": 1.2},
+    # View ▸ New Boost from Description…: its kinds of Boosts, and why it cannot write one here.
+    {"name": "describe-boost", "menubar_press": "View > New Boost from Description…",
+     "gpui_action": "openarc::DescribeBoost", "popup": True, "popup_inset": 0, "settle": 1.2},
     {"name": "pinned-away", "press": "browser.sidebar.tab.", "label": "Blue", "settle": 1.0},
     {"name": "pinned-away-open", "keys": ["cmd", "l"], "settle": 0.5},
     {"name": "pinned-away-loaded", "type": "openarc-parity.localhost:47731/violet.html\n", "settle": 2.0},
@@ -703,6 +716,8 @@ SCENARIO: list[dict] = [
     {"name": "archive-space", "press": "browser.sidebar.select-space.default-space", "settle": 1.2},
     {"name": "archive-select", "press": "browser.sidebar.tab.", "label": "Orange", "settle": 1.0},
     {"name": "archive-closed", "keys": ["cmd", "w"], "settle": 1.2},
+    # New Tab's menu lists the recently closed tabs, the one just closed first.
+    {"name": "recently-closed-menu", "menu": "browser.sidebar.new-tab", "right_click": True, "pointer": True},
     {"name": "archive-library", "menubar_press": "Window > Open Library…", "gpui_action": "openarc::ViewLibrary",
      "capture": "window", "settle": 1.0},
     {"name": "archive-section", "press": "browser.library.section.archive", "settle": 1.0},

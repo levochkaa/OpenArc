@@ -270,6 +270,8 @@ mod live;
 pub(crate) mod media;
 mod mini_player;
 mod notes;
+mod page_extras;
+pub use page_extras::{DescribeBoost, HideDistractingItems, ReopenClosedTab, WatchPage};
 mod sidebar;
 mod split;
 mod switcher;
@@ -426,6 +428,8 @@ pub struct BrowserWindow {
     /// The app's Boosts, and the editor and zapping of this window (`window/boosts.rs`).
     boosts: std::rc::Rc<std::cell::RefCell<crate::boosts::BoostStore>>,
     boosts_state: boosts::BoostsState,
+    /// Instant answers, Recently Closed, Notify Me, Handoff (`window/page_extras.rs`).
+    page_extras: page_extras::PageExtrasState,
     /// Reads the control file of checks (`control.rs`).
     control_task: Option<Task<()>>,
     /// What the app menus were last set for.
@@ -504,6 +508,7 @@ impl BrowserWindow {
             easels_state: Default::default(),
             boosts: crate::boosts::shared(),
             boosts_state: Default::default(),
+            page_extras: Default::default(),
             session,
             storage,
             engine,
@@ -602,6 +607,7 @@ impl BrowserWindow {
         this.install_boost_scripts();
         this.session.set_viewing(window.is_window_active());
         this.start_control(window, cx);
+        this.start_page_extras(window, cx);
         this._activation = Some(cx.observe_window_activation(window, |this, window, cx| {
             this.session.set_viewing(window.is_window_active());
             this.schedule_save(cx);
@@ -1555,6 +1561,9 @@ impl BrowserWindow {
                 .unwrap_or_else(|| crate::profiles::WINDOW_PROFILE.to_owned()),
             can_edit_boost: self.current_boost_host().is_some(),
             site_has_boost: self.current_site_has_boost(),
+            recently_closed: self.recently_closed(),
+            can_watch_page: self.can_watch_page(),
+            can_describe_boost: self.can_describe_boost(),
         }
     }
 
@@ -1872,9 +1881,11 @@ impl BrowserWindow {
                 let mode = bar.read(cx).mode.clone();
                 let suggestions = this.suggestions(&mode, query);
                 bar.update(cx, |bar, cx| bar.set_suggestions(suggestions, cx));
+                this.update_instant_answer(bar, query, cx);
                 this.fit_command_bar_popup(cx);
                 this.load_remote_suggestions(query.clone(), cx);
             }
+            CommandBarEvent::OpenAnswer(url) => this.open_instant_answer(url.clone(), window, cx),
             CommandBarEvent::Confirmed(suggestion) => this.confirm_suggestion(suggestion.clone(), window, cx),
             CommandBarEvent::Dismissed => this.dismiss_command_bar(window, cx),
         });
@@ -2552,6 +2563,7 @@ impl Render for BrowserWindow {
             window.set_window_title(&title);
             self.window_title = title;
         }
+        self.update_handoff(window);
         let menus = self.menu_state();
         if self.menu_state.as_ref() != Some(&menus) {
             super::app_menu::set(&menus, cx);
@@ -2675,6 +2687,7 @@ impl Render for BrowserWindow {
             .child(background)
             .font_family(theme::ui_font_family())
             .text_color(theme.primary_text)
+            .map(|root| Self::page_extra_actions(root, cx))
             .on_action(cx.listener(Self::new_tab))
             .on_action(cx.listener(Self::new_note))
             .on_action(cx.listener(Self::new_note_in_split_view))
