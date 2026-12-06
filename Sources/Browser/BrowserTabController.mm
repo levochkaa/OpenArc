@@ -122,6 +122,17 @@ constexpr char kSelectedTextExpression[] = R"JS((() => {
 // A page that never answers gives up after this long.
 constexpr int64_t kRuntimeEvaluateTimeoutMs = 2000;
 
+/// A page made blank and then loaded keeps the blank page as its first entry when the blank one committed before the
+/// load: Back from the first real page would show about:blank.
+BOOL PeerPageCanGoBack(id<BrowserPeerPage> page) {
+  if (!page.canGoBack) {
+    return NO;
+  }
+  NSArray<NSDictionary<NSString *, NSString *> *> *entries = page.navigationEntries;
+  return !(page.currentNavigationIndex == 1 && entries.count > 1 &&
+           [entries.firstObject[@"url"] isEqualToString:@"about:blank"]);
+}
+
 
 
 enum class SavePageFormat : NSInteger {
@@ -4375,7 +4386,7 @@ BOOL CloseChromePageRunningUnloadHandlers(const TabRecord &record) {
 }
 
 - (BOOL)canGoBack {
-  if (_record.peerPage != nil) return _record.peerPage.canGoBack || !_record.engineBackURL.empty();
+  if (_record.peerPage != nil) return PeerPageCanGoBack(_record.peerPage) || !_record.engineBackURL.empty();
   return _record.browser && _record.browser->CanGoBack();
 }
 
@@ -5725,7 +5736,7 @@ bool IsOptionCommandClick(cef_window_open_disposition_t disposition, bool user_g
   }
   if (it->second.peerPage != nil) {
     [self handleNavigationStateChangeForTabID:tabID
-                                    canGoBack:it->second.peerPage.canGoBack
+                                    canGoBack:PeerPageCanGoBack(it->second.peerPage)
                                  canGoForward:it->second.peerPage.canGoForward];
   } else if (it->second.browser) {
     [self handleNavigationStateChangeForTabID:tabID
@@ -6005,6 +6016,8 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
   NSString *tabID = [self tabIDForWebKitPage:page];
   if (tabID != nil) {
     [self handleLoadingStateChangeForTabID:tabID isLoading:page.isLoading];
+    // Whether Back skips the first blank page changes with each commit, which the engine's own back state misses.
+    [self reportNavigationStateForTabID:tabID];
     if (!page.isLoading) {
       [self runLoadedUserScriptsInPage:(id<BrowserPeerPage>)page];
     }
@@ -6548,7 +6561,7 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
   if (modifiers != NSEventModifierFlagCommand) {
     return NO;
   }
-  if (event.keyCode == kLeftArrowKeyCode && peer.canGoBack) {
+  if (event.keyCode == kLeftArrowKeyCode && PeerPageCanGoBack(peer)) {
     [peer goBack];
     return YES;
   }
@@ -8009,7 +8022,7 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
   }
 
   if (it->second.peerPage != nil) {
-    if (it->second.peerPage.canGoBack) {
+    if (PeerPageCanGoBack(it->second.peerPage)) {
       it->second.navigationPending = false;
       [it->second.peerPage goBack];
     } else {
