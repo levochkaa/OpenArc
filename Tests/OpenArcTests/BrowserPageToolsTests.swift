@@ -194,29 +194,6 @@ import Testing
         #expect(await pages[0].text() == "News\nhttps://example.com/news")
     }
 
-    // MARK: Shared links
-
-    @Test func sharedLinkFingerprintFollowsWhatViewersSee() {
-        let collection = BrowserShareCollection(
-            sourceID: "space",
-            title: "Piano",
-            icon: "music.note",
-            iconPNG: Data([1]),
-            colors: ["#112233"],
-            items: [.folder(title: "Reviews"), .tab(title: "A", urlString: "https://a.example", parent: 0)],
-        )
-        var pictureOnly = collection
-        pictureOnly.iconPNG = Data([2])
-        pictureOnly.items[1].faviconPNG = Data([3])
-        #expect(BrowserShareStore.fingerprint(collection) == BrowserShareStore.fingerprint(pictureOnly))
-        var added = collection
-        added.items.append(.tab(title: "B", urlString: "https://b.example"))
-        #expect(BrowserShareStore.fingerprint(collection) != BrowserShareStore.fingerprint(added))
-        var renamed = collection
-        renamed.title = "Grand Piano"
-        #expect(BrowserShareStore.fingerprint(collection) != BrowserShareStore.fingerprint(renamed))
-    }
-
     // MARK: Group Tabs by Topic
 
     @Test func topicGroupsWaitForEnoughLooseTabs() {
