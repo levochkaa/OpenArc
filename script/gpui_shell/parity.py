@@ -131,9 +131,18 @@ class Copy:
         run(["/usr/bin/codesign", "--force", "--sign", identity, "--timestamp=none",
              "--preserve-metadata=identifier,entitlements,requirements,flags,runtime", str(self.app)])
 
+    def downloads(self) -> Path:
+        """The copy's own download folder: both copies download the same files, which in one folder would be
+        renamed."""
+        return WORK / "downloads" / self.kind
+
     def reset_defaults(self) -> None:
         run(["/usr/bin/defaults", "delete", self.bundle_id], check=False)
-        (WORK / "downloads").mkdir(parents=True, exist_ok=True)
+        self.downloads().mkdir(parents=True, exist_ok=True)
+        # What the run downloads goes again, so the next run downloads it under the same name.
+        for path in self.downloads().iterdir():
+            if path.name not in ("wide-orange.jpg", "tall-blue.png"):
+                path.unlink()
         for key, kind, value in [
             ("browser.settings.onboardingCompleted", "-bool", "YES"),
             ("browser.settings.agentAccessEnabled", "-bool", "YES"),
@@ -146,14 +155,15 @@ class Copy:
             # A blurred background shows whatever lies behind the window; the solid one compares alike.
             ("browser.settings.blurredChromeBackgroundEnabled", "-bool", "NO"),
             # Downloads stay in the run's own folder: ~/Downloads would ask the person for access to it.
-            ("browser.settings.downloadDirectoryPath", "-string", str(WORK / "downloads")),
+            ("browser.settings.downloadDirectoryPath", "-string", str(self.downloads())),
+            ("browser.settings.boosts", "-data", json.dumps(SEEDED_BOOSTS, separators=(",", ":")).encode().hex()),
         ]:
             run(["/usr/bin/defaults", "write", self.bundle_id, key, kind, value])
         # Media leaves out Documents, Desktop and screenshots, whose reading would ask the person for access; it
         # lists the run's downloads folder and the captures, where two pictures wait.
         run(["/usr/bin/defaults", "write", self.bundle_id, "browser.settings.hiddenMediaSources", "-array",
              "documents", "desktop", "screenshots"])
-        media_pictures()
+        media_pictures(self.downloads())
 
     def restore_profile(self) -> None:
         for name in (f"CEF-{self.suffix}", f"Session-{self.suffix}"):
@@ -243,7 +253,7 @@ class Copy:
         """The copy's popover or panel on screen beside its main window, the largest one: its id and frame."""
         windows = [w for w in cua("list_windows", {"pid": self.pid}).get("windows", [])
                    if w["window_id"] != self.window and w.get("is_on_screen") and w.get("title") != "OpenArc Engine Host"
-                   and 120 < w["bounds"]["width"] < 900 and 120 < w["bounds"]["height"] < 900]
+                   and 120 < w["bounds"]["width"] < 900 and 120 < w["bounds"]["height"] < 1100]
         return max(windows, key=lambda w: w["bounds"]["width"] * w["bounds"]["height"], default=None)
 
     def stop(self) -> None:
@@ -309,12 +319,24 @@ def cua(tool: str, arguments: dict) -> dict:
     return data
 
 
+# Two Boosts of one site the steps open (`boost-two`), in both copies from the start: the first turns the page's
+# colors around and tints them, which the engine paints itself so pictures keep theirs; the second squares the box.
+# The site is a subdomain of the fixture's, so its other pages stay as they are.
+SEEDED_BOOSTS = [
+    {"syncID": "PARITY-BOOST-NIGHT", "host": "boosts.openarc-parity.localhost", "isEnabled": True, "css": "",
+     "javaScript": "", "zappedSelectors": [], "title": "Night",
+     "colors": {"tint": {"hue": 200, "saturation": 0.6, "secondaryHueOffset": 30}, "invertsLightness": True,
+                "contrast": 1, "brightness": 1, "originalSaturation": 0.2}},
+    {"syncID": "PARITY-BOOST-SQUARE", "host": "boosts.openarc-parity.localhost", "isEnabled": True,
+     "css": ".promo { border-radius: 0 !important; }", "javaScript": "", "zappedSelectors": [], "title": "Square"},
+]
+
+
 # MARK: - Fixture pages
 
 
-def media_pictures() -> None:
-    """Two pictures for Media in the run's downloads folder, a wide JPEG and a tall PNG, the PNG newer."""
-    folder = WORK / "downloads"
+def media_pictures(folder: Path) -> None:
+    """Two pictures for Media in a copy's downloads folder, a wide JPEG and a tall PNG, the PNG newer."""
     folder.mkdir(parents=True, exist_ok=True)
     for name, size, color, age in (("wide-orange.jpg", "640x360", "#dc7828", 60), ("tall-blue.png", "300x500", "#3c96dc", 30)):
         path = folder / name
@@ -719,6 +741,32 @@ SCENARIO: list[dict] = [
     # Its switch turns the Boost off: the row says so and the page shows the site's own look.
     {"name": "boost-switch", "press": "browser.library.row-switch.boost.", "settle": 1.5},
     {"name": "boost-library-closed", "press": "browser.library.back", "settle": 1.0},
+    # A site with two Boosts (SEEDED_BOOSTS): both apply, the colors painted by the engine with the picture keeping
+    # its own, the box squared by the second.
+    {"name": "boost-two-open", "keys": ["cmd", "l"], "settle": 0.8},
+    {"name": "boost-two", "type": "boosts.openarc-parity.localhost:47731/boost-colors.html\n", "settle": 2.5},
+    # The Library lists each Boost of the site on its own row, beside the one made above.
+    {"name": "boost-two-library", "menubar_press": "View > View Boosts", "gpui_action": "openarc::ViewBoosts",
+     "capture": "window", "settle": 1.5},
+    # The second one's switch turns it off and leaves the first on: the box is round again, the colors stay.
+    {"name": "boost-two-switch", "press": "browser.library.row-switch.boost.PARITY-BOOST-SQUARE", "settle": 1.5},
+    {"name": "boost-two-closed", "press": "browser.library.back", "settle": 1.0},
+    # Two downloads, a picture and a document, each page starting its own.
+    {"name": "download-picture-open", "keys": ["cmd", "l"], "settle": 0.8},
+    {"name": "download-picture", "type": "openarc-parity.localhost:47731/download-picture.html\n", "settle": 3.0},
+    {"name": "download-document-open", "keys": ["cmd", "l"], "settle": 0.8},
+    {"name": "download-document", "type": "openarc-parity.localhost:47731/download-document.html\n",
+     "settle": 3.0},
+    # Window ▸ View Downloads…: each finished download shows the file itself, the picture or the document's page.
+    {"name": "library-download-thumbnails", "menubar_press": "Window > View Downloads…",
+     "gpui_action": "openarc::ViewDownloads", "capture": "window", "settle": 2.0},
+    # A click previews the file over the window, with arrows to the other.
+    {"name": "library-download-preview", "press_label_only": "paper.pdf", "popup": True, "popup_inset": 0,
+     "settle": 2.0},
+    {"name": "library-download-preview-closed", "press": "browser.library.back", "settle": 1.0},
+    # The downloads tray over the Library button, then Remove from List on its newest file: it leaves the tray and
+    # stays in its folder, and an older file takes its place.
+    {"name": "tray-remove", "tray_remove": "paper.pdf", "settle": 1.0, "pointer": True},
 ]
 
 
@@ -1135,7 +1183,9 @@ def play_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
         result.update(compare(name, shots["appkit"], shots["gpui"], out))
         result["menu_differs"] = menu_differs
         return result
-    if step.get("popup") and "press" in step:
+    if "tray_remove" in step:
+        return tray_remove_step(step, copies, out)
+    if step.get("popup") and ("press" in step or "press_label_only" in step):
         # A press that opens a panel of its own, as the + over the dock does.
         for copy in copies:
             problem = act(step, copy)
@@ -1178,6 +1228,44 @@ def play_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
     for copy in copies:
         shots[copy.kind] = copy.capture(out / f"{name}.{copy.kind}.png")
     result.update(compare(name, shots["appkit"], shots["gpui"], out))
+    return result
+
+
+def tray_remove_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
+    """The real pointer rests on the Library button, which shows the downloads tray; the tray's row of the file then
+    takes a right click and its menu's Remove from List, the pointer still on the button. Both trays are captured
+    before and after, and both menus read."""
+    name = step["name"]
+    result: dict = {"name": name}
+    # The button sits at the dock's leading end in both windows.
+    button = hover_frame({"hover": "browser.sidebar.library"}, copies) or [WINDOW_FRAME[0] + 18,
+                                                                         WINDOW_FRAME[1] + WINDOW_FRAME[3] - 34, 28, 28]
+    x, y, width, height = button
+    menus = {}
+    # GPUI's tray rows are listed over accessibility, AppKit's are not: the GPUI copy goes first and lends AppKit
+    # the row's frame, as both lay out alike.
+    row: list | None = None
+    for copy in reversed(copies):
+        run(["/usr/bin/swift", "-e", "import AppKit; _ = NSRunningApplication(processIdentifier: "
+             f"{copy.pid})?.activate(options: [])"], check=False)
+        time.sleep(1.0)
+        move_pointer(x + width / 2 - 2, y + height / 2)
+        time.sleep(0.1)
+        move_pointer(x + width / 2, y + height / 2)
+        time.sleep(1.0)
+        copy.capture(out / f"{name}-shown.{copy.kind}.png")
+        rows = [e for e in copy.elements("browser.sidebar.downloads-tray.") if e["label"] == step["tray_remove"]]
+        row = rows[0]["frame"] if rows else row
+        menus[copy.kind] = menu_items({"menu": "browser.sidebar.downloads-tray.", "label": step["tray_remove"],
+                                       "right_click": True, "choose": "Remove from List"}, copy, row)
+        time.sleep(step.get("settle", 1.0))
+        copy.capture(out / f"{name}.{copy.kind}.png")
+        move_pointer(x + 900, y - 300)
+        time.sleep(0.8)
+    result["menu"] = menus
+    shown = compare(f"{name}-shown", out / f"{name}-shown.appkit.png", out / f"{name}-shown.gpui.png", out)
+    result["shown"] = shown
+    result.update(compare(name, out / f"{name}.appkit.png", out / f"{name}.gpui.png", out))
     return result
 
 
