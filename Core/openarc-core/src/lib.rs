@@ -48,6 +48,7 @@ pub mod share;
 pub mod shortcuts;
 pub mod sidebar;
 pub mod sidebar_drop;
+pub mod site_controls;
 pub mod site_permissions;
 pub mod site_search;
 pub mod space_theme;
