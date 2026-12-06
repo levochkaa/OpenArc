@@ -52,6 +52,10 @@ pub struct SpacePull {
     disc: Animated,
     /// When the circle last popped (1 → 1.14 → 1 over 0.24 s) as it became ready.
     popped: Option<Instant>,
+    /// While the swipe pulls, the circle stands in the middle of the pager's height; let go, it keeps its distance
+    /// from the pager's top, which rises as the new Space's page hides the Favorites and the address row.
+    following: bool,
+    top: std::rc::Rc<std::cell::Cell<Option<Pixels>>>,
 }
 
 impl Default for SpacePull {
@@ -63,6 +67,8 @@ impl Default for SpacePull {
             ready: false,
             disc: Animated::new(0.),
             popped: None,
+            following: false,
+            top: Default::default(),
         }
     }
 }
@@ -74,6 +80,7 @@ impl SpacePull {
         let gap_start = inset + page - px(gap);
         let gap_end = page + inset * 2.;
         self.center = (gap_start + gap_end) / 2.;
+        self.following = true;
         self.progress = progress.clamp(0., 1.);
         self.opacity.jump((gap / PULL_DIAMETER).min(1.));
         let ready = progress >= 1.;
@@ -93,6 +100,7 @@ impl SpacePull {
 
     /// The swipe let go: the circle fades where it is.
     pub fn release(&mut self) {
+        self.following = false;
         self.opacity.set(0., Curve::SPACE_PULL_FADE);
     }
 
@@ -125,21 +133,23 @@ impl SpacePull {
         let track = Rgba { a: theme.sidebar_dim_text.a * 0.25, ..theme.sidebar_dim_text };
         // A ready circle is filled, and the plus shows cut into it.
         let plus_color = if self.ready { theme.solid_background } else { foreground };
-        let size = px(PULL_DIAMETER);
+        let (following, top, center_x) = (self.following, self.top.clone(), self.center);
         Some(
+            // A canvas draws without its own opacity, so the circle's fade is its wrapper's.
             div()
                 .absolute()
-                .top(px(0.))
-                .bottom(px(0.))
-                .left(self.center - size / 2.)
-                .w(size)
-                .flex()
-                .items_center()
+                .inset_0()
+                .opacity(opacity)
                 .child(
                     canvas(
                         |_, _, _| {},
                         move |bounds: gpui::Bounds<Pixels>, _, window, _| {
-                            let center = bounds.center();
+                            let y = match top.get() {
+                                Some(y) if !following => y,
+                                _ => bounds.size.height / 2.,
+                            };
+                            top.set(Some(y));
+                            let center = bounds.origin + point(center_x, y);
                             let line = 2. * scale;
                             let radius = (PULL_DIAMETER / 2. - 1.) * scale;
                             let stroke = || {
@@ -191,8 +201,7 @@ impl SpacePull {
                             }
                         },
                     )
-                    .size(size)
-                    .opacity(opacity),
+                    .size_full(),
                 )
                 .into_any_element(),
         )
