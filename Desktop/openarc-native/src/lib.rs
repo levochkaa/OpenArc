@@ -1,6 +1,8 @@
 //! The platform views the GPUI shell puts pages in, for every engine (docs/gpui-shell.md).
 
 pub mod page_tools;
+#[cfg(target_os = "macos")]
+pub mod pip;
 #[cfg(target_os = "linux")]
 mod x11;
 #[cfg(target_os = "linux")]

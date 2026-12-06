@@ -3,9 +3,40 @@
 //! plays or can resume. Close hides it until the media plays again; a video in Picture in Picture has the floating
 //! window instead; a tab recording the camera or microphone gets a call's player.
 
-use std::collections::{HashMap, HashSet};
+use std::{
+    cell::Cell,
+    collections::{HashMap, HashSet},
+    time::{Duration, Instant},
+};
 
 use crate::engine::MediaAction;
+
+/// How the person left a Picture in Picture window with the shell's controls, which the tab reads when its page
+/// reports the video out of it: Back to Tab shows the tab; Minimize leaves the video playing behind its mini player;
+/// Close pauses it there.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PictureInPictureExit {
+    BackToTab,
+    Minimize,
+    Close,
+}
+
+/// The page reports the end within this time of the press.
+const EXIT_LIFETIME: Duration = Duration::from_secs(5);
+
+thread_local! {
+    static PENDING_EXIT: Cell<Option<(PictureInPictureExit, Instant)>> = const { Cell::new(None) };
+}
+
+/// Notes the button that closes a Picture in Picture window.
+pub fn record_picture_in_picture_exit(exit: PictureInPictureExit) {
+    PENDING_EXIT.set(Some((exit, Instant::now())));
+}
+
+/// The exit pressed lately, which only one ending reads.
+fn take_picture_in_picture_exit() -> Option<PictureInPictureExit> {
+    PENDING_EXIT.take().filter(|(_, at)| at.elapsed() < EXIT_LIFETIME).map(|(exit, _)| exit)
+}
 
 /// The sidebar keeps to two mini players.
 pub const MAXIMUM_PLAYERS: usize = 2;
@@ -137,13 +168,19 @@ impl TabMedia {
         if self.states.get(tab).is_some_and(|known| known.in_picture_in_picture)
             && !state.as_ref().is_some_and(|state| state.in_picture_in_picture)
         {
-            // The window closed. A window without the app's own controls pauses on close, so a video that keeps
-            // playing came back through "back to tab". Another tab's video in the one window keeps this tab where it
-            // is: going back would push that one out in turn.
+            // The window closed: the button that closed it says whether the tab shows. Only Back to Tab shows it;
+            // Minimize leaves the video playing behind the mini player, Close pauses it there. A window without the
+            // shell's controls pauses on close, so a video that keeps playing came back through "back to tab".
+            // Another tab's video in the one window keeps this tab where it is: going back would push that one out in
+            // turn.
             self.picture_in_picture.remove(tab);
             let taken_over = self.picture_in_picture.iter().any(|other| other != tab)
                 || self.states.iter().any(|(other, known)| other != tab && known.in_picture_in_picture);
-            shows_tab = state.as_ref().is_some_and(|state| state.playing) && !taken_over;
+            shows_tab = match take_picture_in_picture_exit() {
+                Some(PictureInPictureExit::BackToTab) => true,
+                Some(PictureInPictureExit::Minimize | PictureInPictureExit::Close) => false,
+                None => state.as_ref().is_some_and(|state| state.playing) && !taken_over,
+            };
         }
         let Some(state) = state else {
             self.states.remove(tab);
@@ -416,6 +453,20 @@ mod tests {
         media.media_changed("x", true, true, false, true, String::new());
         media.picture_in_picture_changed("x", true);
         assert!(media.picture_in_picture_changed("x", false));
+    }
+
+    #[test]
+    fn the_button_that_closed_the_window_decides_whether_the_tab_shows() {
+        let mut media = TabMedia::default();
+        media.media_changed("x", true, true, false, true, String::new());
+        media.picture_in_picture_changed("x", true);
+        // Minimize keeps the video playing behind its player, where the person is.
+        record_picture_in_picture_exit(PictureInPictureExit::Minimize);
+        assert!(!media.picture_in_picture_changed("x", false));
+        media.picture_in_picture_changed("x", true);
+        record_picture_in_picture_exit(PictureInPictureExit::BackToTab);
+        media.media_changed("x", true, false, true, true, String::new());
+        assert!(media.picture_in_picture_changed("x", false), "back to tab shows it even paused");
     }
 
     #[test]

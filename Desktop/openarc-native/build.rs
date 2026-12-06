@@ -11,6 +11,7 @@ fn main() {
         cc::Build::new()
             .file("shim/openarc_native_mac.m")
             .file("shim/openarc_native_page_tools_mac.m")
+            .file("shim/openarc_native_pip_mac.m")
             .flag("-fobjc-arc")
             .compile("openarc_native_shim");
         println!("cargo:rustc-link-lib=framework=Cocoa");

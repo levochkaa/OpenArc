@@ -20,6 +20,8 @@ pub mod motion;
 pub mod note_editor;
 pub mod password_prompt;
 pub mod permission_prompt;
+#[cfg(target_os = "macos")]
+pub mod pip;
 pub mod small_window;
 pub mod space_theme;
 pub mod symbols;
@@ -80,6 +82,8 @@ pub fn install(cx: &mut App) {
     // After the window the action came through is done with it.
     cx.on_action(|_: &window::windows::NewWindow, cx| cx.defer(window::windows::new_window));
     app_menu::set(&app_menu::MenuState { sidebar_visible: true, ..Default::default() }, cx);
+    #[cfg(target_os = "macos")]
+    pip::start(cx);
 }
 
 /// Opens the app's first browser window on `session`, and the windows besides it the last run left open; the app
