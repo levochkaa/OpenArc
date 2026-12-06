@@ -414,6 +414,8 @@ pub struct NoteEditor {
     redo: Vec<Snapshot>,
     /// Typing continues the last undo step.
     coalescing: bool,
+    /// The caret moved or the text changed: the next layout scrolls the caret into view.
+    reveal_caret: bool,
 }
 
 impl EventEmitter<NoteEditorEvent> for NoteEditor {}
@@ -450,6 +452,7 @@ impl NoteEditor {
             undo: Vec::new(),
             redo: Vec::new(),
             coalescing: false,
+            reveal_caret: false,
         }
     }
 
@@ -568,6 +571,7 @@ impl NoteEditor {
     }
 
     fn changed(&mut self, field: Field, cx: &mut Context<Self>) {
+        self.reveal_caret = true;
         match field {
             Field::Title => cx.emit(NoteEditorEvent::TitleChanged(self.title.document.text().to_owned())),
             Field::Body => {
@@ -764,6 +768,7 @@ impl NoteEditor {
         let anchor = if extend { area.anchor() } else { offset };
         area.select(anchor, offset);
         self.coalescing = false;
+        self.reveal_caret = true;
         cx.notify();
     }
 
@@ -1135,8 +1140,18 @@ impl NoteEditor {
                 text_system.shape_line("X".into(), style.size, &[run(1, font(style.weight, false), colors.text)], None);
             let (ascent, descent) = (metrics.ascent, metrics.descent);
             let natural = ascent + descent;
-            let line_height = if field == Field::Title { natural } else { (natural * LINE_HEIGHT_MULTIPLE).round() };
-            let shift = (line_height - natural) / 2.;
+            // A text view takes the font's line height in whole points, and lays lines on whole device pixels, a half
+            // rounding down.
+            let scale = window.scale_factor();
+            let line_height = if field == Field::Title {
+                natural
+            } else {
+                (natural.round() * LINE_HEIGHT_MULTIPLE * scale - px(0.5)).ceil() / scale
+            };
+            // The baseline sits at the ascent times the multiple, the descent's share of the extra below it; GPUI
+            // centers the glyphs in the line.
+            let baseline = if field == Field::Title { ascent } else { ascent * LINE_HEIGHT_MULTIPLE };
+            let shift = baseline - ascent - (line_height - natural) / 2.;
             // A picture alone in its paragraph shows at its size, narrowed to the column.
             let picture = document
                 .runs(index)
@@ -1298,6 +1313,25 @@ impl NoteEditor {
         }
         let position = paragraph.line.position_for_index(local, paragraph.line_height).unwrap_or_default();
         Some((origin + point(paragraph.x + position.x, paragraph.top + position.y), paragraph.line_height))
+    }
+
+    /// Scrolls the least that shows the caret, as a text view keeps it in view while typing.
+    fn scroll_to_caret(&mut self, window: &Window) {
+        let field = self.focused(window);
+        let Some((position, height)) = self.caret_position(field, self.area(field).caret()) else { return };
+        let mut offset = self.scroll.offset();
+        let viewport = self.size.height;
+        // The text view keeps a wider band under the caret than above it.
+        let (above, below) = (px(8.), px(32.));
+        if position.y + offset.y < above {
+            offset.y = above - position.y;
+        } else if position.y + height + offset.y > viewport - below {
+            offset.y = viewport - below - position.y - height;
+        }
+        offset.y = offset.y.min(px(0.));
+        if offset != self.scroll.offset() {
+            self.scroll.set_offset(offset);
+        }
     }
 
     /// The text offset nearest a point in the content, in a field.
@@ -1695,7 +1729,7 @@ impl NoteEditor {
                     layout.area(focused).paragraphs.iter().find(|paragraph| area.caret() <= paragraph.range.end);
                 let (height, top) = paragraph.map_or((line_height, px(0.)), |paragraph| {
                     let height = paragraph.ascent + paragraph.descent;
-                    (height, paragraph.shift + (paragraph.line_height - height - paragraph.shift * 2.) / 2.)
+                    (height, (paragraph.line_height - height) / 2. + paragraph.shift)
                 });
                 window.paint_quad(fill(
                     Bounds::new(bounds.origin + position + point(px(0.), top), size(px(2.), height)),
@@ -1880,6 +1914,9 @@ impl Render for NoteEditor {
         }
         let layout = self.layout(window);
         self.layout = Some(layout.clone());
+        if std::mem::take(&mut self.reveal_caret) {
+            self.scroll_to_caret(window);
+        }
         let entity = cx.entity();
         let format_bar =
             self.format_bar_origin(window).map(|origin| self.render_format_bar(origin, window, cx).into_any_element());
