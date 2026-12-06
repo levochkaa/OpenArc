@@ -1205,6 +1205,11 @@ impl BrowserWindow {
             .tab_record(tab)
             .filter(|record| record.placement == openarc_core::sync::model::CoreTabPlacement::Temporary)
             .zip(self.session.tab(tab).map(|tab| tab.display_title()));
+        // The store archives only a tab it holds as it is now: a tab closed before the next save (opened, renamed or
+        // gone to another page a moment ago) is saved first.
+        if archived.is_some() && self.save_task.is_some() {
+            self.save_now();
+        }
         self.close_tab_quietly(tab, window, cx);
         let (Some((record, title)), Some(storage)) = (archived, &self.storage) else { return };
         if self.session.tab(tab).is_some() {
