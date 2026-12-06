@@ -104,6 +104,33 @@ fn records_from_json(data: &[u8]) -> Vec<WindowRecord> {
         .unwrap_or_default()
 }
 
+/// A Today tab's page on its way to a window of another session (a Blank Window), which takes it in place of loading
+/// its address anew ([`BrowserWindow::adopt_page`]).
+#[derive(Default)]
+struct PageHandoff(Option<(String, LivePage, (bool, bool, bool))>);
+
+impl Global for PageHandoff {}
+
+/// Hands the page of `tab` in `from` to the window that next loads `url`. One left unclaimed a moment later closes.
+fn hand_off_page(from: WindowHandle<BrowserWindow>, tab: &str, url: &str, cx: &mut App) {
+    let Ok(Some((live, reported))) = from.update(cx, |view, _, cx| view.give_page(tab, cx)) else { return };
+    let engine = cx.global::<Windows>().engine.clone();
+    if let Some((_, previous, _)) = cx.default_global::<PageHandoff>().0.replace((url.to_owned(), live, reported)) {
+        previous.surface.release();
+        engine.close(previous.page);
+    }
+    cx.spawn(async move |cx| {
+        cx.background_executor().timer(std::time::Duration::from_secs(2)).await;
+        cx.update(|cx| {
+            if let Some((_, live, _)) = cx.default_global::<PageHandoff>().0.take() {
+                live.surface.release();
+                engine.close(live.page);
+            }
+        });
+    })
+    .detach();
+}
+
 /// A small window (`ui/small_window.rs`) or a Peek card (`ui/peek.rs`): its page's events come to it.
 struct SmallEntry {
     id: EntityId,
@@ -595,16 +622,23 @@ pub(crate) fn move_tab_out(source: EntityId, tab: TabId, point: gpui::Point<Pixe
     match target {
         Some((_, _, true, _)) => {}
         Some((_, handle, false, blank)) if !blank && !own_session => {
-            // The same tabs: the window shows it, taking its page.
+            // The same tabs: the window shows it, taking its page, at the line it was let go on in its sidebar.
             let tab = tab.clone();
             handle
                 .update(cx, |view, window, cx| {
+                    let local = point - window.bounds().origin;
+                    if let Some(row) = view.tab_row_at(local).filter(|row| *row != tab) {
+                        view.move_tab_before(&tab, &row, window, cx);
+                    }
                     view.select_tab(&tab, window, cx);
                     window.activate_window();
                 })
                 .ok();
         }
         Some((_, handle, false, _)) => {
+            if temporary {
+                hand_off_page(from_handle, &tab, &url, cx);
+            }
             handle
                 .update(cx, |view, window, cx| {
                     view.session.open_tab(&url);
@@ -627,6 +661,9 @@ pub(crate) fn move_tab_out(source: EntityId, tab: TabId, point: gpui::Point<Pixe
                 Some(visible) => dropped_frame(point, size, visible),
                 None => Bounds::new(point, size),
             };
+            if temporary {
+                hand_off_page(from_handle, &tab, &url, cx);
+            }
             let mut session = Session::new(None);
             session.open_tab(&url);
             let opening = Opening { blank: true, ..Opening::default() };
@@ -1131,6 +1168,17 @@ impl BrowserWindow {
     /// Before the tab's page loads here: the page another window has for it moves here with what it shows (macOS),
     /// or closes there to load here anew where the engine cannot move a page. Returns whether it moved.
     pub(super) fn adopt_page(&mut self, tab: &str, hidden: bool, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        // A Today tab's page handed to this window as the tab came over from a window of another session.
+        let url = self.session.tab(tab).map(|tab| tab.url().to_owned());
+        let handed = cx
+            .try_global::<PageHandoff>()
+            .is_some_and(|handoff| handoff.0.as_ref().is_some_and(|(handed, ..)| Some(handed) == url.as_ref()));
+        if handed
+            && let Some((_, live, reported)) = cx.global_mut::<PageHandoff>().0.take()
+            && self.take_page(tab, live, reported, hidden, window, cx)
+        {
+            return true;
+        }
         for peer in peers(cx.entity_id(), cx) {
             let given = peer
                 .update(cx, |view, _, cx| {
@@ -1144,28 +1192,57 @@ impl BrowserWindow {
                 })
                 .ok()
                 .flatten();
-            let Some((live, (loading, can_go_back, can_go_forward))) = given else { continue };
-            let page = live.page;
-            match PageSurface::new(window, cx, reserve_shortcuts) {
-                // SAFETY: the surface's handle is live while the surface is.
-                Ok(surface) if unsafe { self.engine.attach_page(page, surface.parent()) } => {
-                    surface.set_page(page, self.engine.clone());
-                    surface.set_background(gpui::Hsla::from(Theme::for_window(window).content_background), cx);
-                    self.engine.set_hidden(page, hidden);
-                    self.tabs_by_page.insert(page, tab.to_owned());
-                    self.pages.insert(tab.to_owned(), LivePage::new(page, surface, window, cx));
-                    self.session.set_loading(tab, loading, can_go_back, can_go_forward);
-                    // The surface the page left goes only now that the page sits in its new one.
-                    drop(live);
-                    return true;
-                }
-                _ => {
-                    self.engine.close(page);
-                    self.closing.insert(page, live.surface);
-                }
+            let Some((live, reported)) = given else { continue };
+            if self.take_page(tab, live, reported, hidden, window, cx) {
+                return true;
             }
         }
         false
+    }
+
+    /// Puts a page another window gave up into a surface of this one for `tab`, with what it showed; a page the
+    /// engine cannot move closes. Returns whether it moved.
+    fn take_page(
+        &mut self,
+        tab: &str,
+        live: LivePage,
+        (loading, can_go_back, can_go_forward): (bool, bool, bool),
+        hidden: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let page = live.page;
+        match PageSurface::new(window, cx, reserve_shortcuts) {
+            // SAFETY: the surface's handle is live while the surface is.
+            Ok(surface) if unsafe { self.engine.attach_page(page, surface.parent()) } => {
+                surface.set_page(page, self.engine.clone());
+                surface.set_background(gpui::Hsla::from(Theme::for_window(window).content_background), cx);
+                self.engine.set_hidden(page, hidden);
+                self.tabs_by_page.insert(page, tab.to_owned());
+                self.pages.insert(tab.to_owned(), LivePage::new(page, surface, window, cx));
+                self.session.set_loading(tab, loading, can_go_back, can_go_forward);
+                // The surface the page left goes only now that the page sits in its new one.
+                drop(live);
+                true
+            }
+            _ => {
+                self.engine.close(page);
+                self.closing.insert(page, live.surface);
+                false
+            }
+        }
+    }
+
+    /// The tab row of the shown Space at `point` (in the window), from where the rows lay on the last frame: a tab
+    /// another window lets go there goes before it.
+    fn tab_row_at(&self, point: gpui::Point<Pixels>) -> Option<TabId> {
+        let space = self.session.selected_space().id.clone();
+        let anchors = self.tooltips.anchors.borrow();
+        anchors.iter().find_map(|(id, bounds)| {
+            let tab = id.strip_prefix("browser.sidebar.tab.")?;
+            (bounds.contains(&point) && self.session.tab(tab).is_some_and(|tab| tab.space_id() == space))
+                .then(|| tab.to_owned())
+        })
     }
 
     /// Another window shows the tab: its page leaves this window, which keeps the row without a page until it is

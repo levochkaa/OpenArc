@@ -2,8 +2,10 @@
 // own, with modifier keys, without the pointer or the window coming forward.
 //
 //   node cdp.mjs PORT URL_PART click X Y [shift|cmd|alt|ctrl]
+//   node cdp.mjs PORT URL_PART origin
 //
-// Clicks at X, Y (CSS pixels of the page) in the page whose address contains URL_PART.
+// Clicks at X, Y (CSS pixels of the page) in the page whose address contains URL_PART; `origin` prints when the page's
+// document started (`performance.timeOrigin`), which a reload changes.
 const [port, urlPart, command, x, y, modifier = ""] = process.argv.slice(2);
 const targets = await (await fetch(`http://127.0.0.1:${port}/json`)).json();
 const target = targets.find((t) => t.type === "page" && t.url.includes(urlPart));
@@ -31,5 +33,9 @@ if (command === "click") {
   console.log((performance.timeOrigin + performance.now()).toFixed(3));
   await send("Input.dispatchMouseEvent", { type: "mousePressed", ...point });
   await send("Input.dispatchMouseEvent", { type: "mouseReleased", ...point });
+}
+if (command === "origin") {
+  const answer = await send("Runtime.evaluate", { expression: "performance.timeOrigin", returnByValue: true });
+  console.log(answer.result?.result?.value ?? "");
 }
 socket.close();

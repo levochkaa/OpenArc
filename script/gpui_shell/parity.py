@@ -1565,8 +1565,10 @@ TAB_MOVE_STEPS: list[dict] = [
     {"name": "tab-move-to-window", "windows": "drag_out", "press": "browser.sidebar.tab.", "label": "Orange",
      "to": [WINDOW_FRAME[0] + 12, WINDOW_FRAME[1] + 400], "settle": 2.0, "pointer": True},
     {"name": "tab-move-window-closed", "windows": "close", "settle": 1.5},
+    # A Today tab's page goes along without loading again (`origin`: its document's start before and after).
     {"name": "tab-move-out", "windows": "drag_out", "press": "browser.sidebar.tab.", "label": "Violet",
-     "to": [WINDOW_FRAME[0] + WINDOW_FRAME[2] + 200, WINDOW_FRAME[1] + 300], "settle": 2.5, "pointer": True},
+     "to": [WINDOW_FRAME[0] + WINDOW_FRAME[2] + 200, WINDOW_FRAME[1] + 300], "settle": 2.5, "pointer": True,
+     "origin": "violet.html"},
     {"name": "tab-move-out-closed", "windows": "close", "settle": 1.5},
     # File ▸ Blank Window: a window of the profile without Spaces, its own tabs under This Window.
     {"name": "blank-window", "windows": "new", "menu_path": "File > Blank Window",
@@ -1609,6 +1611,12 @@ def drag_pointer(copy: Copy, start: tuple, end: tuple) -> None:
     run(["/usr/bin/swift", "-e", script], check=False)
     note_own_input()
     time.sleep(0.3)
+
+
+def page_origin(copy: Copy, url_part: str) -> str | None:
+    """When the copy's page whose address holds `url_part` started its document, through its DevTools port."""
+    answer = run(["node", str(HERE / "cdp.mjs"), str(copy.debugging_port()), url_part, "origin"], check=False)
+    return answer.stdout.strip() or None if answer.returncode == 0 else None
 
 
 def click_in_window(copy: Copy, window: dict, x: float, y: float) -> None:
@@ -1695,7 +1703,12 @@ def windows_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
                 result[f"{copy.kind}_problem"] = f"no element {step['press']}* labelled {step.get('label')!r}"
                 continue
             x, y, width, height = rows[0]["frame"]
+            origin = page_origin(copy, step["origin"]) if "origin" in step else None
             drag_pointer(copy, (x + 40, y + height / 2), tuple(step["to"]))
+            if origin is not None:
+                time.sleep(1.0)
+                after = page_origin(copy, step["origin"])
+                result[f"{copy.kind}_reloaded"] = after != origin
             wait_until(lambda: len(browser_windows(copy)) != len(windows), 3, 0.3)
         elif step["windows"] == "close" and newest and len(windows) > 1:
             click_in_window(copy, newest, *CLOSE_BUTTON)
