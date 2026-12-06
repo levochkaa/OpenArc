@@ -47,11 +47,24 @@ enum BrowserConfigFolder {
 
 /// Calls `onChange` on the main queue shortly after anything under a folder changes: a file written in place,
 /// renamed, added or removed.
-final class BrowserFolderWatcher: @unchecked Sendable {
-    private var stream: FSEventStreamRef?
+///
+/// Each folder and file under it has a kqueue source of its own, which reports every write as it happens. FSEvents
+/// alone holds back repeated writes to one file for seconds, and sometimes never reports the last one, so an edit
+/// could go unseen. Its stream stays as a backstop for what lies deeper than the sources reach.
+@MainActor final class BrowserFolderWatcher {
+    private static let maximumDepth = 3
+    private static let maximumSources = 512
+
+    private let folder: URL
+    private let latency: TimeInterval
     private let onChange: @MainActor () -> Void
+    private var stream: FSEventStreamRef?
+    private var sources = [String: DispatchSourceFileSystemObject]()
+    private var pendingChange: DispatchWorkItem?
 
     init(folder: URL, latency: TimeInterval = 0.15, onChange: @escaping @MainActor () -> Void) {
+        self.folder = folder.resolvingSymlinksInPath()
+        self.latency = latency
         self.onChange = onChange
         var context = FSEventStreamContext(
             version: 0,
@@ -63,13 +76,13 @@ final class BrowserFolderWatcher: @unchecked Sendable {
         let callback: FSEventStreamCallback = { _, info, _, _, _, _ in
             guard let info else { return }
             let watcher = Unmanaged<BrowserFolderWatcher>.fromOpaque(info).takeUnretainedValue()
-            MainActor.assumeIsolated { watcher.onChange() }
+            MainActor.assumeIsolated { watcher.folderDidChange() }
         }
         self.stream = FSEventStreamCreate(
             nil,
             callback,
             &context,
-            [folder.resolvingSymlinksInPath().path] as CFArray,
+            [self.folder.path] as CFArray,
             FSEventStreamEventId(kFSEventStreamEventIdSinceNow),
             latency,
             FSEventStreamCreateFlags(kFSEventStreamCreateFlagFileEvents | kFSEventStreamCreateFlagNoDefer),
@@ -78,13 +91,86 @@ final class BrowserFolderWatcher: @unchecked Sendable {
             FSEventStreamSetDispatchQueue(stream, .main)
             FSEventStreamStart(stream)
         }
+        watchItems()
     }
 
-    deinit {
+    isolated deinit {
         if let stream {
             FSEventStreamStop(stream)
             FSEventStreamInvalidate(stream)
             FSEventStreamRelease(stream)
+        }
+        pendingChange?.cancel()
+        for source in sources.values {
+            source.cancel()
+        }
+    }
+
+    /// Reports the change once writes settle, and watches what the folder holds now.
+    private func folderDidChange() {
+        pendingChange?.cancel()
+        let change = DispatchWorkItem { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                self.watchItems()
+                self.onChange()
+            }
+        }
+        pendingChange = change
+        DispatchQueue.main.asyncAfter(deadline: .now() + latency, execute: change)
+    }
+
+    /// A source for the folder, each folder under it and each file in them, down to `maximumDepth`.
+    private func watchItems() {
+        var paths = [folder.path]
+        var level = [folder]
+        for _ in 0..<Self.maximumDepth where paths.count < Self.maximumSources {
+            var next = [URL]()
+            for directory in level {
+                let items = (try? FileManager.default.contentsOfDirectory(
+                    at: directory,
+                    includingPropertiesForKeys: [.isDirectoryKey, .isRegularFileKey],
+                    options: [.skipsHiddenFiles],
+                )) ?? []
+                for item in items where paths.count < Self.maximumSources {
+                    let values = try? item.resourceValues(forKeys: [.isDirectoryKey, .isRegularFileKey])
+                    if values?.isDirectory == true {
+                        paths.append(item.path)
+                        next.append(item)
+                    } else if values?.isRegularFile == true {
+                        paths.append(item.path)
+                    }
+                }
+            }
+            level = next
+        }
+        let wanted = Set(paths)
+        for (path, source) in sources where !wanted.contains(path) {
+            source.cancel()
+            sources[path] = nil
+        }
+        for path in paths where sources[path] == nil {
+            let descriptor = open(path, O_EVTONLY)
+            guard descriptor >= 0 else { continue }
+            let source = DispatchSource.makeFileSystemObjectSource(
+                fileDescriptor: descriptor,
+                eventMask: [.write, .extend, .delete, .rename, .attrib, .link, .revoke],
+                queue: .main,
+            )
+            source.setEventHandler { [weak self] in
+                MainActor.assumeIsolated {
+                    guard let self else { return }
+                    // A file replaced by a rename or deleted is a new item: its source watches the old one.
+                    if !source.data.isDisjoint(with: [.delete, .rename, .revoke]) {
+                        source.cancel()
+                        self.sources[path] = nil
+                    }
+                    self.folderDidChange()
+                }
+            }
+            source.setCancelHandler { close(descriptor) }
+            sources[path] = source
+            source.resume()
         }
     }
 }
