@@ -375,7 +375,8 @@ final class BrowserSiteControlCenterViewController: NSViewController {
         )
         securityIcon.contentTintColor = secure ? .secondaryLabelColor : .systemOrange
         securityLabel.stringValue = secure ? BrowserStrings.siteControlSecure : BrowserStrings.siteControlNotSecure
-        let labelWidth = ceil(securityLabel.intrinsicContentSize.width)
+        // The fitting size counts the cell's inset around the text; the intrinsic width alone cut its last letter.
+        let labelWidth = ceil(securityLabel.fittingSize.width)
         security.frame = NSRect(x: padding, y: y, width: labelWidth + 36, height: itemHeight)
         securityIcon.frame = NSRect(x: 9, y: (itemHeight - 14) / 2, width: 14, height: 14)
         securityLabel.frame = NSRect(x: 27, y: (itemHeight - 16) / 2, width: labelWidth, height: 16)

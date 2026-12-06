@@ -224,3 +224,18 @@ import Testing
     #expect(row.hitTest(NSPoint(x: 60, y: 24)) === row)
     #expect(toggles == 0 && edits == 0)
 }
+
+@MainActor @Test func connectionChipShowsItsWholeLabel() throws {
+    let fixture = try SiteControlFixture()
+    defer { fixture.cleanup() }
+    try fixture.show("http://plain.example/")
+    let controller = BrowserSiteControlCenterViewController(model: fixture.model)
+    _ = controller.view
+    controller.refresh()
+    let security = try #require(siteControlView("browser.site-control.security", in: controller.view))
+    let label = try #require(security.subviews.compactMap { $0 as? NSTextField }.first)
+    #expect(label.stringValue == BrowserStrings.siteControlNotSecure)
+    // The label's frame holds its text with the cell's inset on both sides.
+    #expect(label.frame.width >= ceil(label.attributedStringValue.size().width) + 4)
+    #expect(security.frame.width == label.frame.width + 36)
+}
