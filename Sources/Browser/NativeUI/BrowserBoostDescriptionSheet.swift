@@ -189,6 +189,8 @@ private final class BrowserBoostIdeaRow: BrowserNativePressableView {
         let text = BrowserNativeControls.stack([title, subtitle], spacing: 1)
         let row = BrowserNativeControls.stack([icon, text, NSView(), arrow], orientation: .horizontal, spacing: 12)
         row.edgeInsets = NSEdgeInsets(top: 8, left: 10, bottom: 8, right: 10)
+        // Every kind keeps its own height: room the sheet has to spare stays out of the rows.
+        row.setHuggingPriority(.defaultHigh, for: .vertical)
         addSubview(row)
         row.translatesAutoresizingMaskIntoConstraints = false
         NSLayoutConstraint.activate([
