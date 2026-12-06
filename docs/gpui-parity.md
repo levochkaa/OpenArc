@@ -549,9 +549,9 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   menu pin a tab after the Space's last pinned tab with the title selected to type; the row takes the Easel's title
   and its symbol, a rename of the row renames the Easel; Window ▸ View Easels… opens the Library's Easels.
   `new-easel` 0.3 %, `easel-title-typed` 0.3 %, `easel-title-selected` 0.3 %, `easel-title-moved` 0.4 %,
-  `easel-title-larger` 0.4 %, `easel-font-hip` 0.5 %, `easel-font-fancy` 0.4 %, `easel-font-mono` 0.6 %,
+  `easel-title-larger` 0.4 %, `easel-font-hip` 0.4 %, `easel-font-fancy` 0.4 %, `easel-font-mono` 0.5 %,
   `easel-font-clean` 0.4 %, `easel-title-typing` 0.4 %, `easel-list-typed` 0.4 %, `easel-list-ended` 0.4 %,
-  `easel-word-selected` 0.6 %, `easel-bold`, `easel-italic`, `easel-underline` and `easel-struck` 0.6 % each
+  `easel-word-selected` 0.5 %, `easel-bold`, `easel-italic`, `easel-underline` and `easel-struck` 0.5 % each
   (pointer: a background AppKit window takes no Command keys), `easel-typing-done` 0.4 %, `easel-tool` 0.3 %,
   `easel-rectangle` 0.3 %, `easel-rectangle-moved` 0.3 % (pointer), `easel-select-all` 0.4 % (pointer),
   `easel-nudged-all` 0.4 %, `easel-library` 0.5 %. An Easel of the run's own (`easel_fixture`, run only when
