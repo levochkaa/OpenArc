@@ -1178,10 +1178,12 @@ impl NoteEditor {
                 paragraphs.push(ParagraphLayout {
                     range: range.clone(),
                     top,
-                    height: image_size.height,
+                    height: image_size.height + descent * LINE_HEIGHT_MULTIPLE,
                     x: style.indent,
-                    line_height: image_size.height,
-                    shift: px(0.),
+                    line_height: image_size.height + descent * LINE_HEIGHT_MULTIPLE,
+                    // The picture stands on the line's baseline, the font's descent under it and a little of
+                    // the line above it.
+                    shift: px(-1.5),
                     after: style.after,
                     ascent,
                     descent,
@@ -1189,7 +1191,7 @@ impl NoteEditor {
                     marker: None,
                     image: Some((image, image_size)),
                 });
-                top += image_size.height + style.after;
+                top += image_size.height + descent * LINE_HEIGHT_MULTIPLE + style.after;
                 continue;
             }
             let text = document.text()[range.clone()].replace(IMAGE_CHARACTER, "\u{200B}");
@@ -1681,6 +1683,7 @@ impl NoteEditor {
             for paragraph in &area_layout.paragraphs {
                 let top_left = origin + point(paragraph.x, paragraph.top);
                 if let Some((image, image_size)) = &paragraph.image {
+                    let top_left = top_left + point(px(0.), paragraph.shift);
                     window
                         .paint_image(
                             Bounds::new(top_left, *image_size),
