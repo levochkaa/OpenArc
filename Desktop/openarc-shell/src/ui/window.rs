@@ -377,6 +377,10 @@ pub struct BrowserWindow {
     library_swipe: bool,
     /// The circle with a plus that a swipe past the last Space fills (`window/create.rs`).
     space_pull: create::SpacePull,
+    /// The pages' top following the address row and the Favorites as the new Space's page hides or shows them,
+    /// and whether that page showed at the last render.
+    pager_drop: Animated,
+    pager_was_creating: Option<bool>,
     /// Split View (`window/split.rs`): the divider held, the panes' area in the window, the pages the panes show
     /// besides the focused one, and Add Split View's tab waiting for the command bar's page.
     split_divider: Option<(String, usize)>,
@@ -515,6 +519,8 @@ impl BrowserWindow {
             pager_swipe: None,
             library_swipe: false,
             space_pull: Default::default(),
+            pager_drop: Animated::new(0.),
+            pager_was_creating: None,
             split_divider: None,
             split_area: None,
             pane_pages: Vec::new(),

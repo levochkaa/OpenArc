@@ -342,7 +342,7 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   6.8 %: New Easel, New Boost and New Note show unavailable, as the shell has none of them; New Split is Add Split
   View; 7.1 % in a whole run, where AppKit's mini player for the page with sound shows past the menu's corner). New Space (that
   menu and Spaces ▸ New Space…) slides in the page after the last Space with the Favorites and the address row
-  hidden: the picture the system draws, the name with its icon (the icon picker), Profile, Choose a Theme (the
+  hidden at once and the pages' top following on the rows' curve (0.12 s), and back: the picture the system draws, the name with its icon (the icon picker), Profile, Choose a Theme (the
   theme editor), Create Space and Cancel (`new-space` 0.4 %, `new-space-named` 0.3 %, `new-space-created` 0.1 %;
   2.3 % and 2.2 % in a whole run, where AppKit's mini player stands over the footer and the page ends above it). The
   window shows the new Space's theme while the page is up, none until one is chosen.

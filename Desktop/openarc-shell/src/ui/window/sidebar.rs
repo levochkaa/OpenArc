@@ -302,6 +302,11 @@ fn fallback_icon(theme: &Theme) -> AnyElement {
     div().size_full().p(px(1.)).child(div().size_full().rounded(px(3.)).bg(tint)).into_any_element()
 }
 
+/// The Favorites' grid: up to four in a row and two rows, 8 pt apart.
+const COLUMNS: usize = 4;
+const ROWS: usize = 2;
+const FAVORITE_SPACING: f32 = 8.;
+
 impl BrowserWindow {
     pub(super) fn render_sidebar(&mut self, theme: &Theme, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let header = self.render_header(theme, window, cx);
@@ -309,6 +314,21 @@ impl BrowserWindow {
         let favorites = if self.space_draft.is_some() { None } else { self.render_favorites(theme, window, cx) };
         let pager = self.render_pager(theme, window, cx);
         let footer = self.render_footer(theme, window, cx);
+        // The new Space's page hides the address row and the Favorites at once; the pages' top follows on the rows'
+        // curve (0.12 s), up as the page comes and down as it goes.
+        let creating = self.space_draft.is_some();
+        if self.pager_was_creating.is_some_and(|was| was != creating) {
+            let hidden = theme::SIDEBAR_SECTION_SPACING
+                + theme::ROW_HEIGHT
+                + self.favorites_height().map_or(px(0.), |height| theme::SIDEBAR_LIST_TOP_SPACING + height);
+            self.pager_drop.jump(f32::from(if creating { hidden } else { -hidden }));
+            self.pager_drop.set(0., Curve::ROW_LIST);
+        }
+        self.pager_was_creating = Some(creating);
+        let pager_drop = px(self.pager_drop.value());
+        if self.pager_drop.is_running() {
+            window.request_animation_frame();
+        }
         // The downloads tray over the list's bottom while the Library button is hovered, the list fading out above
         // it into the sidebar's background.
         let background = {
@@ -347,6 +367,7 @@ impl BrowserWindow {
                     .flex_1()
                     .min_h_0()
                     .relative()
+                    .top(pager_drop)
                     .pt(theme::SIDEBAR_LIST_TOP_SPACING)
                     .child(pager)
                     .children(fade)
@@ -356,21 +377,28 @@ impl BrowserWindow {
             .into_any_element()
     }
 
+    /// The Favorites' height, when there are any: their rows of square tiles and the gaps between.
+    fn favorites_height(&self) -> Option<Pixels> {
+        let count = self.session.favorites().len().min(COLUMNS * ROWS);
+        if count == 0 {
+            return None;
+        }
+        let spacing = px(FAVORITE_SPACING);
+        let width = self.sidebar_width - theme::SIDEBAR_OUTER_PADDING * 2.;
+        let side = ((width - spacing * (COLUMNS - 1) as f32) / COLUMNS as f32).max(px(0.));
+        let rows = count.div_ceil(COLUMNS);
+        Some(side * rows as f32 + spacing * (rows - 1) as f32)
+    }
+
     /// Favorites: tiles above the Spaces' pages, as AppKit's `BrowserSidebarAppTabGridLayout` lays them out: up to
     /// four in a row and two rows, square tiles a quarter of the width less the gaps, and a shorter row's tiles
     /// sharing its width. A tile shows its page's icon on the field fill; the one shown looks no different.
     fn render_favorites(&mut self, theme: &Theme, window: &mut Window, cx: &mut Context<Self>) -> Option<AnyElement> {
-        const COLUMNS: usize = 4;
-        const ROWS: usize = 2;
-        let spacing = px(8.);
+        let spacing = px(FAVORITE_SPACING);
         let favorites: Vec<String> = self.session.favorites().into_iter().take(COLUMNS * ROWS).collect();
-        if favorites.is_empty() {
-            return None;
-        }
+        let height = self.favorites_height()?;
         let width = self.sidebar_width - theme::SIDEBAR_OUTER_PADDING * 2.;
         let side = ((width - spacing * (COLUMNS - 1) as f32) / COLUMNS as f32).max(px(0.));
-        let rows = favorites.len().div_ceil(COLUMNS);
-        let height = side * rows as f32 + spacing * (rows - 1) as f32;
         let mut tiles = Vec::new();
         for (index, chunk) in favorites.chunks(COLUMNS).enumerate() {
             let tile_width = (width - spacing * (chunk.len() - 1) as f32) / chunk.len() as f32;
