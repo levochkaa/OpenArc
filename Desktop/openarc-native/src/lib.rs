@@ -23,6 +23,8 @@ mod ffi {
         pub fn oa_native_release_view(view: *mut c_void);
         pub fn oa_native_order_window_back(view: *mut c_void);
         pub fn oa_native_reduce_motion() -> bool;
+        pub fn oa_native_set_app_appearance(preference: *const std::ffi::c_char);
+        pub fn oa_native_follow_appearance_preference();
         pub fn oa_native_symbol_png(
             name: *const std::ffi::c_char,
             point_size: f64,
@@ -200,6 +202,29 @@ impl Drop for PageContainer {
 pub unsafe fn order_window_back(view: *mut std::ffi::c_void) {
     // SAFETY: the caller vouches for the view.
     unsafe { ffi::oa_native_order_window_back(view) }
+}
+
+/// macOS: the app's appearance as Settings ▸ Appearance keeps it (`browser.settings.appearancePreference`: "system",
+/// "light" or "dark"), on the app and its open windows, as the Mac app applies it. Elsewhere a no-op.
+pub fn set_app_appearance(preference: &str) {
+    #[cfg(target_os = "macos")]
+    {
+        let preference = std::ffi::CString::new(preference).unwrap_or_default();
+        // SAFETY: the string lives through the call; AppKit on the main thread.
+        unsafe { ffi::oa_native_set_app_appearance(preference.as_ptr()) }
+    }
+    #[cfg(not(target_os = "macos"))]
+    let _ = preference;
+}
+
+/// macOS: applies the stored appearance setting and follows it from then on, also when another process (the
+/// `defaults` tool) changes it. Call once on the main thread after the app starts. Elsewhere a no-op.
+pub fn follow_appearance_preference() {
+    #[cfg(target_os = "macos")]
+    // SAFETY: AppKit on the main thread.
+    unsafe {
+        ffi::oa_native_follow_appearance_preference()
+    }
 }
 
 /// Whether the system asks for less motion: the chrome then changes at once instead of animating.

@@ -636,6 +636,12 @@ impl BrowserWindow {
                 this.refresh_extensions(cx);
             }
         }));
+        // Open pages turn dark or light with the appearance, as Adaptive Dark Mode and a site's exception decide.
+        cx.observe_window_appearance(window, |this, window, cx| {
+            this.apply_site_dark_mode(window);
+            cx.notify();
+        })
+        .detach();
         // The Boost editor keeps its place on the window's trailing edge.
         cx.observe_window_bounds(window, |this, window, cx| this.place_boost_editor(window, cx)).detach();
         let selected = this.session.selected_space().id.clone();

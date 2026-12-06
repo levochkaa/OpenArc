@@ -267,14 +267,16 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   background. Page tools (`ui/window/page_tools.rs`) evaluate the Mac app's `OpenArcPageTools.js` with
   Readability, poll Reader and the video viewer as the Mac app does, and apply Adaptive Dark Mode per site through
   DevTools (`Emulation.setEmulatedMedia`, `setAutoDarkModeOverride`) as each page loads, or the page script where
-  an engine has no DevTools. `site-controls`, `-reader-open`, `-dark-open`, `-lit` (the panel, Reader and Dark Mode
+  an engine has no DevTools, and again on every open page as the appearance changes. The shell follows Settings ▸
+  Appearance (`browser.settings.appearancePreference`) as the Mac app applies it (`openarc_native::
+  set_app_appearance`; the control file's `appearance`): checked live on the article page with Adaptive Dark Mode
+  on, which turned light and dark again with the appearance. `site-controls`, `-reader-open`, `-dark-open`, `-lit` (the panel, Reader and Dark Mode
   lit) 6.6–6.8 %: nearly all of it is glyph edges of the panel's dense text, and AppKit's material showing a blur
   of the sidebar behind it, which the solid fill does not; `site-controls-reader` and `-dark` 0.15 %. Curves
   (`site-controls-open-motion`, `-close-motion`): open starts with AppKit's frame and peaks within about 10 ms of
   it, settling some 60 ms sooner; close spans 92 ms in both. Left: area Capture (the Mac app's selection overlay);
   Summarize needs Apple Intelligence, which the shell can't reach, so Reader's summary says so (Notify Me and New
-  Boost from Description open their sheets from `ui/window/page_extras.rs`); Adaptive Dark Mode does not follow an
-  appearance change of an open page yet; on Windows and Linux the panel shows without the Chrome engine's site
+  Boost from Description open their sheets from `ui/window/page_extras.rs`); on Windows and Linux the panel shows without the Chrome engine's site
   settings, DevTools or the native popover motion. AppKit's own popover fix from the comparison: its connection
   chip cut the last letter of "Not Secure". Still open there: a control center opened a second time is at times
   missing from accessibility (the parity steps then press the View menu's item).

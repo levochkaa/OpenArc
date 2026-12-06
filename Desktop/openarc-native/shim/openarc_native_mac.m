@@ -103,6 +103,51 @@ void oa_native_order_window_back(void* view) {
   [window orderBack:nil];
 }
 
+/// The app's appearance as Settings ▸ Appearance keeps it ("system", "light" or "dark"), on the app and its windows,
+/// as the Mac app's `applyAppearancePreference`.
+void oa_native_set_app_appearance(const char* preference) {
+  NSString* name = preference ? @(preference) : @"system";
+  NSAppearance* appearance = [name isEqualToString:@"light"]  ? [NSAppearance appearanceNamed:NSAppearanceNameAqua]
+                             : [name isEqualToString:@"dark"] ? [NSAppearance appearanceNamed:NSAppearanceNameDarkAqua]
+                                                              : nil;
+  NSApp.appearance = appearance;
+  for (NSWindow* window in NSApp.windows) {
+    window.appearance = appearance;
+  }
+}
+
+static NSString* const kAppearancePreferenceKey = @"browser.settings.appearancePreference";
+
+/// Applies the stored appearance and keeps it while the setting changes, also from another process.
+@interface OANativeAppearanceFollower : NSObject
+@end
+
+@implementation OANativeAppearanceFollower
+- (void)observeValueForKeyPath:(NSString*)keyPath
+                      ofObject:(id)object
+                        change:(NSDictionary<NSKeyValueChangeKey, id>*)change
+                       context:(void*)context {
+  dispatch_async(dispatch_get_main_queue(), ^{
+    NSString* preference = [NSUserDefaults.standardUserDefaults stringForKey:kAppearancePreferenceKey];
+    oa_native_set_app_appearance(preference.UTF8String);
+  });
+}
+@end
+
+void oa_native_follow_appearance_preference(void) {
+  static OANativeAppearanceFollower* follower;
+  if (follower) {
+    return;
+  }
+  follower = [OANativeAppearanceFollower new];
+  NSString* preference = [NSUserDefaults.standardUserDefaults stringForKey:kAppearancePreferenceKey];
+  oa_native_set_app_appearance(preference.UTF8String);
+  [NSUserDefaults.standardUserDefaults addObserver:follower
+                                        forKeyPath:kAppearancePreferenceKey
+                                           options:NSKeyValueObservingOptionNew
+                                           context:NULL];
+}
+
 /// Whether the system asks for less motion (Accessibility ▸ Display ▸ Reduce motion).
 bool oa_native_reduce_motion(void) {
   return NSWorkspace.sharedWorkspace.accessibilityDisplayShouldReduceMotion;

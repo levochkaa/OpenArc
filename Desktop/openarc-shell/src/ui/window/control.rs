@@ -14,6 +14,7 @@
 //!   open-extension <id>        the extension's action, as its pinned button runs it
 //!   extension-action <id>      what the engine says the extension's action did, as its JSON
 //!   space-profile <folder>     Set Profile on the selected Space, asking first as the menu does
+//!   appearance <name>          Settings ▸ Appearance: system, light or dark, as its picker sets it
 //!   state                      what the window shows, as one line of JSON (the Space's theme as stored)
 //!   windows                    the browser windows, `; ` between them: index, front or back, first or additional,
 //!                              frame, title
@@ -157,6 +158,10 @@ impl BrowserWindow {
                 }
                 Err(error) => format!("error: {error}"),
             },
+            "appearance" => {
+                openarc_native::set_app_appearance(argument);
+                "ok".to_owned()
+            }
             "state" => self.control_state(),
             "windows" => self.describe_windows(window, cx),
             "boosts" => self.control_boosts(),
