@@ -574,7 +574,9 @@ class PageObserver : public content::WebContentsObserver,
 
   bool audible() const { return audible_; }
   bool playing() const { return !playing_.empty(); }
-  bool video() const { return video_; }
+  // Media that stopped and is still on the page, which the mini player can play again, as CEF reports it.
+  bool paused() const { return playing_.empty() && !stopped_.empty(); }
+  bool video() const { return !videos_.empty(); }
 
   // favicon::FaviconDriverObserver:
   void OnFaviconUpdated(favicon::FaviconDriver* driver,
@@ -643,16 +645,23 @@ class PageObserver : public content::WebContentsObserver,
   }
   void MediaStartedPlaying(const MediaPlayerInfo& info, const content::MediaPlayerId& id) override {
     playing_.insert(id);
-    video_ = video_ || info.has_video;
+    stopped_.erase(id);
+    if (info.has_video) {
+      videos_.insert(id);
+    }
     [owner_ pageMediaChanged];
   }
   void MediaStoppedPlaying(const MediaPlayerInfo& info,
                            const content::MediaPlayerId& id,
                            WebContentsObserver::MediaStoppedReason reason) override {
     playing_.erase(id);
-    if (playing_.empty()) {
-      video_ = false;
-    }
+    stopped_.insert(id);
+    [owner_ pageMediaChanged];
+  }
+  void MediaDestroyed(const content::MediaPlayerId& id) override {
+    playing_.erase(id);
+    stopped_.erase(id);
+    videos_.erase(id);
     [owner_ pageMediaChanged];
   }
   void MediaPictureInPictureChanged(bool is_picture_in_picture) override {
@@ -670,8 +679,9 @@ class PageObserver : public content::WebContentsObserver,
   raw_ptr<favicon::ContentFaviconDriver> favicons_ = nullptr;
   raw_ptr<find_in_page::FindTabHelper> find_ = nullptr;
   bool audible_ = false;
-  bool video_ = false;
   std::set<content::MediaPlayerId> playing_;
+  std::set<content::MediaPlayerId> stopped_;
+  std::set<content::MediaPlayerId> videos_;
 };
 
 // Keys in OpenArc's pages (patches/browser-delegate.patch): the app's shortcuts before the page, the rest after
@@ -1440,6 +1450,7 @@ void CancelDownload(NSString* downloadID) {
   NSSize _autoResizeMax;
   BOOL _reportedAudible;
   BOOL _reportedPlaying;
+  BOOL _reportedPaused;
   BOOL _reportedVideo;
   double _mediaVolume;
 }
@@ -1677,14 +1688,17 @@ void CancelDownload(NSString* downloadID) {
   }
   BOOL audible = _observer->audible();
   BOOL playing = _observer->playing();
+  BOOL paused = _observer->paused();
   BOOL video = _observer->video();
-  if (audible == _reportedAudible && playing == _reportedPlaying && video == _reportedVideo) {
+  if (audible == _reportedAudible && playing == _reportedPlaying && paused == _reportedPaused &&
+      video == _reportedVideo) {
     return;
   }
   _reportedAudible = audible;
   _reportedPlaying = playing;
+  _reportedPaused = paused;
   _reportedVideo = video;
-  [_delegate webKitPage:self didChangeMediaAudible:audible playing:playing paused:NO video:video title:@""];
+  [_delegate webKitPage:self didChangeMediaAudible:audible playing:playing paused:paused video:video title:@""];
 }
 
 - (void)pagePictureInPictureChanged:(BOOL)active {
