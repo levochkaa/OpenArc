@@ -89,6 +89,11 @@ enum BrowserOnboardingImportItem: String, CaseIterable {
     /// Whether this window shows only the import step (opened from the menu or Settings).
     var isImportOnly: Bool { steps == [.importing] }
 
+    /// Whether the window is on screen and key, for tests.
+    var windowStateForTesting: (isVisible: Bool, isKey: Bool) {
+        (window.isVisible, window.isKeyWindow)
+    }
+
     // MARK: Private
 
     private var step: Step { steps[stepIndex] }
@@ -160,10 +165,17 @@ enum BrowserOnboardingImportItem: String, CaseIterable {
         return constraint
     }
 
-    func show() {
+    /// Shows the first step: in front with the keyboard, or behind other apps' windows for a launch with
+    /// `--no-activate`, as the browser windows come up, so a copy started in the background takes no focus.
+    func show(presentation: BrowserWindowPresentation = .current) {
         render()
-        window.makeKeyAndOrderFront(nil)
-        NSApp.activate(ignoringOtherApps: true)
+        switch presentation {
+        case .frontAndActivate:
+            window.makeKeyAndOrderFront(nil)
+            NSApp.activate(ignoringOtherApps: true)
+        case .behindOthers:
+            window.orderBack(nil)
+        }
     }
 
     func select(source: BrowserBookmarkImportSource) {

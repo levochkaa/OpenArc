@@ -46,6 +46,18 @@ import Testing
         }
     }
 
+    /// A launch with `--no-activate` shows the welcome behind other apps' windows, without the keyboard.
+    @Test func backgroundLaunchShowsTheWelcomeWithoutTakingFocus() throws {
+        let defaults = try #require(UserDefaults(suiteName: "BrowserOnboardingWindowTests.\(UUID().uuidString)"))
+        let controller = BrowserOnboardingWindowController(
+            preferences: BrowserUserPreferencesStore(userDefaults: defaults),
+        )
+        controller.show(presentation: .behindOthers)
+        let state = controller.windowStateForTesting
+        #expect(state.isVisible)
+        #expect(!state.isKey)
+    }
+
     /// However many browsers this Mac has, a step's controls and text never
     /// overlap: the window grows instead.
     @Test func stepsGrowSoTheirControlsNeverOverlap() throws {
