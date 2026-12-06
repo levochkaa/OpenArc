@@ -260,9 +260,13 @@ static void Embed(id<BrowserChromePage> page, void* parent) {
 
 extern "C" {
 
+/// The engine's framework, once loaded: its extension functions are looked up in it.
+static void* g_framework = nullptr;
+
 bool oa_chrome_load(const char* framework_binary) {
   // Loaded for the whole process: Chrome's framework never unloads.
   void* handle = dlopen(framework_binary, RTLD_LAZY | RTLD_LOCAL | RTLD_FIRST);
+  g_framework = handle;
   if (!handle) {
     NSLog(@"OpenArc: the Chrome engine did not load: %s", dlerror());
     return false;
@@ -282,6 +286,30 @@ int oa_chrome_main(int argc,
   return g_main(argc, argv, ^{
     ready(ready_context);
   });
+}
+
+/// The profile's extensions as the framework lists them for the Mac app (`OpenArcCopyInstalledExtensionsJSON`): a JSON
+/// array, or NULL. The caller frees it with oa_chrome_free_string.
+char* oa_chrome_installed_extensions(const char* profile_path) {
+  using Copy = char* (*)(const char*);
+  auto copy = g_framework ? reinterpret_cast<Copy>(dlsym(g_framework, "OpenArcCopyInstalledExtensionsJSON")) : nullptr;
+  return copy && profile_path ? copy(profile_path) : nullptr;
+}
+
+/// Runs an extension's toolbar action (`OpenArcRunExtensionAction`): what it did, as JSON (`kind` popup, sidePanel
+/// or handled, with `urlString` for a popup), or NULL. The caller frees it with oa_chrome_free_string.
+char* oa_chrome_run_extension_action(const char* profile_path, const char* extension_id) {
+  using Run = char* (*)(const char*, const char*);
+  auto run = g_framework ? reinterpret_cast<Run>(dlsym(g_framework, "OpenArcRunExtensionAction")) : nullptr;
+  return run && profile_path && extension_id ? run(profile_path, extension_id) : nullptr;
+}
+
+void oa_chrome_free_string(char* value) {
+  using Free = void (*)(char*);
+  auto free_string = g_framework ? reinterpret_cast<Free>(dlsym(g_framework, "OpenArcFreeString")) : nullptr;
+  if (free_string && value) {
+    free_string(value);
+  }
 }
 
 /// A page in `parent` loading `url`, with the data of the profile in `profile_path` (NULL: the window's own).

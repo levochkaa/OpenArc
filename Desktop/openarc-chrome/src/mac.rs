@@ -52,6 +52,9 @@ unsafe extern "C" {
     fn oa_chrome_page_command(page: PageId, command: c_int);
     fn oa_chrome_page_set_hidden(page: PageId, hidden: bool);
     fn oa_chrome_page_set_muted(page: PageId, muted: bool);
+    fn oa_chrome_installed_extensions(profile_path: *const c_char) -> *mut c_char;
+    fn oa_chrome_run_extension_action(profile_path: *const c_char, extension_id: *const c_char) -> *mut c_char;
+    fn oa_chrome_free_string(value: *mut c_char);
     fn oa_chrome_page_evaluate(
         page: PageId,
         script: *const c_char,
@@ -301,6 +304,31 @@ pub fn find(page: PageId, text: &str, forward: bool, find_next: bool) {
 }
 
 /// Silences the page's sound, or lets it play again.
+/// Takes a string the framework made, freeing it.
+fn framework_text(value: *mut c_char) -> Option<String> {
+    if value.is_null() {
+        return None;
+    }
+    let text = text(value);
+    // SAFETY: the framework made it and frees it.
+    unsafe { oa_chrome_free_string(value) };
+    Some(text)
+}
+
+/// The profile's extensions, as the framework lists them for the Mac app: a JSON array.
+pub fn installed_extensions(profile_path: &str) -> Option<String> {
+    let path = CString::new(profile_path).ok()?;
+    // SAFETY: a valid C string; the answer is the framework's to free.
+    framework_text(unsafe { oa_chrome_installed_extensions(path.as_ptr()) })
+}
+
+/// Runs an extension's toolbar action: what it did, as JSON.
+pub fn run_extension_action(profile_path: &str, extension_id: &str) -> Option<String> {
+    let (path, id) = (CString::new(profile_path).ok()?, CString::new(extension_id).ok()?);
+    // SAFETY: valid C strings; the answer is the framework's to free.
+    framework_text(unsafe { oa_chrome_run_extension_action(path.as_ptr(), id.as_ptr()) })
+}
+
 /// Runs `script` in the page's main frame; `done` gets its value as text, `None` for none or an error.
 pub fn evaluate(page: PageId, script: &str, done: impl FnOnce(Option<String>) + 'static) {
     extern "C" fn finish(context: *mut c_void, value: *const c_char) {
