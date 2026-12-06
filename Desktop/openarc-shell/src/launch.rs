@@ -96,6 +96,10 @@ impl Startup {
         ui::favicons::set_profile(user_data.join("Default"));
         crate::profiles::set_root(user_data.clone());
         if let Some(session) = &options.session_directory {
+            // Windows and Linux keep the preferences beside the session; macOS keeps them in the app's defaults.
+            if let Some(data) = session.parent() {
+                openarc_native::settings::set_preferences_file(data.join("Preferences"));
+            }
             ui::window::media::set_captures(session.join("Captures"));
             crate::easels::set_directory(session.join("Easels"));
             ui::window::windows::set_records_file(session.join("windows.json"));

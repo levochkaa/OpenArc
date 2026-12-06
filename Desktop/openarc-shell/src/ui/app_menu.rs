@@ -65,6 +65,7 @@ pub fn key_bindings(primary: &str) -> Vec<KeyBinding> {
     let p = primary;
     let mut bindings = vec![
         KeyBinding::new(key(format!("{p}-shift-w")), CloseWindow, None),
+        KeyBinding::new(key(format!("{p}-,")), super::settings::OpenSettings, None),
         KeyBinding::new(key(format!("{p}-n")), super::window::windows::NewWindow, None),
         KeyBinding::new(key(format!("{p}-shift-n")), super::window::windows::NewIncognitoWindow, None),
         KeyBinding::new(key(format!("{p}-shift-c")), CopyUrl, None),
@@ -97,7 +98,6 @@ pub fn key_bindings(primary: &str) -> Vec<KeyBinding> {
         bindings.push(KeyBinding::new(key(format!("ctrl-{}", index + 1)), SelectSpace(index), None));
     }
     let unavailable_keys: &[(&str, &'static str)] = &[
-        ("cmd-,", "Settings…"),
         ("cmd-z", "Undo"),
         ("cmd-shift-z", "Redo"),
         ("cmd-shift-v", "Paste and Match Style"),
@@ -155,7 +155,7 @@ pub fn menus(state: &MenuState) -> Vec<Menu> {
         Menu::new("OpenArc").items([
             unavailable("About OpenArc"),
             MenuItem::separator(),
-            unavailable("Settings…"),
+            MenuItem::action("Settings…", super::settings::OpenSettings),
             unavailable("Set as Default Browser"),
             MenuItem::separator(),
             unavailable("Import from Another Browser…"),

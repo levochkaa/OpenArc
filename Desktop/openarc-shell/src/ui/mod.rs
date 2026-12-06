@@ -23,6 +23,7 @@ pub mod peek;
 pub mod permission_prompt;
 #[cfg(target_os = "macos")]
 pub mod pip;
+pub mod settings;
 pub mod small_window;
 pub mod space_theme;
 pub mod symbols;
@@ -76,6 +77,7 @@ pub fn install(cx: &mut App) {
     cx.bind_keys(small_window::key_bindings(primary));
     cx.bind_keys(peek::key_bindings(primary));
     cx.on_action(|_: &small_window::NewSmallWindow, cx| cx.defer(|cx| small_window::open(None, cx)));
+    settings::install(cx);
     cx.on_action(|_: &window::windows::NewIncognitoWindow, cx| cx.defer(window::windows::new_incognito_window));
     cx.on_action(|_: &Quit, cx| cx.quit());
     cx.bind_keys(app_menu::key_bindings(primary));

@@ -134,6 +134,14 @@ pub trait SessionStorage {
 
     fn save_today_groups(&self, _groups: &[openarc_core::today_groups::CoreTodayGroup]) {}
 
+    /// A setting kept with the session, as the Mac app keeps the temporary tabs' lifetime.
+    fn preference(&self, _key: &str) -> Option<String> {
+        None
+    }
+
+    /// Sets or, with `None`, removes a setting kept with the session.
+    fn set_preference(&self, _key: &str, _value: Option<&str>) {}
+
     /// Saves the session with a closed tab's archive entry, in one write, as the Mac app archives a tab.
     fn archive(&self, _snapshot: CoreSessionSnapshot, _entry: CoreTabArchiveEntry) -> Result<()> {
         Ok(())
@@ -198,7 +206,7 @@ enum TodayGroupsPlace {
 
 /// The process's `--runtime-suffix=`, cleaned as the Mac app's `BrowserRuntimeIdentity` cleans it: letters, digits,
 /// `-`, `_` and `.` stay, any run of others becomes one `-`, and `-` and `.` go from the ends.
-fn runtime_suffix(arguments: impl IntoIterator<Item = String>) -> Option<String> {
+pub(crate) fn runtime_suffix(arguments: impl IntoIterator<Item = String>) -> Option<String> {
     let raw =
         arguments.into_iter().find_map(|argument| argument.strip_prefix("--runtime-suffix=").map(str::to_owned))?;
     let mut cleaned = String::new();
@@ -232,6 +240,16 @@ impl ProfileStorage {
 }
 
 impl SessionStorage for ProfileStorage {
+    fn preference(&self, key: &str) -> Option<String> {
+        self.store.preference(key.to_owned()).ok().flatten()
+    }
+
+    fn set_preference(&self, key: &str, value: Option<&str>) {
+        if let Err(error) = self.store.set_preference(key.to_owned(), value.map(str::to_owned)) {
+            log::error!("cannot keep the setting {key}: {error:#}");
+        }
+    }
+
     fn load(&self) -> Result<Option<CoreSessionSnapshot>> {
         Ok(self.store.load_snapshot()?)
     }

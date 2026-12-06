@@ -205,6 +205,7 @@ WINDOWS_DIR_NATIVE='C:\Users\lev\OpenArcGPUI'
 sync_sources() {
   (cd "$ROOT_DIR" && rsync -az --delete --exclude target --exclude .git -R Desktop ThirdParty/gpui Core \
     Sources/Shared Sources/Browser/ChromeEngine/BrowserChromeEngine.h Sources/Browser/Resources/OpenArcPageTools.js \
+    Sources/Browser/Resources/en.lproj/Localizable.strings \
     Sources/BrowseriOS/Resources/Reader/Readability.js Sources/BrowseriOS/Resources/Reader/Readability-readerable.js \
     "$DESKTOP_HOST:$REMOTE_ROOT/src/")
 }

@@ -1,0 +1,511 @@
+//! Settings: the AppKit interface's Settings window (`BrowserSettingsViewController` in a `SettingsWindowController`
+//! with toolbar items), pane for pane. The window is 684 pt wide, its title and a row of panes on top and the pane's
+//! sections under it; it opens centered over the browser window and stays with it.
+//!
+//! Every setting reads and writes the AppKit interface's key in the app's defaults (`prefs`), so a change in either
+//! interface shows in the other. What the shell does not act on yet still shows and is kept, as
+//! docs/gpui-parity.md lists.
+
+mod accounts;
+mod advanced;
+pub mod controls;
+mod general;
+mod icon;
+pub mod import;
+mod links;
+mod max;
+pub mod prefs;
+mod profiles;
+mod shortcut_catalog;
+mod shortcuts;
+pub mod strings;
+
+use std::{collections::HashMap, sync::Arc};
+
+use gpui::{
+    AnyElement, App, AppContext as _, Bounds, ClickEvent, Context, Entity, FocusHandle, FontWeight, Global, Role,
+    ScrollHandle, SharedString, Subscription, TitlebarOptions, Window, WindowBounds, WindowHandle, WindowOptions,
+    actions, div, point, prelude::*, px, size, svg,
+};
+
+use crate::ui::{
+    symbols::{self, Weight},
+    text_input::{TextInput, TextInputEvent},
+    theme,
+};
+use controls::Colors;
+pub use strings::{t, tf};
+
+actions!(openarc, [OpenSettings]);
+
+/// The panes, in the toolbar's order (`BrowserSettingsPane`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Pane {
+    Accounts,
+    General,
+    Profiles,
+    Max,
+    Links,
+    Shortcuts,
+    Icon,
+    Advanced,
+}
+
+impl Pane {
+    pub const ALL: [Pane; 8] = [
+        Pane::Accounts,
+        Pane::General,
+        Pane::Profiles,
+        Pane::Max,
+        Pane::Links,
+        Pane::Shortcuts,
+        Pane::Icon,
+        Pane::Advanced,
+    ];
+
+    /// The panes this build shows: Accounts only with the hosted service.
+    pub fn available() -> Vec<Pane> {
+        Self::ALL.into_iter().filter(|pane| *pane != Pane::Accounts || accounts::hosted_service_enabled()).collect()
+    }
+
+    pub fn id(self) -> &'static str {
+        match self {
+            Pane::Accounts => "accounts",
+            Pane::General => "general",
+            Pane::Profiles => "profiles",
+            Pane::Max => "max",
+            Pane::Links => "links",
+            Pane::Shortcuts => "shortcuts",
+            Pane::Icon => "icon",
+            Pane::Advanced => "advanced",
+        }
+    }
+
+    pub fn title(self) -> String {
+        t(match self {
+            Pane::Accounts => "browser.settings.accounts",
+            Pane::General => "browser.settings.general",
+            Pane::Profiles => "browser.settings.profiles",
+            Pane::Max => "browser.max.title",
+            Pane::Links => "browser.settings.links_tab",
+            Pane::Shortcuts => "browser.settings.shortcuts",
+            Pane::Icon => "browser.settings.icon_tab",
+            Pane::Advanced => "browser.settings.advanced",
+        })
+    }
+
+    fn symbol(self) -> &'static str {
+        match self {
+            Pane::Accounts => "person.crop.circle",
+            Pane::General => "gearshape",
+            Pane::Profiles => "person.2",
+            Pane::Max => "sparkles",
+            Pane::Links => "link",
+            Pane::Shortcuts => "keyboard",
+            Pane::Icon => "app.badge",
+            Pane::Advanced => "gearshape.2",
+        }
+    }
+}
+
+/// The open Settings window, so a second ⌘, brings it forward.
+#[derive(Default)]
+struct OpenWindow(Option<WindowHandle<SettingsWindow>>);
+
+impl Global for OpenWindow {}
+
+/// Binds ⌘, and the action that opens Settings.
+pub fn install(cx: &mut App) {
+    cx.on_action(|_: &OpenSettings, cx| cx.defer(|cx| open(None, cx)));
+    // Another process (the AppKit interface of the same app, the `defaults` tool) may change a setting: the open
+    // window shows it.
+    let (sender, receiver) = async_channel::unbounded::<()>();
+    openarc_native::settings::observe_defaults(move || {
+        sender.try_send(()).ok();
+    });
+    cx.spawn(async move |cx| {
+        while receiver.recv().await.is_ok() {
+            while receiver.try_recv().is_ok() {}
+            let handle = cx.update(|cx| cx.try_global::<OpenWindow>().and_then(|open| open.0));
+            if let Some(handle) = handle {
+                handle.update(cx, |view, _, cx| view.stored_changed(cx)).ok();
+            }
+        }
+    })
+    .detach();
+}
+
+/// The front browser window, which Settings opens over.
+fn front_browser_window(cx: &App) -> Option<gpui::AnyWindowHandle> {
+    cx.window_stack()
+        .unwrap_or_else(|| cx.windows())
+        .into_iter()
+        .find(|handle| handle.downcast::<crate::ui::window::BrowserWindow>().is_some())
+}
+
+/// Opens Settings on `pane` (the last one shown, or the first), or brings the open window forward.
+pub fn open(pane: Option<Pane>, cx: &mut App) {
+    if let Some(handle) = cx.try_global::<OpenWindow>().and_then(|open| open.0) {
+        let shown = handle
+            .update(cx, |view, window, cx| {
+                if let Some(pane) = pane {
+                    view.show(pane, window, cx);
+                }
+                window.activate_window();
+            })
+            .is_ok();
+        if shown {
+            return;
+        }
+    }
+    let width = controls::WINDOW_WIDTH;
+    let height = controls::TOOLBAR_HEIGHT + controls::CONTENT_HEIGHT;
+    let parent = front_browser_window(cx);
+    let parent_bounds = parent.and_then(|parent| parent.update(cx, |_, window, _| window.bounds()).ok());
+    let origin = match parent_bounds {
+        Some(bounds) => point(
+            bounds.origin.x + (bounds.size.width - px(width)) / 2.,
+            bounds.origin.y + (bounds.size.height - px(height)) / 2.,
+        ),
+        None => point(px(200.), px(120.)),
+    };
+    let pane = pane.unwrap_or_else(|| Pane::available()[0]);
+    let options = WindowOptions {
+        window_bounds: Some(WindowBounds::Windowed(Bounds::new(origin, size(px(width), px(height))))),
+        titlebar: Some(TitlebarOptions {
+            title: Some(pane.title().into()),
+            appears_transparent: true,
+            traffic_light_position: Some(point(px(9.), px(9.))),
+        }),
+        is_resizable: false,
+        is_minimizable: false,
+        ..WindowOptions::default()
+    };
+    let opened = cx.open_window(options, |window, cx| cx.new(|cx| SettingsWindow::new(pane, window, cx)));
+    let handle = match opened {
+        Ok(handle) => handle,
+        Err(error) => {
+            log::error!("cannot open Settings: {error:#}");
+            return;
+        }
+    };
+    cx.set_global(OpenWindow(Some(handle)));
+    if let Some(parent) = parent {
+        let parent_view =
+            parent.update(cx, |_, window, _| crate::platform::native_view(window)).ok().flatten().unwrap_or_default();
+        handle.update(cx, |_, window, _| crate::platform::attach_child_window(parent_view, window)).ok();
+    }
+}
+
+pub struct SettingsWindow {
+    pub(crate) pane: Pane,
+    scrolls: HashMap<Pane, ScrollHandle>,
+    /// Text fields by their place, kept across renders so typing survives a refresh.
+    fields: HashMap<String, Entity<TextInput>>,
+    /// Pictures by name (app icons), drawn once.
+    pictures: HashMap<String, Option<Arc<gpui::Image>>>,
+    /// The command whose shortcut is being recorded, and what the last recording said.
+    pub(crate) recording: Option<String>,
+    pub(crate) shortcut_message: Option<String>,
+    pub(crate) profile_message: Option<String>,
+    /// Takes the keys while a shortcut is being recorded.
+    recording_focus: Option<FocusHandle>,
+    _subscriptions: Vec<Subscription>,
+}
+
+impl SettingsWindow {
+    fn new(pane: Pane, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        window.set_window_title(&pane.title());
+        let subscriptions = vec![
+            cx.observe_window_activation(window, |_, _, cx| cx.notify()),
+            cx.observe_window_appearance(window, |_, _, cx| cx.notify()),
+        ];
+        window.on_window_should_close(cx, |_, cx| {
+            cx.set_global(OpenWindow(None));
+            true
+        });
+        Self {
+            pane,
+            scrolls: HashMap::new(),
+            fields: HashMap::new(),
+            pictures: HashMap::new(),
+            recording: None,
+            shortcut_message: None,
+            profile_message: None,
+            recording_focus: None,
+            _subscriptions: subscriptions,
+        }
+    }
+
+    fn show(&mut self, pane: Pane, window: &mut Window, cx: &mut Context<Self>) {
+        if self.pane == pane {
+            return;
+        }
+        self.pane = pane;
+        self.recording = None;
+        window.set_window_title(&pane.title());
+        cx.notify();
+    }
+
+    /// A stored setting changed, here or in another process.
+    fn stored_changed(&mut self, cx: &mut Context<Self>) {
+        cx.notify();
+    }
+
+    /// The text field kept under `key`, made with `text` the first time.
+    pub(crate) fn field(
+        &mut self,
+        key: &str,
+        text: &str,
+        placeholder: &str,
+        colors: &Colors,
+        changed: impl Fn(&str, &mut App) + 'static,
+        cx: &mut Context<Self>,
+    ) -> Entity<TextInput> {
+        if let Some(field) = self.fields.get(key) {
+            let colors = *colors;
+            field.update(cx, |field, _| style_field(field, &colors));
+            return field.clone();
+        }
+        let placeholder = placeholder.to_owned();
+        let initial = text.to_owned();
+        let field = cx.new(|cx| {
+            let mut field = TextInput::new(placeholder, cx);
+            field.set_text(initial, false, cx);
+            field
+        });
+        field.update(cx, |field, _| style_field(field, colors));
+        let subscription = cx.subscribe(&field, move |_, field, event: &TextInputEvent, cx| {
+            if *event == TextInputEvent::Changed {
+                let text = field.read(cx).text().to_owned();
+                changed(&text, cx);
+            }
+        });
+        self._subscriptions.push(subscription);
+        self.fields.insert(key.to_owned(), field.clone());
+        field
+    }
+
+    /// Forgets the fields under `prefix` but those in `keep`, as rows that went away leave them.
+    pub(crate) fn drop_fields_except(&mut self, prefix: &str, keep: &[String]) {
+        self.fields.retain(|key, _| !key.starts_with(prefix) || keep.contains(key));
+    }
+
+    /// The focus a shortcut being recorded takes.
+    pub(crate) fn recording_focus(&mut self, cx: &mut Context<Self>) -> FocusHandle {
+        self.recording_focus.get_or_insert_with(|| cx.focus_handle()).clone()
+    }
+
+    /// A picture made once by `make` and kept under `name`.
+    pub(crate) fn picture(&mut self, name: &str, make: impl FnOnce() -> Option<Vec<u8>>) -> Option<Arc<gpui::Image>> {
+        self.pictures
+            .entry(name.to_owned())
+            .or_insert_with(|| make().map(|png| Arc::new(gpui::Image::from_bytes(gpui::ImageFormat::Png, png))))
+            .clone()
+    }
+
+    fn toolbar(&self, colors: &Colors, window: &Window, cx: &mut Context<Self>) -> AnyElement {
+        let panes = Pane::available();
+        let mut items = div().flex().flex_row().justify_center().gap(px(1.5));
+        for pane in panes {
+            let title = pane.title();
+            let label_width = f32::from(controls::text_width(&title, 11., FontWeight::NORMAL, window));
+            let width = (label_width + 13.).max(54.5);
+            let selected = pane == self.pane;
+            let glyph = symbols::symbol(&format!("large:{}", pane.symbol()), 15., Weight::Regular);
+            // A window in the background dims its toolbar: the symbols to the secondary color, the titles a step
+            // further.
+            let (symbol_tint, title_tint) = match (selected, colors.active) {
+                (true, true) => (colors.label, colors.label),
+                (false, true) => (colors.secondary, colors.secondary),
+                (true, false) => (colors.secondary, colors.secondary),
+                (false, false) => (colors.secondary, colors.tertiary),
+            };
+            items =
+                items.child(
+                    div()
+                        .id(SharedString::from(format!("browser.settings.pane.{}", pane.id())))
+                        .role(Role::Button)
+                        .accessibility_id(SharedString::from(format!("browser.settings.pane.{}", pane.id())))
+                        .aria_label(SharedString::from(title.clone()))
+                        .w(px(width))
+                        .h(px(48.))
+                        .rounded(px(8.))
+                        .when(selected, |item| item.bg(colors.toolbar_selection))
+                        .flex()
+                        .flex_col()
+                        .items_center()
+                        .child(div().h(px(30.)).flex().items_center().justify_center().child(
+                            svg().path(glyph.path).w(glyph.size.width).h(glyph.size.height).text_color(symbol_tint),
+                        ))
+                        .child(controls::text(title, 11., FontWeight::NORMAL, title_tint))
+                        .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| this.show(pane, window, cx))),
+                );
+        }
+        div()
+            .absolute()
+            .top_0()
+            .left_0()
+            .w_full()
+            .h(px(controls::TOOLBAR_HEIGHT))
+            .bg(colors.toolbar)
+            .border_b_1()
+            .border_color(colors.toolbar_separator)
+            .child(div().absolute().top(px(7.)).w_full().flex().justify_center().child(controls::text(
+                self.pane.title(),
+                13.,
+                FontWeight::BOLD,
+                if colors.active { colors.label } else { colors.window_title_inactive },
+            )))
+            .child(div().absolute().top(px(32.)).w_full().child(items))
+            .into_any_element()
+    }
+}
+
+fn style_field(field: &mut TextInput, colors: &Colors) {
+    field.text_color = colors.label.into();
+    field.placeholder_color = colors.tertiary.into();
+    field.cursor_color = theme::accent_color();
+}
+
+impl Render for SettingsWindow {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let colors = Colors::new(window);
+        let pane = self.pane;
+        let sections: Vec<AnyElement> = match pane {
+            Pane::Accounts => accounts::render(self, &colors, window, cx),
+            Pane::General => general::render(self, &colors, window, cx),
+            Pane::Profiles => profiles::render(self, &colors, window, cx),
+            Pane::Max => max::render(self, &colors, window, cx),
+            Pane::Links => links::render(self, &colors, window, cx),
+            Pane::Shortcuts => shortcuts::render(self, &colors, window, cx),
+            Pane::Icon => icon::render(self, &colors, window, cx),
+            Pane::Advanced => advanced::render(self, &colors, window, cx),
+        };
+        let scroll = self.scrolls.entry(pane).or_default().clone();
+        div()
+            .id("browser.settings")
+            .size_full()
+            .bg(colors.window)
+            .font_family(theme::ui_font_family())
+            .text_color(colors.label)
+            .child(
+                div()
+                    .id(SharedString::from(format!("browser.settings.{}", pane.id())))
+                    .role(Role::ScrollView)
+                    .accessibility_id(SharedString::from(format!("browser.settings.{}", pane.id())))
+                    .absolute()
+                    .top(px(controls::TOOLBAR_HEIGHT))
+                    .left_0()
+                    .w_full()
+                    .h(px(controls::CONTENT_HEIGHT))
+                    .overflow_y_scroll()
+                    .track_scroll(&scroll)
+                    .child(
+                        div()
+                            .w_full()
+                            .p(px(controls::CONTENT_PADDING))
+                            .flex()
+                            .flex_col()
+                            .gap(px(controls::CONTENT_SPACING))
+                            .children(sections),
+                    ),
+            )
+            .child(self.toolbar(&colors, window, cx))
+    }
+}
+
+/// A switch row for a stored flag: `BrowserSettingsViewController.toggle`.
+pub(crate) fn toggle(
+    id: &str,
+    title_key: &str,
+    detail_key: Option<&str>,
+    key: &'static str,
+    default: bool,
+    colors: &Colors,
+    after: impl Fn(bool, &mut App) + 'static,
+) -> AnyElement {
+    let title = t(title_key);
+    let on = prefs::flag(key, default);
+    let control =
+        controls::switch(format!("browser.settings.{id}"), title.clone(), on, true, colors, move |value, _, cx| {
+            prefs::set_flag(key, value);
+            after(value, cx);
+            refresh(cx);
+        });
+    controls::setting_row(Some(id), title, detail_key.map(t), control, colors).into_any_element()
+}
+
+/// A pop-up row for a stored choice: `BrowserSettingsViewController.picker`, its options by stored value and title.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn picker(
+    id: &str,
+    title_key: &str,
+    detail_key: Option<&str>,
+    options: Vec<(String, String)>,
+    selected: Option<usize>,
+    enabled: bool,
+    colors: &Colors,
+    window: &Window,
+    choose: impl Fn(&str, &mut App) + 'static,
+) -> AnyElement {
+    let title = t(title_key);
+    let titles: Vec<String> = options.iter().map(|(_, title)| title.clone()).collect();
+    let values: Vec<String> = options.into_iter().map(|(value, _)| value).collect();
+    let popup = controls::popup(
+        format!("browser.settings.{id}"),
+        title.clone(),
+        titles,
+        selected,
+        enabled,
+        colors,
+        window,
+        move |index, _, cx| {
+            if let Some(value) = values.get(index) {
+                choose(value, cx);
+                refresh(cx);
+            }
+        },
+    );
+    controls::setting_row(Some(id), title, detail_key.map(t), controls::picker_column(popup), colors).into_any_element()
+}
+
+/// A pop-up row for a stored string among options of stored value and title key, `default` when none is stored.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn string_picker(
+    id: &str,
+    title_key: &str,
+    detail_key: Option<&str>,
+    key: &'static str,
+    options: &[(&str, &str)],
+    default: &str,
+    colors: &Colors,
+    window: &Window,
+) -> AnyElement {
+    let values: Vec<&str> = options.iter().map(|(value, _)| *value).collect();
+    let current = prefs::choice(key, &values, default);
+    let selected = values.iter().position(|value| *value == current);
+    picker(
+        id,
+        title_key,
+        detail_key,
+        options.iter().map(|(value, title)| ((*value).to_owned(), t(title))).collect(),
+        selected,
+        true,
+        colors,
+        window,
+        move |value, _| prefs::set_text(key, Some(value)),
+    )
+}
+
+/// Redraws the open Settings window after a change it made.
+pub(crate) fn refresh(cx: &mut App) {
+    if let Some(handle) = cx.try_global::<OpenWindow>().and_then(|open| open.0) {
+        handle.update(cx, |_, _, cx| cx.notify()).ok();
+    }
+}
+
+/// Opens an address in a new tab of the front browser window, as Settings' links to the engine's own pages do.
+pub(crate) fn open_url(url: &str, cx: &mut App) {
+    crate::ui::window::windows::open_url_as_tab(url, cx);
+}

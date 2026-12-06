@@ -1,0 +1,226 @@
+//! Max: the Apple Intelligence features, one switch each, with Turn On All, future features and the command bar's
+//! Ask row (`BrowserMaxSettingsViewController`). The shell runs none of the features yet; the switches keep the
+//! choice both interfaces read.
+
+use gpui::{AnyElement, Context, FontWeight, IntoElement, ParentElement, Rgba, Styled, Window, div, px, svg};
+use openarc_core::preferences::CoreMaxSettings;
+
+use super::{SettingsWindow, controls, controls::Colors, prefs, prefs::key, refresh, t, tf};
+use crate::ui::symbols::{self, Weight};
+
+/// `BrowserMaxFeature`: stored name, title key and the symbol on its picture.
+const FEATURES: [(&str, &str, &str); 7] = [
+    ("tidyTabs", "browser.max.tidy_tabs", "wand.and.sparkles"),
+    ("autoTidyTabs", "browser.max.auto_tidy_tabs", "rectangle.3.group"),
+    ("instantLinks", "browser.max.instant_links", "bolt.fill"),
+    ("fiveSecondPreviews", "browser.max.previews", "text.bubble"),
+    ("askOnPage", "browser.max.ask_on_page", "text.magnifyingglass"),
+    ("tidyTabTitles", "browser.max.tidy_titles", "character.cursor.ibeam"),
+    ("tidyDownloads", "browser.max.tidy_downloads", "arrow.down.doc"),
+];
+
+/// The brand's blue and cream (`BrowserOnboardingPalette`).
+pub(super) const BRAND_BLUE: Rgba = Rgba { r: 0x31 as f32 / 255., g: 0x39 as f32 / 255., b: 0xfb as f32 / 255., a: 1. };
+pub(super) const CREAM: Rgba = Rgba { r: 1., g: 0xfa as f32 / 255., b: 0xdd as f32 / 255., a: 1. };
+
+fn settings() -> CoreMaxSettings {
+    let features: Vec<String> = FEATURES.iter().map(|(name, ..)| (*name).to_owned()).collect();
+    prefs::data(key::MAX)
+        .and_then(|data| openarc_core::preferences::max_settings_read(data.into(), features.clone()))
+        .unwrap_or(CoreMaxSettings {
+            enabled_features: Vec::new(),
+            enables_future_features: false,
+            known_features: features,
+        })
+}
+
+fn save(settings: CoreMaxSettings) {
+    let data = openarc_core::preferences::max_settings_write(settings);
+    prefs::set_data(key::MAX, Some(&data));
+}
+
+pub(super) fn render(
+    view: &mut SettingsWindow,
+    colors: &Colors,
+    _window: &mut Window,
+    _cx: &mut Context<SettingsWindow>,
+) -> Vec<AnyElement> {
+    let current = settings();
+    let all_enabled = FEATURES.iter().all(|(name, ..)| current.enabled_features.iter().any(|enabled| enabled == name));
+    let dark = colors.dark;
+    let banner = view.picture(&format!("max-banner:{dark}"), || {
+        openarc_native::settings::max_banner_png(&t("browser.max.title"), 636., 132., 2., dark)
+    });
+    let banner = match banner {
+        Some(banner) => gpui::img(banner).w_full().h(px(132.)).into_any_element(),
+        None => div().w_full().h(px(132.)).rounded(px(controls::CARD_RADIUS)).bg(BRAND_BLUE).into_any_element(),
+    };
+    let sparkles = symbols::symbol("sparkles", 12., Weight::Semibold);
+    let enable_label = div()
+        .flex()
+        .flex_row()
+        .items_center()
+        .gap(px(10.))
+        .child(
+            div()
+                .size(px(controls::BADGE_SIDE))
+                .rounded(px(5.))
+                .bg(BRAND_BLUE)
+                .flex()
+                .items_center()
+                .justify_center()
+                .child(svg().path(sparkles.path).w(sparkles.size.width).h(sparkles.size.height).text_color(CREAM)),
+        )
+        .child(controls::text(t("browser.max.enable"), 15., FontWeight::MEDIUM, colors.label));
+    let turn_on_all = controls::button(
+        "browser.settings.max.turn-on-all",
+        t(if all_enabled { "browser.max.turn_off_all" } else { "browser.max.turn_on_all" }),
+        true,
+        colors,
+        move |_, cx| {
+            let mut settings = settings();
+            settings.enabled_features =
+                if all_enabled { Vec::new() } else { FEATURES.iter().map(|(name, ..)| (*name).to_owned()).collect() };
+            save(settings);
+            refresh(cx);
+        },
+    )
+    .h(px(28.));
+    let future = controls::switch(
+        "browser.settings.max.future-features",
+        t("browser.max.future_features"),
+        current.enables_future_features,
+        true,
+        colors,
+        |on, _, cx| {
+            let mut settings = settings();
+            settings.enables_future_features = on;
+            save(settings);
+            refresh(cx);
+        },
+    );
+    let features: Vec<AnyElement> = FEATURES
+        .iter()
+        .map(|(name, title, symbol)| {
+            let on = current.enabled_features.iter().any(|enabled| enabled == name);
+            let name = *name;
+            let control = controls::switch(
+                format!("browser.settings.max.{name}"),
+                t(title),
+                on,
+                true,
+                colors,
+                move |on, _, cx| {
+                    let mut settings = settings();
+                    settings.enabled_features.retain(|enabled| enabled != name);
+                    if on {
+                        settings.enabled_features.push(name.to_owned());
+                    }
+                    save(settings);
+                    refresh(cx);
+                },
+            );
+            feature_row(picture(symbol, colors), t(title), t(&format!("{title}.detail")), control, colors)
+        })
+        .collect();
+    let provider =
+        prefs::choice(key::AI_SEARCH_PROVIDER, &["chatGPT", "claude", "gemini", "perplexity", "deepSeek"], "chatGPT");
+    let provider_title = t(&format!(
+        "browser.settings.ai_search_provider.{}",
+        match provider {
+            "chatGPT" => "chatgpt",
+            "deepSeek" => "deepseek",
+            other => other,
+        }
+    ));
+    let ask = controls::switch(
+        "browser.settings.max.ask-ai",
+        t("browser.max.ask_ai"),
+        prefs::flag("browser.settings.showsAISearchSuggestion", false),
+        true,
+        colors,
+        |on, _, cx| {
+            prefs::set_flag("browser.settings.showsAISearchSuggestion", on);
+            refresh(cx);
+        },
+    );
+    vec![
+        banner,
+        div()
+            .px(px(4.))
+            .py(px(2.))
+            .child(controls::text(t("browser.max.intro"), 13., FontWeight::NORMAL, colors.label))
+            .into_any_element(),
+        controls::card(
+            vec![
+                controls::row(enable_label, turn_on_all).into_any_element(),
+                controls::row(controls::title_detail(t("browser.max.future_features"), None, colors), future)
+                    .into_any_element(),
+            ],
+            colors,
+        )
+        .into_any_element(),
+        controls::card(features, colors).into_any_element(),
+        div()
+            .px(px(24.))
+            .py(px(4.))
+            .text_center()
+            .child(controls::text(t("browser.max.privacy"), 12., FontWeight::NORMAL, colors.secondary))
+            .into_any_element(),
+        controls::card(
+            vec![feature_row(
+                picture("bubble.left.and.text.bubble.right", colors),
+                t("browser.max.ask_ai"),
+                tf("browser.max.ask_ai.detail", &[&provider_title]),
+                ask,
+                colors,
+            )],
+            colors,
+        )
+        .into_any_element(),
+    ]
+}
+
+/// A feature's picture: its symbol on the brand's blue.
+fn picture(symbol: &str, _colors: &Colors) -> gpui::Div {
+    let glyph = symbols::symbol(symbol, 18., Weight::Medium);
+    div()
+        .flex_none()
+        .w(px(64.))
+        .h(px(48.))
+        .rounded(px(8.))
+        .bg(BRAND_BLUE)
+        .flex()
+        .items_center()
+        .justify_center()
+        .child(svg().path(glyph.path).w(glyph.size.width).h(glyph.size.height).text_color(CREAM))
+}
+
+fn feature_row(
+    picture: gpui::Div,
+    title: String,
+    detail: String,
+    control: impl IntoElement,
+    colors: &Colors,
+) -> AnyElement {
+    div()
+        .flex()
+        .flex_row()
+        .items_center()
+        .gap(px(16.))
+        .min_h(px(controls::CONTROL_HEIGHT + 12.))
+        .child(
+            div().flex_1().min_w_0().py(px(10.)).flex().flex_row().items_center().gap(px(14.)).child(picture).child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .flex()
+                    .flex_col()
+                    .gap(px(3.))
+                    .child(controls::text(title, 15., FontWeight::MEDIUM, colors.label))
+                    .child(controls::text(detail, 12., FontWeight::NORMAL, colors.secondary)),
+            ),
+        )
+        .child(div().flex_none().child(control))
+        .into_any_element()
+}

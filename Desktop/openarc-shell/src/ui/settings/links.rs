@@ -1,0 +1,306 @@
+//! Links: the small window, Peek, and the rules that send links from other apps to a Space or a small window
+//! (`configureLinks`).
+
+use gpui::{
+    AnyElement, App, Context, Entity, IntoElement, ParentElement, SharedString, Styled, Window, div, prelude::*, px,
+    svg,
+};
+use openarc_core::preferences::{CoreLinkRoute, CoreLinkRouteDestination};
+
+use super::{SettingsWindow, controls, controls::Colors, picker, prefs, prefs::key, refresh, t, toggle};
+use crate::ui::{
+    symbols::{self, Weight},
+    text_input::TextInput,
+};
+
+/// The window's own profile, which owns its Spaces (`BrowserProfile.id` of the default profile).
+const PROFILE: &str = crate::profiles::WINDOW_PROFILE;
+
+pub(super) fn render(
+    view: &mut SettingsWindow,
+    colors: &Colors,
+    window: &mut Window,
+    cx: &mut Context<SettingsWindow>,
+) -> Vec<AnyElement> {
+    let lifetimes = [
+        (3600., "browser.settings.small_window.lifetime.one_hour"),
+        (43200., "browser.settings.small_window.lifetime.twelve_hours"),
+        (86400., "browser.settings.small_window.lifetime.one_day"),
+        (0., "browser.settings.small_window.lifetime.never"),
+    ];
+    let stored = prefs::defaults_double(key::SMALL_WINDOW_LIFETIME, 43200.);
+    let lifetime = picker(
+        "small-window-lifetime",
+        "browser.settings.small_window.lifetime",
+        None,
+        lifetimes.iter().map(|(seconds, title)| (seconds.to_string(), t(title))).collect(),
+        lifetimes.iter().position(|(seconds, _)| *seconds == stored).or(Some(1)),
+        true,
+        colors,
+        window,
+        |value, _| prefs::set_defaults_double(key::SMALL_WINDOW_LIFETIME, value.parse().unwrap_or(43200.)),
+    );
+    vec![
+        controls::section(
+            t("browser.settings.small_window_section"),
+            vec![
+                toggle(
+                    "little-arc",
+                    "browser.settings.little_arc",
+                    Some("browser.settings.little_arc.detail"),
+                    key::LITTLE_WINDOW,
+                    true,
+                    colors,
+                    |_, _| {},
+                ),
+                toggle(
+                    "little-window-option-command-click",
+                    "browser.settings.little_window_option_command_click",
+                    None,
+                    key::LITTLE_WINDOW_OPTION_COMMAND_CLICK,
+                    false,
+                    colors,
+                    |_, _| {},
+                ),
+                toggle(
+                    "little-window-any-app",
+                    "browser.settings.little_window_any_app",
+                    None,
+                    key::LITTLE_WINDOW_ANY_APP,
+                    false,
+                    colors,
+                    |_, _| {},
+                ),
+                lifetime,
+            ],
+            colors,
+        )
+        .into_any_element(),
+        controls::section(
+            t("browser.settings.peek_section"),
+            vec![
+                toggle(
+                    "peek",
+                    "browser.settings.peek",
+                    Some("browser.settings.peek.detail"),
+                    key::PEEK,
+                    true,
+                    colors,
+                    |_, _| {},
+                ),
+                toggle(
+                    "peek-other-sites",
+                    "browser.settings.peek_other_sites",
+                    Some("browser.settings.peek_other_sites.detail"),
+                    key::PEEK_OTHER_SITES,
+                    false,
+                    colors,
+                    |_, _| {},
+                ),
+            ],
+            colors,
+        )
+        .into_any_element(),
+        controls::section(t("browser.settings.link_routes"), link_routes(view, colors, window, cx), colors)
+            .into_any_element(),
+    ]
+}
+
+fn stored_routes() -> Vec<CoreLinkRoute> {
+    prefs::data(key::LINK_ROUTES)
+        .map(|data| openarc_core::preferences::link_routes_read(data.into()))
+        .unwrap_or_default()
+}
+
+fn save_routes(routes: Vec<CoreLinkRoute>) {
+    let data = openarc_core::preferences::link_routes_write(routes);
+    prefs::set_data(key::LINK_ROUTES, Some(&data));
+}
+
+fn update_route(id: &str, change: impl FnOnce(&mut CoreLinkRoute)) {
+    let mut routes = stored_routes();
+    if let Some(route) = routes.iter_mut().find(|route| route.id == id) {
+        change(route);
+        save_routes(routes);
+    }
+}
+
+/// A text field in the system's bezel, `width` wide or filling its row.
+pub(super) fn field_box(field: Entity<TextInput>, width: Option<f32>, colors: &Colors) -> gpui::Div {
+    div()
+        .h(px(22.))
+        .when_some(width, |field, width| field.w(px(width)).flex_none())
+        .when(width.is_none(), |field| field.flex_1().min_w(px(140.)))
+        .px(px(4.))
+        .flex()
+        .items_center()
+        .bg(colors.field_fill)
+        .border_1()
+        .border_color(colors.field_stroke)
+        .rounded(px(5.))
+        .text_size(px(13.))
+        .child(field)
+}
+
+fn link_routes(
+    view: &mut SettingsWindow,
+    colors: &Colors,
+    window: &mut Window,
+    cx: &mut Context<SettingsWindow>,
+) -> Vec<AnyElement> {
+    let routes = stored_routes();
+    let (spaces, selected) = crate::ui::window::windows::front_spaces(cx);
+    let mut rows = vec![controls::note(t("browser.settings.link_routes.detail"), colors)];
+    let live: Vec<String> = routes.iter().map(|route| format!("link-route.{}", route.id)).collect();
+    view.drop_fields_except("link-route.", &live);
+    for route in &routes {
+        rows.push(route_row(view, route, &spaces, colors, window, cx));
+    }
+    let add =
+        controls::button("browser.settings.link-routes.add", t("browser.settings.link_routes.add"), true, colors, {
+            let spaces = spaces.clone();
+            move |_, cx| {
+                let space = spaces.iter().find(|space| Some(&space.id) == selected.as_ref()).or(spaces.first());
+                let mut routes = stored_routes();
+                routes.push(CoreLinkRoute {
+                    id: crate::session::new_id(),
+                    site_match: true,
+                    pattern: String::new(),
+                    destination: space.map_or(CoreLinkRouteDestination::LittleWindow, |space| {
+                        CoreLinkRouteDestination::Space { profile_id: PROFILE.to_owned(), space_id: space.id.clone() }
+                    }),
+                    space_title: space.map(|space| space.title.clone()),
+                });
+                save_routes(routes);
+                refresh(cx);
+            }
+        });
+    rows.push(div().py(px(8.)).child(add).into_any_element());
+    rows
+}
+
+fn route_row(
+    view: &mut SettingsWindow,
+    route: &CoreLinkRoute,
+    spaces: &[openarc_core::sync::model::CoreSpaceSnapshot],
+    colors: &Colors,
+    window: &mut Window,
+    cx: &mut Context<SettingsWindow>,
+) -> AnyElement {
+    let id = route.id.clone();
+    let matches = vec![t("browser.settings.link_routes.site"), t("browser.settings.link_routes.contains")];
+    let match_popup = controls::popup(
+        "browser.settings.link-routes.match",
+        t("browser.settings.link_routes.site"),
+        matches,
+        Some(if route.site_match { 0 } else { 1 }),
+        true,
+        colors,
+        window,
+        {
+            let id = id.clone();
+            move |index, _, cx| {
+                update_route(&id, |route| route.site_match = index == 0);
+                refresh(cx);
+            }
+        },
+    );
+    let field = view.field(
+        &format!("link-route.{id}"),
+        &route.pattern,
+        &t("browser.settings.link_routes.pattern_placeholder"),
+        colors,
+        {
+            let id = id.clone();
+            move |text, _| update_route(&id, |route| route.pattern = text.to_owned())
+        },
+        cx,
+    );
+    let mut destinations: Vec<(String, CoreLinkRouteDestination)> = spaces
+        .iter()
+        .map(|space| {
+            (
+                space.title.clone(),
+                CoreLinkRouteDestination::Space { profile_id: PROFILE.to_owned(), space_id: space.id.clone() },
+            )
+        })
+        .collect();
+    destinations.push((t("browser.settings.link_routes.little_window"), CoreLinkRouteDestination::LittleWindow));
+    if !destinations.iter().any(|(_, destination)| *destination == route.destination) {
+        destinations.insert(0, (unavailable_title(route), route.destination.clone()));
+    }
+    let selected = destinations.iter().position(|(_, destination)| *destination == route.destination);
+    let destination_popup = controls::popup(
+        "browser.settings.link-routes.destination",
+        t("browser.settings.link_routes.opens_in"),
+        destinations.iter().map(|(title, _)| title.clone()).collect(),
+        selected,
+        true,
+        colors,
+        window,
+        {
+            let id = id.clone();
+            move |index, _, cx| {
+                let Some((title, chosen)) = destinations.get(index).cloned() else { return };
+                update_route(&id, |route| {
+                    if chosen != route.destination {
+                        if matches!(chosen, CoreLinkRouteDestination::Space { .. }) {
+                            route.space_title = Some(title);
+                        }
+                        route.destination = chosen;
+                    }
+                });
+                refresh(cx);
+            }
+        },
+    );
+    let minus = symbols::symbol("minus.circle", 13., Weight::Regular);
+    let remove = div()
+        .id("browser.settings.link-routes.remove")
+        .role(gpui::Role::Button)
+        .accessibility_id("browser.settings.link-routes.remove")
+        .aria_label(t("browser.settings.link_routes.remove"))
+        .flex_none()
+        .child(svg().path(minus.path).w(minus.size.width).h(minus.size.height).text_color(colors.label))
+        .on_click(move |_, _, cx: &mut App| {
+            let mut routes = stored_routes();
+            routes.retain(|route| route.id != id);
+            save_routes(routes);
+            refresh(cx);
+        });
+    div()
+        .py(px(6.))
+        .flex()
+        .flex_row()
+        .items_center()
+        .gap(px(8.))
+        .child(match_popup)
+        .child(field_box(field, None, colors))
+        .child(controls::text(
+            t("browser.settings.link_routes.opens_in"),
+            12.,
+            gpui::FontWeight::NORMAL,
+            colors.secondary,
+        ))
+        .child(destination_popup)
+        .child(remove)
+        .id(SharedString::from(format!("link-route-{}", route.id)))
+        .into_any_element()
+}
+
+/// A rule's Space that is gone, or in another profile: its title (or "Deleted Space") with the profile's name
+/// (`settingsLinkRouteUnavailableSpace`).
+fn unavailable_title(route: &CoreLinkRoute) -> String {
+    let space = route.space_title.clone().unwrap_or_else(|| t("browser.settings.link_routes.missing_space"));
+    match &route.destination {
+        CoreLinkRouteDestination::Space { profile_id, .. } if profile_id != PROFILE => {
+            let profile = crate::profiles::profiles()
+                .into_iter()
+                .find(|profile| &profile.directory_name == profile_id)
+                .map(|profile| crate::profiles::name(&profile))
+                .unwrap_or_else(|| profile_id.clone());
+            super::tf("browser.settings.link_routes.other_profile_space", &[&space, &profile])
+        }
+        _ => space,
+    }
+}

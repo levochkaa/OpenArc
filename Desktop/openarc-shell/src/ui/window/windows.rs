@@ -493,6 +493,17 @@ pub(crate) fn front_space_title(cx: &App) -> Option<String> {
     Some(if space.title.is_empty() { "Space".to_owned() } else { space.title.clone() })
 }
 
+/// The front window's Spaces and the selected one's ID, for Settings' link rules.
+pub(crate) fn front_spaces(cx: &App) -> (Vec<openarc_core::sync::model::CoreSpaceSnapshot>, Option<String>) {
+    let Some(view) = front(cx).and_then(|front| front.read(cx).ok()) else { return (Vec::new(), None) };
+    (view.session.spaces().to_vec(), Some(view.session.selected_space().id.clone()))
+}
+
+/// The front window's session storage, for the settings kept with the session.
+pub(crate) fn front_storage(cx: &App) -> Option<Rc<dyn crate::session::SessionStorage>> {
+    front(cx).and_then(|front| front.read(cx).ok()).and_then(|view| view.storage.clone())
+}
+
 /// An address from outside the browser windows (a small window's Open in) opens as a tab of the front window, shown.
 pub(crate) fn open_url_as_tab(url: &str, cx: &mut App) {
     let Some(front) = front(cx) else { return };

@@ -1,0 +1,475 @@
+//! Advanced: the browser's switches, agents, protected video, the engine, the sites' camera and microphone answers,
+//! Boosts, importing and the engine's own settings pages (`configureAdvanced`).
+
+use std::path::PathBuf;
+
+use gpui::{AnyElement, Context, FontWeight, IntoElement, ParentElement, Styled, Window, div, px};
+use openarc_core::import::{CoreImportEngine, CoreImportLocations, CoreImportSource};
+
+use super::{SettingsWindow, controls, controls::Colors, prefs, prefs::key, refresh, t, tf, toggle};
+
+/// `BrowserSettingsRoute`: the engine's own settings pages.
+pub(super) const ROOT_URL: &str = "openarc://settings/";
+pub(super) const LANGUAGE_URL: &str = "openarc://settings/languages";
+
+pub(super) fn render(
+    view: &mut SettingsWindow,
+    colors: &Colors,
+    _window: &mut Window,
+    _cx: &mut Context<SettingsWindow>,
+) -> Vec<AnyElement> {
+    let switch = |id: &str, title: &str, key: &'static str, default: bool| {
+        toggle(id, title, None, key, default, colors, |_, _| {})
+    };
+    let mut agents = vec![
+        toggle(
+            "agent-access",
+            "browser.settings.agent_access",
+            Some("browser.settings.agent_access_detail"),
+            key::AGENT_ACCESS,
+            linked_agent_tool(),
+            colors,
+            |_, _| {},
+        ),
+        switch("agent-auto-approve", "browser.settings.agent_auto_approve", key::AGENT_AUTO_APPROVE, false),
+    ];
+    agents.extend(agent_approvals(colors));
+    vec![
+        controls::section(
+            t("browser.settings.advanced"),
+            vec![
+                switch("sound-effects", "browser.settings.sound_effects", key::SOUND_EFFECTS, true),
+                switch("haptic-feedback", "browser.settings.content.haptic_feedback", key::HAPTIC_FEEDBACK, true),
+                switch("restore-windows", "browser.settings.content.restore_windows", key::RESTORE_WINDOWS, true),
+                switch(
+                    "confirm-profile-moves",
+                    "browser.settings.confirm_profile_moves",
+                    key::CONFIRMS_PROFILE_MOVES,
+                    true,
+                ),
+                switch(
+                    "picture-in-picture",
+                    "browser.settings.content.picture_in_picture",
+                    key::PICTURE_IN_PICTURE,
+                    true,
+                ),
+                switch(
+                    "window-dragging-from-page-top",
+                    "browser.settings.content.window_dragging_from_page_top",
+                    key::WINDOW_DRAGGING_FROM_PAGE_TOP,
+                    true,
+                ),
+                switch("bookmarks-bar", "browser.settings.content.show_bookmarks_bar", key::BOOKMARKS_BAR, false),
+                switch("toolbar-full-url", "browser.settings.toolbar_full_url", key::TOOLBAR_FULL_URL, false),
+                switch(
+                    "share-theme-with-websites",
+                    "browser.settings.share_theme_with_websites",
+                    key::SHARES_THEME,
+                    true,
+                ),
+            ],
+            colors,
+        )
+        .into_any_element(),
+        controls::section(t("browser.settings.agents_section"), agents, colors).into_any_element(),
+        controls::section(
+            t("browser.settings.protected_video.section"),
+            vec![
+                toggle(
+                    "streaming-in-webkit",
+                    "browser.settings.protected_video.webkit",
+                    Some("browser.settings.protected_video.webkit.detail"),
+                    key::MOVES_PROTECTED_VIDEO_TO_WEBKIT,
+                    true,
+                    colors,
+                    |_, _| {},
+                ),
+                toggle(
+                    "fairplay-in-chromium",
+                    "browser.settings.protected_video.fairplay",
+                    Some("browser.settings.protected_video.fairplay.detail"),
+                    key::PLAYS_PROTECTED_MEDIA_IN_CHROMIUM,
+                    false,
+                    colors,
+                    |_, _| {},
+                ),
+                controls::setting_row(
+                    Some("site-engines-reset"),
+                    t("browser.settings.protected_video.reset.detail"),
+                    None,
+                    controls::button(
+                        "browser.settings.site-engines-reset",
+                        t("browser.settings.protected_video.reset"),
+                        true,
+                        colors,
+                        |_, cx| {
+                            openarc_native::settings::remove_default(key::SITE_ENGINES);
+                            openarc_native::settings::remove_default(key::PROTECTED_VIDEO_SITES);
+                            refresh(cx);
+                        },
+                    ),
+                    colors,
+                )
+                .into_any_element(),
+            ],
+            colors,
+        )
+        .into_any_element(),
+        controls::section(t("browser.settings.engine.section"), engine_rows(colors), colors).into_any_element(),
+        controls::section(t("browser.settings.site_permissions"), site_permissions(colors), colors).into_any_element(),
+        controls::section(
+            t("browser.settings.boosts"),
+            vec![toggle(
+                "boosts",
+                "browser.settings.boosts.enabled",
+                Some("browser.settings.boosts.detail"),
+                key::BOOSTS_ENABLED,
+                true,
+                colors,
+                |_, _| {},
+            )],
+            colors,
+        )
+        .into_any_element(),
+        controls::section(t("browser.bookmarks.import"), import_rows(view, colors), colors).into_any_element(),
+        controls::section(
+            t("browser.settings.advanced"),
+            vec![
+                controls::link_row(
+                    "browser.settings.more-settings",
+                    t("browser.settings.content.more_settings"),
+                    colors,
+                    |_, cx| super::open_url(ROOT_URL, cx),
+                ),
+                controls::link_row(
+                    "browser.settings.translate-site-prompts",
+                    t("browser.settings.content.translate_site_prompts"),
+                    colors,
+                    |_, cx| super::open_url(LANGUAGE_URL, cx),
+                ),
+                controls::setting_row(
+                    None,
+                    t("browser.settings.export_data.detail"),
+                    None,
+                    // The recovery export is the AppKit session model's; the shell has none to write yet.
+                    controls::button(
+                        "browser.settings.export-data",
+                        t("browser.settings.export_data"),
+                        false,
+                        colors,
+                        |_, _| {},
+                    ),
+                    colors,
+                )
+                .into_any_element(),
+            ],
+            colors,
+        )
+        .into_any_element(),
+    ]
+}
+
+/// `BrowserUserPreferencesStore.linkedAgentTool`: agent access starts on once `~/.local/bin/openarc` links to the
+/// app's own command.
+fn linked_agent_tool() -> bool {
+    std::env::var_os("HOME")
+        .and_then(|home| std::fs::read_link(PathBuf::from(home).join(".local/bin/openarc")).ok())
+        .is_some_and(|target| target.to_string_lossy().ends_with("Contents/Resources/bin/openarc"))
+}
+
+/// The agents the person allowed (`BrowserAgentApproval`), one row each with Forget.
+fn agent_approvals(colors: &Colors) -> Vec<AnyElement> {
+    let approvals: Vec<serde_json::Value> =
+        prefs::data(key::AGENT_APPROVALS).and_then(|data| serde_json::from_slice(&data).ok()).unwrap_or_default();
+    let mut rows = vec![controls::note(t("browser.settings.agent_approvals_detail"), colors)];
+    if approvals.is_empty() {
+        rows.push(controls::note(t("browser.settings.agent_approvals_empty"), colors));
+    }
+    for approval in &approvals {
+        let key_of = approval.get("key").and_then(|value| value.as_str()).unwrap_or_default().to_owned();
+        let title = approval.get("title").and_then(|value| value.as_str()).unwrap_or_default().to_owned();
+        // `JSONEncoder` writes a date as seconds since 2001.
+        let date =
+            approval.get("date").and_then(|value| value.as_f64()).map(|seconds| short_date(seconds + 978_307_200.));
+        let forget = controls::button(
+            "browser.settings.agent-approvals.forget",
+            t("browser.settings.agent_approvals_forget"),
+            true,
+            colors,
+            move |_, cx| {
+                let mut approvals: Vec<serde_json::Value> = prefs::data(key::AGENT_APPROVALS)
+                    .and_then(|data| serde_json::from_slice(&data).ok())
+                    .unwrap_or_default();
+                approvals.retain(|approval| approval.get("key").and_then(|value| value.as_str()) != Some(&key_of));
+                let data = serde_json::to_vec(&approvals).unwrap_or_default();
+                prefs::set_data(key::AGENT_APPROVALS, Some(&data));
+                refresh(cx);
+            },
+        );
+        rows.push(controls::keyed(
+            format!("agent-approval-{}", rows.len()),
+            controls::row(controls::title_detail(title, date, colors), forget),
+        ));
+    }
+    rows
+}
+
+/// A date as `Date.formatted(date: .abbreviated, time: .omitted)` writes it in English: "Dec 6, 2026".
+fn short_date(seconds_since_epoch: f64) -> String {
+    let days = (seconds_since_epoch + openarc_native::utc_offset_seconds() as f64).div_euclid(86_400.) as i64;
+    // Days since 1970 to a civil date (Howard Hinnant's algorithm).
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let day_of_era = z - era * 146_097;
+    let year_of_era = (day_of_era - day_of_era / 1460 + day_of_era / 36_524 - day_of_era / 146_096) / 365;
+    let day_of_year = day_of_era - (365 * year_of_era + year_of_era / 4 - year_of_era / 100);
+    let month_index = (5 * day_of_year + 2) / 153;
+    let day = day_of_year - (153 * month_index + 2) / 5 + 1;
+    let month = if month_index < 10 { month_index + 3 } else { month_index - 9 };
+    let year = year_of_era + era * 400 + i64::from(month <= 2);
+    const MONTHS: [&str; 12] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+    format!("{} {day}, {year}", MONTHS[(month - 1) as usize])
+}
+
+/// Which engines this bundle carries, by the frameworks it holds (`BrowserEngineChoice`).
+struct Engines {
+    chrome: bool,
+    cef: bool,
+    ladybird: bool,
+}
+
+fn bundled_engines() -> Engines {
+    let frameworks = std::env::current_exe()
+        .ok()
+        .and_then(|program| {
+            program
+                .ancestors()
+                .find(|folder| folder.file_name().is_some_and(|name| name == "Contents"))
+                .map(|contents| contents.join("Frameworks"))
+        })
+        .unwrap_or_default();
+    let has = |name: &str| frameworks.join(format!("{name}.framework")).exists();
+    Engines {
+        chrome: has("OpenArc Framework"),
+        cef: has("Chromium Embedded Framework"),
+        ladybird: has("OpenArc Ladybird"),
+    }
+}
+
+/// Chrome's engine instead of CEF, WebKit for every page and Ladybird for every page, as AppKit's three rows. The
+/// shell runs on the Chrome engine; a choice takes effect at the next launch of the AppKit interface.
+fn engine_rows(colors: &Colors) -> Vec<AnyElement> {
+    let engines = bundled_engines();
+    let webkit_on = prefs::flag(key::WEBKIT_ENGINE, false);
+    let ladybird_on = prefs::flag(key::LADYBIRD_ENGINE, false);
+    let other_engine = webkit_on || ladybird_on;
+    let chrome_picked = !engines.cef || prefs::text(key::CHROMIUM_ENGINE).as_deref() == Some("chrome");
+    let chrome_detail = match (engines.chrome, engines.cef) {
+        (true, true) => t("browser.settings.engine.chrome.detail"),
+        (true, false) => t("browser.settings.engine.chrome.only"),
+        (false, _) => t("browser.settings.engine.chrome.missing"),
+    };
+    let chrome = controls::switch(
+        "browser.settings.chrome-engine",
+        t("browser.settings.engine.chrome"),
+        engines.chrome && !other_engine && chrome_picked,
+        engines.chrome && engines.cef && !other_engine,
+        colors,
+        |on, _, cx| {
+            prefs::set_text(key::CHROMIUM_ENGINE, on.then_some("chrome"));
+            refresh(cx);
+        },
+    );
+    let others = engines.cef || engines.chrome || engines.ladybird;
+    // `preferredAvailableEngine`: Ladybird wins over WebKit while both are set, and a build without Ladybird
+    // runs its choice on the Chromium engine.
+    let webkit_shown = webkit_on && !(ladybird_on && engines.ladybird);
+    let webkit = controls::switch(
+        "browser.settings.webkit-engine",
+        t("browser.settings.engine.webkit"),
+        webkit_shown || !others,
+        others,
+        colors,
+        |on, _, cx| {
+            prefs::set_flag(key::WEBKIT_ENGINE, on);
+            if on {
+                prefs::set_flag(key::LADYBIRD_ENGINE, false);
+            }
+            refresh(cx);
+        },
+    );
+    let ladybird = controls::switch(
+        "browser.settings.ladybird-engine",
+        t("browser.settings.engine.ladybird"),
+        ladybird_on && engines.ladybird,
+        engines.ladybird,
+        colors,
+        |on, _, cx| {
+            prefs::set_flag(key::LADYBIRD_ENGINE, on);
+            if on {
+                prefs::set_flag(key::WEBKIT_ENGINE, false);
+            }
+            refresh(cx);
+        },
+    );
+    vec![
+        controls::setting_row(
+            Some("chrome-engine"),
+            t("browser.settings.engine.chrome"),
+            Some(chrome_detail),
+            chrome,
+            colors,
+        )
+        .into_any_element(),
+        controls::setting_row(
+            Some("webkit-engine"),
+            t("browser.settings.engine.webkit"),
+            Some(t(if others {
+                "browser.settings.engine.webkit.detail"
+            } else {
+                "browser.settings.engine.webkit.only"
+            })),
+            webkit,
+            colors,
+        )
+        .into_any_element(),
+        controls::setting_row(
+            Some("ladybird-engine"),
+            t("browser.settings.engine.ladybird"),
+            Some(t(if engines.ladybird {
+                "browser.settings.engine.ladybird.detail"
+            } else {
+                "browser.settings.engine.ladybird.missing"
+            })),
+            ladybird,
+            colors,
+        )
+        .into_any_element(),
+    ]
+}
+
+/// The window profile's remembered camera and microphone answers, one row per site with Forget.
+fn site_permissions(colors: &Colors) -> Vec<AnyElement> {
+    use openarc_core::site_permissions::CoreSitePermissionKind;
+    let decisions: Vec<_> = prefs::data(key::SITE_PERMISSIONS)
+        .map(|data| openarc_core::preferences::site_permission_decisions_read(data.into()))
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|decision| decision.profile_id == crate::profiles::WINDOW_PROFILE)
+        .collect();
+    let mut rows = vec![controls::note(t("browser.settings.site_permissions.detail"), colors)];
+    let mut origins: Vec<String> = Vec::new();
+    for decision in &decisions {
+        if !origins.contains(&decision.origin) {
+            origins.push(decision.origin.clone());
+        }
+    }
+    if origins.is_empty() {
+        rows.push(controls::note(t("browser.settings.site_permissions.empty"), colors));
+    }
+    for origin in origins {
+        let answer = |kind: CoreSitePermissionKind| {
+            decisions.iter().rev().find(|decision| decision.origin == origin && decision.kind == kind).map(|decision| {
+                t(if decision.allowed {
+                    "browser.settings.site_permissions.allowed"
+                } else {
+                    "browser.settings.site_permissions.blocked"
+                })
+            })
+        };
+        let state = [
+            answer(CoreSitePermissionKind::Camera)
+                .map(|answer| tf("browser.settings.site_permissions.camera_state", &[&answer])),
+            answer(CoreSitePermissionKind::Microphone)
+                .map(|answer| tf("browser.settings.site_permissions.microphone_state", &[&answer])),
+        ]
+        .into_iter()
+        .flatten()
+        .collect::<Vec<_>>()
+        .join(", ");
+        let host = origin.split_once("://").map_or(origin.as_str(), |(_, host)| host).to_owned();
+        let forgotten = origin.clone();
+        let forget = controls::button(
+            "browser.settings.site-permissions.forget",
+            t("browser.settings.site_permissions.forget"),
+            true,
+            colors,
+            move |_, cx| {
+                let mut decisions = prefs::data(key::SITE_PERMISSIONS)
+                    .map(|data| openarc_core::preferences::site_permission_decisions_read(data.into()))
+                    .unwrap_or_default();
+                decisions.retain(|decision| {
+                    !(decision.origin == forgotten && decision.profile_id == crate::profiles::WINDOW_PROFILE)
+                });
+                let data = openarc_core::preferences::site_permission_decisions_write(decisions);
+                prefs::set_data(key::SITE_PERMISSIONS, Some(&data));
+                refresh(cx);
+            },
+        );
+        rows.push(controls::keyed(
+            format!("site-permission-{}", rows.len()),
+            controls::row(controls::title_detail(host, Some(state), colors), forget),
+        ));
+    }
+    rows
+}
+
+/// Where other browsers keep their data on this machine.
+pub(super) fn import_locations() -> CoreImportLocations {
+    let home = std::env::var("HOME").unwrap_or_default();
+    CoreImportLocations { application_support: format!("{home}/Library/Application Support"), home }
+}
+
+/// The browsers to import bookmarks from: the import of a sidebar's Spaces first, then every browser with a
+/// profile here, and Safari, which imports an exported archive.
+fn import_rows(view: &mut SettingsWindow, colors: &Colors) -> Vec<AnyElement> {
+    let locations = import_locations();
+    let mut rows = vec![import_row(
+        view,
+        &t("browser.settings.import_arc_sidebar"),
+        CoreImportSource::Arc,
+        "import-arc-sidebar",
+        colors,
+    )];
+    for source in CoreImportSource::ALL {
+        if source.engine() != CoreImportEngine::Safari && source.import_profiles(&locations).is_empty() {
+            continue;
+        }
+        rows.push(import_row(view, source.browser_name(), source, &format!("import-{}", source.id()), colors));
+    }
+    rows
+}
+
+fn import_row(
+    view: &mut SettingsWindow,
+    title: &str,
+    source: CoreImportSource,
+    id: &str,
+    colors: &Colors,
+) -> AnyElement {
+    let identifiers = source.bundle_identifiers();
+    let icon = view.picture(&format!("app-icon:{}", source.id()), || {
+        openarc_native::settings::installed_app_icon_png(identifiers, 24., 2.)
+    });
+    // App icons leave a margin inside their square; drawn a little larger they sit like the badges.
+    let badge = match icon {
+        Some(icon) => div()
+            .size(px(controls::BADGE_SIDE))
+            .flex()
+            .items_center()
+            .justify_center()
+            .child(controls::picture(&icon, 24.)),
+        None => controls::badge("square.and.arrow.down", controls::SystemColor::Gray, colors),
+    };
+    let label = div().flex().flex_row().items_center().gap(px(10.)).child(badge).child(controls::text(
+        title.to_owned(),
+        13.,
+        FontWeight::NORMAL,
+        colors.label,
+    ));
+    let button =
+        controls::button(format!("browser.settings.{id}"), t("browser.settings.import"), true, colors, move |_, cx| {
+            super::import::start(Some(source), cx)
+        });
+    controls::row(label, button).into_any_element()
+}

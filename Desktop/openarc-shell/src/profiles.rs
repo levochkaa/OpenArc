@@ -20,6 +20,11 @@ pub fn set_root(root: PathBuf) {
     let _ = ROOT.set(root);
 }
 
+/// The user data folder the profiles are in, once set.
+pub fn root() -> Option<PathBuf> {
+    ROOT.get().cloned()
+}
+
 /// The profiles there, in Chromium's order, as last read.
 pub fn profiles() -> Vec<CoreProfile> {
     let mut cached = PROFILES.lock().unwrap_or_else(std::sync::PoisonError::into_inner);

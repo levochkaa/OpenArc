@@ -116,7 +116,7 @@ pub fn symbol(name: &str, point_size: f32, weight: Weight) -> Symbol {
     match entry {
         Some(entry) => Symbol { path: format!("symbols/{key}.svg").into(), size: entry.size },
         None => Symbol {
-            path: crate::ui::assets::icon(fallback(name)),
+            path: crate::ui::assets::icon(fallback(name.trim_start_matches("large:"))),
             size: size(px(point_size + 2.), px(point_size + 2.)),
         },
     }
@@ -131,8 +131,19 @@ pub fn load(path: &str) -> Option<Vec<u8>> {
 
 #[cfg(target_os = "macos")]
 fn draw(name: &str, point_size: f32, weight: Weight) -> Option<Entry> {
-    let image = openarc_native::symbol_image(name, point_size as f64, weight.raw(), SCALE)?;
-    let (width, height) = (image.width, image.height);
+    // `large:<name>`: the symbol at the large symbol scale, as a toolbar item draws its image.
+    let (width, height, png) = match name.strip_prefix("large:") {
+        Some(name) => {
+            let (png, width, height) =
+                openarc_native::settings::scaled_symbol_image(name, point_size as f64, weight.raw(), 3, SCALE)?;
+            (width, height, png)
+        }
+        None => {
+            let image = openarc_native::symbol_image(name, point_size as f64, weight.raw(), SCALE)?;
+            (image.width, image.height, image.png)
+        }
+    };
+    let image = openarc_native::SymbolImage { png, width, height };
     let svg = format!(
         r#"<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="{width}" height="{height}" viewBox="0 0 {width} {height}"><image width="{width}" height="{height}" preserveAspectRatio="none" xlink:href="data:image/png;base64,{}"/></svg>"#,
         base64(&image.png)

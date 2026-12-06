@@ -1,0 +1,430 @@
+//! General: updates, appearance, previews and the browser's own behavior, plugins, privacy (the content blocker)
+//! and the sites allowed to show ads (`configureGeneral`).
+
+use std::path::PathBuf;
+
+use gpui::{AnyElement, App, Context, FontWeight, IntoElement, ParentElement, Styled, Window, div, px};
+use openarc_core::content_blocking::blocker::CoreContentBlockingSettings;
+
+use super::{
+    SettingsWindow, controls, controls::Colors, picker, prefs, prefs::key, refresh, string_picker, t, tf, toggle,
+};
+
+pub(super) fn render(
+    _view: &mut SettingsWindow,
+    colors: &Colors,
+    window: &mut Window,
+    _cx: &mut Context<SettingsWindow>,
+) -> Vec<AnyElement> {
+    let hosted = super::accounts::hosted_service_enabled();
+    let mut general = vec![toggle(
+        "automatic-updates",
+        "browser.settings.general.automatic_updates",
+        Some("browser.settings.general.automatic_updates.detail"),
+        key::AUTOMATIC_UPDATES,
+        true,
+        colors,
+        |_, _| {},
+    )];
+    if hosted {
+        general.push(string_picker(
+            "update-channel",
+            "browser.settings.general.update_channel",
+            Some("browser.settings.general.update_channel.detail"),
+            key::UPDATE_CHANNEL,
+            &[("stable", "browser.updates.channel.stable"), ("beta", "browser.updates.channel.beta")],
+            "stable",
+            colors,
+            window,
+        ));
+        general.push(string_picker(
+            "update-edition",
+            "browser.settings.general.update_edition",
+            Some("browser.settings.general.update_edition.detail"),
+            key::UPDATE_EDITION,
+            &[
+                ("cef", "browser.updates.edition.cef"),
+                ("full", "browser.updates.edition.full"),
+                ("chrome", "browser.updates.edition.chrome"),
+                ("ladybird", "browser.updates.edition.ladybird"),
+                ("webkit", "browser.updates.edition.webkit"),
+            ],
+            &installed_edition(),
+            colors,
+            window,
+        ));
+    }
+    general.push(appearance_row(colors, window));
+    general.push(toggle(
+        "adaptive-dark-mode",
+        "browser.settings.general.adaptive_dark_mode",
+        Some("browser.settings.general.adaptive_dark_mode.detail"),
+        key::ADAPTIVE_DARK_MODE,
+        false,
+        colors,
+        |_, _| {},
+    ));
+    general.push(theme_row(colors, window));
+    general.extend([
+        string_picker(
+            "sidebar-position",
+            "browser.settings.sidebar_position",
+            None,
+            key::SIDEBAR_POSITION,
+            &[("left", "browser.settings.sidebar_position.left"), ("right", "browser.settings.sidebar_position.right")],
+            "left",
+            colors,
+            window,
+        ),
+        toggle(
+            "recent-pages-previews",
+            "browser.settings.recent_pages_previews",
+            None,
+            key::RECENT_PAGES_PREVIEWS,
+            true,
+            colors,
+            |_, _| {},
+        ),
+        toggle("mail-previews", "browser.settings.mail_previews", None, key::MAIL_PREVIEWS, false, colors, |_, _| {}),
+        toggle(
+            "folder-previews",
+            "browser.settings.folder_previews",
+            None,
+            key::FOLDER_PREVIEWS,
+            true,
+            colors,
+            |_, _| {},
+        ),
+        toggle(
+            "warn-before-quitting",
+            "browser.settings.general.warn_before_quitting",
+            None,
+            key::WARN_BEFORE_QUITTING,
+            true,
+            colors,
+            |_, _| {},
+        ),
+        toggle(
+            "blurred-background",
+            "browser.settings.general.blurred_background",
+            None,
+            key::BLURRED_BACKGROUND,
+            true,
+            colors,
+            |_, _| {},
+        ),
+        toggle(
+            "split-focus-ring",
+            "browser.settings.general.split_focus_ring",
+            None,
+            key::SPLIT_FOCUS_RING,
+            true,
+            colors,
+            |_, _| {},
+        ),
+        toggle(
+            "battery-saver",
+            "browser.settings.general.battery_saver",
+            Some("browser.settings.general.battery_saver.detail"),
+            key::BATTERY_SAVER,
+            true,
+            colors,
+            |_, _| {},
+        ),
+    ]);
+    let blocking = crate::content_blocking::stored_settings();
+    vec![
+        controls::section(t("browser.settings.general"), general, colors).into_any_element(),
+        controls::section(t("browser.settings.plugins.section"), plugin_rows(colors), colors).into_any_element(),
+        controls::section(
+            t("browser.settings.privacy"),
+            vec![
+                blocker_toggle(Kind::Ads, "block-ads", "browser.settings.privacy.block_ads", &blocking, colors),
+                blocker_toggle(
+                    Kind::Trackers,
+                    "block-trackers",
+                    "browser.settings.privacy.block_trackers",
+                    &blocking,
+                    colors,
+                ),
+                blocker_toggle(
+                    Kind::CookieBanners,
+                    "block-cookie-banners",
+                    "browser.settings.privacy.block_cookie_banners",
+                    &blocking,
+                    colors,
+                ),
+                filter_lists_row(&blocking, colors),
+            ],
+            colors,
+        )
+        .into_any_element(),
+        controls::section(t("browser.settings.privacy.allowed_sites"), allowed_sites(&blocking, colors), colors)
+            .into_any_element(),
+    ]
+}
+
+/// The edition this bundle is (`BrowserEdition.current`), which updates install unless another is chosen.
+fn installed_edition() -> String {
+    openarc_native::settings::info_string("OpenArcEdition")
+        .map(|edition| edition.trim().to_lowercase())
+        .filter(|edition| ["cef", "full", "chrome", "ladybird", "webkit"].contains(&edition.as_str()))
+        .unwrap_or_else(|| "full".to_owned())
+}
+
+fn appearance_row(colors: &Colors, window: &Window) -> AnyElement {
+    let options = [
+        ("system", "browser.settings.general.appearance.system"),
+        ("light", "browser.settings.general.appearance.light"),
+        ("dark", "browser.settings.general.appearance.dark"),
+    ];
+    let values: Vec<&str> = options.iter().map(|(value, _)| *value).collect();
+    let current = prefs::choice(key::APPEARANCE, &values, "system");
+    picker(
+        "appearance",
+        "browser.settings.general.appearance",
+        Some("browser.settings.general.appearance.detail"),
+        options.iter().map(|(value, title)| ((*value).to_owned(), t(title))).collect(),
+        values.iter().position(|value| *value == current),
+        true,
+        colors,
+        window,
+        |value, _| {
+            prefs::set_text(key::APPEARANCE, Some(value));
+            openarc_native::set_app_appearance(value);
+        },
+    )
+}
+
+/// The config folder (`core_config_directory`): the copy's own with a runtime suffix.
+pub(super) fn config_folder() -> PathBuf {
+    use openarc_core::config_folder::{CoreConfigEnvironment, CoreConfigPlatform, config_directory};
+    let variable = |name: &str| std::env::var(name).ok();
+    PathBuf::from(config_directory(CoreConfigEnvironment {
+        platform: if cfg!(windows) { CoreConfigPlatform::Windows } else { CoreConfigPlatform::Unix },
+        home: variable("HOME").or_else(|| variable("USERPROFILE")).unwrap_or_default(),
+        xdg_config_home: variable("XDG_CONFIG_HOME"),
+        app_data: variable("APPDATA"),
+        override_directory: variable("OPENARC_CONFIG_DIR"),
+        runtime_suffix: crate::session::runtime_suffix(std::env::args()),
+    }))
+}
+
+/// The themes of the config folder's `themes`, by name, and the one `config.json` picks.
+fn themes() -> (Vec<String>, Option<String>) {
+    let folder = config_folder();
+    let mut names: Vec<String> = std::fs::read_dir(folder.join("themes"))
+        .map(|entries| {
+            entries
+                .filter_map(Result::ok)
+                .filter_map(|entry| entry.file_name().to_str()?.strip_suffix(".json").map(str::to_owned))
+                .collect()
+        })
+        .unwrap_or_default();
+    names.sort();
+    let chosen = std::fs::read_to_string(folder.join("config.json"))
+        .ok()
+        .and_then(openarc_core::chrome_theme::config_theme_name);
+    (names, chosen)
+}
+
+fn theme_row(colors: &Colors, window: &Window) -> AnyElement {
+    let (names, chosen) = themes();
+    let mut options = vec![(String::new(), t("browser.settings.general.theme.default"))];
+    options.extend(names.iter().map(|name| (name.clone(), name.clone())));
+    let selected = options.iter().position(|(value, _)| Some(value) == chosen.as_ref()).or(Some(0));
+    picker(
+        "theme",
+        "browser.settings.general.theme",
+        Some("browser.settings.general.theme.detail"),
+        options,
+        selected,
+        true,
+        colors,
+        window,
+        |value, _| {
+            let file = config_folder().join("config.json");
+            let config = std::fs::read_to_string(&file).unwrap_or_default();
+            let name = (!value.is_empty()).then(|| value.to_owned());
+            if let Ok(written) = openarc_core::chrome_theme::config_with_theme(config, name) {
+                let _ = std::fs::create_dir_all(config_folder());
+                let _ = std::fs::write(&file, written);
+            }
+        },
+    )
+}
+
+/// A switch per plugin in the config folder, or where to put them. The shell runs no plugins yet: their switches
+/// show the stored choice and change nothing.
+fn plugin_rows(colors: &Colors) -> Vec<AnyElement> {
+    let folder = config_folder().join("plugins");
+    let mut names: Vec<String> = std::fs::read_dir(&folder)
+        .map(|entries| {
+            entries
+                .filter_map(Result::ok)
+                .filter(|entry| entry.path().is_dir())
+                .filter_map(|entry| entry.file_name().to_str().map(str::to_owned))
+                .filter(|name| !name.starts_with('.'))
+                .collect()
+        })
+        .unwrap_or_default();
+    names.sort();
+    let mut rows = Vec::new();
+    for name in names.into_iter().take(64) {
+        let manifest = std::fs::read_to_string(folder.join(&name).join("plugin.json"))
+            .map_err(|_| "plugin.json is missing".to_owned())
+            .and_then(|json| {
+                openarc_core::plugins::read_manifest(name.clone(), json).map_err(|error| error.to_string())
+            });
+        let (title, detail) = match &manifest {
+            Ok(manifest) => (manifest.title.clone(), Some(manifest.description.clone()).filter(|d| !d.is_empty())),
+            Err(problem) => (name.clone(), Some(problem.clone())),
+        };
+        let control = controls::switch(
+            format!("browser.settings.plugin:{name}"),
+            title.clone(),
+            false,
+            false,
+            colors,
+            |_, _, _| {},
+        );
+        rows.push(
+            controls::setting_row(Some(&format!("plugin:{name}")), title, detail, control, colors).into_any_element(),
+        );
+    }
+    if rows.is_empty() {
+        rows.push(
+            controls::row(controls::title_detail(t("browser.settings.plugins.empty"), None, colors), div())
+                .into_any_element(),
+        );
+    }
+    rows
+}
+
+#[derive(Clone, Copy)]
+enum Kind {
+    Ads,
+    Trackers,
+    CookieBanners,
+}
+
+fn blocker_toggle(
+    kind: Kind,
+    id: &str,
+    title_key: &str,
+    settings: &CoreContentBlockingSettings,
+    colors: &Colors,
+) -> AnyElement {
+    let on = match kind {
+        Kind::Ads => settings.blocks_ads,
+        Kind::Trackers => settings.blocks_trackers,
+        Kind::CookieBanners => settings.blocks_cookie_banners,
+    };
+    let title = t(title_key);
+    let control =
+        controls::switch(format!("browser.settings.{id}"), title.clone(), on, true, colors, move |value, _, cx| {
+            let mut settings = crate::content_blocking::stored_settings();
+            match kind {
+                Kind::Ads => settings.blocks_ads = value,
+                Kind::Trackers => settings.blocks_trackers = value,
+                Kind::CookieBanners => settings.blocks_cookie_banners = value,
+            }
+            save_blocking(settings, cx);
+        });
+    controls::setting_row(Some(id), title, Some(t(&format!("{title_key}.detail"))), control, colors).into_any_element()
+}
+
+fn save_blocking(settings: CoreContentBlockingSettings, cx: &mut App) {
+    let data = openarc_core::preferences::content_blocking_settings_write(settings);
+    prefs::set_data(key::CONTENT_BLOCKING, Some(&data));
+    crate::content_blocking::reload_settings();
+    refresh(cx);
+}
+
+/// When the lists the blocker uses were last downloaded (the Mac app's `Filter Lists` folder), if ever.
+fn lists_downloaded_at(settings: &CoreContentBlockingSettings) -> Option<f64> {
+    let folder = PathBuf::from(std::env::var_os("HOME")?).join("Library/Application Support/OpenArc/Filter Lists");
+    [
+        ("ads", settings.blocks_ads),
+        ("trackers", settings.blocks_trackers),
+        ("cookieBanners", settings.blocks_cookie_banners),
+    ]
+    .into_iter()
+    .filter(|(_, on)| *on)
+    .filter_map(|(kind, _)| {
+        let text = std::fs::read_to_string(folder.join(format!("{kind}.json"))).ok()?;
+        let value: serde_json::Value = serde_json::from_str(&text).ok()?;
+        // `JSONEncoder` writes a date as seconds since 2001.
+        value.get("downloadedAt")?.as_f64().map(|seconds| seconds + 978_307_200.)
+    })
+    .reduce(f64::max)
+}
+
+/// "2 days ago", as `RelativeDateTimeFormatter` writes it in full.
+pub(super) fn relative_time(seconds_since_epoch: f64) -> String {
+    let now =
+        std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|now| now.as_secs_f64()).unwrap_or(0.);
+    let ago = (now - seconds_since_epoch).max(0.);
+    let (count, unit) = match ago {
+        ago if ago < 60. => (ago as u64, "second"),
+        ago if ago < 3600. => ((ago / 60.) as u64, "minute"),
+        ago if ago < 86_400. => ((ago / 3600.) as u64, "hour"),
+        ago if ago < 7. * 86_400. => ((ago / 86_400.) as u64, "day"),
+        ago if ago < 30. * 86_400. => ((ago / (7. * 86_400.)) as u64, "week"),
+        ago if ago < 365. * 86_400. => ((ago / (30. * 86_400.)) as u64, "month"),
+        ago => ((ago / (365. * 86_400.)) as u64, "year"),
+    };
+    if count == 0 {
+        return "in 0 seconds".to_owned();
+    }
+    format!("{count} {unit}{} ago", if count == 1 { "" } else { "s" })
+}
+
+fn filter_lists_row(settings: &CoreContentBlockingSettings, colors: &Colors) -> AnyElement {
+    let status = match lists_downloaded_at(settings) {
+        Some(date) => tf("browser.settings.privacy.filter_lists.updated", &[&relative_time(date)]),
+        None => t("browser.settings.privacy.filter_lists.bundled"),
+    };
+    let enabled = settings.blocks_ads || settings.blocks_trackers || settings.blocks_cookie_banners;
+    let label = div()
+        .flex()
+        .flex_col()
+        .gap(px(2.))
+        .child(controls::text(t("browser.settings.privacy.filter_lists"), 13., FontWeight::NORMAL, colors.label))
+        .child(controls::text(status, 12., FontWeight::NORMAL, colors.secondary));
+    // The shell reads the lists the Mac app downloads; the download itself stays the Mac app's.
+    let button = controls::button(
+        "browser.settings.filter-lists.update",
+        t("browser.settings.privacy.filter_lists.update_now"),
+        enabled,
+        colors,
+        |_, _| crate::content_blocking::reload_settings(),
+    );
+    controls::row(controls::with_badge(Some("filter-lists"), label, colors), button).into_any_element()
+}
+
+fn allowed_sites(settings: &CoreContentBlockingSettings, colors: &Colors) -> Vec<AnyElement> {
+    let mut rows = vec![controls::note(t("browser.settings.privacy.allowed_sites.detail"), colors)];
+    if settings.allowed_sites.is_empty() {
+        rows.push(controls::note(t("browser.settings.privacy.allowed_sites.empty"), colors));
+    }
+    for site in &settings.allowed_sites {
+        let removed = site.clone();
+        let button = controls::button(
+            "browser.settings.allowed-sites.remove",
+            t("browser.settings.privacy.allowed_sites.remove"),
+            true,
+            colors,
+            move |_, cx| {
+                let mut settings = crate::content_blocking::stored_settings();
+                settings.remove_allowed_site(&removed);
+                save_blocking(settings, cx);
+            },
+        );
+        rows.push(controls::keyed(
+            format!("allowed-site-{}", rows.len()),
+            controls::row(controls::title_detail(site.clone(), None, colors), button),
+        ));
+    }
+    rows
+}

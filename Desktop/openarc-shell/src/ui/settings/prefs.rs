@@ -1,0 +1,92 @@
+//! The stored preferences Settings shows, under the AppKit interface's keys (`BrowserUserPreferencesStore`), with
+//! its defaults: the app's defaults on macOS, so both interfaces read and write the same values, and the data
+//! folder's preferences file elsewhere ([`openarc_native::settings`]).
+
+pub use openarc_native::settings::{defaults_double, defaults_has, set_defaults_double};
+
+pub fn flag(key: &str, default: bool) -> bool {
+    openarc_native::defaults_bool(key, default)
+}
+
+pub fn set_flag(key: &str, value: bool) {
+    openarc_native::set_defaults_bool(key, value);
+}
+
+pub fn text(key: &str) -> Option<String> {
+    openarc_native::defaults_string(None, key).filter(|value| !value.is_empty())
+}
+
+pub fn set_text(key: &str, value: Option<&str>) {
+    openarc_native::settings::set_defaults_string(key, value);
+}
+
+pub fn data(key: &str) -> Option<Vec<u8>> {
+    openarc_native::defaults_data(key)
+}
+
+pub fn set_data(key: &str, value: Option<&[u8]>) {
+    openarc_native::set_defaults_data(key, value);
+}
+
+/// A stored choice among `options` (their stored values), or `default` when the stored one is none of them.
+pub fn choice<'a>(key: &str, options: &[&'a str], default: &'a str) -> &'a str {
+    let stored = text(key);
+    options.iter().copied().find(|option| stored.as_deref() == Some(*option)).unwrap_or(default)
+}
+
+/// The keys, as `BrowserUserPreferencesStore.Key` and the classes that keep their own settings name them.
+pub mod key {
+    pub const AUTOMATIC_UPDATES: &str = "browser.settings.automaticUpdatesEnabled";
+    pub const UPDATE_CHANNEL: &str = "browser.settings.updateChannel";
+    pub const UPDATE_EDITION: &str = "browser.settings.updateEdition";
+    pub const APPEARANCE: &str = "browser.settings.appearancePreference";
+    pub const SIDEBAR_POSITION: &str = "browser.settings.sidebarPosition";
+    pub const WARN_BEFORE_QUITTING: &str = "browser.settings.warnBeforeQuitting";
+    pub const SEARCH_ENGINE: &str = "browser.settings.searchEngine";
+    pub const AI_SEARCH_PROVIDER: &str = "browser.settings.aiSearchProvider";
+    pub const SEARCH_SUGGESTIONS: &str = "browser.settings.searchEngineSuggestionsEnabled";
+    pub const HAPTIC_FEEDBACK: &str = "browser.settings.hapticFeedbackEnabled";
+    pub const CONFIRMS_PROFILE_MOVES: &str = "browser.settings.confirmsProfileMoves";
+    pub const RESTORE_WINDOWS: &str = "browser.settings.restoreWindowsOnLaunch";
+    pub const PICTURE_IN_PICTURE: &str = "browser.settings.pictureInPictureEnabled";
+    pub const WINDOW_DRAGGING_FROM_PAGE_TOP: &str = "browser.settings.windowDraggingFromPageTopEnabled";
+    pub const BOOKMARKS_BAR: &str = "browser.settings.bookmarksBarVisible";
+    pub const AGENT_ACCESS: &str = "browser.settings.agentAccessEnabled";
+    pub const AGENT_APPROVALS: &str = "browser.settings.agentApprovals";
+    pub const AGENT_AUTO_APPROVE: &str = "browser.settings.agentAutoApprove";
+    pub const ONBOARDING_COMPLETED: &str = "browser.settings.onboardingCompleted";
+    pub const TOOLBAR_FULL_URL: &str = "browser.settings.siteToolbarShowsFullURL";
+    pub const BLURRED_BACKGROUND: &str = "browser.settings.blurredChromeBackgroundEnabled";
+    pub const BATTERY_SAVER: &str = "browser.settings.batterySaverEnabled";
+    pub const SPLIT_FOCUS_RING: &str = "browser.settings.splitFocusRingEnabled";
+    pub const LITTLE_WINDOW: &str = "browser.settings.littleArcEnabled";
+    pub const LITTLE_WINDOW_OPTION_COMMAND_CLICK: &str = "browser.settings.littleWindowOptionCommandClick";
+    pub const LITTLE_WINDOW_ANY_APP: &str = "browser.settings.opensLittleWindowFromAnyApp";
+    pub const SMALL_WINDOW_LIFETIME: &str = "browser.settings.smallWindowLifetime";
+    pub const PEEK: &str = "browser.settings.peekEnabled";
+    pub const PEEK_OTHER_SITES: &str = "browser.settings.peeksLinksToOtherSites";
+    pub const LINK_ROUTES: &str = "browser.settings.linkRoutes";
+    pub const SITE_SEARCHES: &str = "browser.settings.siteSearches";
+    pub const SITE_PERMISSIONS: &str = "browser.settings.sitePermissionDecisions";
+    pub const FOLDER_PREVIEWS: &str = "browser.settings.folderPreviewsEnabled";
+    pub const SHARES_THEME: &str = "browser.settings.sharesThemeWithWebsites";
+    pub const BOOSTS_ENABLED: &str = "browser.settings.boostsEnabled";
+    pub const SOUND_EFFECTS: &str = "browser.settings.soundEffectsEnabled";
+    pub const RECENT_PAGES_PREVIEWS: &str = "browser.settings.recentPagesPreviewsEnabled";
+    pub const MAIL_PREVIEWS: &str = "browser.settings.mailPreviewsEnabled";
+    pub const APP_ICON: &str = "browser.settings.appIcon";
+    pub const NEW_DOCUMENTS_APP: &str = "browser.settings.newDocumentsApp";
+    pub const CONTENT_BLOCKING: &str = "browser.settings.contentBlocking";
+    pub const MAX: &str = "browser.settings.max";
+    pub const DOWNLOAD_DIRECTORY: &str = "browser.settings.downloadDirectoryPath";
+    pub const ADAPTIVE_DARK_MODE: &str = "browser.adaptiveDarkMode.enabled";
+    pub const CHROMIUM_ENGINE: &str = "BrowserChromiumEngine";
+    pub const WEBKIT_ENGINE: &str = "BrowserWebKitEngine";
+    pub const LADYBIRD_ENGINE: &str = "BrowserLadybirdEngine";
+    pub const MOVES_PROTECTED_VIDEO_TO_WEBKIT: &str = "browser.settings.opensStreamingSitesInWebKit";
+    pub const PLAYS_PROTECTED_MEDIA_IN_CHROMIUM: &str = "browser.settings.playsProtectedMediaInChromium";
+    pub const SITE_ENGINES: &str = "browser.settings.siteEngines";
+    pub const SHORTCUT_OVERRIDES: &str = "browser.settings.shortcutOverrides";
+    pub const PROTECTED_VIDEO_SITES: &str = "browser.settings.protectedVideoSites";
+    pub const TEMPORARY_TAB_LIFETIME: &str = "browser.settings.temporaryTabLifetime";
+}
