@@ -249,8 +249,10 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   (`parity/cdp.mjs`: a Shift-click in the background). The card's page shows scaled by the compositor while it
   springs (`NativeView::set_scale`, `patches/0015`: the view's layer and its hole scale together, so the page lays
   nothing out anew), and the page behind steps back and dims as itself at once. Curves: in place 167 ms after its
-  first frame in both (it was 474 against 363 ms after the click); the card's new page paints about two frames later
-  than AppKit's, dark until then. Another tab takes the card off the screen with its page, as AppKit's
+  first frame in both (it was 474 against 363 ms after the click). The card waits unseen (its window at no opacity,
+  still on screen, so its page draws) until its page's document arrives, 30 ms on, at most 250 ms, then springs out
+  with the page drawn: no dark card frames, where AppKit's first frames show its card dark (`peek-open` 0.3 %; the
+  motion starts 259 ms after the click against AppKit's 192 ms in the last run, which varies by run). Another tab takes the card off the screen with its page, as AppKit's
   `hideForOtherTab`, and its tab shown again brings it back in place without the motion (`peek-other-tab` 0.4 %,
   `peek-tab-back` 0.5 %, the card hidden and back in both). Left: find, zoom and Open In's Spaces in the card, links
   from pinned tabs to other sites (link rules), Undo for a closed card.
@@ -273,10 +275,19 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   Browser, Uninstall, which moves the bundle to the Trash and quits). The Dock shows the app's icon; the session stays
   in memory; a page the site opens shows over the one that opened it, and the window closes with its last page.
   Steps `webapp-window`, `webapp-link` (a click on the page's link: Back turns on, the title follows), `webapp-back`
-  0.05 %; `webapp-menus` alike but for Enter Full Screen (GPUI's sits in View) and GPUI's window list. Left: zoom,
-  print, find and cast in More (unavailable), the extensions' control center (the button is off), installing a site
-  from the shell (File ▸ Install Current Site as App), and both interfaces' apps outlive their closed window in the
-  check (the engine keeps running), unexplained yet.
+  0.05 %; `webapp-menus` alike but for Enter Full Screen (GPUI's sits in View) and GPUI's window list. More's Zoom
+  (the engine's zoom level per site, through the shim: `zoom_level`, `set_zoom_level`), Print and File ▸ Print (⌘P,
+  the engine's print preview), Find… and Edit ▸ Find (⌘F, ⌘G, ⇧⌘G, the browser window's find bar over the page)
+  and Cast…, with AppKit's titles and states: `webapp-zoomed` 0.1 % and `webapp-zoom-reset` 0.2 % (More's items
+  listed alike in both, then Zoom In and Zoom to Actual Size), `webapp-find` 0.4 %, `webapp-find-typed` 0.5 %,
+  `webapp-find-closed` 0.2 %. Cast does nothing on the Chrome engine in either interface: its page contract has no
+  cast, so AppKit's `castActiveTab` reaches no browser there either. The AppKit title no longer cuts "Peek" to "Pe…"
+  (its width is the cell's, which counts the label's insets). Both interfaces mean the app to quit with its window
+  (`applicationShouldTerminateAfterLastWindowClosed`, GPUI's last window): on the Chrome engine the engine's hidden
+  host window stays on screen, so AppKit's rule never fired; both now quit explicitly when the window closes. The
+  process still stays: the Chrome engine does not end it after `CloseAllBrowsersAndQuit`, for the browser copies'
+  ⌘Q as well, which needs the engine. Left: the extensions' control center (the button is off) and installing a site
+  from the shell (File ▸ Install Current Site as App).
 
 ### Sidebar header and site controls
 
@@ -781,8 +792,10 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   pointer, each copy in front in turn (`--pointer`): a drag, a throw into a corner and an edge resize leave the video
   window at the same frame in both, the idle fade hides the controls in both (`pip-idle` 0.0 %), a held key 3.5 %.
   `pip-open` and `pip-dragged` differ where AppKit has hidden the controls after the pointer left a window the other
-  copy's covered (both video windows share one place on screen). Left: faded controls leave GPUI's accessibility
-  tree, so `pip-back` after `pip-idle` finds no Back to Tab there, where AppKit's stay listed.
+  copy's covered; the harness now moves each copy's video window to a place of its own, clear of the other's and
+  of the pointer, as it opens (`pip-open` 1.3 %). Faded controls stay laid out at no opacity and take presses, as
+  AppKit's do, so assistive technology lists and presses them: `pip-faded` 0.0 % (Play pressed over accessibility,
+  both fade after 3 s) and `pip-back` presses Back to Tab while they are faded in both.
 - Settings (`BrowserSettingsViewController`, `BrowserMaxSettingsViewController`): OpenArc ▸ Settings… (⌘,) opens
   `ui/settings/` over the browser window, its child, 684 × 650 pt with the title and the row of panes drawn by the
   shell (symbols at the large symbol scale, dimmed in a window in the background) and each pane's sections in cards.

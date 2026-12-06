@@ -2164,7 +2164,9 @@ def pip_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
         if step["pip"] in ("hold", "drag", "throw", "resize", "idle"):
             pip_pointer(step, copy, out, result)
         elif step["pip"] == "press_label":
-            # GPUI builds a new window's accessibility tree once a client asks for it.
+            # GPUI builds a new window's accessibility tree once a client asks for it, and a press before then has
+            # nowhere to go: the tree is read first.
+            run([str(BIN / "ax"), "list", str(copy.pid), "browser.picture-in-picture"], check=False)
             pressed = wait_until(lambda: run([str(BIN / "ax"), "presslabel", str(copy.pid), step["press_label"]],
                                              check=False).returncode == 0, 5, 0.5)
             note_own_input()
