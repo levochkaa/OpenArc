@@ -2,10 +2,14 @@
 
 import AppKit
 import Foundation
+import UniformTypeIdentifiers
 
 // MARK: - Page tools
 
 extension BrowserAgentService {
+    /// The most bytes of files an engine without DevTools takes at once; they cross into the page as text.
+    static let scriptUploadLimit = 50 * 1024 * 1024
+
     /// The most child frames a snapshot reads, so a page of ads can't stall it.
     static let maximumFrames = 20
     /// The most labels an annotated screenshot draws.
@@ -198,7 +202,9 @@ extension BrowserAgentService {
         return result
     }
 
-    /// Puts files into a file field, as if the person picked them.
+    /// Puts files into a file field, as if the person picked them. The target may be the field, or a button, label
+    /// or drop zone standing for it: a field inside it or named by its label, else the one the page opens when it
+    /// is clicked, caught before the file picker shows.
     func upload(_ params: [String: Any]) async throws -> [String: Any] {
         let (model, tab) = try await loadedTarget(params)
         let files = params["files"] as? [String] ?? []
@@ -206,12 +212,69 @@ extension BrowserAgentService {
         for file in files where !(file.hasPrefix("/") && FileManager.default.fileExists(atPath: file)) {
             throw BrowserAgentError("No file at \(file). Give full paths.")
         }
-        var request = try await node(params, model, tab)
-        request["files"] = files
-        _ = try await devTools(model, tab.id, "DOM.setFileInputFiles", request)
+        let target = try await node(params, model, tab)
+        let key = scriptRefsKey + "Upload"
+        if try await call(coreAgentFileFieldFunction(key: key), on: target, model, tab.id) as? Bool != true {
+            let literal = Self.javaScriptLiteral(key) ?? "''"
+            _ = try await run(model, tab.id, script: coreAgentFileChooserWatchScript(key: key))
+            var caught = false
+            do {
+                _ = try await click(params)
+                for _ in 0..<20 where !caught {
+                    caught = try await run(model, tab.id, script: "!!window[\(literal)]?.input") as? Bool == true
+                    if !caught { try? await Task.sleep(for: .milliseconds(50)) }
+                }
+            } catch {
+                _ = try? await run(model, tab.id, script: "window[\(literal)]?.restore?.()")
+                throw error
+            }
+            _ = try? await run(model, tab.id, script: "window[\(literal)]?.restore?.()")
+            guard caught else {
+                throw BrowserAgentError(
+                    "That element is no file field and opened none when clicked. Point upload at the field or "
+                        + "the button that picks files (`snapshot -i`).",
+                )
+            }
+        }
+        try await putFiles(files, intoFieldAt: key, model, tab.id)
         var result = pageSummary(model, tab.id)
         result["files"] = files
         return result
+    }
+
+    /// Fills the field `window[key].input`: through DevTools on Chromium, with the files' bytes elsewhere.
+    private func putFiles(
+        _ files: [String],
+        intoFieldAt key: String,
+        _ model: BrowserChromeModel,
+        _ tabID: String,
+    ) async throws {
+        let literal = Self.javaScriptLiteral(key) ?? "''"
+        if await (try? devTools(model, tabID, "DOM.enable")) != nil {
+            let field = try await devTools(model, tabID, "Runtime.evaluate", ["expression": "window[\(literal)].input"])
+            guard let objectID = (field["result"] as? [String: Any])?["objectId"] as? String,
+                  let node = try await devTools(model, tabID, "DOM.describeNode", ["objectId": objectID])["node"]
+                  as? [String: Any],
+                  let backendID = node["backendNodeId"] as? Int
+            else { throw BrowserAgentError("The file field is gone from the page.") }
+            _ = try await devTools(model, tabID, "DOM.setFileInputFiles", ["files": files, "backendNodeId": backendID])
+            return
+        }
+        var payload = [[String: Any]]()
+        var total = 0
+        for file in files {
+            let url = URL(fileURLWithPath: file)
+            let data = try Data(contentsOf: url)
+            total += data.count
+            guard total <= Self.scriptUploadLimit else {
+                throw BrowserAgentError("This engine takes up to 50 MB of files at once.")
+            }
+            let type = UTType(filenameExtension: url.pathExtension)?.preferredMIMEType ?? "application/octet-stream"
+            payload.append(["name": url.lastPathComponent, "type": type, "data": data.base64EncodedString()])
+        }
+        let json = try String(decoding: JSONSerialization.data(withJSONObject: payload), as: UTF8.self)
+        guard try await run(model, tabID, script: coreAgentFileFillScript(key: key, filesJson: json)) as? Bool == true
+        else { throw BrowserAgentError("The file field is gone from the page.") }
     }
 
     /// Prints the page to a PDF file.

@@ -37,7 +37,7 @@ A click first waits up to 1.5 s for a disabled control to turn on, then checks t
 
 Reading a page: `snapshot -i` lists what can be acted on, `snapshot <@ref|selector>` one part of the page, and `snapshot -i --diff` only the lines that changed since the last snapshot with the same options. A snapshot longer than 12,000 characters is cut to that: runs of three or more disabled controls fold into one line, then controls are kept first, then headings and other landmarks, then text, in page order, and a last line says what was left out. `--full` prints all of it, up to 120,000 characters. Same-site frames show under their frame; cross-site frames run in another process and are left out. `screenshot --annotate` draws each ref's box and name on the picture, `screenshot --element <target>` takes one element, `pdf [path]` prints the page.
 
-Forms: `fill`, `choose <target> <option>` for list boxes, `check` and `uncheck`, `upload <target> <file>`, `hover`, `dblclick`. Layout checks: `viewport 390 844 --mobile`, then `viewport --reset`.
+Forms: `fill`, `choose <target> <option>` for list boxes, `check` and `uncheck`, `upload <target> <file>`, `hover`, `dblclick`. `upload` takes the file field itself or what stands for it: a field inside the target or named by its label, else the field the page opens when the target is clicked, caught (`HTMLInputElement`'s `click` and `showPicker`) before any file picker shows. Chromium pages get the files through DevTools; WebKit and Ladybird pages get their bytes, up to 50 MB at once, as a person's pick. Layout checks: `viewport 390 844 --mobile`, then `viewport --reset`.
 
 The person's own data, read-only: `history [words]` searches the pages they visited (the latest when no words are given), `notes [words]` and `note <id>` read their notes, `downloads` lists the browser's downloads. `download <url> [path]` fetches an address with the cookies the tab's profile has for it. `profiles` lists the profiles with open windows; `--profile <id>` sends any command to that profile's window.
 
@@ -66,7 +66,7 @@ and input methods. WebKit and Ladybird pages answer scripts and screenshots; the
 methods into AppKit events in their web view (`BrowserPeerPageInput`), so clicks count as the person's own and open
 what needs a gesture, and `snapshot`, refs and selectors come from a script that reads the page's DOM and keeps its
 elements by ref for as long as the page's document lives; `hover`, `check` and `choose` run on those elements too.
-File uploads, PDFs, viewport sizes, downloads with the page's cookies, labelled screenshots and element screenshots
+PDFs, viewport sizes, downloads with the page's cookies, labelled screenshots and element screenshots
 still need Chromium's DevTools. `Tests/OpenArcTests/BrowserAgentEngineTests.swift` runs each action on both kinds of
 page.
 

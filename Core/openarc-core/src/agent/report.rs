@@ -434,6 +434,69 @@ pub fn dialog_report(dialogs_json: String) -> String {
         .join("\n")
 }
 
+/// Called on an upload's target: finds the file field it stands for (itself, one inside it, or the one its label
+/// names) and keeps it as `window[key].input`. Answers whether it found one.
+#[uniffi::export(name = "core_agent_file_field_function")]
+pub fn file_field_function(key: String) -> String {
+    let key = super::javascript_literal(key);
+    format!(
+        r"function() {{
+  const isField = (e) => e instanceof HTMLInputElement && e.type === 'file';
+  const field = isField(this) ? this : this.querySelector?.('input[type=file]')
+    || (this instanceof HTMLLabelElement && isField(this.control) ? this.control : null)
+    || (isField(this.closest?.('label')?.control) ? this.closest('label').control : null);
+  window[{key}] = {{input: field || null}};
+  return !!field;
+}}"
+    )
+}
+
+/// Catches the file field a button or a drop zone opens when it is clicked, instead of letting the page open the
+/// file picker: `HTMLInputElement`'s `click` and `showPicker` on a file field keep it as `window[key].input`.
+/// `window[key].restore()` puts them back.
+#[uniffi::export(name = "core_agent_file_chooser_watch_script")]
+pub fn file_chooser_watch_script(key: String) -> String {
+    let key = super::javascript_literal(key);
+    format!(
+        r"(() => {{
+  const prototype = HTMLInputElement.prototype;
+  const own = {{click: prototype.click, showPicker: prototype.showPicker}};
+  const state = {{input: null}};
+  const catching = (name) => function(...args) {{
+    if (this.type === 'file') {{ state.input = this; return; }}
+    return own[name]?.apply(this, args);
+  }};
+  prototype.click = catching('click');
+  if (own.showPicker) prototype.showPicker = catching('showPicker');
+  state.restore = () => {{ prototype.click = own.click; if (own.showPicker) prototype.showPicker = own.showPicker; }};
+  window[{key}] = state;
+  return 0;
+}})()"
+    )
+}
+
+/// Puts files into the field `window[key].input` from their names, types and base64 bytes, as a person's pick
+/// does: `input`, then `change`. For an engine without DevTools' `DOM.setFileInputFiles`.
+#[uniffi::export(name = "core_agent_file_fill_script")]
+pub fn file_fill_script(key: String, files_json: String) -> String {
+    let key = super::javascript_literal(key);
+    format!(
+        r"(() => {{
+  const input = window[{key}]?.input;
+  if (!input) return false;
+  const transfer = new DataTransfer();
+  for (const file of {files_json}) {{
+    const bytes = Uint8Array.from(atob(file.data), (c) => c.charCodeAt(0));
+    transfer.items.add(new File([bytes], file.name, {{type: file.type}}));
+  }}
+  input.files = transfer.files;
+  input.dispatchEvent(new Event('input', {{bubbles: true}}));
+  input.dispatchEvent(new Event('change', {{bubbles: true}}));
+  return true;
+}})()"
+    )
+}
+
 /// Called on an element with the point a click will land on, in its frame's viewport: `null` when the click would
 /// reach it, else `{disabled: true}` or `{covered: "dialog \"Cookies\""}` naming what is on top.
 #[uniffi::export(name = "core_agent_click_check_function")]

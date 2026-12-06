@@ -1381,7 +1381,7 @@ class SmokeTest:
         refs = {}
         for role, name in (("textbox", "Title"), ("button", "Save"), ("button", "Load results"),
                            ("button", "Under the banner"), ("button", "Accept"), ("link", "Next page"),
-                           ("button", "Delete draft"), ("button", "Notify")):
+                           ("button", "Delete draft"), ("button", "Notify"), ("button", "Choose a file")):
             found = re.search(rf'- {role} "{name}" \[ref=(e\d+)\]', outline)
             if not found:
                 raise CheckFailed(f"the interactive snapshot has no {role} \"{name}\" with a ref",
@@ -1403,6 +1403,14 @@ class SmokeTest:
                 or 'confirm "Delete this draft?" was dismissed' not in dismissed
                 or 'confirm "Delete this draft?" was accepted' not in accepted):
             wrong["dialogs"] = steps["dialogs"]
+        # A drop zone that opens a hidden file field takes files without a file picker showing.
+        upload_file = self.instance.out_dir / "agent-upload.txt"
+        upload_file.write_text("smoke upload")
+        self.instance.cli("upload", "--tab", tab, refs["Choose a file"], str(upload_file))
+        uploaded = wait_until(lambda: (self.instance.eval("window.smoke.uploaded", tab) or None), 5, 0.25)
+        steps["upload"] = uploaded
+        if uploaded != {"name": "agent-upload.txt", "text": "smoke upload"}:
+            wrong["upload"] = uploaded
         # The banner covers this button: the click fails and names it instead of landing on the banner.
         try:
             self.instance.cli("click", "--tab", tab, refs["Under the banner"])

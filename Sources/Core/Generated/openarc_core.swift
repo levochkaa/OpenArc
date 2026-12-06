@@ -38253,6 +38253,44 @@ public func coreAgentDialogTakeScript(key: String, restore: Bool) -> String  {
     )
 })
 }
+/**
+ * Catches the file field a button or a drop zone opens when it is clicked, instead of letting the page open the
+ * file picker: `HTMLInputElement`'s `click` and `showPicker` on a file field keep it as `window[key].input`.
+ * `window[key].restore()` puts them back.
+ */
+public func coreAgentFileChooserWatchScript(key: String) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_agent_file_chooser_watch_script(
+        FfiConverterString.lower(key),uniffiCallStatus
+    )
+})
+}
+/**
+ * Called on an upload's target: finds the file field it stands for (itself, one inside it, or the one its label
+ * names) and keeps it as `window[key].input`. Answers whether it found one.
+ */
+public func coreAgentFileFieldFunction(key: String) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_agent_file_field_function(
+        FfiConverterString.lower(key),uniffiCallStatus
+    )
+})
+}
+/**
+ * Puts files into the field `window[key].input` from their names, types and base64 bytes, as a person's pick
+ * does: `input`, then `change`. For an engine without DevTools' `DOM.setFileInputFiles`.
+ */
+public func coreAgentFileFillScript(key: String, filesJson: String) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_agent_file_fill_script(
+        FfiConverterString.lower(key),
+        FfiConverterString.lower(filesJson),uniffiCallStatus
+    )
+})
+}
 public func coreAgentPageChangeBudget() -> UInt32  {
     return try!  FfiConverterUInt32.lift(try! rustCall() {
         uniffiCallStatus in
@@ -43583,6 +43621,15 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_agent_dialog_take_script() != 37329) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_agent_file_chooser_watch_script() != 54003) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_agent_file_field_function() != 41697) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_agent_file_fill_script() != 56595) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_agent_page_change_budget() != 5211) {
