@@ -579,6 +579,11 @@ SCENARIO: list[dict] = [
      "gpui_action": "openarc::ExpandCurrentSplit", "capture": "window", "settle": 1.5, "pointer": True},
     {"name": "split-all-shown", "menubar_press": "View > Show All Split Panes",
      "gpui_action": "openarc::ExpandCurrentSplit", "capture": "window", "settle": 1.5, "pointer": True},
+    # The split row's menu, then Rename Split View… in its alert: the row shows the name, its panes as icon chips.
+    {"name": "split-row-menu", "menu": "browser.sidebar.split.", "right_click": True, "pointer": True},
+    {"name": "split-rename", "menu": "browser.sidebar.split.", "right_click": True, "choose": "Rename Split View…",
+     "settle": 1.0, "pointer": True},
+    {"name": "split-renamed", "alert_text": "Pair", "settle": 1.0},
     {"name": "split-closed", "keys": ["cmd", "w"], "settle": 4.0, "pointer": True},
     # Add Split View (⌃⇧=): an empty pane beside the page under the command bar; a page chosen there takes it.
     {"name": "split-add", "menubar_press": "View > Add Split View", "gpui_action": "openarc::AddSplitView",
@@ -699,6 +704,13 @@ def act(step: dict, copy: Copy, sent: dict | None = None) -> str | None:
         moment = time.clock_gettime_ns(time.CLOCK_UPTIME_RAW) / 1e6
         if sent is not None:
             sent[copy.kind] = moment
+    if "alert_text" in step:
+        # An alert's text field, then its OK: background key events never reach a modal alert's field.
+        filled = wait_until(lambda: run([str(BIN / "ax"), "fillfield", str(copy.pid), step["alert_text"]],
+                                        check=False).returncode == 0, 5, 0.5)
+        if not filled or run([str(BIN / "ax"), "presslabel", str(copy.pid), "OK"], check=False).returncode:
+            return "no alert to fill"
+        note_own_input()
     if "press_label_only" in step:
         # A control AppKit gives no identifier, by its label; GPUI builds a new tree once a client asks.
         pressed = wait_until(lambda: run([str(BIN / "ax"), "presslabel", str(copy.pid), step["press_label_only"]],

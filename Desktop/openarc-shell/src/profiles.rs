@@ -35,6 +35,14 @@ fn read() -> Vec<CoreProfile> {
     ROOT.get().map(|root| CoreProfileStore::new(root.to_string_lossy().into_owned()).profiles()).unwrap_or_default()
 }
 
+/// Makes a profile named `name`, as New Profile… does for a Space: its folder, or `None` without a user data folder.
+pub fn create(name: &str) -> Option<String> {
+    let root = ROOT.get()?;
+    let profile = CoreProfileStore::new(root.to_string_lossy().into_owned()).create_profile(Some(name.to_owned()));
+    refresh();
+    Some(profile.directory_name)
+}
+
 /// The name a profile shows.
 pub fn name(profile: &CoreProfile) -> String {
     display_name(&profile.directory_name, &profile.name)

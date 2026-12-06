@@ -553,3 +553,23 @@ void oa_native_set_defaults_strings(const char* key, const char* lines) {
     [NSUserDefaults.standardUserDefaults setObject:values forKey:[NSString stringWithUTF8String:key]];
   }
 }
+
+/// Asks for a line of text in a modal alert, as the AppKit interface's `BrowserNativeMenus.prompt`: the text trimmed,
+/// or NULL when cancelled or left empty. The caller frees it with `oa_native_free`.
+char* oa_native_prompt(const char* title, const char* value) {
+  @autoreleasepool {
+    NSTextField* field = [[NSTextField alloc] initWithFrame:NSMakeRect(0, 0, 320, 24)];
+    field.stringValue = [NSString stringWithUTF8String:value];
+    NSAlert* alert = [[NSAlert alloc] init];
+    alert.messageText = [NSString stringWithUTF8String:title];
+    alert.accessoryView = field;
+    [alert addButtonWithTitle:@"OK"];
+    [alert addButtonWithTitle:@"Cancel"];
+    alert.window.initialFirstResponder = field;
+    if ([alert runModal] != NSAlertFirstButtonReturn) {
+      return NULL;
+    }
+    NSString* text = [field.stringValue stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+    return text.length ? strdup(text.UTF8String) : NULL;
+  }
+}

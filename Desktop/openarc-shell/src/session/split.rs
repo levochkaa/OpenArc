@@ -137,6 +137,46 @@ impl Session {
         }
     }
 
+    /// Rename Split View…: the title trimmed, at most 80 characters; empty restores the pane chips.
+    pub fn set_split_title(&mut self, group_id: &str, title: Option<&str>) -> bool {
+        let value = title
+            .map(str::trim)
+            .filter(|title| !title.is_empty())
+            .map(|title| title.chars().take(80).collect::<String>());
+        match self.split_groups.as_mut().and_then(|groups| groups.iter_mut().find(|group| group.id == group_id)) {
+            Some(group) if group.title != value => {
+                group.title = value;
+                true
+            }
+            _ => false,
+        }
+    }
+
+    /// Change Icon on a split row; `None` is No Icon.
+    pub fn set_split_icon(&mut self, group_id: &str, icon: Option<String>) -> bool {
+        match self.split_groups.as_mut().and_then(|groups| groups.iter_mut().find(|group| group.id == group_id)) {
+            Some(group) if group.system_image_name != icon => {
+                group.system_image_name = icon;
+                true
+            }
+            _ => false,
+        }
+    }
+
+    /// Move to on a split row: every pane goes to the Space, in pane order, and the split stays together.
+    pub fn move_split_to_space(&mut self, tab_id: &str, space_id: &str) -> bool {
+        let panes = self.split_panes(tab_id);
+        if panes.len() < 2 {
+            return false;
+        }
+        let mut moved = false;
+        for pane in panes.iter().rev() {
+            moved |= self.move_tab_to_space(pane, space_id);
+        }
+        self.prune_split_groups();
+        moved
+    }
+
     /// A pane moved to another place in its Split View, keeping its size.
     pub fn move_split_pane(&mut self, tab_id: &str, to: usize) -> bool {
         let Some(group) = self.split_group_of(tab_id) else { return false };
@@ -171,6 +211,20 @@ mod tests {
         assert!(session.separate_tab(&third));
         assert!(session.separate_tab("c"));
         assert_eq!(session.split_panes("b"), vec!["b".to_owned()]);
+    }
+
+    #[test]
+    fn a_split_renames_and_moves_to_another_space_whole() {
+        let mut session = sample();
+        session.open_in_split("c", "b").unwrap();
+        let group = session.split_group_of("b").unwrap().id;
+        assert!(session.set_split_title(&group, Some("  Reading  ")));
+        assert_eq!(session.split_group_of("b").unwrap().title.as_deref(), Some("Reading"));
+        assert!(session.set_split_title(&group, Some(" ")));
+        assert_eq!(session.split_group_of("b").unwrap().title, None);
+        assert!(session.move_split_to_space("b", "home"));
+        assert_eq!(session.tab("b").unwrap().space_id(), "home");
+        assert_eq!(session.split_panes("c"), vec!["b".to_owned(), "c".to_owned()]);
     }
 
     #[test]

@@ -1925,7 +1925,7 @@ impl BrowserWindow {
         cx: &mut Context<Self>,
     ) {
         let tab_id = match &target {
-            IconTarget::Tab(id) | IconTarget::Space(id) | IconTarget::Folder(id) => id.clone(),
+            IconTarget::Tab(id) | IconTarget::Space(id) | IconTarget::Folder(id) | IconTarget::Split(id) => id.clone(),
             IconTarget::Draft => super::create::DRAFT_SPACE.to_owned(),
         };
         use crate::ui::icon_picker::{ARROW, IconPicker, IconPickerEvent, SIZE};
@@ -1967,6 +1967,7 @@ impl BrowserWindow {
                                 IconTarget::Tab(_) => this.session.set_tab_icon(&tab, Some(name)),
                                 IconTarget::Space(space) => this.session.set_space_icon(space, &name),
                                 IconTarget::Folder(folder) => this.session.set_folder_icon(folder, Some(name)),
+                                IconTarget::Split(group) => this.session.set_split_icon(group, Some(name)),
                                 IconTarget::Draft => {
                                     if let Some(draft) = &mut this.space_draft {
                                         draft.icon = Some(name);
@@ -2316,8 +2317,13 @@ impl BrowserWindow {
         let selected = shown.as_ref().is_some_and(|shown| members.contains(shown));
         let indent = theme::FOLDER_INDENT * depth as f32;
         let count = members.len() as f32;
+        // A named split shows its icon and name, its panes as square chips of their icons at the end, as AppKit's
+        // `layoutSplitChips` lays a named row out.
+        let group = self.session.split_group_of(&members[0]);
+        let name = group.as_ref().and_then(|group| group.title.clone());
+        let chip_side = px(28.);
         let available = (width - indent - px(8.) - px(4.) * (count - 1.)).max(px(0.));
-        let chip_width = (available / count).floor();
+        let chip_width = if name.is_some() { chip_side } else { (available / count).floor() };
         let row_id: SharedString = format!("browser.sidebar.split.{}", members[0]).into();
         let hovered = self.row_hovered(&row_id, window);
         let hover_id = row_id.clone();
@@ -2340,8 +2346,46 @@ impl BrowserWindow {
             .rounded(theme::ROW_RADIUS)
             .when(selected, |row| row.bg(theme.row_selected))
             .when(hovered && !selected, |row| row.bg(theme.row_hover))
-            .on_hover(cx.listener(move |this, hovered: &bool, _, cx| this.set_hovered_row(&hover_id, *hovered, cx)));
+            .on_hover(cx.listener(move |this, hovered: &bool, _, cx| this.set_hovered_row(&hover_id, *hovered, cx)))
+            .on_mouse_down(MouseButton::Right, {
+                let members = members.to_vec();
+                cx.listener(move |this, event: &gpui::MouseDownEvent, window, cx| {
+                    cx.stop_propagation();
+                    this.show_split_menu(&members, event.position, window, cx);
+                })
+            });
         let mut x = indent + px(4.);
+        if let Some(name) = &name {
+            let icon_name = group.as_ref().and_then(|group| group.system_image_name.clone());
+            let glyph = symbol(icon_name.as_deref().unwrap_or("rectangle.split.2x1"), 12., Weight::Regular);
+            row = row
+                .child(
+                    div()
+                        .absolute()
+                        .left(indent + (theme::ROW_LEADING_COLUMN - glyph.size.width) / 2.)
+                        .top((theme::ROW_HEIGHT - glyph.size.height) / 2.)
+                        .child(
+                            svg()
+                                .path(glyph.path)
+                                .w(glyph.size.width)
+                                .h(glyph.size.height)
+                                .text_color(theme.sidebar_dim_text),
+                        ),
+                )
+                .child(
+                    div()
+                        .absolute()
+                        .left(indent + theme::ROW_TITLE_X + px(2.))
+                        .right(px(4.) + (chip_side + px(4.)) * count + px(2.))
+                        .top((theme::ROW_HEIGHT - px(17.)) / 2.)
+                        .h(px(17.))
+                        .text_size(theme::ROW_FONT_SIZE)
+                        .text_color(theme.primary_text)
+                        .truncate()
+                        .child(name.clone()),
+                );
+            x = width - px(4.) - chip_side * count - px(4.) * (count - 1.);
+        }
         for member in members {
             let Some(tab) = self.session.tab(member).cloned() else { continue };
             let focused = selected && shown.as_deref() == Some(member.as_str());
@@ -2360,20 +2404,29 @@ impl BrowserWindow {
                     .h(px(28.))
                     .rounded(px(8.))
                     .bg(if focused { theme.split_chip_focused } else { theme.split_chip })
-                    .child(div().absolute().left(px(7.)).top(px(6.)).size(px(16.)).child(page_icon(tab.url(), theme)))
                     .child(
                         div()
                             .absolute()
-                            .left(px(7. + 16. + 6.))
-                            .right(px(7.))
-                            .top(px(5.5))
-                            .h(px(17.))
-                            .text_size(px(12.5))
-                            .font_weight(gpui::FontWeight::MEDIUM)
-                            .text_color(theme.primary_text)
-                            .truncate()
-                            .child(tab.display_title()),
+                            .left(if name.is_some() { px(6.) } else { px(7.) })
+                            .top(px(6.))
+                            .size(px(16.))
+                            .child(page_icon(tab.url(), theme)),
                     )
+                    .when(name.is_none(), |chip| {
+                        chip.child(
+                            div()
+                                .absolute()
+                                .left(px(7. + 16. + 6.))
+                                .right(px(7.))
+                                .top(px(5.5))
+                                .h(px(17.))
+                                .text_size(px(12.5))
+                                .font_weight(gpui::FontWeight::MEDIUM)
+                                .text_color(theme.primary_text)
+                                .truncate()
+                                .child(tab.display_title()),
+                        )
+                    })
                     .on_mouse_down(
                         MouseButton::Left,
                         cx.listener(move |this, _, window, cx| {
@@ -2424,6 +2477,8 @@ enum IconTarget {
     Tab(String),
     Space(String),
     Folder(String),
+    /// A Split View, by its group.
+    Split(String),
     /// The Space being set up.
     Draft,
 }
@@ -2437,6 +2492,7 @@ enum SpaceMenuAction {
     NewFolder,
     ExportInto(String),
     SetProfile(String),
+    NewProfile,
     GitHubLiveFolder,
     Manage,
     Reset,
@@ -2487,6 +2543,10 @@ impl BrowserWindow {
             let mut item = MenuItem::new(crate::profiles::name(profile), true).nested(1);
             item.checked = profile.directory_name == current;
             items.push((item, SpaceMenuAction::SetProfile(profile.directory_name.clone())));
+        }
+        if !profiles.is_empty() {
+            items.push((MenuItem::separator().nested(1), SpaceMenuAction::None));
+            items.push((MenuItem::new("New Profile…", true).nested(1), SpaceMenuAction::NewProfile));
         }
         items.push((MenuItem::separator(), SpaceMenuAction::None));
         if !card {
@@ -2540,9 +2600,8 @@ impl BrowserWindow {
                     cx.notify();
                 }
                 SpaceMenuAction::GitHubLiveFolder => this.create_github_live_folder(&space_id, window, cx),
-                SpaceMenuAction::SetProfile(directory) => {
-                    this.request_space_profile(&space_id, &directory, window, cx)
-                }
+                SpaceMenuAction::NewProfile => this.move_space_to_new_profile(&space_id, window, cx),
+                SpaceMenuAction::SetProfile(directory) => this.request_space_profile(&space_id, &directory, window, cx),
                 SpaceMenuAction::Manage => this.open_library(super::library::LibrarySection::Spaces, window, cx),
                 SpaceMenuAction::Reset => this.reset_space_tabs(&space_id, window, cx),
                 SpaceMenuAction::Delete => {
@@ -2810,5 +2869,193 @@ mod pager_tests {
         // Past a neighbor, the band starts there.
         let beyond = constrained_translation(-400., 1, 3, 228.);
         assert!(beyond < -228. && beyond > -400., "{beyond}");
+    }
+}
+
+/// What a Split View row's menu item does.
+#[derive(Clone, Debug)]
+enum SplitMenuAction {
+    SeparateAll,
+    AddSplitView,
+    ToggleOrientation,
+    MoveTo(String),
+    Rename,
+    ChangeIcon,
+    NoIcon,
+    Archive,
+    SeparateTab(String),
+    CopyLink(String),
+    SetMuted(String, bool),
+    CloseTab(String),
+    None,
+}
+
+impl BrowserWindow {
+    /// A Split View row's menu, item for item as the AppKit sidebar's `splitMenu`: the whole split's actions, then a
+    /// submenu per pane.
+    fn show_split_menu(
+        &mut self,
+        members: &[String],
+        position: gpui::Point<Pixels>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        use openarc_native::MenuItem;
+        let Some(first) = members.first().cloned() else { return };
+        let Some(group) = self.session.split_group_of(&first) else { return };
+        let Some(anchor) = crate::platform::MenuAnchor::of(window) else { return };
+        let vertical = group.orientation == openarc_core::sync::model::CoreTabSplitOrientation::Vertical;
+        let mut items: Vec<(MenuItem, SplitMenuAction)> = vec![
+            (MenuItem::new("Separate All Tabs", true), SplitMenuAction::SeparateAll),
+            (
+                MenuItem::new("Add Split View", members.len() < openarc_core::split_view::MAXIMUM_PANES),
+                SplitMenuAction::AddSplitView,
+            ),
+            (
+                MenuItem::new(
+                    if vertical { "Convert to Horizontal Split View" } else { "Convert to Vertical Split View" },
+                    true,
+                ),
+                SplitMenuAction::ToggleOrientation,
+            ),
+        ];
+        let spaces = self.session.spaces_for_moving(&first);
+        if !spaces.is_empty() {
+            items.push((MenuItem::new("Move to", true), SplitMenuAction::None));
+            for space in spaces {
+                let title = if space.title.is_empty() { "Space".to_owned() } else { space.title.clone() };
+                items.push((
+                    MenuItem::new(title, true).nested(1).symbol(&space.system_image_name),
+                    SplitMenuAction::MoveTo(space.id.clone()),
+                ));
+            }
+        }
+        items.push((MenuItem::separator(), SplitMenuAction::None));
+        items.push((MenuItem::new("Rename Split View…", true), SplitMenuAction::Rename));
+        items.push((MenuItem::new("Change Icon…", true), SplitMenuAction::ChangeIcon));
+        if group.system_image_name.is_some() {
+            items.push((MenuItem::new("No Icon", true), SplitMenuAction::NoIcon));
+        }
+        items.push((MenuItem::new("Archive Split View", true), SplitMenuAction::Archive));
+        items.push((MenuItem::separator(), SplitMenuAction::None));
+        for member in members {
+            let Some(tab) = self.session.tab(member) else { continue };
+            let muted = self.muted.contains(member);
+            items.extend([
+                (MenuItem::new(tab.display_title(), true), SplitMenuAction::None),
+                (
+                    MenuItem::new("Separate Tab from Split", true).nested(1),
+                    SplitMenuAction::SeparateTab(member.clone()),
+                ),
+                (MenuItem::new("Copy Link", true).nested(1), SplitMenuAction::CopyLink(member.clone())),
+                (
+                    MenuItem::new(if muted { "Unmute Tab" } else { "Mute Tab" }, true).nested(1),
+                    SplitMenuAction::SetMuted(member.clone(), !muted),
+                ),
+                (MenuItem::new("Close Tab", true).nested(1), SplitMenuAction::CloseTab(member.clone())),
+            ]);
+        }
+        let group_id = group.id.clone();
+        let title = group.title.clone().unwrap_or_default();
+        let members = members.to_vec();
+        cx.spawn_in(window, async move |this, cx| {
+            let menu: Vec<MenuItem> = items.iter().map(|(item, _)| item.clone()).collect();
+            let Some(chosen) = anchor.show(position, &menu) else { return };
+            let action = items[chosen].1.clone();
+            // Rename asks in a modal alert of its own, outside any update, as the menu runs.
+            let renamed =
+                matches!(action, SplitMenuAction::Rename).then(|| openarc_native::prompt("Rename Split View…", &title));
+            this.update_in(cx, |this, window, cx| {
+                this.apply_split_menu(&group_id, &members, action, renamed, position, window, cx);
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn apply_split_menu(
+        &mut self,
+        group_id: &str,
+        members: &[String],
+        action: SplitMenuAction,
+        renamed: Option<Option<String>>,
+        position: gpui::Point<Pixels>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(first) = members.first() else { return };
+        let changed = match action {
+            SplitMenuAction::SeparateAll => self.session.separate_group(group_id),
+            SplitMenuAction::AddSplitView => {
+                // The split comes forward on its focused pane first, then the command bar asks for the page.
+                if !members.iter().any(|id| self.session.shown_tab().is_some_and(|tab| tab.id() == id)) {
+                    let focused = self
+                        .session
+                        .split_group_of(first)
+                        .and_then(|group| group.focused_tab_id)
+                        .filter(|id| members.contains(id))
+                        .unwrap_or_else(|| first.clone());
+                    self.session.select_tab(&focused);
+                    self.show_current_tab(window, cx);
+                }
+                window.dispatch_action(Box::new(super::AddSplitView), cx);
+                false
+            }
+            SplitMenuAction::ToggleOrientation => {
+                let vertical = self.session.split_group_of(first).is_some_and(|group| {
+                    group.orientation == openarc_core::sync::model::CoreTabSplitOrientation::Vertical
+                });
+                self.session.set_split_orientation(
+                    group_id,
+                    if vertical {
+                        openarc_core::sync::model::CoreTabSplitOrientation::Horizontal
+                    } else {
+                        openarc_core::sync::model::CoreTabSplitOrientation::Vertical
+                    },
+                )
+            }
+            SplitMenuAction::MoveTo(space) => self.session.move_split_to_space(first, &space),
+            SplitMenuAction::Rename => match renamed {
+                // OK with a name renames; OK left empty restores the chips; Cancel leaves it.
+                Some(title) => self.session.set_split_title(group_id, title.as_deref()),
+                None => false,
+            },
+            SplitMenuAction::ChangeIcon => {
+                self.open_icon_picker_for(IconTarget::Split(group_id.to_owned()), position, window, cx);
+                false
+            }
+            SplitMenuAction::NoIcon => self.session.set_split_icon(group_id, None),
+            SplitMenuAction::Archive => {
+                // Temporary panes archive, pinned ones unload and keep their rows, as Close Tab does on each.
+                for member in members {
+                    self.close_tab_id(member, window, cx);
+                }
+                false
+            }
+            SplitMenuAction::SeparateTab(tab) => self.session.separate_tab(&tab),
+            SplitMenuAction::CopyLink(tab) => {
+                if let Some(url) = self.session.tab(&tab).map(|tab| tab.url().to_owned()).filter(|url| !url.is_empty())
+                {
+                    let link = openarc_core::web::tracking::remove_tracking_parameters(url);
+                    cx.write_to_clipboard(gpui::ClipboardItem::new_string(link));
+                }
+                false
+            }
+            SplitMenuAction::SetMuted(tab, muted) => {
+                self.set_tab_muted(&tab, muted, cx);
+                false
+            }
+            SplitMenuAction::CloseTab(tab) => {
+                self.close_tab_id(&tab, window, cx);
+                false
+            }
+            SplitMenuAction::None => false,
+        };
+        if changed {
+            self.show_current_tab(window, cx);
+            self.schedule_save(cx);
+        }
+        cx.notify();
     }
 }

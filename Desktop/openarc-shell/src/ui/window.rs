@@ -1297,6 +1297,16 @@ impl BrowserWindow {
         .detach();
     }
 
+    /// Set Profile ▸ New Profile…: a profile named after the Space, which takes it at once, as the Mac app's
+    /// `moveSpaceToNewProfile`.
+    pub(super) fn move_space_to_new_profile(&mut self, space_id: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(space) = self.session.spaces.iter().find(|space| space.id == space_id) else { return };
+        let name = if space.title.is_empty() { "Space".to_owned() } else { space.title.clone() };
+        if let Some(directory) = crate::profiles::create(&name) {
+            self.set_space_profile(space_id, &directory, window, cx);
+        }
+    }
+
     /// The Space takes another profile; its open pages close and load again there when shown, since a page cannot
     /// change where it keeps its data.
     fn set_space_profile(&mut self, space_id: &str, directory: &str, window: &mut Window, cx: &mut Context<Self>) {

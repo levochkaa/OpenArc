@@ -10,6 +10,8 @@
 //   ax type PID TEXT       posts TEXT key by key
 //   ax menu PID TITLE...   presses the menu item at that path of titles (a trailing … may be left out)
 //   ax menubar PID         the app menus, one item a line: its path of titles, then its shortcut (`⇧⌘N`)
+//   ax fillfield PID TEXT  sets an alert's text field to TEXT
+//   ax presslabel PID LABEL  presses the first button labelled LABEL in any window
 //
 // Keys carry their Latin character, so the user's keyboard layout does not change what the app reads. A combo that
 // is a menu item's key equivalent presses that item, as the key would in an active app: a background app's menus get
@@ -325,6 +327,25 @@ case "swipe":
         post(2, dx / Double(steps)) // changed
     }
     post(4, 0) // ended
+case "fillfield":
+    // Sets the first text field of an alert (a window without a title, as NSAlert's) to TEXT: its accessory field,
+    // which background key events never reach.
+    guard arguments.count > 3 else { exit(2) }
+    var field: AXUIElement?
+    for window in windows where field == nil && ((attribute(window, kAXTitleAttribute) as? String) ?? "").isEmpty {
+        _ = walk(window) { element in
+            if (attribute(element, kAXRoleAttribute) as? String) == "AXTextField" {
+                field = element
+                return false
+            }
+            return true
+        }
+    }
+    guard let field else {
+        FileHandle.standardError.write("no alert field\n".data(using: .utf8)!)
+        exit(1)
+    }
+    exit(AXUIElementSetAttributeValue(field, kAXValueAttribute as CFString, arguments[3] as CFString) == .success ? 0 : 1)
 case "presslabel":
     // Presses the first button labelled so in any of the app's windows, popovers included: for controls AppKit
     // gives no identifier, as the theme editor's.

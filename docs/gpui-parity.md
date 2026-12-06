@@ -307,7 +307,7 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   `manage-spaces` 0.8 %), Reset all tabs in this Space (its pinned tabs back to their pages, the shown one loading
   it and the others unloading, `space-reset` 0.1 %) and Delete Space work. Set Profile (and Spaces ▸ Change Profile)
   lists the engine's profiles (`profiles.rs`, the core's `CoreProfileStore` over the user data folder), the Space's
-  checked; a choice asks first on the AppKit sheet with its Don't ask again (`browser.settings.confirmsProfileMoves`),
+  checked, and New Profile… makes one named after the Space and moves it there at once; a choice asks first on the AppKit sheet with its Don't ask again (`browser.settings.confirmsProfileMoves`),
   then the Space's pages close and load again with that profile's data, Favorites staying in the window's, as the
   Mac app's `setProfile` (checked live with a second profile: its folder gets the page's data). The Chrome engine
   takes the profile on macOS; on Windows and Linux its embedding API has no profile per page yet, so the pages
@@ -373,7 +373,11 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   bringing the others back) work, enabled as AppKit enables them (`split-vertical` 0.4 %, `split-expanded` 0.2 %,
   `split-all-shown` 0.4 %). Add Split View shows its empty pane beside the page, ringed, with the command bar
   centered in it, and the page chosen there takes it (`split-add` 1.3 %, `split-add-typed` 0.3 %). The focused
-  pane glows under its ring. Not yet: page drop zones, the pane bar's menus and renaming a split.
+  pane glows under its ring. The split row's menu is AppKit's `splitMenu` item for item (`split-row-menu` 0.0 %):
+  Separate All Tabs, Add Split View, Convert, Move to (the panes together), Rename Split View… in AppKit's alert
+  (the row then shows its icon and name, the panes as icon chips at its end: `split-rename` 0.4 %, `split-renamed`
+  0.3 %), Change Icon… with the picker and No Icon, Archive Split View, and per pane Separate Tab from Split, Copy
+  Link, Mute and Close Tab. Not yet: page drop zones.
 - Developer Tools docked beside the page; extension side panel (0.08 s).
 
 ### Footer, Library and the rest
