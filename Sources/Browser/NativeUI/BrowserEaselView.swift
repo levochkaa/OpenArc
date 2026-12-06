@@ -864,6 +864,8 @@ import WebKit
         textView = nil
         let string = view.string
         let formats = editingFormats(in: view)
+        // The window takes the keyboard back from a removed field, so whether the field had it is read first.
+        let hadKeyboard = window?.firstResponder === view
         view.delegate = nil
         view.removeFromSuperview()
         // The whole edit becomes one step of the Easel's Undo.
@@ -884,7 +886,7 @@ import WebKit
                 }
             }
         }
-        if restoresFocus, window?.firstResponder == nil || window?.firstResponder === view {
+        if restoresFocus, hadKeyboard || window?.firstResponder == nil || window?.firstResponder === window {
             window?.makeFirstResponder(self)
         }
         layoutAccessories()
@@ -1730,12 +1732,7 @@ private final class BrowserEaselTextView: NSTextView {
     var onCapture: (() -> Void)?
 
     var selectedTool = BrowserEaselTool.pointer {
-        didSet {
-            for (tool, button) in buttons {
-                button.isSelected = tool == selectedTool
-                button.showsKey = tool == selectedTool && tool == .freehand
-            }
-        }
+        didSet { updateButtons() }
     }
 
     // MARK: Private
@@ -1772,7 +1769,8 @@ private final class BrowserEaselTextView: NSTextView {
         addSubview(captureButton)
         divider.wantsLayer = true
         addSubview(divider)
-        self.selectedTool = .pointer
+        // An initializer's assignment calls no observer: the first tool shows selected from the start.
+        updateButtons()
         setAccessibilityElement(true)
         setAccessibilityRole(.toolbar)
     }
@@ -1803,6 +1801,13 @@ private final class BrowserEaselTextView: NSTextView {
     }
 
     override func mouseDown(with _: NSEvent) {}
+
+    private func updateButtons() {
+        for (tool, button) in buttons {
+            button.isSelected = tool == selectedTool
+            button.showsKey = tool == selectedTool && tool == .freehand
+        }
+    }
 }
 
 // MARK: - BrowserEaselToolbarButton

@@ -947,6 +947,32 @@ import WebKit
         #expect(editor.document.object("card")?.content.link?.isLive == false)
         #expect(editor.document.object("card")?.frame.size == BrowserEaselLink.sizeWithoutPicture)
         #expect(webViews().isEmpty, "Back to the card, the page goes")
+
+    @Test func theToolbarShowsTheSelectToolChosenFromTheStart() throws {
+        let toolbar = BrowserEaselToolbar()
+        func descendants(_ view: NSView) -> [NSView] { [view] + view.subviews.flatMap(descendants) }
+        let buttons = descendants(toolbar).compactMap { $0 as? BrowserEaselToolbarButton }
+        let pointer = try #require(buttons.first { $0.accessibilityIdentifier() == "browser.easel.tool.pointer" })
+        #expect(pointer.isSelected)
+        #expect(buttons.filter(\.isSelected).count == 1)
+    }
+
+    @Test func endingTypingGivesTheCanvasTheKeyboardBack() throws {
+        let store = BrowserEaselStore(directory: nil)
+        let document = BrowserEaselDocument.new(id: "typing", title: "Moodboard")
+        store.save(document)
+        let view = BrowserEaselView(easelID: "typing", store: store)
+        view.frame = CGRect(x: 0, y: 0, width: 1000, height: 600)
+        let window = NSWindow(contentRect: view.frame, styleMask: [.titled], backing: .buffered, defer: false)
+        window.contentView = view
+        view.layoutSubtreeIfNeeded()
+        let title = try #require(document.titleObject?.id)
+        view.canvas.beginEditingText(title, selectsAll: true)
+        #expect(window.firstResponder is NSTextView)
+        // Escape in the field: the selection stays, and the canvas's keys (arrows, Delete) work again.
+        view.canvas.endEditingText(commit: true)
+        #expect(window.firstResponder === view.canvas)
+        #expect(view.editor?.selectedObjectID == title)
     }
 
     @Test func anEaselWithoutItsDrawingSaysSo() {
