@@ -269,6 +269,9 @@ final class BrowserNativeSidebarNSView: NSView {
             NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now)
         }
         dragEvents.onMove = { [weak self] point in self?.updateDrag(atWindowPoint: point) }
+        dragPreview.developerHost = { [weak state] urlString in
+            state?.model.developerModeHost(forTabURLString: urlString)
+        }
         dragEvents.onRelease = { [weak self] point in self?.finishDragging(atWindowPoint: point) }
         dragEvents.onCancel = { [weak self] in self?.cancelDragging() }
         dragEvents.onTick = { [weak self] elapsed in
@@ -3112,6 +3115,9 @@ private final class BrowserNativeSidebarClearDivider: NSView {
 // MARK: - BrowserNativeSidebarDragPreview
 
 private final class BrowserNativeSidebarDragPreview: BrowserNativePressableView {
+    /// The host a Developer Mode site's row shows under its title, so the preview looks like the row.
+    var developerHost: (String) -> String? = { _ in nil }
+
     // MARK: Private
 
     private let row = BrowserNativeSidebarRowNSView()
@@ -3178,6 +3184,7 @@ private final class BrowserNativeSidebarDragPreview: BrowserNativePressableView 
                     isResizing: false,
                     closeDescriptor: BrowserCommands.archiveTab,
                     icon: snapshot.tabIcons[tab.id],
+                    developerHost: developerHost(tab.urlString),
                 )
             }
         case .folder(let id):
