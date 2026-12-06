@@ -362,7 +362,9 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   where the Mac app falls back to its site's). A download row's menu, from a right click or its "…" while the
   pointer is over it, is the Mac app's (Open or Open Image, Copy File or Copy Image, Show in Finder, Remove from
   List, Move to Trash; Cancel Download while it runs); a Space card's ✎ edits its theme and its "…" and right click
-  show the Space's menu (`library-space-menu`). Not yet: Media's pictures and dragging the cards; Easels, Boosts and Mobile show the empty state, as the shell has none of
+  show the Space's menu (`library-space-menu`); a card dragged sideways follows the pointer over the others and
+  takes the place it is let go at, a card and its gap a place (`library-card-drag` 0.8 %, and the sidebar after it
+  shows the selected Space, `library-closed` 0.1 %). Not yet: Media's pictures; Easels, Boosts and Mobile show the empty state, as the shell has none of
   them. The scenario leaves Media out: it reads the Documents and Desktop folders, which stops a copy on a macOS
   permission prompt.
 - Notes, Easels and Boosts editors; Settings; About; onboarding; import; task manager; picture in picture.

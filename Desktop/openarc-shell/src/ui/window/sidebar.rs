@@ -453,6 +453,13 @@ impl BrowserWindow {
         let inset = theme::SIDEBAR_OUTER_PADDING;
         let width = self.sidebar_width - inset * 2.;
         let stride = width + inset * 2.;
+        // At rest the pages stand on the selected Space, wherever a reordering of the Spaces put it.
+        if self.space_draft.is_none() && self.pager_swipe.is_none() && !self.space_pager.is_running() {
+            let index = self.selected_space_index() as f32;
+            if self.space_pager.target() != index {
+                self.space_pager.jump(index);
+            }
+        }
         let dragged = self.pager_swipe.as_ref().map_or(0., |swipe| swipe.shown);
         let position = self.space_pager.value() - dragged / f32::from(stride);
         if self.space_pager.is_running() {

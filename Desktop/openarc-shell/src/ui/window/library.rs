@@ -141,6 +141,11 @@ pub struct LibraryState {
     archived: Option<(String, u64, Vec<CoreTabArchiveEntry>)>,
     /// When each download was first seen, for its day.
     pub seen: HashMap<u32, SystemTime>,
+    /// A Space card held down: which, where the pointer was, how far it has gone, and whether it moved enough to
+    /// be a drag rather than a click.
+    card_drag: Option<(String, f32, f32, bool)>,
+    /// The click that ends a drag opens nothing.
+    card_dragged: bool,
 }
 
 impl Default for LibraryState {
@@ -154,6 +159,8 @@ impl Default for LibraryState {
             archive_revision: 0,
             archived: None,
             seen: HashMap::new(),
+            card_drag: None,
+            card_dragged: false,
         }
     }
 }
@@ -1059,7 +1066,40 @@ impl BrowserWindow {
                     .child(svg().path(plus.path).w(plus.size.width).h(plus.size.height).text_color(gpui::black())),
             ),
         );
-        strip.child(div().flex_none().w(px(28.))).into_any_element()
+        // A held card follows the pointer anywhere in the window until it is let go.
+        let browser = cx.entity().downgrade();
+        let dragging = self.library.card_drag.is_some();
+        strip
+            .child(div().flex_none().w(px(28.)))
+            .when(dragging, |strip| {
+                strip.child(
+                    gpui::canvas(
+                        |_, _, _| {},
+                        move |_, _, window, _| {
+                            let moved = browser.clone();
+                            window.on_mouse_event(move |event: &gpui::MouseMoveEvent, phase, _, cx| {
+                                if phase == gpui::DispatchPhase::Bubble {
+                                    moved
+                                        .update(cx, |this, cx| {
+                                            this.card_pointer(f32::from(event.position.x), false, cx)
+                                        })
+                                        .ok();
+                                }
+                            });
+                            let up = browser.clone();
+                            window.on_mouse_event(move |event: &gpui::MouseUpEvent, phase, _, cx| {
+                                if phase == gpui::DispatchPhase::Bubble && event.button == MouseButton::Left {
+                                    up.update(cx, |this, cx| this.card_pointer(f32::from(event.position.x), true, cx))
+                                        .ok();
+                                }
+                            });
+                        },
+                    )
+                    .absolute()
+                    .size_full(),
+                )
+            })
+            .into_any_element()
     }
 
     fn render_space_card(
@@ -1185,107 +1225,157 @@ impl BrowserWindow {
             crate::ui::icon_picker::icon(&space.system_image_name, 13., Weight::Regular, card_theme.sidebar_dim_text);
         let handle = symbol("arrow.up.and.down.and.arrow.left.and.right", 11., Weight::Medium);
         let _ = window;
+        // A card dragged sideways follows the pointer over the others.
+        let dragged = self
+            .library
+            .card_drag
+            .as_ref()
+            .filter(|(id, _, _, moved)| *id == space.id && *moved)
+            .map(|(_, _, dx, _)| *dx);
+        let press_space = space.id.clone();
+        let card = div()
+            .id(id.clone())
+            .role(Role::Button)
+            .accessibility_id(id)
+            .aria_label(if space.title.is_empty() { "Space".to_owned() } else { space.title.clone() })
+            .absolute()
+            .top(px(50.))
+            .w(px(SPACE_CARD_WIDTH))
+            .h(px(height))
+            .rounded(px(12.))
+            .overflow_hidden()
+            .bg(gpui::black())
+            .children(background.map(|image| gpui::img(image).absolute().size_full()))
+            .child(div().absolute().left(px(14.)).top(px(15.)).size(px(16.)).child(space_icon))
+            .child(
+                div()
+                    .absolute()
+                    .left(px(36.))
+                    .top(px(14.))
+                    .w(px(SPACE_CARD_WIDTH - 36. - 40.))
+                    .h(px(18.))
+                    .text_size(px(13.))
+                    .line_height(line(13.))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(card_theme.sidebar_dim_text)
+                    .truncate()
+                    .child(space.title.clone()),
+            )
+            .children(lines)
+            .child(
+                div()
+                    .absolute()
+                    .left(px(14.))
+                    .top(px(height - 30.))
+                    .size(px(16.))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .child(
+                        svg()
+                            .path(handle.path)
+                            .w(handle.size.width)
+                            .h(handle.size.height)
+                            .text_color(card_theme.sidebar_dim_text),
+                    ),
+            )
+            .child(
+                card_button(
+                    &format!("browser.library.space.{}.theme", space.id),
+                    "pencil",
+                    "Edit Theme Color…",
+                    SPACE_CARD_WIDTH - 34.,
+                    9.,
+                    &card_theme,
+                )
+                .on_click(cx.listener(move |this, _, window, cx| {
+                    cx.stop_propagation();
+                    this.open_theme_editor(&theme_space, window, cx);
+                })),
+            )
+            .child(
+                card_button(
+                    &format!("browser.library.space.{}.more", space.id),
+                    "ellipsis",
+                    "More",
+                    SPACE_CARD_WIDTH - 34.,
+                    height - 34.,
+                    &card_theme,
+                )
+                .on_click(cx.listener(move |this, event: &gpui::ClickEvent, window, cx| {
+                    cx.stop_propagation();
+                    this.show_space_menu_from(&more_space, true, event.position(), window, cx);
+                })),
+            )
+            .on_mouse_down(
+                MouseButton::Right,
+                cx.listener(move |this, event: &gpui::MouseDownEvent, window, cx| {
+                    cx.stop_propagation();
+                    this.show_space_menu_from(&menu_space, true, event.position, window, cx);
+                }),
+            )
+            // The edge over the theme's picture.
+            .child(div().absolute().size_full().rounded(px(12.)).border(px(1.)).border_color(if selected {
+                theme::accent_color().into()
+            } else {
+                theme.sidebar_divider
+            }))
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(move |this, event: &gpui::MouseDownEvent, _, _| {
+                    this.library.card_dragged = false;
+                    this.library.card_drag = Some((press_space.clone(), f32::from(event.position.x), 0., false));
+                }),
+            )
+            .on_click(cx.listener(move |this, _, window, cx| {
+                // A press that dragged the card, whichever of its ends comes first, opens nothing.
+                let dragging = this.library.card_drag.as_ref().is_some_and(|(_, _, _, moved)| *moved);
+                if std::mem::take(&mut this.library.card_dragged) || dragging {
+                    return;
+                }
+                this.select_space(&space_id, window, cx);
+                this.close_library(cx);
+            }));
         div()
             .flex_none()
             .relative()
             .w(px(SPACE_CARD_WIDTH))
             .h(px(50. + height + 50.))
-            .child(
-                div()
-                    .id(id.clone())
-                    .role(Role::Button)
-                    .accessibility_id(id)
-                    .aria_label(if space.title.is_empty() { "Space".to_owned() } else { space.title.clone() })
-                    .absolute()
-                    .top(px(50.))
-                    .w(px(SPACE_CARD_WIDTH))
-                    .h(px(height))
-                    .rounded(px(12.))
-                    .overflow_hidden()
-                    .bg(gpui::black())
-                    .children(background.map(|image| gpui::img(image).absolute().size_full()))
-                    .child(div().absolute().left(px(14.)).top(px(15.)).size(px(16.)).child(space_icon))
-                    .child(
-                        div()
-                            .absolute()
-                            .left(px(36.))
-                            .top(px(14.))
-                            .w(px(SPACE_CARD_WIDTH - 36. - 40.))
-                            .h(px(18.))
-                            .text_size(px(13.))
-                            .line_height(line(13.))
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(card_theme.sidebar_dim_text)
-                            .truncate()
-                            .child(space.title.clone()),
-                    )
-                    .children(lines)
-                    .child(
-                        div()
-                            .absolute()
-                            .left(px(14.))
-                            .top(px(height - 30.))
-                            .size(px(16.))
-                            .flex()
-                            .items_center()
-                            .justify_center()
-                            .child(
-                                svg()
-                                    .path(handle.path)
-                                    .w(handle.size.width)
-                                    .h(handle.size.height)
-                                    .text_color(card_theme.sidebar_dim_text),
-                            ),
-                    )
-                    .child(
-                        card_button(
-                            &format!("browser.library.space.{}.theme", space.id),
-                            "pencil",
-                            "Edit Theme Color…",
-                            SPACE_CARD_WIDTH - 34.,
-                            9.,
-                            &card_theme,
-                        )
-                        .on_click(cx.listener(move |this, _, window, cx| {
-                            cx.stop_propagation();
-                            this.open_theme_editor(&theme_space, window, cx);
-                        })),
-                    )
-                    .child(
-                        card_button(
-                            &format!("browser.library.space.{}.more", space.id),
-                            "ellipsis",
-                            "More",
-                            SPACE_CARD_WIDTH - 34.,
-                            height - 34.,
-                            &card_theme,
-                        )
-                        .on_click(cx.listener(
-                            move |this, event: &gpui::ClickEvent, window, cx| {
-                                cx.stop_propagation();
-                                this.show_space_menu_from(&more_space, true, event.position(), window, cx);
-                            },
-                        )),
-                    )
-                    .on_mouse_down(
-                        MouseButton::Right,
-                        cx.listener(move |this, event: &gpui::MouseDownEvent, window, cx| {
-                            cx.stop_propagation();
-                            this.show_space_menu_from(&menu_space, true, event.position, window, cx);
-                        }),
-                    )
-                    // The edge over the theme's picture.
-                    .child(div().absolute().size_full().rounded(px(12.)).border(px(1.)).border_color(if selected {
-                        theme::accent_color().into()
-                    } else {
-                        theme.sidebar_divider
-                    }))
-                    .on_click(cx.listener(move |this, _, window, cx| {
-                        this.select_space(&space_id, window, cx);
-                        this.close_library(cx);
-                    })),
-            )
+            .map(|slot| match dragged {
+                Some(dx) => {
+                    slot.child(gpui::deferred(div().absolute().left(px(dx)).size_full().child(card)).with_priority(1))
+                }
+                None => slot.child(card),
+            })
             .into_any_element()
+    }
+
+    /// The pointer moving or let go while a card is held: it follows sideways, and takes the place it is dropped at
+    /// (one card and its gap, 260 pt, a place), as AppKit's cards do.
+    fn card_pointer(&mut self, x: f32, released: bool, cx: &mut Context<Self>) {
+        let Some((space, start, _, moved)) = self.library.card_drag.clone() else { return };
+        let dx = x - start;
+        let moved = moved || dx.abs() > 3.;
+        if !released {
+            self.library.card_drag = Some((space, start, dx, moved));
+            if moved {
+                cx.notify();
+            }
+            return;
+        }
+        self.library.card_drag = None;
+        if !moved {
+            return;
+        }
+        self.library.card_dragged = true;
+        if let Some(index) = self.session.spaces.iter().position(|candidate| candidate.id == space) {
+            let step = SPACE_CARD_WIDTH + 20.;
+            let target = (index as f32 + dx / step).round().max(0.) as usize;
+            if self.session.move_space(&space, target) {
+                self.schedule_save(cx);
+            }
+        }
+        cx.notify();
     }
 }
 

@@ -868,6 +868,18 @@ impl Session {
     /// Turn into Space: a new Space after the others, with the folder's name and icon and the theme and profile of
     /// its Space, whose pinned rows are what the folder held, in its order. The folder itself goes; the new Space is
     /// selected. As the Mac app's `turnFolderIntoSpace`.
+    /// A Space dragged to another place among the Spaces, as the Mac app's `moveSpace`. Returns whether it moved.
+    pub fn move_space(&mut self, id: &str, index: usize) -> bool {
+        let Some(from) = self.spaces.iter().position(|space| space.id == id) else { return false };
+        let target = index.min(self.spaces.len() - 1);
+        if from == target {
+            return false;
+        }
+        let space = self.spaces.remove(from);
+        self.spaces.insert(target, space);
+        true
+    }
+
     /// Create Space: a new Space after the others with this name, icon and theme, shown, as the Mac app's
     /// `commitCreatingSpace`. A name of only spaces makes none.
     pub fn create_space(
@@ -2019,6 +2031,16 @@ mod tests {
         session.set_url("a", "https://elsewhere.example/");
         assert_eq!(session.resettable_tabs("work"), vec!["a".to_owned()]);
         assert!(session.resettable_tabs("home").is_empty());
+    }
+
+    #[test]
+    fn a_space_moves_to_its_place_within_bounds() {
+        let mut session = sample();
+        assert!(session.move_space("work", 5));
+        assert_eq!(session.spaces.iter().map(|space| space.id.as_str()).collect::<Vec<_>>(), ["home", "work"]);
+        assert!(!session.move_space("work", 1));
+        assert!(session.move_space("work", 0));
+        assert_eq!(session.spaces[0].id, "work");
     }
 
     #[test]

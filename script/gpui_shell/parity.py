@@ -550,6 +550,8 @@ SCENARIO: list[dict] = [
     {"name": "library-spaces", "press": "browser.library.section.spaces", "settle": 1.0},
     # A Space card's menu is the Space's menu.
     {"name": "library-space-menu", "menu": "browser.library.space.", "right_click": True, "pointer": True},
+    # A Space card dragged one place right: the Spaces' order changes.
+    {"name": "library-card-drag", "drag": "browser.library.space.", "by": [262, 0], "settle": 1.2, "pointer": True},
     {"name": "library-closed", "press": "browser.library.back", "settle": 1.0},
     # Spaces ▸ Manage Spaces…: the Library on Spaces.
     {"name": "manage-spaces", "menubar_press": "Spaces > Manage Spaces…", "gpui_action": "openarc::ManageSpaces",
@@ -865,6 +867,34 @@ def play_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
             result.update(compare(name, shots["appkit"], shots["gpui"], out))
         else:
             result["differs"] = 1.0
+        return result
+    if "drag" in step:
+        # The real pointer presses an element, carries it `by` points and lets go, in each copy brought to the front.
+        frame = hover_frame({"hover": step["drag"], "label": step.get("label", "")}, copies)
+        if frame is None:
+            return {"name": name, "differs": 1.0, "gpui_problem": f"no element {step['drag']}*"}
+        x, y, width, height = frame
+        bx, by = step["by"]
+        start = (x + width / 2, y + min(height / 2, 60))
+        for copy in copies:
+            run(["/usr/bin/swift", "-e", "import AppKit; _ = NSRunningApplication(processIdentifier: "
+                 f"{copy.pid})?.activate(options: [])"], check=False)
+            time.sleep(0.8)
+            script = ("import CoreGraphics; import Foundation\n"
+                      f"let s = CGPoint(x: {start[0]}, y: {start[1]})\n"
+                      "func post(_ t: CGEventType, _ p: CGPoint) { CGEvent(mouseEventSource: nil, mouseType: t, "
+                      "mouseCursorPosition: p, mouseButton: .left)?.post(tap: .cghidEventTap); usleep(16000) }\n"
+                      "post(.mouseMoved, s); post(.leftMouseDown, s)\n"
+                      f"for i in 1...20 {{ post(.leftMouseDragged, CGPoint(x: s.x + {bx} * Double(i) / 20, "
+                      f"y: s.y + {by} * Double(i) / 20)) }}\n"
+                      f"post(.leftMouseUp, CGPoint(x: s.x + {bx}, y: s.y + {by}))\n")
+            run(["/usr/bin/swift", "-e", script], check=False)
+            note_own_input()
+            time.sleep(0.3)
+            move_pointer(x + 900, y + 300)
+        time.sleep(step.get("settle", 1.0))
+        shots = {copy.kind: copy.capture(out / f"{name}.{copy.kind}.png") for copy in copies}
+        result.update(compare(name, shots["appkit"], shots["gpui"], out))
         return result
     if "menubar_press" in step:
         # An app menu item pressed over accessibility, in the background, and the popover it opens.
