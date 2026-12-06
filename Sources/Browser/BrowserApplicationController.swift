@@ -4397,8 +4397,9 @@ NSMenuDelegate, NSUserInterfaceValidations {
             height: BrowserImageThumbnailer.macOSApplicationIconCanvasSize,
         )
         NSApp.applicationIconImage = bundleIcon
-        window.makeKeyAndOrderFront(nil)
-        NSApp.activate(ignoringOtherApps: true)
+        // Behind other apps' windows after --no-activate, as a profile's window.
+        present(window)
+        activateApplication()
 
         if hasReceivedBrowserContext {
             chromeModel.handleContextReady()
