@@ -158,6 +158,18 @@ private:
         return OpenArc::create_notification_backend();
     }
 
+    // Scrollbars follow macOS's "Show scroll bars" setting: classic scrollbars stay shown, as on the rest of the
+    // system, and a click in the track jumps to the spot when "Click in the scroll bar to" says so.
+    virtual bool platform_scrollbars_always_shown() const override
+    {
+        return NSScroller.preferredScrollerStyle == NSScrollerStyleLegacy;
+    }
+
+    virtual bool platform_scrollbar_track_press_jumps() const override
+    {
+        return [[NSUserDefaults standardUserDefaults] boolForKey:@"AppleScrollerPagingBehavior"];
+    }
+
     virtual Optional<String> ui_font_family() const override
     {
         return Ladybird::ns_string_to_string([[NSFont systemFontOfSize:[NSFont systemFontSize]] familyName]);
@@ -447,9 +459,20 @@ static bool create_application(int argc, char const** argv, char const* data_pat
     s_downloads_observer = make<OpenArc::DownloadsObserver>();
     // Each site's answer to a permission request comes from OpenArc's prompt (OpenArcLadybirdPage), so Ladybird asks
     // rather than deciding by itself.
-    for (auto name : { Web::Permissions::PermissionName::Geolocation, Web::Permissions::PermissionName::Microphone, Web::Permissions::PermissionName::Notifications }) {
+    for (auto name : Web::Permissions::PERMISSION_NAMES) {
         if (WebView::Application::settings().permission_policy(name) != WebView::PermissionPolicy::Ask)
             WebView::Application::settings().set_permission_policy(name, WebView::PermissionPolicy::Ask);
+    }
+    // Scrollbars show or fade as the "Show scroll bars" setting changes (platform_scrollbars_always_shown()).
+    static id scroller_style_observer = nil;
+    if (scroller_style_observer == nil) {
+        scroller_style_observer = [NSNotificationCenter.defaultCenter addObserverForName:NSPreferredScrollerStyleDidChangeNotification
+                                                                                  object:nil
+                                                                                   queue:NSOperationQueue.mainQueue
+                                                                              usingBlock:^(NSNotification*) {
+                                                                                  if (s_application)
+                                                                                      WebView::Application::the().platform_scrollbar_visibility_changed();
+                                                                              }];
     }
     return true;
 }

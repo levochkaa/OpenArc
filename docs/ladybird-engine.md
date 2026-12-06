@@ -70,12 +70,19 @@ carries no CEF either.
   - **Sign-ins.** The layer watches a page's password fields with a script of its own: the app learns a page has a
     sign-in form, offers to save what a sent form held (on submit, or when a page with typed fields navigates away), and
     fills a saved sign-in into the fields, as on the Chrome engine.
-  - **Site permissions.** Ladybird asks its UI before a site gets location, the microphone or notifications
+  - **Site permissions.** Ladybird asks its UI before a site gets the camera, location, the microphone or notifications
     (`on_request_permission`); the layer shows OpenArc's site permission prompt, and the answer holds for the site
     until quit (`navigator.permissions.query` reports it). Ladybird keeps no decision of its own: an Allow is a
     one-time grant and a Deny cancels the request. After an Allow the app asks macOS once, as on the other engines;
     an allowed location reads Core Location. Ladybird answers a location request
     only for a visible document, so a page loaded in a covered window waits until it shows.
+  - **Passkeys.** Ladybird keeps a site's passkeys in the keychain and confirms each use with macOS's own prompt
+    (Touch ID or the Mac's password). The web view asks in a sheet which passkey to sign in with, and tells the user
+    when a site has none. Passkeys offered beside a form field the user types in are not shown; the site's own
+    passkey button asks instead. Security keys and phones are not offered: their prompts stay unset, so Ladybird
+    neither looks for USB keys nor turns on Bluetooth.
+  - **Forms.** A form that fails validation shows its message in a popover below the invalid field.
+  - **Scrollbars** follow macOS's "Show scroll bars" setting: classic scrollbars stay shown, overlay ones fade.
   - **Notifications.** Ladybird's notification manager decides what a site's `new Notification(…)` shows; the layer's
     backend shows it as a macOS notification from OpenArc, with the site under the title, as a banner even while
     OpenArc is in front, and takes down the one a tag replaces. The page gets `show`, `click` and `close`; clicking
@@ -140,9 +147,9 @@ sessions. OpenArc's own data (Spaces, tabs, notes, Easels, boosts, bookmarks, sy
   battery saver throttling and tracing.
 - Protected video (no EME/FairPlay) and picture in picture. Sites whose rule sends them to WebKit still open in
   WebKit tabs.
-- Passkeys: Ladybird has no WebAuthn.
-- The camera and screen sharing: Ladybird captures audio only and has no `getDisplayMedia`. Pages on plain
-  `http://127.0.0.1` are not a secure context in Ladybird, so they get no `navigator.mediaDevices` either.
+- Passkeys on security keys and phones, and passkeys kept by iCloud Keychain or another browser: Ladybird uses only
+  the passkeys it keeps itself.
+- Screen sharing: Ladybird has no `getDisplayMedia`.
 - Notification actions.
 - Developer Tools docked beside the page; Ladybird's open in Firefox.
 - A page's certificate chain in the site info.

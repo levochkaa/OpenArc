@@ -141,6 +141,16 @@ static Web::DevicePixelPoint node_picker_position_for(Ladybird::WebViewBridge co
 }
 @end
 
+// The answer to a passkey question, shared by the block that waits for the user.
+struct LadybirdPasskeyChoice final : public RefCounted<LadybirdPasskeyChoice> {
+    explicit LadybirdPasskeyChoice(WebView::PasskeyChoiceCallback function)
+        : function(move(function))
+    {
+    }
+
+    WebView::PasskeyChoiceCallback function;
+};
+
 @interface LadybirdWebViewContentLayer : CALayer
 @end
 
@@ -177,6 +187,8 @@ static Web::DevicePixelPoint node_picker_position_for(Ladybird::WebViewBridge co
 @property (nonatomic, strong) NSAlert* dialog;
 @property (nonatomic, strong) NSAlert* external_url_confirmation_dialog;
 @property (nonatomic, strong) NSOpenPanel* file_picker;
+@property (nonatomic, strong) NSPopover* validation_message;
+@property (nonatomic, strong) NSAlert* passkey_prompt;
 @property (nonatomic, strong) NSMagnificationGestureRecognizer* pinch_recognizer;
 
 // NSEvent does not provide a way to mark whether it has been handled, nor can we attach user data to the event. So
@@ -349,6 +361,116 @@ static __weak LadybirdWebView* s_color_panel_owner;
     m_web_view_bridge->set_system_visibility_state(is_visible
             ? Web::HTML::VisibilityState::Visible
             : Web::HTML::VisibilityState::Hidden);
+}
+
+- (void)showValidationMessage:(NSString*)message at:(NSPoint)point
+{
+    [self.validation_message close];
+
+    auto* label = [NSTextField wrappingLabelWithString:message];
+    label.preferredMaxLayoutWidth = 320;
+    label.translatesAutoresizingMaskIntoConstraints = NO;
+
+    auto* content = [[NSView alloc] init];
+    [content addSubview:label];
+    [NSLayoutConstraint activateConstraints:@[
+        [label.leadingAnchor constraintEqualToAnchor:content.leadingAnchor constant:12],
+        [label.trailingAnchor constraintEqualToAnchor:content.trailingAnchor constant:-12],
+        [label.topAnchor constraintEqualToAnchor:content.topAnchor constant:8],
+        [label.bottomAnchor constraintEqualToAnchor:content.bottomAnchor constant:-8],
+    ]];
+
+    auto* controller = [[NSViewController alloc] init];
+    controller.view = content;
+    content.frame = NSMakeRect(0, 0, MIN(label.intrinsicContentSize.width, 320) + 24, label.fittingSize.height + 16);
+
+    auto* popover = [[NSPopover alloc] init];
+    popover.contentViewController = controller;
+    popover.behavior = NSPopoverBehaviorTransient;
+    popover.animates = NO;
+    self.validation_message = popover;
+    // The position Ladybird sends is just below the field, so the popover points up at it.
+    [popover showRelativeToRect:NSMakeRect(point.x, point.y - 1, 1, 1) ofView:self preferredEdge:NSRectEdgeMaxY];
+
+    __weak NSPopover* weak_popover = popover;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 5 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{
+        [weak_popover close];
+    });
+}
+
+// Asks which passkey to sign in with, or where to keep a new one, in a sheet on the page's window. Ladybird keeps the
+// passkeys in the keychain and verifies the user with macOS's own prompt after the choice.
+- (void)askForPasskeyChoice:(WebView::PasskeyChoiceKind)kind
+                       site:(NSString*)site
+                    options:(Vector<Utf16String> const&)options
+                   onChoice:(WebView::PasskeyChoiceCallback)on_choice
+{
+    [self dismissPasskeyPrompt];
+    auto choice = make_ref_counted<LadybirdPasskeyChoice>(move(on_choice));
+    auto answer = [choice](Optional<u32> index) {
+        auto function = move(choice->function);
+        choice->function = nullptr;
+        if (function)
+            function(index);
+    };
+
+    // A passkey offered beside a form field the user is typing in would take the keyboard from the field; the user
+    // signs in with a passkey through the site's own button instead.
+    if (kind == WebView::PasskeyChoiceKind::AccountForFormControl || [self window] == nil) {
+        answer({});
+        return;
+    }
+
+    bool is_for_new_passkey = kind == WebView::PasskeyChoiceKind::Authenticator || kind == WebView::PasskeyChoiceKind::OtherWaysToCreate;
+    bool is_other_ways = kind == WebView::PasskeyChoiceKind::OtherWaysToSignIn || kind == WebView::PasskeyChoiceKind::OtherWaysToCreate || kind == WebView::PasskeyChoiceKind::PasskeysNotRead;
+
+    auto* alert = [[NSAlert alloc] init];
+    NSPopUpButton* popup = nil;
+    if (options.is_empty()) {
+        alert.messageText = [NSString stringWithFormat:@"No passkey for %@", site];
+        alert.informativeText = @"Passkeys from other browsers and from iCloud Keychain are not available on this engine. Sign in another way, then create a passkey here.";
+        [alert addButtonWithTitle:@"OK"];
+    } else {
+        alert.messageText = is_for_new_passkey ? [NSString stringWithFormat:@"Create a passkey for %@", site] : [NSString stringWithFormat:@"Sign in to %@", site];
+        if (kind == WebView::PasskeyChoiceKind::PasskeysNotRead)
+            alert.informativeText = @"Your passkeys could not be read from the keychain.";
+        else if (is_other_ways)
+            alert.informativeText = @"macOS could not confirm that it is you.";
+        else
+            alert.informativeText = is_for_new_passkey ? @"Choose where to keep the passkey." : @"Choose a passkey to sign in with.";
+
+        popup = [[NSPopUpButton alloc] initWithFrame:NSMakeRect(0, 0, 280, 26) pullsDown:NO];
+        for (auto const& option : options)
+            [popup addItemWithTitle:Ladybird::utf16_string_to_ns_string(option)];
+        if (options.size() > 1)
+            alert.accessoryView = popup;
+        [alert addButtonWithTitle:options.size() > 1 ? @"Continue" : [popup itemTitleAtIndex:0]];
+        [alert addButtonWithTitle:@"Cancel"];
+    }
+
+    self.passkey_prompt = alert;
+    __weak LadybirdWebView* weak_self = self;
+    [alert beginSheetModalForWindow:[self window]
+                  completionHandler:^(NSModalResponse response) {
+                      LadybirdWebView* strong_self = weak_self;
+                      // A prompt Ladybird took away has no answer.
+                      if (strong_self == nil || strong_self.passkey_prompt != alert)
+                          return;
+                      strong_self.passkey_prompt = nil;
+                      if (popup != nil && response == NSAlertFirstButtonReturn)
+                          answer(static_cast<u32>(popup.indexOfSelectedItem));
+                      else
+                          answer({});
+                  }];
+}
+
+- (void)dismissPasskeyPrompt
+{
+    auto* alert = self.passkey_prompt;
+    if (alert == nil)
+        return;
+    self.passkey_prompt = nil;
+    [[self window] endSheet:alert.window returnCode:NSModalResponseCancel];
 }
 
 - (void)findInPage:(NSString*)query
@@ -1066,6 +1188,30 @@ static __weak LadybirdWebView* s_color_panel_owner;
         }
         auto* event = Ladybird::create_context_menu_mouse_event(self, content_position);
         [self.select_dropdown openWithEvent:event forView:self minimumWidth:minimum_width items:items];
+    };
+
+    // Passkeys: the user chooses the account or where to keep a new passkey. Security keys and phones are not offered:
+    // their prompts stay unset, so Ladybird uses only the passkeys it keeps in the keychain.
+    m_web_view_bridge->on_request_passkey_choice = [weak_self](WebView::PasskeyChoiceKind kind, String const& rp_id, Vector<Utf16String> const& options, WebView::PasskeyChoiceCallback on_choice) {
+        LadybirdWebView* self = weak_self;
+        if (self == nil) {
+            on_choice({});
+            return;
+        }
+        [self askForPasskeyChoice:kind site:Ladybird::string_to_ns_string(rp_id) options:options onChoice:move(on_choice)];
+    };
+
+    m_web_view_bridge->on_dismiss_passkey_prompt = [weak_self]() {
+        [weak_self dismissPasskeyPrompt];
+    };
+
+    // A form that failed validation tells the user what to fix, in a popover below the invalid field.
+    m_web_view_bridge->on_show_validation_message = [weak_self](Gfx::IntPoint position, Utf16String const& message) {
+        LadybirdWebView* self = weak_self;
+        if (self == nil || [self window] == nil || ![[self window] isKeyWindow] || message.is_empty()) {
+            return;
+        }
+        [self showValidationMessage:Ladybird::utf16_string_to_ns_string(message) at:Ladybird::gfx_point_to_ns_point(position)];
     };
 
     m_web_view_bridge->on_restore_window = [weak_self]() {
