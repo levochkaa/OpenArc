@@ -1,0 +1,813 @@
+// What the shell's page tools need from macOS: the locale's numbers, Handoff, and Notify Me's notifications.
+
+#import <Cocoa/Cocoa.h>
+#import <UserNotifications/UserNotifications.h>
+#import <objc/runtime.h>
+
+static char* OpenArcCopyString(NSString* value) {
+  return value.length ? strdup(value.UTF8String) : NULL;
+}
+
+/// The locale's thousands separator and decimal mark, a line each. The caller frees it with `oa_native_free`.
+char* oa_page_tools_number_separators(void) {
+  @autoreleasepool {
+    NSNumberFormatter* formatter = [[NSNumberFormatter alloc] init];
+    formatter.locale = NSLocale.autoupdatingCurrentLocale;
+    formatter.numberStyle = NSNumberFormatterDecimalStyle;
+    NSString* grouping = formatter.usesGroupingSeparator ? formatter.groupingSeparator : @"";
+    return strdup([NSString stringWithFormat:@"%@\n%@", grouping ?: @"", formatter.decimalSeparator ?: @"."].UTF8String);
+  }
+}
+
+/// An amount of a currency as the locale writes it, with at most `fraction` digits after the mark.
+char* oa_page_tools_format_currency(double value, const char* code, int fraction) {
+  @autoreleasepool {
+    NSNumberFormatter* formatter = [[NSNumberFormatter alloc] init];
+    formatter.locale = NSLocale.autoupdatingCurrentLocale;
+    formatter.numberStyle = NSNumberFormatterCurrencyStyle;
+    formatter.currencyCode = [NSString stringWithUTF8String:code];
+    formatter.maximumFractionDigits = fraction;
+    return OpenArcCopyString([formatter stringFromNumber:@(value)]);
+  }
+}
+
+/// The currency's name in the locale's language, as "US Dollar".
+char* oa_page_tools_currency_name(const char* code) {
+  @autoreleasepool {
+    NSString* currency = [NSString stringWithUTF8String:code];
+    return OpenArcCopyString([NSLocale.autoupdatingCurrentLocale localizedStringForCurrencyCode:currency]);
+  }
+}
+
+/// Whether temperatures show in Fahrenheit: the unit chosen in System Settings, else the region's.
+bool oa_page_tools_uses_fahrenheit(void) {
+  @autoreleasepool {
+    NSMeasurementFormatter* formatter = [[NSMeasurementFormatter alloc] init];
+    formatter.locale = NSLocale.autoupdatingCurrentLocale;
+    NSMeasurement* zero = [[NSMeasurement alloc] initWithDoubleValue:0 unit:NSUnitTemperature.celsius];
+    return [[formatter stringFromMeasurement:zero] containsString:@"F"];
+  }
+}
+
+/// The Mac's time zone, as "Europe/Moscow".
+char* oa_page_tools_time_zone(void) {
+  @autoreleasepool {
+    return OpenArcCopyString(NSTimeZone.localTimeZone.name);
+  }
+}
+
+/// The locale's language code, as "en".
+char* oa_page_tools_language(void) {
+  @autoreleasepool {
+    return OpenArcCopyString(NSLocale.autoupdatingCurrentLocale.languageCode);
+  }
+}
+
+/// A time of day, in minutes from midnight, as the locale writes a short time ("4:10 PM").
+char* oa_page_tools_short_time(int minute_of_day) {
+  @autoreleasepool {
+    NSDateComponents* components = [[NSDateComponents alloc] init];
+    components.hour = minute_of_day / 60;
+    components.minute = minute_of_day % 60;
+    NSDate* date = [NSCalendar.currentCalendar dateFromComponents:components] ?: NSDate.date;
+    NSDateFormatter* formatter = [[NSDateFormatter alloc] init];
+    formatter.locale = NSLocale.autoupdatingCurrentLocale;
+    formatter.dateStyle = NSDateFormatterNoStyle;
+    formatter.timeStyle = NSDateFormatterShortStyle;
+    return OpenArcCopyString([formatter stringFromDate:date]);
+  }
+}
+
+// MARK: - Handoff
+
+/// The window holding `view` offers `url` with `title` to the person's other devices; a NULL address offers
+/// nothing. The key window's activity is the current one, as AppKit's `BrowserHandoff` keeps it.
+void oa_page_tools_set_activity(void* view, const char* url, const char* title) {
+  @autoreleasepool {
+    NSWindow* window = ((__bridge NSView*)view).window;
+    if (!window) {
+      return;
+    }
+    NSURL* address = url ? [NSURL URLWithString:[NSString stringWithUTF8String:url]] : nil;
+    if (!address) {
+      [window.userActivity invalidate];
+      window.userActivity = nil;
+      return;
+    }
+    NSUserActivity* activity = window.userActivity ?: [[NSUserActivity alloc] initWithActivityType:NSUserActivityTypeBrowsingWeb];
+    activity.webpageURL = address;
+    activity.title = [NSString stringWithUTF8String:title];
+    activity.eligibleForHandoff = YES;
+    activity.eligibleForSearch = NO;
+    activity.needsSave = YES;
+    if (window.userActivity != activity) {
+      window.userActivity = activity;
+    }
+    if (window.isKeyWindow) {
+      [activity becomeCurrent];
+    }
+  }
+}
+
+static void (*OpenArcOpenLink)(const char*);
+
+static void OpenArcOpenHandedOver(NSURL* url) {
+  NSString* scheme = url.scheme.lowercaseString;
+  if (OpenArcOpenLink && ([scheme isEqualToString:@"http"] || [scheme isEqualToString:@"https"])) {
+    OpenArcOpenLink(url.absoluteString.UTF8String);
+  }
+}
+
+/// A page handed over from another device, and a Notify Me notification clicked, go to `open` on the main thread.
+/// The app's delegate (GPUI's, or the Chrome engine's, which would open the page in a window of its own) hands
+/// browsing activities to the shell and anything else to what it did before.
+void oa_page_tools_handle_links(void (*open)(const char*)) {
+  OpenArcOpenLink = open;
+  Class delegate = [NSApp.delegate class];
+  if (!delegate) {
+    return;
+  }
+  SEL continueSelector = @selector(application:continueUserActivity:restorationHandler:);
+  typedef BOOL (*Continue)(id, SEL, NSApplication*, NSUserActivity*, id);
+  Method existing = class_getInstanceMethod(delegate, continueSelector);
+  Continue original = existing ? (Continue)method_getImplementation(existing) : NULL;
+  IMP continueActivity = imp_implementationWithBlock(^BOOL(id self, NSApplication* app, NSUserActivity* activity,
+                                                           id handler) {
+    if ([activity.activityType isEqualToString:NSUserActivityTypeBrowsingWeb] && activity.webpageURL) {
+      OpenArcOpenHandedOver(activity.webpageURL);
+      return YES;
+    }
+    return original ? original(self, continueSelector, app, activity, handler) : NO;
+  });
+  if (existing) {
+    method_setImplementation(existing, continueActivity);
+  } else {
+    class_addMethod(delegate, continueSelector, continueActivity, "c@:@@@?");
+  }
+  SEL willSelector = @selector(application:willContinueUserActivityWithType:);
+  typedef BOOL (*WillContinue)(id, SEL, NSApplication*, NSString*);
+  Method existingWill = class_getInstanceMethod(delegate, willSelector);
+  WillContinue originalWill = existingWill ? (WillContinue)method_getImplementation(existingWill) : NULL;
+  IMP willContinue = imp_implementationWithBlock(^BOOL(id self, NSApplication* app, NSString* type) {
+    if ([type isEqualToString:NSUserActivityTypeBrowsingWeb]) {
+      return YES;
+    }
+    return originalWill ? originalWill(self, willSelector, app, type) : NO;
+  });
+  if (existingWill) {
+    method_setImplementation(existingWill, willContinue);
+  } else {
+    class_addMethod(delegate, willSelector, willContinue, "c@:@@");
+  }
+}
+
+// MARK: - Notifications
+
+static NSString* const OpenArcPageWatchURLKey = @"openArcPageWatchURL";
+
+/// Shows Notify Me's notifications while OpenArc is in front, and opens the page of the one clicked.
+@interface OpenArcPageWatchNotifications : NSObject <UNUserNotificationCenterDelegate>
+@end
+
+@implementation OpenArcPageWatchNotifications
+
+- (void)userNotificationCenter:(UNUserNotificationCenter*)center
+       willPresentNotification:(UNNotification*)notification
+         withCompletionHandler:(void (^)(UNNotificationPresentationOptions))completionHandler {
+  completionHandler(UNNotificationPresentationOptionBanner | UNNotificationPresentationOptionSound |
+                    UNNotificationPresentationOptionList);
+}
+
+- (void)userNotificationCenter:(UNUserNotificationCenter*)center
+    didReceiveNotificationResponse:(UNNotificationResponse*)response
+             withCompletionHandler:(void (^)(void))completionHandler {
+  NSString* address = response.notification.request.content.userInfo[OpenArcPageWatchURLKey];
+  completionHandler();
+  NSURL* url = address ? [NSURL URLWithString:address] : nil;
+  if (url) {
+    dispatch_async(dispatch_get_main_queue(), ^{
+      [NSApp activateIgnoringOtherApps:YES];
+      OpenArcOpenHandedOver(url);
+    });
+  }
+}
+
+@end
+
+static OpenArcPageWatchNotifications* OpenArcNotificationDelegate(void) {
+  static OpenArcPageWatchNotifications* delegate;
+  static dispatch_once_t once;
+  dispatch_once(&once, ^{
+    delegate = [[OpenArcPageWatchNotifications alloc] init];
+    UNUserNotificationCenter* center = UNUserNotificationCenter.currentNotificationCenter;
+    if (!center.delegate) {
+      center.delegate = delegate;
+    }
+  });
+  return delegate;
+}
+
+/// Asks for leave to notify, while the person is there to answer.
+void oa_page_tools_request_notifications(void) {
+  OpenArcNotificationDelegate();
+  [UNUserNotificationCenter.currentNotificationCenter
+      requestAuthorizationWithOptions:UNAuthorizationOptionAlert | UNAuthorizationOptionSound
+                    completionHandler:^(__unused BOOL granted, __unused NSError* error){
+                    }];
+}
+
+/// Tells the person what a watched page shows now; a click opens `url`.
+void oa_page_tools_notify(const char* identifier, const char* title, const char* body, const char* url) {
+  @autoreleasepool {
+    OpenArcNotificationDelegate();
+    UNMutableNotificationContent* content = [[UNMutableNotificationContent alloc] init];
+    content.title = [NSString stringWithUTF8String:title];
+    content.body = [NSString stringWithUTF8String:body];
+    content.userInfo = @{OpenArcPageWatchURLKey : [NSString stringWithUTF8String:url]};
+    UNNotificationRequest* request =
+        [UNNotificationRequest requestWithIdentifier:[NSString stringWithUTF8String:identifier]
+                                             content:content
+                                             trigger:nil];
+    UNUserNotificationCenter* center = UNUserNotificationCenter.currentNotificationCenter;
+    [center getNotificationSettingsWithCompletionHandler:^(UNNotificationSettings* settings) {
+      if (settings.authorizationStatus == UNAuthorizationStatusAuthorized ||
+          settings.authorizationStatus == UNAuthorizationStatusProvisional) {
+        [center addNotificationRequest:request withCompletionHandler:nil];
+      }
+    }];
+  }
+}
+
+// MARK: - Sheets
+
+/// A push button that runs a block, as the AppKit interface's `BrowserActionButton`.
+@interface OpenArcSheetButton : NSButton
+@property(nonatomic, copy) void (^onAction)(void);
+@end
+
+@implementation OpenArcSheetButton
+
++ (instancetype)buttonWithTitle:(NSString*)title action:(void (^)(void))action {
+  OpenArcSheetButton* button = [[OpenArcSheetButton alloc] initWithFrame:NSZeroRect];
+  button.title = title;
+  button.bezelStyle = NSBezelStyleRounded;
+  [button setButtonType:NSButtonTypeMomentaryPushIn];
+  button.onAction = action;
+  button.target = button;
+  button.action = @selector(activate);
+  return button;
+}
+
+- (void)activate {
+  if (self.onAction) {
+    self.onAction();
+  }
+}
+
+@end
+
+/// A label, as the AppKit interface's `BrowserNativeControls.label`.
+static NSTextField* OpenArcLabel(NSString* text, CGFloat size, NSFontWeight weight, NSColor* color, BOOL wraps) {
+  NSTextField* label = wraps ? [NSTextField wrappingLabelWithString:text] : [NSTextField labelWithString:text];
+  label.font = [NSFont systemFontOfSize:size weight:weight];
+  label.textColor = color;
+  [label setContentCompressionResistancePriority:NSLayoutPriorityDefaultLow
+                                  forOrientation:NSLayoutConstraintOrientationHorizontal];
+  return label;
+}
+
+static NSStackView* OpenArcStack(NSArray<NSView*>* views, NSUserInterfaceLayoutOrientation orientation, CGFloat spacing) {
+  NSStackView* stack = [NSStackView stackViewWithViews:views];
+  stack.orientation = orientation;
+  stack.spacing = spacing;
+  stack.alignment = orientation == NSUserInterfaceLayoutOrientationVertical ? NSLayoutAttributeLeading
+                                                                           : NSLayoutAttributeCenterY;
+  return stack;
+}
+
+static NSImageView* OpenArcSymbolView(NSString* name, CGFloat size, NSFontWeight weight) {
+  NSImageView* view = [NSImageView imageViewWithImage:[NSImage imageWithSystemSymbolName:name
+                                                                accessibilityDescription:nil] ?: [[NSImage alloc] init]];
+  view.symbolConfiguration = [NSImageSymbolConfiguration configurationWithPointSize:size weight:weight];
+  view.contentTintColor = NSColor.controlAccentColor;
+  return view;
+}
+
+/// Puts `controller`'s view in a sheet over the window holding `view`.
+static void OpenArcBeginSheet(void* view, NSViewController* controller, NSString* title) {
+  NSWindow* parent = ((__bridge NSView*)view).window;
+  if (!parent || parent.attachedSheet) {
+    return;
+  }
+  NSWindow* sheet = [NSWindow windowWithContentViewController:controller];
+  sheet.styleMask = NSWindowStyleMaskTitled;
+  sheet.title = title;
+  [parent beginSheet:sheet completionHandler:nil];
+}
+
+static void OpenArcEndSheet(NSViewController* controller) {
+  NSWindow* sheet = controller.view.window;
+  [sheet.sheetParent endSheet:sheet];
+}
+
+static int OpenArcMinuteOfDay(NSDate* date) {
+  NSDateComponents* components = [NSCalendar.currentCalendar components:NSCalendarUnitHour | NSCalendarUnitMinute
+                                                               fromDate:date];
+  return (int)(components.hour * 60 + components.minute);
+}
+
+typedef void (*OpenArcWatchDone)(void* context, int choice, const char* condition, int frequency, int minute);
+
+/// Notify Me's sheet (`BrowserPageWatchSheet`): what to look for on the page and how often, or the page's watch with
+/// Stop Notifying.
+@interface OpenArcPageWatchSheet : NSViewController <NSTextFieldDelegate>
+@property(nonatomic) NSString* condition;
+@property(nonatomic) int frequencyIndex;
+@property(nonatomic) int minute;
+@property(nonatomic) BOOL existing;
+@property(nonatomic) OpenArcWatchDone done;
+@property(nonatomic) void* context;
+@property(nonatomic) NSTextField* conditionField;
+@property(nonatomic) NSPopUpButton* frequency;
+@property(nonatomic) NSDatePicker* timePicker;
+@property(nonatomic) NSStackView* timeRow;
+@property(nonatomic) NSTextField* schedule;
+@property(nonatomic) OpenArcSheetButton* doneButton;
+@property(nonatomic) BOOL finished;
+@end
+
+@implementation OpenArcPageWatchSheet
+
+- (void)loadView {
+  NSImageView* bell = OpenArcSymbolView(@"bell.badge", 30, NSFontWeightRegular);
+  NSTextField* heading = OpenArcLabel(@"Notify Me", 17, NSFontWeightBold, NSColor.labelColor, NO);
+  NSTextField* intro = OpenArcLabel(
+      @"OpenArc checks this page while it runs and lets you know when it changes the way you describe.", 13,
+      NSFontWeightRegular, NSColor.secondaryLabelColor, YES);
+  NSTextField* question =
+      OpenArcLabel(@"What should OpenArc look for?", 13, NSFontWeightSemibold, NSColor.labelColor, NO);
+  self.conditionField = [[NSTextField alloc] init];
+  self.conditionField.placeholderString = @"For example, the price drops below $60";
+  self.conditionField.stringValue = self.condition ?: @"";
+  self.conditionField.delegate = self;
+  self.conditionField.accessibilityIdentifier = @"browser.page-watch.condition";
+
+  self.frequency = [[NSPopUpButton alloc] initWithFrame:NSZeroRect pullsDown:NO];
+  [self.frequency addItemsWithTitles:@[ @"Hourly", @"Every 6 Hours", @"Daily" ]];
+  [self.frequency selectItemAtIndex:self.frequencyIndex];
+  self.frequency.target = self;
+  self.frequency.action = @selector(refresh);
+  NSStackView* frequencyRow = OpenArcStack(
+      @[ OpenArcLabel(@"Frequency", 13, NSFontWeightRegular, NSColor.labelColor, NO), [[NSView alloc] init],
+         self.frequency ],
+      NSUserInterfaceLayoutOrientationHorizontal, 8);
+  self.timePicker = [[NSDatePicker alloc] init];
+  self.timePicker.datePickerElements = NSDatePickerElementFlagHourMinute;
+  self.timePicker.datePickerStyle = NSDatePickerStyleTextFieldAndStepper;
+  self.timePicker.dateValue = [NSCalendar.currentCalendar dateBySettingHour:self.minute / 60
+                                                                     minute:self.minute % 60
+                                                                     second:0
+                                                                     ofDate:NSDate.date
+                                                                    options:0] ?: NSDate.date;
+  self.timePicker.target = self;
+  self.timePicker.action = @selector(refresh);
+  self.timeRow = [[NSStackView alloc] init];
+  for (NSView* view in @[ OpenArcLabel(@"Time", 13, NSFontWeightRegular, NSColor.labelColor, NO),
+                          [[NSView alloc] init], self.timePicker ]) {
+    [self.timeRow addArrangedSubview:view];
+  }
+  self.timeRow.orientation = NSUserInterfaceLayoutOrientationHorizontal;
+  self.timeRow.spacing = 8;
+  self.schedule = OpenArcLabel(@"", 11, NSFontWeightRegular, NSColor.secondaryLabelColor, NO);
+  // The shell has no Apple Intelligence: any change of the page's text is told.
+  NSTextField* note =
+      OpenArcLabel(@"Without Apple Intelligence, OpenArc lets you know whenever the page's text changes.", 11,
+                   NSFontWeightRegular, NSColor.secondaryLabelColor, YES);
+
+  __weak OpenArcPageWatchSheet* weakSelf = self;
+  OpenArcSheetButton* cancel = [OpenArcSheetButton buttonWithTitle:@"Cancel"
+                                                            action:^{
+                                                              [weakSelf finish:0];
+                                                            }];
+  cancel.keyEquivalent = @"\e";
+  self.doneButton = [OpenArcSheetButton buttonWithTitle:@"Done"
+                                                 action:^{
+                                                   [weakSelf finish:1];
+                                                 }];
+  self.doneButton.keyEquivalent = @"\r";
+  NSMutableArray<NSView*>* buttons = [@[ [[NSView alloc] init], cancel, self.doneButton ] mutableCopy];
+  if (self.existing) {
+    [buttons insertObject:[OpenArcSheetButton buttonWithTitle:@"Stop Notifying"
+                                                       action:^{
+                                                         [weakSelf finish:2];
+                                                       }]
+                  atIndex:0];
+  }
+  NSStackView* buttonRow = OpenArcStack(buttons, NSUserInterfaceLayoutOrientationHorizontal, 8);
+
+  NSStackView* stack = OpenArcStack(@[
+    bell, heading, intro, question, self.conditionField, frequencyRow, self.timeRow, self.schedule, note, buttonRow
+  ],
+                                    NSUserInterfaceLayoutOrientationVertical, 10);
+  [stack setCustomSpacing:4 afterView:heading];
+  [stack setCustomSpacing:16 afterView:intro];
+  [stack setCustomSpacing:6 afterView:question];
+  [stack setCustomSpacing:16 afterView:self.schedule];
+  stack.edgeInsets = NSEdgeInsetsMake(22, 22, 18, 22);
+  for (NSView* view in @[ intro, self.conditionField, frequencyRow, self.timeRow, self.schedule, buttonRow, note ]) {
+    view.translatesAutoresizingMaskIntoConstraints = NO;
+    [view.widthAnchor constraintEqualToAnchor:stack.widthAnchor constant:-44].active = YES;
+  }
+  stack.translatesAutoresizingMaskIntoConstraints = NO;
+  [stack.widthAnchor constraintEqualToConstant:380].active = YES;
+  self.view = stack;
+  [self refresh];
+}
+
+- (void)viewDidAppear {
+  [super viewDidAppear];
+  [self.view.window makeFirstResponder:self.conditionField];
+}
+
+- (void)controlTextDidChange:(NSNotification*)notification {
+  [self refresh];
+}
+
+- (void)refresh {
+  NSInteger frequency = MAX(self.frequency.indexOfSelectedItem, 0);
+  self.timeRow.hidden = frequency != 2;
+  if (frequency == 0) {
+    self.schedule.stringValue = @"Checks about once an hour";
+  } else if (frequency == 1) {
+    self.schedule.stringValue = @"Checks about every 6 hours";
+  } else {
+    NSDateFormatter* formatter = [[NSDateFormatter alloc] init];
+    formatter.locale = NSLocale.autoupdatingCurrentLocale;
+    formatter.dateStyle = NSDateFormatterNoStyle;
+    formatter.timeStyle = NSDateFormatterShortStyle;
+    NSDateComponents* components = [[NSDateComponents alloc] init];
+    int minute = OpenArcMinuteOfDay(self.timePicker.dateValue);
+    components.hour = minute / 60;
+    components.minute = minute % 60;
+    NSDate* date = [NSCalendar.currentCalendar dateFromComponents:components] ?: NSDate.date;
+    self.schedule.stringValue =
+        [NSString stringWithFormat:@"Checks daily at about %@", [formatter stringFromDate:date]];
+  }
+  NSString* condition =
+      [self.conditionField.stringValue stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+  self.doneButton.enabled = condition.length > 0;
+}
+
+- (void)finish:(int)choice {
+  if (self.finished) {
+    return;
+  }
+  NSString* condition =
+      [self.conditionField.stringValue stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+  if (choice == 1 && !condition.length) {
+    return;
+  }
+  self.finished = YES;
+  self.done(self.context, choice, condition.UTF8String, (int)MAX(self.frequency.indexOfSelectedItem, 0),
+            OpenArcMinuteOfDay(self.timePicker.dateValue));
+  OpenArcEndSheet(self);
+}
+
+@end
+
+/// Shows Notify Me's sheet over the window holding `view`. `done` gets 0 for Cancel, 1 for Done with the condition,
+/// the frequency's index and the daily minute, or 2 for Stop Notifying; once, unless the window already shows a
+/// sheet, when it gets nothing.
+void oa_page_tools_watch_sheet(void* view, const char* condition, int frequency, int minute, bool existing,
+                               OpenArcWatchDone done, void* context) {
+  OpenArcPageWatchSheet* controller = [[OpenArcPageWatchSheet alloc] initWithNibName:nil bundle:nil];
+  controller.condition = [NSString stringWithUTF8String:condition];
+  controller.frequencyIndex = frequency;
+  controller.minute = minute;
+  controller.existing = existing;
+  controller.done = done;
+  controller.context = context;
+  NSWindow* parent = ((__bridge NSView*)view).window;
+  if (!parent || parent.attachedSheet) {
+    done(context, -1, "", 0, 0);
+    return;
+  }
+  OpenArcBeginSheet(view, controller, @"Notify Me");
+}
+
+/// A kind of Boost in the sheet: its symbol, name and what it is for, with an arrow; lit while the pointer is on it.
+@interface OpenArcBoostIdeaRow : NSView
+@property(nonatomic, copy) void (^onClick)(void);
+@property(nonatomic) BOOL hovered;
+@end
+
+@implementation OpenArcBoostIdeaRow
+
+- (instancetype)initWithSymbol:(NSString*)symbol title:(NSString*)title subtitle:(NSString*)subtitle {
+  if ((self = [super initWithFrame:NSZeroRect])) {
+    self.wantsLayer = YES;
+    self.layer.cornerRadius = 10;
+    NSImageView* icon = OpenArcSymbolView(symbol, 18, NSFontWeightMedium);
+    NSTextField* name = OpenArcLabel(title, 13, NSFontWeightSemibold, NSColor.labelColor, NO);
+    NSTextField* detail = OpenArcLabel(subtitle, 11, NSFontWeightRegular, NSColor.secondaryLabelColor, NO);
+    NSImageView* arrow = [NSImageView imageViewWithImage:[NSImage imageWithSystemSymbolName:@"chevron.right"
+                                                                   accessibilityDescription:nil] ?: [[NSImage alloc] init]];
+    arrow.contentTintColor = NSColor.tertiaryLabelColor;
+    NSStackView* text = OpenArcStack(@[ name, detail ], NSUserInterfaceLayoutOrientationVertical, 1);
+    NSStackView* row = OpenArcStack(@[ icon, text, [[NSView alloc] init], arrow ],
+                                    NSUserInterfaceLayoutOrientationHorizontal, 12);
+    row.edgeInsets = NSEdgeInsetsMake(8, 10, 8, 10);
+    [row setHuggingPriority:NSLayoutPriorityDefaultHigh forOrientation:NSLayoutConstraintOrientationVertical];
+    [self addSubview:row];
+    row.translatesAutoresizingMaskIntoConstraints = NO;
+    [NSLayoutConstraint activateConstraints:@[
+      [row.leadingAnchor constraintEqualToAnchor:self.leadingAnchor],
+      [row.trailingAnchor constraintEqualToAnchor:self.trailingAnchor],
+      [row.topAnchor constraintEqualToAnchor:self.topAnchor],
+      [row.bottomAnchor constraintEqualToAnchor:self.bottomAnchor], [icon.widthAnchor constraintEqualToConstant:24]
+    ]];
+    self.accessibilityElement = YES;
+    self.accessibilityRole = NSAccessibilityButtonRole;
+    self.accessibilityLabel = title;
+    [self addTrackingArea:[[NSTrackingArea alloc]
+                              initWithRect:NSZeroRect
+                                   options:NSTrackingMouseEnteredAndExited | NSTrackingActiveInKeyWindow |
+                                           NSTrackingInVisibleRect
+                                     owner:self
+                                  userInfo:nil]];
+  }
+  return self;
+}
+
+- (NSView*)hitTest:(NSPoint)point {
+  return NSPointInRect(point, self.frame) ? self : nil;
+}
+
+- (void)updateLayer {
+  NSColor* fill = self.hovered ? NSColor.quaternaryLabelColor
+                               : [NSColor.quaternaryLabelColor colorWithAlphaComponent:0.35];
+  self.layer.backgroundColor = fill.CGColor;
+}
+
+- (BOOL)wantsUpdateLayer {
+  return YES;
+}
+
+- (void)mouseEntered:(NSEvent*)event {
+  self.hovered = YES;
+  self.needsDisplay = YES;
+}
+
+- (void)mouseExited:(NSEvent*)event {
+  self.hovered = NO;
+  self.needsDisplay = YES;
+}
+
+- (void)mouseUp:(NSEvent*)event {
+  if (NSPointInRect([self convertPoint:event.locationInWindow fromView:nil], self.bounds) && self.onClick) {
+    self.onClick();
+  }
+}
+
+- (void)mouseDown:(NSEvent*)event {
+}
+
+- (BOOL)accessibilityPerformPress {
+  if (self.onClick) {
+    self.onClick();
+  }
+  return YES;
+}
+
+@end
+
+/// New Boost from Description's sheet (`BrowserBoostDescriptionSheet`): kinds of Boosts to start from, then examples
+/// and a field for the request. Writing the Boost needs Apple Intelligence, which the shell cannot reach: the sheet
+/// says so and Create stays unavailable, as the Mac app shows it without Apple Intelligence.
+@interface OpenArcBoostDescriptionSheet : NSViewController
+@property(nonatomic) NSString* host;
+@property(nonatomic) NSString* unavailable;
+@property(nonatomic) NSStackView* stack;
+@property(nonatomic) NSTextField* field;
+@property(nonatomic) NSTextField* status;
+@property(nonatomic) NSProgressIndicator* spinner;
+@end
+
+@implementation OpenArcBoostDescriptionSheet
+
+static NSArray<NSArray*>* OpenArcBoostIdeas(void) {
+  return @[
+    @[
+      @"gearshape.2", @"Boost Productivity", @"Streamline the way you read, research and refer to pages.", @[
+        @"Show a reading time estimate at the top of articles", @"Add a button that copies a citation for the page",
+        @"Show the word count of the text I select"
+      ]
+    ],
+    @[
+      @"scope", @"Improve Focus", @"Stay on task and hide what distracts.",
+      @[ @"Hide the comments section", @"Hide sidebars and recommendations", @"Make the site grayscale" ]
+    ],
+    @[
+      @"paintpalette", @"Get Creative", @"Give the site playful twists and touches.", @[
+        @"Give every image rounded corners and a soft shadow", @"Set the text in a classic serif typeface",
+        @"Give the site a soft pastel background"
+      ]
+    ],
+    @[
+      @"hammer", @"Design & Develop", @"Inspect, measure and adjust the page.", @[
+        @"Outline every element to show the layout", @"Show each image's size in pixels over it",
+        @"Label each heading with its level"
+      ]
+    ],
+  ];
+}
+
+- (void)loadView {
+  self.stack = [[NSStackView alloc] init];
+  self.stack.orientation = NSUserInterfaceLayoutOrientationVertical;
+  self.stack.alignment = NSLayoutAttributeLeading;
+  self.stack.spacing = 10;
+  self.stack.edgeInsets = NSEdgeInsetsMake(22, 22, 18, 22);
+  self.stack.translatesAutoresizingMaskIntoConstraints = NO;
+  [self.stack.widthAnchor constraintEqualToConstant:400].active = YES;
+  self.field = [[NSTextField alloc] init];
+  self.field.placeholderString = @"Describe something else…";
+  self.field.accessibilityIdentifier = @"browser.boost-description.field";
+  self.status = OpenArcLabel(@"", 12, NSFontWeightRegular, NSColor.secondaryLabelColor, YES);
+  self.spinner = [[NSProgressIndicator alloc] init];
+  self.spinner.style = NSProgressIndicatorStyleSpinning;
+  self.spinner.controlSize = NSControlSizeSmall;
+  self.view = self.stack;
+  [self showIdeas];
+}
+
+- (void)fill:(NSArray<NSView*>*)views {
+  for (NSView* view in self.stack.arrangedSubviews) {
+    [self.stack removeArrangedSubview:view];
+    [view removeFromSuperview];
+  }
+  for (NSView* view in views) {
+    [self.stack addArrangedSubview:view];
+    view.translatesAutoresizingMaskIntoConstraints = NO;
+    [view.widthAnchor constraintEqualToAnchor:self.stack.widthAnchor constant:-44].active = YES;
+  }
+  // Each step has its own height: the sheet follows it.
+  [self.stack layoutSubtreeIfNeeded];
+  [self.view.window setContentSize:self.stack.fittingSize];
+}
+
+- (NSArray<NSView*>*)headerWithTitle:(NSString*)title detail:(NSString*)detail symbol:(NSString*)symbol {
+  return @[
+    OpenArcSymbolView(symbol, 26, NSFontWeightRegular), OpenArcLabel(title, 17, NSFontWeightBold, NSColor.labelColor, NO),
+    OpenArcLabel(detail, 13, NSFontWeightRegular, NSColor.secondaryLabelColor, YES)
+  ];
+}
+
+- (void)showIdeas {
+  NSMutableArray<NSView*>* views = [[self
+      headerWithTitle:@"Describe a Boost"
+               detail:[NSString stringWithFormat:@"Tell OpenArc how %@ should look or work, and Apple Intelligence "
+                                                 @"writes a Boost for it.",
+                                                 self.host]
+               symbol:@"wand.and.stars"] mutableCopy];
+  __weak OpenArcBoostDescriptionSheet* weakSelf = self;
+  for (NSArray* idea in OpenArcBoostIdeas()) {
+    OpenArcBoostIdeaRow* row = [[OpenArcBoostIdeaRow alloc] initWithSymbol:idea[0] title:idea[1] subtitle:idea[2]];
+    row.onClick = ^{
+      [weakSelf showIdea:idea];
+    };
+    [views addObject:row];
+  }
+  [views addObjectsFromArray:@[ self.field, self.status, [self buttonsWithBack:NO] ]];
+  [self fill:views];
+  self.status.stringValue = self.unavailable;
+  self.status.hidden = NO;
+}
+
+- (void)showIdea:(NSArray*)idea {
+  NSMutableArray<NSView*>* views = [[self headerWithTitle:idea[1] detail:idea[2] symbol:idea[0]] mutableCopy];
+  __weak OpenArcBoostDescriptionSheet* weakSelf = self;
+  for (NSString* example in idea[3]) {
+    OpenArcSheetButton* button = [OpenArcSheetButton buttonWithTitle:example
+                                                              action:^{
+                                                                weakSelf.field.stringValue = example;
+                                                              }];
+    button.bezelStyle = NSBezelStyleRecessed;
+    button.alignment = NSTextAlignmentLeft;
+    [views addObject:button];
+  }
+  [views addObjectsFromArray:@[ self.field, self.status, [self buttonsWithBack:YES] ]];
+  [self fill:views];
+  self.status.hidden = YES;
+  [self.view.window makeFirstResponder:self.field];
+}
+
+- (NSView*)buttonsWithBack:(BOOL)back {
+  __weak OpenArcBoostDescriptionSheet* weakSelf = self;
+  OpenArcSheetButton* cancel = [OpenArcSheetButton buttonWithTitle:@"Cancel"
+                                                            action:^{
+                                                              OpenArcEndSheet(weakSelf);
+                                                            }];
+  cancel.keyEquivalent = @"\e";
+  OpenArcSheetButton* create = [OpenArcSheetButton buttonWithTitle:@"Create"
+                                                            action:^{
+                                                            }];
+  create.keyEquivalent = @"\r";
+  create.enabled = NO;
+  NSMutableArray<NSView*>* views = [@[ self.spinner, [[NSView alloc] init], cancel, create ] mutableCopy];
+  if (back) {
+    [views insertObject:[OpenArcSheetButton buttonWithTitle:@"Back"
+                                                     action:^{
+                                                       [weakSelf showIdeas];
+                                                     }]
+                atIndex:0];
+  }
+  self.spinner.hidden = YES;
+  return OpenArcStack(views, NSUserInterfaceLayoutOrientationHorizontal, 8);
+}
+
+@end
+
+/// Shows New Boost from Description's sheet for `host` over the window holding `view`, saying why it cannot write
+/// one.
+void oa_page_tools_boost_description_sheet(void* view, const char* host, const char* unavailable) {
+  OpenArcBoostDescriptionSheet* controller = [[OpenArcBoostDescriptionSheet alloc] initWithNibName:nil bundle:nil];
+  controller.host = [NSString stringWithUTF8String:host];
+  controller.unavailable = [NSString stringWithUTF8String:unavailable];
+  OpenArcBeginSheet(view, controller, @"Describe a Boost");
+}
+
+// MARK: - Dragging the page's link
+
+/// Dragging the address out of the address row (`BrowserPageLinkDrag`): the page's link, with its title, goes
+/// wherever it is dropped, as a link in Messages or Mail, a `.webloc` on the desktop, or a tab in another window.
+@interface OpenArcPageLinkDrag : NSObject <NSDraggingSource>
+@end
+
+@implementation OpenArcPageLinkDrag
+
+- (NSDragOperation)draggingSession:(NSDraggingSession*)session
+    sourceOperationMaskForDraggingContext:(NSDraggingContext)context {
+  return NSDragOperationCopy | NSDragOperationLink;
+}
+
+@end
+
+/// A capsule with the page's icon and title, as links show while dragged.
+static NSImage* OpenArcLinkDragImage(NSString* title, NSImage* favicon) {
+  NSFont* font = [NSFont systemFontOfSize:13 weight:NSFontWeightMedium];
+  NSString* text = title.length > 60 ? [title substringToIndex:60] : title;
+  NSDictionary* attributes = @{NSFontAttributeName : font, NSForegroundColorAttributeName : NSColor.labelColor};
+  CGFloat textWidth = ceil([text sizeWithAttributes:attributes].width);
+  NSSize size = NSMakeSize(MIN(textWidth, 320) + 44, 28);
+  return [NSImage imageWithSize:size
+                        flipped:NO
+                 drawingHandler:^BOOL(NSRect rect) {
+                   NSBezierPath* capsule = [NSBezierPath bezierPathWithRoundedRect:NSInsetRect(rect, 0.5, 0.5)
+                                                                           xRadius:14
+                                                                           yRadius:14];
+                   [[NSColor.windowBackgroundColor colorWithAlphaComponent:0.95] setFill];
+                   [capsule fill];
+                   [NSColor.separatorColor setStroke];
+                   [capsule stroke];
+                   NSImage* icon = favicon ?: [NSImage imageWithSystemSymbolName:@"globe" accessibilityDescription:nil];
+                   [icon drawInRect:NSMakeRect(10, 6, 16, 16)];
+                   [text drawWithRect:NSMakeRect(32, 7, rect.size.width - 42, 16)
+                              options:NSStringDrawingUsesLineFragmentOrigin | NSStringDrawingTruncatesLastVisibleLine
+                           attributes:attributes];
+                   return YES;
+                 }];
+}
+
+/// Starts dragging `url` with `title` from the window holding `view`, with the event being handled (a drag of the
+/// pointer); `png` is the page's icon, or NULL. False when there is no such event or address.
+bool oa_page_tools_begin_link_drag(void* view, const char* url, const char* title, const uint8_t* png, size_t length) {
+  @autoreleasepool {
+    static OpenArcPageLinkDrag* source;
+    if (!source) {
+      source = [[OpenArcPageLinkDrag alloc] init];
+    }
+    NSView* content = ((__bridge NSView*)view).window.contentView;
+    NSEvent* event = NSApp.currentEvent;
+    NSURL* address = [NSURL URLWithString:[NSString stringWithUTF8String:url]];
+    if (!content || !event || !address.scheme ||
+        (event.type != NSEventTypeLeftMouseDragged && event.type != NSEventTypeLeftMouseDown)) {
+      return false;
+    }
+    NSString* name = [NSString stringWithUTF8String:title];
+    NSPasteboardItem* item = [[NSPasteboardItem alloc] init];
+    [item setString:address.absoluteString forType:NSPasteboardTypeURL];
+    [item setString:address.absoluteString forType:NSPasteboardTypeString];
+    [item setString:name forType:@"public.url-name"];
+    NSImage* favicon = png ? [[NSImage alloc] initWithData:[NSData dataWithBytes:png length:length]] : nil;
+    NSImage* image = OpenArcLinkDragImage(name.length ? name : (address.host ?: address.absoluteString), favicon);
+    NSDraggingItem* dragging = [[NSDraggingItem alloc] initWithPasteboardWriter:item];
+    NSPoint point = [content convertPoint:event.locationInWindow fromView:nil];
+    [dragging setDraggingFrame:NSMakeRect(point.x - 12, point.y - image.size.height / 2, image.size.width,
+                                          image.size.height)
+                      contents:image];
+    NSDraggingSession* session = [content beginDraggingSessionWithItems:@[ dragging ] event:event source:source];
+    session.animatesToStartingPositionsOnCancelOrFail = YES;
+    return true;
+  }
+}

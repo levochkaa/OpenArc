@@ -1,0 +1,311 @@
+//! What the shell's page tools need from the system: the locale's way of writing numbers and amounts, Handoff, and
+//! notifications (`shim/openarc_native_page_tools_mac.m`). Elsewhere each has a plain stand-in.
+
+use std::sync::OnceLock;
+
+#[cfg(target_os = "macos")]
+mod ffi {
+    use std::ffi::{c_char, c_void};
+
+    unsafe extern "C" {
+        pub fn oa_page_tools_number_separators() -> *mut c_char;
+        pub fn oa_page_tools_format_currency(value: f64, code: *const c_char, fraction: i32) -> *mut c_char;
+        pub fn oa_page_tools_currency_name(code: *const c_char) -> *mut c_char;
+        pub fn oa_page_tools_uses_fahrenheit() -> bool;
+        pub fn oa_page_tools_time_zone() -> *mut c_char;
+        pub fn oa_page_tools_language() -> *mut c_char;
+        pub fn oa_page_tools_short_time(minute_of_day: i32) -> *mut c_char;
+        pub fn oa_page_tools_set_activity(view: *mut c_void, url: *const c_char, title: *const c_char);
+        pub fn oa_page_tools_handle_links(open: extern "C" fn(*const c_char));
+        pub fn oa_page_tools_request_notifications();
+        pub fn oa_page_tools_watch_sheet(
+            view: *mut c_void,
+            condition: *const c_char,
+            frequency: i32,
+            minute: i32,
+            existing: bool,
+            done: extern "C" fn(*mut c_void, i32, *const c_char, i32, i32),
+            context: *mut c_void,
+        );
+        pub fn oa_page_tools_boost_description_sheet(
+            view: *mut c_void,
+            host: *const c_char,
+            unavailable: *const c_char,
+        );
+        pub fn oa_page_tools_begin_link_drag(
+            view: *mut c_void,
+            url: *const c_char,
+            title: *const c_char,
+            png: *const u8,
+            length: usize,
+        ) -> bool;
+        pub fn oa_page_tools_notify(
+            identifier: *const c_char,
+            title: *const c_char,
+            body: *const c_char,
+            url: *const c_char,
+        );
+    }
+}
+
+/// A string the shim allocated, taken over and freed.
+#[cfg(target_os = "macos")]
+fn take(pointer: *mut std::ffi::c_char) -> Option<String> {
+    if pointer.is_null() {
+        return None;
+    }
+    // SAFETY: the shim returned a NUL-terminated string from strdup; it is freed after the copy.
+    let text = unsafe { std::ffi::CStr::from_ptr(pointer) }.to_string_lossy().into_owned();
+    unsafe { crate::ffi::oa_native_free(pointer.cast()) };
+    Some(text)
+}
+
+#[cfg(target_os = "macos")]
+fn c_string(text: &str) -> std::ffi::CString {
+    std::ffi::CString::new(text.replace('\0', "")).unwrap_or_default()
+}
+
+/// The locale's thousands separator and decimal mark.
+pub fn number_separators() -> (String, String) {
+    #[cfg(target_os = "macos")]
+    {
+        // SAFETY: no arguments; the answer is ours to free.
+        if let Some(text) = take(unsafe { ffi::oa_page_tools_number_separators() })
+            && let Some((grouping, decimal)) = text.split_once('\n')
+        {
+            return (grouping.to_owned(), decimal.to_owned());
+        }
+    }
+    (",".to_owned(), ".".to_owned())
+}
+
+/// An amount of the currency `code` as the locale writes it, at most `fraction` digits after the mark.
+pub fn format_currency(value: f64, code: &str, fraction: i32) -> String {
+    #[cfg(target_os = "macos")]
+    {
+        let code = c_string(code);
+        // SAFETY: a valid C string; the answer is ours to free.
+        if let Some(text) = take(unsafe { ffi::oa_page_tools_format_currency(value, code.as_ptr(), fraction) }) {
+            return text;
+        }
+    }
+    format!("{value:.*} {code}", fraction.max(0) as usize)
+}
+
+/// The currency's name, as "US Dollar", or its code.
+pub fn currency_name(code: &str) -> String {
+    #[cfg(target_os = "macos")]
+    {
+        let raw = c_string(code);
+        // SAFETY: a valid C string; the answer is ours to free.
+        if let Some(text) = take(unsafe { ffi::oa_page_tools_currency_name(raw.as_ptr()) }) {
+            return text;
+        }
+    }
+    code.to_owned()
+}
+
+/// Whether temperatures show in Fahrenheit.
+pub fn uses_fahrenheit() -> bool {
+    #[cfg(target_os = "macos")]
+    // SAFETY: no arguments.
+    unsafe {
+        ffi::oa_page_tools_uses_fahrenheit()
+    }
+    #[cfg(not(target_os = "macos"))]
+    false
+}
+
+/// The system's time zone, as "Europe/Moscow".
+pub fn time_zone() -> Option<String> {
+    #[cfg(target_os = "macos")]
+    {
+        // SAFETY: no arguments; the answer is ours to free.
+        take(unsafe { ffi::oa_page_tools_time_zone() })
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        std::env::var("TZ")
+            .ok()
+            .or_else(|| std::fs::read_to_string("/etc/timezone").ok().map(|zone| zone.trim().to_owned()))
+    }
+}
+
+/// The locale's language code, as "en".
+pub fn language() -> String {
+    #[cfg(target_os = "macos")]
+    {
+        // SAFETY: no arguments; the answer is ours to free.
+        if let Some(language) = take(unsafe { ffi::oa_page_tools_language() }) {
+            return language;
+        }
+    }
+    std::env::var("LANG").ok().and_then(|lang| lang.get(..2).map(str::to_owned)).unwrap_or_else(|| "en".to_owned())
+}
+
+/// A time of day, in minutes from midnight, as the locale writes a short time ("4:10 PM").
+pub fn short_time(minute_of_day: i32) -> String {
+    #[cfg(target_os = "macos")]
+    {
+        // SAFETY: no pointers; the answer is ours to free.
+        if let Some(text) = take(unsafe { ffi::oa_page_tools_short_time(minute_of_day) }) {
+            return text;
+        }
+    }
+    format!("{}:{:02}", minute_of_day / 60, minute_of_day % 60)
+}
+
+/// macOS: the window holding `view` offers `page` (address and title) to the person's other devices through
+/// Handoff, or nothing for `None`.
+///
+/// # Safety
+///
+/// `view` must be a live NSView in a window, on the main thread.
+#[cfg(target_os = "macos")]
+pub unsafe fn set_activity(view: *mut std::ffi::c_void, page: Option<(&str, &str)>) {
+    let strings = page.map(|(url, title)| (c_string(url), c_string(title)));
+    let (url, title) =
+        strings.as_ref().map_or((std::ptr::null(), c"".as_ptr()), |(url, title)| (url.as_ptr(), title.as_ptr()));
+    // SAFETY: the caller vouches for the view; the strings outlive the call.
+    unsafe { ffi::oa_page_tools_set_activity(view, url, title) }
+}
+
+type LinkHandler = Box<dyn Fn(String) + Send + Sync>;
+
+fn link_handler() -> &'static OnceLock<LinkHandler> {
+    static HANDLER: OnceLock<LinkHandler> = OnceLock::new();
+    &HANDLER
+}
+
+#[cfg(target_os = "macos")]
+extern "C" fn open_link(url: *const std::ffi::c_char) {
+    if url.is_null() {
+        return;
+    }
+    // SAFETY: the shim passes a NUL-terminated string that lives through the call.
+    let url = unsafe { std::ffi::CStr::from_ptr(url) }.to_string_lossy().into_owned();
+    if let Some(handler) = link_handler().get() {
+        handler(url);
+    }
+}
+
+/// Pages handed over from the person's other devices (Handoff) and the pages of clicked Notify Me notifications
+/// go to `handler`, on the main thread. The first handler stays.
+pub fn handle_links(handler: impl Fn(String) + Send + Sync + 'static) {
+    if link_handler().set(Box::new(handler)).is_err() {
+        return;
+    }
+    #[cfg(target_os = "macos")]
+    // SAFETY: a function that lives as long as the process.
+    unsafe {
+        ffi::oa_page_tools_handle_links(open_link)
+    }
+}
+
+/// Asks the person for leave to show notifications, once they have something to be told.
+pub fn request_notifications() {
+    #[cfg(target_os = "macos")]
+    // SAFETY: no arguments.
+    unsafe {
+        ffi::oa_page_tools_request_notifications()
+    }
+}
+
+/// Shows a notification, when the person allowed them; a click opens `url` through [`handle_links`].
+pub fn notify(identifier: &str, title: &str, body: &str, url: &str) {
+    #[cfg(target_os = "macos")]
+    {
+        let [identifier, title, body, url] = [identifier, title, body, url].map(c_string);
+        // SAFETY: valid C strings that outlive the call.
+        unsafe { ffi::oa_page_tools_notify(identifier.as_ptr(), title.as_ptr(), body.as_ptr(), url.as_ptr()) }
+    }
+    #[cfg(not(target_os = "macos"))]
+    let _ = (identifier, title, body, url);
+}
+
+/// What Notify Me's sheet was left with.
+#[derive(Clone, Debug, PartialEq)]
+pub enum WatchSheetAnswer {
+    Cancel,
+    /// Done: what to look for, the frequency's place in the menu (hourly, every 6 hours, daily) and the minute of
+    /// the day a daily check runs at.
+    Save {
+        condition: String,
+        frequency: usize,
+        minute: i32,
+    },
+    /// Stop Notifying.
+    Stop,
+}
+
+/// macOS: Notify Me's sheet over the window holding `view`, filled with a watch's `condition`, `frequency` and
+/// `minute`; `existing` adds Stop Notifying. `done` gets the answer, or nothing when the window shows another sheet.
+///
+/// # Safety
+///
+/// `view` must be a live NSView in a window, on the main thread.
+#[cfg(target_os = "macos")]
+pub unsafe fn watch_sheet(
+    view: *mut std::ffi::c_void,
+    condition: &str,
+    frequency: usize,
+    minute: i32,
+    existing: bool,
+    done: impl FnOnce(WatchSheetAnswer) + 'static,
+) {
+    use std::ffi::{CStr, c_char, c_void};
+    extern "C" fn finish(context: *mut c_void, choice: i32, condition: *const c_char, frequency: i32, minute: i32) {
+        // SAFETY: the box `watch_sheet` leaked, handed back once.
+        let done = unsafe { Box::from_raw(context.cast::<Box<dyn FnOnce(WatchSheetAnswer)>>()) };
+        // SAFETY: the shim passes a NUL-terminated string that lives through the call.
+        let condition = unsafe { CStr::from_ptr(condition) }.to_string_lossy().into_owned();
+        match choice {
+            0 => done(WatchSheetAnswer::Cancel),
+            1 => done(WatchSheetAnswer::Save { condition, frequency: frequency.max(0) as usize, minute }),
+            2 => done(WatchSheetAnswer::Stop),
+            _ => {}
+        }
+    }
+    let condition = c_string(condition);
+    let done: Box<Box<dyn FnOnce(WatchSheetAnswer)>> = Box::new(Box::new(done));
+    // SAFETY: the caller vouches for `view`; the string lives through the call, which copies it; the box comes back
+    // once through `finish`.
+    unsafe {
+        ffi::oa_page_tools_watch_sheet(
+            view,
+            condition.as_ptr(),
+            frequency as i32,
+            minute,
+            existing,
+            finish,
+            Box::into_raw(done).cast(),
+        )
+    }
+}
+
+/// macOS: New Boost from Description's sheet for `host` over the window holding `view`, saying with `unavailable`
+/// why it cannot write the Boost.
+///
+/// # Safety
+///
+/// `view` must be a live NSView in a window, on the main thread.
+#[cfg(target_os = "macos")]
+pub unsafe fn boost_description_sheet(view: *mut std::ffi::c_void, host: &str, unavailable: &str) {
+    let (host, unavailable) = (c_string(host), c_string(unavailable));
+    // SAFETY: the caller vouches for `view`; the strings live through the call, which copies them.
+    unsafe { ffi::oa_page_tools_boost_description_sheet(view, host.as_ptr(), unavailable.as_ptr()) }
+}
+
+/// macOS: starts dragging the page's link (`url`, `title`, its icon as PNG) out of the window holding `view`, with
+/// the pointer's drag being handled; false when it cannot.
+///
+/// # Safety
+///
+/// `view` must be a live NSView in a window, on the main thread, while a mouse event is handled.
+#[cfg(target_os = "macos")]
+pub unsafe fn begin_link_drag(view: *mut std::ffi::c_void, url: &str, title: &str, icon: Option<&[u8]>) -> bool {
+    let (url, title) = (c_string(url), c_string(title));
+    let (png, length) = icon.map_or((std::ptr::null(), 0), |icon| (icon.as_ptr(), icon.len()));
+    // SAFETY: the caller vouches for `view`; the strings and bytes live through the call, which copies them.
+    unsafe { ffi::oa_page_tools_begin_link_drag(view, url.as_ptr(), title.as_ptr(), png, length) }
+}
