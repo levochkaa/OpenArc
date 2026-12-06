@@ -730,7 +730,47 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   controls, a muted still video stopped at 0:05; title glyphs drift by AppKit's 0.1 pt kerning), `pip-back` 0.1 %.
   Left: a press does not shrink a key to 0.95; the gestures and the idle fade are unchecked against AppKit with the
   real pointer.
-- Settings; About; onboarding; import; task manager.
+- Settings (`BrowserSettingsViewController`, `BrowserMaxSettingsViewController`): OpenArc ▸ Settings… (⌘,) opens
+  `ui/settings/` over the browser window, its child, 684 × 650 pt with the title and the row of panes drawn by the
+  shell (symbols at the large symbol scale, dimmed in a window in the background) and each pane's sections in cards.
+  Every setting reads and writes the AppKit interface's key in the app's defaults (`settings/prefs.rs` over
+  `openarc-native`'s `settings`; on Windows and Linux the defaults live in `Preferences` beside the session), the core
+  reads and writes link rules, site searches, content blocking, Max, site permissions and shortcut overrides, and the
+  window redraws when the shell changes a setting elsewhere, and on coming forward. Strings come from the Mac app's
+  `en.lproj/Localizable.strings` (`settings/strings.rs`), the command list from `BrowserKeyboardShortcuts.swift`
+  (`script/gpui_shell/shortcut_catalog.py` writes `settings/shortcut_catalog.rs`). Steps `settings-<pane>`:
+  Accounts 0.9 %, General 1.7 %, Profiles 1.5 %, Max 5.2 %, Links 1.4 %, Shortcuts 3.2 %, Icon 0.8 %, Advanced 1.5 %
+  (the first screen of each pane; text rendering makes most of what remains). What the shell acts on at once: the
+  search engine, Appearance (`set_app_appearance`), Adaptive Dark Mode, the content blocker and its allowed sites,
+  Picture in Picture, haptics, Ask before moving to another profile, Restore windows, the download folder, the
+  temporary tabs' lifetime (kept with the session), the Dock icon. Kept but not acted on by the shell yet: updates and the edition,
+  Theme, sidebar position, the previews, Warn Before Quitting, the blurred background (the shell draws it solid),
+  the split focus ring, Battery Saver, plugins (their switches show off and stay unchangeable: the shell runs no
+  plugins), small-window and Peek options, link rules, sound effects, window dragging, the bookmarks bar and the
+  toolbar, theme sharing, agents, protected video and the engine switches (the shell runs the Chrome engine), Boosts
+  on or off (read at launch), new-document app, recorded shortcuts (the shell's keys stay its own), Max (no Apple
+  Intelligence features yet). Left: Accounts shows the
+  signed-out panel only (no sign-in in the shell); Export Data is unavailable (the recovery export is the AppKit
+  session model's); a profile's Open is unavailable (profiles belong to Spaces in the shell); Update Now reloads the
+  lists the AppKit interface downloaded instead of downloading; Max's banner and feature pictures are drawn by the
+  shim from `BrowserMaxSettingsViewController`'s and `BrowserMaxFeaturePicture`'s code, and its rows sit 3–4 pt
+  lower from the second one on; text fields keep their whole text where AppKit's
+  borderless ones truncate with an ellipsis; light mode is unchecked against AppKit.
+- About (`BrowserAboutView`): `ui/about.rs`, 440 × 420 pt under a transparent 32 pt title bar, a quarter of the free
+  height down the screen as `NSWindow.center` places it, the engine's version from the framework's Info.plist, the
+  credits' links opening in a tab. Step `about` 4.1 % (the copies' names differ: "OpenArc Parity AppKit", "… GPUI").
+- The first-run welcome and Import from Another Browser… (`BrowserOnboardingWindowController`): `ui/onboarding.rs`,
+  at launch while `onboardingCompleted` is off and the session has a tab at most, or with `--show-onboarding`; the
+  blue bookends (grain, the arch mark rasterized from its path, headlines set by AppKit in the rounded heavy face),
+  the import step with the core's detected browsers, their icons and items, the sidebar's side, the default browser
+  and the shortcuts. Steps `onboarding-welcome` 1.1 %, `-import` 2.2 %, `-look` 2.2 %, `-default` 0.6 %, `-done`
+  0.8 %. Left: the import brings site searches only; Spaces, bookmarks, passwords, history, sign-ins and extensions
+  stay with the AppKit interface's importer (the shell has no bookmarks store, and Spaces need the session to take an
+  imported sidebar); Safari's export archive cannot be chosen yet; the steps cut over without the 0.25 s fade.
+- The task manager (`BrowserTaskManagerWindow`): Help ▸ Troubleshooting ▸ Open Task Manager opens
+  `ui/task_manager.rs` with the app's processes (`openarc-native`'s `processes`: the kernel on macOS, `/proc` on
+  Linux), refreshed every 1.5 s, and End Process. Step `task-manager` 7.3 %, nearly all of it the rows, which list
+  each copy's own processes. Left: helpers show by process name, where AppKit names a renderer by its tabs.
 - The mini players over the footer (`BrowserMiniPlayerNSView`): a page with sound in the background, a call or a
   video gets a row with its controls above the dock, and the list ends above it. GPUI: `window/mini_player.rs` over
   `media.rs` (the model's `BrowserTabMedia`: start order, Close until it plays again, two at most, calls first, no
