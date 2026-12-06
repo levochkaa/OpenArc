@@ -185,8 +185,13 @@ final class BrowserMobileTabSwitcherView: UIView, UIScrollViewDelegate, UIGestur
                 cardsLayer.addSubview(card)
             }
         }
-        for entry in entries {
-            if let card = cards[entry.id] { cardsLayer.bringSubviewToFront(card) }
+        // Newer cards over older ones. Cards already in that order stay where
+        // they are, so one leaving keeps its place among them.
+        let order = cardsLayer.subviews.compactMap { view in entries.firstIndex { cards[$0.id] === view } }
+        if order != order.sorted() || order.count != entries.count {
+            for entry in entries {
+                if let card = cards[entry.id] { cardsLayer.bringSubviewToFront(card) }
+            }
         }
         position = clampedPosition(focus)
         setNeedsLayout()
@@ -411,8 +416,8 @@ final class BrowserMobileTabSwitcherView: UIView, UIScrollViewDelegate, UIGestur
 
     private func close(card: Card, id: String, velocity: CGFloat) {
         card.isDetached = true
-        // It leaves over the cards closing the gap.
-        card.superview?.bringSubviewToFront(card)
+        // It leaves in its place among the cards: under the newer ones, over
+        // the older ones closing the gap.
         // The card carries on with the flick's speed, speeds up and slows down
         // again as it goes off the top.
         let target = -card.bounds.height / 2 - 90
