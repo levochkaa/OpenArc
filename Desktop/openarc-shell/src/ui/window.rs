@@ -1108,7 +1108,35 @@ impl BrowserWindow {
         cx.notify();
     }
 
+    /// Closes a tab as a person does: a tab of Today goes to the Archive, as the Mac app archives it.
     fn close_tab_id(&mut self, tab: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let archived = self
+            .session
+            .tab_record(tab)
+            .filter(|record| record.placement == openarc_core::sync::model::CoreTabPlacement::Temporary)
+            .zip(self.session.tab(tab).map(|tab| tab.display_title()));
+        self.close_tab_quietly(tab, window, cx);
+        let (Some((record, title)), Some(storage)) = (archived, &self.storage) else { return };
+        if self.session.tab(tab).is_some() {
+            return;
+        }
+        self.session.prune_today_groups();
+        let entry = openarc_core::sync::model::CoreTabArchiveEntry {
+            id: crate::session::new_id(),
+            tab: record,
+            archived_at: std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map_or(0., |since| since.as_secs_f64()),
+            title: Some(title),
+        };
+        match storage.archive(self.session.snapshot(), entry) {
+            Ok(()) => self.library.archive_revision += 1,
+            Err(error) => log::error!("archiving the tab failed: {error:#}"),
+        }
+    }
+
+    /// Closes a tab without archiving it, as deleting its Space does.
+    fn close_tab_quietly(&mut self, tab: &str, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(live) = self.pages.remove(tab) {
             live.surface.yield_focus();
             self.engine.close(live.page);

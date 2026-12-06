@@ -2132,7 +2132,7 @@ impl BrowserWindow {
                 }
                 SpaceMenuAction::Delete => {
                     for tab in this.session.space_tabs(&space_id) {
-                        this.close_tab_id(&tab, window, cx);
+                        this.close_tab_quietly(&tab, window, cx);
                     }
                     if this.session.delete_space(&space_id) {
                         this.show_current_tab(window, cx);

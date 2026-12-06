@@ -18,10 +18,11 @@ use openarc_core::{
     split_view::CoreSplitTab,
     store::{
         CoreSessionStore,
-        records::{CoreSessionWrite, CoreSessionWriteOrigin},
+        records::{CoreSessionWrite, CoreSessionWriteOrigin, CoreTabArchiveAction},
     },
     sync::model::{
-        CoreFolderSnapshot, CoreSessionSnapshot, CoreSpaceSnapshot, CoreTabPlacement, CoreTabSnapshot,
+        CoreFolderSnapshot, CoreSessionSnapshot, CoreSpaceSnapshot, CoreTabArchiveEntry, CoreTabPlacement,
+        CoreTabSnapshot,
         DEFAULT_SPACE_ICON, DEFAULT_SPACE_ID,
     },
     tab_selection::{CoreListedTab, CoreTabList},
@@ -118,6 +119,25 @@ pub trait SessionStorage {
     }
 
     fn save_today_groups(&self, _groups: &[openarc_core::today_groups::CoreTodayGroup]) {}
+
+    /// Saves the session with a closed tab's archive entry, in one write, as the Mac app archives a tab.
+    fn archive(&self, _snapshot: CoreSessionSnapshot, _entry: CoreTabArchiveEntry) -> Result<()> {
+        Ok(())
+    }
+
+    /// Saves the session with an archived tab restored into it under `tab_id`, consuming the entry.
+    fn restore_archived(&self, _snapshot: CoreSessionSnapshot, _archive_id: &str, _tab_id: &str) -> Result<()> {
+        Ok(())
+    }
+
+    /// The newest archived tabs whose title or address holds `query`, at most `limit`.
+    fn archived(&self, _query: &str, _limit: usize) -> Vec<CoreTabArchiveEntry> {
+        Vec::new()
+    }
+
+    fn remove_archived(&self, _id: &str) -> bool {
+        false
+    }
 }
 
 /// The profile's database, through the core.
@@ -182,6 +202,50 @@ impl SessionStorage for ProfileStorage {
             archive_projection_snapshot: None,
         }])?;
         Ok(())
+    }
+
+    fn archive(&self, snapshot: CoreSessionSnapshot, entry: CoreTabArchiveEntry) -> Result<()> {
+        self.store.write_session_batch(vec![CoreSessionWrite {
+            snapshot,
+            origin: CoreSessionWriteOrigin::Local { sync_move: None },
+            archive_action: Some(CoreTabArchiveAction::Insert { entry }),
+            archive_projection_snapshot: None,
+        }])?;
+        Ok(())
+    }
+
+    fn restore_archived(&self, snapshot: CoreSessionSnapshot, archive_id: &str, tab_id: &str) -> Result<()> {
+        self.store.write_session_batch(vec![CoreSessionWrite {
+            snapshot,
+            origin: CoreSessionWriteOrigin::Local { sync_move: None },
+            archive_action: Some(CoreTabArchiveAction::Restore {
+                archive_id: archive_id.to_owned(),
+                tab_id: tab_id.to_owned(),
+            }),
+            archive_projection_snapshot: None,
+        }])?;
+        Ok(())
+    }
+
+    fn archived(&self, query: &str, limit: usize) -> Vec<CoreTabArchiveEntry> {
+        // The store hands out at most 100 entries a page.
+        let mut entries = Vec::new();
+        let mut cursor = None;
+        while entries.len() < limit {
+            let page_limit = (limit - entries.len()).min(100) as i64;
+            let Ok(page) = self.store.load_archive_page(query.to_owned(), cursor, page_limit) else { break };
+            let done = page.entries.is_empty() || page.next_cursor.is_none();
+            entries.extend(page.entries);
+            cursor = page.next_cursor;
+            if done {
+                break;
+            }
+        }
+        entries
+    }
+
+    fn remove_archived(&self, id: &str) -> bool {
+        self.store.remove_archive_entry(id.to_owned()).unwrap_or(false)
     }
 
     fn load_today_groups(&self) -> Vec<openarc_core::today_groups::CoreTodayGroup> {
@@ -398,6 +462,37 @@ impl Session {
         self.tabs.push(Tab { record, loading: false, can_go_back: false, can_go_forward: false });
         self.select_tab(&id);
         id
+    }
+
+    /// A tab as the session stores it, for the Archive.
+    pub fn tab_record(&self, id: &str) -> Option<CoreTabSnapshot> {
+        self.tab(id).map(|tab| tab.record.clone())
+    }
+
+    /// Restore from the Archive: the page comes back as a new tab last among its Space's other tabs, shown, as the
+    /// Mac app's `restoreArchivedTab` brings it; `None` when its Space is gone.
+    pub fn restore_archived_tab(&mut self, archived: &CoreTabSnapshot) -> Option<TabId> {
+        let space = archived.space_id.clone().filter(|space| self.spaces.iter().any(|known| known.id == *space))?;
+        let id = new_id();
+        let record = CoreTabSnapshot {
+            id: Some(id.clone()),
+            url_string: archived.url_string.clone(),
+            pinned_url_string: None,
+            user_title_override: archived.user_title_override.clone(),
+            placement: CoreTabPlacement::Temporary,
+            space_id: Some(space.clone()),
+            pinned_folder_id: None,
+            pinned_sibling_rank: None,
+            last_activity_timestamp: Some(now().floor()),
+            page_title: archived.page_title.clone(),
+            system_image_name: archived.system_image_name.clone(),
+        };
+        self.tabs.push(Tab { record, loading: false, can_go_back: false, can_go_forward: false });
+        if self.selected_space != space {
+            self.select_space(&space);
+        }
+        self.select_tab(&id);
+        Some(id)
     }
 
     /// Opens a tab after the selected Space's other tabs without showing it.
@@ -1484,7 +1579,7 @@ fn now() -> f64 {
 }
 
 /// A new tab ID: a random UUID, as the Mac app makes them.
-fn new_id() -> String {
+pub(crate) fn new_id() -> String {
     let mut bytes = [0u8; 16];
     getrandom::fill(&mut bytes).expect("the system has randomness");
     bytes[6] = (bytes[6] & 0x0f) | 0x40;

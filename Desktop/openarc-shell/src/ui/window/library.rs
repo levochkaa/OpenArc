@@ -10,6 +10,8 @@ use gpui::{
 };
 
 use super::BrowserWindow;
+use openarc_core::sync::model::CoreTabArchiveEntry;
+
 use crate::{
     engine::{Download, DownloadState},
     session::SidebarRow,
@@ -131,7 +133,12 @@ pub struct LibraryState {
     /// 0 with the sidebar in place, 1 with the Library.
     pub shown: crate::ui::motion::Animated,
     search: Option<Entity<TextInput>>,
-    filter: Option<&'static str>,
+    /// The filter's value: a file kind for Downloads, a Space for Archived Tabs.
+    filter: Option<String>,
+    /// Bumped by every archive and restore, so the archived rows read again.
+    pub archive_revision: u64,
+    /// The archived tabs last read, for the query and revision they were read for.
+    archived: Option<(String, u64, Vec<CoreTabArchiveEntry>)>,
     /// When each download was first seen, for its day.
     pub seen: HashMap<u32, SystemTime>,
 }
@@ -144,6 +151,8 @@ impl Default for LibraryState {
             shown: crate::ui::motion::Animated::new(0.),
             search: None,
             filter: None,
+            archive_revision: 0,
+            archived: None,
             seen: HashMap::new(),
         }
     }
@@ -226,6 +235,24 @@ fn download_detail(download: &Download) -> String {
 enum Row {
     Header(String),
     Download(Download),
+    Archived(CoreTabArchiveEntry),
+}
+
+/// The archived page's address without `https://` and `www.`, its path and query kept; other schemes stay whole.
+fn archive_detail(url: &str) -> String {
+    let mut text = url.to_owned();
+    for prefix in ["https://", "http://"] {
+        if text.to_lowercase().starts_with(prefix) {
+            text = text[prefix.len()..].to_owned();
+            if text.to_lowercase().starts_with("www.") {
+                text = text[4..].to_owned();
+            }
+        }
+    }
+    if text.ends_with('/') && text.trim_end_matches('/').chars().any(|character| character != '/') {
+        text.pop();
+    }
+    text
 }
 
 impl BrowserWindow {
@@ -308,9 +335,40 @@ impl BrowserWindow {
         self.library.search.as_ref().map(|search| search.read(cx).text().trim().to_lowercase()).unwrap_or_default()
     }
 
-    fn library_rows(&self, section: LibrarySection, cx: &Context<Self>) -> Vec<Row> {
+    /// The archived tabs for the query, read again after an archive or restore.
+    fn archived_entries(&mut self, query: &str) -> Vec<CoreTabArchiveEntry> {
+        let revision = self.library.archive_revision;
+        if let Some((cached, cached_revision, entries)) = &self.library.archived
+            && cached == query
+            && *cached_revision == revision
+        {
+            return entries.clone();
+        }
+        let entries = self.storage.as_ref().map(|storage| storage.archived(query, 500)).unwrap_or_default();
+        self.library.archived = Some((query.to_owned(), revision, entries.clone()));
+        entries
+    }
+
+    fn library_rows(&mut self, section: LibrarySection, cx: &Context<Self>) -> Vec<Row> {
         let query = self.library_query(cx);
         let mut rows = Vec::new();
+        if section == LibrarySection::Archive {
+            let mut last: Option<String> = None;
+            for entry in self.archived_entries(&query) {
+                if let Some(space) = &self.library.filter
+                    && entry.tab.space_id.as_deref() != Some(space.as_str())
+                {
+                    continue;
+                }
+                let day =
+                    day_header(SystemTime::UNIX_EPOCH + std::time::Duration::from_secs_f64(entry.archived_at.max(0.)));
+                if last.as_ref() != Some(&day) {
+                    rows.push(Row::Header(day.clone()));
+                    last = Some(day);
+                }
+                rows.push(Row::Archived(entry));
+            }
+        }
         if section == LibrarySection::Downloads {
             let mut last: Option<String> = None;
             // A canceled download left nothing behind to list.
@@ -318,7 +376,7 @@ impl BrowserWindow {
                 if !query.is_empty() && !download.file_name.to_lowercase().contains(&query) {
                     continue;
                 }
-                if let Some(kind) = self.library.filter
+                if let Some(kind) = &self.library.filter
                     && !matches_kind(&download.file_name, kind)
                 {
                     continue;
@@ -514,6 +572,7 @@ impl BrowserWindow {
                     )
                     .into_any_element(),
                 Row::Download(download) => self.render_download_row(&download, list_width, theme, window, cx),
+                Row::Archived(entry) => self.render_archived_row(entry, list_width, theme, window, cx),
             });
         }
         root.child(list).into_any_element()
@@ -677,6 +736,139 @@ impl BrowserWindow {
             .into_any_element()
     }
 
+    fn render_archived_row(
+        &mut self,
+        entry: CoreTabArchiveEntry,
+        width: f32,
+        theme: &Theme,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let id: SharedString = format!("browser.library.archived.{}", entry.id).into();
+        let hovered = self.hovered_row.as_deref() == Some(id.as_ref()) && window.is_window_active();
+        let url = entry.tab.url_string.clone();
+        let detail = archive_detail(&url);
+        let host = url
+            .split_once("://")
+            .map(|(_, rest)| {
+                rest.split(['/', '?', '#']).next().unwrap_or_default().trim_start_matches("www.").to_owned()
+            })
+            .filter(|host| !host.is_empty());
+        let title = entry.title.clone().filter(|title| !title.is_empty()).or(host).unwrap_or_else(|| url.clone());
+        let hover_id = id.clone();
+        let row_width = width - 8.;
+        let restored = entry.clone();
+        let menu_entry = entry.clone();
+        div()
+            .flex_none()
+            .relative()
+            .w(px(width))
+            .h(px(ROW_HEIGHT))
+            .child(
+                div()
+                    .id(id.clone())
+                    .role(Role::Button)
+                    .accessibility_id(id)
+                    .aria_label(title.clone())
+                    .absolute()
+                    .left(px(4.))
+                    .w(px(row_width))
+                    .h(px(ROW_HEIGHT))
+                    .rounded(px(10.))
+                    .when(hovered, |row| row.bg(theme.row_hover))
+                    .child(
+                        div()
+                            .absolute()
+                            .left(px(12.))
+                            .top(px(13.))
+                            .size(px(16.))
+                            .child(super::sidebar::page_icon(&url, theme)),
+                    )
+                    .child(
+                        div()
+                            .absolute()
+                            .left(px(38.))
+                            .top(px(6.))
+                            .w(px((row_width - 38. - 8.).max(0.)))
+                            .h(px(16.))
+                            .text_size(px(13.))
+                            .line_height(line(13.))
+                            .font_weight(FontWeight::MEDIUM)
+                            .text_color(theme.sidebar_row_text)
+                            .truncate()
+                            .child(title),
+                    )
+                    .child(
+                        div()
+                            .absolute()
+                            .left(px(38.))
+                            .top(px(22.))
+                            .w(px((row_width - 38. - 8.).max(0.)))
+                            .h(px(14.))
+                            .text_size(px(11.))
+                            .line_height(line(11.))
+                            .text_color(theme.sidebar_dim_text)
+                            .truncate()
+                            .child(detail),
+                    )
+                    .on_hover(
+                        cx.listener(move |this, hovered: &bool, _, cx| this.set_hovered_row(&hover_id, *hovered, cx)),
+                    )
+                    .on_mouse_down(
+                        MouseButton::Right,
+                        cx.listener(move |this, event: &gpui::MouseDownEvent, window, cx| {
+                            cx.stop_propagation();
+                            this.show_archived_menu(menu_entry.clone(), event.position, window, cx);
+                        }),
+                    )
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        this.restore_archived(&restored, window, cx);
+                        this.close_library(cx);
+                    })),
+            )
+            .into_any_element()
+    }
+
+    /// Restore: the page comes back as a new tab, shown, and leaves the Archive in the same write.
+    fn restore_archived(&mut self, entry: &CoreTabArchiveEntry, window: &mut Window, cx: &mut Context<Self>) {
+        let previous = self.session.selected_space().id.clone();
+        let Some(tab) = self.session.restore_archived_tab(&entry.tab) else { return };
+        if let Some(storage) = &self.storage
+            && let Err(error) = storage.restore_archived(self.session.snapshot(), &entry.id, &tab)
+        {
+            log::error!("restoring the archived tab failed: {error:#}");
+        }
+        self.library.archive_revision += 1;
+        self.space_selected(previous, window, cx);
+        cx.notify();
+    }
+
+    /// An archived tab's menu: Restore and Delete, as the AppKit Library's.
+    fn show_archived_menu(
+        &mut self,
+        entry: CoreTabArchiveEntry,
+        position: gpui::Point<Pixels>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        use openarc_native::MenuItem;
+        let Some(anchor) = crate::platform::MenuAnchor::of(window) else { return };
+        cx.spawn_in(window, async move |this, cx| {
+            let menu = vec![MenuItem::new("Restore", true), MenuItem::new("Delete", true)];
+            let Some(chosen) = anchor.show(position, &menu) else { return };
+            this.update_in(cx, |this, window, cx| {
+                if chosen == 0 {
+                    this.restore_archived(&entry, window, cx);
+                } else if this.storage.as_ref().is_some_and(|storage| storage.remove_archived(&entry.id)) {
+                    this.library.archive_revision += 1;
+                    cx.notify();
+                }
+            })
+            .ok();
+        })
+        .detach();
+    }
+
     fn show_library_filter(
         &mut self,
         section: LibrarySection,
@@ -686,15 +878,17 @@ impl BrowserWindow {
     ) {
         use openarc_native::MenuItem;
         let Some(anchor) = crate::platform::MenuAnchor::of(window) else { return };
-        let mut options: Vec<(String, Option<&'static str>)> =
-            section.filters().iter().map(|(title, value)| ((*title).to_owned(), *value)).collect();
+        let mut options: Vec<(String, Option<String>)> =
+            section.filters().iter().map(|(title, value)| ((*title).to_owned(), value.map(str::to_owned))).collect();
         if section == LibrarySection::Archive {
-            options = vec![("All".to_owned(), None)];
+            options = std::iter::once(("All".to_owned(), None))
+                .chain(self.session.spaces.iter().map(|space| (space.title.clone(), Some(space.id.clone()))))
+                .collect();
         }
         cx.spawn_in(window, async move |this, cx| {
             let menu: Vec<MenuItem> = options.iter().map(|(title, _)| MenuItem::new(title.clone(), true)).collect();
             let Some(chosen) = anchor.show(position, &menu) else { return };
-            let value = options[chosen].1;
+            let value = options[chosen].1.clone();
             this.update(cx, |this, cx| {
                 this.library.filter = value;
                 cx.notify();
@@ -1033,6 +1227,13 @@ fn render_empty_state(section: LibrarySection, width: f32, height: Pixels, theme
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn archived_addresses_drop_their_scheme_and_www() {
+        assert_eq!(archive_detail("https://www.example.com/"), "example.com");
+        assert_eq!(archive_detail("https://example.com/a/b?c=1"), "example.com/a/b?c=1");
+        assert_eq!(archive_detail("file:///tmp/x"), "file:///tmp/x");
+    }
 
     #[test]
     fn days_and_kinds_read_as_the_mac_shows_them() {

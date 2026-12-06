@@ -543,6 +543,13 @@ SCENARIO: list[dict] = [
     {"name": "library-easels", "press": "browser.library.section.easels", "settle": 0.8},
     {"name": "library-spaces", "press": "browser.library.section.spaces", "settle": 1.0},
     {"name": "library-closed", "press": "browser.library.back", "settle": 1.0},
+    # A Today tab closed goes to the Archive; the Library lists it under Today, and a click brings it back.
+    {"name": "archive-select", "press": "browser.sidebar.tab.", "label": "Orange", "settle": 1.0},
+    {"name": "archive-closed", "keys": ["cmd", "w"], "settle": 1.2},
+    {"name": "archive-library", "menubar_press": "Window > Open Library…", "gpui_action": "openarc::ViewLibrary",
+     "capture": "window", "settle": 1.0},
+    {"name": "archive-section", "press": "browser.library.section.archive", "settle": 1.0},
+    {"name": "archive-restored", "press_label_only": "Orange", "settle": 1.5},
     # Tabs ▸ New Folder…: an empty folder after the pinned rows, its name a field at once; then named.
     {"name": "new-folder", "menubar_press": "Tabs > New Folder…", "gpui_action": "openarc::NewFolder",
      "capture": "window", "settle": 1.2},
@@ -633,6 +640,13 @@ def act(step: dict, copy: Copy, sent: dict | None = None) -> str | None:
         moment = copy.type(step["type"])
     if sent is not None:
         sent[copy.kind] = moment
+    if "press_label_only" in step:
+        # A control AppKit gives no identifier, by its label; GPUI builds a new tree once a client asks.
+        pressed = wait_until(lambda: run([str(BIN / "ax"), "presslabel", str(copy.pid), step["press_label_only"]],
+                                         check=False).returncode == 0, 5, 0.5)
+        note_own_input()
+        if not pressed:
+            return f"no button {step['press_label_only']!r}"
     if "press" in step:
         # Rows match by title: each interface gives a restored tab an id of its own.
         elements = [e for e in copy.elements(step["press"]) if e["label"].startswith(step.get("label", ""))]

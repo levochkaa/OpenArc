@@ -341,8 +341,12 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   while the sidebar fades and the page makes room: the column of sections, Exit Library, the window controls, the
   search field and the filter; Downloads by day; a card per Space like its sidebar on its theme, a click going to it
   (`library-open`, `library-downloads`, `library-easels` 0.4 %, `library-spaces` 0.8 %, `library-closed` 0.1 %).
-  Not yet: Archived Tabs' rows (the shell does not archive closed tabs yet), Media's pictures, the cards' drag and
-  menus, and the download rows' menus; Easels, Boosts and Mobile show the empty state, as the shell has none of
+  A Today tab closed by hand goes to the profile's Archive in the same write as the session, as the Mac app archives
+  it (a Space deleted takes its tabs without archiving); Archived Tabs lists them by day with a filter by Space, a
+  click restoring the page as a new tab last in Today, shown, and the row's menu restores or deletes it
+  (`archive-closed`, `archive-section` 0.4 %, `archive-restored` 0.1 %; an archived row shows the page's own icon,
+  where the Mac app falls back to its site's). Not yet: Media's pictures, the cards' drag and menus, and the
+  download rows' menus; Easels, Boosts and Mobile show the empty state, as the shell has none of
   them. The scenario leaves Media out: it reads the Documents and Desktop folders, which stops a copy on a macOS
   permission prompt.
 - Notes, Easels and Boosts editors; Settings; About; onboarding; import; task manager; picture in picture.
