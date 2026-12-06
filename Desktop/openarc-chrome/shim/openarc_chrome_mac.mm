@@ -480,6 +480,33 @@ void oa_chrome_page_evaluate(oa_page_id page,
         }];
 }
 
+/// A picture in sRGB, the colors GPUI draws in: the engine's copy keeps the display's color space, which GPUI
+/// would read as sRGB.
+static NSData* SRGBPNG(NSData* png) {
+  NSBitmapImageRep* picture = png ? [NSBitmapImageRep imageRepWithData:png] : nil;
+  NSBitmapImageRep* converted = [picture bitmapImageRepByConvertingToColorSpace:NSColorSpace.sRGBColorSpace
+                                                               renderingIntent:NSColorRenderingIntentDefault];
+  return [converted representationUsingType:NSBitmapImageFileTypePNG properties:@{}] ?: png;
+}
+
+/// The whole page at most `pixel_width` pixels wide as PNG data, scaled while the engine copies it: the tab
+/// switcher's picture. `done` gets the bytes (NULL and 0 without a page or a picture), on the main thread, once.
+void oa_chrome_page_capture_preview(oa_page_id page,
+                                    double pixel_width,
+                                    void (*done)(void* context, const uint8_t* bytes, size_t length),
+                                    void* context) {
+  id<BrowserChromePage> target = Page(page);
+  if (![target respondsToSelector:@selector(capturePreviewWithMaximumPixelWidth:completion:)]) {
+    done(context, NULL, 0);
+    return;
+  }
+  [target capturePreviewWithMaximumPixelWidth:pixel_width
+                                   completion:^(NSData* engine_png) {
+                                     NSData* png = SRGBPNG(engine_png);
+                                     done(context, static_cast<const uint8_t*>(png.bytes), png.length);
+                                   }];
+}
+
 void oa_chrome_page_set_muted(oa_page_id page, bool muted) {
   [Page(page) setAudioMuted:muted];
 }

@@ -223,6 +223,12 @@ pub trait PageEngine {
         let _ = (page, script);
         done(None);
     }
+    /// The whole page at most `pixel_width` pixels wide as PNG data, for the tab switcher; `None` where the engine
+    /// cannot picture it.
+    fn capture_preview(&self, page: PageId, pixel_width: f64, done: Box<dyn FnOnce(Option<Vec<u8>>)>) {
+        let _ = (page, pixel_width);
+        done(None);
+    }
     fn set_muted(&self, page: PageId, muted: bool) {
         let _ = (page, muted);
     }
@@ -497,6 +503,9 @@ impl PageEngine for ChromeEngine {
 
     fn evaluate(&self, page: PageId, script: &str, done: Box<dyn FnOnce(Option<String>)>) {
         openarc_chrome::evaluate(page, script, done);
+    }
+    fn capture_preview(&self, page: PageId, pixel_width: f64, done: Box<dyn FnOnce(Option<Vec<u8>>)>) {
+        openarc_chrome::capture_preview(page, pixel_width, done);
     }
     fn set_document_scripts(&self, provider: Box<dyn Fn(&str) -> Vec<String>>) {
         openarc_chrome::set_document_scripts(move |_, frame_url, _, _| provider(frame_url));

@@ -94,6 +94,12 @@ unsafe extern "C" {
         done: extern "C" fn(*mut c_void, *const c_char),
         context: *mut c_void,
     );
+    fn oa_chrome_page_capture_preview(
+        page: PageId,
+        pixel_width: f64,
+        done: extern "C" fn(*mut c_void, *const u8, usize),
+        context: *mut c_void,
+    );
     fn oa_chrome_page_set_focus(page: PageId, focus: bool);
     fn oa_chrome_page_close(page: PageId);
     fn oa_chrome_page_find(page: PageId, text: *const c_char, forward: bool, match_case: bool, find_next: bool);
@@ -418,6 +424,20 @@ pub fn evaluate(page: PageId, script: &str, done: impl FnOnce(Option<String>) + 
     let done: Box<Box<dyn FnOnce(Option<String>)>> = Box::new(Box::new(done));
     // SAFETY: the script lives through the call, which copies it; the box comes back once through `finish`.
     unsafe { oa_chrome_page_evaluate(page, script.as_ptr(), finish, Box::into_raw(done).cast()) }
+}
+
+/// The whole page at most `pixel_width` pixels wide as PNG data, scaled while the engine copies it; `None` without
+/// a page or a picture.
+pub fn capture_preview(page: PageId, pixel_width: f64, done: impl FnOnce(Option<Vec<u8>>) + 'static) {
+    extern "C" fn finish(context: *mut c_void, bytes: *const u8, length: usize) {
+        // SAFETY: the box `capture_preview` leaked, handed back once.
+        let done = unsafe { Box::from_raw(context.cast::<Box<dyn FnOnce(Option<Vec<u8>>)>>()) };
+        // SAFETY: the layer passes `length` bytes that live for the call.
+        done((!bytes.is_null() && length > 0).then(|| unsafe { std::slice::from_raw_parts(bytes, length) }.to_vec()));
+    }
+    let done: Box<Box<dyn FnOnce(Option<Vec<u8>>)>> = Box::new(Box::new(done));
+    // SAFETY: an id the layer made, or one it answers with nothing; the box comes back once through `finish`.
+    unsafe { oa_chrome_page_capture_preview(page, pixel_width, finish, Box::into_raw(done).cast()) }
 }
 
 pub fn set_muted(page: PageId, muted: bool) {

@@ -363,6 +363,9 @@ pub struct Session {
     /// Pinned tabs and Favorites closed back to their row: their pages are gone until they are shown again, and a
     /// Split View keeps them as panes it does not show, as the Mac app's `closedPinnedTabIDs`.
     unloaded: std::collections::HashSet<TabId>,
+    /// When the session was restored: a tab saved without a last use counts as used then, as the Mac app restores
+    /// it.
+    restored_at: f64,
 }
 
 impl Session {
@@ -404,6 +407,7 @@ impl Session {
             today_groups: Vec::new(),
             unloaded: Default::default(),
             today_seen: Vec::new(),
+            restored_at: now(),
         };
         session.restore_shown_tabs();
         session
@@ -726,6 +730,38 @@ impl Session {
         let (here, elsewhere): (Vec<&Tab>, Vec<&Tab>) =
             candidates.into_iter().partition(|tab| tab.space_id() == self.selected_space);
         here.into_iter().chain(elsewhere).take(maximum).collect()
+    }
+
+    /// The tab switcher's cards, at most `limit`, as the core orders them: the tab shown, then the tabs picked
+    /// latest, then the rest by last use, leaving out pinned tabs closed back to their rows. Each card is a tab and,
+    /// when it is in a Split View, its panes in order.
+    pub fn switcher_cards(&self, limit: usize) -> Vec<(TabId, Vec<TabId>)> {
+        let id_at = |position: u32| self.tabs.get(position as usize).map(|tab| tab.id().to_owned());
+        let list = CoreTabList::new();
+        let listed = self
+            .tabs
+            .iter()
+            .enumerate()
+            .map(|(index, tab)| CoreListedTab {
+                tab: split_tab(tab),
+                ready: true,
+                // Restored one after another, a later tab counts as used a moment later.
+                last_activity: tab.record.last_activity_timestamp.unwrap_or(self.restored_at + index as f64 * 1e-6),
+                url: tab.record.url_string.clone(),
+                pinned_url: tab.record.pinned_url_string.clone(),
+            })
+            .collect();
+        list.replace(0, 0, listed);
+        list.switcher_cards(
+            self.shown_tab().map(|tab| tab.id().to_owned()),
+            self.selection_history.iter().rev().cloned().collect(),
+            self.unloaded.iter().cloned().collect(),
+            self.split_groups.clone().unwrap_or_default(),
+            u32::try_from(limit).unwrap_or(u32::MAX),
+        )
+        .into_iter()
+        .filter_map(|card| Some((id_at(card.position)?, card.panes.into_iter().filter_map(id_at).collect())))
+        .collect()
     }
 
     /// The selected Space's sidebar rows.
@@ -1913,6 +1949,39 @@ mod tests {
         assert_eq!(session.tab_at_offset(-1).as_deref(), Some("f"));
         session.select_tab("c");
         assert_eq!(session.tab_at_offset(1).as_deref(), Some("f"));
+    }
+
+    #[test]
+    fn the_switcher_lists_the_tab_shown_then_the_latest_picked_with_a_split_as_one_card() {
+        let mut pinned = tab("p", "s", CoreTabPlacement::SpacePinned, "https://pinned.example/");
+        pinned.pinned_url_string = Some("https://pinned.example/".to_owned());
+        let mut session = Session::new(Some(CoreSessionSnapshot {
+            spaces: Some(vec![space("s", None)]),
+            pinned_tab_folders: Some(Vec::new()),
+            tabs: vec![
+                pinned,
+                tab("a", "s", CoreTabPlacement::Temporary, "https://a.example/"),
+                tab("b", "s", CoreTabPlacement::Temporary, "https://b.example/"),
+                tab("c", "s", CoreTabPlacement::Temporary, "https://c.example/"),
+            ],
+            split_groups: None,
+        }));
+        for id in ["p", "a", "b", "c"] {
+            session.select_tab(id);
+        }
+        // A pinned tab closed back to its row has no page to show.
+        session.select_tab("p");
+        assert!(session.close_tab("p"));
+        session.select_tab("a");
+        let ids = |cards: Vec<(TabId, Vec<TabId>)>| cards.into_iter().map(|(id, _)| id).collect::<Vec<_>>();
+        assert_eq!(ids(session.switcher_cards(5)), ["a", "c", "b"]);
+        assert_eq!(ids(session.switcher_cards(2)), ["a", "c"]);
+        assert!(session.open_in_split("b", "a").is_some());
+        session.select_tab("a");
+        let cards = session.switcher_cards(5);
+        assert_eq!(ids(cards.clone()), ["a", "c"]);
+        assert_eq!(cards[0].1, ["a", "b"]);
+        assert!(cards[1].1.is_empty());
     }
 
     #[test]

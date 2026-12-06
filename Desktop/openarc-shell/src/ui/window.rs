@@ -171,6 +171,9 @@ fn reserve_shortcuts(view: &NativeView) {
     view.reserve_action::<PreviousTab>();
     view.reserve_action::<ClearToday>();
     view.reserve_action::<SelectSpace>();
+    view.reserve_action::<crate::ui::tab_switcher::ShowNextTab>();
+    view.reserve_action::<crate::ui::tab_switcher::ShowPreviousTab>();
+    view.reserve_action::<crate::ui::tab_switcher::CancelTabSwitcher>();
 }
 
 /// Keeps the window's shortcuts from pages through the engine, where the page's own window takes the keyboard
@@ -269,6 +272,7 @@ mod mini_player;
 mod notes;
 mod sidebar;
 mod split;
+mod switcher;
 
 impl crate::ui::tooltip::HasTooltips for BrowserWindow {
     fn tooltips(&mut self) -> &mut crate::ui::tooltip::Tooltips {
@@ -406,6 +410,9 @@ pub struct BrowserWindow {
     pane_drag: Option<(String, Option<String>)>,
     /// A sidebar tab held over the page: where it would join it.
     page_drop: Option<split::PageDrop>,
+    /// The tab switcher while Control is held after Control-Tab, and the pictures of the tabs it shows.
+    tab_switcher: Option<crate::ui::tab_switcher::TabSwitcher>,
+    tab_previews: switcher::TabPreviews,
     /// Sites whose sign-ins the shell never asks to keep (Never), for this run.
     never_save_passwords: std::collections::HashSet<String>,
     /// Follows the window's activation: tabs count as viewed only while it is active.
@@ -561,6 +568,8 @@ impl BrowserWindow {
             expanded_split_pane: None,
             pane_drag: None,
             page_drop: None,
+            tab_switcher: None,
+            tab_previews: Default::default(),
             never_save_passwords: Default::default(),
             window_title: String::new(),
             space_pager: Animated::new(0.),
@@ -654,6 +663,13 @@ impl BrowserWindow {
     /// Shows the selected tab's page, creating it the first time, and hides the one shown before.
     fn show_current_tab(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let leaving = self.shown_page.and_then(|page| self.tabs_by_page.get(&page).cloned());
+        // The tab switcher shows the tab left, with its Split View's panes, as the window last showed it.
+        if let Some(left) = &leaving {
+            let shown = self.session.shown_tab().map(|tab| tab.id().to_owned());
+            if shown.is_none_or(|shown| !self.session.shown_split_panes(left).contains(&shown)) {
+                self.capture_tab_previews(&left.clone(), cx);
+            }
+        }
         self.update_picture_in_picture(leaving, cx);
         let Some(tab) = self.session.shown_tab().cloned() else {
             if let Some(previous) = self.shown_page.take() {
@@ -2555,6 +2571,7 @@ impl Render for BrowserWindow {
             self.focus_page(window, cx);
         }
         let command_bar = self.render_command_bar(window, cx);
+        let tab_switcher = self.render_tab_switcher(&theme, window);
         // The sidebar and the page slide together. While they move the page keeps the larger of its two widths,
         // so no gap opens beside it, and takes its final width when they stop.
         let hidden = self.sidebar_hidden.value();
@@ -2648,7 +2665,8 @@ impl Render for BrowserWindow {
         );
         div()
             .id("browser-window")
-            .key_context("BrowserWindow")
+            // The tab switcher's Escape works while it is open.
+            .key_context(if self.tab_switcher.is_some() { "BrowserWindow TabSwitcher" } else { "BrowserWindow" })
             .track_focus(&self.focus_handle)
             .size_full()
             .relative()
@@ -2695,6 +2713,10 @@ impl Render for BrowserWindow {
             .on_action(cx.listener(Self::stop_loading))
             .on_action(cx.listener(Self::next_tab))
             .on_action(cx.listener(Self::previous_tab))
+            .on_action(cx.listener(Self::show_next_tab_in_switcher))
+            .on_action(cx.listener(Self::show_previous_tab_in_switcher))
+            .on_action(cx.listener(Self::cancel_tab_switcher))
+            .on_modifiers_changed(cx.listener(Self::tab_switcher_modifiers_changed))
             .on_action(cx.listener(Self::clear_today))
             .on_action(cx.listener(Self::unpin_tab))
             .on_action(cx.listener(|_, _: &MinimizeWindow, window, _| window.minimize_window()))
@@ -2921,6 +2943,7 @@ impl Render for BrowserWindow {
                 deferred(anchored().position(point(x, y)).child(bar.clone())).with_priority(1)
             }))
             .children(command_bar)
+            .children(tab_switcher)
             // The page takes the mouse wherever it shows, so a resize follows the pointer with an
             // element in front of it.
             .when(self.resizing_sidebar, |root| {
