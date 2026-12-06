@@ -1,0 +1,459 @@
+//! The OpenArc account, as the Mac app's `BrowserAccountStore` keeps it: the signed-in session in the keychain, the
+//! server's sign-in methods and email codes (`BrowserRemoteSyncClient`), and whether this profile syncs with the
+//! account, which the core's sync service decides from the profile's database. No GPUI here.
+//!
+//! Two traits keep the panel apart from where its answers come from: [`AccountServer`] for the server's account API
+//! and [`SyncBinding`] for the profile's sync state. The shell runs no pull or push yet: the transport, the timers and
+//! the appliers plug into [`CoreSyncBinding`]'s service once the sync port comes.
+
+use std::sync::{Arc, Mutex};
+
+use openarc_core::{
+    store::{CoreSessionStore, records::CoreSyncExpirySchedulingState},
+    sync::{
+        model::{CoreSessionSnapshot, CoreSyncBoostEntry, CoreSyncMobileTabEntry},
+        service::{
+            CoreAuthSession, CoreSyncBindingState, CoreSyncContext, CoreSyncFailure, CoreSyncHost, CoreSyncPhase,
+            CoreSyncService, CoreSyncServiceError,
+        },
+    },
+};
+use serde_json::{Value, json};
+
+/// The keychain account of the window profile's session (`BrowserAuthSessionNamespace.defaultProfile`).
+const SESSION_ACCOUNT: &str = "auth-session";
+
+/// A signed-in session (`BrowserAuthSession`), stored as the Mac app's `JSONEncoder` writes it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct AuthSession {
+    pub access_token: String,
+    pub user_id: String,
+    pub user_email: Option<String>,
+    pub device_id: String,
+    pub server_url: Option<String>,
+}
+
+impl AuthSession {
+    fn json(&self) -> Value {
+        let mut value = json!({
+            "accessToken": self.access_token,
+            "userID": self.user_id,
+            "deviceID": self.device_id,
+        });
+        if let Some(email) = &self.user_email {
+            value["userEmail"] = email.clone().into();
+        }
+        if let Some(server) = &self.server_url {
+            value["serverURL"] = server.clone().into();
+        }
+        value
+    }
+
+    fn from_json(value: &Value) -> Option<Self> {
+        let text = |key: &str| value.get(key).and_then(Value::as_str).map(str::to_owned);
+        Some(Self {
+            access_token: text("accessToken")?,
+            user_id: text("userID")?,
+            user_email: text("userEmail"),
+            device_id: text("deviceID")?,
+            server_url: text("serverURL"),
+        })
+    }
+
+    pub fn core(&self) -> CoreAuthSession {
+        CoreAuthSession {
+            access_token: self.access_token.clone(),
+            user_id: self.user_id.clone(),
+            user_email: self.user_email.clone(),
+            device_id: self.device_id.clone(),
+            server_url: self.server_url.clone(),
+        }
+    }
+
+    /// Whether the session came from the server at `base_url` (`BrowserAuthSession.belongs(to:)`).
+    pub fn belongs_to(&self, base_url: &str) -> bool {
+        self.server_url.as_deref().is_some_and(|server| server.trim_end_matches('/') == base_url.trim_end_matches('/'))
+    }
+}
+
+/// The sync server this build talks to (`BrowserSyncConfiguration.current`): `OPENARC_SYNC_BASE_URL`, else the
+/// packaged one, which a copy with a runtime suffix leaves out.
+pub fn base_url() -> Option<String> {
+    if let Ok(url) = std::env::var("OPENARC_SYNC_BASE_URL") {
+        return (!url.is_empty()).then(|| url.trim_end_matches('/').to_owned());
+    }
+    if crate::session::runtime_suffix(std::env::args()).is_some() {
+        return None;
+    }
+    openarc_native::settings::info_string("OpenArcSyncBaseURL")
+        .filter(|url| !url.is_empty())
+        .map(|url| url.trim_end_matches('/').to_owned())
+}
+
+/// The keychain service of the session: the app's bundle identifier with `.sync` (`BrowserAuthSessionStore`).
+fn keychain_service() -> String {
+    let bundle =
+        openarc_native::settings::info_string("CFBundleIdentifier").unwrap_or_else(|| "com.levochkaa.OpenArc".into());
+    format!("{bundle}.sync")
+}
+
+/// The session saved in the keychain.
+pub fn load_session() -> Option<AuthSession> {
+    let data = openarc_native::settings::keychain_data(&keychain_service(), SESSION_ACCOUNT)?;
+    AuthSession::from_json(&serde_json::from_slice(&data).ok()?)
+}
+
+pub fn save_session(session: &AuthSession) -> bool {
+    let data = session.json().to_string();
+    openarc_native::settings::set_keychain_data(&keychain_service(), SESSION_ACCOUNT, "", Some(data.as_bytes()))
+}
+
+pub fn clear_session() -> bool {
+    openarc_native::settings::set_keychain_data(&keychain_service(), SESSION_ACCOUNT, "", None)
+}
+
+/// Why a sign-in step failed (`BrowserAccountSignInError`), as a localization key, or the server's own message.
+#[derive(Clone, Debug, PartialEq)]
+pub enum AccountError {
+    Key(&'static str),
+    Message(String),
+}
+
+/// A link the account shared (`BrowserSharedLink`).
+#[derive(Clone, Debug, PartialEq)]
+pub struct SharedLink {
+    pub id: String,
+    pub kind: String,
+    pub title: String,
+    pub share_url: String,
+    pub item_count: i64,
+}
+
+/// The server's account API the panel uses.
+pub trait AccountServer: Send + Sync {
+    /// The sign-in methods, in the server's order (`apple`, `google`, `github`, `email`).
+    fn providers(&self) -> Result<Vec<String>, AccountError>;
+    /// Sends a code to `email`; the seconds before another can be sent.
+    fn start_email_sign_in(&self, email: &str) -> Result<i64, AccountError>;
+    fn verify_email_sign_in(&self, email: &str, code: &str) -> Result<AuthSession, AccountError>;
+    fn shared_links(&self, session: &AuthSession) -> Result<Vec<SharedLink>, AccountError>;
+    /// Deletes the account on the server, with what it synced there.
+    fn delete_account(&self, session: &AuthSession) -> Result<(), AccountError>;
+}
+
+/// The account API over HTTP (`BrowserRemoteSyncClient`).
+pub struct HttpAccountServer {
+    pub base_url: String,
+}
+
+impl HttpAccountServer {
+    fn send(&self, method: &str, path: &str, body: Option<Value>, token: Option<&str>) -> Option<(u16, Value)> {
+        let url = format!("{}{path}", self.base_url);
+        let authorization = token.map(|token| format!("Bearer {token}"));
+        let mut headers = vec![("Accept", "application/json")];
+        if body.is_some() {
+            headers.push(("Content-Type", "application/json"));
+        }
+        if let Some(authorization) = &authorization {
+            headers.push(("Authorization", authorization.as_str()));
+        }
+        let data = body.map(|body| body.to_string().into_bytes());
+        let (status, answer) = openarc_native::request(method, &url, &headers, data.as_deref())?;
+        Some((status, serde_json::from_slice(&answer).unwrap_or(Value::Null)))
+    }
+
+    /// A sign-in answer's error (`signInError(statusCode:body:rejectedCode:)`).
+    fn sign_in_error(status: u16, body: &Value, rejected: &'static str) -> AccountError {
+        match status {
+            401 => AccountError::Key(rejected),
+            404 | 501 | 503 => AccountError::Key("browser.sync.account.method_unavailable"),
+            429 => AccountError::Key("browser.sync.account.too_many_requests"),
+            _ => body
+                .get("message")
+                .and_then(Value::as_str)
+                .map_or(AccountError::Key("browser.sync.account.provider_failed"), |message| {
+                    AccountError::Message(message.to_owned())
+                }),
+        }
+    }
+
+    fn unreachable() -> AccountError {
+        AccountError::Key("browser.sync.account.provider_failed")
+    }
+}
+
+/// This Mac's name and platform, as the server lists the device (`BrowserSyncDeviceIdentity`).
+fn device_identity() -> (String, String) {
+    let name = std::process::Command::new("/usr/sbin/scutil")
+        .args(["--get", "ComputerName"])
+        .output()
+        .ok()
+        .and_then(|output| String::from_utf8(output.stdout).ok())
+        .map(|name| name.trim().to_owned())
+        .filter(|name| !name.is_empty())
+        .unwrap_or_else(|| "Mac".to_owned());
+    (name, "macOS".to_owned())
+}
+
+impl AccountServer for HttpAccountServer {
+    fn delete_account(&self, session: &AuthSession) -> Result<(), AccountError> {
+        let (status, _) =
+            self.send("DELETE", "/v1/account", None, Some(&session.access_token)).ok_or_else(Self::unreachable)?;
+        match status {
+            204 => Ok(()),
+            401 => Err(AccountError::Key("browser.sync.account.delete_sign_in_again")),
+            _ => Err(AccountError::Key("browser.sync.account.delete_failed")),
+        }
+    }
+
+    fn providers(&self) -> Result<Vec<String>, AccountError> {
+        let (status, body) = self.send("GET", "/v1/auth/providers", None, None).ok_or_else(Self::unreachable)?;
+        if status != 200 {
+            return Err(Self::sign_in_error(status, &body, "browser.sync.account.sign_in_expired"));
+        }
+        Ok(body
+            .get("providers")
+            .and_then(Value::as_array)
+            .map(|providers| providers.iter().filter_map(Value::as_str).map(str::to_owned).collect())
+            .unwrap_or_default())
+    }
+
+    fn start_email_sign_in(&self, email: &str) -> Result<i64, AccountError> {
+        let (status, body) = self
+            .send("POST", "/v1/auth/email/start", Some(json!({ "email": email })), None)
+            .ok_or_else(Self::unreachable)?;
+        if status != 202 {
+            return Err(Self::sign_in_error(status, &body, "browser.sync.account.invalid_email"));
+        }
+        Ok(body.get("resendIn").and_then(Value::as_i64).unwrap_or(60))
+    }
+
+    fn verify_email_sign_in(&self, email: &str, code: &str) -> Result<AuthSession, AccountError> {
+        let (name, platform) = device_identity();
+        let request = json!({ "email": email, "code": code, "deviceName": name, "devicePlatform": platform });
+        let (status, body) =
+            self.send("POST", "/v1/auth/email/verify", Some(request), None).ok_or_else(Self::unreachable)?;
+        if status != 201 {
+            return Err(Self::sign_in_error(status, &body, "browser.sync.account.invalid_code"));
+        }
+        let text = |path: &[&str]| {
+            path.iter().try_fold(&body, |value, key| value.get(key)).and_then(Value::as_str).map(str::to_owned)
+        };
+        Ok(AuthSession {
+            access_token: text(&["accessToken"]).ok_or_else(Self::unreachable)?,
+            user_id: text(&["user", "id"]).ok_or_else(Self::unreachable)?,
+            user_email: text(&["user", "email"]),
+            device_id: text(&["device", "id"]).ok_or_else(Self::unreachable)?,
+            server_url: Some(self.base_url.clone()),
+        })
+    }
+
+    fn shared_links(&self, session: &AuthSession) -> Result<Vec<SharedLink>, AccountError> {
+        let (status, body) =
+            self.send("GET", "/v1/shares", None, Some(&session.access_token)).ok_or_else(Self::unreachable)?;
+        if status != 200 {
+            return Err(Self::sign_in_error(status, &body, "browser.sync.account.sign_in_again"));
+        }
+        Ok(body
+            .get("shares")
+            .and_then(Value::as_array)
+            .map(|shares| {
+                shares
+                    .iter()
+                    .filter_map(|share| {
+                        let text = |key: &str| share.get(key).and_then(Value::as_str).map(str::to_owned);
+                        Some(SharedLink {
+                            id: text("id")?,
+                            kind: text("kind")?,
+                            title: text("title").unwrap_or_default(),
+                            share_url: text("shareURL")?,
+                            item_count: share.get("itemCount").and_then(Value::as_i64).unwrap_or(0),
+                        })
+                    })
+                    .collect()
+            })
+            .unwrap_or_default())
+    }
+}
+
+/// Whether this profile syncs with the signed-in account (`BrowserAccountSyncControlling`).
+pub trait SyncBinding {
+    /// A sign-out happened here, and only a new sign-in may sync again.
+    fn requires_sign_in(&self) -> bool;
+    fn binding_state(&self, session: &AuthSession) -> Result<CoreSyncBindingState, AccountError>;
+    fn complete_authentication(&self, session: &AuthSession) -> Result<(), AccountError>;
+    fn enable(&self, session: &AuthSession) -> Result<(), AccountError>;
+    fn resume(&self, session: &AuthSession) -> Result<(), AccountError>;
+    fn suspend(&self) -> Result<(), AccountError>;
+    fn sign_out(&self) -> Result<(), AccountError>;
+    fn session_did_change(&self, session: Option<&AuthSession>);
+    /// The account is gone from the server: the profile stops syncing and forgets it, keeping its Spaces and tabs.
+    /// Sign-in stays required until `remove_credentials` took the session out of the keychain.
+    fn forget_account(&self, remove_credentials: &dyn Fn() -> bool) -> Result<(), AccountError>;
+}
+
+/// The profile's binding through the core's sync service (`BrowserSyncService`), over the profile's database.
+pub struct CoreSyncBinding {
+    service: Arc<CoreSyncService>,
+    store: Arc<CoreSessionStore>,
+}
+
+impl CoreSyncBinding {
+    pub fn new(store: Arc<CoreSessionStore>, base_url: String) -> Self {
+        let host = Arc::new(ShellSyncHost { base_url, failure: Mutex::new(None) });
+        Self { service: CoreSyncService::new(store.clone(), host, true, 0., 0.), store }
+    }
+
+    fn error(error: CoreSyncServiceError) -> AccountError {
+        AccountError::Key(match error {
+            CoreSyncServiceError::DifferentAccount => "browser.sync.account.different_owner",
+            CoreSyncServiceError::ServerChanged | CoreSyncServiceError::SignInRequired => {
+                "browser.sync.account.sign_in_again"
+            }
+            CoreSyncServiceError::LocalPersistenceBlocked => "browser.session.recovery.retry_message",
+            _ => "browser.sync.account.unavailable",
+        })
+    }
+
+    fn stored(result: impl FnOnce() -> Result<(), openarc_core::store::CoreStoreError>) -> Result<(), AccountError> {
+        result().map_err(|_| AccountError::Key("browser.sync.account.unavailable"))
+    }
+}
+
+impl SyncBinding for CoreSyncBinding {
+    fn requires_sign_in(&self) -> bool {
+        self.service.requires_sign_in().unwrap_or(false)
+    }
+
+    fn binding_state(&self, session: &AuthSession) -> Result<CoreSyncBindingState, AccountError> {
+        self.service.binding_state(session.core()).map_err(Self::error)
+    }
+
+    fn complete_authentication(&self, session: &AuthSession) -> Result<(), AccountError> {
+        self.service.complete_authentication(session.core()).map_err(Self::error)
+    }
+
+    fn enable(&self, session: &AuthSession) -> Result<(), AccountError> {
+        self.service.enable_sync(session.core()).map_err(Self::error)
+    }
+
+    fn resume(&self, session: &AuthSession) -> Result<(), AccountError> {
+        self.service.resume_sync(session.core()).map_err(Self::error)
+    }
+
+    fn suspend(&self) -> Result<(), AccountError> {
+        self.service.account_session_did_change(None);
+        Self::stored(|| self.store.pause_sync())
+    }
+
+    fn sign_out(&self) -> Result<(), AccountError> {
+        self.service.account_session_did_change(None);
+        Self::stored(|| self.store.require_sync_sign_in())
+    }
+
+    fn session_did_change(&self, session: Option<&AuthSession>) {
+        self.service.account_session_did_change(session.map(AuthSession::core));
+    }
+
+    fn forget_account(&self, remove_credentials: &dyn Fn() -> bool) -> Result<(), AccountError> {
+        self.service.account_session_did_change(None);
+        Self::stored(|| self.store.forget_sync_account())?;
+        if !remove_credentials() {
+            return Err(AccountError::Key("browser.sync.account.unavailable"));
+        }
+        Self::stored(|| self.store.allow_sync_sign_in())
+    }
+}
+
+/// What the core's sync service asks of the shell. Its pulls and pushes wait for the sync port: no job runs, so the
+/// appliers and the retry timer are never called yet.
+struct ShellSyncHost {
+    base_url: String,
+    failure: Mutex<Option<String>>,
+}
+
+impl CoreSyncHost for ShellSyncHost {
+    fn base_url(&self) -> String {
+        self.base_url.clone()
+    }
+
+    fn load_session(&self) -> Option<CoreAuthSession> {
+        load_session().map(|session| session.core())
+    }
+
+    fn now(&self) -> f64 {
+        std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0., |now| now.as_secs_f64())
+    }
+
+    fn apply_snapshot(&self, _snapshot: CoreSessionSnapshot) {}
+
+    fn archive_did_change(&self) {}
+
+    fn boosts_did_change(&self) {}
+
+    fn mobile_tabs_did_change(&self) {}
+
+    fn local_boosts(&self) -> Vec<CoreSyncBoostEntry> {
+        Vec::new()
+    }
+
+    fn local_mobile_tabs(&self) -> Vec<CoreSyncMobileTabEntry> {
+        Vec::new()
+    }
+
+    fn expiry_scheduling_state(&self) -> Option<CoreSyncExpirySchedulingState> {
+        None
+    }
+
+    fn refresh_expiry_activity(&self) -> bool {
+        false
+    }
+
+    fn operation_did_succeed(&self, _phase: CoreSyncPhase) {}
+
+    fn report_failure(&self, _phase: CoreSyncPhase, failure: CoreSyncFailure) {
+        *self.failure.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(format!("{failure:?}"));
+    }
+
+    fn schedule_retry(&self, _context: CoreSyncContext) {}
+
+    fn clear_retry(&self) {}
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_session_reads_back_as_the_mac_app_stores_it() {
+        let session = AuthSession {
+            access_token: "token".into(),
+            user_id: "user".into(),
+            user_email: Some("a@example.com".into()),
+            device_id: "device".into(),
+            server_url: Some("http://127.0.0.1:47750".into()),
+        };
+        let stored = r#"{"accessToken":"token","userID":"user","userEmail":"a@example.com","deviceID":"device","serverURL":"http:\/\/127.0.0.1:47750"}"#;
+        assert_eq!(AuthSession::from_json(&serde_json::from_str(stored).unwrap()), Some(session.clone()));
+        assert_eq!(AuthSession::from_json(&session.json()), Some(session.clone()));
+        assert!(session.belongs_to("http://127.0.0.1:47750/"));
+        assert!(!session.belongs_to("https://api.openarc.su"));
+    }
+
+    #[test]
+    fn a_refused_code_and_a_missing_method_read_as_the_mac_app_words_them() {
+        let none = Value::Null;
+        assert_eq!(
+            HttpAccountServer::sign_in_error(401, &none, "browser.sync.account.invalid_code"),
+            AccountError::Key("browser.sync.account.invalid_code")
+        );
+        assert_eq!(
+            HttpAccountServer::sign_in_error(503, &none, "x"),
+            AccountError::Key("browser.sync.account.method_unavailable")
+        );
+        assert_eq!(
+            HttpAccountServer::sign_in_error(400, &json!({ "message": "No." }), "x"),
+            AccountError::Message("No.".into())
+        );
+    }
+}

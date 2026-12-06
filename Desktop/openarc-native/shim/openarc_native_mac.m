@@ -262,6 +262,69 @@ uint8_t* oa_native_fetch(const char* url, size_t* length) {
   }
 }
 
+/// Sends a request and waits for it, off the main thread: `method` to `url` with the `\n`-separated `Name: value`
+/// lines of `headers` and `body_length` bytes of `body`. Writes the answer's status (0 when none came) and returns its
+/// body, which the caller frees with `oa_native_free`; NULL when it has none.
+uint8_t* oa_native_request(const char* method, const char* url, const char* headers, const uint8_t* body,
+                           size_t body_length, int32_t* status, size_t* length) {
+  @autoreleasepool {
+    *status = 0;
+    *length = 0;
+    NSURL* address = [NSURL URLWithString:[NSString stringWithUTF8String:url]];
+    if (!address) {
+      return NULL;
+    }
+    static NSURLSession* session;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+      NSURLSessionConfiguration* configuration = NSURLSessionConfiguration.ephemeralSessionConfiguration;
+      configuration.HTTPCookieStorage = nil;
+      configuration.HTTPShouldSetCookies = NO;
+      configuration.URLCache = nil;
+      configuration.timeoutIntervalForRequest = 20;
+      configuration.timeoutIntervalForResource = 30;
+      session = [NSURLSession sessionWithConfiguration:configuration];
+    });
+    NSMutableURLRequest* request = [NSMutableURLRequest requestWithURL:address];
+    request.HTTPMethod = [NSString stringWithUTF8String:method];
+    for (NSString* line in [[NSString stringWithUTF8String:headers] componentsSeparatedByString:@"\n"]) {
+      NSRange colon = [line rangeOfString:@":"];
+      if (colon.location == NSNotFound) {
+        continue;
+      }
+      NSString* name = [line substringToIndex:colon.location];
+      NSString* value = [[line substringFromIndex:colon.location + 1]
+          stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet];
+      [request setValue:value forHTTPHeaderField:name];
+    }
+    if (body && body_length) {
+      request.HTTPBody = [NSData dataWithBytes:body length:body_length];
+    }
+    __block NSData* answer = nil;
+    __block NSInteger code = 0;
+    dispatch_semaphore_t done = dispatch_semaphore_create(0);
+    NSURLSessionDataTask* task = [session
+        dataTaskWithRequest:request
+          completionHandler:^(NSData* data, NSURLResponse* response, NSError* error) {
+            if (!error && [response isKindOfClass:NSHTTPURLResponse.class]) {
+              code = ((NSHTTPURLResponse*)response).statusCode;
+              answer = data;
+            }
+            dispatch_semaphore_signal(done);
+          }];
+    [task resume];
+    dispatch_semaphore_wait(done, dispatch_time(DISPATCH_TIME_NOW, 31 * NSEC_PER_SEC));
+    *status = (int32_t)code;
+    if (!answer.length) {
+      return NULL;
+    }
+    uint8_t* bytes = malloc(answer.length);
+    memcpy(bytes, answer.bytes, answer.length);
+    *length = answer.length;
+    return bytes;
+  }
+}
+
 /// Fetches a page with a browser's user agent and `Accept`, waiting for it: the body when the answer succeeds, its type
 /// contains `mime` and it is at most `limit` bytes, else NULL. The caller frees it with `oa_native_free`.
 uint8_t* oa_native_fetch_page(const char* url, const char* user_agent, const char* accept, const char* mime,

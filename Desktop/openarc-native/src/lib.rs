@@ -48,6 +48,15 @@ mod ffi {
         pub fn oa_native_free(bytes: *mut c_void);
         pub fn oa_native_hide_window_buttons(view: *mut c_void);
         pub fn oa_native_fetch(url: *const std::ffi::c_char, length: *mut usize) -> *mut u8;
+        pub fn oa_native_request(
+            method: *const std::ffi::c_char,
+            url: *const std::ffi::c_char,
+            headers: *const std::ffi::c_char,
+            body: *const u8,
+            body_length: usize,
+            status: *mut i32,
+            length: *mut usize,
+        ) -> *mut u8;
         pub fn oa_native_fetch_page(
             url: *const std::ffi::c_char,
             user_agent: *const std::ffi::c_char,
@@ -379,6 +388,49 @@ pub fn fetch(url: &str) -> Option<Vec<u8>> {
     #[cfg(not(target_os = "macos"))]
     {
         let _ = url;
+        None
+    }
+}
+
+/// Sends an HTTP request and waits for it (macOS, through the system's URL loading): the answer's status and body,
+/// `None` when no answer came. Call it off the main thread. None elsewhere for now.
+pub fn request(method: &str, url: &str, headers: &[(&str, &str)], body: Option<&[u8]>) -> Option<(u16, Vec<u8>)> {
+    #[cfg(target_os = "macos")]
+    {
+        let lines: Vec<String> = headers.iter().map(|(name, value)| format!("{name}: {value}")).collect();
+        let [Ok(method), Ok(url), Ok(headers)] =
+            [method, url, &lines.join("\n")].map(|text| std::ffi::CString::new(text.as_bytes()))
+        else {
+            return None;
+        };
+        let (body, body_length) = body.map_or((std::ptr::null(), 0), |body| (body.as_ptr(), body.len()));
+        let (mut status, mut length) = (0i32, 0usize);
+        // SAFETY: valid C strings, `body_length` readable bytes or NULL, and live out pointers; the answer's bytes are
+        // freed after the copy.
+        let bytes = unsafe {
+            ffi::oa_native_request(
+                method.as_ptr(),
+                url.as_ptr(),
+                headers.as_ptr(),
+                body,
+                body_length,
+                &mut status,
+                &mut length,
+            )
+        };
+        let answer = if bytes.is_null() {
+            Vec::new()
+        } else {
+            // SAFETY: the layer returned `length` bytes it allocated with malloc.
+            let answer = unsafe { std::slice::from_raw_parts(bytes, length) }.to_vec();
+            unsafe { ffi::oa_native_free(bytes.cast()) };
+            answer
+        };
+        (status > 0).then(|| (status as u16, answer))
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = (method, url, headers, body);
         None
     }
 }

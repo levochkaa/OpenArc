@@ -1,60 +1,371 @@
-//! Accounts: the OpenArc account's sign-in panel and the default browser (`configureAccounts`). The shell signs in
-//! to no account yet: it shows the panel signed out, with the server's state, as the AppKit interface does before a
-//! sign-in.
+//! Accounts: the OpenArc account and the default browser (`configureAccounts`). Signed out, the panel shows the
+//! server's sign-in methods and an email code's steps; signed in, the account with Sign Out, the Sync switch, Delete
+//! Account… and the account's shared links, as the AppKit interface's `refreshAccounts` lays them out. The answers
+//! come through `crate::account`'s traits: the server's API, and the profile's binding in the core's sync service.
 
-use gpui::{AnyElement, Context, FontWeight, IntoElement, ParentElement, Styled, Window, div, px};
+use std::{rc::Rc, sync::Arc, time::Duration};
 
-use super::{SettingsWindow, controls, controls::Colors, refresh, t};
+use gpui::{
+    AnyElement, App, Context, Focusable as _, FontWeight, Global, InteractiveElement as _, IntoElement, ParentElement,
+    Role, SharedString, StatefulInteractiveElement as _, Styled, Window, div, prelude::FluentBuilder as _, px,
+};
+use openarc_core::sync::service::CoreSyncBindingState;
+
+use super::{SettingsWindow, controls, controls::Colors, refresh, t, tf};
+use crate::account::{
+    self, AccountError, AccountServer, AuthSession, CoreSyncBinding, HttpAccountServer, SharedLink, SyncBinding,
+};
+
+/// `BrowserSettingsLayout`: the sign-in column's width, the app icon's and the account's initial's.
+const SIGN_IN_WIDTH: f32 = 280.;
+const ACCOUNT_ICON_SIZE: f32 = 64.;
+const AVATAR_SIZE: f32 = 36.;
+const LARGE_CONTROL_HEIGHT: f32 = 28.;
 
 /// `BrowserHostedService.isEnabled`: this build talks to OpenArc's hosted service, so Accounts shows.
 pub fn hosted_service_enabled() -> bool {
     true
 }
 
-/// Whether the build has a sync server (`BrowserSyncConfiguration.current`): `OPENARC_SYNC_BASE_URL`, else the
-/// packaged one, which a copy with a runtime suffix leaves out.
-fn sync_configured() -> bool {
-    if let Ok(url) = std::env::var("OPENARC_SYNC_BASE_URL") {
-        return !url.is_empty();
+#[derive(Clone, Debug, Default, PartialEq)]
+enum Shares {
+    #[default]
+    Idle,
+    Loading,
+    Loaded(Vec<SharedLink>),
+    Failed(String),
+}
+
+/// The account as the panel shows it (`BrowserAccountStore`'s published state).
+#[derive(Default)]
+struct AccountModel {
+    started: bool,
+    server: Option<Arc<dyn AccountServer>>,
+    binding: Option<Rc<dyn SyncBinding>>,
+    session: Option<AuthSession>,
+    binding_state: Option<CoreSyncBindingState>,
+    providers: Option<Vec<String>>,
+    loading_providers: bool,
+    /// The email a code went to, while the code is typed.
+    email_sign_in: Option<String>,
+    can_resend: bool,
+    signing_in: bool,
+    deleting: bool,
+    last_error: Option<String>,
+    shares: Shares,
+    /// Bumped by each sign-in step, so a late answer of one superseded is dropped.
+    generation: u64,
+}
+
+impl Global for AccountModel {}
+
+fn message(error: &AccountError) -> String {
+    match error {
+        AccountError::Key(key) => t(key),
+        AccountError::Message(message) => message.clone(),
     }
-    crate::session::runtime_suffix(std::env::args()).is_none()
-        && openarc_native::settings::info_string("OpenArcSyncBaseURL").is_some_and(|url| !url.is_empty())
+}
+
+/// The model, set up the first time: the saved session, if it is still this server's, and its binding, with sync
+/// turned on for a profile that has not chosen yet (`BrowserAccountStore.init`, `enablesSyncOnSignIn`).
+fn model(cx: &mut App) -> &mut AccountModel {
+    if !cx.has_global::<AccountModel>() {
+        cx.set_global(AccountModel::default());
+    }
+    if !cx.global::<AccountModel>().started {
+        let base_url = account::base_url();
+        let store = crate::ui::window::windows::front_storage(cx).and_then(|storage| storage.core_store());
+        let state = cx.global_mut::<AccountModel>();
+        state.started = true;
+        if let (Some(base_url), Some(store)) = (base_url, store) {
+            state.server = Some(Arc::new(HttpAccountServer { base_url: base_url.clone() }));
+            let binding: Rc<dyn SyncBinding> = Rc::new(CoreSyncBinding::new(store, base_url.clone()));
+            state.binding = Some(binding.clone());
+            if binding.requires_sign_in() {
+                state.last_error = Some(t("browser.sync.account.sign_in_again"));
+            } else if let Some(session) = account::load_session() {
+                if !session.belongs_to(&base_url) {
+                    state.last_error = Some(t("browser.sync.account.sign_in_again"));
+                } else {
+                    match binding.binding_state(&session) {
+                        Ok(mut binding_state) => {
+                            if binding_state == CoreSyncBindingState::NeedsConsent && binding.enable(&session).is_ok() {
+                                binding_state =
+                                    binding.binding_state(&session).unwrap_or(CoreSyncBindingState::NeedsConsent);
+                            }
+                            if binding_state != CoreSyncBindingState::Paused {
+                                binding.session_did_change(Some(&session));
+                            }
+                            state.session = Some(session);
+                            state.binding_state = Some(binding_state);
+                        }
+                        Err(error) => state.last_error = Some(message(&error)),
+                    }
+                }
+            }
+        }
+    }
+    cx.global_mut::<AccountModel>()
+}
+
+/// Runs a server request off the main thread, then `done` with its answer.
+fn request<T: Send + 'static>(
+    cx: &mut App,
+    work: impl FnOnce(Arc<dyn AccountServer>) -> T + Send + 'static,
+    done: impl FnOnce(T, &mut App) + 'static,
+) {
+    let Some(server) = model(cx).server.clone() else { return };
+    let task = cx.background_executor().spawn(async move { work(server) });
+    cx.spawn(async move |cx| {
+        let answer = task.await;
+        cx.update(|cx| {
+            done(answer, cx);
+            refresh(cx);
+        });
+    })
+    .detach();
+}
+
+fn load_providers(cx: &mut App) {
+    let state = model(cx);
+    if state.loading_providers || state.server.is_none() {
+        return;
+    }
+    state.loading_providers = true;
+    request(
+        cx,
+        |server| server.providers(),
+        |answer, cx| {
+            let state = model(cx);
+            state.loading_providers = false;
+            match answer {
+                Ok(providers) => {
+                    state.providers = Some(providers);
+                    state.last_error = None;
+                }
+                Err(error) => state.last_error = Some(message(&error)),
+            }
+        },
+    );
+}
+
+/// Starts a sign-in step, unless one runs; its generation.
+fn begin_sign_in(cx: &mut App) -> Option<u64> {
+    let state = model(cx);
+    if state.signing_in {
+        return None;
+    }
+    state.signing_in = true;
+    state.generation += 1;
+    Some(state.generation)
+}
+
+fn request_email_code(email: String, cx: &mut App) {
+    let Some(email) = openarc_core::account::sign_in_email(&email) else {
+        model(cx).last_error = Some(t("browser.sync.account.invalid_email"));
+        refresh(cx);
+        return;
+    };
+    let Some(generation) = begin_sign_in(cx) else { return };
+    refresh(cx);
+    let sent = email.clone();
+    request(
+        cx,
+        move |server| server.start_email_sign_in(&sent),
+        move |answer, cx| {
+            let state = model(cx);
+            if state.generation != generation {
+                return;
+            }
+            state.signing_in = false;
+            match answer {
+                Ok(resend_in) => {
+                    state.email_sign_in = Some(email);
+                    state.can_resend = false;
+                    state.last_error = None;
+                    // Another code can be asked for once the server allows it.
+                    cx.spawn(async move |cx| {
+                        cx.background_executor().timer(Duration::from_secs(resend_in.max(0) as u64)).await;
+                        cx.update(|cx| {
+                            let state = model(cx);
+                            if state.generation == generation && state.email_sign_in.is_some() {
+                                state.can_resend = true;
+                                refresh(cx);
+                            }
+                        });
+                    })
+                    .detach();
+                }
+                Err(error) => state.last_error = Some(message(&error)),
+            }
+        },
+    );
+}
+
+fn sign_in_with_code(code: String, cx: &mut App) {
+    let Some(email) = model(cx).email_sign_in.clone() else { return };
+    // Codes pasted from the email may carry spaces.
+    let Some(code) = openarc_core::account::sign_in_code(&code) else {
+        model(cx).last_error = Some(t("browser.sync.account.invalid_code"));
+        refresh(cx);
+        return;
+    };
+    let Some(generation) = begin_sign_in(cx) else { return };
+    refresh(cx);
+    request(
+        cx,
+        move |server| server.verify_email_sign_in(&email, &code),
+        move |answer, cx| {
+            let state = model(cx);
+            if state.generation != generation {
+                return;
+            }
+            state.signing_in = false;
+            match answer.and_then(|session| complete_sign_in(session, cx)) {
+                Ok(()) => {
+                    let state = model(cx);
+                    state.email_sign_in = None;
+                    state.can_resend = false;
+                    state.shares = Shares::Idle;
+                }
+                Err(error) => model(cx).last_error = Some(message(&error)),
+            }
+        },
+    );
+}
+
+/// Saves the session and binds the profile to it, turning sync on: signing in is the consent (`completeSignIn`).
+fn complete_sign_in(session: AuthSession, cx: &mut App) -> Result<(), AccountError> {
+    let state = model(cx);
+    let Some(binding) = state.binding.clone() else {
+        return Err(AccountError::Key("browser.sync.account.unavailable"));
+    };
+    if !account::base_url().is_some_and(|base_url| session.belongs_to(&base_url)) {
+        return Err(AccountError::Key("browser.sync.account.sign_in_again"));
+    }
+    if binding.binding_state(&session)? == CoreSyncBindingState::DifferentAccount {
+        return Err(AccountError::Key("browser.sync.account.different_owner"));
+    }
+    if !account::save_session(&session) {
+        return Err(AccountError::Key("browser.sync.account.unavailable"));
+    }
+    binding.complete_authentication(&session)?;
+    let mut binding_state = binding.binding_state(&session)?;
+    state.last_error = None;
+    if binding_state == CoreSyncBindingState::NeedsConsent {
+        // A profile that cannot start syncing still signs in and offers Enable.
+        match binding.enable(&session) {
+            Ok(()) => binding_state = binding.binding_state(&session)?,
+            Err(error) => state.last_error = Some(message(&error)),
+        }
+    }
+    binding.session_did_change(Some(&session));
+    state.session = Some(session);
+    state.binding_state = Some(binding_state);
+    Ok(())
+}
+
+fn cancel_email_sign_in(cx: &mut App) {
+    let state = model(cx);
+    state.generation += 1;
+    state.signing_in = false;
+    state.email_sign_in = None;
+    state.can_resend = false;
+    state.last_error = None;
+    refresh(cx);
+}
+
+/// The Sync switch, and Enable: on adopts or resumes the profile, off pauses it (`setSyncEnabled`).
+fn set_sync_enabled(enabled: bool, cx: &mut App) {
+    let state = model(cx);
+    let (Some(session), Some(binding)) = (state.session.clone(), state.binding.clone()) else { return };
+    let result = match openarc_core::account::sync_switch_action(enabled, state.binding_state) {
+        openarc_core::account::CoreSyncSwitchAction::Enable => binding.enable(&session),
+        openarc_core::account::CoreSyncSwitchAction::Resume => binding.resume(&session),
+        openarc_core::account::CoreSyncSwitchAction::Pause => binding.suspend(),
+        openarc_core::account::CoreSyncSwitchAction::Nothing => return,
+    };
+    match result.and_then(|()| binding.binding_state(&session)) {
+        Ok(binding_state) => {
+            if binding_state == CoreSyncBindingState::Enabled {
+                binding.session_did_change(Some(&session));
+            }
+            state.binding_state = Some(binding_state);
+            state.last_error = None;
+        }
+        Err(error) => state.last_error = Some(message(&error)),
+    }
+    refresh(cx);
+}
+
+/// Requires a new sign-in, then removes the credentials; the profile keeps its owner and cursor (`signOut`).
+fn sign_out(cx: &mut App) {
+    let state = model(cx);
+    state.generation += 1;
+    state.signing_in = false;
+    state.email_sign_in = None;
+    state.session = None;
+    state.binding_state = None;
+    state.last_error = None;
+    state.shares = Shares::Idle;
+    let mut failures = Vec::new();
+    if let Some(binding) = &state.binding {
+        binding.session_did_change(None);
+        if let Err(error) = binding.sign_out() {
+            failures.push(message(&error));
+        }
+    }
+    if !account::clear_session() {
+        failures.push(t("browser.sync.account.unavailable"));
+    }
+    if !failures.is_empty() {
+        state.last_error = Some(failures.join("\n"));
+    }
+    refresh(cx);
+}
+
+fn load_shares(cx: &mut App) {
+    let state = model(cx);
+    let Some(session) = state.session.clone() else { return };
+    if state.shares != Shares::Idle {
+        return;
+    }
+    state.shares = Shares::Loading;
+    request(
+        cx,
+        move |server| server.shared_links(&session),
+        |answer, cx| {
+            model(cx).shares = match answer {
+                Ok(links) => Shares::Loaded(links),
+                Err(error) => Shares::Failed(message(&error)),
+            };
+        },
+    );
 }
 
 pub(super) fn render(
     view: &mut SettingsWindow,
     colors: &Colors,
-    _window: &mut Window,
-    _cx: &mut Context<SettingsWindow>,
+    window: &mut Window,
+    cx: &mut Context<SettingsWindow>,
 ) -> Vec<AnyElement> {
-    let icon = view.picture("application-icon", || openarc_native::settings::application_icon_png(64., 2.));
-    let detail = if sync_configured() {
-        t("browser.settings.accounts.sign_in_detail")
+    let signed_in = model(cx).session.is_some();
+    let mut elements = Vec::new();
+    if signed_in {
+        elements.push(controls::card(signed_in_rows(colors, cx), colors).into_any_element());
+        load_shares(cx);
+        elements.push(
+            controls::section(t("browser.settings.shared_links"), shared_link_rows(colors, cx), colors)
+                .into_any_element(),
+        );
     } else {
-        t("browser.sync.account.server_not_configured")
-    };
-    let panel = div()
-        .w_full()
-        .py(px(22.))
-        .flex()
-        .flex_col()
-        .items_center()
-        .child(match icon {
-            Some(icon) => controls::picture(&icon, 64.).into_any_element(),
-            None => div().size(px(64.)).into_any_element(),
-        })
-        .child(div().mt(px(14.)).child(controls::text(
-            t("browser.settings.accounts.sign_in_title"),
-            17.,
-            FontWeight::SEMIBOLD,
-            colors.label,
-        )))
-        .child(div().mt(px(4.)).max_w(px(360.)).text_center().child(controls::text(
-            detail,
-            13.,
-            FontWeight::NORMAL,
-            colors.secondary,
-        )));
+        let state = model(cx);
+        if state.server.is_some() && state.providers.is_none() && state.last_error.is_none() {
+            load_providers(cx);
+        }
+        let panel = sign_in_panel(view, colors, window, cx);
+        elements.push(controls::card(vec![panel], colors).into_any_element());
+    }
     let default_browser = openarc_native::settings::is_default_browser();
     let button = controls::button(
         "browser.settings.default-browser",
@@ -66,8 +377,7 @@ pub(super) fn render(
             refresh(cx);
         },
     );
-    vec![
-        controls::card(vec![panel.into_any_element()], colors).into_any_element(),
+    elements.push(
         controls::section(
             t("browser.settings.default_browser_section"),
             vec![
@@ -83,5 +393,500 @@ pub(super) fn render(
             colors,
         )
         .into_any_element(),
-    ]
+    );
+    elements
+}
+
+/// The signed-in account: its initial in a circle, the address and this device, Sign Out; the binding's row; an
+/// error; Delete Account….
+fn signed_in_rows(colors: &Colors, cx: &mut Context<SettingsWindow>) -> Vec<AnyElement> {
+    let state = model(cx);
+    let Some(session) = state.session.clone() else { return Vec::new() };
+    let binding_state = state.binding_state;
+    let last_error = state.last_error.clone();
+    let deleting = state.deleting;
+    let name = session.user_email.clone().unwrap_or_else(|| t("browser.sync.account.signed_in"));
+    let initial = name.chars().next().map(|initial| initial.to_uppercase().collect::<String>()).unwrap_or_default();
+    let avatar = div()
+        .flex_none()
+        .size(px(AVATAR_SIZE))
+        .rounded_full()
+        .bg(crate::ui::theme::accent_color())
+        .flex()
+        .items_center()
+        .justify_center()
+        .child(controls::text(initial, 16., FontWeight::SEMIBOLD, gpui::white()));
+    let text =
+        div().flex().flex_col().gap(px(2.)).child(controls::text(name, 14., FontWeight::SEMIBOLD, colors.label)).child(
+            controls::text(
+                tf("browser.sync.account.device", &[&session.device_id]),
+                12.,
+                FontWeight::NORMAL,
+                colors.secondary,
+            ),
+        );
+    let sign_out_button = controls::button(
+        "browser.settings.account.sign-out",
+        t("browser.sync.account.sign_out"),
+        true,
+        colors,
+        |window, cx| {
+            sign_out(cx);
+            window.refresh();
+        },
+    );
+    let mut rows = vec![
+        div()
+            .py(px(4.))
+            .child(controls::row(
+                div().flex().flex_row().items_center().gap(px(12.)).child(avatar).child(text),
+                sign_out_button,
+            ))
+            .into_any_element(),
+    ];
+    match binding_state {
+        Some(CoreSyncBindingState::NeedsConsent) => {
+            let enable = controls::button(
+                "browser.settings.account.enable",
+                t("browser.sync.account.enable"),
+                true,
+                colors,
+                |window, cx| {
+                    set_sync_enabled(true, cx);
+                    window.refresh();
+                },
+            );
+            rows.push(
+                controls::row(
+                    controls::title_detail(
+                        t("browser.sync.account.enable"),
+                        Some(t("browser.sync.account.enable_detail")),
+                        colors,
+                    ),
+                    enable,
+                )
+                .into_any_element(),
+            );
+        }
+        Some(CoreSyncBindingState::DifferentAccount) => {
+            rows.push(note(t("browser.sync.account.different_owner"), colors));
+        }
+        Some(state @ (CoreSyncBindingState::Enabled | CoreSyncBindingState::Paused)) => {
+            rows.push(sync_row(state == CoreSyncBindingState::Enabled, colors));
+        }
+        None => {}
+    }
+    if let Some(error) = last_error {
+        rows.push(error_note(error, colors));
+    }
+    let delete = controls::button(
+        "browser.settings.account.delete",
+        t(if deleting { "browser.sync.account.deleting" } else { "browser.sync.account.delete" }),
+        !deleting,
+        colors,
+        |window, cx| {
+            confirm_deletion(cx);
+            window.refresh();
+        },
+    );
+    rows.push(
+        controls::row(
+            // A wrapping label's lines sit 16 pt apart, in the row's height for 15 pt ones.
+            controls::text(t("browser.sync.account.delete_detail"), 12., FontWeight::NORMAL, colors.secondary)
+                .line_height(px(16.))
+                .my(px(-1.)),
+            delete,
+        )
+        .into_any_element(),
+    );
+    rows
+}
+
+/// Sync Sidebar: the switch pauses and resumes the profile's sync, and the line under it says how it stands.
+fn sync_row(on: bool, colors: &Colors) -> AnyElement {
+    let status = if on { t("browser.sync.account.syncing") } else { t("browser.sync.account.paused") };
+    let dot_color = if on { controls::SystemColor::Green.rgba(colors.dark) } else { colors.tertiary };
+    let detail = div()
+        .flex()
+        .flex_row()
+        .items_center()
+        .gap(px(6.))
+        .child(div().flex_none().size(px(7.)).rounded_full().bg(dot_color))
+        .child(controls::text(status, 12., FontWeight::NORMAL, colors.secondary));
+    let label = div()
+        .flex()
+        .flex_col()
+        .gap(px(4.))
+        .child(controls::text(t("browser.sync.account.sync_sidebar"), 13., FontWeight::NORMAL, colors.label))
+        .child(detail);
+    let switch = controls::switch(
+        "browser.settings.account.sync",
+        t("browser.sync.account.sync_sidebar"),
+        on,
+        true,
+        colors,
+        |enabled, window, cx| {
+            set_sync_enabled(enabled, cx);
+            window.refresh();
+        },
+    );
+    controls::row(controls::with_badge(Some("account.sync"), label, colors), switch).into_any_element()
+}
+
+/// A secondary note in a card, 10 pt above and below (`BrowserSettingsViewController.note`).
+fn note(value: String, colors: &Colors) -> AnyElement {
+    div().py(px(10.)).child(controls::text(value, 12., FontWeight::NORMAL, colors.secondary)).into_any_element()
+}
+
+fn error_note(error: String, colors: &Colors) -> AnyElement {
+    let glyph = crate::ui::symbols::symbol("exclamationmark.triangle.fill", 12., crate::ui::symbols::Weight::Regular);
+    div()
+        .py(px(10.))
+        .flex()
+        .flex_row()
+        .items_center()
+        .gap(px(6.))
+        .child(
+            gpui::svg()
+                .path(glyph.path)
+                .w(glyph.size.width)
+                .h(glyph.size.height)
+                .text_color(controls::SystemColor::Red.rgba(colors.dark)),
+        )
+        .child(controls::text(error, 12., FontWeight::NORMAL, colors.secondary))
+        .into_any_element()
+}
+
+/// The account's shared links: a note while they load, when there are none, or when they did not come.
+fn shared_link_rows(colors: &Colors, cx: &mut Context<SettingsWindow>) -> Vec<AnyElement> {
+    match model(cx).shares.clone() {
+        Shares::Idle | Shares::Loading => vec![note(t("browser.settings.shared_links.loading"), colors)],
+        Shares::Failed(message) => {
+            let retry = controls::button(
+                "browser.settings.shared-links.retry",
+                t("browser.settings.shared_links.retry"),
+                true,
+                colors,
+                |window, cx| {
+                    model(cx).shares = Shares::Idle;
+                    load_shares(cx);
+                    window.refresh();
+                },
+            );
+            vec![controls::row(error_note(message, colors), retry).into_any_element()]
+        }
+        Shares::Loaded(links) if links.is_empty() => {
+            vec![note(t("browser.settings.shared_links.empty"), colors)]
+        }
+        Shares::Loaded(links) => links
+            .into_iter()
+            .map(|link| {
+                let url = link.share_url.clone();
+                let copy = controls::button(
+                    SharedString::from(format!("browser.settings.shared-link.copy.{}", link.id)),
+                    t("browser.settings.shared_links.copy"),
+                    true,
+                    colors,
+                    move |_, _| openarc_native::settings::copy_text(&url),
+                );
+                let symbol = match link.kind.as_str() {
+                    "space" => "square.stack",
+                    "folder" => "folder",
+                    _ => "quote.opening",
+                };
+                let glyph = crate::ui::symbols::symbol(symbol, 13., crate::ui::symbols::Weight::Regular);
+                let label = div()
+                    .flex()
+                    .flex_row()
+                    .items_center()
+                    .gap(px(10.))
+                    .child(
+                        gpui::svg()
+                            .path(glyph.path)
+                            .w(glyph.size.width)
+                            .h(glyph.size.height)
+                            .text_color(colors.secondary),
+                    )
+                    .child(controls::title_detail(link.title.clone(), Some(link.share_url.clone()), colors));
+                controls::row(label, copy).into_any_element()
+            })
+            .collect(),
+    }
+}
+
+/// Delete Account…, which asks first; the server deletes the account, then this profile forgets it.
+fn confirm_deletion(cx: &mut App) {
+    let answer = openarc_native::settings::alert(
+        &t("browser.sync.account.delete_title"),
+        &t("browser.sync.account.delete_message"),
+        &[&t("browser.sync.account.delete_confirm"), &t("browser.sync.account.delete_cancel")],
+    );
+    if answer != 0 {
+        return;
+    }
+    let state = model(cx);
+    let Some(session) = state.session.clone() else { return };
+    state.deleting = true;
+    refresh(cx);
+    request(
+        cx,
+        move |server| server.delete_account(&session),
+        |answer, cx| {
+            let state = model(cx);
+            state.deleting = false;
+            match answer {
+                Ok(()) => {
+                    let forgotten = match state.binding.clone() {
+                        Some(binding) => binding.forget_account(&account::clear_session),
+                        None if account::clear_session() => Ok(()),
+                        None => Err(AccountError::Key("browser.sync.account.unavailable")),
+                    };
+                    let state = model(cx);
+                    state.session = None;
+                    state.binding_state = None;
+                    state.shares = Shares::Idle;
+                    state.last_error = forgotten.err().map(|error| message(&error));
+                    openarc_native::settings::alert(
+                        &t("browser.sync.account.deleted_title"),
+                        &t("browser.sync.account.deleted_message"),
+                        &[&t("browser.js_dialog.ok")],
+                    );
+                }
+                Err(error) => state.last_error = Some(message(&error)),
+            }
+        },
+    );
+}
+
+/// Signed out: the app's icon and what an account is for above the server's sign-in methods, all centered.
+fn sign_in_panel(
+    view: &mut SettingsWindow,
+    colors: &Colors,
+    window: &mut Window,
+    cx: &mut Context<SettingsWindow>,
+) -> AnyElement {
+    let icon = view.picture("application-icon", || openarc_native::settings::application_icon_png(64., 2.));
+    let state = model(cx);
+    let configured = state.server.is_some() && state.binding.is_some();
+    let detail = if configured {
+        t("browser.settings.accounts.sign_in_detail")
+    } else if account::base_url().is_none() {
+        t("browser.sync.account.server_not_configured")
+    } else {
+        t("browser.sync.account.unavailable")
+    };
+    let last_error = state.last_error.clone();
+    let mut panel = div()
+        .w_full()
+        .py(px(22.))
+        .flex()
+        .flex_col()
+        .items_center()
+        .child(match icon {
+            Some(icon) => controls::picture(&icon, ACCOUNT_ICON_SIZE).into_any_element(),
+            None => div().size(px(ACCOUNT_ICON_SIZE)).into_any_element(),
+        })
+        .child(div().mt(px(14.)).child(controls::text(
+            t("browser.settings.accounts.sign_in_title"),
+            17.,
+            FontWeight::SEMIBOLD,
+            colors.label,
+        )))
+        .child(div().mt(px(4.)).max_w(px(SIGN_IN_WIDTH + 80.)).text_center().child(controls::text(
+            detail,
+            13.,
+            FontWeight::NORMAL,
+            colors.secondary,
+        )));
+    if configured {
+        let rows = sign_in_rows(view, colors, window, cx);
+        if !rows.is_empty() {
+            panel = panel.child(div().mt(px(18.)).flex().flex_col().items_center().gap(px(10.)).children(rows));
+        }
+    }
+    if let Some(error) = last_error {
+        panel = panel.child(div().mt(px(10.)).max_w(px(SIGN_IN_WIDTH)).text_center().child(controls::text(
+            error,
+            12.,
+            FontWeight::NORMAL,
+            colors.error,
+        )));
+    }
+    panel.into_any_element()
+}
+
+/// A text field as wide as the sign-in column, large, that assistive technology can put the keys in.
+fn sign_in_field(
+    view: &mut SettingsWindow,
+    key: &str,
+    placeholder: &str,
+    colors: &Colors,
+    cx: &mut Context<SettingsWindow>,
+) -> (AnyElement, gpui::Entity<crate::ui::text_input::TextInput>) {
+    let field = view.field(key, "", placeholder, colors, |_, _| {}, cx);
+    let focus = field.read(cx).focus_handle(cx);
+    let id = SharedString::from(format!("browser.settings.account.{key}"));
+    let element = div()
+        .relative()
+        .w(px(SIGN_IN_WIDTH))
+        .h(px(LARGE_CONTROL_HEIGHT))
+        .px(px(6.))
+        .flex()
+        .items_center()
+        .bg(colors.field_fill)
+        .border_1()
+        .border_color(colors.field_stroke)
+        .rounded(px(6.))
+        .text_size(px(13.))
+        .child(field.clone())
+        .child(div().id(id.clone()).role(Role::TextInput).accessibility_id(id).track_focus(&focus).absolute().inset_0())
+        .into_any_element();
+    (element, field)
+}
+
+/// A button as wide as the sign-in column, large like a sheet's.
+fn sign_in_button(
+    id: &str,
+    title: String,
+    enabled: bool,
+    colors: &Colors,
+    press: impl Fn(&mut Window, &mut App) + 'static,
+) -> AnyElement {
+    // A press inside the window's own update reaches no `refresh`: the window draws again itself.
+    let press = move |window: &mut Window, cx: &mut App| {
+        press(window, cx);
+        window.refresh();
+    };
+    controls::button(SharedString::from(format!("browser.settings.account.{id}")), title, enabled, colors, press)
+        .w(px(SIGN_IN_WIDTH))
+        .h(px(LARGE_CONTROL_HEIGHT))
+        .into_any_element()
+}
+
+/// The server's sign-in methods: a button per web provider, then a code sent by email (`signInRows`).
+fn sign_in_rows(
+    view: &mut SettingsWindow,
+    colors: &Colors,
+    _window: &mut Window,
+    cx: &mut Context<SettingsWindow>,
+) -> Vec<AnyElement> {
+    let state = model(cx);
+    let Some(providers) = state.providers.clone() else {
+        if state.last_error.is_none() {
+            return Vec::new();
+        }
+        return vec![sign_in_button(
+            "load-providers",
+            t("browser.sync.account.load_providers"),
+            true,
+            colors,
+            |_, cx| {
+                model(cx).last_error = None;
+                load_providers(cx);
+                refresh(cx);
+            },
+        )];
+    };
+    let enabled = !state.signing_in;
+    let email_sign_in = state.email_sign_in.clone();
+    let can_resend = state.can_resend;
+    let mut rows = Vec::new();
+    for provider in providers.iter().filter(|provider| ["apple", "google", "github"].contains(&provider.as_str())) {
+        // Web sign-in opens the provider's page in the system's authentication session, which the shell has not
+        // got yet: the button shows, unavailable.
+        rows.push(sign_in_button(
+            &format!("continue-with-{provider}"),
+            t(&format!("browser.sync.account.continue_with_{provider}")),
+            false,
+            colors,
+            |_, _| {},
+        ));
+    }
+    if !providers.iter().any(|provider| provider == "email") {
+        return rows;
+    }
+    if !rows.is_empty() {
+        rows.push(
+            div()
+                .w(px(SIGN_IN_WIDTH))
+                .flex()
+                .flex_row()
+                .items_center()
+                .gap(px(10.))
+                .child(div().flex_1().h(px(1.)).bg(colors.separator))
+                .child(controls::text(t("browser.settings.accounts.or"), 12., FontWeight::NORMAL, colors.tertiary))
+                .child(div().flex_1().h(px(1.)).bg(colors.separator))
+                .into_any_element(),
+        );
+    }
+    let Some(email) = email_sign_in else {
+        let (field, entity) = sign_in_field(view, "email", &t("browser.sync.account.email_placeholder"), colors, cx);
+        rows.push(field);
+        rows.push(sign_in_button("send-code", t("browser.sync.account.send_code"), enabled, colors, move |_, cx| {
+            let email = entity.read(cx).text().to_owned();
+            request_email_code(email, cx);
+        }));
+        return rows;
+    };
+    rows.push(
+        div()
+            .max_w(px(SIGN_IN_WIDTH))
+            .text_center()
+            .child(controls::text(
+                tf("browser.sync.account.code_sent", &[&email]),
+                12.,
+                FontWeight::NORMAL,
+                colors.secondary,
+            ))
+            .into_any_element(),
+    );
+    let (field, entity) = sign_in_field(view, "code", &t("browser.sync.account.code_placeholder"), colors, cx);
+    rows.push(field);
+    rows.push(sign_in_button(
+        "sign-in-with-code",
+        t("browser.sync.account.sign_in_with_code"),
+        enabled,
+        colors,
+        move |_, cx| {
+            let code = entity.read(cx).text().to_owned();
+            sign_in_with_code(code, cx);
+        },
+    ));
+    let link = |id: &'static str, title: String, enabled: bool, press: Box<dyn Fn(&mut App)>| {
+        div()
+            .id(SharedString::from(format!("browser.settings.account.{id}")))
+            .role(Role::Button)
+            .accessibility_id(SharedString::from(format!("browser.settings.account.{id}")))
+            .aria_label(SharedString::from(title.clone()))
+            .text_size(px(12.))
+            .text_color(if enabled { controls::SystemColor::Blue.rgba(colors.dark) } else { colors.tertiary })
+            .child(title)
+            .when(enabled, |link| {
+                link.on_click(move |_, window, cx| {
+                    press(cx);
+                    window.refresh();
+                })
+            })
+    };
+    let resend_email = email.clone();
+    rows.push(
+        div()
+            .flex()
+            .flex_row()
+            .gap(px(16.))
+            .child(link(
+                "send-again",
+                t("browser.sync.account.send_again"),
+                enabled && can_resend,
+                Box::new(move |cx| request_email_code(resend_email.clone(), cx)),
+            ))
+            .child(link(
+                "use-different-email",
+                t("browser.sync.account.use_different_email"),
+                true,
+                Box::new(cancel_email_sign_in),
+            ))
+            .into_any_element(),
+    );
+    rows
 }

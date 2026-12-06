@@ -143,6 +143,11 @@ pub trait SessionStorage {
     /// Sets or, with `None`, removes a setting kept with the session.
     fn set_preference(&self, _key: &str, _value: Option<&str>) {}
 
+    /// The profile's database, which the core's sync service reads the account's binding from.
+    fn core_store(&self) -> Option<Arc<CoreSessionStore>> {
+        None
+    }
+
     /// Saves the session with a closed tab's archive entry, in one write, as the Mac app archives a tab.
     fn archive(&self, _snapshot: CoreSessionSnapshot, _entry: CoreTabArchiveEntry) -> Result<()> {
         Ok(())
@@ -241,6 +246,10 @@ impl ProfileStorage {
 }
 
 impl SessionStorage for ProfileStorage {
+    fn core_store(&self) -> Option<Arc<CoreSessionStore>> {
+        Some(self.store.clone())
+    }
+
     fn preference(&self, key: &str) -> Option<String> {
         self.store.preference(key.to_owned()).ok().flatten()
     }
