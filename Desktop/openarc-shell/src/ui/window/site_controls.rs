@@ -901,6 +901,9 @@ impl BrowserWindow {
         if can_edit_boost {
             enabled.push(Key::NewBoost);
         }
+        if self.can_capture_area() {
+            enabled.push(Key::Capture);
+        }
         if tools && cfg!(target_os = "macos") && self.engine.name() == "chrome" {
             enabled.push(Key::CaptureFullPage);
         }
@@ -1075,7 +1078,8 @@ impl BrowserWindow {
                     Key::DarkMode => self.toggle_site_dark_mode(&ToggleSiteDarkMode, window, cx),
                     Key::Summarize => self.summarize_page(&SummarizePage, window, cx),
                     Key::NotifyMe => window.dispatch_action(Box::new(super::WatchPage), cx),
-                    Key::Share | Key::Capture => {}
+                    Key::Capture => self.begin_area_capture(window, cx),
+                    Key::Share => {}
                 }
                 return;
             }

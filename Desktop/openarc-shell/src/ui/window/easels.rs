@@ -217,15 +217,34 @@ impl BrowserWindow {
                 self.schedule_save(cx);
             }
             EaselEvent::Capture => {
-                // Outlining part of a page beside the Easel needs the area capture the shell does not have yet;
-                // without a page beside it, a split opens with the command bar to pick one, as the Mac app does.
-                if self.session.shown_split_panes(tab).len() < 2 {
-                    self.pending_split_anchor = Some(tab.to_owned());
-                    window.dispatch_action(Box::new(super::NewTab), cx);
+                // Part of the page beside the Easel, outlined, joins it; without a page beside it, a split opens
+                // with the command bar to pick one, as the Mac app does.
+                let easel = editor.read(cx).easel_id.clone();
+                let easel_url = easels::url(&easel);
+                let beside = self
+                    .session
+                    .shown_split_panes(tab)
+                    .into_iter()
+                    .find(|pane| self.session.tab(pane).is_some_and(|pane| pane.url() != easel_url));
+                match beside {
+                    Some(page) if self.pages.contains_key(&page) => self.begin_easel_capture(easel, &page, window, cx),
+                    _ => {
+                        self.pending_split_anchor = Some(tab.to_owned());
+                        window.dispatch_action(Box::new(super::NewTab), cx);
+                    }
                 }
             }
         }
         cx.notify();
+    }
+
+    /// Every editor of the Easel shows it again, after a change made outside them.
+    pub(super) fn reload_easel_editors(&self, easel_id: &str, cx: &mut Context<Self>) {
+        for (_, editor, _, _) in &self.easels_state.editors {
+            if editor.read(cx).easel_id == easel_id {
+                editor.update(cx, |editor, cx| editor.reload(cx));
+            }
+        }
     }
 
     /// The sidebar row follows the Easel's title, and the title follows a rename of the row: whichever changed since

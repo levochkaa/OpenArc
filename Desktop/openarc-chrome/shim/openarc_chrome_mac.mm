@@ -596,6 +596,27 @@ void oa_chrome_page_capture_preview(oa_page_id page,
                                    }];
 }
 
+/// A part of the page as shown, at full size, as the engine's PNG data: `x`, `y`, `width` and `height` are fractions of the
+/// page's view, y downward (Capture Area). `done` gets the bytes (NULL and 0 without a page or a picture), on the main
+/// thread, once.
+void oa_chrome_page_capture_region(oa_page_id page,
+                                   double x,
+                                   double y,
+                                   double width,
+                                   double height,
+                                   void (*done)(void* context, const uint8_t* bytes, size_t length),
+                                   void* context) {
+  id<BrowserChromePage> target = Page(page);
+  if (!target) {
+    done(context, NULL, 0);
+    return;
+  }
+  [target capturePictureWithFraction:CGRectMake(x, y, width, height)
+                          completion:^(NSData* png) {
+                            done(context, static_cast<const uint8_t*>(png.bytes), png.length);
+                          }];
+}
+
 void oa_chrome_page_set_muted(oa_page_id page, bool muted) {
   [Page(page) setAudioMuted:muted];
 }

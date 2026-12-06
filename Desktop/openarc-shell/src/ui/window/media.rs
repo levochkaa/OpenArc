@@ -26,6 +26,11 @@ pub fn set_captures(directory: PathBuf) {
     let _ = CAPTURES.set(directory);
 }
 
+/// Where the window's captures are kept, once launch set it.
+pub fn captures_directory() -> Option<PathBuf> {
+    CAPTURES.get().cloned()
+}
+
 /// The folders Media looks in, the ones Settings hides left out (`hiddenMediaSources`): Documents, Desktop, where
 /// screenshots go, the captures and the download folder; each once.
 pub fn folders() -> Vec<PathBuf> {

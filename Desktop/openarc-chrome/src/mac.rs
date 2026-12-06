@@ -103,6 +103,15 @@ unsafe extern "C" {
         done: extern "C" fn(*mut c_void, *const u8, usize),
         context: *mut c_void,
     );
+    fn oa_chrome_page_capture_region(
+        page: PageId,
+        x: f64,
+        y: f64,
+        width: f64,
+        height: f64,
+        done: extern "C" fn(*mut c_void, *const u8, usize),
+        context: *mut c_void,
+    );
     fn oa_chrome_set_request_filter(filter: RequestFilterFunction, context: *mut c_void);
     fn oa_chrome_page_set_focus(page: PageId, focus: bool);
     fn oa_chrome_page_close(page: PageId);
@@ -495,6 +504,21 @@ pub fn capture_preview(page: PageId, pixel_width: f64, done: impl FnOnce(Option<
     let done: Box<Box<dyn FnOnce(Option<Vec<u8>>)>> = Box::new(Box::new(done));
     // SAFETY: an id the layer made, or one it answers with nothing; the box comes back once through `finish`.
     unsafe { oa_chrome_page_capture_preview(page, pixel_width, finish, Box::into_raw(done).cast()) }
+}
+
+/// A part of the page as shown, at full size, as PNG data: `fraction` is x, y, width and height as fractions of the
+/// page's view, y downward (Capture Area). `done` gets `None` without a page or a picture.
+pub fn capture_region(page: PageId, fraction: [f64; 4], done: impl FnOnce(Option<Vec<u8>>) + 'static) {
+    extern "C" fn finish(context: *mut c_void, bytes: *const u8, length: usize) {
+        // SAFETY: the box `capture_region` leaked, handed back once.
+        let done = unsafe { Box::from_raw(context.cast::<Box<dyn FnOnce(Option<Vec<u8>>)>>()) };
+        // SAFETY: the layer passes `length` bytes that live for the call.
+        done((!bytes.is_null() && length > 0).then(|| unsafe { std::slice::from_raw_parts(bytes, length) }.to_vec()));
+    }
+    let done: Box<Box<dyn FnOnce(Option<Vec<u8>>)>> = Box::new(Box::new(done));
+    let [x, y, width, height] = fraction;
+    // SAFETY: an id the layer made, or one it answers with nothing; the box comes back once through `finish`.
+    unsafe { oa_chrome_page_capture_region(page, x, y, width, height, finish, Box::into_raw(done).cast()) }
 }
 
 type RequestFilterFunction = extern "C" fn(*mut c_void, *const c_char, *const c_char, *const c_char, i64) -> bool;

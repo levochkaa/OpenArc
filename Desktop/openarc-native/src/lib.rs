@@ -29,6 +29,8 @@ mod ffi {
         pub fn oa_native_window_number(view: *mut c_void) -> std::ffi::c_long;
         pub fn oa_native_window_number_at(x: f64, y: f64) -> std::ffi::c_long;
         pub fn oa_native_set_app_appearance(preference: *const std::ffi::c_char);
+        pub fn oa_native_send_message(path: *const std::ffi::c_char);
+        pub fn oa_native_open_in_preview(path: *const std::ffi::c_char);
         pub fn oa_native_follow_appearance_preference();
         pub fn oa_native_symbol_png(
             name: *const std::ffi::c_char,
@@ -220,6 +222,30 @@ pub fn set_app_appearance(preference: &str) {
     }
     #[cfg(not(target_os = "macos"))]
     let _ = preference;
+}
+
+/// macOS: Messages' compose window with the file at `path`. Elsewhere a no-op.
+pub fn send_message(path: &str) {
+    #[cfg(target_os = "macos")]
+    {
+        let path = std::ffi::CString::new(path).unwrap_or_default();
+        // SAFETY: the string lives through the call; AppKit on the main thread.
+        unsafe { ffi::oa_native_send_message(path.as_ptr()) }
+    }
+    #[cfg(not(target_os = "macos"))]
+    let _ = path;
+}
+
+/// macOS: opens the file at `path` in Preview, for its Markup. Elsewhere a no-op.
+pub fn open_in_preview(path: &str) {
+    #[cfg(target_os = "macos")]
+    {
+        let path = std::ffi::CString::new(path).unwrap_or_default();
+        // SAFETY: the string lives through the call; AppKit on the main thread.
+        unsafe { ffi::oa_native_open_in_preview(path.as_ptr()) }
+    }
+    #[cfg(not(target_os = "macos"))]
+    let _ = path;
 }
 
 /// macOS: applies the stored appearance setting and follows it from then on, also when another process (the

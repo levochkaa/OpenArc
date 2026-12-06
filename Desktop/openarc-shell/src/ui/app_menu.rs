@@ -7,9 +7,9 @@ use gpui::{Action, KeyBinding, Menu, MenuItem, OsAction, SystemMenuType};
 use super::{
     text_input,
     window::{
-        AddSplitView, BringAllToFront, ChangeSpaceProfile, ClearToday, CloseSplitPane, CloseTab, CloseWindow,
-        CollapseAllFolders, CopyUrl, CopyUrlAsMarkdown, DescribeBoost, DuplicateTab, EditBoost, EditSpaceTheme,
-        EnterFullScreen, ExpandAllFolders, ExpandCurrentSplit, FindInPage, GoBack, GoForward, HideApp,
+        AddSplitView, BringAllToFront, CaptureArea, ChangeSpaceProfile, ClearToday, CloseSplitPane, CloseTab,
+        CloseWindow, CollapseAllFolders, CopyUrl, CopyUrlAsMarkdown, DescribeBoost, DuplicateTab, EditBoost,
+        EditSpaceTheme, EnterFullScreen, ExpandAllFolders, ExpandCurrentSplit, FindInPage, GoBack, GoForward, HideApp,
         HideDistractingItems, HideOtherApps, ManageSpaces, MinimizeWindow, NewEasel, NewFolder, NewNote,
         NewNoteInSplitView, NewSpace, NewTab, NextSpace, NextTab, OpenLocation, PreviousSpace, PreviousTab, Quit,
         Reload, RenameSpace, RenameTab, ReopenClosedTab, ResetTab, SelectSpace, SeparateFromSplit, SeparateSplit,
@@ -50,6 +50,8 @@ pub struct MenuState {
     pub can_describe_boost: bool,
     /// The page tools work on the shown page; Reader shows and the site is dark, which their items check.
     pub can_use_page_tools: bool,
+    /// Capture… outlines part of the shown page.
+    pub can_capture_area: bool,
     pub reader_shown: bool,
     pub site_dark_mode_on: bool,
 }
@@ -90,6 +92,7 @@ pub fn key_bindings(primary: &str) -> Vec<KeyBinding> {
             KeyBinding::new("cmd-m", MinimizeWindow, None),
             KeyBinding::new("ctrl-cmd-f", EnterFullScreen, None),
             KeyBinding::new("ctrl-cmd-r", ToggleReader, None),
+            KeyBinding::new("cmd-shift-2", CaptureArea, None),
             KeyBinding::new("ctrl-shift-n", NewNote, None),
             KeyBinding::new("ctrl-alt-n", NewNoteInSplitView, None),
         ]);
@@ -107,7 +110,6 @@ pub fn key_bindings(primary: &str) -> Vec<KeyBinding> {
         ("cmd-i", "Italic"),
         ("cmd-u", "Underline"),
         ("cmd-shift-t", "Restore Last Closed Tab"),
-        ("cmd-shift-2", "Capture…"),
         ("cmd-shift-s", "Save Page As"),
         ("cmd-p", "Print"),
         ("ctrl-cmd-shift-c", "Copy URL as Quote"),
@@ -192,7 +194,7 @@ pub fn menus(state: &MenuState) -> Vec<Menu> {
             MenuItem::action("Close Tab", CloseTab),
             MenuItem::separator(),
             unavailable("Share…"),
-            unavailable("Capture…"),
+            MenuItem::action("Capture…", CaptureArea).disabled(!state.can_capture_area),
             unavailable("Capture Full Page"),
             unavailable("Capture in Portrait Mode"),
             unavailable("Save Page As"),

@@ -242,6 +242,12 @@ pub trait PageEngine {
         let _ = (page, pixel_width);
         done(None);
     }
+    /// A part of the page as shown, at full size, as PNG data: `fraction` is x, y, width and height as fractions of
+    /// the page's view, y downward (Capture Area); `None` where the engine cannot picture it.
+    fn capture_region(&self, page: PageId, fraction: [f64; 4], done: Box<dyn FnOnce(Option<Vec<u8>>)>) {
+        let _ = (page, fraction);
+        done(None);
+    }
     fn set_muted(&self, page: PageId, muted: bool) {
         let _ = (page, muted);
     }
@@ -553,6 +559,9 @@ impl PageEngine for ChromeEngine {
     }
     fn capture_preview(&self, page: PageId, pixel_width: f64, done: Box<dyn FnOnce(Option<Vec<u8>>)>) {
         openarc_chrome::capture_preview(page, pixel_width, done);
+    }
+    fn capture_region(&self, page: PageId, fraction: [f64; 4], done: Box<dyn FnOnce(Option<Vec<u8>>)>) {
+        openarc_chrome::capture_region(page, fraction, done);
     }
     fn set_document_scripts(&self, provider: Box<dyn Fn(&str) -> Vec<String>>) {
         // As the Mac app's tabs give them: the filter lists' hiding styles, then the site's Boost.

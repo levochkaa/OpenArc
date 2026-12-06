@@ -283,8 +283,7 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   lit) 6.6–6.8 %: nearly all of it is glyph edges of the panel's dense text, and AppKit's material showing a blur
   of the sidebar behind it, which the solid fill does not; `site-controls-reader` and `-dark` 0.15 %. Curves
   (`site-controls-open-motion`, `-close-motion`): open starts with AppKit's frame and peaks within about 10 ms of
-  it, settling some 60 ms sooner; close spans 92 ms in both. Left: area Capture (the Mac app's selection overlay);
-  Summarize needs Apple Intelligence, which the shell can't reach, so Reader's summary says so (Notify Me and New
+  it, settling some 60 ms sooner; close spans 92 ms in both. Left: Summarize needs Apple Intelligence, which the shell can't reach, so Reader's summary says so (Notify Me and New
   Boost from Description open their sheets from `ui/window/page_extras.rs`); on Windows and Linux the panel shows without the Chrome engine's site
   settings, DevTools or the native popover motion. AppKit's own popover fix from the comparison: its connection
   chip cut the last letter of "Not Secure", and a popover shown again while it was still closing came back
@@ -500,6 +499,22 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   player (0.2 s grow, 0.17 s shrink), Capture Area and the capture card, the update toast (spring 0.6 / 0.4, open
   0.33 / 0.7), the sad tab, JavaScript dialogs and HTTP sign-in, before-unload confirmation, site permission
   prompts (`BrowserSitePermissionPromptView`), password prompts, download rename.
+- Capture… (`BrowserAreaCaptureOverlay`, `BrowserCaptureCardView`), from File ▸ Capture… (⇧⌘2) and the site control
+  center's Capture. GPUI (`window/area_capture.rs`): a window of its own over the page (pages cover the browser
+  window's drawing) shows the page's picture (the engine's `capturePreviewWithMaximumPixelWidth:`) in gray at three
+  quarters of its brightness with the hint at its bottom; a drag outlines a part in color with a white line, the
+  element under the pointer (the page's `elementFromPoint`) shows in color in the dark frame with its camera, and a
+  click takes it; Escape or a click beside the page cancels. The part comes from the engine
+  (`capturePictureWithFraction:` through the shim), so nothing asks for screen recording, and opens in the card
+  where it was outlined over the gray page: the Send To menu beside it filters as the person types, arrows and
+  Return choose, and Save to Library (the core's capture store), Copy, Save…, Send via Messages…, Edit (Preview,
+  whose saves come back into the card and the Library), Retake and New Easel do what the Mac app's do. The Easel's
+  capture button outlines on the page beside the Easel in a Split View and the part joins the Easel (in a pane, the
+  pane's page is the one captured). `capture-area` 2.1 % (AppKit's first-time hint about ⇧⌘-dragging over it),
+  `capture-area-closed` 0.2 %, `capture-area-card` 0.6 % (pointer: a real drag over the article), the harness
+  composing the GPUI copy's windows. Left: ⇧⌘-drag on the page itself and that hint (the page's own view takes the
+  pointer before the shell), the copy toast and capture sound after Copy, and the Easel's capture button unchecked
+  in the harness (it needs a Split View with an Easel).
 - The tab switcher. GPUI (`ui/tab_switcher.rs`, `window/switcher.rs`): Control-Tab opens the core's
   `switcher_cards` (the tab shown, the tabs picked latest, then the rest by last use, a tab saved without one counting
   as used when the window restored it; pinned tabs closed back to their rows left out; a Split View one card of its
@@ -687,9 +702,7 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   Comparing them found two AppKit bugs, fixed there: no tool showed selected until another was picked, and Escape
   out of typing left the canvas without the keyboard, so arrows and Delete did nothing. Not yet: Share via…, Save as
   Image… and Copy as Image (shown unavailable: the shell cannot draw the Easel's text into a picture off screen),
-  the capture button's outline on the page beside (the shell has no area capture; without a page beside, it opens
-  the split's command bar as AppKit does) and live captures refreshing from their page (both need the engine's
-  region capture), web addresses dropped from other apps (GPUI's drops carry only files), a live page that scales
+  live captures refreshing from their page, web addresses dropped from other apps (GPUI's drops carry only files), a live page that scales
   with a pinch (the engine page lays out again at the zoomed size; AppKit magnifies its web view), the color
   picker and text menu growing with a pinch, a non-Latin layout finding ⌘B, ⌘I, ⌘U, ⇧⌘X and ⌘K by key position,
   tool tooltips, the cards' press scale, and the color picker, text menu, menus, ⌘K's prompt, link fetching and

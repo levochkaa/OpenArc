@@ -1014,6 +1014,29 @@ void oa_native_share(void* view, double x, double y, double width, double height
   [picker showRelativeToRect:rect ofView:host preferredEdge:NSRectEdgeMinY];
 }
 
+/// Messages' compose window with the file at `path`, as the capture card's Send via Messages… does.
+void oa_native_send_message(const char* path) {
+  NSURL* file = [NSURL fileURLWithPath:@(path ?: "")];
+  NSSharingService* service = [NSSharingService sharingServiceNamed:NSSharingServiceNameComposeMessage];
+  if ([service canPerformWithItems:@[ file ]]) {
+    [service performWithItems:@[ file ]];
+  }
+}
+
+/// Opens the file at `path` in Preview, for its Markup; in the default app when Preview is missing.
+void oa_native_open_in_preview(const char* path) {
+  NSURL* file = [NSURL fileURLWithPath:@(path ?: "")];
+  NSURL* preview = [NSWorkspace.sharedWorkspace URLForApplicationWithBundleIdentifier:@"com.apple.Preview"];
+  if (preview) {
+    [NSWorkspace.sharedWorkspace openURLs:@[ file ]
+                     withApplicationAtURL:preview
+                            configuration:[NSWorkspaceOpenConfiguration configuration]
+                        completionHandler:nil];
+  } else {
+    [NSWorkspace.sharedWorkspace openURL:file];
+  }
+}
+
 /// The system's certificate panel as a sheet on the window of `view`, with the chain of DER certificates, leaf
 /// first, up to its root.
 void oa_native_show_certificates(void* view, const uint8_t* const* certificates, const size_t* lengths, size_t count) {

@@ -1305,7 +1305,7 @@ def play_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
         if step.get("hold"):
             shots = {copy.kind: out / f"{name}.{copy.kind}.png" for copy in copies}
         else:
-            shots = {copy.kind: copy.capture(out / f"{name}.{copy.kind}.png") for copy in copies}
+            shots = {copy.kind: capture_step_window(step, copy, out / f"{name}.{copy.kind}.png") for copy in copies}
         result.update(compare(name, shots["appkit"], shots["gpui"], out))
         return result
     if "record_popup" in step:
@@ -1324,7 +1324,7 @@ def play_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
         if step.get("capture") == "window":
             # The item changes the window, not a popover.
             settle_both(copies, out / f"{name}.settle")
-            shots = {copy.kind: copy.capture(out / f"{name}.{copy.kind}.png") for copy in copies}
+            shots = {copy.kind: capture_step_window(step, copy, out / f"{name}.{copy.kind}.png") for copy in copies}
             result.update(compare(name, shots["appkit"], shots["gpui"], out))
             return result
         if "press_label" in step:
@@ -1438,7 +1438,7 @@ def play_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
         settle_both(copies, out / f"{name}.settle")
     shots = {}
     for copy in copies:
-        shots[copy.kind] = copy.capture(out / f"{name}.{copy.kind}.png")
+        shots[copy.kind] = capture_step_window(step, copy, out / f"{name}.{copy.kind}.png")
     result.update(compare(name, shots["appkit"], shots["gpui"], out))
     return result
 
@@ -2127,6 +2127,69 @@ def report(results: list[dict], out: Path) -> Path:
 
 
 # MARK: - Main
+
+
+# MARK: - Capture Area
+
+# Capture… over the article: the gray page with its hint, Escape back to the page, then (pointer) a drag that
+# outlines a part, which opens in the capture card over the gray page with the Send To menu, and Escape. The GPUI
+# overlay and card are windows of their own over the page, so these steps capture each copy's windows composed.
+CAPTURE_AREA_STEPS: list[dict] = [
+    {"name": "capture-area-page-open", "keys": ["cmd", "l"], "settle": 0.8},
+    {"name": "capture-area-page", "type": "openarc-parity.localhost:47731/article.html\n", "settle": 2.5},
+    {"name": "capture-area", "menubar_press": "File > Capture…", "gpui_action": "openarc::CaptureArea",
+     "capture": "window", "settle": 1.5, "composite": True},
+    {"name": "capture-area-closed", "keys": ["escape"], "post": True, "settle": 1.0, "composite": True},
+    {"name": "capture-area-outline-open", "menubar_press": "File > Capture…", "gpui_action": "openarc::CaptureArea",
+     "capture": "window", "settle": 1.5, "composite": True, "pointer": True},
+    {"name": "capture-area-card", "drag": "browser.capture-area", "at": [470, 70, 2, 2], "by": [360, 150],
+     "settle": 2.0, "composite": True, "pointer": True},
+    {"name": "capture-area-card-closed", "keys": ["escape"], "post": True, "settle": 1.0, "composite": True,
+     "pointer": True},
+]
+SCENARIO.extend(CAPTURE_AREA_STEPS)
+
+
+def capture_step_window(step: dict, copy: Copy, path: Path) -> Path:
+    """The copy's window, or with `composite` the GPUI copy's window with its other windows over it, as the screen
+    shows them: the shell's overlays over a page are windows of their own, where AppKit's are views in the window."""
+    if not step.get("composite") or not copy.gpui:
+        return copy.capture(path)
+    copy.capture(path)
+    found = cua("list_windows", {"pid": copy.pid}).get("windows", [])
+    main = next((w for w in found if w["window_id"] == copy.window), None)
+    if main is None:
+        return path
+    mb = main["bounds"]
+    base = Image.open(path).convert("RGBA")
+    scale = base.width / mb["width"]
+    # The copy's other windows on screen lie over its window (child windows); back to front, a larger z_index lying
+    # further back.
+    over = sorted((w for w in found if w["window_id"] != copy.window and w.get("is_on_screen")
+                   and w.get("layer", 0) >= 0), key=lambda w: -w.get("z_index", 0))
+    for index, window in enumerate(over):
+        b = window["bounds"]
+        if b["x"] >= mb["x"] + mb["width"] or b["y"] >= mb["y"] + mb["height"] or b["x"] + b["width"] <= mb["x"] \
+                or b["y"] + b["height"] <= mb["y"]:
+            continue
+        layer_path = path.with_suffix(f".layer{index}.png")
+        run(["/usr/sbin/screencapture", "-x", "-o", f"-l{window['window_id']}", str(layer_path)])
+        if not layer_path.exists():
+            continue
+        layer = Image.open(layer_path).convert("RGBA")
+        if layer.width > b["width"] * scale + 4:
+            # A child window's capture can take in the window it hangs from too: keep the child's own part.
+            left, top = min(b["x"], mb["x"]), min(b["y"], mb["y"])
+            union = max(b["x"] + b["width"], mb["x"] + mb["width"]) - left
+            unit = layer.width / union
+            layer = layer.crop(tuple(round(value * unit) for value in (
+                b["x"] - left, b["y"] - top, b["x"] - left + b["width"], b["y"] - top + b["height"])))
+        layer = layer.resize((round(b["width"] * scale), round(b["height"] * scale)))
+        base.alpha_composite(layer, (round((b["x"] - mb["x"]) * scale), round((b["y"] - mb["y"]) * scale)))
+        layer_path.unlink()
+        log(f"{copy.kind}: composed window {window['window_id']} at {b}")
+    base.convert("RGB").save(path)
+    return path
 
 
 # MARK: - Today headings

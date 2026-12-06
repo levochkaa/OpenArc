@@ -1,0 +1,1418 @@
+//! Capture… (File ▸ Capture…, ⇧⌘2, the site control center's Capture), as the Mac app's
+//! `BrowserAreaCaptureOverlay` and capture card show it. The page turns gray and the person drags out the part to
+//! capture, or clicks the element under the pointer, which shows in color in a dark frame; Escape, a click with no
+//! element under it or a click beside the page cancels. The engine pictures the part (`capturePictureWithFraction:`,
+//! no screen recording), and the card shows it where it was outlined over the gray page, with the Send To menu
+//! beside it: Save to Library, Copy, Save…, Send via Messages…, Edit (Preview's Markup, its saves coming back), Retake
+//! and New Easel. Both are windows of their own over the page, which covers the browser window's drawing.
+
+use std::{path::PathBuf, sync::Arc, time::Duration};
+
+use gpui::{
+    AnyElement, AppContext as _, Bounds, Context, CursorStyle, Entity, EventEmitter, FocusHandle, Focusable, Hsla,
+    KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, Point, RenderImage, Rgba,
+    SharedString, Subscription, Window, WindowHandle, actions, div, img, point, prelude::*, px, rgb, rgba, size, svg,
+};
+
+use super::BrowserWindow;
+use crate::{
+    engine::PageId,
+    session::TabId,
+    ui::{
+        symbols::{Weight, symbol},
+        theme,
+    },
+};
+
+actions!(openarc, [CaptureArea]);
+
+/// Smaller drags count as a click.
+const MINIMUM_SIZE: f32 = 4.;
+const ELEMENT_FRAME_WIDTH: f32 = 4.;
+/// How bright the gray page behind a capture stays.
+const BACKDROP_BRIGHTNESS: f32 = 0.75;
+const HINT: &str = "Click or drag to capture a portion of this page";
+
+// The card (`BrowserCaptureCardView`).
+const MENU_WIDTH: f32 = 273.;
+const FRAME_WIDTH: f32 = 4.;
+const GAP: f32 = 10.;
+const ROW_HEIGHT: f32 = 32.;
+const ROW_STRIDE: f32 = 40.;
+const FILE_NAME: &str = "OpenArc Capture";
+
+fn srgb(red: u8, green: u8, blue: u8) -> Rgba {
+    rgb(u32::from(red) << 16 | u32::from(green) << 8 | u32::from(blue))
+}
+
+fn frame_color() -> Rgba {
+    srgb(22, 28, 47)
+}
+
+// MARK: - The Send To menu
+
+/// What the capture card's Send To menu does with the picture.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum CardAction {
+    ToggleLibrary,
+    Copy,
+    Save,
+    SendMessage,
+    Edit,
+    Retake,
+    NewEasel,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Entry {
+    Item(CardAction),
+    Divider,
+}
+
+const LAYOUT: [Entry; 9] = [
+    Entry::Item(CardAction::ToggleLibrary),
+    Entry::Item(CardAction::Copy),
+    Entry::Item(CardAction::Save),
+    Entry::Item(CardAction::SendMessage),
+    Entry::Divider,
+    Entry::Item(CardAction::Edit),
+    Entry::Item(CardAction::Retake),
+    Entry::Divider,
+    Entry::Item(CardAction::NewEasel),
+];
+
+/// The Send To menu's rows, its filter and the keyboard selection (`BrowserCaptureCardMenu`).
+#[derive(Clone, Debug, Default, PartialEq)]
+struct SendToMenu {
+    saved_to_library: bool,
+    can_save_to_library: bool,
+    can_create_easel: bool,
+    filter: String,
+    selection: Option<CardAction>,
+}
+
+impl SendToMenu {
+    /// The rows shown: all of them, or the ones whose title holds the typed text.
+    fn entries(&self) -> Vec<Entry> {
+        let query = self.filter.trim().to_lowercase();
+        if query.is_empty() {
+            return LAYOUT.to_vec();
+        }
+        LAYOUT
+            .into_iter()
+            .filter(|entry| matches!(entry, Entry::Item(action) if self.title(*action).to_lowercase().contains(&query)))
+            .collect()
+    }
+
+    fn enabled_actions(&self) -> Vec<CardAction> {
+        self.entries()
+            .into_iter()
+            .filter_map(|entry| match entry {
+                Entry::Item(action) if self.is_enabled(action) => Some(action),
+                _ => None,
+            })
+            .collect()
+    }
+
+    fn title(&self, action: CardAction) -> &'static str {
+        match action {
+            CardAction::ToggleLibrary if self.saved_to_library => "Saved to Library",
+            CardAction::ToggleLibrary => "Save to Library",
+            CardAction::Copy => "Copy",
+            CardAction::Save => "Save…",
+            CardAction::SendMessage => "Send via Messages…",
+            CardAction::Edit => "Edit",
+            CardAction::Retake => "Retake",
+            CardAction::NewEasel => "New Easel",
+        }
+    }
+
+    fn symbol(&self, action: CardAction) -> &'static str {
+        match action {
+            CardAction::ToggleLibrary if self.saved_to_library => "checkmark.circle.fill",
+            CardAction::ToggleLibrary => "circle",
+            CardAction::Copy => "doc.on.doc.fill",
+            CardAction::Save => "square.and.arrow.down.fill",
+            CardAction::SendMessage => "message.fill",
+            CardAction::Edit => "pencil.circle",
+            CardAction::Retake => "arrow.counterclockwise",
+            CardAction::NewEasel => "plus",
+        }
+    }
+
+    fn is_enabled(&self, action: CardAction) -> bool {
+        match action {
+            CardAction::ToggleLibrary => self.can_save_to_library,
+            CardAction::NewEasel => self.can_create_easel,
+            _ => true,
+        }
+    }
+
+    /// Typing keeps the first match selected.
+    fn set_filter(&mut self, text: String) {
+        self.filter = text;
+        let actions = self.enabled_actions();
+        if self.selection.is_some_and(|selection| actions.contains(&selection)) {
+            return;
+        }
+        self.selection = if self.filter.is_empty() { None } else { actions.first().copied() };
+    }
+
+    fn select(&mut self, action: CardAction) {
+        if self.enabled_actions().contains(&action) {
+            self.selection = Some(action);
+        }
+    }
+
+    /// Arrow keys walk the enabled rows and stop at the ends.
+    fn move_selection(&mut self, delta: i32) {
+        let actions = self.enabled_actions();
+        if actions.is_empty() {
+            self.selection = None;
+            return;
+        }
+        let Some(index) = self.selection.and_then(|selection| actions.iter().position(|action| *action == selection))
+        else {
+            self.selection = if delta > 0 { actions.first().copied() } else { actions.last().copied() };
+            return;
+        };
+        let next = (index as i32 + delta).clamp(0, actions.len() as i32 - 1) as usize;
+        self.selection = Some(actions[next]);
+    }
+
+    fn height(&self) -> f32 {
+        let entries = self.entries();
+        if entries.is_empty() {
+            return 54.;
+        }
+        let rows: f32 = entries.iter().map(|entry| if matches!(entry, Entry::Item(_)) { ROW_STRIDE } else { 8. }).sum();
+        54. + rows - (ROW_STRIDE - ROW_HEIGHT) + 11.
+    }
+}
+
+/// Where the menu goes: beside the frame on the trailing side, or the leading side when the page has no room there,
+/// top-aligned and kept on the page. All in the page's points.
+fn menu_frame(picture: Bounds<f32>, height: f32, page: Size2) -> Bounds<f32> {
+    let outer_left = picture.origin.x - FRAME_WIDTH;
+    let outer_right = picture.origin.x + picture.size.width + FRAME_WIDTH;
+    let outer_top = picture.origin.y - FRAME_WIDTH;
+    let mut x = outer_right + GAP;
+    if x + MENU_WIDTH > page.0 - GAP && outer_left - GAP - MENU_WIDTH >= GAP {
+        x = outer_left - GAP - MENU_WIDTH;
+    }
+    x = x.max(GAP).min(page.0 - GAP - MENU_WIDTH);
+    let y = outer_top.max(GAP).min(page.1 - GAP - height);
+    Bounds::new(point(x, y), size(MENU_WIDTH, height))
+}
+
+/// A page's width and height in points.
+type Size2 = (f32, f32);
+
+/// The fraction's part of a page of `page` points, y downward.
+fn part_of(fraction: [f64; 4], page: Size2) -> Bounds<f32> {
+    let [x, y, width, height] = fraction.map(|value| value as f32);
+    Bounds::new(point(x * page.0, y * page.1), size(width * page.0, height * page.1))
+}
+
+/// `rect` as fractions of a page of `page` points.
+fn fraction_of(rect: Bounds<f32>, page: Size2) -> [f64; 4] {
+    if page.0 <= 0. || page.1 <= 0. {
+        return [0.; 4];
+    }
+    [rect.origin.x / page.0, rect.origin.y / page.1, rect.size.width / page.0, rect.size.height / page.1].map(f64::from)
+}
+
+/// Finds the element under a point of the page, given as fractions of the page view, and answers with its frame in
+/// the same fractions (`BrowserCaptureImaging.elementFrameScript`).
+fn element_frame_script(x: f32, y: f32) -> String {
+    let (x, y) = (if x.is_finite() { x } else { 0. }, if y.is_finite() { y } else { 0. });
+    format!(
+        "(function (fx, fy) {{ var w = window.innerWidth, h = window.innerHeight; \
+var e = document.elementFromPoint(fx * w, fy * h); if (!e || !w || !h) return ''; \
+var r = e.getBoundingClientRect(); return JSON.stringify([r.left / w, r.top / h, r.width / w, r.height / h]); \
+}})({x}, {y})"
+    )
+}
+
+/// The frame from the script's answer, which may come back as the JSON text itself or as that text encoded once more.
+fn element_frame(answer: Option<&str>) -> Option<[f64; 4]> {
+    let mut text = answer?.trim().to_owned();
+    if text.starts_with('"') {
+        text = serde_json::from_str::<String>(&text).ok()?;
+    }
+    let numbers: Vec<f64> = serde_json::from_str(&text).ok()?;
+    let [x, y, width, height]: [f64; 4] = numbers.try_into().ok()?;
+    ([x, y, width, height].iter().all(|value| value.is_finite()) && width > 0. && height > 0.)
+        .then_some([x, y, width, height])
+}
+
+/// The page's picture in color and in gray at three quarters of its brightness, both BGRA as GPUI takes them.
+fn pictures(png: &[u8]) -> Option<(Arc<RenderImage>, Arc<RenderImage>)> {
+    let picture = image::load_from_memory(png).ok()?;
+    let mut color = picture.to_rgba8();
+    let mut gray = color.clone();
+    for (colored, grayed) in color.chunks_exact_mut(4).zip(gray.chunks_exact_mut(4)) {
+        // Device gray, as the Mac app's backdrop draws the page into a gray context.
+        let luma = 0.299 * f32::from(colored[0]) + 0.587 * f32::from(colored[1]) + 0.114 * f32::from(colored[2]);
+        let value = (luma * BACKDROP_BRIGHTNESS).round().clamp(0., 255.) as u8;
+        grayed[0] = value;
+        grayed[1] = value;
+        grayed[2] = value;
+        colored.swap(0, 2);
+    }
+    let frame = |picture| Arc::new(RenderImage::new(vec![image::Frame::new(picture)]));
+    Some((frame(color), frame(gray)))
+}
+
+fn render_image(png: &[u8]) -> Option<Arc<RenderImage>> {
+    let mut picture = image::load_from_memory(png).ok()?.to_rgba8();
+    for pixel in picture.chunks_exact_mut(4) {
+        pixel.swap(0, 2);
+    }
+    Some(Arc::new(RenderImage::new(vec![image::Frame::new(picture)])))
+}
+
+fn glyph(name: &str, point_size: f32, weight: Weight, color: impl Into<Hsla>) -> AnyElement {
+    let symbol = symbol(name, point_size, weight);
+    svg().path(symbol.path).w(symbol.size.width).h(symbol.size.height).text_color(color.into()).into_any_element()
+}
+
+// MARK: - The overlay
+
+#[derive(Clone, Debug)]
+pub(super) enum OverlayEvent {
+    /// The part to capture as fractions of the page, or nothing.
+    Finish(Option<[f64; 4]>),
+    /// The pointer rests at this point of the page, as fractions.
+    Hover(f32, f32),
+}
+
+/// Capture…'s overlay over the page: the gray page with the outline or the element under the pointer in color.
+pub(super) struct AreaCaptureOverlay {
+    page: Size2,
+    /// The page as it looks now, in color and in gray.
+    pictures: Option<(Arc<RenderImage>, Arc<RenderImage>)>,
+    start: Option<Point<f32>>,
+    selection: Option<Bounds<f32>>,
+    hovered: Option<Bounds<f32>>,
+    focus: FocusHandle,
+}
+
+impl EventEmitter<OverlayEvent> for AreaCaptureOverlay {}
+
+impl Focusable for AreaCaptureOverlay {
+    fn focus_handle(&self, _: &gpui::App) -> FocusHandle {
+        self.focus.clone()
+    }
+}
+
+impl AreaCaptureOverlay {
+    fn new(page: Size2, cx: &mut Context<Self>) -> Self {
+        Self { page, pictures: None, start: None, selection: None, hovered: None, focus: cx.focus_handle() }
+    }
+
+    fn set_pictures(&mut self, pictures: (Arc<RenderImage>, Arc<RenderImage>), cx: &mut Context<Self>) {
+        self.pictures = Some(pictures);
+        cx.notify();
+    }
+
+    fn clamped(&self, position: Point<Pixels>) -> Point<f32> {
+        point(f32::from(position.x).clamp(0., self.page.0), f32::from(position.y).clamp(0., self.page.1))
+    }
+
+    /// The element the page answered with, as fractions; nothing while a drag outlines.
+    fn show_hovered(&mut self, fraction: Option<[f64; 4]>, cx: &mut Context<Self>) {
+        if self.start.is_some() {
+            return;
+        }
+        let element = fraction
+            .map(|fraction| part_of(fraction, self.page))
+            .map(|rect| {
+                let page = Bounds::new(point(0., 0.), size(self.page.0, self.page.1));
+                rect.intersect(&page)
+            })
+            .filter(|rect| rect.size.width >= MINIMUM_SIZE && rect.size.height >= MINIMUM_SIZE);
+        if element != self.hovered {
+            self.hovered = element;
+            cx.notify();
+        }
+    }
+
+    fn mouse_down(&mut self, event: &MouseDownEvent, _: &mut Window, cx: &mut Context<Self>) {
+        self.start = Some(self.clamped(event.position));
+        self.selection = None;
+        cx.notify();
+    }
+
+    fn mouse_move(&mut self, event: &MouseMoveEvent, _: &mut Window, cx: &mut Context<Self>) {
+        let point_now = self.clamped(event.position);
+        match self.start {
+            Some(start) if event.pressed_button == Some(MouseButton::Left) => {
+                let origin = point(start.x.min(point_now.x), start.y.min(point_now.y));
+                self.selection =
+                    Some(Bounds::new(origin, size((point_now.x - start.x).abs(), (point_now.y - start.y).abs())));
+                cx.notify();
+            }
+            _ if self.start.is_none() && self.page.0 > 0. && self.page.1 > 0. => {
+                cx.emit(OverlayEvent::Hover(point_now.x / self.page.0, point_now.y / self.page.1));
+            }
+            _ => {}
+        }
+    }
+
+    /// A drag captures its outline; a click captures the element under it.
+    fn mouse_up(&mut self, _: &MouseUpEvent, _: &mut Window, cx: &mut Context<Self>) {
+        let pressed = self.start.take();
+        let result = match (self.selection, self.hovered) {
+            (Some(selection), _) if selection.size.width >= MINIMUM_SIZE && selection.size.height >= MINIMUM_SIZE => {
+                Some(fraction_of(selection, self.page))
+            }
+            (_, Some(hovered)) if pressed.is_some() => Some(fraction_of(hovered, self.page)),
+            _ => None,
+        };
+        cx.emit(OverlayEvent::Finish(result));
+    }
+
+    /// The hovered element's dark frame, with a camera on its leading edge.
+    fn element_frame(rect: Bounds<f32>) -> AnyElement {
+        let width = ELEMENT_FRAME_WIDTH;
+        let outer = Bounds::new(
+            point(rect.origin.x - width, rect.origin.y - width),
+            size(rect.size.width + width * 2., rect.size.height + width * 2.),
+        );
+        let badge_top = rect.origin.y + (rect.size.height / 2.).min(40.) - 10.;
+        div()
+            .absolute()
+            .inset_0()
+            .child(
+                div()
+                    .absolute()
+                    .left(px(outer.origin.x))
+                    .top(px(outer.origin.y))
+                    .w(px(outer.size.width))
+                    .h(px(outer.size.height))
+                    .rounded(px(width + 2.))
+                    .border(px(width))
+                    .border_color(frame_color()),
+            )
+            .child(
+                div()
+                    .absolute()
+                    .left(px(rect.origin.x - width - 10.))
+                    .top(px(badge_top))
+                    .size(px(20.))
+                    .rounded(px(5.))
+                    .bg(frame_color())
+                    .child(
+                        div()
+                            .absolute()
+                            .inset(px(0.5))
+                            .rounded(px(4.5))
+                            .border_1()
+                            .border_color(rgba(0xffffffd9))
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .child(glyph("camera", 10., Weight::Semibold, gpui::white())),
+                    ),
+            )
+            .into_any_element()
+    }
+
+    /// "Click or drag to capture a portion of this page" at the page's bottom.
+    fn hint(&self) -> AnyElement {
+        div()
+            .absolute()
+            .left(px(0.))
+            .w(px(self.page.0))
+            .top(px(self.page.1 - 36. - 66.))
+            .h(px(66.))
+            .flex()
+            .justify_center()
+            .child(
+                div()
+                    .id("browser.capture-area.hint")
+                    .role(gpui::Role::Label)
+                    .aria_label(HINT)
+                    .h(px(66.))
+                    .px(px(26.))
+                    .flex()
+                    .items_center()
+                    .rounded(px(14.))
+                    .bg(gpui::white())
+                    .border_1()
+                    .border_color(Rgba { r: 0.8, g: 0.78, b: 0.9, a: 1. })
+                    .shadow(vec![gpui::BoxShadow {
+                        color: Rgba { r: 0.45, g: 0.35, b: 0.75, a: 0.45 }.into(),
+                        offset: point(px(0.), px(0.)),
+                        blur_radius: px(40.),
+                        spread_radius: px(0.),
+                        inset: false,
+                    }])
+                    .text_size(px(15.))
+                    .font_weight(gpui::FontWeight::SEMIBOLD)
+                    .text_color(srgb(93, 55, 169))
+                    .child(HINT),
+            )
+            .into_any_element()
+    }
+}
+
+impl Render for AreaCaptureOverlay {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let (width, height) = self.page;
+        let highlight = self.selection.or(self.hovered);
+        let mut root = div()
+            .id("browser.capture-area")
+            .role(gpui::Role::Group)
+            .accessibility_id("browser.capture-area")
+            .aria_label("Capture Area")
+            .track_focus(&self.focus)
+            .on_key_down(cx.listener(|_, event: &KeyDownEvent, _, cx| {
+                if event.keystroke.key == "escape" {
+                    cx.emit(OverlayEvent::Finish(None));
+                }
+            }))
+            .relative()
+            .w(px(width))
+            .h(px(height))
+            // The page's corners round it.
+            .rounded(theme::CONTENT_RADIUS)
+            .overflow_hidden()
+            .font_family(theme::ui_font_family())
+            .cursor(CursorStyle::Crosshair)
+            .on_mouse_down(MouseButton::Left, cx.listener(Self::mouse_down))
+            .on_mouse_move(cx.listener(Self::mouse_move))
+            .on_mouse_up(MouseButton::Left, cx.listener(Self::mouse_up));
+        match &self.pictures {
+            Some((color, gray)) => {
+                root = root.child(img(gray.clone()).absolute().left(px(0.)).top(px(0.)).w(px(width)).h(px(height)));
+                if let Some(rect) = highlight {
+                    root = root.child(
+                        div()
+                            .absolute()
+                            .left(px(rect.origin.x))
+                            .top(px(rect.origin.y))
+                            .w(px(rect.size.width))
+                            .h(px(rect.size.height))
+                            .overflow_hidden()
+                            .child(
+                                img(color.clone())
+                                    .absolute()
+                                    .left(px(-rect.origin.x))
+                                    .top(px(-rect.origin.y))
+                                    .w(px(width))
+                                    .h(px(height)),
+                            ),
+                    );
+                }
+            }
+            None => {
+                // Until the page's picture comes, the page dims around the highlight.
+                let dim = rgba(0x00000040);
+                let shade = |left: f32, top: f32, w: f32, h: f32| {
+                    div().absolute().left(px(left)).top(px(top)).w(px(w.max(0.))).h(px(h.max(0.))).bg(dim)
+                };
+                root = match highlight {
+                    Some(rect) => {
+                        let right = rect.origin.x + rect.size.width;
+                        let bottom = rect.origin.y + rect.size.height;
+                        root.child(shade(0., 0., width, rect.origin.y))
+                            .child(shade(0., bottom, width, height - bottom))
+                            .child(shade(0., rect.origin.y, rect.origin.x, rect.size.height))
+                            .child(shade(right, rect.origin.y, width - right, rect.size.height))
+                    }
+                    None => root.child(shade(0., 0., width, height)),
+                };
+            }
+        }
+        if let Some(selection) = self.selection {
+            root = root.child(
+                div()
+                    .absolute()
+                    .left(px(selection.origin.x))
+                    .top(px(selection.origin.y))
+                    .w(px(selection.size.width))
+                    .h(px(selection.size.height))
+                    .border_1()
+                    .border_color(gpui::white()),
+            );
+        } else if let Some(hovered) = self.hovered {
+            root = root.child(Self::element_frame(hovered));
+        }
+        if self.selection.is_none() {
+            root = root.child(self.hint());
+        }
+        root
+    }
+}
+
+// MARK: - The card
+
+#[derive(Clone, Debug)]
+pub(super) enum CardEvent {
+    Action(CardAction),
+    Dismiss,
+}
+
+/// After a capture: the page turns gray behind the captured picture, which sits in a dark frame with the Send To menu
+/// beside it. Escape or a click on the gray page closes it.
+pub(super) struct CaptureCard {
+    page: Size2,
+    backdrop: Option<Arc<RenderImage>>,
+    picture: Arc<RenderImage>,
+    picture_frame: Bounds<f32>,
+    menu: SendToMenu,
+    focus: FocusHandle,
+}
+
+impl EventEmitter<CardEvent> for CaptureCard {}
+
+impl Focusable for CaptureCard {
+    fn focus_handle(&self, _: &gpui::App) -> FocusHandle {
+        self.focus.clone()
+    }
+}
+
+impl CaptureCard {
+    fn set_saved_to_library(&mut self, saved: bool, cx: &mut Context<Self>) {
+        self.menu.saved_to_library = saved;
+        cx.notify();
+    }
+
+    fn replace_picture(&mut self, picture: Arc<RenderImage>, cx: &mut Context<Self>) {
+        self.picture = picture;
+        cx.notify();
+    }
+
+    fn key_down(&mut self, event: &KeyDownEvent, _: &mut Window, cx: &mut Context<Self>) {
+        let keystroke = &event.keystroke;
+        match keystroke.key.as_str() {
+            "escape" => cx.emit(CardEvent::Dismiss),
+            "down" => self.menu.move_selection(1),
+            "up" => self.menu.move_selection(-1),
+            "enter" => {
+                if let Some(selection) = self.menu.selection {
+                    cx.emit(CardEvent::Action(selection));
+                }
+            }
+            "backspace" => {
+                let mut filter = self.menu.filter.clone();
+                filter.pop();
+                self.menu.set_filter(filter);
+            }
+            _ => {
+                let modified = keystroke.modifiers.platform || keystroke.modifiers.control;
+                match keystroke.key_char.as_deref().filter(|_| !modified) {
+                    Some(text) if !text.chars().any(char::is_control) => {
+                        let filter = format!("{}{text}", self.menu.filter);
+                        self.menu.set_filter(filter);
+                    }
+                    _ => return,
+                }
+            }
+        }
+        cx.stop_propagation();
+        cx.notify();
+    }
+
+    fn render_menu(&self, frame: Bounds<f32>, cx: &mut Context<Self>) -> AnyElement {
+        let text_color = srgb(232, 231, 234);
+        let mut panel = div()
+            .id("browser.capture-card.menu")
+            .role(gpui::Role::Menu)
+            .aria_label("Send To…")
+            .absolute()
+            .left(px(frame.origin.x))
+            .top(px(frame.origin.y))
+            .w(px(frame.size.width))
+            .h(px(frame.size.height))
+            .rounded(px(6.))
+            .bg(srgb(18, 15, 44))
+            .shadow(card_shadow())
+            // Clicks between its rows never reach the gray page.
+            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation());
+        let field_text = if self.menu.filter.is_empty() {
+            div().text_color(srgb(156, 154, 167)).child("Send To…")
+        } else {
+            div().text_color(text_color).child(self.menu.filter.clone())
+        };
+        panel = panel.child(
+            div()
+                .id("browser.capture-card.field")
+                .role(gpui::Role::TextInput)
+                .accessibility_id("browser.capture-card.field")
+                .absolute()
+                .left(px(10.5))
+                .top(px(13.))
+                .w(px(MENU_WIDTH - 21.))
+                .h(px(30.))
+                .rounded(px(6.))
+                .bg(srgb(35, 32, 59))
+                .pl(px(8.5 + 2.))
+                .flex()
+                .items_center()
+                .text_size(px(14.))
+                .child(field_text),
+        );
+        let mut y = 54.;
+        for entry in self.menu.entries() {
+            match entry {
+                Entry::Item(action) => {
+                    panel = panel.child(self.render_row(action, y, cx));
+                    y += ROW_STRIDE;
+                }
+                Entry::Divider => {
+                    panel = panel.child(
+                        div()
+                            .absolute()
+                            .left(px(10.5))
+                            .top(px(y))
+                            .w(px(MENU_WIDTH - 21.))
+                            .h(px(1.))
+                            .bg(srgb(34, 32, 59)),
+                    );
+                    y += 8.;
+                }
+            }
+        }
+        panel.into_any_element()
+    }
+
+    fn render_row(&self, action: CardAction, y: f32, cx: &mut Context<Self>) -> AnyElement {
+        let enabled = self.menu.is_enabled(action);
+        let selected = self.menu.selection == Some(action);
+        let title = self.menu.title(action);
+        let icon_color: Hsla = if selected { gpui::white().opacity(0.6) } else { srgb(88, 86, 106).into() };
+        div()
+            .id(SharedString::from(format!("browser.capture-card.{action:?}")))
+            .role(gpui::Role::MenuItem)
+            .aria_label(title)
+            .absolute()
+            .left(px(10.5))
+            .top(px(y))
+            .w(px(MENU_WIDTH - 21.))
+            .h(px(ROW_HEIGHT))
+            .rounded(px(6.))
+            .when(selected, |row| row.bg(srgb(49, 57, 251)))
+            .opacity(if enabled { 1. } else { 0.35 })
+            .child(
+                div()
+                    .absolute()
+                    .left(px(7.))
+                    .top(px((ROW_HEIGHT - 16.) / 2.))
+                    .size(px(16.))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .child(glyph(self.menu.symbol(action), 13., Weight::Medium, icon_color)),
+            )
+            .child(
+                div()
+                    .absolute()
+                    .left(px(32.5 + 2.))
+                    .top(px((ROW_HEIGHT - 18.) / 2.))
+                    .w(px(MENU_WIDTH - 21. - 40.))
+                    .h(px(18.))
+                    .line_height(px(18.))
+                    .text_size(px(14.))
+                    .font_weight(gpui::FontWeight::SEMIBOLD)
+                    .text_color(srgb(232, 231, 234))
+                    .truncate()
+                    .child(title),
+            )
+            .when(enabled, |row| {
+                row.on_hover(cx.listener(move |this, hovered: &bool, _, cx| {
+                    if *hovered {
+                        this.menu.select(action);
+                        cx.notify();
+                    }
+                }))
+                .on_click(cx.listener(move |_, _, _, cx| cx.emit(CardEvent::Action(action))))
+            })
+            .into_any_element()
+    }
+}
+
+fn card_shadow() -> Vec<gpui::BoxShadow> {
+    vec![gpui::BoxShadow {
+        color: gpui::black().opacity(0.35),
+        offset: point(px(0.), px(4.)),
+        blur_radius: px(16.),
+        spread_radius: px(0.),
+        inset: false,
+    }]
+}
+
+impl Render for CaptureCard {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let (width, height) = self.page;
+        let picture = self.picture_frame;
+        let menu = menu_frame(picture, self.menu.height(), self.page);
+        let mut backdrop = div().absolute().inset_0().bg(gpui::black().opacity(1. - BACKDROP_BRIGHTNESS));
+        if let Some(gray) = &self.backdrop {
+            backdrop = backdrop.child(img(gray.clone()).absolute().inset_0().w(px(width)).h(px(height)));
+        }
+        div()
+            .id("browser.capture-card")
+            .role(gpui::Role::Group)
+            .accessibility_id("browser.capture-card")
+            .aria_label("Capture")
+            .track_focus(&self.focus)
+            .on_key_down(cx.listener(Self::key_down))
+            .relative()
+            .w(px(width))
+            .h(px(height))
+            .rounded(theme::CONTENT_RADIUS)
+            .overflow_hidden()
+            .font_family(theme::ui_font_family())
+            .on_mouse_down(MouseButton::Left, cx.listener(|_, _, _, cx| cx.emit(CardEvent::Dismiss)))
+            .child(backdrop)
+            .child(
+                div()
+                    .absolute()
+                    .left(px(picture.origin.x - FRAME_WIDTH))
+                    .top(px(picture.origin.y - FRAME_WIDTH))
+                    .w(px(picture.size.width + FRAME_WIDTH * 2.))
+                    .h(px(picture.size.height + FRAME_WIDTH * 2.))
+                    .rounded(px(5.))
+                    .bg(frame_color())
+                    .shadow(card_shadow())
+                    .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                    .child(
+                        img(self.picture.clone())
+                            .absolute()
+                            .left(px(FRAME_WIDTH))
+                            .top(px(FRAME_WIDTH))
+                            .w(px(picture.size.width))
+                            .h(px(picture.size.height))
+                            .rounded(px(2.)),
+                    ),
+            )
+            .child(self.render_menu(menu, cx))
+    }
+}
+
+// MARK: - The window's side
+
+struct OpenOverlay {
+    handle: WindowHandle<AreaCaptureOverlay>,
+    view: Entity<AreaCaptureOverlay>,
+    tab: TabId,
+    page: PageId,
+    frame: Bounds<Pixels>,
+    /// A question to the page about the element under the pointer is on its way.
+    asking: bool,
+    /// The point asked about while another question was on its way.
+    next_hover: Option<(f32, f32)>,
+    _subscriptions: Vec<Subscription>,
+}
+
+struct OpenCard {
+    handle: WindowHandle<CaptureCard>,
+    view: Entity<CaptureCard>,
+    png: Vec<u8>,
+    fraction: [f64; 4],
+    url: String,
+    title: String,
+    saved: Option<openarc_core::captures::CoreCapture>,
+    /// The picture's file for Messages and Preview, and when Preview last saved it.
+    file: Option<(PathBuf, Option<std::time::SystemTime>)>,
+    _subscriptions: Vec<Subscription>,
+}
+
+/// The window's Capture… overlay and capture card.
+#[derive(Default)]
+pub(super) struct AreaCaptureState {
+    overlay: Option<OpenOverlay>,
+    card: Option<OpenCard>,
+    /// The gray page from the last overlay, behind the card.
+    backdrop: Option<Arc<RenderImage>>,
+    /// The Easel whose capture button asked: the outlined part joins it instead of opening in the card.
+    easel_target: Option<String>,
+}
+
+impl BrowserWindow {
+    /// A page is shown and its engine pictures a part of it (the Chrome engine on the Mac).
+    pub(super) fn can_capture_area(&self) -> bool {
+        cfg!(target_os = "macos")
+            && self.engine.name() == "chrome"
+            && self.shown_page().is_some()
+            && self.session.shown_tab().is_some()
+    }
+
+    /// The frame of the tab's page in the window: its pane's under the pane's bar in a Split View, else the content
+    /// area's.
+    fn capture_page_frame(&self, tab: &str, window: &Window) -> Bounds<Pixels> {
+        use openarc_core::sync::model::CoreTabSplitOrientation;
+        if let (Some(area), Some(group)) = (self.split_area, self.shown_split()) {
+            let expanded = self.expanded_split_pane.as_deref().filter(|pane| group.tab_ids.iter().any(|id| id == pane));
+            let (panes, fractions): (Vec<&str>, Option<&[f64]>) = match expanded {
+                Some(pane) => (vec![pane], None),
+                None => (group.tab_ids.iter().map(String::as_str).collect(), group.fractions.as_deref()),
+            };
+            if let Some(index) = panes.iter().position(|pane| *pane == tab) {
+                let frames = super::split::pane_frames(
+                    f32::from(area.size.width),
+                    f32::from(area.size.height),
+                    f32::from(theme::CONTENT_EDGE_INSET),
+                    panes.len(),
+                    group.orientation == CoreTabSplitOrientation::Vertical,
+                    fractions,
+                );
+                let frame = frames[index];
+                let bar = super::split::PANE_BAR;
+                return Bounds::new(
+                    area.origin + point(px(frame.origin.x), px(frame.origin.y + bar)),
+                    size(px(frame.size.width), px((frame.size.height - bar).max(0.))),
+                );
+            }
+        }
+        let inset = theme::CONTENT_EDGE_INSET;
+        let left = if self.sidebar_visible { self.sidebar_width } else { inset };
+        let viewport = window.viewport_size();
+        Bounds::new(point(left, inset), size(viewport.width - left - inset, viewport.height - inset * 2.))
+    }
+
+    /// A window of its own over the page, which covers the browser window's drawing.
+    fn open_over_page<V: Render + Focusable + 'static>(
+        &self,
+        frame: Bounds<Pixels>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+        build: impl FnOnce(&mut Window, &mut gpui::App) -> Entity<V> + 'static,
+    ) -> Option<WindowHandle<V>> {
+        let options = gpui::WindowOptions {
+            window_bounds: Some(gpui::WindowBounds::Windowed(Bounds::new(
+                window.bounds().origin + frame.origin,
+                frame.size,
+            ))),
+            titlebar: None,
+            kind: gpui::WindowKind::PopUp,
+            focus: true,
+            show: true,
+            is_movable: false,
+            is_resizable: false,
+            is_minimizable: false,
+            window_background: gpui::WindowBackgroundAppearance::Transparent,
+            ..gpui::WindowOptions::default()
+        };
+        let parent = crate::platform::native_view(window).unwrap_or(std::ptr::null_mut());
+        let opened = cx.open_window(options, move |popup, cx| {
+            crate::platform::attach_child_window(parent, popup);
+            let view = build(popup, cx);
+            popup.focus(&view.focus_handle(cx), cx);
+            view
+        });
+        match opened {
+            Ok(handle) => Some(handle),
+            Err(error) => {
+                log::error!("cannot open the capture window: {error:#}");
+                None
+            }
+        }
+    }
+
+    /// Capture…: the person outlines part of the page, which opens in the capture card.
+    pub(super) fn capture_area(&mut self, _: &CaptureArea, window: &mut Window, cx: &mut Context<Self>) {
+        self.begin_area_capture(window, cx);
+    }
+
+    /// The Easel's capture button with a page beside the Easel: that page shows, and the part outlined on it joins
+    /// the Easel.
+    pub(super) fn begin_easel_capture(
+        &mut self,
+        easel_id: String,
+        page_tab: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.select_tab(page_tab, window, cx);
+        self.begin_area_capture(window, cx);
+        if self.area_capture.overlay.is_some() {
+            self.area_capture.easel_target = Some(easel_id);
+        }
+    }
+
+    pub(super) fn begin_area_capture(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let (Some(page), Some(tab)) = (self.shown_page(), self.session.shown_tab().map(|tab| tab.id().to_owned()))
+        else {
+            return;
+        };
+        self.close_capture_card(cx);
+        self.cancel_area_capture(cx);
+        self.area_capture.easel_target = None;
+        self.window_handle = Some(window.window_handle());
+        let frame = self.capture_page_frame(&tab, window);
+        let page_size = (f32::from(frame.size.width), f32::from(frame.size.height));
+        let Some(handle) =
+            self.open_over_page(frame, window, cx, move |_, cx| cx.new(|cx| AreaCaptureOverlay::new(page_size, cx)))
+        else {
+            return;
+        };
+        let Ok(view) = handle.update(cx, |_, _, cx| cx.entity()) else { return };
+        let browser = cx.entity().downgrade();
+        handle
+            .update(cx, |_, popup, cx| {
+                // A click beside the page cancels.
+                let async_cx = cx.to_async();
+                crate::platform::dismiss_on_outside_click(popup, move || {
+                    async_cx
+                        .spawn(async move |cx| {
+                            browser.update(cx, |this, cx| this.end_area_capture(cx)).ok();
+                        })
+                        .detach();
+                });
+            })
+            .ok();
+        let browser = cx.entity().downgrade();
+        let subscriptions = vec![
+            cx.subscribe_in(&view, window, |this, _, event: &OverlayEvent, window, cx| match event {
+                OverlayEvent::Finish(Some(fraction)) => this.capture_outlined_part(*fraction, window, cx),
+                OverlayEvent::Finish(None) => this.end_area_capture(cx),
+                OverlayEvent::Hover(x, y) => this.ask_element_under(*x, *y, cx),
+            }),
+            cx.intercept_keystrokes(move |event, _, cx| {
+                if event.keystroke.key == "escape" && !event.keystroke.modifiers.modified() {
+                    browser.update(cx, |this, cx| this.end_area_capture(cx)).ok();
+                }
+            }),
+        ];
+        self.area_capture.overlay = Some(OpenOverlay {
+            handle,
+            view,
+            tab,
+            page,
+            frame,
+            asking: false,
+            next_hover: None,
+            _subscriptions: subscriptions,
+        });
+        // The page as it looks now, for the gray page and the part in color.
+        let scale = window.scale_factor();
+        let (sender, receiver) = async_channel::bounded(1);
+        self.engine.capture_preview(
+            page,
+            f64::from(f32::from(frame.size.width) * scale),
+            Box::new(move |png| {
+                sender.try_send(png).ok();
+            }),
+        );
+        let executor = cx.background_executor().clone();
+        cx.spawn(async move |this, cx| {
+            let Some(png) = receiver.recv().await.ok().flatten() else { return };
+            let Some(pictures) = executor.spawn(async move { pictures(&png) }).await else { return };
+            this.update(cx, |this, cx| {
+                let Some(overlay) = &this.area_capture.overlay else { return };
+                this.area_capture.backdrop = Some(pictures.1.clone());
+                overlay.view.update(cx, |overlay, cx| overlay.set_pictures(pictures, cx));
+            })
+            .ok();
+        })
+        .detach();
+        cx.notify();
+    }
+
+    fn ask_element_under(&mut self, x: f32, y: f32, cx: &mut Context<Self>) {
+        let Some(overlay) = &mut self.area_capture.overlay else { return };
+        if overlay.asking {
+            overlay.next_hover = Some((x, y));
+            return;
+        }
+        overlay.asking = true;
+        let page = overlay.page;
+        let (sender, receiver) = async_channel::bounded(1);
+        self.engine.evaluate(
+            page,
+            &element_frame_script(x, y),
+            Box::new(move |answer| {
+                sender.try_send(answer).ok();
+            }),
+        );
+        cx.spawn(async move |this, cx| {
+            let answer = receiver.recv().await.ok().flatten();
+            this.update(cx, |this, cx| {
+                let Some(overlay) = &mut this.area_capture.overlay else { return };
+                overlay.asking = false;
+                let frame = element_frame(answer.as_deref());
+                overlay.view.update(cx, |overlay, cx| overlay.show_hovered(frame, cx));
+                if let Some((x, y)) = overlay.next_hover.take() {
+                    this.ask_element_under(x, y, cx);
+                }
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    fn cancel_area_capture(&mut self, cx: &mut Context<Self>) {
+        if let Some(overlay) = self.area_capture.overlay.take() {
+            let handle = overlay.handle;
+            cx.defer(move |cx| {
+                handle.update(cx, |_, popup, _| popup.remove_window()).ok();
+            });
+        }
+    }
+
+    /// The overlay goes without a capture; the keys go back to the page.
+    fn end_area_capture(&mut self, cx: &mut Context<Self>) {
+        let Some(page) = self.area_capture.overlay.as_ref().map(|overlay| overlay.page) else { return };
+        self.area_capture.easel_target = None;
+        self.cancel_area_capture(cx);
+        self.reactivate_browser_window(cx);
+        self.engine.set_focus(page, true);
+    }
+
+    fn reactivate_browser_window(&self, cx: &mut Context<Self>) {
+        if let Some(browser) = self.window_handle {
+            browser.update(cx, |_, window, _| window.activate_window()).ok();
+        }
+    }
+
+    /// The overlay goes and the engine pictures the outlined part, which opens in the card.
+    fn capture_outlined_part(&mut self, fraction: [f64; 4], window: &mut Window, cx: &mut Context<Self>) {
+        let Some(overlay) = self.area_capture.overlay.as_ref() else { return };
+        let (tab, page, frame) = (overlay.tab.clone(), overlay.page, overlay.frame);
+        self.cancel_area_capture(cx);
+        window.activate_window();
+        if fraction[2] <= 0. || fraction[3] <= 0. {
+            return;
+        }
+        let (sender, receiver) = async_channel::bounded(1);
+        self.engine.capture_region(
+            page,
+            fraction,
+            Box::new(move |png| {
+                sender.try_send(png).ok();
+            }),
+        );
+        cx.spawn_in(window, async move |this, cx| {
+            let Some(png) = receiver.recv().await.ok().flatten() else {
+                log::info!("the part of the page could not be captured");
+                return;
+            };
+            this.update_in(cx, |this, window, cx| {
+                // Another tab shown meanwhile refuses.
+                let easel = this.area_capture.easel_target.take();
+                let Some(shown) = this.session.shown_tab().filter(|shown| shown.id() == tab) else { return };
+                let (url, title) = (shown.url().to_owned(), shown.display_title().to_owned());
+                match easel {
+                    Some(easel) => this.add_capture_to_easel(png, fraction, &url, &title, &easel, cx),
+                    None => this.present_capture_card(png, fraction, frame, window, cx),
+                }
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    fn present_capture_card(
+        &mut self,
+        png: Vec<u8>,
+        fraction: [f64; 4],
+        frame: Bounds<Pixels>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(picture) = render_image(&png) else { return };
+        self.close_capture_card(cx);
+        let page_size = (f32::from(frame.size.width), f32::from(frame.size.height));
+        let menu = SendToMenu {
+            can_save_to_library: !self.windows.incognito && super::media::captures_directory().is_some(),
+            can_create_easel: !self.windows.incognito,
+            ..SendToMenu::default()
+        };
+        let backdrop = self.area_capture.backdrop.clone();
+        let picture_frame = part_of(fraction, page_size);
+        let url = self.session.shown_tab().map(|tab| tab.url().to_owned()).unwrap_or_default();
+        let title = self.session.shown_tab().map(|tab| tab.display_title().to_owned()).unwrap_or_default();
+        let Some(handle) = self.open_over_page(frame, window, cx, move |_, cx| {
+            cx.new(|cx| CaptureCard {
+                page: page_size,
+                backdrop,
+                picture,
+                picture_frame,
+                menu,
+                focus: cx.focus_handle(),
+            })
+        }) else {
+            return;
+        };
+        let Ok(view) = handle.update(cx, |_, _, cx| cx.entity()) else { return };
+        let browser = cx.entity().downgrade();
+        let subscriptions = vec![
+            cx.subscribe_in(&view, window, |this, _, event: &CardEvent, window, cx| match event {
+                CardEvent::Dismiss => this.close_capture_card(cx),
+                CardEvent::Action(action) => this.perform_card_action(*action, window, cx),
+            }),
+            cx.intercept_keystrokes(move |event, _, cx| {
+                if event.keystroke.key == "escape" && !event.keystroke.modifiers.modified() {
+                    browser.update(cx, |this, cx| this.close_capture_card(cx)).ok();
+                }
+            }),
+        ];
+        self.area_capture.card = Some(OpenCard {
+            handle,
+            view,
+            png,
+            fraction,
+            url,
+            title,
+            saved: None,
+            file: None,
+            _subscriptions: subscriptions,
+        });
+        self.schedule_card_edit_watch(cx);
+        cx.notify();
+    }
+
+    pub(super) fn close_capture_card(&mut self, cx: &mut Context<Self>) {
+        let Some(card) = self.area_capture.card.take() else { return };
+        let handle = card.handle;
+        cx.defer(move |cx| {
+            handle.update(cx, |_, popup, _| popup.remove_window()).ok();
+        });
+        self.reactivate_browser_window(cx);
+        if let Some(page) = self.shown_page() {
+            self.engine.set_focus(page, true);
+        }
+        cx.notify();
+    }
+
+    fn perform_card_action(&mut self, action: CardAction, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(card) = &mut self.area_capture.card else { return };
+        match action {
+            CardAction::ToggleLibrary => {
+                let Some(directory) = super::media::captures_directory() else { return };
+                let store = openarc_core::captures::CoreCaptureStore::new(directory.to_string_lossy().into_owned());
+                match card.saved.take() {
+                    Some(saved) => store.delete(saved),
+                    None => {
+                        let now = std::time::SystemTime::now()
+                            .duration_since(std::time::UNIX_EPOCH)
+                            .map_or(0., |duration| duration.as_secs_f64());
+                        card.saved = store.save(
+                            card.png.clone().into(),
+                            openarc_core::captures::CoreCaptureKind::Area,
+                            Some(card.url.clone()).filter(|url| !url.is_empty()),
+                            Some(card.title.clone()).filter(|title| !title.is_empty()),
+                            now,
+                        );
+                    }
+                }
+                let saved = card.saved.is_some();
+                card.view.update(cx, |card, cx| card.set_saved_to_library(saved, cx));
+            }
+            CardAction::Copy => {
+                let image = gpui::Image::from_bytes(gpui::ImageFormat::Png, card.png.clone());
+                cx.write_to_clipboard(gpui::ClipboardItem::new_image(&image));
+                self.close_capture_card(cx);
+            }
+            CardAction::Save => {
+                let directory = std::env::var_os("HOME").map(PathBuf::from).unwrap_or_default().join("Downloads");
+                let chosen = cx.prompt_for_new_path(&directory, Some(&format!("{FILE_NAME}.png")));
+                let png = card.png.clone();
+                cx.spawn_in(window, async move |this, cx| {
+                    let Ok(Ok(Some(path))) = chosen.await else { return };
+                    if std::fs::write(&path, &png).is_ok() {
+                        this.update(cx, |this, cx| this.close_capture_card(cx)).ok();
+                    }
+                })
+                .detach();
+            }
+            CardAction::SendMessage => {
+                if let Some(path) = Self::card_file(card) {
+                    openarc_native::send_message(&path.to_string_lossy());
+                }
+                self.close_capture_card(cx);
+            }
+            CardAction::Edit => {
+                if let Some(path) = Self::card_file(card) {
+                    openarc_native::open_in_preview(&path.to_string_lossy());
+                }
+            }
+            CardAction::Retake => {
+                self.close_capture_card(cx);
+                self.begin_area_capture(window, cx);
+            }
+            CardAction::NewEasel => {
+                let (png, fraction, url, title) =
+                    (card.png.clone(), card.fraction, card.url.clone(), card.title.clone());
+                self.close_capture_card(cx);
+                self.new_easel_with_capture(png, fraction, &url, &title, window, cx);
+            }
+        }
+    }
+
+    /// The picture's file for Messages and Preview, one folder per card.
+    fn card_file(card: &mut OpenCard) -> Option<PathBuf> {
+        if let Some((path, _)) = &card.file {
+            return Some(path.clone());
+        }
+        let directory = std::env::temp_dir().join("OpenArc Captures").join(crate::session::new_id());
+        let path = directory.join(format!("{FILE_NAME}.png"));
+        std::fs::create_dir_all(&directory).ok()?;
+        std::fs::write(&path, &card.png).ok()?;
+        let modified = std::fs::metadata(&path).and_then(|metadata| metadata.modified()).ok();
+        card.file = Some((path.clone(), modified));
+        Some(path)
+    }
+
+    /// While the card shows, what Preview saves comes back into it, and into the Library when it is saved there.
+    fn schedule_card_edit_watch(&mut self, cx: &mut Context<Self>) {
+        cx.spawn(async move |this, cx| {
+            loop {
+                cx.background_executor().timer(Duration::from_millis(500)).await;
+                let open = this
+                    .update(cx, |this, cx| {
+                        let Some(card) = &mut this.area_capture.card else { return false };
+                        let Some((path, seen)) = &card.file else { return true };
+                        let modified = std::fs::metadata(path).and_then(|metadata| metadata.modified()).ok();
+                        if modified.is_none() || modified == *seen {
+                            return true;
+                        }
+                        let Ok(data) = std::fs::read(path) else { return true };
+                        card.file = Some((path.clone(), modified));
+                        let Some(picture) = render_image(&data) else { return true };
+                        if data != card.png {
+                            card.png = data.clone();
+                            card.view.update(cx, |card, cx| card.replace_picture(picture, cx));
+                            if let (Some(saved), Some(directory)) =
+                                (card.saved.clone(), super::media::captures_directory())
+                            {
+                                openarc_core::captures::CoreCaptureStore::new(directory.to_string_lossy().into_owned())
+                                    .replace_png(data.into(), saved);
+                            }
+                        }
+                        true
+                    })
+                    .unwrap_or(false);
+                if !open {
+                    break;
+                }
+            }
+        })
+        .detach();
+    }
+
+    /// New Easel from the card: the picture on a new Easel, linked to its part of the page, as the Mac app's
+    /// `sendCaptureToNewEasel(png:)`.
+    fn new_easel_with_capture(
+        &mut self,
+        png: Vec<u8>,
+        fraction: [f64; 4],
+        url: &str,
+        title: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let document = crate::easels::new_document(None);
+        self.easels.borrow_mut().save(&document);
+        self.add_capture_to_easel(png, fraction, url, title, &document.id, cx);
+        self.open_easel(&document.id, window, cx);
+    }
+
+    /// The picture joins the Easel below what it holds, at most 500 points wide and centered, linked to its part of
+    /// the page (`addCapture(png:source:toEaselID:)`); the Easel's editors show it.
+    fn add_capture_to_easel(
+        &mut self,
+        png: Vec<u8>,
+        fraction: [f64; 4],
+        url: &str,
+        title: &str,
+        easel_id: &str,
+        cx: &mut Context<Self>,
+    ) {
+        use openarc_core::easels::{CoreEaselCapture, CoreEaselContent, CoreEaselObject, CoreEaselRect, CoreEaselSize};
+        let Some(mut document) = self.easels.borrow_mut().document(easel_id) else { return };
+        let (width, height) = image::load_from_memory(&png)
+            .map(|picture| (f64::from(picture.width()) / 2., f64::from(picture.height()) / 2.))
+            .unwrap_or((0., 0.));
+        let file_name = self.easels.borrow_mut().add_image(png, easel_id, "png");
+        let fitted = openarc_core::easels::fitted(CoreEaselSize { width, height }, 500.);
+        // Below the title (35 + 72 points) and whatever else the Easel holds.
+        let top = (crate::easels::content_bottom(&document) + 30.).max(35. + 72. + 30.);
+        let easel_width = openarc_core::easels::easel_width();
+        document.objects.push(CoreEaselObject {
+            id: crate::session::new_id(),
+            frame: CoreEaselRect {
+                x: (easel_width - fitted.width) / 2.,
+                y: top,
+                width: fitted.width,
+                height: fitted.height,
+            },
+            content: CoreEaselContent::Capture {
+                capture: CoreEaselCapture {
+                    file_name,
+                    url_string: url.to_owned(),
+                    title: title.to_owned(),
+                    region: CoreEaselRect { x: fraction[0], y: fraction[1], width: fraction[2], height: fraction[3] },
+                    is_live: false,
+                    captured_at: crate::easels::now(),
+                },
+            },
+        });
+        document.modified_at = crate::easels::now();
+        self.easels.borrow_mut().save(&document);
+        self.reload_easel_editors(easel_id, cx);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn typing_filters_the_rows_and_keeps_the_first_match_selected() {
+        let mut menu = SendToMenu { can_save_to_library: true, can_create_easel: false, ..Default::default() };
+        assert_eq!(menu.entries().len(), LAYOUT.len());
+        menu.set_filter("sa".into());
+        assert_eq!(
+            menu.entries(),
+            vec![
+                Entry::Item(CardAction::ToggleLibrary),
+                Entry::Item(CardAction::Save),
+                Entry::Item(CardAction::SendMessage)
+            ]
+        );
+        assert_eq!(menu.selection, Some(CardAction::ToggleLibrary));
+        menu.set_filter("easel".into());
+        assert_eq!(menu.selection, None, "New Easel is unavailable");
+        menu.set_filter(String::new());
+        menu.move_selection(-1);
+        assert_eq!(menu.selection, Some(CardAction::Retake));
+        menu.move_selection(1);
+        assert_eq!(menu.selection, Some(CardAction::Retake), "arrows stop at the last enabled row");
+    }
+
+    #[test]
+    fn the_menu_sits_beside_the_picture_and_stays_on_the_page() {
+        let page = (1000., 700.);
+        let menu = SendToMenu::default();
+        let height = menu.height();
+        assert_eq!(height, 54. + 7. * ROW_STRIDE + 2. * 8. - (ROW_STRIDE - ROW_HEIGHT) + 11.);
+        let picture = Bounds::new(point(100., 100.), size(200., 100.));
+        assert_eq!(
+            menu_frame(picture, height, page).origin,
+            point(100. + 200. + FRAME_WIDTH + GAP, 100. - FRAME_WIDTH)
+        );
+        // No room on the trailing side: the leading one.
+        let picture = Bounds::new(point(700., 600.), size(250., 80.));
+        let frame = menu_frame(picture, height, page);
+        assert_eq!(frame.origin.x, 700. - FRAME_WIDTH - GAP - MENU_WIDTH);
+        assert_eq!(frame.origin.y, 700. - GAP - height);
+    }
+
+    #[test]
+    fn the_element_frame_reads_both_answer_forms() {
+        assert_eq!(element_frame(Some("[0.1,0.2,0.3,0.4]")), Some([0.1, 0.2, 0.3, 0.4]));
+        assert_eq!(element_frame(Some("\"[0.1,0.2,0.3,0.4]\"")), Some([0.1, 0.2, 0.3, 0.4]));
+        assert_eq!(element_frame(Some("[0.1,0.2,0,0.4]")), None);
+        assert_eq!(element_frame(Some("")), None);
+        assert!(element_frame_script(0.5, f32::NAN).ends_with("})(0.5, 0)"));
+        let page = (400., 300.);
+        let rect = part_of([0.25, 0.5, 0.5, 0.25], page);
+        assert_eq!(rect, Bounds::new(point(100., 150.), size(200., 75.)));
+        assert_eq!(fraction_of(rect, page), [0.25, 0.5, 0.5, 0.25]);
+    }
+}

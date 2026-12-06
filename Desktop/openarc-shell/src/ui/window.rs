@@ -258,6 +258,7 @@ impl Render for DraggedTab {
     }
 }
 
+mod area_capture;
 mod boosts;
 mod control;
 mod create;
@@ -278,6 +279,7 @@ mod peek;
 mod sidebar;
 mod site_controls;
 
+pub use area_capture::CaptureArea;
 pub use page_tools::{SummarizePage, ToggleReader, ToggleSiteDarkMode, ToggleVideoViewer};
 pub use site_controls::OpenExtensions;
 mod split;
@@ -444,6 +446,7 @@ pub struct BrowserWindow {
     page_extras: page_extras::PageExtrasState,
     /// The site control center and the page tools its keys run.
     site_controls: site_controls::SiteControlsState,
+    area_capture: area_capture::AreaCaptureState,
     page_tools: page_tools::PageToolsState,
     /// Reads the control file of checks (`control.rs`).
     control_task: Option<Task<()>>,
@@ -528,6 +531,7 @@ impl BrowserWindow {
             boosts_state: Default::default(),
             page_extras: Default::default(),
             site_controls: Default::default(),
+            area_capture: Default::default(),
             page_tools: Default::default(),
             session,
             storage,
@@ -1623,6 +1627,7 @@ impl BrowserWindow {
             can_watch_page: self.can_watch_page(),
             can_describe_boost: self.can_describe_boost(),
             can_use_page_tools: self.can_use_page_tools(),
+            can_capture_area: self.can_capture_area(),
             reader_shown: self.is_reader_shown(),
             site_dark_mode_on: self.is_site_dark_mode_on(),
         }
@@ -2761,6 +2766,7 @@ impl Render for BrowserWindow {
             .on_action(cx.listener(Self::view_boosts))
             .on_action(cx.listener(Self::open_extensions))
             .on_action(cx.listener(Self::toggle_reader))
+            .on_action(cx.listener(Self::capture_area))
             .on_action(cx.listener(Self::summarize_page))
             .on_action(cx.listener(Self::toggle_video_viewer))
             .on_action(cx.listener(Self::toggle_site_dark_mode))
