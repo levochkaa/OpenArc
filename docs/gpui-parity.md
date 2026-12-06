@@ -229,8 +229,11 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   <Space> ⌘O, which opens the page as a tab of the front window and closes the small window. An Option-Command-click
   opens a link in one when the person set it so (the shim's `openURLString:disposition:userGesture:`; unchecked, as it
   needs a real click with the keys held). Steps `small-window` 0.3 % at the same frame (the page typed into the bar),
-  `small-window-opened-in` 0.1 %. Left: the launcher's own curve and look, unchecked (the step captures the small
-  window); Open in's Space menu, find, zoom and the closing of small windows unused for a while; links from other
+  `small-window-opened-in` 0.1 %. Open in's chevron shows the Space picker 4 pt inside the window's top right corner
+  (a search field over a row per Space with its tinted tile, the shown one highlighted, ↑ ↓ Return and Escape), and
+  the Space chosen takes the page as a tab: `small-window-space-picker` 0.4 %, `small-window-opened-in-space` 0.2 %
+  (the page loads anew there, so its row shows the host until the title comes). Left: the launcher's own curve and
+  look, unchecked (the step captures the small window); find, zoom and the closing of small windows unused for a while; links from other
   apps, which go through link rules.
 - Peek (`BrowserPeekPanel` over a window, Shift-click). GPUI (`ui/peek.rs`, `window/peek.rs`): the shim takes a
   Shift-click's new-window link (`browser.settings.peekEnabled`) to the window whose page it is; the card is a clear

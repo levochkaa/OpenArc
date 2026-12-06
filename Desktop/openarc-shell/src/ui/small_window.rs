@@ -23,9 +23,28 @@ use crate::{
     },
 };
 
-actions!(openarc, [NewSmallWindow, OpenSmallWindowInTab, EditSmallWindowAddress, CancelSmallWindowAddress]);
+actions!(
+    openarc,
+    [
+        NewSmallWindow,
+        OpenSmallWindowInTab,
+        EditSmallWindowAddress,
+        CancelSmallWindowAddress,
+        SpacePickerUp,
+        SpacePickerDown
+    ]
+);
 
 const KEY_CONTEXT: &str = "SmallWindow";
+const SPACE_PICKER_CONTEXT: &str = "SmallWindowSpacePicker";
+/// The Space picker Open in's chevron shows: 4 pt inside the window's top right corner, its search field over a row
+/// per Space.
+const PICKER_WIDTH: Pixels = px(244.);
+const PICKER_FIELD_HEIGHT: Pixels = px(48.);
+const PICKER_ROW_HEIGHT: Pixels = px(46.);
+const PICKER_INSET: Pixels = px(4.);
+/// Open in's chevron: the part of the button past its divider.
+const OPEN_IN_CHEVRON_WIDTH: Pixels = px(28.);
 /// The bar over the page.
 const BAR_HEIGHT: Pixels = px(48.);
 const WINDOW_CONTROLS_LEADING: Pixels = px(13.);
@@ -51,6 +70,8 @@ pub fn key_bindings(primary: &str) -> Vec<KeyBinding> {
         KeyBinding::new(crate::ui::keys(format!("{primary}-o")), OpenSmallWindowInTab, Some(KEY_CONTEXT)),
         KeyBinding::new(crate::ui::keys(format!("{primary}-l")), EditSmallWindowAddress, Some(KEY_CONTEXT)),
         KeyBinding::new("escape", CancelSmallWindowAddress, Some(KEY_CONTEXT)),
+        KeyBinding::new("up", SpacePickerUp, Some(SPACE_PICKER_CONTEXT)),
+        KeyBinding::new("down", SpacePickerDown, Some(SPACE_PICKER_CONTEXT)),
     ]
 }
 
@@ -223,8 +244,27 @@ pub fn open(url: Option<String>, cx: &mut App) {
         .ok();
 }
 
+/// A Space the picker offers.
+#[derive(Clone)]
+struct PickerSpace {
+    id: String,
+    title: String,
+    icon: String,
+    tint: Option<gpui::Rgba>,
+}
+
+/// The Space picker while it shows: the Spaces the search keeps and the highlighted one.
+struct SpacePicker {
+    spaces: Vec<PickerSpace>,
+    shown: Vec<PickerSpace>,
+    highlighted: usize,
+    search: Entity<TextInput>,
+    _events: Subscription,
+}
+
 pub struct SmallWindow {
     engine: Rc<dyn PageEngine>,
+    picker: Option<SpacePicker>,
     page: Option<(PageId, PageSurface)>,
     url: String,
     title: String,
@@ -266,6 +306,7 @@ impl SmallWindow {
         });
         let mut this = Self {
             engine,
+            picker: None,
             page: None,
             url: url.clone(),
             title: String::new(),
@@ -373,6 +414,10 @@ impl SmallWindow {
     }
 
     fn cancel_address(&mut self, _: &CancelSmallWindowAddress, window: &mut Window, cx: &mut Context<Self>) {
+        if self.picker.is_some() {
+            self.dismiss_picker(window, cx);
+            return;
+        }
         if self.editing {
             self.editing = false;
             self.focus_page(window, cx);
@@ -388,6 +433,203 @@ impl SmallWindow {
             crate::ui::window::windows::open_url_as_tab(&self.url, cx);
         }
         crate::platform::perform_close(window, cx);
+    }
+
+    /// Open in's chevron: the front window's Spaces in a picker with a search field, the shown one highlighted, as
+    /// the AppKit small window's `BrowserPeekSpacePicker`. A Space chosen takes the page as a tab.
+    fn show_picker(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let (spaces, selected) = crate::ui::window::windows::front_spaces(cx);
+        if spaces.is_empty() {
+            return;
+        }
+        let spaces: Vec<PickerSpace> = spaces
+            .iter()
+            .map(|space| PickerSpace {
+                id: space.id.clone(),
+                title: if space.title.is_empty() { "Space".to_owned() } else { space.title.clone() },
+                icon: space.system_image_name.clone(),
+                tint: crate::ui::space_theme::theme(space).and_then(|theme| {
+                    theme.colors.first().map(|key| gpui::Rgba {
+                        r: key.red as f32,
+                        g: key.green as f32,
+                        b: key.blue as f32,
+                        a: 1.,
+                    })
+                }),
+            })
+            .collect();
+        let highlighted = spaces.iter().position(|space| Some(&space.id) == selected.as_ref()).unwrap_or(0);
+        let search = cx.new(|cx| {
+            let mut input = TextInput::new("Search Spaces...", cx);
+            input.text_color = gpui::white().into();
+            input.placeholder_color = gpui::Hsla::from(gpui::Rgba { r: 1., g: 1., b: 1., a: 0.45 });
+            input
+        });
+        let events = cx.subscribe_in(&search, window, |this, input, event, window, cx| match event {
+            TextInputEvent::Changed => {
+                let query = input.read(cx).text().trim().to_lowercase();
+                if let Some(picker) = &mut this.picker {
+                    picker.shown = picker
+                        .spaces
+                        .iter()
+                        .filter(|space| query.is_empty() || space.title.to_lowercase().contains(&query))
+                        .cloned()
+                        .collect();
+                    picker.highlighted = 0;
+                }
+                cx.notify();
+            }
+            TextInputEvent::Confirmed => {
+                let chosen = this.picker.as_ref().and_then(|picker| picker.shown.get(picker.highlighted)).cloned();
+                if let Some(space) = chosen {
+                    this.open_in_space(&space.id, window, cx);
+                }
+            }
+        });
+        let focus = search.focus_handle(cx);
+        self.picker = Some(SpacePicker { shown: spaces.clone(), spaces, highlighted, search, _events: events });
+        window.focus(&focus, cx);
+        cx.notify();
+    }
+
+    fn dismiss_picker(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.picker.take().is_some() {
+            self.focus_page(window, cx);
+            cx.notify();
+        }
+    }
+
+    fn move_highlight(&mut self, by: isize, cx: &mut Context<Self>) {
+        if let Some(picker) = &mut self.picker {
+            let last = picker.shown.len().saturating_sub(1) as isize;
+            picker.highlighted = (picker.highlighted as isize + by).clamp(0, last) as usize;
+            cx.notify();
+        }
+    }
+
+    /// The page opens as a tab of the front window's Space `space`, and this window goes with its page.
+    fn open_in_space(&mut self, space: &str, window: &mut Window, cx: &mut Context<Self>) {
+        self.picker = None;
+        if !self.url.is_empty() && self.url != "about:blank" {
+            crate::ui::window::windows::open_url_in_space(&self.url, space, cx);
+        }
+        crate::platform::perform_close(window, cx);
+    }
+
+    fn render_picker(&self, cx: &mut Context<Self>) -> Option<gpui::AnyElement> {
+        let picker = self.picker.as_ref()?;
+        let magnifier = symbol("magnifyingglass", 14., Weight::Medium);
+        let rows = picker.shown.iter().enumerate().map(|(index, space)| {
+            let id = space.id.clone();
+            div()
+                .id(SharedString::from(format!("browser.peek.space-picker.{}", space.id)))
+                .role(Role::Button)
+                .aria_label(SharedString::from(space.title.clone()))
+                .h(PICKER_ROW_HEIGHT)
+                .w_full()
+                .flex()
+                .items_center()
+                .when(index == picker.highlighted, |row| row.bg(gpui::Rgba { r: 1., g: 1., b: 1., a: 0.07 }))
+                .on_click(cx.listener(move |this, _, window, cx| this.open_in_space(&id, window, cx)))
+                .child(
+                    div()
+                        .ml(px(10.))
+                        .size(px(26.))
+                        .rounded(px(6.))
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .bg(space.tint.unwrap_or(gpui::Rgba { r: 0., g: 0., b: 0., a: 1. }))
+                        .child(crate::ui::icon_picker::icon(&space.icon, 13., Weight::Regular, gpui::white().into())),
+                )
+                .child(
+                    div()
+                        .ml(px(10.))
+                        .mr(px(10.))
+                        .flex_1()
+                        .min_w(px(0.))
+                        .overflow_hidden()
+                        .whitespace_nowrap()
+                        .text_ellipsis()
+                        .text_size(px(14.))
+                        .font_weight(gpui::FontWeight::SEMIBOLD)
+                        .text_color(gpui::Rgba { r: 1., g: 1., b: 1., a: 0.9 })
+                        .child(SharedString::from(space.title.clone())),
+                )
+        });
+        let collapse = div()
+            .id("browser.peek.space-picker.collapse")
+            .role(Role::Button)
+            .aria_label("Open in")
+            .absolute()
+            .right(px(12.))
+            .top((PICKER_FIELD_HEIGHT - px(24.)) / 2.)
+            .size(px(24.))
+            .rounded(px(6.))
+            .flex()
+            .items_center()
+            .justify_center()
+            .bg(gpui::Rgba { r: 1., g: 1., b: 1., a: 0.085 })
+            .hover(|button| button.bg(gpui::Rgba { r: 1., g: 1., b: 1., a: 0.145 }))
+            .on_click(cx.listener(|this, _, window, cx| this.dismiss_picker(window, cx)))
+            .child({
+                let chevron = symbol("chevron.up", 11., Weight::Semibold);
+                svg().path(chevron.path).w(chevron.size.width).h(chevron.size.height).text_color(gpui::Rgba {
+                    r: 1.,
+                    g: 1.,
+                    b: 1.,
+                    a: 0.6,
+                })
+            });
+        Some(
+            div()
+                .id("browser.peek.space-picker")
+                .key_context(SPACE_PICKER_CONTEXT)
+                .accessibility_id("browser.peek.space-picker")
+                .absolute()
+                .top(PICKER_INSET)
+                .right(PICKER_INSET)
+                .w(PICKER_WIDTH)
+                .h(PICKER_FIELD_HEIGHT + PICKER_ROW_HEIGHT * picker.spaces.len() as f32 + px(4.))
+                .rounded(px(12.))
+                .overflow_hidden()
+                .bg(gpui::Rgba { r: 0.06, g: 0.06, b: 0.06, a: 1. })
+                .border_1()
+                .border_color(gpui::Rgba { r: 1., g: 1., b: 1., a: 0.1 })
+                .on_action(cx.listener(|this, _: &SpacePickerUp, _, cx| this.move_highlight(-1, cx)))
+                .on_action(cx.listener(|this, _: &SpacePickerDown, _, cx| this.move_highlight(1, cx)))
+                // A click in the picker stays there; one elsewhere in the window closes it.
+                .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                .child(
+                    div()
+                        .relative()
+                        .h(PICKER_FIELD_HEIGHT)
+                        .w_full()
+                        .child(
+                            svg()
+                                .path(magnifier.path)
+                                .absolute()
+                                .left(px(16.))
+                                .top((PICKER_FIELD_HEIGHT - px(18.)) / 2.)
+                                .size(px(18.))
+                                .text_color(gpui::Rgba { r: 1., g: 1., b: 1., a: 0.5 }),
+                        )
+                        .child(
+                            div()
+                                .absolute()
+                                .left(px(44.))
+                                .right(px(12.) + px(24.) + px(8.))
+                                .top((PICKER_FIELD_HEIGHT - px(20.)) / 2.)
+                                .h(px(20.))
+                                .text_size(px(15.))
+                                .font_weight(gpui::FontWeight::MEDIUM)
+                                .child(picker.search.clone()),
+                        )
+                        .child(collapse),
+                )
+                .children(rows)
+                .into_any_element(),
+        )
     }
 
     /// The window is closing: its page goes with it.
@@ -455,7 +697,15 @@ impl SmallWindow {
             .rounded(px(8.))
             .bg(gpui::Rgba { r: 0., g: 0., b: 0., a: 0.35 })
             .text_size(px(13.))
-            .on_click(cx.listener(|this, _, window, cx| this.open_in_tab(&OpenSmallWindowInTab, window, cx)))
+            .on_click(cx.listener(|this, event: &gpui::ClickEvent, window, cx| {
+                // Past the divider, the chevron picks a Space; elsewhere the page opens in the shown one.
+                let chevron_from = window.viewport_size().width - OPEN_IN_TRAILING - OPEN_IN_CHEVRON_WIDTH;
+                if event.position().x >= chevron_from && event.position().x > px(0.) {
+                    this.show_picker(window, cx);
+                } else {
+                    this.open_in_tab(&OpenSmallWindowInTab, window, cx);
+                }
+            }))
             // The title's cell draws its text a few points inside its frame.
             .child(div().pl(px(12.)).pr(px(6.)).child(title))
             .child(
@@ -608,6 +858,7 @@ impl Render for SmallWindow {
         let controls = window_controls::window_controls(window, cx);
         let pill = self.render_pill(&theme, window, cx);
         let open_in = self.render_open_in(&theme, cx);
+        let picker = self.render_picker(cx);
         let page = self.page.as_ref().map(|(_, surface)| surface.element());
         div()
             .id("browser.peek")
@@ -621,6 +872,12 @@ impl Render for SmallWindow {
             .on_action(cx.listener(Self::open_in_tab))
             .on_action(cx.listener(|this, _: &EditSmallWindowAddress, window, cx| this.edit_address(window, cx)))
             .on_action(cx.listener(Self::cancel_address))
+            .when(self.picker.is_some(), |root| {
+                root.on_mouse_down(
+                    gpui::MouseButton::Left,
+                    cx.listener(|this, _, window, cx| this.dismiss_picker(window, cx)),
+                )
+            })
             .child(
                 div()
                     .absolute()
@@ -653,6 +910,7 @@ impl Render for SmallWindow {
                     .child(pill)
                     .child(open_in),
             )
+            .children(picker)
     }
 }
 

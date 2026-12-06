@@ -1531,6 +1531,11 @@ WINDOW_STEPS: list[dict] = [
     # window's page a tab of the window.
     {"name": "small-window", "windows": "small", "url": "openarc-parity.localhost:47731/green.html", "settle": 2.5},
     {"name": "small-window-opened-in", "windows": "press", "press": "browser.peek.open-in", "settle": 2.0},
+    # Open in's chevron: the Space picker over the bar's trailing end; Work chosen takes the page there as a tab.
+    {"name": "small-window-spaces", "windows": "small", "url": "openarc-parity.localhost:47731/orange.html",
+     "settle": 2.5},
+    {"name": "small-window-space-picker", "windows": "click_at", "from_right": [22, 24], "settle": 1.0},
+    {"name": "small-window-opened-in-space", "windows": "keys", "type": "Work", "keys": ["return"], "settle": 2.0},
     # File ▸ New Incognito Window: a slate window without Spaces asking where to go; a page there; its close.
     {"name": "incognito-window", "windows": "new", "menu_path": "File > New Incognito Window",
      "gpui_action": "openarc::NewIncognitoWindow", "settle": 1.5},
@@ -1645,6 +1650,10 @@ def windows_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
             if not wait_until(lambda: copy.press(step["press"]), 5, 0.5):
                 result[f"{copy.kind}_problem"] = f"pressing {step['press']} failed"
             wait_until(lambda: len(browser_windows(copy)) < len(windows), 10, 0.3)
+        elif step["windows"] == "click_at" and newest:
+            # A background click at a point of the newest window, from its top right corner.
+            x, y = step["from_right"]
+            click_in_window(copy, newest, newest["bounds"]["width"] - x, y)
         elif step["windows"] == "keys":
             if "type" in step:
                 copy.type(step["type"])

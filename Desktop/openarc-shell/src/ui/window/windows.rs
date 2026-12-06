@@ -706,6 +706,22 @@ pub(crate) fn open_url_as_tab(url: &str, cx: &mut App) {
         .ok();
 }
 
+/// Opens `url` as a tab of the front window's Space `space`, which it shows, as the small window's Open in does.
+pub(crate) fn open_url_in_space(url: &str, space: &str, cx: &mut App) {
+    let Some(front) = front(cx) else { return };
+    front
+        .update(cx, |view, window, cx| {
+            if view.session.selected_space().id != space {
+                view.select_space(space, window, cx);
+            }
+            view.session.open_tab(url);
+            view.show_current_tab(window, cx);
+            view.schedule_save(cx);
+            cx.notify();
+        })
+        .ok();
+}
+
 /// The browser windows, oldest first.
 pub(crate) fn handles(cx: &App) -> Vec<WindowHandle<BrowserWindow>> {
     cx.try_global::<Windows>()
