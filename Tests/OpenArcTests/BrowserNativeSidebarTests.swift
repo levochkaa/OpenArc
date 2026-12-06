@@ -315,7 +315,7 @@ import Testing
             surface.layoutSubtreeIfNeeded()
         }
         func leadingInk() throws -> CGFloat {
-            let bitmap = try #require(surface.bitmapImageRepForCachingDisplay(in: surface.bounds))
+            let bitmap = try #require(doubleScaleBitmap(of: surface))
             surface.cacheDisplay(in: surface.bounds, to: bitmap)
             let scale = CGFloat(bitmap.pixelsWide) / surface.bounds.width
             for x in Int((row.renameField.frame.minX - 10) * scale)..<bitmap.pixelsWide {
@@ -619,7 +619,7 @@ import Testing
         row.updateNewTab(isPresented: false, isResizing: false, descriptor: BrowserCommands.newTab)
         row.titleLabel.stringValue = "New Tab"
         surface.layoutSubtreeIfNeeded()
-        let bitmap = try #require(surface.bitmapImageRepForCachingDisplay(in: surface.bounds))
+        let bitmap = try #require(doubleScaleBitmap(of: surface))
         surface.cacheDisplay(in: surface.bounds, to: bitmap)
         let scale = CGFloat(bitmap.pixelsWide) / surface.bounds.width
         func inkBounds(_ range: Range<Int>) throws -> CGRect {
@@ -701,7 +701,7 @@ import Testing
         }
         // The text's vertical middle and its width, in points.
         func textMetrics() throws -> (midY: CGFloat, width: CGFloat) {
-            let bitmap = try #require(surface.bitmapImageRepForCachingDisplay(in: surface.bounds))
+            let bitmap = try #require(doubleScaleBitmap(of: surface))
             surface.cacheDisplay(in: surface.bounds, to: bitmap)
             let scale = CGFloat(bitmap.pixelsWide) / surface.bounds.width
             let columns = Int(row.renameField.frame.minX * scale)..<Int((row.renameField.frame.minX + 40) * scale)
@@ -832,4 +832,24 @@ struct BrowserSwipeAxisLockTests {
     private func answers(_ events: [(NSEvent.Phase, CGFloat, CGFloat)], lock: inout BrowserSwipeAxisLock) -> [Bool] {
         events.map { lock.isSideways(phase: $0.0, dx: $0.1, dy: $0.2) }
     }
+}
+
+/// A picture of `view` at two pixels a point, whatever the screen's scale: the checks measure glyphs as a Retina
+/// display draws them, and a Mac with only a 1x display would round them a pixel apart.
+private func doubleScaleBitmap(of view: NSView) -> NSBitmapImageRep? {
+    let size = view.bounds.size
+    let bitmap = NSBitmapImageRep(
+        bitmapDataPlanes: nil,
+        pixelsWide: Int(size.width * 2),
+        pixelsHigh: Int(size.height * 2),
+        bitsPerSample: 8,
+        samplesPerPixel: 4,
+        hasAlpha: true,
+        isPlanar: false,
+        colorSpaceName: .deviceRGB,
+        bytesPerRow: 0,
+        bitsPerPixel: 0,
+    )
+    bitmap?.size = size
+    return bitmap
 }
