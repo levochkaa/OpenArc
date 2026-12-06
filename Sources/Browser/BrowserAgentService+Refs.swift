@@ -79,14 +79,16 @@ extension BrowserAgentService {
             return node
         }
         if isEarlier { throw earlier }
+        let unknown = BrowserAgentError("No \(ref) on this page. Take a snapshot first (`snapshot -i`).")
         guard let page = scriptRefTabs[tab.id], let literal = Self.javaScriptLiteral(name),
               let store = Self.javaScriptLiteral(scriptRefsKey)
-        else { throw BrowserAgentError("No \(ref) on this page. Take a snapshot first (`snapshot -i`).") }
+        else { throw unknown }
         guard page == document else { throw earlier }
         // The page keeps the element itself, so it can't become another one; it can only leave the page.
         return [
             Self.scriptNodeKey: "((e) => e && e.isConnected ? e : null)(window[\(store)]?.byRef.get(\(literal)))",
-            Self.scriptNodeMissingKey: gone.message,
+            // A ref no snapshot showed is unknown rather than gone.
+            Self.scriptNodeMissingKey: label == nil ? unknown.message : gone.message,
         ]
     }
 

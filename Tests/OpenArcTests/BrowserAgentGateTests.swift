@@ -43,7 +43,8 @@ import Testing
         let line = await service.respond(toLine: #"{"id":7,"method":"status"}"#, peer: 0)
         let answer = try? JSONSerialization.jsonObject(with: Data(line.utf8)) as? [String: Any]
         #expect(answer?["id"] as? Int == 7)
-        #expect((answer?["error"] as? String)?.contains("use OpenArc") == true)
+        #expect(answer?["error"] as? String == BrowserStrings.agentConsentRefused("A program"))
+        #expect(answer?["result"] == nil)
     }
 
     private func makeGate(answers: [BrowserAgentGate.Answer])

@@ -174,7 +174,7 @@ private func clickCheck(_ expression: String, answer: [String: Any]?) -> Any? {
         let error = await #expect(throws: BrowserAgentError.self) {
             _ = try await service.handle(method: "click", params: ["ref": "@e9"])
         }
-        #expect(error?.message == "No @e9 on this page. Take a fresh snapshot.")
+        #expect(error?.message == "No @e9 on this page. Take a snapshot first (`snapshot -i`).")
     }
 
     @Test(arguments: AgentPage.allCases) func aCoveredClickNamesWhatCoversIt(page: AgentPage) async {
