@@ -311,7 +311,13 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   then the Space's pages close and load again with that profile's data, Favorites staying in the window's, as the
   Mac app's `setProfile` (checked live with a second profile: its folder gets the page's data). The Chrome engine
   takes the profile on macOS; on Windows and Linux its embedding API has no profile per page yet, so the pages
-  stay in the window's. Live Folders and Share Space… show unavailable (`space-menu` 23.5 %); a Library card's menu leaves out New Folder, Live Folders and Manage Spaces…, as AppKit's); the Space dock in the footer with icons, press and hover (0.13 s /
+  stay in the window's. Live Folders ▸ GitHub makes a folder named GitHub that the window fills with the person's open pull requests, as
+  the Mac app's `BrowserGitHubLiveFolderFetcher`: GitHub's pull requests page opens hidden in the window's profile
+  and is asked once a second (the same expression, through the Chrome engine's `evaluate` on macOS); the folder then
+  lists exactly those pages, a shown one that left staying until let go; signed out, the first round opens GitHub's
+  sign-in page, and coming back to the window looks again after 5 minutes. The folders are the Mac app's setting
+  (`gitHubLiveFolderIDs`). Checked live signed out (the sign-in page opens); the signed-in list is covered by
+  `session/live.rs` tests. Share Space… shows unavailable; a Library card's menu leaves out New Folder, Live Folders and Manage Spaces…, as AppKit's); the Space dock in the footer with icons, press and hover (0.13 s /
   0.25 s); Space creation (`BrowserSpaceCreationView`), icons (`BrowserSpaceIconCatalog`), profiles per Space. GPUI:
   dots that switch Spaces at once. The + over the dock opens the floating menu (`window/create.rs`,
   `ui/floating_menu.rs`) where AppKit's opens, its tail on the button and its plus turned into a cross (`create-menu`

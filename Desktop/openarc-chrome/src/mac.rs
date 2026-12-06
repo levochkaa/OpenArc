@@ -52,6 +52,12 @@ unsafe extern "C" {
     fn oa_chrome_page_command(page: PageId, command: c_int);
     fn oa_chrome_page_set_hidden(page: PageId, hidden: bool);
     fn oa_chrome_page_set_muted(page: PageId, muted: bool);
+    fn oa_chrome_page_evaluate(
+        page: PageId,
+        script: *const c_char,
+        done: extern "C" fn(*mut c_void, *const c_char),
+        context: *mut c_void,
+    );
     fn oa_chrome_page_set_focus(page: PageId, focus: bool);
     fn oa_chrome_page_close(page: PageId);
     fn oa_chrome_page_find(page: PageId, text: *const c_char, forward: bool, match_case: bool, find_next: bool);
@@ -295,6 +301,19 @@ pub fn find(page: PageId, text: &str, forward: bool, find_next: bool) {
 }
 
 /// Silences the page's sound, or lets it play again.
+/// Runs `script` in the page's main frame; `done` gets its value as text, `None` for none or an error.
+pub fn evaluate(page: PageId, script: &str, done: impl FnOnce(Option<String>) + 'static) {
+    extern "C" fn finish(context: *mut c_void, value: *const c_char) {
+        // SAFETY: the box `evaluate` leaked, handed back once.
+        let done = unsafe { Box::from_raw(context.cast::<Box<dyn FnOnce(Option<String>)>>()) };
+        done((!value.is_null()).then(|| text(value)));
+    }
+    let script = CString::new(script).unwrap_or_default();
+    let done: Box<Box<dyn FnOnce(Option<String>)>> = Box::new(Box::new(done));
+    // SAFETY: the script lives through the call, which copies it; the box comes back once through `finish`.
+    unsafe { oa_chrome_page_evaluate(page, script.as_ptr(), finish, Box::into_raw(done).cast()) }
+}
+
 pub fn set_muted(page: PageId, muted: bool) {
     // SAFETY: an id the layer made, or one it ignores.
     unsafe { oa_chrome_page_set_muted(page, muted) }

@@ -351,6 +351,23 @@ void oa_chrome_page_command(oa_page_id page, int command) {
   }
 }
 
+/// Runs `script` in the page's main frame; `done` gets its value as text (NULL for none or an error), on the main
+/// thread, once.
+void oa_chrome_page_evaluate(oa_page_id page,
+                             const char* script,
+                             void (*done)(void* context, const char* value),
+                             void* context) {
+  id<BrowserChromePage> target = Page(page);
+  if (!target) {
+    done(context, NULL);
+    return;
+  }
+  [target evaluate:[NSString stringWithUTF8String:script ?: ""]
+        completion:^(NSString* value) {
+          done(context, value.UTF8String);
+        }];
+}
+
 void oa_chrome_page_set_muted(oa_page_id page, bool muted) {
   [Page(page) setAudioMuted:muted];
 }

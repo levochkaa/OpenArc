@@ -8,6 +8,7 @@
 //!   press-space-header         the selected Space's title row
 //!   action <name>              an action by its name, such as `openarc::NewTab`
 //!   open-in-split <title>      Open in Split View on the tab whose title starts with this, beside the shown one
+//!   github-live-folder         Live Folders ▸ GitHub on the selected Space
 //!   space-profile <folder>     Set Profile on the selected Space, asking first as the menu does
 //!   state                      what the window shows, as one line of JSON (the Space's theme as stored)
 
@@ -83,6 +84,11 @@ impl BrowserWindow {
                 self.session.toggle_pinned_section(&space);
                 self.schedule_save(cx);
                 cx.notify();
+                "ok".to_owned()
+            }
+            "github-live-folder" => {
+                let space = self.session.selected_space().id.clone();
+                self.create_github_live_folder(&space, window, cx);
                 "ok".to_owned()
             }
             "space-profile" => {

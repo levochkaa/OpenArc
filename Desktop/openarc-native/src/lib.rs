@@ -51,6 +51,8 @@ mod ffi {
         pub fn oa_native_haptic_alignment();
         pub fn oa_native_full_screen_shortcut();
         pub fn oa_native_defaults_bool(key: *const std::ffi::c_char, fallback: bool) -> bool;
+        pub fn oa_native_defaults_strings(key: *const std::ffi::c_char) -> *mut std::ffi::c_char;
+        pub fn oa_native_set_defaults_strings(key: *const std::ffi::c_char, lines: *const std::ffi::c_char);
         pub fn oa_native_set_defaults_bool(key: *const std::ffi::c_char, value: bool);
         pub fn oa_native_confirm_sheet(
             view: *mut c_void,
@@ -461,6 +463,36 @@ pub fn set_defaults_bool(key: &str, value: bool) {
     }
     #[cfg(not(target_os = "macos"))]
     let _ = (key, value);
+}
+
+/// macOS: the app's defaults' list of strings under `key`, as the AppKit interface stores a set; empty elsewhere.
+pub fn defaults_strings(key: &str) -> Vec<String> {
+    #[cfg(target_os = "macos")]
+    if let Ok(key) = std::ffi::CString::new(key) {
+        // SAFETY: a valid C string; the shim returns a string it allocated, ours to free.
+        let lines = unsafe { ffi::oa_native_defaults_strings(key.as_ptr()) };
+        if lines.is_null() {
+            return Vec::new();
+        }
+        // SAFETY: a NUL-terminated string the shim made.
+        let text = unsafe { std::ffi::CStr::from_ptr(lines) }.to_string_lossy().into_owned();
+        // SAFETY: allocated by the shim with strdup.
+        unsafe { ffi::oa_native_free(lines.cast()) };
+        return text.lines().filter(|line| !line.is_empty()).map(str::to_owned).collect();
+    }
+    let _ = key;
+    Vec::new()
+}
+
+/// macOS: sets the app's defaults' list of strings under `key`.
+pub fn set_defaults_strings(key: &str, values: &[String]) {
+    #[cfg(target_os = "macos")]
+    if let (Ok(key), Ok(lines)) = (std::ffi::CString::new(key), std::ffi::CString::new(values.join("\n"))) {
+        // SAFETY: valid C strings.
+        unsafe { ffi::oa_native_set_defaults_strings(key.as_ptr(), lines.as_ptr()) };
+    }
+    #[cfg(not(target_os = "macos"))]
+    let _ = (key, values);
 }
 
 /// What a confirmation sheet asks.

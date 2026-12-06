@@ -535,3 +535,21 @@ void oa_native_confirm_sheet(void* view,
     finish([alert runModal]);
   }
 }
+
+/// The app's defaults' list of strings under `key`, one a line ("" for none); the caller frees it with
+/// `oa_native_free`.
+char* oa_native_defaults_strings(const char* key) {
+  @autoreleasepool {
+    NSArray* values = [NSUserDefaults.standardUserDefaults stringArrayForKey:[NSString stringWithUTF8String:key]];
+    return strdup([values ?: @[] componentsJoinedByString:@"\n"].UTF8String);
+  }
+}
+
+/// Sets the app's defaults' list of strings under `key` from one a line.
+void oa_native_set_defaults_strings(const char* key, const char* lines) {
+  @autoreleasepool {
+    NSString* text = [NSString stringWithUTF8String:lines];
+    NSArray* values = text.length ? [text componentsSeparatedByString:@"\n"] : @[];
+    [NSUserDefaults.standardUserDefaults setObject:values forKey:[NSString stringWithUTF8String:key]];
+  }
+}

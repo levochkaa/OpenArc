@@ -151,6 +151,11 @@ pub trait PageEngine {
         let _ = page;
     }
     /// Silences the page's sound, or lets it play.
+    /// Runs `script` in the page; `done` gets its value as text, `None` where the engine cannot run scripts.
+    fn evaluate(&self, page: PageId, script: &str, done: Box<dyn FnOnce(Option<String>)>) {
+        let _ = (page, script);
+        done(None);
+    }
     fn set_muted(&self, page: PageId, muted: bool) {
         let _ = (page, muted);
     }
@@ -405,6 +410,9 @@ impl PageEngine for ChromeEngine {
         openarc_chrome::stop_finding(page);
     }
 
+    fn evaluate(&self, page: PageId, script: &str, done: Box<dyn FnOnce(Option<String>)>) {
+        openarc_chrome::evaluate(page, script, done);
+    }
     fn set_muted(&self, page: PageId, muted: bool) {
         openarc_chrome::set_muted(page, muted);
     }

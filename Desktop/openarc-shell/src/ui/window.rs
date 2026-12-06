@@ -252,6 +252,7 @@ mod control;
 mod create;
 mod header;
 mod library;
+mod live;
 mod sidebar;
 mod split;
 
@@ -297,6 +298,9 @@ pub struct BrowserWindow {
     tabs_by_page: HashMap<PageId, TabId>,
     /// Surfaces of closed tabs, kept until their pages finish closing.
     closing: HashMap<PageId, PageSurface>,
+    /// Live folders: the round under way, and when the last one began.
+    live_fetch: Option<gpui::Task<()>>,
+    live_refreshed: Option<std::time::Instant>,
     shown_page: Option<PageId>,
     command_bar: Option<OpenCommandBar>,
     /// Change Icon's picker while it shows, and the tab it picks for.
@@ -442,6 +446,8 @@ impl BrowserWindow {
             pages: HashMap::new(),
             tabs_by_page: HashMap::new(),
             closing: HashMap::new(),
+            live_fetch: None,
+            live_refreshed: None,
             shown_page: None,
             command_bar: None,
             icon_picker: None,
@@ -518,6 +524,9 @@ impl BrowserWindow {
         this._activation = Some(cx.observe_window_activation(window, |this, window, cx| {
             this.session.set_viewing(window.is_window_active());
             this.schedule_save(cx);
+            if window.is_window_active() {
+                this.refresh_live_folders_if_due(window, cx);
+            }
         }));
         let selected = this.session.selected_space().id.clone();
         let index = this.session.spaces.iter().position(|space| space.id == selected).unwrap_or(0);

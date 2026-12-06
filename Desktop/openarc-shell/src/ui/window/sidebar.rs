@@ -2437,6 +2437,7 @@ enum SpaceMenuAction {
     NewFolder,
     ExportInto(String),
     SetProfile(String),
+    GitHubLiveFolder,
     Manage,
     Reset,
     Delete,
@@ -2490,7 +2491,8 @@ impl BrowserWindow {
         items.push((MenuItem::separator(), SpaceMenuAction::None));
         if !card {
             items.push((MenuItem::new("New Folder", true), SpaceMenuAction::NewFolder));
-            items.push((MenuItem::new("Live Folders", false), SpaceMenuAction::None));
+            items.push((MenuItem::new("Live Folders", true), SpaceMenuAction::None));
+            items.push((MenuItem::new("GitHub", true).nested(1), SpaceMenuAction::GitHubLiveFolder));
         }
         items.push((MenuItem::new("Share Space…", false), SpaceMenuAction::None));
         if !others.is_empty() {
@@ -2537,6 +2539,7 @@ impl BrowserWindow {
                     }
                     cx.notify();
                 }
+                SpaceMenuAction::GitHubLiveFolder => this.create_github_live_folder(&space_id, window, cx),
                 SpaceMenuAction::SetProfile(directory) => {
                     this.request_space_profile(&space_id, &directory, window, cx)
                 }
