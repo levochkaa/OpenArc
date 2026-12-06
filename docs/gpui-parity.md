@@ -159,10 +159,12 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
 
 - Window background material and Space color tint (`BrowserChromeBackgroundNSView`, `BrowserSpaceColor`), the
   0.19 s theme cross-fade between Spaces (spec).
-- The page's rounded frame and shadow, `BrowserPageBackdrop`; the inactive window's look. Seen in GPUI: the
-  window is a titled one with a transparent title bar, so macOS draws a 1 px light top edge and a 4 pt shade under
-  it; the AppKit window is borderless with its own corner mask (`BrowserMainWindow`). Matching it needs a borderless,
-  resizable GPUI window with that mask and shadow (a GPUI patch).
+- The page's rounded frame and shadow, `BrowserPageBackdrop`; the inactive window's look. GPUI: the window
+  is a titled one with a transparent title bar, whose own view drew a 1 px light top edge and a shade under it; it
+  is hidden now (`openarc-native`'s `hide_window_buttons`), so the window shows as the borderless AppKit one does
+  while it keeps the title bar's dragging and resizing. A Space theme's gradient no longer darkens the window's
+  edges (the scaled image carries a copied border past them), and the page's corners take the theme's color there
+  instead of black (`window`, `next-space`, `previous-space` 0.1 %).
 - Traffic lights placed in the sidebar header (`BrowserWindowControlsView`); with the sidebar hidden, the controls
   and the page's top drag area (`BrowserPageTopWindowDrag`).
 - Pinned sidebar show and hide, 0.08 s (spec); the hover sidebar (reveal delay 0.07 s, spring 0.17 s / 0.8) with

@@ -163,6 +163,13 @@ void oa_native_hide_window_buttons(void* view) {
   for (NSNumber* type in @[ @(NSWindowCloseButton), @(NSWindowMiniaturizeButton), @(NSWindowZoomButton) ]) {
     [window standardWindowButton:(NSWindowButton)type.integerValue].hidden = YES;
   }
+  // The title bar's own view draws a light top edge and a shade under it over the window's content; the AppKit
+  // interface's borderless window has neither. The window keeps its title bar's dragging and resizing.
+  window.titlebarSeparatorStyle = NSTitlebarSeparatorStyleNone;
+  NSView* titlebar = [window standardWindowButton:NSWindowCloseButton].superview.superview;
+  if ([NSStringFromClass(titlebar.class) containsString:@"Titlebar"]) {
+    titlebar.hidden = YES;
+  }
 }
 
 /// The window's close button, as a click on the system's: the window may refuse.

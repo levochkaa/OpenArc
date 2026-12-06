@@ -1794,12 +1794,18 @@ impl BrowserWindow {
         let layer = |space: Option<&openarc_core::sync::model::CoreSpaceSnapshot>, opacity: f32| {
             let space_theme = space.and_then(space_theme::theme)?;
             let dark = space_theme::draws_dark(&space_theme, theme.dark);
-            let gradient = space_theme::gradient(&space_theme, aspect, dark)?;
-            let mut layer = div()
-                .absolute()
-                .inset_0()
-                .opacity(opacity)
-                .child(gpui::img(gradient).size_full().object_fit(gpui::ObjectFit::Fill));
+            let (gradient, width, height) = space_theme::gradient(&space_theme, aspect, dark)?;
+            // The image's border lies past the edges, as `space_theme::gradient` asks.
+            let border = space_theme::GRADIENT_BORDER as f32;
+            let mut layer = div().absolute().inset_0().opacity(opacity).child(
+                gpui::img(gradient)
+                    .absolute()
+                    .left(gpui::relative(-border / width as f32))
+                    .top(gpui::relative(-border / height as f32))
+                    .w(gpui::relative(1. + 2. * border / width as f32))
+                    .h(gpui::relative(1. + 2. * border / height as f32))
+                    .object_fit(gpui::ObjectFit::Fill),
+            );
             if let Some((tile, strength)) = space_theme::texture(&space_theme) {
                 // The tile repeats over the window, 100 pt a side.
                 let side = px(space_theme::TEXTURE_TILE);
@@ -1840,6 +1846,7 @@ impl BrowserWindow {
     fn render_content(
         &self,
         theme: &Theme,
+        corners: [gpui::Rgba; 4],
         left: Pixels,
         width: Pixels,
         frame_left: Pixels,
@@ -1877,7 +1884,7 @@ impl BrowserWindow {
                         Some(page) => frame
                             .relative()
                             .child(div().absolute().top(px(0.)).bottom(px(0.)).left(-shift).w(width).child(page))
-                            .child(rounded_corners(theme.solid_background)),
+                            .child(rounded_corners(corners)),
                         None => frame.child(
                             div()
                                 .size_full()
@@ -2062,6 +2069,25 @@ impl Render for BrowserWindow {
         // The sidebar's text and fills follow the selected Space's theme.
         let sidebar_theme = selected_theme.as_ref().map_or(theme, space_theme::sidebar_theme);
         let background = self.render_theme_background(&theme, window);
+        // What lies behind the page's corners: the Space's theme there, or the window's background.
+        let corners = {
+            let size = window.viewport_size();
+            let (width, height) = (f32::from(size.width).max(1.), f32::from(size.height).max(1.));
+            let aspect = width / height;
+            let (left, right) = (f32::from(content_left), f32::from(content_left + content_width));
+            let (top, bottom) = (f32::from(inset), height - f32::from(inset));
+            [(left, top), (right, top), (right, bottom), (left, bottom)].map(|(x, y)| match &selected_theme {
+                Some(space_theme) => space_theme::color_at(
+                    space_theme,
+                    aspect,
+                    space_theme::draws_dark(space_theme, theme.dark),
+                    x / width,
+                    y / height,
+                    theme.solid_background,
+                ),
+                None => theme.solid_background,
+            })
+        };
         let sidebar = if sidebar_shown { Some(self.render_sidebar(&sidebar_theme, window, cx)) } else { None };
         let hover_sidebar = (!self.sidebar_visible && hidden == 1.)
             .then(|| self.render_hover_sidebar(&theme, &sidebar_theme, window, cx));
@@ -2201,7 +2227,7 @@ impl Render for BrowserWindow {
                         ),
                 )
             })
-            .child(self.render_content(&theme, content_left, content_width, page_frame_left, cx))
+            .child(self.render_content(&theme, corners, content_left, content_width, page_frame_left, cx))
             .children(hover_sidebar)
             .children(indicator)
             .children(self.permission_prompt.as_ref().filter(|open| open.popup.is_none()).map(|open| {
@@ -2282,7 +2308,7 @@ impl Render for BrowserWindow {
 
 /// Covers the corners of the page area with the window's background, so the page, which the platform
 /// composites as a plain rectangle, shows with rounded corners. GPUI paints it after the page, over it.
-fn rounded_corners(background: gpui::Rgba) -> impl IntoElement {
+fn rounded_corners(backgrounds: [gpui::Rgba; 4]) -> impl IntoElement {
     gpui::canvas(
         |_, _, _| {},
         move |bounds, _, window, _| {
@@ -2295,7 +2321,7 @@ fn rounded_corners(background: gpui::Rgba) -> impl IntoElement {
                 (point(bounds.right(), bounds.bottom()), (-1., -1.)),
                 (point(bounds.left(), bounds.bottom()), (1., -1.)),
             ];
-            for (corner, direction) in corners {
+            for ((corner, direction), background) in corners.into_iter().zip(backgrounds) {
                 let along = |x: Pixels, y: Pixels| point(corner.x + x * direction.0, corner.y + y * direction.1);
                 let mut path = gpui::PathBuilder::fill();
                 path.move_to(corner);

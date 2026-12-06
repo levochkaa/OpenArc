@@ -85,17 +85,37 @@ pub fn color_at(theme: &CoreSpaceTheme, aspect: f32, dark: bool, u: f32, v: f32,
     }
 }
 
-/// The theme's gradient for a window `aspect` times as wide as tall, stretched over the window.
-pub fn gradient(theme: &CoreSpaceTheme, aspect: f32, dark: bool) -> Option<Arc<RenderImage>> {
+/// The theme's gradient for a window `aspect` times as wide as tall, and its size in texels without the border.
+/// The image carries a border of one texel copied from its edge: stretched over the window, a scaled image's edge
+/// texels blend with what lies past them, which would darken the window's edges. Draw it one texel past every edge
+/// of the window ([`GRADIENT_BORDER`]), so the border falls outside.
+pub fn gradient(theme: &CoreSpaceTheme, aspect: f32, dark: bool) -> Option<(Arc<RenderImage>, u32, u32)> {
     let (key, drawn) = drawn(theme, aspect, dark)?;
-    if let Some(image) = GRADIENTS.with(|cache| cache.borrow().get(&key).cloned()) {
-        return Some(image);
-    }
     let (floats, width, height) = &*drawn;
-    let image = to_image(*width, *height, floats.chunks_exact(4).map(|v| [v[0], v[1], v[2], v[3]]));
+    let (width, height) = (*width, *height);
+    if let Some(image) = GRADIENTS.with(|cache| cache.borrow().get(&key).cloned()) {
+        return Some((image, width, height));
+    }
+    let texel = |x: i64, y: i64| {
+        let x = x.clamp(0, width as i64 - 1) as u32;
+        let y = y.clamp(0, height as i64 - 1) as u32;
+        let index = ((y * width + x) * 4) as usize;
+        [floats[index], floats[index + 1], floats[index + 2], floats[index + 3]]
+    };
+    let border = GRADIENT_BORDER as i64;
+    let image = to_image(
+        width + 2 * GRADIENT_BORDER,
+        height + 2 * GRADIENT_BORDER,
+        (0..(height as i64 + 2 * border))
+            .flat_map(|y| (0..(width as i64 + 2 * border)).map(move |x| (x - border, y - border)))
+            .map(|(x, y)| texel(x, y)),
+    );
     GRADIENTS.with(|cache| cache.borrow_mut().insert(key, image.clone()));
-    Some(image)
+    Some((image, width, height))
 }
+
+/// Texels copied around the gradient's edge.
+pub const GRADIENT_BORDER: u32 = 1;
 
 /// The texture's tile and how strongly it lies over the theme, or None for none.
 pub fn texture(theme: &CoreSpaceTheme) -> Option<(Arc<RenderImage>, f32)> {
