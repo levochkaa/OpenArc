@@ -642,7 +642,8 @@ import Testing
         let symbol = try inkBounds(0..<Int(30 * scale))
         let text = try inkBounds(Int(30 * scale)..<Int(115 * scale))
         #expect(abs(symbol.midY - text.midY) <= scale * 0.75)
-        #expect((text.minX - symbol.maxX) / scale <= 14)
+        // Within a device pixel, which on a 1x screen rounds the gap a whole point.
+        #expect(text.minX - symbol.maxX <= 14 * scale + 1)
         #expect(!window.isVisible)
         let data = try #require(bitmap.representation(using: .png, properties: [:]))
         try data.write(to: URL(fileURLWithPath: "/tmp/openarc-new-tab-native.png"))
@@ -728,11 +729,13 @@ import Testing
         let editor = try textMetrics()
 
         // The text stays put as editing begins, within half a pixel of antialiasing
-        // (the Space's 13 pt title rounds one edge row differently).
-        #expect(abs(title.midY - editor.midY) <= 0.25, "title \(title), editor \(editor)")
+        // (the Space's 13 pt title rounds one edge row differently); a 1x screen
+        // rounds by whole points.
+        let pixel = 1 / window.backingScaleFactor
+        #expect(abs(title.midY - editor.midY) <= max(0.25, pixel), "title \(title), editor \(editor)")
         // The same font draws the same width.
         #expect(abs(title.width - editor.width) <= 0.5, "title \(title), editor \(editor)")
-        #expect(abs(title.midY - surface.bounds.midY) <= 0.75, "title \(title), row \(surface.bounds.midY)")
+        #expect(abs(title.midY - surface.bounds.midY) <= max(0.75, pixel), "title \(title), row \(surface.bounds.midY)")
         #expect(!window.isVisible)
     }
 
