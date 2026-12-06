@@ -4571,19 +4571,6 @@ NSMenuDelegate, NSUserInterfaceValidations {
             profile: profile,
         )
         chromeModel.shareStore = shareStore
-        // A shared Space or folder keeps its link current: the newest window answers for the profile.
-        shareStore.currentCollection = { [weak chromeModel] link in
-            link.kind == .folder
-                ? chromeModel?.shareCollection(forFolderID: link.sourceID)
-                : chromeModel?.shareCollection(forSpaceID: link.sourceID)
-        }
-        shareStore.sourceObservation = chromeModel.$tabs.map { _ in () }
-            .merge(with: chromeModel.$spaces.map { _ in () })
-            .debounce(for: .seconds(20), scheduler: RunLoop.main)
-            .sink { [weak shareStore] in
-                guard let shareStore, shareStore.canPublish else { return }
-                Task { await shareStore.publishChangedLinks() }
-            }
         chromeModel.onShareSpace = { [weak self, weak session] spaceID in
             guard let self, let session else { return }
             shareFlow.share(
