@@ -9,6 +9,49 @@ import Testing
 @MainActor struct BrowserPictureInPictureWindowTests {
     // MARK: Internal
 
+    @Test func aTrackpadPinchOverTheControlsResizesTheWindow() throws {
+        _ = NSApplication.shared
+        // Off screen: the panel follows the window and nothing shows on the Mac's display.
+        let window = NSWindow(
+            contentRect: NSRect(x: -20000, y: -20000, width: 320, height: 180),
+            styleMask: [.borderless], backing: .buffered, defer: false,
+        )
+        window.isReleasedWhenClosed = false
+        let controller = BrowserPictureInPictureWindowController(window: window)
+        defer {
+            controller.detach()
+            window.close()
+        }
+        controller.update(BrowserPictureInPictureState(userInfo: [
+            "visible": true, "naturalSize": NSValue(size: NSSize(width: 1280, height: 720)),
+        ]))
+        let panel = try #require(window.childWindows?.first { $0 is BrowserPictureInPicturePanel })
+        let controls = try #require(panel.contentView)
+
+        // The magnify events of a trackpad pinch, decoded by AppKit from the window
+        // server's gesture events: began, ten steps of 4 %, ended.
+        func send(_ phase: Int64, _ magnification: Double) throws {
+            let event = try #require(CGEvent(source: nil))
+            event.type = try #require(CGEventType(rawValue: 29))
+            try event.setIntegerValueField(#require(CGEventField(rawValue: 110)), value: 8)
+            try event.setDoubleValueField(#require(CGEventField(rawValue: 113)), value: magnification)
+            try event.setIntegerValueField(#require(CGEventField(rawValue: 132)), value: phase)
+            try event.setIntegerValueField(#require(CGEventField(rawValue: 51)), value: Int64(panel.windowNumber))
+            let magnify = try #require(NSEvent(cgEvent: event))
+            #expect(magnify.type == .magnify)
+            controls.magnify(with: magnify)
+        }
+        try send(1, 0)
+        for _ in 0..<10 {
+            try send(2, 0.04)
+        }
+        #expect(abs(window.frame.width - 320 * pow(1.04, 10)) < 2)
+        #expect(abs(window.frame.width / window.frame.height - 16 / 9) < 0.02)
+        try send(4, 0)
+        #expect(abs(window.frame.width - 320 * pow(1.04, 10)) < 2)
+        #expect(panel.frame == window.frame)
+    }
+
     @Test func theEngineStateReadsFromItsNotification() {
         let date = Date(timeIntervalSince1970: 100)
         let state = BrowserPictureInPictureState(userInfo: [
