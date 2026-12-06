@@ -2070,7 +2070,7 @@ enum SpaceMenuAction {
 impl BrowserWindow {
     /// The Space's menu, item for item as the AppKit interface's (`BrowserNativeMenus.space`), at the pointer. What
     /// the shell does not do yet shows unavailable.
-    fn show_space_menu(
+    pub(super) fn show_space_menu(
         &mut self,
         space_id: &str,
         position: gpui::Point<Pixels>,

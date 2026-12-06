@@ -650,6 +650,11 @@ impl BrowserWindow {
         let complete = download.state == DownloadState::Complete && !path.is_empty();
         let hover_id = id.clone();
         let row_width = width - 8.;
+        // A download row keeps room for its "…" button, which shows while the pointer is over it.
+        let trailing = 8. + 26. + 4.;
+        let menu_download = download.clone();
+        let more_download = download.clone();
+        let more = symbol("ellipsis", 13., Weight::Semibold);
         div()
             .flex_none()
             .relative()
@@ -689,7 +694,7 @@ impl BrowserWindow {
                             .absolute()
                             .left(px(38.))
                             .top(px(6.))
-                            .w(px((row_width - 38. - 8.).max(0.)))
+                            .w(px((row_width - 38. - trailing).max(0.)))
                             .h(px(16.))
                             .text_size(px(13.))
                             .line_height(line(13.))
@@ -703,7 +708,7 @@ impl BrowserWindow {
                             .absolute()
                             .left(px(38.))
                             .top(px(22.))
-                            .w(px((row_width - 38. - 8.).max(0.)))
+                            .w(px((row_width - 38. - trailing).max(0.)))
                             .h(px(14.))
                             .text_size(px(11.))
                             .line_height(line(11.))
@@ -726,6 +731,43 @@ impl BrowserWindow {
                     })
                     .on_hover(
                         cx.listener(move |this, hovered: &bool, _, cx| this.set_hovered_row(&hover_id, *hovered, cx)),
+                    )
+                    .when(hovered, |row| {
+                        row.child(
+                            div()
+                                .id(SharedString::from(format!("browser.library.download-more.{}", more_download.id)))
+                                .role(Role::Button)
+                                .accessibility_id(format!("browser.library.download-more.{}", more_download.id))
+                                .aria_label("More")
+                                .absolute()
+                                .left(px(row_width - 26. - 8.))
+                                .top(px((ROW_HEIGHT - 26.) / 2.))
+                                .size(px(26.))
+                                .rounded(px(6.))
+                                .flex()
+                                .items_center()
+                                .justify_center()
+                                .hover(|button| button.bg(theme.row_hover))
+                                .child(
+                                    svg()
+                                        .path(more.path)
+                                        .w(more.size.width)
+                                        .h(more.size.height)
+                                        .text_color(theme.sidebar_row_text),
+                                )
+                                .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                                .on_click(cx.listener(move |this, event: &gpui::ClickEvent, window, cx| {
+                                    cx.stop_propagation();
+                                    this.show_download_menu(more_download.clone(), event.position(), window, cx);
+                                })),
+                        )
+                    })
+                    .on_mouse_down(
+                        MouseButton::Right,
+                        cx.listener(move |this, event: &gpui::MouseDownEvent, window, cx| {
+                            cx.stop_propagation();
+                            this.show_download_menu(menu_download.clone(), event.position, window, cx);
+                        }),
                     )
                     .on_click(cx.listener(move |_, _, _, cx| {
                         if complete {
@@ -869,6 +911,81 @@ impl BrowserWindow {
         .detach();
     }
 
+    /// A download's menu, as the AppKit Library's: a finished file's Open, Copy, Show in Finder, Remove from List
+    /// and Move to Trash; a running one's Cancel Download and Show in Finder; else Remove from List.
+    fn show_download_menu(
+        &mut self,
+        download: Download,
+        position: gpui::Point<Pixels>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        use openarc_native::MenuItem;
+        #[derive(Clone, Copy)]
+        enum Choice {
+            Open,
+            Copy,
+            Reveal,
+            Remove,
+            Trash,
+            Cancel,
+            None,
+        }
+        let Some(anchor) = crate::platform::MenuAnchor::of(window) else { return };
+        let path = download.path.clone();
+        let exists = !path.is_empty() && std::path::Path::new(&path).exists();
+        let image = matches_kind(&download.file_name, "image");
+        let reveal = if cfg!(target_os = "macos") { "Show in Finder" } else { "Show in Folder" };
+        let items: Vec<(MenuItem, Choice)> = match download.state {
+            DownloadState::Complete if exists => vec![
+                (MenuItem::new(if image { "Open Image" } else { "Open" }, true), Choice::Open),
+                (
+                    MenuItem::new(if image { "Copy Image" } else { "Copy File" }, cfg!(target_os = "macos")),
+                    Choice::Copy,
+                ),
+                (MenuItem::new(reveal, true), Choice::Reveal),
+                (MenuItem::separator(), Choice::None),
+                (MenuItem::new("Remove from List", true), Choice::Remove),
+                (MenuItem::new("Move to Trash", cfg!(target_os = "macos")), Choice::Trash),
+            ],
+            DownloadState::InProgress => {
+                let mut items = vec![(MenuItem::new("Cancel Download", true), Choice::Cancel)];
+                if !path.is_empty() {
+                    items.push((MenuItem::new(reveal, true), Choice::Reveal));
+                }
+                items
+            }
+            _ => vec![(MenuItem::new("Remove from List", true), Choice::Remove)],
+        };
+        let id = download.id;
+        cx.spawn_in(window, async move |this, cx| {
+            let menu: Vec<MenuItem> = items.iter().map(|(item, _)| item.clone()).collect();
+            let Some(chosen) = anchor.show(position, &menu) else { return };
+            let choice = items[chosen].1;
+            this.update(cx, |this, cx| {
+                let file = std::path::Path::new(&path);
+                match choice {
+                    Choice::Open => cx.open_with_system(file),
+                    Choice::Copy => {
+                        openarc_native::copy_file(&path);
+                    }
+                    Choice::Reveal => cx.reveal_path(file),
+                    Choice::Remove => this.downloads.retain(|download| download.id != id),
+                    Choice::Trash => {
+                        if openarc_native::move_to_trash(&path) {
+                            this.downloads.retain(|download| download.id != id);
+                        }
+                    }
+                    Choice::Cancel => this.engine.cancel_download(id),
+                    Choice::None => {}
+                }
+                cx.notify();
+            })
+            .ok();
+        })
+        .detach();
+    }
+
     fn show_library_filter(
         &mut self,
         section: LibrarySection,
@@ -974,6 +1091,7 @@ impl BrowserWindow {
         });
         let id: SharedString = format!("browser.library.space.{}", space.id).into();
         let space_id = space.id.clone();
+        let (theme_space, more_space, menu_space) = (space.id.clone(), space.id.clone(), space.id.clone());
         let rows = self.session.rows(&space.id);
         let mut lines: Vec<AnyElement> = Vec::new();
         let mut y = 44.;
@@ -1119,22 +1237,43 @@ impl BrowserWindow {
                                     .text_color(card_theme.sidebar_dim_text),
                             ),
                     )
-                    .child(card_button(
-                        &format!("browser.library.space.{}.theme", space.id),
-                        "pencil",
-                        "Edit Theme Color…",
-                        SPACE_CARD_WIDTH - 34.,
-                        9.,
-                        &card_theme,
-                    ))
-                    .child(card_button(
-                        &format!("browser.library.space.{}.more", space.id),
-                        "ellipsis",
-                        "More",
-                        SPACE_CARD_WIDTH - 34.,
-                        height - 34.,
-                        &card_theme,
-                    ))
+                    .child(
+                        card_button(
+                            &format!("browser.library.space.{}.theme", space.id),
+                            "pencil",
+                            "Edit Theme Color…",
+                            SPACE_CARD_WIDTH - 34.,
+                            9.,
+                            &card_theme,
+                        )
+                        .on_click(cx.listener(move |this, _, window, cx| {
+                            cx.stop_propagation();
+                            this.open_theme_editor(&theme_space, window, cx);
+                        })),
+                    )
+                    .child(
+                        card_button(
+                            &format!("browser.library.space.{}.more", space.id),
+                            "ellipsis",
+                            "More",
+                            SPACE_CARD_WIDTH - 34.,
+                            height - 34.,
+                            &card_theme,
+                        )
+                        .on_click(cx.listener(
+                            move |this, event: &gpui::ClickEvent, window, cx| {
+                                cx.stop_propagation();
+                                this.show_space_menu(&more_space, event.position(), window, cx);
+                            },
+                        )),
+                    )
+                    .on_mouse_down(
+                        MouseButton::Right,
+                        cx.listener(move |this, event: &gpui::MouseDownEvent, window, cx| {
+                            cx.stop_propagation();
+                            this.show_space_menu(&menu_space, event.position, window, cx);
+                        }),
+                    )
                     // The edge over the theme's picture.
                     .child(div().absolute().size_full().rounded(px(12.)).border(px(1.)).border_color(if selected {
                         theme::accent_color().into()
@@ -1151,7 +1290,14 @@ impl BrowserWindow {
 }
 
 /// A card's glyph button, 24 pt, as AppKit's `.chrome` style draws it there.
-fn card_button(id: &str, symbol_name: &str, label: &'static str, x: f32, y: f32, theme: &Theme) -> AnyElement {
+fn card_button(
+    id: &str,
+    symbol_name: &str,
+    label: &'static str,
+    x: f32,
+    y: f32,
+    theme: &Theme,
+) -> gpui::Stateful<gpui::Div> {
     let glyph = symbol(symbol_name, 13.5, Weight::Semibold);
     let id = SharedString::from(id.to_owned());
     div()
@@ -1169,7 +1315,7 @@ fn card_button(id: &str, symbol_name: &str, label: &'static str, x: f32, y: f32,
         .justify_center()
         .hover(|button| button.bg(theme.row_hover))
         .child(svg().path(glyph.path).w(glyph.size.width).h(glyph.size.height).text_color(theme.secondary_text))
-        .into_any_element()
+        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
 }
 
 /// What a section without rows shows: its symbol, "Nothing here yet!" and a line on how to fill it.

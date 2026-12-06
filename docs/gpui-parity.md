@@ -345,8 +345,10 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   it (a Space deleted takes its tabs without archiving); Archived Tabs lists them by day with a filter by Space, a
   click restoring the page as a new tab last in Today, shown, and the row's menu restores or deletes it
   (`archive-closed`, `archive-section` 0.4 %, `archive-restored` 0.1 %; an archived row shows the page's own icon,
-  where the Mac app falls back to its site's). Not yet: Media's pictures, the cards' drag and menus, and the
-  download rows' menus; Easels, Boosts and Mobile show the empty state, as the shell has none of
+  where the Mac app falls back to its site's). A download row's menu, from a right click or its "…" while the
+  pointer is over it, is the Mac app's (Open or Open Image, Copy File or Copy Image, Show in Finder, Remove from
+  List, Move to Trash; Cancel Download while it runs); a Space card's ✎ edits its theme and its "…" and right click
+  show the Space's menu (`library-space-menu`). Not yet: Media's pictures and dragging the cards; Easels, Boosts and Mobile show the empty state, as the shell has none of
   them. The scenario leaves Media out: it reads the Documents and Desktop folders, which stops a copy on a macOS
   permission prompt.
 - Notes, Easels and Boosts editors; Settings; About; onboarding; import; task manager; picture in picture.

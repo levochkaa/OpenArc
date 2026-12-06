@@ -542,6 +542,8 @@ SCENARIO: list[dict] = [
     # Not Media: it reads the Documents and Desktop folders, which stops a copy on a macOS permission prompt.
     {"name": "library-easels", "press": "browser.library.section.easels", "settle": 0.8},
     {"name": "library-spaces", "press": "browser.library.section.spaces", "settle": 1.0},
+    # A Space card's menu is the Space's menu.
+    {"name": "library-space-menu", "menu": "browser.library.space.", "right_click": True, "pointer": True},
     {"name": "library-closed", "press": "browser.library.back", "settle": 1.0},
     # Spaces ▸ Manage Spaces…: the Library on Spaces.
     {"name": "manage-spaces", "menubar_press": "Spaces > Manage Spaces…", "gpui_action": "openarc::ManageSpaces",

@@ -346,6 +346,29 @@ void oa_native_ignore_mouse(void* view) {
   [host.window orderFront:nil];
 }
 
+/// Copy File: the file on the general pasteboard, and for a picture its image too, so both Finder and editors can
+/// paste it, as the AppKit interface's `BrowserDownloadFileMenu.copy` does.
+void oa_native_copy_file(const char* path) {
+  @autoreleasepool {
+    NSURL* url = [NSURL fileURLWithPath:[NSString stringWithUTF8String:path]];
+    NSMutableArray<id<NSPasteboardWriting>>* objects = [NSMutableArray arrayWithObject:url];
+    NSImage* image = [[NSImage alloc] initWithContentsOfURL:url];
+    if (image) {
+      [objects addObject:image];
+    }
+    [NSPasteboard.generalPasteboard clearContents];
+    [NSPasteboard.generalPasteboard writeObjects:objects];
+  }
+}
+
+/// Move to Trash, as Finder does; `done` runs on the main thread with whether it went.
+void oa_native_move_to_trash(const char* path) {
+  @autoreleasepool {
+    NSURL* url = [NSURL fileURLWithPath:[NSString stringWithUTF8String:path]];
+    [NSWorkspace.sharedWorkspace recycleURLs:@[ url ] completionHandler:nil];
+  }
+}
+
 /// The local time zone's offset from UTC now, in seconds.
 long oa_native_utc_offset(void) {
   return (long)NSTimeZone.localTimeZone.secondsFromGMT;

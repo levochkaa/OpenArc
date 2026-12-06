@@ -43,6 +43,8 @@ mod ffi {
         pub fn oa_native_ignore_mouse(view: *mut c_void);
         pub fn oa_native_make_popover_window(view: *mut c_void);
         pub fn oa_native_utc_offset() -> std::ffi::c_long;
+        pub fn oa_native_copy_file(path: *const std::ffi::c_char);
+        pub fn oa_native_move_to_trash(path: *const std::ffi::c_char);
         pub fn oa_native_defaults_data(key: *const std::ffi::c_char, length: *mut usize) -> *mut u8;
         pub fn oa_native_set_defaults_data(key: *const std::ffi::c_char, bytes: *const u8, length: usize);
         pub fn oa_native_haptic_alignment();
@@ -332,6 +334,30 @@ pub unsafe fn ignore_mouse(view: *mut std::ffi::c_void) {
 pub unsafe fn make_popover_window(view: *mut std::ffi::c_void) {
     // SAFETY: the caller vouches for the view.
     unsafe { ffi::oa_native_make_popover_window(view) }
+}
+
+/// macOS: puts the file at `path` on the pasteboard, with its image for a picture. Returns whether it could.
+pub fn copy_file(path: &str) -> bool {
+    #[cfg(target_os = "macos")]
+    if let Ok(path) = std::ffi::CString::new(path) {
+        // SAFETY: a valid C string, on the main thread.
+        unsafe { ffi::oa_native_copy_file(path.as_ptr()) };
+        return true;
+    }
+    let _ = path;
+    false
+}
+
+/// macOS: moves the file at `path` to the Trash. Returns whether the system can.
+pub fn move_to_trash(path: &str) -> bool {
+    #[cfg(target_os = "macos")]
+    if let Ok(path) = std::ffi::CString::new(path) {
+        // SAFETY: a valid C string; the workspace recycles it on its own queue.
+        unsafe { ffi::oa_native_move_to_trash(path.as_ptr()) };
+        return true;
+    }
+    let _ = path;
+    false
 }
 
 /// The local time zone's offset from UTC now, in seconds: the system's on macOS, UTC elsewhere for now.
