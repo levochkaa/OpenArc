@@ -4,9 +4,11 @@ Turn on Settings > Let agents control OpenArc first.
 
 Pages
   open <url> [--background]  Open a new tab and wait for it; --background keeps the shown one
+  here                     Take the page the person is looking at, and list what can be acted on
   navigate <url>           Load an address in the current tab
   back | forward | reload
-  tabs                     List tabs; * marks the selected one
+  tabs                     List tabs; * marks the selected one, > an agent's own tab and + the
+                           other tabs it opened
   select <tab>             Show a tab
   close [tab]              Close a tab
 
@@ -76,6 +78,11 @@ Agents
   mcp                      Run as an MCP server on stdin and stdout
   skill                    Print a guide for agents
   skill install [--path <dir>]  Add the openarc skill to the coding agents on this Mac
+
+An agent's commands (OPENARC_SESSION, or its coding agent's session id) go to its own tab:
+the last one it opened, took with `here` or showed with `select`. `open` always opens in the
+background and mutes the tab; `close` closes only tabs the agent opened, and they close by
+themselves after 15 minutes without a command. From a plain shell, commands go to the shown tab.
 
 Options: --tab <id> on any page command; --profile <id> picks a profile's window;
 --json for raw output.

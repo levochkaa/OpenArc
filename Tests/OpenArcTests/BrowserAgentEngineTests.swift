@@ -217,6 +217,21 @@ private func clickCheck(_ expression: String, answer: [String: Any]?) -> Any? {
         #expect((quiet as? [String: Any])?["changes"] == nil)
     }
 
+    @Test func anAgentActsOnlyInItsOwnTab() async throws {
+        let (service, _) = makeAgent(.devTools, script: elementCenter)
+        let error = await #expect(throws: BrowserAgentError.self) {
+            _ = try await service.handle(method: "click", params: ["selector": "#go", "session": "a"])
+        }
+        #expect(error?.message.hasPrefix("This agent has no tab yet.") == true)
+        let here = try await service.handle(method: "here", params: ["session": "a"]) as? [String: Any]
+        _ = try await service.handle(method: "click", params: ["selector": "#go", "session": "a", "changes": false])
+        #expect(service.sessions["a"]?.current == here?["tab"] as? String)
+        let closing = await #expect(throws: BrowserAgentError.self) {
+            _ = try await service.handle(method: "close", params: ["session": "a"])
+        }
+        #expect(closing?.message.hasPrefix("That is the person's tab.") == true)
+    }
+
     @Test func aBatchStopsAtTheFirstFailure() async throws {
         let (service, _) = makeAgent(.devTools, script: elementCenter)
         let answers = try await service.handle(method: "batch", params: ["steps": [

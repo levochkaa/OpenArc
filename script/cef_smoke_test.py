@@ -167,6 +167,22 @@ class CheckSkipped(Exception):
         self.details = details or {}
 
 
+# MARK: - Agent environment
+
+SESSION_VARIABLES = ("OPENARC_SESSION", "CLAUDE_CODE_SESSION_ID", "CODEX_THREAD_ID", "T3CODE_THREAD_ID",
+                     "CURSOR_TRACE_ID")
+
+
+def agent_env(socket: str, session: str | None = None) -> dict:
+    """The CLI's environment: this copy's socket, and no agent session unless a check asks for one, as an agent
+    running the checks would otherwise lend its own."""
+    env = {key: value for key, value in os.environ.items() if key not in SESSION_VARIABLES}
+    env["OPENARC_AGENT_SOCKET"] = socket
+    if session:
+        env["OPENARC_SESSION"] = session
+    return env
+
+
 # MARK: - Fixture server
 
 
@@ -453,8 +469,8 @@ class Instance:
             return False
         return run(["/bin/ps", "-o", "stat=", "-p", str(self._pid)], check=False).stdout.strip()[:1] not in ("Z", "")
 
-    def cli(self, *args: str, timeout: float = 60) -> object:
-        env = dict(os.environ, OPENARC_AGENT_SOCKET=self.socket)
+    def cli(self, *args: str, timeout: float = 60, session: str | None = None) -> object:
+        env = agent_env(self.socket, session)
         result = run([str(self.cli_path), "--json", *args], timeout=timeout, check=False, env=env)
         if result.returncode != 0:
             raise RuntimeError(f"openarc {args[0]}: {(result.stderr or result.stdout).strip()[:400]}")
@@ -873,6 +889,7 @@ class SmokeTest:
         self.check("proprietary-codecs", self.check_codecs)
         self.check("agent-actions", self.check_agent_actions)
         self.check("agent-changes", self.check_agent_changes)
+        self.check("agent-sessions", self.check_agent_sessions)
         self.check("extension-sees-tabs", self.check_extension_tabs, needs=("chromium-extensions", "extension-tab-list"))
         self.check("passkeys", self.check_passkeys, needs=("webauthn",))
         self.check("media-devices", self.check_media_devices)
@@ -1384,7 +1401,7 @@ class SmokeTest:
             if "Cookies" not in str(error):
                 wrong["covered"] = str(error)
         # One batch: fill the title, wait out Save's 400 ms delay, click it, accept the banner.
-        env = dict(os.environ, OPENARC_AGENT_SOCKET=self.instance.socket)
+        env = agent_env(self.instance.socket)
         script = (f'fill --tab {tab} {refs["Title"]} "Smoke title"\n'
                   f'click --tab {tab} {refs["Save"]}\n'
                   f'click --tab {tab} {refs["Accept"]}\n')
@@ -1413,6 +1430,55 @@ class SmokeTest:
         return {"evidence": "the late results came back as + links with refs; the covered click named the "
                             "Cookies dialog; a 3-step batch filled, waited for Save and accepted the banner; "
                             "the link answered with url: … two.html", **details}
+
+    def check_agent_sessions(self) -> dict:
+        """An agent's commands go to its own background tab: it can't act on or close the person's tab unless it
+        takes it with `here`, and another agent doesn't see its tab."""
+        person = self.open_tab("agent-person", self.server.url("index.html"))
+        self.select(person)
+        steps: dict = {}
+        wrong = {}
+        try:
+            self.instance.cli("snapshot", "-i", session="smoke-a")
+            wrong["no-tab"] = "a fresh agent acted on the person's tab"
+        except RuntimeError as error:
+            steps["no-tab"] = str(error)
+        opened = self.instance.cli("open", self.server.url("agent.html"), session="smoke-a")
+        steps["open"] = opened
+        tabs = {tab["id"]: tab for tab in self.instance.cli("tabs", session="smoke-a")}
+        mine = tabs.get(opened.get("tab")) or {}
+        if mine.get("selected") or not mine.get("current") or not mine.get("yours"):
+            wrong["open"] = mine
+        if not (tabs.get(person) or {}).get("selected"):
+            wrong["person-tab"] = "opening the agent's tab took the person's view"
+        title = self.instance.cli("read", "h1", session="smoke-a").get("text")
+        if title != "Agent actions":
+            wrong["read"] = title
+        try:
+            self.instance.cli("close", "--tab", person, session="smoke-a")
+            wrong["close"] = "the agent closed the person's tab"
+        except RuntimeError as error:
+            steps["close"] = str(error)
+        try:
+            self.instance.cli("read", session="smoke-b")
+            wrong["other-session"] = "another agent reached the first one's tab"
+        except RuntimeError:
+            pass
+        here = self.instance.cli("here", session="smoke-b")
+        if here.get("tab") != person:
+            wrong["here"] = here.get("tab")
+        self.instance.cli("close", session="smoke-a")
+        left = {tab["id"] for tab in self.instance.cli("tabs")}
+        if opened.get("tab") in left or person not in left:
+            wrong["closed"] = sorted(left)
+        self.instance.cli("close", person)
+        details = {"method": "session smoke-a opens agent.html beside the person's selected tab; session smoke-b "
+                             "takes the person's tab with `here`", "steps": steps}
+        if wrong:
+            raise CheckFailed(f"unexpected session behaviour: {wrong}", details)
+        return {"evidence": "a new agent had no tab; `open` stayed in the background as its tab; it couldn't close "
+                            "the person's tab; a second agent didn't see it and took the person's page with "
+                            "`here`; `close` closed only the agent's tab", **details}
 
     def check_extension_tabs(self) -> dict:
         tab = self.start_tab()
@@ -1844,7 +1910,7 @@ class SmokeTest:
         details["before"] = before
         if not before or before.get("enabled") or before.get("problem"):
             raise CheckFailed(f"the plugin didn't list as off and readable: {before}", details)
-        env = dict(os.environ, OPENARC_AGENT_SOCKET=self.instance.socket)
+        env = agent_env(self.instance.socket)
         enabling = subprocess.Popen([str(self.instance.cli_path), "--json", "plugins", "enable", "example"],
                                     env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
         # The consent panel is a window of its own over the browser window, titled after the plugin.

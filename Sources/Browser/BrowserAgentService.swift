@@ -36,6 +36,9 @@ struct BrowserAgentError: Error {
     /// Asks the person before a saved password goes into a page.
     var approveSignIn: (_ username: String, _ host: String) -> Bool
 
+    /// Each agent session's tabs: the ones it opened, and the one its commands go to.
+    var sessions = [String: BrowserAgentSession]()
+
     var refsByTab = [String: (urlString: String, refs: [Int: String])]()
     var sealedTabs = [String: String]()
     /// Each tab's last outline per scope, so the next snapshot can say what changed.
@@ -112,6 +115,11 @@ struct BrowserAgentError: Error {
     }
 
     func handle(method: String, params: [String: Any]) async throws -> Any {
+        touchSession(params)
+        return try await answer(method: method, params: params)
+    }
+
+    private func answer(method: String, params: [String: Any]) async throws -> Any {
         switch method {
         case "status": status()
         case "tabs": try tabList(params)
@@ -157,6 +165,7 @@ struct BrowserAgentError: Error {
         case "split": try split(params)
         case "commandbar": try commandBar(params)
         case "batch": try await batch(params)
+        case "here": try await here(params)
         case "commands": try commands(params)
         case "command": try command(params)
         case let method where method.hasPrefix("scripts."): try await scripts(method, params)
@@ -187,12 +196,20 @@ struct BrowserAgentError: Error {
 
     func target(_ params: [String: Any]) throws -> (model: BrowserChromeModel, tab: BrowserChromeModel.Tab) {
         if let id = params["tab"] as? String {
-            for model in models() {
-                if let tab = model.tabs.first(where: { $0.id == id }) {
-                    return (model, tab)
-                }
+            if let found = tab(id) {
+                return found
             }
             throw BrowserAgentError("No tab \(id). Run `openarc tabs`.")
+        }
+        // An agent's commands go to its own tab, never to whatever the person has in front.
+        if let session = session(params) {
+            guard let id = sessions[session]?.current, let found = tab(id) else {
+                throw BrowserAgentError(
+                    "This agent has no tab yet. `openarc open <url>` opens one in the background; `openarc here` "
+                        + "takes the page the person is looking at; `--tab <id>` picks one from `openarc tabs`.",
+                )
+            }
+            return found
         }
         guard let model = try windows(params).first, let tab = model.currentTab else {
             throw BrowserAgentError("No tab is selected. Run `openarc open <url>`.")
@@ -449,6 +466,18 @@ struct BrowserAgentError: Error {
         return pageSummary(model, tab.id)
     }
 
+    // MARK: Private
+
+    /// The tab `id` in any window.
+    func tab(_ id: String) -> (model: BrowserChromeModel, tab: BrowserChromeModel.Tab)? {
+        for model in models() {
+            if let tab = model.tabs.first(where: { $0.id == id }) {
+                return (model, tab)
+            }
+        }
+        return nil
+    }
+
     /// DevTools' answer as JSON text.
     private func devToolsAnswer(
         _ model: BrowserChromeModel,
@@ -513,8 +542,6 @@ struct BrowserAgentError: Error {
         return outline
     }
 
-    // MARK: Private
-
     private func status() -> [String: Any] {
         [
             "app": "OpenArc",
@@ -526,10 +553,11 @@ struct BrowserAgentError: Error {
 
     private func tabList(_ params: [String: Any]) throws -> [[String: Any]] {
         let shown = try windows(params)
+        let agent = session(params).flatMap { sessions[$0] }
         return models().enumerated().flatMap { index, model -> [[String: Any]] in
             guard shown.contains(where: { $0 === model }) else { return [] }
             return model.tabs.map { tab in
-                [
+                var row: [String: Any] = [
                     "id": tab.id,
                     "title": tab.title,
                     "url": tab.urlString,
@@ -538,7 +566,12 @@ struct BrowserAgentError: Error {
                     "selected": tab.id == model.selectedTabID,
                     "loaded": tab.creationState == .ready,
                     "pinned": tab.placement != .temporary,
-                ] as [String: Any]
+                ]
+                if let agent {
+                    row["yours"] = agent.owned.contains(tab.id)
+                    row["current"] = agent.current == tab.id
+                }
+                return row
             }
         }
     }
@@ -549,8 +582,9 @@ struct BrowserAgentError: Error {
         let url = try webURL(requiredString(params, "url"))
         let model = try window(params)
         let before = Set(model.tabs.map(\.id))
-        // A background tab leaves the page the person is looking at on screen.
-        let opened = params["background"] as? Bool == true ? model.openURLInBackgroundTab(url) : nil
+        let session = session(params)
+        // A background tab leaves the page the person is looking at on screen; an agent's tabs always open there.
+        let opened = params["background"] as? Bool == true || session != nil ? model.openURLInBackgroundTab(url) : nil
         if opened == nil, !model.lastTabOpeningStopped {
             model.openURLInNewTab(url)
         }
@@ -561,6 +595,11 @@ struct BrowserAgentError: Error {
             if let tab = model.tabs.first(where: { tab in
                 (opened.map { $0 == tab.id } ?? !before.contains(tab.id)) && tab.creationState == .ready
             }) {
+                if let session {
+                    adopt(tab.id, by: session, opened: true)
+                    // An agent's page plays no sound over the person's.
+                    model.setTabMuted(true, id: tab.id)
+                }
                 await waitForLoad(model, tab.id)
                 return pageSummary(model, tab.id)
             }
@@ -571,12 +610,21 @@ struct BrowserAgentError: Error {
 
     private func select(_ params: [String: Any]) throws -> [String: Any] {
         let (model, tab) = try target(params)
+        if let session = session(params) {
+            adopt(tab.id, by: session, opened: false)
+        }
         model.selectTab(id: tab.id)
         return pageSummary(model, tab.id)
     }
 
     private func close(_ params: [String: Any]) throws -> [String: Any] {
         let (model, tab) = try target(params)
+        if let session = session(params) {
+            guard sessions[session]?.owned.contains(tab.id) == true else {
+                throw BrowserAgentError("That is the person's tab. An agent closes only the tabs it opened.")
+            }
+            release(tab.id, from: session)
+        }
         model.closeTab(id: tab.id)
         refsByTab[tab.id] = nil
         scriptRefTabs[tab.id] = nil

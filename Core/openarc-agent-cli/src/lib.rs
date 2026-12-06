@@ -432,6 +432,23 @@ fn parse(arguments: &[String]) -> Result<(String, Map<String, Value>, bool), Str
     Ok((method.to_owned(), params, json))
 }
 
+// MARK: - Sessions
+
+/// Environment variables that name an agent's conversation, first match wins: `OPENARC_SESSION` set by hand, then
+/// the coding agents' own.
+const SESSION_VARIABLES: [&str; 5] =
+    ["OPENARC_SESSION", "CLAUDE_CODE_SESSION_ID", "CODEX_THREAD_ID", "T3CODE_THREAD_ID", "CURSOR_TRACE_ID"];
+
+/// The session a command belongs to, from the environment: an agent's commands share their tabs, and the person's
+/// tab is left alone unless the agent takes it with `here`. `None` from a plain shell, which drives the shown tab.
+#[uniffi::export(name = "core_agent_cli_session")]
+pub fn session(variables: std::collections::HashMap<String, String>) -> Option<String> {
+    SESSION_VARIABLES
+        .iter()
+        .find_map(|name| variables.get(*name).map(|value| value.trim()).filter(|value| !value.is_empty()))
+        .map(str::to_owned)
+}
+
 // MARK: - Batches
 
 /// A line of a batch as a shell splits it: words between spaces, quotes keeping spaces, backslash escaping the next
@@ -775,10 +792,21 @@ pub fn output(method: String, result: String, json: bool, diff: bool) -> String 
     }
     match method.as_str() {
         "snapshot" => text(if diff { "diff" } else { "snapshot" }),
+        "here" => format!("{} — {}\n", text("title").trim_end(), text("url").trim_end()) + &text("snapshot"),
         "batch" => batch_output(&value),
         "read" => text("text"),
         "tabs" => lines(&|tab| {
-            let marker = if as_bool(tab.get("selected")) == Some(true) { "*" } else { " " };
+            let mut marker = if as_bool(tab.get("selected")) == Some(true) { "*" } else { " " }.to_owned();
+            // An agent's own tabs: `>` the one its commands go to, `+` the others it opened.
+            if tab.contains_key("yours") {
+                marker += if as_bool(tab.get("current")) == Some(true) {
+                    ">"
+                } else if as_bool(tab.get("yours")) == Some(true) {
+                    "+"
+                } else {
+                    " "
+                };
+            }
             format!("{marker} {}\t{}\t{}", shown(tab, "id", ""), shown(tab, "title", ""), shown(tab, "url", ""))
         }),
         "download" | "pdf" | "screenshot" => text("path"),
@@ -1251,5 +1279,14 @@ mod tests {
     fn snapshots_take_full() {
         let (_, params, _) = parse(&["snapshot".into(), "-i".into(), "--full".into()]).unwrap();
         assert_eq!(params["full"], json!(true));
+    }
+    #[test]
+    fn sessions_come_from_the_agent() {
+        let variables = |pairs: &[(&str, &str)]| {
+            pairs.iter().map(|(key, value)| ((*key).to_owned(), (*value).to_owned())).collect()
+        };
+        assert_eq!(session(variables(&[("CODEX_THREAD_ID", "t1"), ("CLAUDE_CODE_SESSION_ID", "c1")])), Some("c1".into()));
+        assert_eq!(session(variables(&[("OPENARC_SESSION", "mine"), ("CODEX_THREAD_ID", "t1")])), Some("mine".into()));
+        assert_eq!(session(variables(&[("OPENARC_SESSION", " "), ("PATH", "/bin")])), None);
     }
 }

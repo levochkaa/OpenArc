@@ -178,8 +178,8 @@ extension BrowserAgentService {
         for step in steps {
             let method = step["method"] as? String ?? ""
             var stepParams = step["params"] as? [String: Any] ?? [:]
-            if stepParams["profile"] == nil, let profile = params["profile"] {
-                stepParams["profile"] = profile
+            for key in ["profile", "session"] where stepParams[key] == nil {
+                stepParams[key] = params[key]
             }
             var answer: [String: Any] = ["method": method, "line": step["line"] as? String ?? method]
             if stepParams["showDiff"] as? Bool == true {

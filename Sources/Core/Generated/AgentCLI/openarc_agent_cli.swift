@@ -933,6 +933,32 @@ fileprivate struct FfiConverterSequenceString: FfiConverterRustBuffer {
         return seq
     }
 }
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterDictionaryStringString: FfiConverterRustBuffer {
+    public static func write(_ value: [String: String], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for (key, value) in value {
+            FfiConverterString.write(key, into: &buf)
+            FfiConverterString.write(value, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [String: String] {
+        let len: Int32 = try readInt(&buf)
+        var dict = [String: String]()
+        dict.reserveCapacity(Int(len))
+        for _ in 0..<len {
+            let key = try FfiConverterString.read(from: &buf)
+            let value = try FfiConverterString.read(from: &buf)
+            dict[key] = value
+        }
+        return dict
+    }
+}
 /**
  * What the command line asks for. `arguments` leaves out the tool's own name.
  */
@@ -966,6 +992,18 @@ public func coreAgentCliOutput(method: String, result: String, json: Bool, diff:
         FfiConverterString.lower(result),
         FfiConverterBool.lower(json),
         FfiConverterBool.lower(diff),uniffiCallStatus
+    )
+})
+}
+/**
+ * The session a command belongs to, from the environment: an agent's commands share their tabs, and the person's
+ * tab is left alone unless the agent takes it with `here`. `None` from a plain shell, which drives the shown tab.
+ */
+public func coreAgentCliSession(variables: [String: String]) -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_agent_cli_fn_func_core_agent_cli_session(
+        FfiConverterDictionaryStringString.lower(variables),uniffiCallStatus
     )
 })
 }
@@ -1050,6 +1088,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_agent_cli_checksum_func_core_agent_cli_output() != 25310) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_agent_cli_checksum_func_core_agent_cli_session() != 21164) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_agent_cli_checksum_func_core_agent_mcp_step() != 977) {

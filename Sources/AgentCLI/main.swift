@@ -52,6 +52,10 @@ final class AgentClient {
     func call(_ method: String, _ params: [String: Any] = [:]) throws -> Any {
         let id = nextID
         nextID += 1
+        var params = params
+        if params["session"] == nil, let session = agentSession {
+            params["session"] = session
+        }
         var data = try JSONSerialization.data(withJSONObject: ["id": id, "method": method, "params": params])
         data.append(0x0A)
         try data.withUnsafeBytes { buffer in
@@ -79,6 +83,9 @@ final class AgentClient {
         }
     }
 }
+
+/// The agent conversation this command belongs to, which keeps its own tabs (`core_agent_cli_session`).
+let agentSession = coreAgentCliSession(variables: ProcessInfo.processInfo.environment)
 
 let socketPath: String = {
     if let path = ProcessInfo.processInfo.environment["OPENARC_AGENT_SOCKET"], !path.isEmpty { return path }

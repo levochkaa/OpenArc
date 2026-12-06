@@ -259,6 +259,11 @@ RustBuffer uniffi_openarc_agent_cli_fn_func_core_agent_cli_installed_skill(RustC
 RustBuffer uniffi_openarc_agent_cli_fn_func_core_agent_cli_output(RustBuffer method, RustBuffer result, int8_t json, int8_t diff, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_AGENT_CLI_FN_FUNC_CORE_AGENT_CLI_SESSION
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_AGENT_CLI_FN_FUNC_CORE_AGENT_CLI_SESSION
+RustBuffer uniffi_openarc_agent_cli_fn_func_core_agent_cli_session(RustBuffer variables, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_AGENT_CLI_FN_FUNC_CORE_AGENT_MCP_STEP
 #define UNIFFI_FFIDEF_UNIFFI_OPENARC_AGENT_CLI_FN_FUNC_CORE_AGENT_MCP_STEP
 RustBuffer uniffi_openarc_agent_cli_fn_func_core_agent_mcp_step(RustBuffer line, RustCallStatus *_Nonnull out_status
@@ -559,6 +564,12 @@ uint16_t uniffi_openarc_agent_cli_checksum_func_core_agent_cli_installed_skill(v
 #ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_AGENT_CLI_CHECKSUM_FUNC_CORE_AGENT_CLI_OUTPUT
 #define UNIFFI_FFIDEF_UNIFFI_OPENARC_AGENT_CLI_CHECKSUM_FUNC_CORE_AGENT_CLI_OUTPUT
 uint16_t uniffi_openarc_agent_cli_checksum_func_core_agent_cli_output(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_AGENT_CLI_CHECKSUM_FUNC_CORE_AGENT_CLI_SESSION
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_AGENT_CLI_CHECKSUM_FUNC_CORE_AGENT_CLI_SESSION
+uint16_t uniffi_openarc_agent_cli_checksum_func_core_agent_cli_session(void
     
 );
 #endif
