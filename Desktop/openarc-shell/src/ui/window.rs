@@ -352,6 +352,8 @@ pub struct BrowserWindow {
     /// This run's downloads, newest first, and the tray that lists them.
     downloads: Vec<crate::engine::Download>,
     downloads_tray: Option<OpenDownloadsTray>,
+    /// The Library button's picture: a box whose star stands up on hover.
+    library_glyph: crate::ui::library_glyph::LibraryGlyph,
     /// The Library in the sidebar's place (`window/library.rs`).
     library: library::LibraryState,
     /// The +'s menu while it shows, and its glyph turning into a cross (`window/create.rs`).
@@ -490,6 +492,7 @@ impl BrowserWindow {
             password_prompt: None,
             downloads: Vec::new(),
             downloads_tray: None,
+            library_glyph: Default::default(),
             library: Default::default(),
             create_menu: None,
             create_glyph: Animated::new(0.),

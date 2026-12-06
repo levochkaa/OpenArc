@@ -11,6 +11,7 @@ pub mod find_bar;
 pub mod floating_menu;
 pub mod folder_icon;
 pub mod icon_picker;
+pub mod library_glyph;
 pub mod loading_indicator;
 pub mod motion;
 pub mod password_prompt;

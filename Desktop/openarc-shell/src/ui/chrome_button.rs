@@ -189,6 +189,20 @@ fn mix(from: Rgba, to: Rgba, fraction: f32) -> Rgba {
     }
 }
 
+/// How far the press of the button `id` pulls its picture in now: 1 at rest, `pressed_scale` held down. For a
+/// picture drawn over a button that shows none of its own.
+pub fn press_scale(id: impl Into<ElementId>, style: &ButtonStyle, window: &mut Window, cx: &mut App) -> f32 {
+    let motion = window.use_keyed_state(id.into(), cx, |_, _| ButtonMotion {
+        hover: Animated::new(0.),
+        press: Animated::new(0.),
+        symbol: String::new(),
+        previous_symbol: None,
+        dissolve: Animated::new(1.),
+        close_turn: Animated::new(0.),
+    });
+    1. - (1. - style.pressed_scale) * motion.read(cx).press.value()
+}
+
 /// A button showing `symbol_name`. Add `on_click` and the accessibility id to the result.
 #[allow(clippy::too_many_arguments)]
 pub fn chrome_button(

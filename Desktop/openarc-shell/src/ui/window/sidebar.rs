@@ -1400,34 +1400,65 @@ impl BrowserWindow {
             .placed(tooltip::Placement::TrailingCapsule),
             cx,
         );
+        // The button keeps its fill and press; the Library's box is a picture of its own over it, whose star stands
+        // up while the pointer is on the button. While a download runs the button shows its arrow instead.
+        let browser = cx.entity().downgrade();
+        let library_hovered = move |hovered: &bool, window: &mut Window, cx: &mut gpui::App| {
+            library_tip(hovered, window, cx);
+            browser
+                .update(cx, |this, cx| {
+                    this.library_glyph.set_hovered(*hovered);
+                    cx.notify();
+                })
+                .ok();
+        };
         let library = chrome_button_hovered(
             "browser.sidebar.library",
-            if downloading { "arrow.down.circle.fill" } else { "archivebox" },
+            if downloading { "arrow.down.circle.fill" } else { "drawn.blank" },
             action,
             PressEffect::Compress,
             true,
             theme,
             window,
             cx,
-            library_tip,
-        )
-        .child(tooltip::anchor(&self.tooltips.anchors, "browser.sidebar.library".into()))
-        .role(Role::Button)
-        .accessibility_id("browser.sidebar.library")
-        .aria_label(if downloading { "Downloads" } else { "Library" })
-        // The shell has no Library window yet: the button opens the downloads.
-        .on_click(cx.listener(|this, _, window, cx| this.library_button(window, cx)))
-        .when(downloading, |button| {
-            button.child(
-                div()
+            library_hovered,
+        );
+        let glyph = (!downloading)
+            .then(|| {
+                let press = crate::ui::chrome_button::press_scale("browser.sidebar.library", &action, window, cx);
+                self.library_glyph.image(
+                    theme.sidebar_chrome_foreground,
+                    theme.sidebar_chrome_pressed_foreground,
+                    press,
+                    window,
+                )
+            })
+            .flatten();
+        let side = crate::ui::library_glyph::SIDE;
+        let library = library
+            .children(glyph.map(|image| {
+                gpui::img(image)
                     .absolute()
-                    .left(theme::SIDEBAR_CHROME_BUTTON_SIZE - px(11.))
-                    .top(px(6.))
-                    .size(px(5.))
-                    .rounded_full()
-                    .bg(theme.primary_text),
-            )
-        });
+                    .left((theme::SIDEBAR_CHROME_BUTTON_SIZE - px(side)) / 2.)
+                    .top((theme::SIDEBAR_CHROME_BUTTON_SIZE - px(side)) / 2.)
+                    .size(px(side))
+            }))
+            .child(tooltip::anchor(&self.tooltips.anchors, "browser.sidebar.library".into()))
+            .role(Role::Button)
+            .accessibility_id("browser.sidebar.library")
+            .aria_label(if downloading { "Downloads" } else { "Library" })
+            .on_click(cx.listener(|this, _, window, cx| this.library_button(window, cx)))
+            .when(downloading, |button| {
+                button.child(
+                    div()
+                        .absolute()
+                        .left(theme::SIDEBAR_CHROME_BUTTON_SIZE - px(11.))
+                        .top(px(6.))
+                        .size(px(5.))
+                        .rounded_full()
+                        .bg(theme.primary_text),
+                )
+            });
         let create_tip = self.button_tooltip(
             "browser.sidebar.create-space",
             TooltipContent::new("New Space").placed(tooltip::Placement::AboveCapsule),
