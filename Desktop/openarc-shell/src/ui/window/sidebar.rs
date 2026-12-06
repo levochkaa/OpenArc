@@ -7,7 +7,7 @@ use gpui::{
     SharedString, Subscription, Window, actions, div, prelude::*, px, svg,
 };
 
-use super::{BrowserWindow, DraggedTab, NewTab};
+use super::{BrowserWindow, DraggedTab, NewTab, folder_preview::PreviewSource};
 use crate::{
     session::{SidebarRow, TODAY_FOLDER_PREFIX, TodayRow},
     ui::{
@@ -471,6 +471,7 @@ impl BrowserWindow {
                 let hover_id = id.clone();
                 let select_id = tab_id.clone();
                 let click_id = tab_id.clone();
+                let preview_tab = tab_id.clone();
                 let tip = TooltipContent::new(title.clone());
                 tiles.push(
                     div()
@@ -512,6 +513,15 @@ impl BrowserWindow {
                                 window,
                                 cx,
                             );
+                            if this.has_recent_pages_preview(&preview_tab) {
+                                this.link_preview_hover(
+                                    PreviewSource::RecentPages(preview_tab.clone()),
+                                    hover_id.clone(),
+                                    *hovered,
+                                    window,
+                                    cx,
+                                );
+                            }
                         }))
                         // A press shows its page at once, as AppKit's tile selects on the press.
                         .on_mouse_down(MouseButton::Left, {
@@ -1304,9 +1314,19 @@ impl BrowserWindow {
                 }
                 content
             };
+            let preview_tab = tab_id.to_owned();
             move |this, hovered: &bool, window, cx| {
                 this.set_hovered_row(&hover_id, *hovered, cx);
                 tooltip::hover(this, hover_id.clone(), TooltipTarget::Row, tip.clone(), *hovered, window, cx);
+                if this.has_recent_pages_preview(&preview_tab) {
+                    this.link_preview_hover(
+                        PreviewSource::RecentPages(preview_tab.clone()),
+                        hover_id.clone(),
+                        *hovered,
+                        window,
+                        cx,
+                    );
+                }
             }
         }))
         .on_mouse_down(MouseButton::Left, {
@@ -1458,7 +1478,23 @@ impl BrowserWindow {
         .role(Role::Button)
         .accessibility_id(row_id)
         .aria_label(title.to_owned())
-        .on_hover(cx.listener(move |this, hovered: &bool, _, cx| this.set_hovered_row(&hover_id, *hovered, cx)))
+        .child(tooltip::anchor(&self.tooltips.anchors, hover_id.clone()))
+        .on_hover(cx.listener({
+            let preview_folder = id.to_owned();
+            move |this, hovered: &bool, window, cx| {
+                this.set_hovered_row(&hover_id, *hovered, cx);
+                // A collapsed folder lists its tabs; an open one shows them already.
+                let collapsed =
+                    this.session.folders.iter().any(|folder| folder.id == preview_folder && !folder.is_expanded);
+                this.link_preview_hover(
+                    PreviewSource::Folder(preview_folder.clone()),
+                    hover_id.clone(),
+                    *hovered && collapsed,
+                    window,
+                    cx,
+                );
+            }
+        }))
         .on_mouse_down(MouseButton::Right, {
             let menu_folder = id.to_owned();
             cx.listener(move |this, event: &gpui::MouseDownEvent, window, cx| {

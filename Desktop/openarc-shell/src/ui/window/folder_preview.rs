@@ -1,0 +1,563 @@
+//! Link previews, as the AppKit interface's `BrowserFolderPreviewCoordinator` and `BrowserFolderPreviewPanel` show
+//! them: resting the pointer on a collapsed folder for 0.5 s lists its tabs beside the sidebar (Folder previews), and
+//! on a pinned tab or Favorite of a site that keeps recent pages, the latest pages visited there (Recent Pages
+//! previews). The list's search field takes the keyboard at once; a click or Return opens a row, Escape closes it,
+//! and leaving it with nothing typed closes it 0.25 s later.
+
+use std::time::Duration;
+
+use gpui::{
+    AnyElement, AppContext as _, Bounds, Context, Entity, EventEmitter, FocusHandle, Focusable, FontWeight,
+    InteractiveElement as _, IntoElement, KeyBinding, ParentElement as _, Pixels, Render, Role, SharedString,
+    StatefulInteractiveElement as _, Styled as _, Subscription, Task, Window, WindowBackgroundAppearance, WindowBounds,
+    WindowHandle, WindowKind, WindowOptions, actions, div, point, prelude::FluentBuilder as _, px, size,
+};
+
+use super::BrowserWindow;
+use crate::ui::{
+    settings::{prefs, t, tf},
+    text_input::{TextInput, TextInputEvent},
+    theme::Theme,
+};
+
+const SHOW_DELAY: Duration = Duration::from_millis(500);
+const HIDE_DELAY: Duration = Duration::from_millis(250);
+const WIDTH: f32 = 280.;
+const ROW_HEIGHT: f32 = 28.;
+const TWO_LINE_ROW_HEIGHT: f32 = 44.;
+const MAXIMUM_VISIBLE_ROWS: usize = 8;
+const SEARCH_HEIGHT: f32 = 36.;
+const PADDING: f32 = 6.;
+const CORNER: f32 = 10.;
+/// The sites whose pinned tabs and Favorites list their recent pages (`recentPagesHosts`).
+const RECENT_PAGES_HOSTS: [&str; 7] =
+    ["linear.app", "notion.so", "www.notion.so", "notion.com", "www.notion.com", "figma.com", "www.figma.com"];
+const KEY_CONTEXT: &str = "FolderPreview";
+
+actions!(folder_preview, [PreviewUp, PreviewDown, PreviewCancel]);
+
+pub fn key_bindings() -> Vec<KeyBinding> {
+    vec![
+        KeyBinding::new("up", PreviewUp, Some(KEY_CONTEXT)),
+        KeyBinding::new("down", PreviewDown, Some(KEY_CONTEXT)),
+        KeyBinding::new("escape", PreviewCancel, Some(KEY_CONTEXT)),
+    ]
+}
+
+/// What a preview lists for: a folder's tabs, or a pinned tab's recent pages.
+#[derive(Clone, Debug, PartialEq)]
+pub enum PreviewSource {
+    Folder(String),
+    RecentPages(String),
+}
+
+/// A row of the list.
+#[derive(Clone, Debug, PartialEq)]
+pub struct PreviewItem {
+    /// The tab to show; for a recent page, the pinned tab it opens in.
+    pub tab: String,
+    /// A recent page's address, which the tab goes to.
+    pub url: Option<String>,
+    pub title: String,
+    pub page_url: String,
+    pub subtitle: Option<String>,
+}
+
+/// The window's preview: the one waiting to show, the one shown.
+#[derive(Default)]
+pub struct LinkPreviews {
+    hovered: Option<PreviewSource>,
+    show: Option<Task<()>>,
+    hide: Option<Task<()>>,
+    shown: Option<(PreviewSource, WindowHandle<PreviewList>)>,
+}
+
+impl BrowserWindow {
+    /// The pointer came onto or left a folder row or a pinned tab's row; `anchor` names its bounds.
+    pub(super) fn link_preview_hover(
+        &mut self,
+        source: PreviewSource,
+        anchor: SharedString,
+        hovered: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if hovered {
+            self.link_previews.hovered = Some(source.clone());
+            // Passing over another row keeps this preview's pending hide; that row's own preview replaces it if the
+            // pointer rests.
+            if self.link_previews.shown.as_ref().is_some_and(|(shown, _)| *shown == source) {
+                self.link_previews.hide = None;
+                return;
+            }
+            self.link_previews.show = Some(cx.spawn_in(window, async move |this, cx| {
+                cx.background_executor().timer(SHOW_DELAY).await;
+                this.update_in(cx, |this, window, cx| {
+                    if this.link_previews.hovered.as_ref() == Some(&source) {
+                        this.show_link_preview(source, &anchor, window, cx);
+                    }
+                })
+                .ok();
+            }));
+        } else {
+            if self.link_previews.hovered.as_ref() == Some(&source) {
+                self.link_previews.hovered = None;
+                self.link_previews.show = None;
+            }
+            if self.link_previews.shown.as_ref().is_some_and(|(shown, _)| *shown == source) {
+                self.schedule_link_preview_hide(cx);
+            }
+        }
+    }
+
+    /// Whether a pinned tab or Favorite lists its site's recent pages on hover (`recentPagesPreviewID`).
+    pub(super) fn has_recent_pages_preview(&self, tab_id: &str) -> bool {
+        let Some(tab) = self.session.tab(tab_id) else { return false };
+        if !tab.is_pinned() && !tab.is_favorite() || !prefs::flag(prefs::key::RECENT_PAGES_PREVIEWS, true) {
+            return false;
+        }
+        let address = tab.record.pinned_url_string.as_deref().unwrap_or(tab.url());
+        host(address).is_some_and(|host| RECENT_PAGES_HOSTS.contains(&host.as_str()))
+    }
+
+    fn preview_items(&self, source: &PreviewSource) -> Vec<PreviewItem> {
+        match source {
+            PreviewSource::Folder(folder) => {
+                if !prefs::flag(prefs::key::FOLDER_PREVIEWS, true) {
+                    return Vec::new();
+                }
+                self.session
+                    .folder_tabs(folder)
+                    .into_iter()
+                    .filter_map(|id| {
+                        let tab = self.session.tab(&id)?;
+                        Some(PreviewItem {
+                            tab: id.clone(),
+                            url: None,
+                            title: tab.display_title(),
+                            page_url: tab.url().to_owned(),
+                            subtitle: Some(crate::ui::settings::relative_time(
+                                tab.record.last_activity_timestamp.unwrap_or_default(),
+                            )),
+                        })
+                    })
+                    .collect()
+            }
+            PreviewSource::RecentPages(tab_id) => {
+                if !self.has_recent_pages_preview(tab_id) {
+                    return Vec::new();
+                }
+                let Some(tab) = self.session.tab(tab_id) else { return Vec::new() };
+                let Some(host) = host(tab.record.pinned_url_string.as_deref().unwrap_or(tab.url())) else {
+                    return Vec::new();
+                };
+                crate::ui::favicons::recent_pages(&host, MAXIMUM_VISIBLE_ROWS as u32)
+                    .into_iter()
+                    .map(|(title, url)| PreviewItem {
+                        tab: tab_id.clone(),
+                        url: Some(url.clone()),
+                        title,
+                        page_url: url,
+                        subtitle: None,
+                    })
+                    .collect()
+            }
+        }
+    }
+
+    fn show_link_preview(
+        &mut self,
+        source: PreviewSource,
+        anchor: &SharedString,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.dismiss_link_preview(cx);
+        let items = self.preview_items(&source);
+        let Some(row) = self.tooltips.anchors.borrow().get(anchor).copied() else { return };
+        if items.is_empty() {
+            return;
+        }
+        let name = match &source {
+            PreviewSource::Folder(folder) => {
+                self.session.folders.iter().find(|candidate| candidate.id == *folder).map(|folder| folder.title.clone())
+            }
+            PreviewSource::RecentPages(_) => None,
+        };
+        let theme = Theme::for_window(window);
+        let preferred = PreviewList::size_for(&items);
+        let bounds = beside(row, preferred, window, cx);
+        let browser_window = window.window_handle();
+        let options = WindowOptions {
+            window_bounds: Some(WindowBounds::Windowed(bounds)),
+            titlebar: None,
+            kind: WindowKind::PopUp,
+            focus: true,
+            show: true,
+            is_movable: false,
+            is_resizable: false,
+            is_minimizable: false,
+            window_background: WindowBackgroundAppearance::Transparent,
+            ..WindowOptions::default()
+        };
+        let browser = cx.entity().downgrade();
+        let opened = cx.open_window(options, move |popup, cx| {
+            let list = cx.new(|cx| PreviewList::new(items, name, theme, cx));
+            popup.focus(&list.read(cx).search.focus_handle(cx), cx);
+            let events = browser.clone();
+            cx.subscribe(&list, move |_, event: &PreviewEvent, cx| {
+                let event = event.clone();
+                events
+                    .update(cx, |this, cx| match event {
+                        PreviewEvent::Open(item) => {
+                            this.dismiss_link_preview(cx);
+                            let browser = cx.entity();
+                            cx.defer(move |cx| {
+                                browser_window
+                                    .update(cx, |_, window, cx| {
+                                        browser.update(cx, |this, cx| this.open_preview_item(&item, window, cx))
+                                    })
+                                    .ok();
+                            });
+                        }
+                        PreviewEvent::Cancel => this.dismiss_link_preview(cx),
+                        PreviewEvent::Hover(inside) => {
+                            if inside {
+                                this.link_previews.hide = None;
+                            } else {
+                                this.schedule_link_preview_hide(cx);
+                            }
+                        }
+                    })
+                    .ok();
+            })
+            .detach();
+            list
+        });
+        if let Ok(handle) = opened {
+            self.link_previews.shown = Some((source, handle));
+        }
+    }
+
+    /// Closes the list a moment from now, unless the pointer comes onto it or something is typed in it.
+    fn schedule_link_preview_hide(&mut self, cx: &mut Context<Self>) {
+        self.link_previews.hide = Some(cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(HIDE_DELAY).await;
+            this.update(cx, |this, cx| {
+                let keep = this.link_previews.shown.as_ref().is_some_and(|(source, handle)| {
+                    this.link_previews.hovered.as_ref() == Some(source)
+                        || handle.read(cx).is_ok_and(|list| list.pointer_inside || list.has_query(cx))
+                });
+                if !keep {
+                    this.dismiss_link_preview(cx);
+                }
+            })
+            .ok();
+        }));
+    }
+
+    pub(super) fn dismiss_link_preview(&mut self, cx: &mut Context<Self>) {
+        self.link_previews.show = None;
+        self.link_previews.hide = None;
+        if let Some((_, handle)) = self.link_previews.shown.take() {
+            handle.update(cx, |_, window, _| window.remove_window()).ok();
+        }
+    }
+
+    /// Shows the row's tab; a recent page first takes its pinned tab to that page (`openRecentPagePreviewItem`).
+    fn open_preview_item(&mut self, item: &PreviewItem, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(url) = &item.url {
+            self.session.set_url(&item.tab, url);
+            if let Some(live) = self.pages.get(&item.tab) {
+                self.engine.load(live.page, url);
+            }
+            self.schedule_save(cx);
+        }
+        self.select_tab(&item.tab, window, cx);
+        cx.notify();
+    }
+}
+
+/// Beside the row on the page's side, top-aligned with it and kept on the window's screen.
+fn beside(row: Bounds<Pixels>, preferred: gpui::Size<Pixels>, window: &Window, cx: &gpui::App) -> Bounds<Pixels> {
+    let origin = window.bounds().origin;
+    let row = Bounds::new(origin + row.origin, row.size);
+    let opens_right = row.center().x < window.bounds().center().x;
+    let mut x = if opens_right { row.right() + px(8.) } else { row.left() - px(8.) - preferred.width };
+    let mut y = row.top();
+    if let Some(screen) = window.display(cx).map(|display| display.visible_bounds()) {
+        y = y.clamp(screen.top() + px(8.), (screen.bottom() - preferred.height - px(8.)).max(screen.top() + px(8.)));
+        x = x.clamp(screen.left() + px(8.), (screen.right() - preferred.width - px(8.)).max(screen.left() + px(8.)));
+    }
+    Bounds::new(point(x, y), preferred)
+}
+
+fn host(address: &str) -> Option<String> {
+    let rest = address.split_once("://")?.1;
+    let host = rest.split(['/', '?', '#']).next()?.rsplit('@').next()?;
+    let host = host.split(':').next()?.to_lowercase();
+    (!host.is_empty()).then_some(host)
+}
+
+#[derive(Clone, Debug)]
+pub enum PreviewEvent {
+    Open(PreviewItem),
+    Cancel,
+    Hover(bool),
+}
+
+/// The floating list (`BrowserFolderPreviewPanel`).
+pub struct PreviewList {
+    items: Vec<PreviewItem>,
+    visible: Vec<usize>,
+    selected: usize,
+    hovered_row: Option<usize>,
+    search: Entity<TextInput>,
+    theme: Theme,
+    pointer_inside: bool,
+    _subscription: Subscription,
+}
+
+impl EventEmitter<PreviewEvent> for PreviewList {}
+
+impl Focusable for PreviewList {
+    fn focus_handle(&self, cx: &gpui::App) -> FocusHandle {
+        self.search.focus_handle(cx)
+    }
+}
+
+impl PreviewList {
+    fn new(items: Vec<PreviewItem>, name: Option<String>, theme: Theme, cx: &mut Context<Self>) -> Self {
+        let placeholder = match name {
+            Some(name) => tf("browser.folder_preview.search_named_placeholder", &[&name]),
+            None => t("browser.folder_preview.search_placeholder"),
+        };
+        let search = cx.new(|cx| {
+            let mut input = TextInput::new(placeholder, cx);
+            input.text_color = theme.primary_text.into();
+            input.placeholder_color = theme.secondary_text.into();
+            input
+        });
+        let subscription = cx.subscribe(&search, |this, _, event: &TextInputEvent, cx| match event {
+            TextInputEvent::Changed => this.filter(cx),
+            TextInputEvent::Confirmed => this.open_selected(cx),
+        });
+        let visible = (0..items.len()).collect();
+        Self {
+            items,
+            visible,
+            selected: 0,
+            hovered_row: None,
+            search,
+            theme,
+            pointer_inside: false,
+            _subscription: subscription,
+        }
+    }
+
+    /// Rows grow to two lines when any of them has a second line.
+    fn row_height(items: &[PreviewItem]) -> f32 {
+        if items.iter().any(|item| item.subtitle.is_some()) { TWO_LINE_ROW_HEIGHT } else { ROW_HEIGHT }
+    }
+
+    fn size_for(items: &[PreviewItem]) -> gpui::Size<Pixels> {
+        let rows = items.len().clamp(1, MAXIMUM_VISIBLE_ROWS) as f32;
+        size(px(WIDTH), px(SEARCH_HEIGHT + rows * Self::row_height(items) + PADDING * 2.))
+    }
+
+    fn has_query(&self, cx: &gpui::App) -> bool {
+        !self.search.read(cx).text().trim().is_empty()
+    }
+
+    fn filter(&mut self, cx: &mut Context<Self>) {
+        let query = self.search.read(cx).text().trim().to_lowercase();
+        self.visible = self
+            .items
+            .iter()
+            .enumerate()
+            .filter(|(_, item)| {
+                query.is_empty()
+                    || item.title.to_lowercase().contains(&query)
+                    || item.page_url.to_lowercase().contains(&query)
+            })
+            .map(|(index, _)| index)
+            .collect();
+        self.selected = 0;
+        cx.notify();
+    }
+
+    fn select(&mut self, offset: isize, cx: &mut Context<Self>) {
+        let next = self.selected as isize + offset;
+        if next >= 0 && (next as usize) < self.visible.len() {
+            self.selected = next as usize;
+            cx.notify();
+        }
+    }
+
+    fn open_selected(&mut self, cx: &mut Context<Self>) {
+        if let Some(&index) = self.visible.get(self.selected) {
+            cx.emit(PreviewEvent::Open(self.items[index].clone()));
+        }
+    }
+
+    fn row(&self, position: usize, index: usize, height: f32, cx: &mut Context<Self>) -> AnyElement {
+        let item = &self.items[index];
+        let theme = &self.theme;
+        let background = if position == self.selected {
+            Some(theme.row_selected)
+        } else if self.hovered_row == Some(position) {
+            Some(theme.row_hover)
+        } else {
+            None
+        };
+        let open = item.clone();
+        div()
+            .id(("browser.folder-preview.row", position))
+            .role(Role::Button)
+            .accessibility_id("browser.folder-preview.row")
+            .aria_label(SharedString::from(item.title.clone()))
+            .relative()
+            .h(px(height))
+            .w_full()
+            .rounded(px(6.))
+            .when_some(background, |row, color| row.bg(color))
+            .flex()
+            .flex_row()
+            .items_center()
+            .child(div().absolute().left(px(8.)).size(px(16.)).child(super::sidebar::page_icon(&item.page_url, theme)))
+            .child(
+                div()
+                    .absolute()
+                    .left(px(32.))
+                    .right(px(8.))
+                    .flex()
+                    .flex_col()
+                    .child(
+                        div()
+                            .truncate()
+                            .text_size(px(12.5))
+                            .line_height(px(16.))
+                            .text_color(theme.primary_text)
+                            .child(item.title.clone()),
+                    )
+                    .when_some(item.subtitle.clone(), |column, subtitle| {
+                        column.child(
+                            div()
+                                .truncate()
+                                .text_size(px(11.))
+                                .line_height(px(14.))
+                                .text_color(theme.secondary_text)
+                                .child(subtitle),
+                        )
+                    }),
+            )
+            .on_hover(cx.listener(move |this, hovered: &bool, _, cx| {
+                if *hovered {
+                    this.hovered_row = Some(position);
+                } else if this.hovered_row == Some(position) {
+                    this.hovered_row = None;
+                }
+                cx.notify();
+            }))
+            .on_click(cx.listener(move |_, _, _, cx| cx.emit(PreviewEvent::Open(open.clone()))))
+            .into_any_element()
+    }
+}
+
+impl Render for PreviewList {
+    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let theme = self.theme;
+        let height = Self::row_height(&self.items);
+        let rows: Vec<AnyElement> = self
+            .visible
+            .clone()
+            .into_iter()
+            .enumerate()
+            .map(|(position, index)| self.row(position, index, height, cx))
+            .collect();
+        let empty = rows.is_empty();
+        div()
+            .id("browser.folder-preview")
+            .role(Role::Dialog)
+            .accessibility_id("browser.folder-preview")
+            .key_context(KEY_CONTEXT)
+            .on_action(cx.listener(|this, _: &PreviewUp, _, cx| this.select(-1, cx)))
+            .on_action(cx.listener(|this, _: &PreviewDown, _, cx| this.select(1, cx)))
+            .on_action(cx.listener(|_, _: &PreviewCancel, _, cx| cx.emit(PreviewEvent::Cancel)))
+            .on_hover(cx.listener(|this, hovered: &bool, _, cx| {
+                this.pointer_inside = *hovered;
+                cx.emit(PreviewEvent::Hover(*hovered));
+            }))
+            .size_full()
+            .rounded(px(CORNER))
+            .bg(theme.tooltip_background)
+            .border_1()
+            .border_color(theme.tooltip_border)
+            .p(px(PADDING))
+            .flex()
+            .flex_col()
+            .child(
+                div()
+                    .id("browser.folder-preview.search")
+                    .accessibility_id("browser.folder-preview.search")
+                    .h(px(SEARCH_HEIGHT - 10.))
+                    .mt(px(4.))
+                    .mb(px(6.))
+                    .mx(px(2.))
+                    .px(px(6.))
+                    .rounded(px(6.))
+                    .bg(theme.command_bar_field_tint)
+                    .text_size(px(13.))
+                    .flex()
+                    .items_center()
+                    .child(self.search.clone()),
+            )
+            .child(
+                div()
+                    .id("browser.folder-preview.list")
+                    .flex_1()
+                    .overflow_y_scroll()
+                    .flex()
+                    .flex_col()
+                    .children(rows)
+                    .when(empty, |list| {
+                        list.items_center().justify_center().child(
+                            div()
+                                .text_size(px(12.5))
+                                .text_color(theme.secondary_text)
+                                .font_weight(FontWeight::NORMAL)
+                                .child(t("browser.folder_preview.no_matches")),
+                        )
+                    }),
+            )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_pinned_address_names_its_host() {
+        assert_eq!(host("https://Linear.app/team/issue/1").as_deref(), Some("linear.app"));
+        assert_eq!(host("https://user@www.figma.com:443/file").as_deref(), Some("www.figma.com"));
+        assert_eq!(host("about:blank"), None);
+    }
+
+    fn item(subtitle: Option<&str>) -> PreviewItem {
+        PreviewItem {
+            tab: "t".to_owned(),
+            url: None,
+            title: "T".to_owned(),
+            page_url: "https://t.example/".to_owned(),
+            subtitle: subtitle.map(str::to_owned),
+        }
+    }
+
+    #[test]
+    fn the_list_fits_eight_rows_and_grows_for_second_lines() {
+        assert_eq!(PreviewList::size_for(&[item(None)]).height, px(36. + 28. + 12.));
+        assert_eq!(PreviewList::size_for(&vec![item(Some("now")); 12]).height, px(36. + 8. * 44. + 12.));
+        assert_eq!(PreviewList::size_for(&[]).height, px(36. + 28. + 12.));
+    }
+}

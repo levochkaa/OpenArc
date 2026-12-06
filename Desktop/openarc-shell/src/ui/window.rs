@@ -132,6 +132,11 @@ const HOVER_SIDEBAR_INSET: Pixels = px(5.);
 const HOVER_SIDEBAR_SAFE_ZONE: Pixels = px(16.);
 
 /// The window's shortcuts; `primary` is "cmd" on macOS and "ctrl" elsewhere.
+/// The keys of a folder's or pinned tab's preview list: Up, Down and Escape.
+pub fn folder_preview_key_bindings() -> Vec<KeyBinding> {
+    folder_preview::key_bindings()
+}
+
 pub fn key_bindings(primary: &str) -> Vec<KeyBinding> {
     let alt = "alt";
     let mut bindings = sidebar::key_bindings();
@@ -265,6 +270,7 @@ mod control;
 mod create;
 mod easels;
 mod extensions;
+mod folder_preview;
 mod header;
 mod import;
 mod library;
@@ -345,6 +351,8 @@ pub struct BrowserWindow {
     /// Edit Theme Color's editor while it shows, and the Space it edits.
     theme_editor: Option<(gpui::WindowHandle<crate::ui::theme_editor::ThemeEditor>, String)>,
     tooltips: crate::ui::tooltip::Tooltips,
+    /// Folder and recent-pages previews on hover (`folder_preview`).
+    link_previews: folder_preview::LinkPreviews,
     /// Copy Link just copied: its button shows a check for 1.2 s.
     link_copied: Option<Task<()>>,
     /// The pointer over the sidebar in the key window: the address row shows its actions.
@@ -554,6 +562,7 @@ impl BrowserWindow {
             theme_editor: None,
             window_handle: None,
             tooltips: Default::default(),
+            link_previews: Default::default(),
             sidebar_hovered: false,
             link_copied: None,
             address_actions: Animated::new(0.),

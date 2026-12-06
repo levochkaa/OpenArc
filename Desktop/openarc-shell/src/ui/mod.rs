@@ -97,6 +97,7 @@ pub fn install(cx: &mut App) {
 pub(crate) fn bind_keys(cx: &mut App) {
     let primary = primary_modifier();
     cx.bind_keys(window::key_bindings(primary));
+    cx.bind_keys(window::folder_preview_key_bindings());
     cx.bind_keys(text_input::key_bindings(primary));
     cx.bind_keys(code_editor::key_bindings(primary));
     cx.bind_keys(boost_editor::key_bindings());

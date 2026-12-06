@@ -45,6 +45,25 @@ pub fn import_history(documents: Vec<openarc_core::import::CoreSearchDocument>) 
     }
 }
 
+/// The latest pages visited on `host`, as title and address, for a pinned tab's recent pages
+/// (`BrowserChromeModel.recentSuggestions(onHost:)`).
+pub fn recent_pages(host: &str, maximum: u32) -> Vec<(String, String)> {
+    let Some(store) = STORE.get() else { return Vec::new() };
+    store.prepare_search_index();
+    store
+        .suggestions(host.to_owned(), maximum, None)
+        .into_iter()
+        .filter(|suggestion| {
+            suggestion
+                .url_string
+                .split_once("://")
+                .and_then(|(_, rest)| rest.split(['/', '?', '#', ':']).next())
+                .is_some_and(|page_host| page_host.eq_ignore_ascii_case(host))
+        })
+        .map(|suggestion| (suggestion.title, suggestion.url_string))
+        .collect()
+}
+
 /// The page's recorded icon, if the engine has one.
 pub fn icon(page_url: &str) -> Option<Arc<RenderImage>> {
     if page_url.is_empty() {
