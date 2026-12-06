@@ -23,6 +23,7 @@ fn main() {
             .flag("-fobjc-arc")
             .compile("openarc_native_settings");
         println!("cargo:rustc-link-lib=framework=Cocoa");
+        println!("cargo:rustc-link-lib=framework=CoreServices");
         println!("cargo:rustc-link-lib=framework=ImageIO");
         println!("cargo:rustc-link-lib=framework=Quartz");
         println!("cargo:rustc-link-lib=framework=QuartzCore");

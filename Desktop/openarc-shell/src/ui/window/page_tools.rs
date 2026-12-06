@@ -260,6 +260,7 @@ impl BrowserWindow {
     pub(super) fn page_tools_page_loaded(&mut self, tab: &TabId, window: &mut Window, cx: &mut Context<Self>) {
         let Some(live) = self.pages.get(tab) else { return };
         let page = live.page;
+        self.web_app_install_page_loaded(tab, page, window, cx);
         let Some(url) = self.session.tab(tab).map(|tab| tab.url().to_owned()).filter(|url| is_web(url)) else {
             return;
         };

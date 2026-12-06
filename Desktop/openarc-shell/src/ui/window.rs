@@ -290,6 +290,8 @@ pub(crate) mod site_controls;
 pub use area_capture::CaptureArea;
 pub use page_tools::{SummarizePage, ToggleReader, ToggleSiteDarkMode, ToggleVideoViewer};
 pub use site_controls::OpenExtensions;
+mod web_app_install;
+pub use web_app_install::InstallCurrentSiteAsApp;
 mod split;
 mod switcher;
 pub mod windows;
@@ -456,6 +458,7 @@ pub struct BrowserWindow {
     page_extras: page_extras::PageExtrasState,
     /// The site control center and the page tools its keys run.
     site_controls: site_controls::SiteControlsState,
+    web_app_install: web_app_install::WebAppInstallState,
     area_capture: area_capture::AreaCaptureState,
     page_tools: page_tools::PageToolsState,
     /// Reads the control file of checks (`control.rs`).
@@ -543,6 +546,7 @@ impl BrowserWindow {
             boosts_state: Default::default(),
             page_extras: Default::default(),
             site_controls: Default::default(),
+            web_app_install: Default::default(),
             area_capture: Default::default(),
             page_tools: Default::default(),
             session,
@@ -1647,6 +1651,7 @@ impl BrowserWindow {
             can_capture_area: self.can_capture_area(),
             reader_shown: self.is_reader_shown(),
             site_dark_mode_on: self.is_site_dark_mode_on(),
+            can_install_site: self.can_install_site(),
         }
     }
 
@@ -2820,6 +2825,7 @@ impl Render for BrowserWindow {
             .on_action(cx.listener(Self::edit_current_site_boost))
             .on_action(cx.listener(Self::view_boosts))
             .on_action(cx.listener(Self::open_extensions))
+            .on_action(cx.listener(Self::install_current_site))
             .on_action(cx.listener(Self::toggle_reader))
             .on_action(cx.listener(Self::capture_area))
             .on_action(cx.listener(Self::summarize_page))
