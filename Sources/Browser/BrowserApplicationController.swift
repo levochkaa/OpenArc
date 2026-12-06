@@ -5258,8 +5258,9 @@ NSMenuDelegate, NSUserInterfaceValidations {
         incognitoWindowSessions.append(session)
         connectPageCommands(to: chromeModel)
         window.contentView = contentView
-        window.makeKeyAndOrderFront(nil)
-        NSApp.activate(ignoringOtherApps: true)
+        // As a profile's window: behind the others after --no-activate, which keeps the app in the background.
+        present(window)
+        activateApplication()
 
         if hasReceivedBrowserContext {
             chromeModel.handleContextReady()
