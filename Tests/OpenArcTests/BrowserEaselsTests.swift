@@ -777,6 +777,68 @@ import Testing
         #expect(export.pixelsHigh == Int(ceil((document.contentBottom + 40) * 0.8)))
     }
 
+    @Test func aPinchZoomsTheCanvasButNotPastItsWidth() throws {
+        _ = NSApplication.shared
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("easels-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let store = BrowserEaselStore(directory: directory)
+        store.save(.new(id: "zoom", title: "Zoom", now: Date(timeIntervalSince1970: 0)))
+        let screen = try #require(NSScreen.main)
+        // On screen for the window to route the pinch to the view under it, but invisible.
+        let window = NSWindow(
+            contentRect: CGRect(
+                x: screen.visibleFrame.midX - 300,
+                y: screen.visibleFrame.midY - 200,
+                width: 600,
+                height: 400,
+            ),
+            styleMask: [.borderless], backing: .buffered, defer: false,
+        )
+        window.isReleasedWhenClosed = false
+        window.alphaValue = 0
+        let view = BrowserEaselView(easelID: "zoom", store: store)
+        window.contentView = view
+        window.orderFrontRegardless()
+        defer { window.close() }
+        view.layoutSubtreeIfNeeded()
+        func descendants(_ view: NSView) -> [NSView] { [view] + view.subviews.flatMap(descendants) }
+        let scroll = try #require(descendants(view).compactMap { $0 as? NSScrollView }.first)
+
+        typealias SetWindowLocation = @convention(c) (CGEvent, CGPoint) -> Void
+        let setWindowLocation = try unsafeBitCast(
+            #require(dlsym(dlopen(nil, RTLD_NOW), "CGEventSetWindowLocation")),
+            to: SetWindowLocation.self,
+        )
+        func pinch(_ phase: Int64, _ magnification: Double) throws {
+            let event = try #require(CGEvent(source: nil))
+            event.type = try #require(CGEventType(rawValue: 29))
+            try event.setIntegerValueField(#require(CGEventField(rawValue: 110)), value: 8)
+            try event.setDoubleValueField(#require(CGEventField(rawValue: 113)), value: magnification)
+            try event.setIntegerValueField(#require(CGEventField(rawValue: 132)), value: phase)
+            try event.setIntegerValueField(#require(CGEventField(rawValue: 51)), value: Int64(window.windowNumber))
+            // Where the window server says the pinch lands: the middle of the canvas.
+            setWindowLocation(event, CGPoint(x: 300, y: 200))
+            try window.sendEvent(#require(NSEvent(cgEvent: event)))
+        }
+        try pinch(1, 0)
+        for _ in 0..<10 {
+            try pinch(2, 0.06)
+        }
+        try pinch(4, 0)
+        #expect(scroll.magnification > 1.5)
+        try pinch(1, 0)
+        for _ in 0..<40 {
+            try pinch(2, -0.1)
+        }
+        try pinch(4, 0)
+        // Past the smallest size it gives a little, then springs back.
+        let deadline = Date().addingTimeInterval(2)
+        while scroll.magnification < 0.999, Date() < deadline {
+            RunLoop.current.run(until: Date().addingTimeInterval(0.02))
+        }
+        #expect(abs(scroll.magnification - 1) < 0.001, "The canvas never stays narrower than the view")
+    }
+
     @Test func anEaselWithoutItsDrawingSaysSo() {
         let view = BrowserEaselView(easelID: "elsewhere", store: BrowserEaselStore(directory: nil))
         #expect(view.editor == nil)

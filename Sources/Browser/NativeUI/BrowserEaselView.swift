@@ -52,8 +52,12 @@ import UniformTypeIdentifiers
         layer?.masksToBounds = true
         scroll.drawsBackground = false
         scroll.hasVerticalScroller = true
-        scroll.hasHorizontalScroller = false
+        scroll.hasHorizontalScroller = true
         scroll.autohidesScrollers = true
+        // A pinch zooms in on the canvas, which fills the width at its smallest.
+        scroll.allowsMagnification = true
+        scroll.minMagnification = 1
+        scroll.maxMagnification = 4
         scroll.scrollerStyle = .overlay
         scroll.documentView = canvas
         scroll.contentView.postsBoundsChangedNotifications = true
