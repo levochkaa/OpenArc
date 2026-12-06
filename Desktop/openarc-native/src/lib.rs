@@ -1,6 +1,7 @@
 //! The platform views the GPUI shell puts pages in, for every engine (docs/gpui-shell.md).
 
 pub mod page_tools;
+pub mod settings;
 #[cfg(target_os = "macos")]
 pub mod pip;
 #[cfg(target_os = "linux")]
@@ -694,9 +695,9 @@ pub fn defaults_data(key: &str) -> Option<Vec<u8>> {
         Some(data)
     }
     #[cfg(not(target_os = "macos"))]
-    {
-        let _ = key;
-        None
+    match settings::file::get(key) {
+        Some(settings::file::Value::Data(data)) => Some(data),
+        _ => None,
     }
 }
 
@@ -709,7 +710,7 @@ pub fn set_defaults_data(key: &str, data: Option<&[u8]>) {
         unsafe { ffi::oa_native_set_defaults_data(key.as_ptr(), bytes, length) };
     }
     #[cfg(not(target_os = "macos"))]
-    let _ = (key, data);
+    settings::file::set(key, data.map(|data| settings::file::Value::Data(data.to_vec())));
 }
 
 /// macOS: the app's defaults' flag under `key`, or `fallback` when it has none (and elsewhere).
@@ -718,6 +719,10 @@ pub fn defaults_bool(key: &str, fallback: bool) -> bool {
     if let Ok(key) = std::ffi::CString::new(key) {
         // SAFETY: a valid C string.
         return unsafe { ffi::oa_native_defaults_bool(key.as_ptr(), fallback) };
+    }
+    #[cfg(not(target_os = "macos"))]
+    if let Some(settings::file::Value::Flag(value)) = settings::file::get(key) {
+        return value;
     }
     let _ = key;
     fallback
@@ -731,7 +736,7 @@ pub fn set_defaults_bool(key: &str, value: bool) {
         unsafe { ffi::oa_native_set_defaults_bool(key.as_ptr(), value) };
     }
     #[cfg(not(target_os = "macos"))]
-    let _ = (key, value);
+    settings::file::set(key, Some(settings::file::Value::Flag(value)));
 }
 
 /// macOS: the app's defaults' list of strings under `key`, as the AppKit interface stores a set; empty elsewhere.
@@ -748,6 +753,10 @@ pub fn defaults_strings(key: &str) -> Vec<String> {
         // SAFETY: allocated by the shim with strdup.
         unsafe { ffi::oa_native_free(lines.cast()) };
         return text.lines().filter(|line| !line.is_empty()).map(str::to_owned).collect();
+    }
+    #[cfg(not(target_os = "macos"))]
+    if let Some(settings::file::Value::Texts(values)) = settings::file::get(key) {
+        return values;
     }
     let _ = key;
     Vec::new()
@@ -773,9 +782,9 @@ pub fn defaults_string(suite: Option<&str>, key: &str) -> Option<String> {
         Some(text)
     }
     #[cfg(not(target_os = "macos"))]
-    {
-        let _ = (suite, key);
-        None
+    match (suite, settings::file::get(key)) {
+        (None, Some(settings::file::Value::Text(value))) => Some(value),
+        _ => None,
     }
 }
 
@@ -877,7 +886,7 @@ pub fn set_defaults_strings(key: &str, values: &[String]) {
         unsafe { ffi::oa_native_set_defaults_strings(key.as_ptr(), lines.as_ptr()) };
     }
     #[cfg(not(target_os = "macos"))]
-    let _ = (key, values);
+    settings::file::set(key, Some(settings::file::Value::Texts(values.to_vec())));
 }
 
 /// macOS: asks for a line of text in a modal alert with OK and Cancel: the text trimmed, `None` when cancelled or

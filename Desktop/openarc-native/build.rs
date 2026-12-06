@@ -14,6 +14,11 @@ fn main() {
             .file("shim/openarc_native_pip_mac.m")
             .flag("-fobjc-arc")
             .compile("openarc_native_shim");
+        // Settings, About and the welcome window.
+        cc::Build::new()
+            .file("shim/openarc_native_settings_mac.m")
+            .flag("-fobjc-arc")
+            .compile("openarc_native_settings");
         println!("cargo:rustc-link-lib=framework=Cocoa");
         println!("cargo:rustc-link-lib=framework=ImageIO");
         println!("cargo:rustc-link-lib=framework=Quartz");

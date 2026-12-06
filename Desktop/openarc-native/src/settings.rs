@@ -1,0 +1,605 @@
+//! What the shell's Settings, About and welcome windows need from the system (`shim/openarc_native_settings_mac.m`):
+//! the app's stored preferences beyond flags, its pictures, the default browser, open panels and alerts.
+//!
+//! On macOS the preferences are the app's `NSUserDefaults`, which the AppKit interface reads and writes under the same
+//! keys, so a setting changed in either interface shows in the other. Windows and Linux have no such store: there the
+//! preferences live in a file of the data folder the shell names at launch ([`set_preferences_file`]), and every
+//! `defaults_*` function of this crate reads and writes it.
+
+#[cfg(target_os = "macos")]
+mod ffi {
+    use std::ffi::c_char;
+
+    unsafe extern "C" {
+        pub fn oa_settings_has(key: *const c_char) -> bool;
+        pub fn oa_settings_double(key: *const c_char, fallback: f64) -> f64;
+        pub fn oa_settings_set_double(key: *const c_char, value: f64);
+        pub fn oa_settings_set_string(key: *const c_char, value: *const c_char);
+        pub fn oa_settings_image_png(name: *const c_char, points: f64, scale: f64, length: *mut usize) -> *mut u8;
+        pub fn oa_settings_app_icon_png(
+            bundle_identifiers: *const c_char,
+            points: f64,
+            scale: f64,
+            length: *mut usize,
+        ) -> *mut u8;
+        pub fn oa_settings_application_icon_png(points: f64, scale: f64, length: *mut usize) -> *mut u8;
+        pub fn oa_settings_info_string(key: *const c_char) -> *mut c_char;
+        pub fn oa_settings_is_default_browser() -> bool;
+        pub fn oa_settings_set_default_browser();
+        pub fn oa_settings_choose_directory(start: *const c_char, prompt: *const c_char) -> *mut c_char;
+        pub fn oa_settings_choose_file(extensions: *const c_char) -> *mut c_char;
+        pub fn oa_settings_reveal(path: *const c_char);
+        pub fn oa_settings_alert(title: *const c_char, message: *const c_char, buttons: *const c_char) -> i32;
+        pub fn oa_settings_observe(changed: extern "C" fn());
+        pub fn oa_settings_set_app_icon(name: *const c_char);
+        pub fn oa_settings_keychain_accounts(service: *const c_char) -> *mut c_char;
+        pub fn oa_settings_keychain_data(service: *const c_char, account: *const c_char, length: *mut usize)
+        -> *mut u8;
+        pub fn oa_settings_keychain_set(
+            service: *const c_char,
+            account: *const c_char,
+            label: *const c_char,
+            bytes: *const u8,
+            length: usize,
+        ) -> bool;
+        pub fn oa_settings_copy_text(text: *const c_char);
+        pub fn oa_settings_framework_version(name: *const c_char) -> *mut c_char;
+        pub fn oa_settings_symbol_png(
+            name: *const c_char,
+            point_size: f64,
+            weight: f64,
+            symbol_scale: i32,
+            scale: f64,
+            width: *mut f64,
+            height: *mut f64,
+            length: *mut usize,
+        ) -> *mut u8;
+        pub fn oa_settings_max_banner_png(
+            word: *const c_char,
+            width: f64,
+            height: f64,
+            scale: f64,
+            dark: bool,
+            length: *mut usize,
+        ) -> *mut u8;
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn c(value: &str) -> std::ffi::CString {
+    std::ffi::CString::new(value.replace('\0', "")).unwrap_or_default()
+}
+
+/// Takes bytes the shim allocated.
+#[cfg(target_os = "macos")]
+fn take_bytes(bytes: *mut u8, length: usize) -> Option<Vec<u8>> {
+    if bytes.is_null() {
+        return None;
+    }
+    // SAFETY: the shim returned `length` bytes it allocated with malloc.
+    let data = unsafe { std::slice::from_raw_parts(bytes, length) }.to_vec();
+    // SAFETY: allocated by the shim with malloc.
+    unsafe { crate::ffi::oa_native_free(bytes.cast()) };
+    Some(data)
+}
+
+/// Takes a string the shim allocated.
+#[cfg(target_os = "macos")]
+fn take_string(text: *mut std::ffi::c_char) -> Option<String> {
+    if text.is_null() {
+        return None;
+    }
+    // SAFETY: a NUL-terminated string the shim made with strdup.
+    let value = unsafe { std::ffi::CStr::from_ptr(text) }.to_string_lossy().into_owned();
+    // SAFETY: allocated by the shim with strdup.
+    unsafe { crate::ffi::oa_native_free(text.cast()) };
+    Some(value)
+}
+
+/// Whether the preferences hold anything under `key`.
+pub fn defaults_has(key: &str) -> bool {
+    #[cfg(target_os = "macos")]
+    // SAFETY: a valid C string.
+    return unsafe { ffi::oa_settings_has(c(key).as_ptr()) };
+    #[cfg(not(target_os = "macos"))]
+    file::get(key).is_some()
+}
+
+/// The number the preferences hold under `key`, or `fallback`.
+pub fn defaults_double(key: &str, fallback: f64) -> f64 {
+    #[cfg(target_os = "macos")]
+    // SAFETY: a valid C string.
+    return unsafe { ffi::oa_settings_double(c(key).as_ptr(), fallback) };
+    #[cfg(not(target_os = "macos"))]
+    match file::get(key) {
+        Some(file::Value::Number(value)) => value,
+        _ => fallback,
+    }
+}
+
+pub fn set_defaults_double(key: &str, value: f64) {
+    #[cfg(target_os = "macos")]
+    // SAFETY: a valid C string.
+    unsafe {
+        ffi::oa_settings_set_double(c(key).as_ptr(), value)
+    };
+    #[cfg(not(target_os = "macos"))]
+    file::set(key, Some(file::Value::Number(value)));
+}
+
+/// Stores the string under `key`; `None` removes whatever the key holds.
+pub fn set_defaults_string(key: &str, value: Option<&str>) {
+    #[cfg(target_os = "macos")]
+    {
+        let value = value.map(c);
+        // SAFETY: valid C strings or NULL.
+        unsafe { ffi::oa_settings_set_string(c(key).as_ptr(), value.as_ref().map_or(std::ptr::null(), |v| v.as_ptr())) }
+    }
+    #[cfg(not(target_os = "macos"))]
+    file::set(key, value.map(|value| file::Value::Text(value.to_owned())));
+}
+
+/// Removes whatever the preferences hold under `key`, so its setting goes back to its default.
+pub fn remove_default(key: &str) {
+    set_defaults_string(key, None);
+}
+
+/// macOS: a picture of the app's asset catalog, `points` a side, as PNG.
+pub fn app_image_png(name: &str, points: f64, scale: f64) -> Option<Vec<u8>> {
+    #[cfg(target_os = "macos")]
+    {
+        let mut length = 0;
+        // SAFETY: a valid C string and an out-parameter.
+        let bytes = unsafe { ffi::oa_settings_image_png(c(name).as_ptr(), points, scale, &mut length) };
+        take_bytes(bytes, length)
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = (name, points, scale);
+        None
+    }
+}
+
+/// macOS: the icon of the first installed app among `bundle_identifiers`, as PNG; `None` when none is installed.
+pub fn installed_app_icon_png(bundle_identifiers: &[&str], points: f64, scale: f64) -> Option<Vec<u8>> {
+    #[cfg(target_os = "macos")]
+    {
+        let mut length = 0;
+        let identifiers = c(&bundle_identifiers.join("\n"));
+        // SAFETY: a valid C string and an out-parameter.
+        let bytes = unsafe { ffi::oa_settings_app_icon_png(identifiers.as_ptr(), points, scale, &mut length) };
+        take_bytes(bytes, length)
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = (bundle_identifiers, points, scale);
+        None
+    }
+}
+
+/// macOS: the running app's icon, as PNG.
+pub fn application_icon_png(points: f64, scale: f64) -> Option<Vec<u8>> {
+    #[cfg(target_os = "macos")]
+    {
+        let mut length = 0;
+        // SAFETY: an out-parameter.
+        let bytes = unsafe { ffi::oa_settings_application_icon_png(points, scale, &mut length) };
+        take_bytes(bytes, length)
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = (points, scale);
+        None
+    }
+}
+
+/// macOS: a string of the app's Info.plist, as its version.
+pub fn info_string(key: &str) -> Option<String> {
+    #[cfg(target_os = "macos")]
+    // SAFETY: a valid C string; the answer is ours to free.
+    return take_string(unsafe { ffi::oa_settings_info_string(c(key).as_ptr()) });
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = key;
+        None
+    }
+}
+
+/// Whether the app is the system's default browser; true where the shell cannot tell.
+pub fn is_default_browser() -> bool {
+    #[cfg(target_os = "macos")]
+    // SAFETY: no arguments.
+    return unsafe { ffi::oa_settings_is_default_browser() };
+    #[cfg(not(target_os = "macos"))]
+    true
+}
+
+/// Asks the system to make the app the default browser; macOS confirms it with the person.
+pub fn set_default_browser() {
+    #[cfg(target_os = "macos")]
+    // SAFETY: no arguments; AppKit on the main thread.
+    unsafe {
+        ffi::oa_settings_set_default_browser()
+    };
+}
+
+/// A folder the person picks, starting at `start`; `None` when they cancel or where there is no panel. Runs its own
+/// event loop: call it outside any GPUI update.
+pub fn choose_directory(start: &str, prompt: Option<&str>) -> Option<String> {
+    #[cfg(target_os = "macos")]
+    {
+        let prompt = prompt.map(c);
+        // SAFETY: valid C strings or NULL; the answer is ours to free.
+        return take_string(unsafe {
+            ffi::oa_settings_choose_directory(
+                c(start).as_ptr(),
+                prompt.as_ref().map_or(std::ptr::null(), |prompt| prompt.as_ptr()),
+            )
+        });
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = (start, prompt);
+        None
+    }
+}
+
+/// A file of one of these extensions the person picks; `None` when they cancel. Runs its own event loop.
+pub fn choose_file(extensions: &[&str]) -> Option<String> {
+    #[cfg(target_os = "macos")]
+    // SAFETY: a valid C string; the answer is ours to free.
+    return take_string(unsafe { ffi::oa_settings_choose_file(c(&extensions.join(",")).as_ptr()) });
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = extensions;
+        None
+    }
+}
+
+/// Shows the file in the system's file manager.
+pub fn reveal(path: &str) {
+    #[cfg(target_os = "macos")]
+    // SAFETY: a valid C string.
+    unsafe {
+        ffi::oa_settings_reveal(c(path).as_ptr())
+    };
+    #[cfg(not(target_os = "macos"))]
+    let _ = path;
+}
+
+/// A modal alert with `buttons`, the first the default: the index of the one pressed (0 where there is none). Runs
+/// its own event loop: call it outside any GPUI update.
+pub fn alert(title: &str, message: &str, buttons: &[&str]) -> usize {
+    #[cfg(target_os = "macos")]
+    // SAFETY: valid C strings.
+    return unsafe { ffi::oa_settings_alert(c(title).as_ptr(), c(message).as_ptr(), c(&buttons.join("\n")).as_ptr()) }
+        .max(0) as usize;
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = (title, message, buttons);
+        0
+    }
+}
+
+/// macOS: shows the app icon of the resource `name` in the Dock, `None` for the bundle's own.
+pub fn set_app_icon(name: Option<&str>) {
+    #[cfg(target_os = "macos")]
+    {
+        let name = name.map(c);
+        // SAFETY: a valid C string or NULL; AppKit on the main thread.
+        unsafe { ffi::oa_settings_set_app_icon(name.as_ref().map_or(std::ptr::null(), |name| name.as_ptr())) }
+    }
+    #[cfg(not(target_os = "macos"))]
+    let _ = name;
+}
+
+/// macOS: the accounts of the generic keychain items under `service`, read without their secrets, so without a
+/// prompt. Empty elsewhere.
+pub fn keychain_accounts(service: &str) -> Vec<String> {
+    #[cfg(target_os = "macos")]
+    // SAFETY: a valid C string; the answer is ours to free.
+    return take_string(unsafe { ffi::oa_settings_keychain_accounts(c(service).as_ptr()) })
+        .map(|lines| lines.lines().map(|line| line.replace('\u{1f}', "\n")).collect())
+        .unwrap_or_default();
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = service;
+        Vec::new()
+    }
+}
+
+/// macOS: the secret of the generic keychain item `service`/`account`.
+pub fn keychain_data(service: &str, account: &str) -> Option<Vec<u8>> {
+    #[cfg(target_os = "macos")]
+    {
+        let mut length = 0;
+        // SAFETY: valid C strings and an out-parameter.
+        let bytes = unsafe { ffi::oa_settings_keychain_data(c(service).as_ptr(), c(account).as_ptr(), &mut length) };
+        take_bytes(bytes, length)
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = (service, account);
+        None
+    }
+}
+
+/// macOS: stores (or with `None` deletes) the secret of the generic keychain item `service`/`account`.
+pub fn set_keychain_data(service: &str, account: &str, label: &str, data: Option<&[u8]>) -> bool {
+    #[cfg(target_os = "macos")]
+    {
+        let (bytes, length) = data.map_or((std::ptr::null(), 0), |data| (data.as_ptr(), data.len()));
+        // SAFETY: valid C strings and `length` readable bytes or NULL.
+        unsafe {
+            ffi::oa_settings_keychain_set(c(service).as_ptr(), c(account).as_ptr(), c(label).as_ptr(), bytes, length)
+        }
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = (service, account, label, data);
+        false
+    }
+}
+
+/// macOS: puts text on the pasteboard.
+pub fn copy_text(text: &str) {
+    #[cfg(target_os = "macos")]
+    // SAFETY: a valid C string.
+    unsafe {
+        ffi::oa_settings_copy_text(c(text).as_ptr())
+    };
+    #[cfg(not(target_os = "macos"))]
+    let _ = text;
+}
+
+/// macOS: Settings ▸ Max's banner as the Mac app draws it, `width` × `height` points, with `word` on it.
+pub fn max_banner_png(word: &str, width: f64, height: f64, scale: f64, dark: bool) -> Option<Vec<u8>> {
+    #[cfg(target_os = "macos")]
+    {
+        let mut length = 0;
+        // SAFETY: a valid C string and an out-parameter; AppKit drawing on the main thread.
+        let bytes =
+            unsafe { ffi::oa_settings_max_banner_png(c(word).as_ptr(), width, height, scale, dark, &mut length) };
+        take_bytes(bytes, length)
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = (word, width, height, scale, dark);
+        None
+    }
+}
+
+/// macOS: an SF Symbol at a symbol scale (`NSImageSymbolScale`: 1 small, 2 medium, 3 large), as toolbar items draw
+/// theirs: black coverage PNG at `scale` pixels a point, and its size in points.
+pub fn scaled_symbol_image(
+    name: &str,
+    point_size: f64,
+    weight: f64,
+    symbol_scale: i32,
+    scale: f64,
+) -> Option<(Vec<u8>, f64, f64)> {
+    #[cfg(target_os = "macos")]
+    {
+        let (mut width, mut height, mut length) = (0., 0., 0);
+        // SAFETY: a valid C string and out-parameters; AppKit drawing on the main thread.
+        let bytes = unsafe {
+            ffi::oa_settings_symbol_png(
+                c(name).as_ptr(),
+                point_size,
+                weight,
+                symbol_scale,
+                scale,
+                &mut width,
+                &mut height,
+                &mut length,
+            )
+        };
+        take_bytes(bytes, length).map(|png| (png, width, height))
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = (name, point_size, weight, symbol_scale, scale);
+        None
+    }
+}
+
+/// macOS: the version of the app's framework `name`, as the engine's (`OpenArc Framework`).
+pub fn framework_version(name: &str) -> Option<String> {
+    #[cfg(target_os = "macos")]
+    // SAFETY: a valid C string; the answer is ours to free.
+    return take_string(unsafe { ffi::oa_settings_framework_version(c(name).as_ptr()) });
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = name;
+        None
+    }
+}
+
+static CHANGED: std::sync::Mutex<Vec<Box<dyn Fn() + Send>>> = std::sync::Mutex::new(Vec::new());
+
+#[cfg(target_os = "macos")]
+extern "C" fn defaults_changed() {
+    for changed in CHANGED.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).iter() {
+        changed();
+    }
+}
+
+/// Calls `changed` on the main thread whenever the preferences change, here or (macOS) in another process.
+pub fn observe_defaults(changed: impl Fn() + Send + 'static) {
+    let mut observers = CHANGED.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    #[cfg(target_os = "macos")]
+    if observers.is_empty() {
+        // SAFETY: a function that lives for the process.
+        unsafe { ffi::oa_settings_observe(defaults_changed) };
+    }
+    observers.push(Box::new(changed));
+}
+
+#[cfg(not(target_os = "macos"))]
+fn notify_changed() {
+    for changed in CHANGED.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).iter() {
+        changed();
+    }
+}
+
+/// Windows and Linux: the file the preferences live in, which the shell names once at launch. Until then (and on
+/// macOS) nothing is stored.
+pub fn set_preferences_file(path: std::path::PathBuf) {
+    #[cfg(not(target_os = "macos"))]
+    file::open(path);
+    #[cfg(target_os = "macos")]
+    let _ = path;
+}
+
+/// The preferences file of Windows and Linux: a line a key, `key<TAB>kind<TAB>value`, escaped so a value keeps its
+/// tabs and line breaks. Written whole after each change.
+#[cfg(not(target_os = "macos"))]
+pub(crate) mod file {
+    use std::{collections::BTreeMap, path::PathBuf, sync::Mutex};
+
+    #[derive(Clone, Debug, PartialEq)]
+    pub enum Value {
+        Flag(bool),
+        Number(f64),
+        Text(String),
+        Texts(Vec<String>),
+        Data(Vec<u8>),
+    }
+
+    struct Store {
+        path: Option<PathBuf>,
+        values: BTreeMap<String, Value>,
+    }
+
+    static STORE: Mutex<Store> = Mutex::new(Store { path: None, values: BTreeMap::new() });
+
+    fn escape(text: &str) -> String {
+        text.replace('\\', "\\\\").replace('\t', "\\t").replace('\n', "\\n").replace('\r', "\\r")
+    }
+
+    fn unescape(text: &str) -> String {
+        let mut out = String::with_capacity(text.len());
+        let mut chars = text.chars();
+        while let Some(char) = chars.next() {
+            if char != '\\' {
+                out.push(char);
+                continue;
+            }
+            match chars.next() {
+                Some('t') => out.push('\t'),
+                Some('n') => out.push('\n'),
+                Some('r') => out.push('\r'),
+                Some('u') => out.push('\u{1f}'),
+                Some(other) => out.push(other),
+                None => {}
+            }
+        }
+        out
+    }
+
+    fn hex(bytes: &[u8]) -> String {
+        bytes.iter().map(|byte| format!("{byte:02x}")).collect()
+    }
+
+    fn unhex(text: &str) -> Vec<u8> {
+        (0..text.len() / 2)
+            .filter_map(|index| u8::from_str_radix(text.get(index * 2..index * 2 + 2)?, 16).ok())
+            .collect()
+    }
+
+    pub(crate) fn parse(text: &str) -> BTreeMap<String, Value> {
+        let mut values = BTreeMap::new();
+        for line in text.lines() {
+            let mut parts = line.splitn(3, '\t');
+            let (Some(key), Some(kind), Some(value)) = (parts.next(), parts.next(), parts.next()) else { continue };
+            let value = match kind {
+                "flag" => Value::Flag(value == "1"),
+                "number" => match value.parse() {
+                    Ok(number) => Value::Number(number),
+                    Err(_) => continue,
+                },
+                "text" => Value::Text(unescape(value)),
+                "texts" => Value::Texts(if value.is_empty() {
+                    Vec::new()
+                } else {
+                    value.split('\u{1f}').map(unescape).collect()
+                }),
+                "data" => Value::Data(unhex(value)),
+                _ => continue,
+            };
+            values.insert(unescape(key), value);
+        }
+        values
+    }
+
+    pub(crate) fn format(values: &BTreeMap<String, Value>) -> String {
+        let mut text = String::new();
+        for (key, value) in values {
+            let (kind, value) = match value {
+                Value::Flag(flag) => ("flag", if *flag { "1" } else { "0" }.to_owned()),
+                Value::Number(number) => ("number", number.to_string()),
+                Value::Text(value) => ("text", escape(value)),
+                Value::Texts(values) => (
+                    "texts",
+                    values
+                        .iter()
+                        .map(|value| escape(value).replace('\u{1f}', "\\u"))
+                        .collect::<Vec<_>>()
+                        .join("\u{1f}"),
+                ),
+                Value::Data(bytes) => ("data", hex(bytes)),
+            };
+            text.push_str(&format!("{}\t{kind}\t{value}\n", escape(key)));
+        }
+        text
+    }
+
+    pub fn open(path: PathBuf) {
+        let values = std::fs::read_to_string(&path).map(|text| parse(&text)).unwrap_or_default();
+        let mut store = STORE.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        store.values = values;
+        store.path = Some(path);
+    }
+
+    pub fn get(key: &str) -> Option<Value> {
+        STORE.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).values.get(key).cloned()
+    }
+
+    pub fn set(key: &str, value: Option<Value>) {
+        {
+            let mut store = STORE.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+            let Some(path) = store.path.clone() else { return };
+            if store.values.get(key) == value.as_ref() {
+                return;
+            }
+            match value {
+                Some(value) => store.values.insert(key.to_owned(), value),
+                None => store.values.remove(key),
+            };
+            if let Some(parent) = path.parent() {
+                let _ = std::fs::create_dir_all(parent);
+            }
+            let temporary = path.with_extension("tmp");
+            if std::fs::write(&temporary, format(&store.values)).is_ok() {
+                let _ = std::fs::rename(&temporary, &path);
+            }
+        }
+        super::notify_changed();
+    }
+}
+
+#[cfg(all(test, not(target_os = "macos")))]
+mod tests {
+    use super::file::{Value, format, parse};
+
+    #[test]
+    fn keeps_every_kind_of_value() {
+        let mut values = std::collections::BTreeMap::new();
+        values.insert("a.flag".to_owned(), Value::Flag(true));
+        values.insert("a.number".to_owned(), Value::Number(43200.));
+        values.insert("a.text".to_owned(), Value::Text("tab\there\nline\\".to_owned()));
+        values.insert("a.texts".to_owned(), Value::Texts(vec!["one".to_owned(), "two\tthree".to_owned()]));
+        values.insert("a.data".to_owned(), Value::Data(b"{\"x\":1}".to_vec()));
+        assert_eq!(parse(&format(&values)), values);
+    }
+}
