@@ -96,7 +96,8 @@ import Testing
     defer { userDefaults.removePersistentDomain(forName: suiteName) }
 
     let store = BrowserShortcutStore(userDefaults: userDefaults)
-    let customShortcut = BrowserKeyboardShortcut("u")
+    // A key no command and no menu item has: Command-U is Format > Font > Underline's.
+    let customShortcut = BrowserKeyboardShortcut("k")
 
     #expect(!store.setShortcut(BrowserCommands.newTab.shortcut, for: .openSettings))
     #expect(!store.setShortcut(BrowserKeyboardShortcut("q"), for: .newTab))
