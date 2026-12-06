@@ -839,7 +839,7 @@ struct BrowserSwipeAxisLockTests {
 
 /// A picture of `view` at two pixels a point, whatever the screen's scale: the checks measure glyphs as a Retina
 /// display draws them, and a Mac with only a 1x display would round them a pixel apart.
-private func doubleScaleBitmap(of view: NSView) -> NSBitmapImageRep? {
+@MainActor private func doubleScaleBitmap(of view: NSView) -> NSBitmapImageRep? {
     let size = view.bounds.size
     let bitmap = NSBitmapImageRep(
         bitmapDataPlanes: nil,
