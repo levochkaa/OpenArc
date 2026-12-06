@@ -138,6 +138,8 @@ impl Startup {
 
 /// Runs the shell until it quits and returns the process's exit code.
 pub fn run(options: LaunchOptions) -> i32 {
+    // Pages move between holder views and pop-ups close while AppKit's Touch Bar finder watches them.
+    openarc_native::guard_touch_bar_finder();
     // Windows and Linux start CEF's other processes from this executable.
     #[cfg(feature = "cef")]
     if matches!(options.engine, EngineChoice::Cef)

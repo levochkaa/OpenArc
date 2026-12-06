@@ -55,6 +55,7 @@ mod ffi {
             title: *const std::ffi::c_char,
             value: *const std::ffi::c_char,
         ) -> *mut std::ffi::c_char;
+        pub fn oa_native_guard_touch_bar_finder();
         pub fn oa_native_defaults_bool(key: *const std::ffi::c_char, fallback: bool) -> bool;
         pub fn oa_native_defaults_strings(key: *const std::ffi::c_char) -> *mut std::ffi::c_char;
         pub fn oa_native_thumbnail_png(path: *const std::ffi::c_char, max_pixels: i32, length: *mut usize) -> *mut u8;
@@ -609,6 +610,16 @@ pub fn prompt(title: &str, value: &str) -> Option<String> {
         let _ = (title, value);
         None
     }
+}
+
+/// macOS: keeps AppKit's Touch Bar finder from ending the app when it stops watching a view that moved (see the
+/// shim); nothing elsewhere.
+pub fn guard_touch_bar_finder() {
+    #[cfg(target_os = "macos")]
+    // SAFETY: no arguments; it wraps one AppKit method once.
+    unsafe {
+        ffi::oa_native_guard_touch_bar_finder()
+    };
 }
 
 /// What a confirmation sheet asks.

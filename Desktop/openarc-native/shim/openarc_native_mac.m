@@ -669,3 +669,29 @@ uint8_t* oa_native_file_icon_png(const char* extension, double points, double sc
     return bytes;
   }
 }
+
+/// AppKit's Touch Bar finder watches `nextResponder` along the responder chain and stops watching on the next
+/// display cycle. The shell's windows move native page views between holders and close pop-ups while that runs, and
+/// AppKit then throws NSRangeException for a view it no longer watches, ending the app. Stopping a watch that is
+/// already gone is harmless, so that one exception is swallowed there; any other still throws.
+void oa_native_guard_touch_bar_finder(void) {
+  static dispatch_once_t once;
+  dispatch_once(&once, ^{
+    Class observation = NSClassFromString(@"_NSTouchBarFinderObservation");
+    Method invalidate = observation ? class_getInstanceMethod(observation, @selector(invalidate)) : NULL;
+    if (!invalidate) {
+      return;
+    }
+    typedef void (*Invalidate)(id, SEL);
+    Invalidate original = (Invalidate)method_getImplementation(invalidate);
+    method_setImplementation(invalidate, imp_implementationWithBlock(^(id self) {
+                               @try {
+                                 original(self, @selector(invalidate));
+                               } @catch (NSException* exception) {
+                                 if (![exception.name isEqualToString:NSRangeException]) {
+                                   @throw;
+                                 }
+                               }
+                             }));
+  });
+}
