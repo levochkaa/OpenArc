@@ -11,7 +11,9 @@ use crate::sync::mobile_tabs::{date, date_string};
 use crate::sync::text::trim;
 
 mod geometry;
+mod text;
 pub use geometry::*;
+pub use text::*;
 
 const SCHEME: &str = "openarc";
 const HOST: &str = "easel";

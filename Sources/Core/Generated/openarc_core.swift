@@ -11995,6 +11995,71 @@ public func FfiConverterTypeCoreEaselText_lift(_ buf: RustBuffer) throws -> Core
 
 
 /**
+ * What typing turns into: `text` in place of `length` units at `location`, and the caret after it.
+ */
+public struct CoreEaselTextEdit: Equatable, Hashable {
+    public var location: UInt32
+    public var length: UInt32
+    public var text: String
+    public var caret: UInt32
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(location: UInt32, length: UInt32, text: String, caret: UInt32) {
+        self.location = location
+        self.length = length
+        self.text = text
+        self.caret = caret
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreEaselTextEdit: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreEaselTextEdit: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreEaselTextEdit {
+        return
+            try CoreEaselTextEdit(
+                location: FfiConverterUInt32.read(from: &buf), 
+                length: FfiConverterUInt32.read(from: &buf), 
+                text: FfiConverterString.read(from: &buf), 
+                caret: FfiConverterUInt32.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreEaselTextEdit, into buf: inout [UInt8]) {
+        FfiConverterUInt32.write(value.location, into: &buf)
+        FfiConverterUInt32.write(value.length, into: &buf)
+        FfiConverterString.write(value.text, into: &buf)
+        FfiConverterUInt32.write(value.caret, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreEaselTextEdit_lift(_ buf: RustBuffer) throws -> CoreEaselTextEdit {
+    return try FfiConverterTypeCoreEaselTextEdit.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreEaselTextEdit_lower(_ value: CoreEaselTextEdit) -> RustBuffer {
+    return FfiConverterTypeCoreEaselTextEdit.lower(value)
+}
+
+
+/**
  * Formatting over part of a text, in UTF-16 code units.
  */
 public struct CoreEaselTextFormat: Equatable, Hashable {
@@ -25682,6 +25747,89 @@ public func FfiConverterTypeCoreEaselShapeKind_lift(_ buf: RustBuffer) throws ->
 
 
 /**
+ * A format the keys turn on and off over a selection.
+ */
+
+public enum CoreEaselTextFormatKind: Equatable, Hashable {
+    
+    case bold
+    case italic
+    case underline
+    case strikethrough
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension CoreEaselTextFormatKind: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreEaselTextFormatKind: FfiConverterRustBuffer {
+    typealias SwiftType = CoreEaselTextFormatKind
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreEaselTextFormatKind {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .bold
+        
+        case 2: return .italic
+        
+        case 3: return .underline
+        
+        case 4: return .strikethrough
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: CoreEaselTextFormatKind, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .bold:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .italic:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .underline:
+            writeInt(&buf, Int32(3))
+        
+        
+        case .strikethrough:
+            writeInt(&buf, Int32(4))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreEaselTextFormatKind_lift(_ buf: RustBuffer) throws -> CoreEaselTextFormatKind {
+    return try FfiConverterTypeCoreEaselTextFormatKind.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreEaselTextFormatKind_lower(_ value: CoreEaselTextFormatKind) -> RustBuffer {
+    return FfiConverterTypeCoreEaselTextFormatKind.lower(value)
+}
+
+
+
+/**
  * Paragraph styles from the largest to body text.
  */
 
@@ -33571,6 +33719,30 @@ fileprivate struct FfiConverterOptionTypeCoreEaselDrawing: FfiConverterRustBuffe
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeCoreEaselTextEdit: FfiConverterRustBuffer {
+    typealias SwiftType = CoreEaselTextEdit?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeCoreEaselTextEdit.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeCoreEaselTextEdit.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypeCoreExtensionManifest: FfiConverterRustBuffer {
     typealias SwiftType = CoreExtensionManifest?
 
@@ -40656,6 +40828,176 @@ public func coreEaselSnapOffset(frame: CoreEaselRect, others: [CoreEaselRect], d
 })
 }
 /**
+ * Whether every unit of the range has the format.
+ */
+public func coreEaselFormatIsOn(formats: [CoreEaselTextFormat], length: UInt32, location: UInt32, rangeLength: UInt32, kind: CoreEaselTextFormatKind) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_easel_format_is_on(
+        FfiConverterSequenceTypeCoreEaselTextFormat.lower(formats),
+        FfiConverterUInt32.lower(length),
+        FfiConverterUInt32.lower(location),
+        FfiConverterUInt32.lower(rangeLength),
+        FfiConverterTypeCoreEaselTextFormatKind_lower(kind),uniffiCallStatus
+    )
+})
+}
+/**
+ * The formats after `removed` units at `location` of a text `length` long gave way to `inserted` new ones. New text
+ * looks like the text before it (the first replaced unit, or at the start the first unit), without its link.
+ */
+public func coreEaselFormatsAfterEdit(formats: [CoreEaselTextFormat], length: UInt32, location: UInt32, removed: UInt32, inserted: UInt32) -> [CoreEaselTextFormat]  {
+    return try!  FfiConverterSequenceTypeCoreEaselTextFormat.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_easel_formats_after_edit(
+        FfiConverterSequenceTypeCoreEaselTextFormat.lower(formats),
+        FfiConverterUInt32.lower(length),
+        FfiConverterUInt32.lower(location),
+        FfiConverterUInt32.lower(removed),
+        FfiConverterUInt32.lower(inserted),uniffiCallStatus
+    )
+})
+}
+/**
+ * The http or https address `string` holds alone, trimmed; `None` for anything else.
+ */
+public func coreEaselLinkAddress(string: String) -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_easel_link_address(
+        FfiConverterString.lower(string),uniffiCallStatus
+    )
+})
+}
+/**
+ * A card's frame once its page answered: a first picture makes it taller, its width kept.
+ */
+public func coreEaselLinkFilledFrame(frame: CoreEaselRect, hadPicture: Bool, hasPicture: Bool) -> CoreEaselRect  {
+    return try!  FfiConverterTypeCoreEaselRect_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_easel_link_filled_frame(
+        FfiConverterTypeCoreEaselRect_lower(frame),
+        FfiConverterBool.lower(hadPicture),
+        FfiConverterBool.lower(hasPicture),uniffiCallStatus
+    )
+})
+}
+/**
+ * A new card, centered on `center`, without a picture until its page answers.
+ */
+public func coreEaselLinkFrame(center: CoreEaselPoint) -> CoreEaselRect  {
+    return try!  FfiConverterTypeCoreEaselRect_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_easel_link_frame(
+        FfiConverterTypeCoreEaselPoint_lower(center),uniffiCallStatus
+    )
+})
+}
+/**
+ * The site a card names under its title: the address's host without "www.", or the address itself.
+ */
+public func coreEaselLinkHost(urlString: String) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_easel_link_host(
+        FfiConverterString.lower(urlString),uniffiCallStatus
+    )
+})
+}
+/**
+ * The bar over a live card's page.
+ */
+public func coreEaselLinkLiveBarHeight() -> Double  {
+    return try!  FfiConverterDouble.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_easel_link_live_bar_height(uniffiCallStatus
+    )
+})
+}
+/**
+ * A card shown as its live page or video, or back as the card, its top leading corner kept: a live one is at
+ * least 480 wide.
+ */
+public func coreEaselLinkLiveFrame(frame: CoreEaselRect, isLive: Bool, hasPicture: Bool) -> CoreEaselRect  {
+    return try!  FfiConverterTypeCoreEaselRect_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_easel_link_live_frame(
+        FfiConverterTypeCoreEaselRect_lower(frame),
+        FfiConverterBool.lower(isLive),
+        FfiConverterBool.lower(hasPicture),uniffiCallStatus
+    )
+})
+}
+/**
+ * Lists while typing: "- " or "* " at a line's start becomes a bullet; Return continues a bulleted or numbered
+ * ("1. ") line with the next item, and Return on an empty item ends the list. `typed` goes over `length` units at
+ * `location`; `None` lets the typing through.
+ */
+public func coreEaselListEdit(string: String, location: UInt32, length: UInt32, typed: String) -> CoreEaselTextEdit?  {
+    return try!  FfiConverterOptionTypeCoreEaselTextEdit.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_easel_list_edit(
+        FfiConverterString.lower(string),
+        FfiConverterUInt32.lower(location),
+        FfiConverterUInt32.lower(length),
+        FfiConverterString.lower(typed),uniffiCallStatus
+    )
+})
+}
+/**
+ * ⌘K: the range links to `link`, or to nothing.
+ */
+public func coreEaselSetTextLink(formats: [CoreEaselTextFormat], length: UInt32, location: UInt32, rangeLength: UInt32, link: String?) -> [CoreEaselTextFormat]  {
+    return try!  FfiConverterSequenceTypeCoreEaselTextFormat.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_easel_set_text_link(
+        FfiConverterSequenceTypeCoreEaselTextFormat.lower(formats),
+        FfiConverterUInt32.lower(length),
+        FfiConverterUInt32.lower(location),
+        FfiConverterUInt32.lower(rangeLength),
+        FfiConverterOptionString.lower(link),uniffiCallStatus
+    )
+})
+}
+/**
+ * The link at a unit of the text.
+ */
+public func coreEaselTextLinkAt(formats: [CoreEaselTextFormat], index: UInt32) -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_easel_text_link_at(
+        FfiConverterSequenceTypeCoreEaselTextFormat.lower(formats),
+        FfiConverterUInt32.lower(index),uniffiCallStatus
+    )
+})
+}
+/**
+ * ⌘B, ⌘I, ⌘U, ⇧⌘X: the format goes on over the range, or off when all of it has it.
+ */
+public func coreEaselToggleFormat(formats: [CoreEaselTextFormat], length: UInt32, location: UInt32, rangeLength: UInt32, kind: CoreEaselTextFormatKind) -> [CoreEaselTextFormat]  {
+    return try!  FfiConverterSequenceTypeCoreEaselTextFormat.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_easel_toggle_format(
+        FfiConverterSequenceTypeCoreEaselTextFormat.lower(formats),
+        FfiConverterUInt32.lower(length),
+        FfiConverterUInt32.lower(location),
+        FfiConverterUInt32.lower(rangeLength),
+        FfiConverterTypeCoreEaselTextFormatKind_lower(kind),uniffiCallStatus
+    )
+})
+}
+/**
+ * The address typed into ⌘K's field, as the link keeps it: one without a scheme is https.
+ */
+public func coreEaselTypedLink(typed: String) -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_easel_typed_link(
+        FfiConverterString.lower(typed),uniffiCallStatus
+    )
+})
+}
+/**
  * A Chromium expiry, microseconds since 1601, as seconds since 1970.
  */
 public func coreChromiumCookieExpiry(expires: Int64) -> Double  {
@@ -45386,6 +45728,45 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_easel_snap_offset() != 58812) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_easel_format_is_on() != 60074) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_easel_formats_after_edit() != 2990) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_easel_link_address() != 20783) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_easel_link_filled_frame() != 49111) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_easel_link_frame() != 54914) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_easel_link_host() != 59251) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_easel_link_live_bar_height() != 7493) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_easel_link_live_frame() != 10603) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_easel_list_edit() != 47227) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_easel_set_text_link() != 12588) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_easel_text_link_at() != 39845) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_easel_toggle_format() != 59026) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_easel_typed_link() != 7053) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_chromium_cookie_expiry() != 46859) {

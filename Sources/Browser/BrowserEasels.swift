@@ -236,48 +236,21 @@ enum BrowserEaselTextList {
     static let bullet = "• "
 
     /// What to put in place of `replacement` typed over `range` of `string`, and where the caret goes after it;
-    /// nil to let the typing through.
+    /// nil to let the typing through. The rules are the core's (`core_easel_list_edit`).
     static func edit(
         typing replacement: String,
         in range: NSRange,
         of string: String,
     ) -> (range: NSRange, text: String, caret: Int)? {
-        let text = string as NSString
-        guard range.location <= text.length else { return nil }
-        let lineStart = text.lineRange(for: NSRange(location: range.location, length: 0)).location
-        let before = text.substring(with: NSRange(location: lineStart, length: range.location - lineStart))
-        if replacement == " ", before == "-" || before == "*" {
-            let start = NSRange(location: lineStart, length: before.utf16.count)
-            return (start, bullet, lineStart + bullet.utf16.count)
-        }
-        guard replacement == "\n", range.length == 0 else { return nil }
-        let marker: String?
-        if before.hasPrefix(bullet) {
-            marker = bullet
-        } else if let number = numberedItem(before) {
-            let item = String(before.dropFirst("\(number). ".count))
-            if item.trimmingCharacters(in: .whitespaces).isEmpty {
-                return (NSRange(location: lineStart, length: before.utf16.count), "", lineStart)
-            }
-            let next = "\n\(number + 1). "
-            return (range, next, range.location + next.utf16.count)
-        } else {
-            marker = nil
-        }
-        guard let marker else { return nil }
-        let item = String(before.dropFirst(marker.count))
-        if item.trimmingCharacters(in: .whitespaces).isEmpty {
-            return (NSRange(location: lineStart, length: before.utf16.count), "", lineStart)
-        }
-        let next = "\n" + marker
-        return (range, next, range.location + next.utf16.count)
-    }
-
-    /// The number of a line that starts "12. ", up to three digits.
-    private static func numberedItem(_ line: String) -> Int? {
-        let digits = line.prefix { $0.isASCII && $0.isNumber }
-        guard (1...3).contains(digits.count), line.dropFirst(digits.count).hasPrefix(". ") else { return nil }
-        return Int(digits)
+        guard range.location >= 0, range.length >= 0,
+              let edit = coreEaselListEdit(
+                  string: string,
+                  location: UInt32(clamping: range.location),
+                  length: UInt32(clamping: range.length),
+                  typed: replacement,
+              )
+        else { return nil }
+        return (NSRange(location: Int(edit.location), length: Int(edit.length)), edit.text, Int(edit.caret))
     }
 }
 
@@ -387,12 +360,11 @@ struct BrowserEaselCapture: Codable, Equatable {
 /// A pasted address shown as a card: the page's title, summary and picture,
 /// filled in once the page answers.
 struct BrowserEaselLink: Codable, Equatable {
-    /// A card's size in Easel points, with a picture and without one.
-    static let size = CGSize(width: 320, height: 268)
-    static let sizeWithoutPicture = CGSize(width: 320, height: 96)
-
-    /// A live card's size in Easel points.
-    static let liveSize = CGSize(width: 480, height: 340)
+    /// A card's size in Easel points, with a picture and without one, and a live card's (the core's).
+    static let size = CGRect(coreEaselLinkLiveFrame(frame: CGRect.zero.easelCore, isLive: false, hasPicture: true)).size
+    static let sizeWithoutPicture = CGRect(coreEaselLinkFrame(center: CGPoint.zero.easelCore)).size
+    static let liveSize = CGRect(coreEaselLinkLiveFrame(frame: CGRect.zero.easelCore, isLive: true, hasPicture: false))
+        .size
 
     var urlString: String
     var title: String
@@ -408,19 +380,11 @@ struct BrowserEaselLink: Codable, Equatable {
     var liveURL: URL? { URL(string: videoURLString ?? urlString) }
 
     /// The site the card names under its title.
-    var host: String {
-        URL(string: urlString)?.host(percentEncoded: false).map { $0.hasPrefix("www.") ? String($0.dropFirst(4)) : $0 }
-            ?? urlString
-    }
+    var host: String { coreEaselLinkHost(urlString: urlString) }
 
     /// The http or https address `string` holds alone, else nil.
     static func address(in string: String) -> URL? {
-        let trimmed = string.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty, !trimmed.contains(where: \.isWhitespace),
-              let url = URL(string: trimmed), let scheme = url.scheme?.lowercased(),
-              scheme == "http" || scheme == "https", url.host() != nil
-        else { return nil }
-        return url
+        coreEaselLinkAddress(string: string).flatMap { URL(string: $0) }
     }
 }
 
@@ -1017,14 +981,8 @@ enum BrowserEaselHandle: Equatable {
     /// A card for `url` with its address as the title until the page answers.
     @discardableResult func insertLink(_ url: URL, center: CGPoint) -> String {
         let link = BrowserEaselLink(urlString: url.absoluteString, title: url.absoluteString)
-        let size = BrowserEaselLink.sizeWithoutPicture
         return insert(BrowserEaselObject(
-            frame: CGRect(
-                x: center.x - size.width / 2,
-                y: center.y - size.height / 2,
-                width: size.width,
-                height: size.height,
-            ),
+            frame: CGRect(coreEaselLinkFrame(center: center.easelCore)),
             content: .link(link),
         ))
     }
@@ -1037,14 +995,11 @@ enum BrowserEaselHandle: Equatable {
             else { return }
             link.isLive = isLive
             document.objects[index].content = .link(link)
-            let width = document.objects[index].frame.width
-            let size = isLive
-                ? BrowserEaselLink.liveSize
-                : link.fileName == nil ? BrowserEaselLink.sizeWithoutPicture : BrowserEaselLink.size
-            document.objects[index].frame.size = CGSize(
-                width: isLive ? max(width, size.width) : size.width,
-                height: isLive ? (max(width, size.width) * size.height / size.width).rounded() : size.height,
-            )
+            document.objects[index].frame = CGRect(coreEaselLinkLiveFrame(
+                frame: document.objects[index].frame.easelCore,
+                isLive: isLive,
+                hasPicture: link.fileName != nil,
+            ))
         }
     }
 
@@ -1056,12 +1011,11 @@ enum BrowserEaselHandle: Equatable {
         else { return }
         var next = document
         next.objects[index].content = .link(link)
-        if old.fileName == nil, link.fileName != nil {
-            let frame = next.objects[index].frame
-            next.objects[index].frame.size
-                .height = (frame.width * BrowserEaselLink.size.height / BrowserEaselLink.size.width)
-                .rounded()
-        }
+        next.objects[index].frame = CGRect(coreEaselLinkFilledFrame(
+            frame: next.objects[index].frame.easelCore,
+            hadPicture: old.fileName != nil,
+            hasPicture: link.fileName != nil,
+        ))
         document = next
         onChange?(document)
     }
@@ -1238,7 +1192,7 @@ enum BrowserEaselHandle: Equatable {
     static let cardRadius: CGFloat = 10
 
     /// The bar over a live link card's page, which moves it: its site and title.
-    static let liveLinkBarHeight: CGFloat = 26
+    static let liveLinkBarHeight = CGFloat(coreEaselLinkLiveBarHeight())
 
     static func background(isDark: Bool) -> NSColor {
         isDark
