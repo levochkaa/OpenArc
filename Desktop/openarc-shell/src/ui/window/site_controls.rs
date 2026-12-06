@@ -3,7 +3,8 @@
 //! Capture Full Page), its tools (Reader, Dark Mode for This Site, Summarize, Notify Me), the profile's extensions
 //! with Manage and Add, a row per Boost of the site that turns it on or off with an arrow to its editor, the site's
 //! own settings with a menu of values each, and the connection with a menu of the site's tools. The popover is a
-//! window of its own, its arrow pointing at the site button, and goes as a transient popover goes.
+//! window of its own, its arrow pointing at the site button, and goes as a transient popover goes. An installed
+//! site's window shows the same panel from its Extensions button ([`SiteControlsHost`]).
 
 use gpui::{
     AnyElement, App, AppContext as _, Context, Entity, EventEmitter, FocusHandle, Focusable, Hsla, KeyDownEvent,
@@ -18,6 +19,7 @@ use super::{
 };
 use crate::{
     boosts::{self, BoostTarget},
+    engine::{PageEngine, PageId},
     ui::{
         symbols::{Weight, symbol},
         theme::{self, Theme},
@@ -54,7 +56,7 @@ const PERMISSION_DECISIONS: &str = "browser.settings.sitePermissionDecisions";
 
 /// The keys in the panel's two rows.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Key {
+pub(crate) enum Key {
     Share,
     NewBoost,
     Capture,
@@ -111,38 +113,38 @@ impl Key {
 
 /// A Boost of the site, as its row shows it.
 #[derive(Clone, Debug, PartialEq)]
-struct BoostRow {
-    id: String,
-    title: String,
-    enabled: bool,
+pub(crate) struct BoostRow {
+    pub(crate) id: String,
+    pub(crate) title: String,
+    pub(crate) enabled: bool,
 }
 
 /// An extension's tile.
 #[derive(Clone, Debug, PartialEq)]
-struct Tile {
-    id: String,
-    name: String,
-    icon: Option<std::sync::Arc<gpui::RenderImage>>,
-    enabled: bool,
+pub(crate) struct Tile {
+    pub(crate) id: String,
+    pub(crate) name: String,
+    pub(crate) icon: Option<std::sync::Arc<gpui::RenderImage>>,
+    pub(crate) enabled: bool,
 }
 
 /// What the panel shows, taken from the window as it opens and after each change.
 #[derive(Clone, Debug, Default, PartialEq)]
-struct Snapshot {
-    enabled: Vec<Key>,
-    lit: Vec<Key>,
-    tiles: Vec<Tile>,
-    boosts: Vec<BoostRow>,
-    settings: Vec<(SiteSettingKind, SiteSettingValue)>,
+pub(crate) struct Snapshot {
+    pub(crate) enabled: Vec<Key>,
+    pub(crate) lit: Vec<Key>,
+    pub(crate) tiles: Vec<Tile>,
+    pub(crate) boosts: Vec<BoostRow>,
+    pub(crate) settings: Vec<(SiteSettingKind, SiteSettingValue)>,
     /// Whether the page came over HTTPS; none for a page that is not on the web.
-    secure: Option<bool>,
-    can_open_more: bool,
-    dark: bool,
+    pub(crate) secure: Option<bool>,
+    pub(crate) can_open_more: bool,
+    pub(crate) dark: bool,
 }
 
 impl Snapshot {
     /// The card's height, as `refresh()` of the Mac app's panel lays it out.
-    fn height(&self) -> f32 {
+    pub(crate) fn height(&self) -> f32 {
         let mut y = PADDING - 1.;
         y += ITEM + KEY_GAP + ITEM + SPACING;
         y += 18. + 8.;
@@ -160,7 +162,7 @@ impl Snapshot {
 }
 
 #[derive(Clone, Debug, PartialEq)]
-enum SiteControlsEvent {
+pub(crate) enum SiteControlsEvent {
     Key(Key, gpui::Bounds<Pixels>),
     Extension(String),
     ExtensionMenu(String, gpui::Point<Pixels>),
@@ -721,17 +723,398 @@ impl Render for SiteControls {
 struct OpenPanel {
     view: Entity<SiteControls>,
     handle: WindowHandle<SiteControls>,
-    /// Its top left from the browser window's, in points.
+    /// The window it points from, which takes the keys back as it goes.
+    parent: gpui::AnyWindowHandle,
+    /// Its top left from the window's, in points.
     origin: gpui::Point<Pixels>,
     /// Where its arrow's tip is from its leading edge.
     tip_x: f32,
     _subscriptions: Vec<Subscription>,
 }
 
-/// The window's site control center.
+/// A window's site control center.
 #[derive(Default)]
-pub(super) struct SiteControlsState {
+pub(crate) struct SiteControlsState {
     open: Option<OpenPanel>,
+}
+
+impl SiteControlsState {
+    pub(crate) fn is_open(&self) -> bool {
+        self.open.is_some()
+    }
+
+    /// The popover's top left from its window's, in points.
+    pub(crate) fn origin(&self) -> gpui::Point<Pixels> {
+        self.open.as_ref().map_or(point(px(0.), px(0.)), |open| open.origin)
+    }
+}
+
+/// A window the control center shows over: the browser window from its site button, an installed site's window from
+/// its Extensions button, as the Mac app's `BrowserNativeExtensionPopoverPresenter` serves both.
+pub(crate) trait SiteControlsHost: Sized + 'static {
+    fn site_controls_state(&mut self) -> &mut SiteControlsState;
+    fn site_engine(&self) -> std::rc::Rc<dyn PageEngine>;
+    /// The address of the page in use; none closes the panel.
+    fn site_url(&self) -> Option<String>;
+    /// The engine's page in use, once it has one.
+    fn site_page(&self) -> Option<PageId>;
+    /// What the panel shows now.
+    fn site_snapshot(&self, window: &Window) -> Snapshot;
+    /// The card's top left in the window, and where its arrow's tip is from the card's leading edge.
+    fn site_controls_place(&self, height: f32, window: &Window) -> (gpui::Point<Pixels>, f32);
+    fn site_controls_event(&mut self, event: SiteControlsEvent, window: &mut Window, cx: &mut Context<Self>);
+    /// An address the panel links to: a tab in the browser window, the browser from an installed site's window.
+    fn open_site_link(&mut self, url: &str, window: &mut Window, cx: &mut Context<Self>);
+
+    /// Shows the popover, its contents taken from the window.
+    fn open_site_panel(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let snapshot = self.site_snapshot(window);
+        let height = snapshot.height();
+        let (origin, tip_x) = self.site_controls_place(height, window);
+        let options = gpui::WindowOptions {
+            window_bounds: Some(gpui::WindowBounds::Windowed(gpui::Bounds::new(
+                window.bounds().origin + origin,
+                size(px(WIDTH), px(height + ARROW)),
+            ))),
+            titlebar: None,
+            kind: gpui::WindowKind::PopUp,
+            // On the Mac the popover leaves the keys with the window, as a popover keeps its window active; its own
+            // window would take the window's look and shadow from it.
+            focus: !cfg!(target_os = "macos"),
+            show: true,
+            is_movable: false,
+            is_resizable: false,
+            is_minimizable: false,
+            window_background: gpui::WindowBackgroundAppearance::Transparent,
+            ..gpui::WindowOptions::default()
+        };
+        let parent = crate::platform::native_view(window).unwrap_or(std::ptr::null_mut());
+        let host = cx.entity().downgrade();
+        let opened = cx.open_window(options, move |popup, cx| {
+            crate::platform::make_popover_window(popup);
+            crate::platform::attach_child_window(parent, popup);
+            crate::platform::popover_appear(popup, point(px(tip_x), px(0.)));
+            let view = cx.new(|cx| SiteControls::new(snapshot, tip_x, cx));
+            popup.focus(&view.focus_handle(cx), cx);
+            // A click elsewhere dismisses it, as a transient popover goes.
+            let async_cx = cx.to_async();
+            let dismissed = host.clone();
+            crate::platform::dismiss_on_outside_click(popup, move || {
+                async_cx
+                    .spawn(async move |cx| {
+                        dismissed.update(cx, |this, cx| this.close_site_panel(cx)).ok();
+                    })
+                    .detach();
+            });
+            view.update(cx, |_, cx| {
+                let was_active = std::cell::Cell::new(false);
+                cx.observe_window_activation(popup, move |_, popup, cx| {
+                    if popup.is_window_active() {
+                        was_active.set(true);
+                    } else if was_active.get() {
+                        host.update(cx, |this, cx| this.close_site_panel(cx)).ok();
+                    }
+                })
+                .detach();
+            });
+            view
+        });
+        let handle = match opened {
+            Ok(handle) => handle,
+            Err(error) => {
+                log::error!("cannot open the site control center: {error:#}");
+                return;
+            }
+        };
+        let Ok(view) = handle.update(cx, |_, _, cx| cx.entity()) else { return };
+        let host = cx.entity().downgrade();
+        let subscriptions = vec![
+            cx.subscribe_in(&view, window, |this, _, event: &SiteControlsEvent, window, cx| {
+                this.site_controls_event(event.clone(), window, cx)
+            }),
+            // Escape closes it from the window too, as the popover's key monitor watches the window it points from.
+            cx.intercept_keystrokes(move |event, _, cx| {
+                let keystroke = &event.keystroke;
+                if keystroke.key == "escape" && !keystroke.modifiers.modified() {
+                    host.update(cx, |this, cx| this.close_site_panel(cx)).ok();
+                }
+            }),
+        ];
+        let parent = window.window_handle();
+        self.site_controls_state().open =
+            Some(OpenPanel { view, handle, parent, origin, tip_x, _subscriptions: subscriptions });
+        cx.notify();
+    }
+
+    /// The popover goes; its window takes the keys back first, as the other popovers do.
+    fn close_site_panel(&mut self, cx: &mut Context<Self>) {
+        let Some(open) = self.site_controls_state().open.take() else { return };
+        open.parent.update(cx, |_, window, _| window.activate_window()).ok();
+        // It shrinks toward its arrow and fades as a popover closes, and goes once it has.
+        // The popover's window may be the one handling the key that closes it: it goes on the next turn.
+        let handle = open.handle;
+        let tip = point(px(open.tip_x), px(0.));
+        cx.spawn(async move |_, cx| {
+            handle.update(cx, |_, popup, _| crate::platform::popover_disappear(popup, tip, CLOSE_DURATION)).ok();
+            cx.background_executor().timer(CLOSE_DURATION + std::time::Duration::from_millis(20)).await;
+            handle.update(cx, |_, popup, _| popup.remove_window()).ok();
+        })
+        .detach();
+        cx.notify();
+    }
+
+    /// Takes what the panel shows from the window again, after a change it made or the page moved on.
+    fn refresh_site_panel(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(open) = &self.site_controls_state().open else { return };
+        let (view, handle, origin) = (open.view.clone(), open.handle, open.origin);
+        if self.site_url().is_none() {
+            self.close_site_panel(cx);
+            return;
+        }
+        let snapshot = self.site_snapshot(window);
+        let height = snapshot.height();
+        let bounds = gpui::Bounds::new(window.bounds().origin + origin, size(px(WIDTH), px(height + ARROW)));
+        view.update(cx, |panel, cx| panel.set_snapshot(snapshot, cx));
+        handle.update(cx, |_, popup, _| crate::platform::place_window(popup, bounds)).ok();
+    }
+
+    /// A setting's menu: its values, the one in force checked, then All Site Settings….
+    fn show_site_setting_menu(
+        &mut self,
+        kind: SiteSettingKind,
+        current: SiteSettingValue,
+        url: String,
+        position: gpui::Point<Pixels>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        use openarc_native::MenuItem;
+        let Some(anchor) = crate::platform::MenuAnchor::of(window) else { return };
+        let choices = kind.choices();
+        let mut menu: Vec<MenuItem> = choices
+            .iter()
+            .map(|&choice| {
+                let mut item = MenuItem::new(menu_title(kind, choice), true);
+                if SiteSettingKind::is_chosen(choice, current) {
+                    item.symbol = Some("checkmark".to_owned());
+                }
+                item
+            })
+            .collect();
+        menu.push(MenuItem::separator());
+        menu.push(MenuItem::new("All Site Settings…", true));
+        cx.spawn_in(window, async move |this, cx| {
+            let Some(chosen) = anchor.show(position, &menu) else { return };
+            this.update_in(cx, |this, window, cx| {
+                if let Some(&value) = choices.get(chosen) {
+                    set_site_setting(this.site_engine().as_ref(), this.site_page(), kind, value, &url);
+                    this.refresh_site_panel(window, cx);
+                } else if chosen == choices.len() + 1 {
+                    this.close_site_panel(cx);
+                    this.open_all_site_settings(&url, window, cx);
+                }
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    /// Chromium's page with every setting of the site.
+    fn open_all_site_settings(&mut self, url: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(origin) = openarc_core::site_permissions::origin(url.to_owned()) else { return };
+        let query: String = origin
+            .bytes()
+            .map(|byte| match byte {
+                b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'.' | b'_' | b'~' | b':' | b'/' => {
+                    (byte as char).to_string()
+                }
+                other => format!("%{other:02X}"),
+            })
+            .collect();
+        self.open_site_link(&format!("openarc://settings/content/siteDetails?site={query}"), window, cx);
+    }
+
+    /// Capture Full Page: the whole page as a picture on the clipboard.
+    fn capture_full_page(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(page) = self.site_page() else { return };
+        let (sender, answer) = async_channel::bounded::<Option<String>>(1);
+        self.site_engine().devtools(
+            page,
+            "Page.captureScreenshot",
+            r#"{"format":"png","captureBeyondViewport":true,"fromSurface":true}"#,
+            Box::new(move |value| {
+                sender.try_send(value).ok();
+            }),
+        );
+        cx.spawn_in(window, async move |_, cx| {
+            let data = answer
+                .recv()
+                .await
+                .ok()
+                .flatten()
+                .and_then(|text| serde_json::from_str::<serde_json::Value>(&text).ok())
+                .and_then(|value| value.get("data").and_then(|data| data.as_str()).map(str::to_owned))
+                .and_then(|data| openarc_core::base64::decode(&data));
+            match data {
+                Some(png) => {
+                    let image = gpui::Image::from_bytes(gpui::ImageFormat::Png, png);
+                    cx.update(|_, cx| cx.write_to_clipboard(gpui::ClipboardItem::new_image(&image))).ok();
+                }
+                None => log::info!("the page could not be captured"),
+            }
+        })
+        .detach();
+    }
+}
+
+/// The site's own settings, as the Mac app's `siteSettingRows(forURLString:)` lists them.
+pub(crate) fn site_setting_rows(
+    engine: &dyn PageEngine,
+    page: Option<PageId>,
+    url: &str,
+) -> Vec<(SiteSettingKind, SiteSettingValue)> {
+    let Some(origin) = openarc_core::site_permissions::origin(url.to_owned()).filter(|o| o.starts_with("http")) else {
+        return Vec::new();
+    };
+    let developer_host = rules::developer_mode_host(url);
+    let blocking = content_blocking();
+    let blocks = blocking.blocks_ads || blocking.blocks_trackers || blocking.blocks_cookie_banners;
+    let decisions = permission_decisions();
+    let remembered = |kind: openarc_core::site_permissions::CoreSitePermissionKind| {
+        decisions
+            .iter()
+            .rev()
+            .find(|decision| {
+                decision.origin == origin
+                    && decision.kind == kind
+                    && decision.profile_id == crate::profiles::WINDOW_PROFILE
+            })
+            .map(|decision| decision.allowed)
+    };
+    let engine_values = page
+        .map(|page| {
+            SiteSettingKind::ALL
+                .into_iter()
+                .filter_map(|kind| {
+                    let name = kind.engine_kind()?;
+                    let value = engine.content_setting(page, url, name)?;
+                    let fallback = engine.content_setting(page, "", name)?;
+                    rules::engine_site_value(value, fallback).map(|value| (kind, value))
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    rules::site_setting_rows(&SiteSettingsInput {
+        content_blocking: (blocks && developer_host.is_some())
+            .then(|| openarc_core::content_blocking::content_blocking_is_allowed(blocking.clone(), url.to_owned())),
+        camera: remembered(openarc_core::site_permissions::CoreSitePermissionKind::Camera),
+        microphone: remembered(openarc_core::site_permissions::CoreSitePermissionKind::Microphone),
+        engine: engine_values,
+        developer_mode: developer_host.map(|host| rules::developer_mode_enabled(&developer_mode_hosts(), &host)),
+    })
+}
+
+/// Changes one of the site's settings, as the Mac app's `setSiteSetting(_:value:forURLString:)`.
+pub(crate) fn set_site_setting(
+    engine: &dyn PageEngine,
+    page: Option<PageId>,
+    kind: SiteSettingKind,
+    value: SiteSettingValue,
+    url: &str,
+) {
+    use openarc_core::site_permissions::{CoreSitePermissionDecision, CoreSitePermissionKind};
+    match kind {
+        SiteSettingKind::ContentBlocking => {
+            let settings = openarc_core::content_blocking::content_blocking_set_allowed(
+                content_blocking(),
+                value == SiteSettingValue::Allow,
+                url.to_owned(),
+            );
+            let data = openarc_core::preferences::content_blocking_settings_write(settings);
+            openarc_native::set_defaults_data(crate::content_blocking::SETTINGS_KEY, Some(&data));
+            crate::content_blocking::reload_settings();
+            // The page loads again, with or without its ads.
+            if let Some(page) = page {
+                engine.command(page, crate::engine::PageCommand::Reload);
+            }
+        }
+        SiteSettingKind::DeveloperMode => toggle_developer_mode(url, Some(value == SiteSettingValue::On)),
+        SiteSettingKind::Camera | SiteSettingKind::Microphone => {
+            let Some(origin) = openarc_core::site_permissions::origin(url.to_owned()) else { return };
+            let permission = if kind == SiteSettingKind::Camera {
+                CoreSitePermissionKind::Camera
+            } else {
+                CoreSitePermissionKind::Microphone
+            };
+            let profile = crate::profiles::WINDOW_PROFILE;
+            let mut decisions: Vec<CoreSitePermissionDecision> = permission_decisions()
+                .into_iter()
+                .filter(|d| !(d.profile_id == profile && d.origin == origin && d.kind == permission))
+                .collect();
+            if matches!(value, SiteSettingValue::Allow | SiteSettingValue::Block) {
+                decisions.push(CoreSitePermissionDecision {
+                    profile_id: profile.to_owned(),
+                    origin,
+                    kind: permission,
+                    allowed: value == SiteSettingValue::Allow,
+                });
+            }
+            let data = openarc_core::preferences::site_permission_decisions_write(decisions);
+            openarc_native::set_defaults_data(PERMISSION_DECISIONS, Some(&data));
+        }
+        _ => {
+            let (Some(page), Some(name)) = (page, kind.engine_kind()) else { return };
+            let fallback = engine.content_setting(page, "", name).unwrap_or(0);
+            engine.set_content_setting(page, url, name, rules::engine_value_to_store(value, fallback));
+        }
+    }
+}
+
+/// Developer Mode for the address's site: on, off, or the other way from now (`None`).
+pub(crate) fn toggle_developer_mode(url: &str, on: Option<bool>) {
+    let Some(host) = rules::developer_mode_host(url) else { return };
+    let mut hosts = developer_mode_hosts();
+    let on = on.unwrap_or_else(|| !rules::developer_mode_enabled(&hosts, &host));
+    rules::set_developer_mode(&mut hosts, &host, on);
+    let data = openarc_core::preferences::developer_mode_hosts_write(hosts);
+    openarc_native::set_defaults_data(DEVELOPER_MODE_HOSTS, Some(&data));
+}
+
+/// Whether Developer Mode is on for the address's site; none for an address without one.
+pub(crate) fn developer_mode_on(url: &str) -> Option<bool> {
+    rules::developer_mode_host(url).map(|host| rules::developer_mode_enabled(&developer_mode_hosts(), &host))
+}
+
+/// Clear Cache empties the engine's HTTP cache; Clear Cookies deletes the cookies the page's address gets. The page
+/// then loads again.
+pub(crate) fn clear_site_data(engine: std::rc::Rc<dyn PageEngine>, page: PageId, url: &str, cookies: bool) {
+    let reload = engine.clone();
+    if !cookies {
+        engine.devtools(page, "Network.clearBrowserCache", "{}", Box::new(move |_| reload.reload_ignoring_cache(page)));
+        return;
+    }
+    // Only this site's cookies: deleting every cookie would sign the person out everywhere.
+    let params = serde_json::json!({ "urls": [url] }).to_string();
+    engine.devtools(
+        page,
+        "Network.getCookies",
+        &params,
+        Box::new(move |answer| {
+            let cookies = answer
+                .and_then(|text| serde_json::from_str::<serde_json::Value>(&text).ok())
+                .and_then(|value| value.get("cookies").and_then(|cookies| cookies.as_array()).cloned())
+                .unwrap_or_default();
+            for cookie in cookies {
+                let params = serde_json::json!({
+                    "name": cookie.get("name"),
+                    "domain": cookie.get("domain"),
+                    "path": cookie.get("path"),
+                });
+                reload.devtools(page, "Network.deleteCookies", &params.to_string(), Box::new(|_| {}));
+            }
+            reload.reload_ignoring_cache(page);
+        }),
+    );
 }
 
 /// A content blocker's settings as stored, or its defaults.
@@ -756,7 +1139,128 @@ impl BrowserWindow {
     pub(super) fn open_extensions(&mut self, _: &OpenExtensions, window: &mut Window, cx: &mut Context<Self>) {
         // Shown again from its button or the menu, as a transient popover closes on the click and opens anew.
         self.close_site_controls(cx);
-        self.open_site_controls(window, cx);
+        if self.session.shown_tab().is_none() {
+            return;
+        }
+        self.refresh_extensions(cx);
+        self.window_handle = Some(window.window_handle());
+        self.open_site_panel(window, cx);
+    }
+
+    /// The popover goes; the browser window takes the keys back first, as the other popovers do.
+    pub(super) fn close_site_controls(&mut self, cx: &mut Context<Self>) {
+        self.close_site_panel(cx);
+    }
+
+    /// Takes what the panel shows from the window again, after a change it made or the page moved on.
+    pub(super) fn refresh_site_controls(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.refresh_site_panel(window, cx);
+    }
+
+    /// The "…" menu: Clear Cache, Clear Cookies, Developer Mode, the Boost items, the video viewer, the extension
+    /// items and All Site Settings….
+    fn show_site_more_menu(
+        &mut self,
+        url: String,
+        position: gpui::Point<Pixels>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        use openarc_native::MenuItem;
+        #[derive(Clone, Copy)]
+        enum Choice {
+            ClearCache,
+            ClearCookies,
+            DeveloperMode,
+            ManageBoosts,
+            NewBoost,
+            DescribeBoost,
+            VideoViewer,
+            Manage,
+            Add,
+            AllSettings,
+            None,
+        }
+        let Some(anchor) = crate::platform::MenuAnchor::of(window) else { return };
+        let has_page = self.shown_page().is_some();
+        let developer_mode = developer_mode_on(&url);
+        let can_edit_boost = self.current_boost_host().is_some() && page_tools::is_web(&url);
+        let mut items = vec![
+            (MenuItem::new("Clear Cache", has_page), Choice::ClearCache),
+            (MenuItem::new("Clear Cookies", has_page), Choice::ClearCookies),
+            (MenuItem::separator(), Choice::None),
+        ];
+        if let Some(on) = developer_mode {
+            let title =
+                if on { "Turn off Developer Mode for this site" } else { "Turn on Developer Mode for this site" };
+            items.push((MenuItem::new(title, true), Choice::DeveloperMode));
+        }
+        items.extend([
+            (MenuItem::new("Manage Boosts…", true), Choice::ManageBoosts),
+            (MenuItem::new("New Boost…", can_edit_boost), Choice::NewBoost),
+            (MenuItem::new("New Boost from Description…", self.can_describe_boost()), Choice::DescribeBoost),
+            (MenuItem::separator(), Choice::None),
+            (MenuItem::new("Show Video Viewer", self.can_use_page_tools()), Choice::VideoViewer),
+            (MenuItem::new("Manage", true), Choice::Manage),
+            (MenuItem::new("Add Extension…", true), Choice::Add),
+            (MenuItem::separator(), Choice::None),
+            (
+                MenuItem::new(
+                    "All Site Settings…",
+                    openarc_core::site_permissions::origin(url.clone())
+                        .is_some_and(|origin| origin.starts_with("http")),
+                ),
+                Choice::AllSettings,
+            ),
+        ]);
+        cx.spawn_in(window, async move |this, cx| {
+            let menu: Vec<MenuItem> = items.iter().map(|(item, _)| item.clone()).collect();
+            let Some(chosen) = anchor.show(position, &menu) else { return };
+            let choice = items[chosen].1;
+            this.update_in(cx, |this, window, cx| {
+                if matches!(choice, Choice::DeveloperMode) {
+                    toggle_developer_mode(&url, None);
+                    this.refresh_site_controls(window, cx);
+                    return;
+                }
+                this.close_site_controls(cx);
+                match choice {
+                    Choice::ClearCache | Choice::ClearCookies => {
+                        if let Some(page) = this.shown_page() {
+                            clear_site_data(this.engine.clone(), page, &url, matches!(choice, Choice::ClearCookies));
+                        }
+                    }
+                    Choice::ManageBoosts => this.view_boosts(&super::ViewBoosts, window, cx),
+                    Choice::NewBoost => this.new_current_site_boost(window, cx),
+                    Choice::DescribeBoost => window.dispatch_action(Box::new(super::DescribeBoost), cx),
+                    Choice::VideoViewer => this.toggle_video_viewer(&ToggleVideoViewer, window, cx),
+                    Choice::Manage => this.open_site_link("openarc://extensions/", window, cx),
+                    Choice::Add => this.open_site_link("https://chromewebstore.google.com/", window, cx),
+                    Choice::AllSettings => SiteControlsHost::open_all_site_settings(this, &url, window, cx),
+                    Choice::DeveloperMode | Choice::None => {}
+                }
+            })
+            .ok();
+        })
+        .detach();
+    }
+}
+
+impl SiteControlsHost for BrowserWindow {
+    fn site_controls_state(&mut self) -> &mut SiteControlsState {
+        &mut self.site_controls
+    }
+
+    fn site_engine(&self) -> std::rc::Rc<dyn PageEngine> {
+        self.engine.clone()
+    }
+
+    fn site_url(&self) -> Option<String> {
+        Some(self.session.shown_tab()?.url().to_owned())
+    }
+
+    fn site_page(&self) -> Option<PageId> {
+        self.shown_page()
     }
 
     /// The popover's place: its card centered under the site button, the arrow's tip below it, kept in the window.
@@ -777,124 +1281,7 @@ impl BrowserWindow {
         (point(left, top), f32::from(button_center - left))
     }
 
-    fn open_site_controls(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.session.shown_tab().is_none() {
-            return;
-        }
-        self.refresh_extensions(cx);
-        self.window_handle = Some(window.window_handle());
-        let snapshot = self.site_controls_snapshot(window);
-        let height = snapshot.height();
-        let (origin, tip_x) = self.site_controls_place(height, window);
-        let options = gpui::WindowOptions {
-            window_bounds: Some(gpui::WindowBounds::Windowed(gpui::Bounds::new(
-                window.bounds().origin + origin,
-                size(px(WIDTH), px(height + ARROW)),
-            ))),
-            titlebar: None,
-            kind: gpui::WindowKind::PopUp,
-            // On the Mac the popover leaves the keys with the browser window, as a popover keeps its window active;
-            // its own window would take the window's look and shadow from it.
-            focus: !cfg!(target_os = "macos"),
-            show: true,
-            is_movable: false,
-            is_resizable: false,
-            is_minimizable: false,
-            window_background: gpui::WindowBackgroundAppearance::Transparent,
-            ..gpui::WindowOptions::default()
-        };
-        let parent = crate::platform::native_view(window).unwrap_or(std::ptr::null_mut());
-        let browser = cx.entity().downgrade();
-        let opened = cx.open_window(options, move |popup, cx| {
-            crate::platform::make_popover_window(popup);
-            crate::platform::attach_child_window(parent, popup);
-            crate::platform::popover_appear(popup, point(px(tip_x), px(0.)));
-            let view = cx.new(|cx| SiteControls::new(snapshot, tip_x, cx));
-            popup.focus(&view.focus_handle(cx), cx);
-            // A click elsewhere dismisses it, as a transient popover goes.
-            let async_cx = cx.to_async();
-            let dismissed = browser.clone();
-            crate::platform::dismiss_on_outside_click(popup, move || {
-                async_cx
-                    .spawn(async move |cx| {
-                        dismissed.update(cx, |this, cx| this.close_site_controls(cx)).ok();
-                    })
-                    .detach();
-            });
-            view.update(cx, |_, cx| {
-                let was_active = std::cell::Cell::new(false);
-                cx.observe_window_activation(popup, move |_, popup, cx| {
-                    if popup.is_window_active() {
-                        was_active.set(true);
-                    } else if was_active.get() {
-                        browser.update(cx, |this, cx| this.close_site_controls(cx)).ok();
-                    }
-                })
-                .detach();
-            });
-            view
-        });
-        let handle = match opened {
-            Ok(handle) => handle,
-            Err(error) => {
-                log::error!("cannot open the site control center: {error:#}");
-                return;
-            }
-        };
-        let Ok(view) = handle.update(cx, |_, _, cx| cx.entity()) else { return };
-        let browser = cx.entity().downgrade();
-        let subscriptions = vec![
-            cx.subscribe_in(&view, window, |this, _, event: &SiteControlsEvent, window, cx| {
-                this.site_controls_event(event.clone(), window, cx)
-            }),
-            // Escape closes it from the browser window too, as the popover's key monitor watches the window it
-            // points from.
-            cx.intercept_keystrokes(move |event, _, cx| {
-                let keystroke = &event.keystroke;
-                if keystroke.key == "escape" && !keystroke.modifiers.modified() {
-                    browser.update(cx, |this, cx| this.close_site_controls(cx)).ok();
-                }
-            }),
-        ];
-        self.site_controls.open = Some(OpenPanel { view, handle, origin, tip_x, _subscriptions: subscriptions });
-        cx.notify();
-    }
-
-    /// The popover goes; the browser window takes the keys back first, as the other popovers do.
-    pub(super) fn close_site_controls(&mut self, cx: &mut Context<Self>) {
-        let Some(open) = self.site_controls.open.take() else { return };
-        if let Some(browser) = self.window_handle {
-            browser.update(cx, |_, window, _| window.activate_window()).ok();
-        }
-        // It shrinks toward its arrow and fades as a popover closes, and goes once it has.
-        // The popover's window may be the one handling the key that closes it: it goes on the next turn.
-        let handle = open.handle;
-        let tip = point(px(open.tip_x), px(0.));
-        cx.spawn(async move |_, cx| {
-            handle.update(cx, |_, popup, _| crate::platform::popover_disappear(popup, tip, CLOSE_DURATION)).ok();
-            cx.background_executor().timer(CLOSE_DURATION + std::time::Duration::from_millis(20)).await;
-            handle.update(cx, |_, popup, _| popup.remove_window()).ok();
-        })
-        .detach();
-        cx.notify();
-    }
-
-    /// Takes what the panel shows from the window again, after a change it made or the page moved on.
-    pub(super) fn refresh_site_controls(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(open) = &self.site_controls.open else { return };
-        if self.session.shown_tab().is_none() {
-            self.close_site_controls(cx);
-            return;
-        }
-        let snapshot = self.site_controls_snapshot(window);
-        let height = snapshot.height();
-        let (view, handle, origin) = (open.view.clone(), open.handle, open.origin);
-        let bounds = gpui::Bounds::new(window.bounds().origin + origin, size(px(WIDTH), px(height + ARROW)));
-        view.update(cx, |panel, cx| panel.set_snapshot(snapshot, cx));
-        handle.update(cx, |_, popup, _| crate::platform::place_window(popup, bounds)).ok();
-    }
-
-    fn site_controls_snapshot(&self, window: &Window) -> Snapshot {
+    fn site_snapshot(&self, window: &Window) -> Snapshot {
         let tab = self.session.shown_tab();
         let url = tab.map(|tab| tab.url().to_owned()).unwrap_or_default();
         let web = page_tools::is_web(&url);
@@ -953,121 +1340,20 @@ impl BrowserWindow {
             lit,
             tiles,
             boosts,
-            settings: self.site_setting_rows(&url),
+            settings: site_setting_rows(self.engine.as_ref(), self.shown_page(), &url),
             secure: web.then(|| scheme.as_deref() == Some("https")),
             can_open_more: tab.is_some(),
             dark: Theme::for_window(window).dark,
         }
     }
 
-    /// The site's own settings, as the Mac app's `siteSettingRows(forURLString:)` lists them.
-    fn site_setting_rows(&self, url: &str) -> Vec<(SiteSettingKind, SiteSettingValue)> {
-        let Some(origin) = openarc_core::site_permissions::origin(url.to_owned()).filter(|o| o.starts_with("http"))
-        else {
-            return Vec::new();
-        };
-        let developer_host = rules::developer_mode_host(url);
-        let blocking = content_blocking();
-        let blocks = blocking.blocks_ads || blocking.blocks_trackers || blocking.blocks_cookie_banners;
-        let decisions = permission_decisions();
-        let remembered = |kind: openarc_core::site_permissions::CoreSitePermissionKind| {
-            decisions
-                .iter()
-                .rev()
-                .find(|decision| {
-                    decision.origin == origin
-                        && decision.kind == kind
-                        && decision.profile_id == crate::profiles::WINDOW_PROFILE
-                })
-                .map(|decision| decision.allowed)
-        };
-        let engine = self
-            .shown_page()
-            .map(|page| {
-                SiteSettingKind::ALL
-                    .into_iter()
-                    .filter_map(|kind| {
-                        let name = kind.engine_kind()?;
-                        let value = self.engine.content_setting(page, url, name)?;
-                        let fallback = self.engine.content_setting(page, "", name)?;
-                        rules::engine_site_value(value, fallback).map(|value| (kind, value))
-                    })
-                    .collect()
-            })
-            .unwrap_or_default();
-        rules::site_setting_rows(&SiteSettingsInput {
-            content_blocking: (blocks && developer_host.is_some())
-                .then(|| openarc_core::content_blocking::content_blocking_is_allowed(blocking.clone(), url.to_owned())),
-            camera: remembered(openarc_core::site_permissions::CoreSitePermissionKind::Camera),
-            microphone: remembered(openarc_core::site_permissions::CoreSitePermissionKind::Microphone),
-            engine,
-            developer_mode: developer_host.map(|host| rules::developer_mode_enabled(&developer_mode_hosts(), &host)),
-        })
-    }
-
-    /// Changes one of the site's settings, as the Mac app's `setSiteSetting(_:value:forURLString:)`.
-    fn set_site_setting(&mut self, kind: SiteSettingKind, value: SiteSettingValue, url: &str) {
-        use openarc_core::site_permissions::{CoreSitePermissionDecision, CoreSitePermissionKind};
-        match kind {
-            SiteSettingKind::ContentBlocking => {
-                let settings = openarc_core::content_blocking::content_blocking_set_allowed(
-                    content_blocking(),
-                    value == SiteSettingValue::Allow,
-                    url.to_owned(),
-                );
-                let data = openarc_core::preferences::content_blocking_settings_write(settings);
-                openarc_native::set_defaults_data(crate::content_blocking::SETTINGS_KEY, Some(&data));
-                crate::content_blocking::reload_settings();
-                // The page loads again, with or without its ads.
-                if let Some(page) = self.shown_page() {
-                    self.engine.command(page, crate::engine::PageCommand::Reload);
-                }
-            }
-            SiteSettingKind::DeveloperMode => {
-                let Some(host) = rules::developer_mode_host(url) else { return };
-                let mut hosts = developer_mode_hosts();
-                rules::set_developer_mode(&mut hosts, &host, value == SiteSettingValue::On);
-                let data = openarc_core::preferences::developer_mode_hosts_write(hosts);
-                openarc_native::set_defaults_data(DEVELOPER_MODE_HOSTS, Some(&data));
-            }
-            SiteSettingKind::Camera | SiteSettingKind::Microphone => {
-                let Some(origin) = openarc_core::site_permissions::origin(url.to_owned()) else { return };
-                let permission = if kind == SiteSettingKind::Camera {
-                    CoreSitePermissionKind::Camera
-                } else {
-                    CoreSitePermissionKind::Microphone
-                };
-                let profile = crate::profiles::WINDOW_PROFILE;
-                let mut decisions: Vec<CoreSitePermissionDecision> = permission_decisions()
-                    .into_iter()
-                    .filter(|d| !(d.profile_id == profile && d.origin == origin && d.kind == permission))
-                    .collect();
-                if matches!(value, SiteSettingValue::Allow | SiteSettingValue::Block) {
-                    decisions.push(CoreSitePermissionDecision {
-                        profile_id: profile.to_owned(),
-                        origin,
-                        kind: permission,
-                        allowed: value == SiteSettingValue::Allow,
-                    });
-                }
-                let data = openarc_core::preferences::site_permission_decisions_write(decisions);
-                openarc_native::set_defaults_data(PERMISSION_DECISIONS, Some(&data));
-            }
-            _ => {
-                let (Some(page), Some(name)) = (self.shown_page(), kind.engine_kind()) else { return };
-                let fallback = self.engine.content_setting(page, "", name).unwrap_or(0);
-                self.engine.set_content_setting(page, url, name, rules::engine_value_to_store(value, fallback));
-            }
-        }
-    }
-
     fn site_controls_event(&mut self, event: SiteControlsEvent, window: &mut Window, cx: &mut Context<Self>) {
-        let origin = self.site_controls.open.as_ref().map_or(point(px(0.), px(0.)), |open| open.origin);
+        let origin = self.site_controls.origin();
         let url = self.session.shown_tab().map(|tab| tab.url().to_owned()).unwrap_or_default();
         match event {
             SiteControlsEvent::Key(Key::Share, bounds) => {
                 // The system's picker hangs from the key, in the popover.
-                if self.site_controls.open.is_some() {
+                if self.site_controls.is_open() {
                     crate::platform::share(window, gpui::Bounds::new(origin + bounds.origin, bounds.size), &url);
                 }
                 return;
@@ -1076,7 +1362,7 @@ impl BrowserWindow {
                 self.close_site_controls(cx);
                 match key {
                     Key::NewBoost => self.edit_current_site_boost(&super::EditBoost, window, cx),
-                    Key::CaptureFullPage => self.capture_full_page(window, cx),
+                    Key::CaptureFullPage => SiteControlsHost::capture_full_page(self, window, cx),
                     Key::Reader => self.toggle_reader(&ToggleReader, window, cx),
                     Key::DarkMode => self.toggle_site_dark_mode(&ToggleSiteDarkMode, window, cx),
                     Key::Summarize => self.summarize_page(&SummarizePage, window, cx),
@@ -1096,12 +1382,12 @@ impl BrowserWindow {
             }
             SiteControlsEvent::AddExtension => {
                 self.close_site_controls(cx);
-                self.open_site_controls_url("https://chromewebstore.google.com/", window, cx);
+                self.open_site_link("https://chromewebstore.google.com/", window, cx);
                 return;
             }
             SiteControlsEvent::ManageExtensions => {
                 self.close_site_controls(cx);
-                self.open_site_controls_url("openarc://extensions/", window, cx);
+                self.open_site_link("openarc://extensions/", window, cx);
                 return;
             }
             SiteControlsEvent::ToggleBoost(id) => {
@@ -1117,7 +1403,7 @@ impl BrowserWindow {
                 return;
             }
             SiteControlsEvent::Setting(kind, value, position) => {
-                self.show_site_setting_menu(kind, value, url, origin + position, window, cx);
+                SiteControlsHost::show_site_setting_menu(self, kind, value, url, origin + position, window, cx);
                 return;
             }
             SiteControlsEvent::Certificate => {
@@ -1139,220 +1425,9 @@ impl BrowserWindow {
         self.refresh_site_controls(window, cx);
     }
 
-    fn open_site_controls_url(&mut self, url: &str, window: &mut Window, cx: &mut Context<Self>) {
+    fn open_site_link(&mut self, url: &str, window: &mut Window, cx: &mut Context<Self>) {
         self.session.open_tab(url);
         self.show_current_tab(window, cx);
         self.schedule_save(cx);
-    }
-
-    /// A setting's menu: its values, the one in force checked, then All Site Settings….
-    fn show_site_setting_menu(
-        &mut self,
-        kind: SiteSettingKind,
-        current: SiteSettingValue,
-        url: String,
-        position: gpui::Point<Pixels>,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        use openarc_native::MenuItem;
-        let Some(anchor) = crate::platform::MenuAnchor::of(window) else { return };
-        let choices = kind.choices();
-        let mut menu: Vec<MenuItem> = choices
-            .iter()
-            .map(|&choice| {
-                let mut item = MenuItem::new(menu_title(kind, choice), true);
-                if SiteSettingKind::is_chosen(choice, current) {
-                    item.symbol = Some("checkmark".to_owned());
-                }
-                item
-            })
-            .collect();
-        menu.push(MenuItem::separator());
-        menu.push(MenuItem::new("All Site Settings…", true));
-        cx.spawn_in(window, async move |this, cx| {
-            let Some(chosen) = anchor.show(position, &menu) else { return };
-            this.update_in(cx, |this, window, cx| {
-                if let Some(&value) = choices.get(chosen) {
-                    this.set_site_setting(kind, value, &url);
-                    this.refresh_site_controls(window, cx);
-                } else if chosen == choices.len() + 1 {
-                    this.close_site_controls(cx);
-                    this.open_all_site_settings(&url, window, cx);
-                }
-            })
-            .ok();
-        })
-        .detach();
-    }
-
-    /// Chromium's page with every setting of the site.
-    fn open_all_site_settings(&mut self, url: &str, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(origin) = openarc_core::site_permissions::origin(url.to_owned()) else { return };
-        let query: String = origin
-            .bytes()
-            .map(|byte| match byte {
-                b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'.' | b'_' | b'~' | b':' | b'/' => {
-                    (byte as char).to_string()
-                }
-                other => format!("%{other:02X}"),
-            })
-            .collect();
-        self.open_site_controls_url(&format!("openarc://settings/content/siteDetails?site={query}"), window, cx);
-    }
-
-    /// The "…" menu: Clear Cache, Clear Cookies, Developer Mode, the Boost items, the video viewer, the extension
-    /// items and All Site Settings….
-    fn show_site_more_menu(
-        &mut self,
-        url: String,
-        position: gpui::Point<Pixels>,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        use openarc_native::MenuItem;
-        #[derive(Clone, Copy)]
-        enum Choice {
-            ClearCache,
-            ClearCookies,
-            DeveloperMode,
-            ManageBoosts,
-            NewBoost,
-            DescribeBoost,
-            VideoViewer,
-            Manage,
-            Add,
-            AllSettings,
-            None,
-        }
-        let Some(anchor) = crate::platform::MenuAnchor::of(window) else { return };
-        let has_page = self.shown_page().is_some();
-        let developer_host = rules::developer_mode_host(&url);
-        let can_edit_boost = self.current_boost_host().is_some() && page_tools::is_web(&url);
-        let mut items = vec![
-            (MenuItem::new("Clear Cache", has_page), Choice::ClearCache),
-            (MenuItem::new("Clear Cookies", has_page), Choice::ClearCookies),
-            (MenuItem::separator(), Choice::None),
-        ];
-        if let Some(host) = &developer_host {
-            let on = rules::developer_mode_enabled(&developer_mode_hosts(), host);
-            let title =
-                if on { "Turn off Developer Mode for this site" } else { "Turn on Developer Mode for this site" };
-            items.push((MenuItem::new(title, true), Choice::DeveloperMode));
-        }
-        items.extend([
-            (MenuItem::new("Manage Boosts…", true), Choice::ManageBoosts),
-            (MenuItem::new("New Boost…", can_edit_boost), Choice::NewBoost),
-            (MenuItem::new("New Boost from Description…", self.can_describe_boost()), Choice::DescribeBoost),
-            (MenuItem::separator(), Choice::None),
-            (MenuItem::new("Show Video Viewer", self.can_use_page_tools()), Choice::VideoViewer),
-            (MenuItem::new("Manage", true), Choice::Manage),
-            (MenuItem::new("Add Extension…", true), Choice::Add),
-            (MenuItem::separator(), Choice::None),
-            (
-                MenuItem::new(
-                    "All Site Settings…",
-                    openarc_core::site_permissions::origin(url.clone())
-                        .is_some_and(|origin| origin.starts_with("http")),
-                ),
-                Choice::AllSettings,
-            ),
-        ]);
-        cx.spawn_in(window, async move |this, cx| {
-            let menu: Vec<MenuItem> = items.iter().map(|(item, _)| item.clone()).collect();
-            let Some(chosen) = anchor.show(position, &menu) else { return };
-            let choice = items[chosen].1;
-            this.update_in(cx, |this, window, cx| {
-                if matches!(choice, Choice::DeveloperMode) {
-                    if let Some(host) = &developer_host {
-                        let mut hosts = developer_mode_hosts();
-                        let on = rules::developer_mode_enabled(&hosts, host);
-                        rules::set_developer_mode(&mut hosts, host, !on);
-                        let data = openarc_core::preferences::developer_mode_hosts_write(hosts);
-                        openarc_native::set_defaults_data(DEVELOPER_MODE_HOSTS, Some(&data));
-                    }
-                    this.refresh_site_controls(window, cx);
-                    return;
-                }
-                this.close_site_controls(cx);
-                match choice {
-                    Choice::ClearCache => this.clear_site_data(false),
-                    Choice::ClearCookies => this.clear_site_data(true),
-                    Choice::ManageBoosts => this.view_boosts(&super::ViewBoosts, window, cx),
-                    Choice::NewBoost => this.new_current_site_boost(window, cx),
-                    Choice::DescribeBoost => window.dispatch_action(Box::new(super::DescribeBoost), cx),
-                    Choice::VideoViewer => this.toggle_video_viewer(&ToggleVideoViewer, window, cx),
-                    Choice::Manage => this.open_site_controls_url("openarc://extensions/", window, cx),
-                    Choice::Add => this.open_site_controls_url("https://chromewebstore.google.com/", window, cx),
-                    Choice::AllSettings => this.open_all_site_settings(&url, window, cx),
-                    Choice::DeveloperMode | Choice::None => {}
-                }
-            })
-            .ok();
-        })
-        .detach();
-    }
-
-    /// Clear Cache empties the engine's HTTP cache; Clear Cookies deletes the cookies the page's address gets. The
-    /// page then loads again.
-    fn clear_site_data(&self, cookies: bool) {
-        let Some(page) = self.shown_page() else { return };
-        let url = self.session.shown_tab().map(|tab| tab.url().to_owned()).unwrap_or_default();
-        let engine = self.engine.clone();
-        if !cookies {
-            self.engine.devtools(
-                page,
-                "Network.clearBrowserCache",
-                "{}",
-                Box::new(move |_| engine.reload_ignoring_cache(page)),
-            );
-            return;
-        }
-        // Only this site's cookies: deleting every cookie would sign the person out everywhere.
-        let params = serde_json::json!({ "urls": [url] }).to_string();
-        self.engine.devtools(
-            page,
-            "Network.getCookies",
-            &params,
-            Box::new(move |answer| {
-                let cookies = answer
-                    .and_then(|text| serde_json::from_str::<serde_json::Value>(&text).ok())
-                    .and_then(|value| value.get("cookies").and_then(|cookies| cookies.as_array()).cloned())
-                    .unwrap_or_default();
-                for cookie in cookies {
-                    let params = serde_json::json!({
-                        "name": cookie.get("name"),
-                        "domain": cookie.get("domain"),
-                        "path": cookie.get("path"),
-                    });
-                    engine.devtools(page, "Network.deleteCookies", &params.to_string(), Box::new(|_| {}));
-                }
-                engine.reload_ignoring_cache(page);
-            }),
-        );
-    }
-
-    /// Capture Full Page: the whole page as a picture on the clipboard.
-    fn capture_full_page(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(page) = self.shown_page() else { return };
-        let done = Self::answer_to(window, cx, |_, answer, _, cx| {
-            let data = answer
-                .and_then(|text| serde_json::from_str::<serde_json::Value>(&text).ok())
-                .and_then(|value| value.get("data").and_then(|data| data.as_str()).map(str::to_owned))
-                .and_then(|data| openarc_core::base64::decode(&data));
-            match data {
-                Some(png) => {
-                    let image = gpui::Image::from_bytes(gpui::ImageFormat::Png, png);
-                    cx.write_to_clipboard(gpui::ClipboardItem::new_image(&image));
-                }
-                None => log::info!("the page could not be captured"),
-            }
-        });
-        self.engine.devtools(
-            page,
-            "Page.captureScreenshot",
-            r#"{"format":"png","captureBeyondViewport":true,"fromSurface":true}"#,
-            done,
-        );
     }
 }

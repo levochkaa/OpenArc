@@ -14,6 +14,8 @@ use gpui::{
 };
 use openarc_core::web_apps::WebAppConfiguration;
 
+mod site_controls;
+
 use crate::{
     engine::{PageCommand, PageEngine, PageEvent, PageId},
     platform::PageSurface,
@@ -237,6 +239,8 @@ pub struct WebApp {
     stop_timer: Option<Task<()>>,
     /// Find in page, over the page's top trailing corner while it is open.
     find_bar: Option<(Entity<find_bar::FindBar>, Subscription)>,
+    /// The Extensions button's control center.
+    site_controls: site_controls::WebAppSiteControls,
     _events: Task<()>,
 }
 
@@ -263,6 +267,7 @@ impl WebApp {
             focus_handle: cx.focus_handle(),
             stop_timer: None,
             find_bar: None,
+            site_controls: Default::default(),
             _events: events,
         };
         this.create_page(&start, window, cx);
@@ -705,13 +710,13 @@ impl WebApp {
                     let x = width - EDGE - TOOLBAR_PADDING - button;
                     this.show_more(point(x, EDGE + button), window, cx);
                 }));
-        // The extensions' control center is the browser window's; an app's window lists none yet.
+        // The site control center, as the browser window's site button shows it.
         let extensions = chrome_button(
             "browser.webapp.extensions",
             "puzzlepiece.extension",
             style,
             PressEffect::Compress,
-            false,
+            has_page,
             theme,
             window,
             cx,
@@ -721,7 +726,10 @@ impl WebApp {
         .aria_label("Extensions")
         .absolute()
         .right(TOOLBAR_PADDING + button + BUTTON_SPACING)
-        .top(px(0.));
+        .top(px(0.))
+        .when(has_page, |button| {
+            button.on_click(cx.listener(|this, _, window, cx| this.toggle_site_controls(window, cx)))
+        });
         // The title, centered in the toolbar and clear of the buttons on its widest side.
         let leading = back_x + button * 2. + BUTTON_SPACING;
         let trailing = TOOLBAR_PADDING + button * 2. + BUTTON_SPACING;

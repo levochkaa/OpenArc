@@ -2,7 +2,7 @@
 //! panel an action opens (`BrowserNativeExtensionPopoverPresenter`): a small titled window near the browser window's
 //! corner, its page the extension's popup, sized to the page's content.
 
-use gpui::{AppContext as _, Context, Window, WindowBounds, WindowOptions, point, prelude::*, px, size};
+use gpui::{App, AppContext as _, Context, Window, WindowBounds, WindowOptions, point, prelude::*, px, size};
 
 use super::BrowserWindow;
 use crate::extensions::{self, ActionResult};
@@ -30,46 +30,17 @@ impl BrowserWindow {
     /// A pinned extension's button: its action runs; a popup opens in its panel.
     pub(super) fn open_extension(&mut self, id: &str, window: &mut Window, cx: &mut Context<Self>) {
         self.close_extension_popup(cx);
-        let Some(profile) = crate::profiles::directory(crate::profiles::WINDOW_PROFILE) else { return };
         if !self.extensions.iter().any(|extension| extension.id == id && extension.enabled) {
             return;
         }
-        let ActionResult::Popup(url) =
-            extensions::action_result(self.engine.run_extension_action(&profile, id).as_deref())
-        else {
-            return;
-        };
         let active = self.session.shown_tab().map(|tab| (tab.url().to_owned(), tab.display_title()));
-        let origin = window.bounds().origin + point(px(POPUP_OFFSET.0), px(POPUP_OFFSET.1));
-        let options = WindowOptions {
-            window_bounds: Some(WindowBounds::Windowed(gpui::Bounds::new(
-                origin,
-                size(px(POPUP_WIDTH), px(POPUP_HEIGHT)),
-            ))),
-            titlebar: Some(gpui::TitlebarOptions {
-                title: None,
-                appears_transparent: false,
-                traffic_light_position: None,
-            }),
-            kind: gpui::WindowKind::Floating,
-            focus: true,
-            show: true,
-            is_resizable: false,
-            is_minimizable: false,
-            ..WindowOptions::default()
-        };
-        let engine = self.engine.clone();
         let browser = cx.entity().downgrade();
-        match cx.open_window(options, move |popup, cx| {
-            cx.new(|cx| ExtensionPopup::new(engine, url, active, browser, popup, cx))
-        }) {
-            Ok(handle) => self.extension_popup = Some(handle.into()),
-            Err(error) => log::error!("no window for the extension's popup: {error:#}"),
-        }
+        self.extension_popup = open_popup(self.engine.clone(), id, active, window, cx, move |cx| {
+            browser.update(cx, |browser, cx| browser.close_extension_popup(cx)).ok();
+        });
     }
 
-    /// A pinned extension's menu, item for item as the Mac app's `BrowserNativeExtensionMenus.menu`; Site Access
-    /// shows its choices, as the Mac app's does, without acting on them.
+    /// A pinned extension's menu, item for item as the Mac app's `BrowserNativeExtensionMenus.menu`.
     pub(super) fn show_extension_menu(
         &mut self,
         id: &str,
@@ -77,70 +48,26 @@ impl BrowserWindow {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        use openarc_native::MenuItem;
         let Some(extension) = self.extensions.iter().find(|extension| extension.id == id).cloned() else { return };
         let Some(anchor) = crate::platform::MenuAnchor::of(window) else { return };
         let pinned = self.pinned_extensions.iter().any(|pinned| pinned.id == id);
-        let host = self
-            .session
-            .shown_tab()
-            .and_then(|tab| openarc_core::web::display::url_display_string(tab.url().to_owned()))
-            .and_then(|display| display.split('/').next().map(str::to_owned))
-            .filter(|host| !host.is_empty());
-        #[derive(Clone)]
-        enum Choice {
-            Store,
-            Details,
-            Remove,
-            TogglePinned,
-            None,
-        }
-        let mut items = vec![
-            (MenuItem::new(extension.name.clone(), true), Choice::Store),
-            (MenuItem::separator(), Choice::None),
-            (MenuItem::new("This Can Read and Change Site Data", true), Choice::None),
-            (MenuItem::new("When You Click the Extension", true).nested(1), Choice::None),
-        ];
-        if let Some(host) = host {
-            items.push((MenuItem::new(format!("On {host}"), true).nested(1), Choice::None));
-        }
-        let mut all_sites = MenuItem::new("On All Sites", true).nested(1);
-        all_sites.symbol = Some("checkmark".to_owned());
-        items.extend([
-            (all_sites, Choice::None),
-            (MenuItem::separator().nested(1), Choice::None),
-            (MenuItem::new("Learn More About Site Access", true).nested(1), Choice::None),
-            (MenuItem::separator(), Choice::None),
-            (MenuItem::new("Remove from OpenArc", true), Choice::Remove),
-            (MenuItem::new(if pinned { "Unpin" } else { "Pin" }, true), Choice::TogglePinned),
-            (MenuItem::separator(), Choice::None),
-            (MenuItem::new("Manage Extension", true), Choice::Details),
-            (MenuItem::new("View Web Permissions", true), Choice::Details),
-            (MenuItem::separator(), Choice::None),
-            (MenuItem::new("Inspect Popup", false), Choice::None),
-        ]);
+        let items = menu_items(&extension, pinned, self.session.shown_tab().map(|tab| tab.url()));
         let id = id.to_owned();
         cx.spawn_in(window, async move |this, cx| {
-            let menu: Vec<MenuItem> = items.iter().map(|(item, _)| item.clone()).collect();
-            let Some(chosen) = anchor.show(position, &menu) else { return };
-            let choice = items[chosen].1.clone();
+            let Some(choice) = show_menu(&anchor, position, &items) else { return };
             this.update_in(cx, |this, window, cx| {
                 match choice {
-                    Choice::Store => {
-                        this.open_url_in_new_tab(&format!("https://chromewebstore.google.com/detail/{id}"), window, cx)
-                    }
-                    Choice::Details => this.open_url_in_new_tab(&format!("openarc://extensions/?id={id}"), window, cx),
-                    Choice::Remove => {
-                        if let Some(profile) = crate::profiles::directory(crate::profiles::WINDOW_PROFILE) {
-                            this.engine.remove_extension(&profile, &id);
-                        }
+                    MenuChoice::Store => this.open_url_in_new_tab(&store_url(&id), window, cx),
+                    MenuChoice::Details => this.open_url_in_new_tab(&details_url(&id), window, cx),
+                    MenuChoice::Remove => {
+                        remove(this.engine.as_ref(), &id);
                         this.refresh_extensions(cx);
                     }
-                    Choice::TogglePinned => {
+                    MenuChoice::TogglePinned => {
                         extensions::set_pinned(&id, !pinned);
                         this.refresh_extensions(cx);
                     }
-                    Choice::None => {}
+                    MenuChoice::None => {}
                 }
                 cx.notify();
             })
@@ -163,6 +90,127 @@ impl BrowserWindow {
     }
 }
 
+/// The window profile's extensions as the engine lists them.
+pub(crate) fn installed(engine: &dyn crate::engine::PageEngine) -> Vec<extensions::Extension> {
+    crate::profiles::directory(crate::profiles::WINDOW_PROFILE)
+        .and_then(|profile| engine.installed_extensions(&profile))
+        .map(|json| extensions::parse(&json))
+        .unwrap_or_default()
+}
+
+/// Runs the extension's action for the page in use (`active`: its address and title); a popup opens in its panel
+/// near `window`'s leading corner, and `dismiss` runs once the person clicks back in the app's other windows.
+pub(crate) fn open_popup(
+    engine: std::rc::Rc<dyn crate::engine::PageEngine>,
+    id: &str,
+    active: Option<(String, String)>,
+    window: &Window,
+    cx: &mut App,
+    dismiss: impl Fn(&mut App) + 'static,
+) -> Option<gpui::AnyWindowHandle> {
+    let profile = crate::profiles::directory(crate::profiles::WINDOW_PROFILE)?;
+    let ActionResult::Popup(url) = extensions::action_result(engine.run_extension_action(&profile, id).as_deref())
+    else {
+        return None;
+    };
+    let origin = window.bounds().origin + point(px(POPUP_OFFSET.0), px(POPUP_OFFSET.1));
+    let options = WindowOptions {
+        window_bounds: Some(WindowBounds::Windowed(gpui::Bounds::new(origin, size(px(POPUP_WIDTH), px(POPUP_HEIGHT))))),
+        titlebar: Some(gpui::TitlebarOptions { title: None, appears_transparent: false, traffic_light_position: None }),
+        kind: gpui::WindowKind::Floating,
+        focus: true,
+        show: true,
+        is_resizable: false,
+        is_minimizable: false,
+        ..WindowOptions::default()
+    };
+    match cx.open_window(options, move |popup, cx| {
+        cx.new(|cx| ExtensionPopup::new(engine, url, active, dismiss, popup, cx))
+    }) {
+        Ok(handle) => Some(handle.into()),
+        Err(error) => {
+            log::error!("no window for the extension's popup: {error:#}");
+            None
+        }
+    }
+}
+
+/// What an extension's menu item does.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum MenuChoice {
+    Store,
+    Details,
+    Remove,
+    TogglePinned,
+    None,
+}
+
+/// An extension's menu, item for item as the Mac app's `BrowserNativeExtensionMenus.menu`, for the page at `url`;
+/// Site Access shows its choices, as the Mac app's does, without acting on them.
+pub(crate) fn menu_items(
+    extension: &extensions::Extension,
+    pinned: bool,
+    url: Option<&str>,
+) -> Vec<(openarc_native::MenuItem, MenuChoice)> {
+    use openarc_native::MenuItem;
+    let host = url
+        .and_then(|url| openarc_core::web::display::url_display_string(url.to_owned()))
+        .and_then(|display| display.split('/').next().map(str::to_owned))
+        .filter(|host| !host.is_empty());
+    let mut items = vec![
+        (MenuItem::new(extension.name.clone(), true), MenuChoice::Store),
+        (MenuItem::separator(), MenuChoice::None),
+        (MenuItem::new("This Can Read and Change Site Data", true), MenuChoice::None),
+        (MenuItem::new("When You Click the Extension", true).nested(1), MenuChoice::None),
+    ];
+    if let Some(host) = host {
+        items.push((MenuItem::new(format!("On {host}"), true).nested(1), MenuChoice::None));
+    }
+    let mut all_sites = MenuItem::new("On All Sites", true).nested(1);
+    all_sites.symbol = Some("checkmark".to_owned());
+    items.extend([
+        (all_sites, MenuChoice::None),
+        (MenuItem::separator().nested(1), MenuChoice::None),
+        (MenuItem::new("Learn More About Site Access", true).nested(1), MenuChoice::None),
+        (MenuItem::separator(), MenuChoice::None),
+        (MenuItem::new("Remove from OpenArc", true), MenuChoice::Remove),
+        (MenuItem::new(if pinned { "Unpin" } else { "Pin" }, true), MenuChoice::TogglePinned),
+        (MenuItem::separator(), MenuChoice::None),
+        (MenuItem::new("Manage Extension", true), MenuChoice::Details),
+        (MenuItem::new("View Web Permissions", true), MenuChoice::Details),
+        (MenuItem::separator(), MenuChoice::None),
+        (MenuItem::new("Inspect Popup", false), MenuChoice::None),
+    ]);
+    items
+}
+
+/// Shows the menu at `position` and answers what its chosen item does.
+pub(crate) fn show_menu(
+    anchor: &crate::platform::MenuAnchor,
+    position: gpui::Point<gpui::Pixels>,
+    items: &[(openarc_native::MenuItem, MenuChoice)],
+) -> Option<MenuChoice> {
+    let menu: Vec<openarc_native::MenuItem> = items.iter().map(|(item, _)| item.clone()).collect();
+    anchor.show(position, &menu).map(|chosen| items[chosen].1)
+}
+
+/// The extension's page in the Web Store.
+pub(crate) fn store_url(id: &str) -> String {
+    format!("https://chromewebstore.google.com/detail/{id}")
+}
+
+/// The extension's details in the engine's extensions page.
+pub(crate) fn details_url(id: &str) -> String {
+    format!("openarc://extensions/?id={id}")
+}
+
+/// Removes the extension from the window profile.
+pub(crate) fn remove(engine: &dyn crate::engine::PageEngine, id: &str) {
+    if let Some(profile) = crate::profiles::directory(crate::profiles::WINDOW_PROFILE) {
+        engine.remove_extension(&profile, id);
+    }
+}
+
 /// The action's panel: the popup page, the active tab answered to `chrome.tabs`, the panel sized to the page.
 struct ExtensionPopup {
     surface: crate::platform::PageSurface,
@@ -176,7 +224,7 @@ impl ExtensionPopup {
         engine: std::rc::Rc<dyn crate::engine::PageEngine>,
         url: String,
         active: Option<(String, String)>,
-        browser: gpui::WeakEntity<BrowserWindow>,
+        dismiss: impl Fn(&mut App) + 'static,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
@@ -187,10 +235,10 @@ impl ExtensionPopup {
         if let Some(page) = page {
             surface.set_page(page, engine.clone());
         }
-        // Clicking back in the browser window closes the panel, as a click anywhere else in the app does.
+        // Clicking back in the window closes the panel, as a click anywhere else in the app does.
         cx.observe_window_activation(window, move |_, popup, cx| {
             if !popup.is_window_active() {
-                browser.update(cx, |browser, cx| browser.close_extension_popup(cx)).ok();
+                dismiss(cx);
             }
         })
         .detach();

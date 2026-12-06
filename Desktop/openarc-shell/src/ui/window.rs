@@ -269,7 +269,7 @@ mod boosts;
 mod control;
 mod create;
 mod easels;
-mod extensions;
+pub(crate) mod extensions;
 mod folder_preview;
 mod header;
 mod import;
@@ -285,7 +285,7 @@ pub use page_extras::{DescribeBoost, HideDistractingItems, ReopenClosedTab, Watc
 mod page_tools;
 mod peek;
 mod sidebar;
-mod site_controls;
+pub(crate) mod site_controls;
 
 pub use area_capture::CaptureArea;
 pub use page_tools::{SummarizePage, ToggleReader, ToggleSiteDarkMode, ToggleVideoViewer};
