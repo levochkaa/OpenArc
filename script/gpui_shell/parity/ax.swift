@@ -8,6 +8,7 @@
 //   ax key PID COMBO...    posts each combo (`cmd+s`, `escape`, `cmd+alt+right`) to the process; prints the time
 //                          of the first, in ms of CLOCK_UPTIME_RAW
 //   ax type PID TEXT       posts TEXT key by key
+//   ax flags PID [MODS]    posts a change of the modifier keys held to MODS (`ctrl`), or to none
 //   ax menu PID TITLE...   presses the menu item at that path of titles (a trailing … may be left out)
 //   ax menubar PID         the app menus, one item a line: its path of titles, then its shortcut (`⇧⌘N`)
 //   ax fillfield PID TEXT  sets an alert's text field to TEXT
@@ -175,6 +176,21 @@ case "key", "type":
         FileHandle.standardError.write("unknown key \(combo)\n".data(using: .utf8)!)
         exit(1)
     }
+    exit(0)
+case "flags":
+    // The modifier keys held change to MODS (`ctrl`, `ctrl+shift`, or nothing for none held), as pressing or
+    // letting go of one does: one flags-changed event, by the Control key's code.
+    let parts = arguments.count > 3 ? arguments[3].split(separator: "+").map(String.init) : []
+    var flags = CGEventFlags()
+    for part in parts {
+        guard let flag = modifierFlags[part] else { exit(2) }
+        flags.insert(flag)
+    }
+    guard let event = CGEvent(keyboardEventSource: nil, virtualKey: 59, keyDown: !parts.isEmpty) else { exit(1) }
+    event.type = .flagsChanged
+    event.flags = flags
+    print(String(format: "%.2f", milliseconds()))
+    event.postToPid(pid)
     exit(0)
 case "menuitems":
     // The open context menu's items, one a line: a separator as "—", an unavailable item marked.

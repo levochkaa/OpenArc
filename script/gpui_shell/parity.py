@@ -582,6 +582,15 @@ SCENARIO: list[dict] = [
     {"name": "swipe-back", "swipe": [110, 400, 160], "settle": 1.0, "pointer": True},
     {"name": "next-tab", "keys": ["cmd", "alt", "down"], "settle": 1.0},
     {"name": "previous-tab", "keys": ["cmd", "alt", "up"], "settle": 1.0},
+    # Control-Tab with Control held: the latest tabs as cards over the page, each as its engine drew it when the
+    # window left it; Tab and Shift-Tab move the choice, letting go of Control shows the chosen tab. A second
+    # Control-Tab goes back to the tab before.
+    {"name": "tab-switcher", "keys": ["ctrl", "tab"], "flags": "ctrl", "settle": 1.5},
+    {"name": "tab-switcher-next", "keys": ["ctrl", "tab"], "settle": 0.8},
+    {"name": "tab-switcher-back", "keys": ["ctrl", "shift", "tab"], "flags": "ctrl", "settle": 0.8},
+    {"name": "tab-switcher-chosen", "flags": "", "settle": 1.2},
+    {"name": "tab-switcher-again", "keys": ["ctrl", "tab"], "flags": "ctrl", "settle": 1.5},
+    {"name": "tab-switcher-returned", "flags": "", "settle": 1.2},
     {"name": "close-tab", "keys": ["cmd", "w"], "record": 0.8},
     # A page with sound shows a speaker in its row, and the speaker mutes it.
     {"name": "audio-open", "keys": ["cmd", "l"], "settle": 0.5},
@@ -885,6 +894,10 @@ def act(step: dict, copy: Copy, sent: dict | None = None) -> str | None:
         note_own_input()
         if not pressed:
             return f"no button {step['press_label_only']!r}"
+    if "flags" in step:
+        # The modifier keys held change after the step's keys: `ctrl` holds Control on, "" lets go of it.
+        run([str(BIN / "ax"), "flags", str(copy.pid)] + ([step["flags"]] if step["flags"] else []))
+        note_own_input()
     if "press" in step:
         # Rows match by title: each interface gives a restored tab an id of its own.
         elements = [e for e in copy.elements(step["press"]) if e["label"].startswith(step.get("label", ""))]

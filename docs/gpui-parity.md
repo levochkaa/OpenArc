@@ -377,6 +377,19 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   player (0.2 s grow, 0.17 s shrink), Capture Area and the capture card, the update toast (spring 0.6 / 0.4, open
   0.33 / 0.7), the sad tab, JavaScript dialogs and HTTP sign-in, before-unload confirmation, site permission
   prompts (`BrowserSitePermissionPromptView`), password prompts, download rename.
+- The tab switcher. GPUI (`ui/tab_switcher.rs`, `window/switcher.rs`): Control-Tab opens the core's
+  `switcher_cards` (the tab shown, the tabs picked latest, then the rest by last use, a tab saved without one counting
+  as used when the window restored it; pinned tabs closed back to their rows left out; a Split View one card of its
+  panes) 50 ms later, centered over the window: AppKit's 180 × 156 pt cards in a panel sized to them, the chosen card
+  in the Space's key color at 30 % or the plain selection with its ring, a page without an icon showing a globe. Tab
+  and Shift-Tab move the choice, letting go of Control shows the chosen tab, Escape leaves it. Each card shows the page
+  as its engine drew it when the window left the tab or opened the switcher (the Chrome engine's
+  `capturePreviewWithMaximumPixelWidth:` at 480 pixels, turned to sRGB), cut around its middle to its frame; a tab
+  never shown has the outline of a page with its title (`tab-switcher`, `tab-switcher-next`, `tab-switcher-back`
+  0.4 %, `tab-switcher-chosen` 0.1 %, `tab-switcher-again` 0.3 %; the steps hold Control with `flags`, a
+  flags-changed event posted to the process). Left: an Easel or a note shows the outline, where AppKit draws its view;
+  on Windows and Linux the pages cover the panel, and a page with the keyboard keeps Control-Tab and the release of
+  Control from the shell.
 - Floating menus (0.1 s in, 0.07 s out, scale 0.95 around the tail; `BrowserFloatingMenu`).
 - Split View: panes, divider, pane bars (`BrowserSplitDividerView`, `BrowserSplitPaneBarsView`). GPUI: groups by
   the core's `split_view` rules (`session/split.rs`), kept in the session as the Mac app keeps them; Open in Split
