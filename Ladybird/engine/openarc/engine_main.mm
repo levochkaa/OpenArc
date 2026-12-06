@@ -491,8 +491,11 @@ extern "C" int OpenArcLadybirdEngineMain(int argc, char const** argv, char const
     });
 
     auto result = WebView::Application::the().execute();
-    s_downloads_observer.clear();
-    s_application.clear();
+    // The process ends right after; the application is kept, as when hosted. A SIGTERM stops the loop while pages
+    // are still open, and destroying the application then crashed: their connections close after Application::the()
+    // is gone. The helpers end with their connections, and ProcessReaper ends any that stay.
+    (void)s_downloads_observer.leak_ptr();
+    (void)s_application.leak_ptr();
     if (result.is_error()) {
         warnln("OpenArc: Ladybird stopped: {}", result.error());
         return 1;
