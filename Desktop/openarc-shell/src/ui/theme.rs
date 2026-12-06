@@ -72,11 +72,143 @@ fn rgba8(red: u8, green: u8, blue: u8, alpha: f32) -> Rgba {
 }
 
 impl Theme {
+    /// The colors for the window's appearance, with the picked interface theme's over them.
     pub fn for_window(window: &Window) -> Self {
-        match window.appearance() {
+        let theme = match window.appearance() {
             WindowAppearance::Dark | WindowAppearance::VibrantDark => Self::dark(),
             WindowAppearance::Light | WindowAppearance::VibrantLight => Self::light(),
+        };
+        match super::interface_theme::current() {
+            Some(interface) => theme.with_interface_theme(&interface),
+            None => theme,
         }
+    }
+}
+
+impl Theme {
+    /// The field of a color role of `BrowserChromeColors`, by the name an interface theme gives it; none for a
+    /// role the shell does not draw.
+    fn role_mut(&mut self, role: &str) -> Option<&mut Rgba> {
+        Some(match role {
+            "solidBackground" => &mut self.solid_background,
+            "incognitoBackground" => &mut self.incognito_background,
+            "incognitoEmptyPage" => &mut self.incognito_empty_page,
+            "commandBarNeutralSelection" => &mut self.command_bar_neutral_selection,
+            "internalPageIcon" => &mut self.internal_page_icon,
+            "contentBackground" => &mut self.content_background,
+            "rowHover" => &mut self.row_hover,
+            "rowSelected" => &mut self.row_selected,
+            "sidebarRowText" => &mut self.sidebar_row_text,
+            "sidebarDimText" => &mut self.sidebar_dim_text,
+            "sidebarFolderStroke" => &mut self.sidebar_folder_stroke,
+            "sidebarFolderBack" => &mut self.sidebar_folder_back,
+            "sidebarFolderFill" => &mut self.sidebar_folder_fill,
+            "sidebarChromeForeground" => &mut self.sidebar_chrome_foreground,
+            "sidebarChromeDisabledForeground" => &mut self.sidebar_chrome_disabled_foreground,
+            "sidebarChromePressedForeground" => &mut self.sidebar_chrome_pressed_foreground,
+            "sidebarChromeHover" => &mut self.sidebar_chrome_hover,
+            "sidebarChromePressed" => &mut self.sidebar_chrome_pressed,
+            "sidebarDockForeground" => &mut self.sidebar_dock_foreground,
+            "splitFocusedPaneBorder" => &mut self.split_focused_pane_border,
+            "splitFocusedPaneGlow" => &mut self.split_focused_pane_glow,
+            "splitChip" => &mut self.split_chip,
+            "splitChipFocused" => &mut self.split_chip_focused,
+            "currentURLRow" => &mut self.current_url_row,
+            "currentURLRowHover" => &mut self.current_url_row_hover,
+            "currentURLButtonHover" => &mut self.current_url_button_hover,
+            "rowCloseHover" => &mut self.row_close_hover,
+            "rowCloseForeground" => &mut self.row_close_foreground,
+            "sidebarDivider" => &mut self.sidebar_divider,
+            "sidebarOverlayBorder" => &mut self.sidebar_overlay_border,
+            "sidebarTopChromeDivider" => &mut self.sidebar_top_chrome_divider,
+            "sidebarClearButtonForeground" => &mut self.sidebar_clear_button_foreground,
+            "sidebarDropTargetBand" => &mut self.sidebar_drop_target_band,
+            "sidebarDropIndicator" => &mut self.sidebar_drop_indicator,
+            "primaryText" => &mut self.primary_text,
+            "secondaryText" => &mut self.secondary_text,
+            "sidebarPinnedSlash" => &mut self.sidebar_pinned_slash,
+            "currentURLText" => &mut self.current_url_text,
+            "buttonBackground" => &mut self.button_background,
+            "buttonHoverBackground" => &mut self.button_hover_background,
+            "buttonBorder" => &mut self.button_border,
+            "buttonHoverBorder" => &mut self.button_hover_border,
+            "buttonDisabledForeground" => &mut self.button_disabled_foreground,
+            "chromeButtonHoverBackground" => &mut self.chrome_button_hover_background,
+            "chromeButtonPressedBackground" => &mut self.chrome_button_pressed_background,
+            "chromeButtonHoverForeground" => &mut self.chrome_button_hover_foreground,
+            "chromeButtonPressedForeground" => &mut self.chrome_button_pressed_foreground,
+            "chromeButtonHighlightGlow" => &mut self.chrome_button_highlight_glow,
+            "resizeHandle" => &mut self.resize_handle,
+            "resizeHandleHover" => &mut self.resize_handle_hover,
+            "commandBarBackdropTint" => &mut self.command_bar_backdrop_tint,
+            "commandBarPanelTint" => &mut self.command_bar_panel_tint,
+            "commandBarPanelBorder" => &mut self.command_bar_panel_border,
+            "commandBarFieldTint" => &mut self.command_bar_field_tint,
+            "commandBarFieldBorder" => &mut self.command_bar_field_border,
+            "commandBarPlaceholder" => &mut self.command_bar_placeholder,
+            "commandBarCompletion" => &mut self.command_bar_completion,
+            "commandBarRowSelectedText" => &mut self.command_bar_row_selected_text,
+            "commandBarRowText" => &mut self.command_bar_row_text,
+            "commandBarRowDetail" => &mut self.command_bar_row_detail,
+            "commandBarRowIcon" => &mut self.command_bar_row_icon,
+            "commandBarSuggestionSelected" => &mut self.command_bar_suggestion_selected,
+            "incognitoBannerBackground" => &mut self.incognito_banner_background,
+            "incognitoBannerBorder" => &mut self.incognito_banner_border,
+            "incognitoBannerText" => &mut self.incognito_banner_text,
+            "findBarFill" => &mut self.find_bar_fill,
+            "findBarText" => &mut self.find_bar_text,
+            "findBarPlaceholder" => &mut self.find_bar_placeholder,
+            "findBarSymbol" => &mut self.find_bar_symbol,
+            "findBarControl" => &mut self.find_bar_control,
+            "findBarControlHover" => &mut self.find_bar_control_hover,
+            "findBarControlDisabled" => &mut self.find_bar_control_disabled,
+            "findBarDivider" => &mut self.find_bar_divider,
+            "findBarNotFound" => &mut self.find_bar_not_found,
+            "tooltipBackground" => &mut self.tooltip_background,
+            "tooltipBorder" => &mut self.tooltip_border,
+            "tooltipText" => &mut self.tooltip_text,
+            "tooltipCaption" => &mut self.tooltip_caption,
+            "tooltipKeyBackground" => &mut self.tooltip_key_background,
+            "tooltipKeyBase" => &mut self.tooltip_key_base,
+            "tooltipKeyText" => &mut self.tooltip_key_text,
+            "librarySectionSelected" => &mut self.library_section_selected,
+            "librarySectionText" => &mut self.library_section_text,
+            "librarySectionSelectedText" => &mut self.library_section_selected_text,
+            "librarySectionSelectedIcon" => &mut self.library_section_selected_icon,
+            "librarySectionSelectedIconFill" => &mut self.library_section_selected_icon_fill,
+            "libraryRowTitle" => &mut self.library_row_title,
+            "libraryRowDetail" => &mut self.library_row_detail,
+            "libraryCardFill" => &mut self.library_card_fill,
+            "libraryRowHover" => &mut self.library_row_hover,
+            "libraryRowTitleHover" => &mut self.library_row_title_hover,
+            "libraryRowMore" => &mut self.library_row_more,
+            "libraryEaselPanel" => &mut self.library_easel_panel,
+            "libraryEaselPanelEdge" => &mut self.library_easel_panel_edge,
+            "libraryEaselTitle" => &mut self.library_easel_title,
+            "libraryEaselMark" => &mut self.library_easel_mark,
+            "librarySpaceChip" => &mut self.library_space_chip,
+            "librarySpaceAvatar" => &mut self.library_space_avatar,
+            "librarySpaceAvatarFace" => &mut self.library_space_avatar_face,
+            "librarySpaceCardControl" => &mut self.library_space_card_control,
+            "librarySearchIcon" => &mut self.library_search_icon,
+            "librarySearchPrompt" => &mut self.library_search_prompt,
+            "librarySectionHover" => &mut self.library_section_hover,
+            "libraryColumnLight" => &mut self.library_column_light,
+            "libraryColumnEdge" => &mut self.library_column_edge,
+            _ => return None,
+        })
+    }
+
+    /// The colors with an interface theme's over them, for this appearance.
+    pub fn with_interface_theme(mut self, theme: &openarc_core::chrome_theme::CoreChromeTheme) -> Self {
+        let dark = self.dark;
+        for color in theme.colors.iter().filter(|color| color.dark == dark) {
+            if let Some(field) = self.role_mut(&color.role) {
+                *field =
+                    Rgba { r: color.red as f32, g: color.green as f32, b: color.blue as f32, a: color.alpha as f32 };
+            }
+        }
+        self
     }
 }
 

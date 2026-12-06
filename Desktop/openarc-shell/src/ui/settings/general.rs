@@ -233,7 +233,7 @@ fn theme_row(colors: &Colors, window: &Window) -> AnyElement {
         true,
         colors,
         window,
-        |value, _| {
+        |value, cx| {
             let file = config_folder().join("config.json");
             let config = std::fs::read_to_string(&file).unwrap_or_default();
             let name = (!value.is_empty()).then(|| value.to_owned());
@@ -241,6 +241,9 @@ fn theme_row(colors: &Colors, window: &Window) -> AnyElement {
                 let _ = std::fs::create_dir_all(config_folder());
                 let _ = std::fs::write(&file, written);
             }
+            // The windows take it at once.
+            crate::ui::interface_theme::reload();
+            crate::ui::window::windows::redraw_all(cx);
         },
     )
 }

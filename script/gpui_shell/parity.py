@@ -982,6 +982,15 @@ def play(steps: list[dict], out: Path, pointer: bool, mac_free: bool = False) ->
             userscript.write_text(source)
         else:
             userscript.unlink(missing_ok=True)
+        # An interface theme picked in the copy's config folder, for the steps that name one; else none is.
+        config = Path.home() / ".config" / f"openarc-{copy.suffix}"
+        theme = next((step["interface_theme"] for step in steps if "interface_theme" in step), None)
+        if theme:
+            (config / "themes").mkdir(parents=True, exist_ok=True)
+            (config / "themes" / "parity.json").write_text(json.dumps(theme))
+            (config / "config.json").write_text(json.dumps({"theme": "parity"}))
+        else:
+            (config / "config.json").unlink(missing_ok=True)
         overrides = next((step["shortcut_overrides"] for step in steps if "shortcut_overrides" in step), None)
         if overrides:
             run(["/usr/bin/defaults", "write", copy.bundle_id, "browser.settings.shortcutOverrides", "-data",
@@ -2057,6 +2066,15 @@ banner.style.cssText = "position:fixed;left:0;right:0;top:0;padding:24px;font:60
 document.body.append(banner);
 """
 SCENARIO.append({"name": "userscript", "keys": ["cmd", "r"], "settle": 2.5, "userscript": USERSCRIPT})
+# An interface theme from the config folder (Settings ▸ General ▸ Theme): its colors over the chrome's (run only
+# when named).
+INTERFACE_THEME = {
+    "dark": {"solidBackground": "#2E3440", "sidebarRowText": "#ECEFF4", "rowSelected": "rgba(136,192,208,0.3)",
+             "currentURLRow": "#3B4252", "sidebarDimText": "#88C0D0", "contentBackground": "#ECEFF4"},
+    "light": {"solidBackground": "#D8DEE9", "sidebarRowText": "#2E3440", "rowSelected": "rgba(94,129,172,0.3)",
+              "currentURLRow": "#E5E9F0", "sidebarDimText": "#5E81AC"},
+}
+SCENARIO.append({"name": "interface-theme", "settle": 1.0, "interface_theme": INTERFACE_THEME})
 
 
 # MARK: - Settings
@@ -2675,7 +2693,8 @@ def main() -> None:
         # Steps on the fixture's own Easel run only when named: the Easel adds a row to the sidebar.
         steps = [s for s in SCENARIO
                  if (s["name"] in options.names if options.names
-                     else not s.get("easel_fixture") and not s.get("shortcut_overrides") and not s.get("userscript"))]
+                     else not s.get("easel_fixture") and not s.get("shortcut_overrides") and not s.get("userscript")
+                     and not s.get("interface_theme"))]
         if options.names and "window" not in options.names:
             steps.insert(0, SCENARIO[0])
         shutil.rmtree(options.out, ignore_errors=True)
