@@ -314,7 +314,7 @@ impl BrowserWindow {
         let background = {
             let size = window.viewport_size();
             let (width, height) = (f32::from(size.width).max(1.), f32::from(size.height).max(1.));
-            match crate::ui::space_theme::theme(self.session.selected_space()) {
+            match self.shown_space_theme() {
                 Some(space_theme) => crate::ui::space_theme::color_at(
                     &space_theme,
                     width / height,

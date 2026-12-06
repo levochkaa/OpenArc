@@ -400,8 +400,8 @@ pub struct BrowserWindow {
     window_title: String,
     /// The Space pages' position, in pages: the selected Space's index at rest.
     space_pager: Animated,
-    /// The theme of the Space selected before, fading out under the selected one's.
-    theme_from: Option<String>,
+    /// The theme shown before, fading out under the one shown now: the Space selected before, or the new Space's.
+    theme_from: Option<Option<openarc_core::space_theme::CoreSpaceTheme>>,
     theme_fade: Animated,
     /// The page has its width for the sidebar's motion before that motion starts.
     page_widened: bool,
@@ -1591,12 +1591,26 @@ impl BrowserWindow {
         if selected != previous {
             let index = self.session.spaces.iter().position(|space| space.id == selected).unwrap_or(0);
             self.space_pager.set(index as f32, Curve::SPACE_SELECT);
-            self.theme_from = Some(previous);
-            self.theme_fade.jump(0.);
-            self.theme_fade.set_after(1., Curve::SPACE_THEME, std::time::Duration::from_millis(20));
+            let from = self.session.spaces.iter().find(|space| space.id == previous).and_then(space_theme::theme);
+            self.fade_theme_from(from);
         }
         self.show_current_tab(window, cx);
         self.schedule_save(cx);
+    }
+
+    /// The theme shown now fades in over `from` a moment after the pages start to slide.
+    pub(super) fn fade_theme_from(&mut self, from: Option<openarc_core::space_theme::CoreSpaceTheme>) {
+        self.theme_from = Some(from);
+        self.theme_fade.jump(0.);
+        self.theme_fade.set_after(1., Curve::SPACE_THEME, std::time::Duration::from_millis(20));
+    }
+
+    /// The window's theme: the selected Space's, or while a new Space is set up the one chosen for it, none at first.
+    pub(super) fn shown_space_theme(&self) -> Option<openarc_core::space_theme::CoreSpaceTheme> {
+        match &self.space_draft {
+            Some(draft) => draft.theme.clone().filter(|theme| !theme.colors.is_empty()),
+            None => space_theme::theme(self.session.selected_space()),
+        }
     }
 
     fn toggle_sidebar(&mut self, _: &ToggleSidebar, window: &mut Window, cx: &mut Context<Self>) {
@@ -1735,7 +1749,8 @@ impl BrowserWindow {
         let bar = cx.new(|cx| CommandBar::new(mode, text, theme, cx));
         let (_, width) = self.command_bar_frame(window);
         // The selected row takes the Space's color; without one it is blue.
-        let selection = space_theme::theme(self.session.selected_space())
+        let selection = self
+            .shown_space_theme()
             .map_or(theme.command_bar_neutral_selection, |theme| space_theme::accent_fill(&theme));
         bar.update(cx, |bar, _| {
             bar.width = width;
@@ -2110,7 +2125,7 @@ impl BrowserWindow {
     pub(super) fn background_at(&self, x: Pixels, y: Pixels, window: &Window) -> gpui::Rgba {
         let window_theme = Theme::for_window(window);
         let base = window_theme.solid_background;
-        let Some(theme) = space_theme::theme(self.session.selected_space()) else { return base };
+        let Some(theme) = self.shown_space_theme() else { return base };
         let size = window.viewport_size();
         let aspect = f32::from(size.width) / f32::from(size.height).max(1.);
         let dark = space_theme::draws_dark(&theme, window_theme.dark);
@@ -2132,8 +2147,8 @@ impl BrowserWindow {
         if self.theme_fade.is_running() {
             window.request_animation_frame();
         }
-        let layer = |space: Option<&openarc_core::sync::model::CoreSpaceSnapshot>, opacity: f32| {
-            let space_theme = space.and_then(space_theme::theme)?;
+        let layer = |space_theme: Option<openarc_core::space_theme::CoreSpaceTheme>, opacity: f32| {
+            let space_theme = space_theme?;
             let dark = space_theme::draws_dark(&space_theme, theme.dark);
             let (gradient, width, height) = space_theme::gradient(&space_theme, aspect, dark)?;
             // The image's border lies past the edges, as `space_theme::gradient` asks.
@@ -2168,17 +2183,13 @@ impl BrowserWindow {
             }
             Some(layer)
         };
-        let selected = self.session.selected_space();
-        let previous = self
-            .theme_from
-            .as_ref()
-            .filter(|_| fade < 1.)
-            .and_then(|id| self.session.spaces.iter().find(|space| &space.id == id));
+        let previous = self.theme_from.clone().filter(|_| fade < 1.);
+        let fading = previous.is_some();
         div()
             .absolute()
             .inset_0()
-            .children(previous.and_then(|space| layer(Some(space), 1. - fade)))
-            .children(layer(Some(selected), if previous.is_some() { fade } else { 1. }))
+            .children(previous.and_then(|theme| layer(theme, 1. - fade)))
+            .children(layer(self.shown_space_theme(), if fading { fade } else { 1. }))
             .into_any_element()
     }
 
@@ -2438,7 +2449,7 @@ impl Render for BrowserWindow {
             content_left
         };
         let content_width = window_width - page_frame_left - inset;
-        let selected_theme = space_theme::theme(self.session.selected_space());
+        let selected_theme = self.shown_space_theme();
         // The sidebar's text and fills follow the selected Space's theme.
         let sidebar_theme = selected_theme.as_ref().map_or(theme, space_theme::sidebar_theme);
         let background = self.render_theme_background(&theme, window);

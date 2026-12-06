@@ -398,15 +398,20 @@ impl BrowserWindow {
         })
         .detach();
         window.focus(&name.focus_handle(cx), cx);
+        // The window takes the new Space's theme, none until one is chosen.
+        let from = self.shown_space_theme();
         self.space_draft = Some(SpaceDraft { name, icon: None, theme: None });
+        self.fade_theme_from(from);
         self.space_pager.set(self.session.spaces.len() as f32, Curve::SPACE_SELECT);
         cx.notify();
     }
 
     pub(super) fn cancel_creating_space(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let from = self.shown_space_theme();
         if self.space_draft.take().is_none() {
             return;
         }
+        self.fade_theme_from(from);
         let index = self.session.spaces.iter().position(|space| space.id == self.session.selected_space().id);
         self.space_pager.set(index.unwrap_or(0) as f32, Curve::SPACE_SELECT);
         self.focus_page(window, cx);
@@ -424,6 +429,9 @@ impl BrowserWindow {
         }
         self.space_draft = None;
         self.space_selected(previous, window, cx);
+        // The window already shows the new Space's theme.
+        self.theme_from = None;
+        self.theme_fade.jump(1.);
         cx.notify();
     }
 
