@@ -10,8 +10,6 @@ use gpui::{
     prelude::*, px, rgba, size, svg,
 };
 
-use openarc_core::web::search_engine::CoreSearchEngine;
-
 use crate::{
     engine::{PageEngine, PageEvent, PageId},
     platform::PageSurface,
@@ -140,8 +138,11 @@ pub fn launch(cx: &mut App) {
                 CommandBarEvent::OpenAnswer(url) => {
                     let url = url.clone().or_else(|| {
                         let query = bar.read(cx).query(cx);
-                        openarc_core::web::navigation::resolve_navigation(query, CoreSearchEngine::Google)
-                            .map(|resolved| resolved.resolved_url)
+                        openarc_core::web::navigation::resolve_navigation(
+                            query,
+                            crate::ui::settings::prefs::search_engine(),
+                        )
+                        .map(|resolved| resolved.resolved_url)
                     });
                     close(cx);
                     if let Some(url) = url {
@@ -352,9 +353,10 @@ impl SmallWindow {
 
     /// Typed text goes to its address, or to a search with it.
     fn navigate(&mut self, text: &str, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(resolved) =
-            openarc_core::web::navigation::resolve_navigation(text.to_owned(), CoreSearchEngine::Google)
-        else {
+        let Some(resolved) = openarc_core::web::navigation::resolve_navigation(
+            text.to_owned(),
+            crate::ui::settings::prefs::search_engine(),
+        ) else {
             return;
         };
         self.url = resolved.resolved_url.clone();

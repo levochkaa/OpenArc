@@ -28,7 +28,6 @@ use openarc_core::{
     web::{
         display::url_display_string,
         navigation::{CoreNavigationResolution, resolve_navigation},
-        search_engine::CoreSearchEngine,
     },
 };
 
@@ -375,7 +374,6 @@ pub struct Session {
     /// Whether picking tabs counts as viewing them: only while the window is active, as the Mac app records viewing
     /// activity only while it is the active app. A tab's page changing counts always.
     viewing: bool,
-    search_engine: CoreSearchEngine,
     /// Today's headings and folders (`today.rs`), and Today as they last saw it, to tell a drag from other changes.
     today_groups: Vec<openarc_core::today_groups::CoreTodayGroup>,
     today_seen: Vec<openarc_core::today_groups::CoreTodaySpace>,
@@ -422,7 +420,6 @@ impl Session {
             shown: HashMap::new(),
             selection_history: Vec::new(),
             viewing: false,
-            search_engine: CoreSearchEngine::Google,
             today_groups: Vec::new(),
             unloaded: Default::default(),
             today_seen: Vec::new(),
@@ -701,7 +698,7 @@ impl Session {
 
     /// What typed text opens: its address, or a search for it.
     pub fn resolve(&self, text: &str) -> Option<CoreNavigationResolution> {
-        resolve_navigation(text.to_owned(), self.search_engine)
+        resolve_navigation(text.to_owned(), crate::ui::settings::prefs::search_engine())
     }
 
     /// The page's address. The blank page an engine starts every page on is no address of the tab's own, so

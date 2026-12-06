@@ -34,6 +34,23 @@ pub fn choice<'a>(key: &str, options: &[&'a str], default: &'a str) -> &'a str {
     options.iter().copied().find(|option| stored.as_deref() == Some(*option)).unwrap_or(default)
 }
 
+/// The search engine the address field and the command bar search with (Settings ▸ Profiles ▸ Search Engine), read
+/// each time, so a change shows at once.
+pub fn search_engine() -> openarc_core::web::search_engine::CoreSearchEngine {
+    use openarc_core::web::search_engine::CoreSearchEngine::*;
+    match text(key::SEARCH_ENGINE).as_deref() {
+        Some("microsoftBing") => MicrosoftBing,
+        Some("yahoo") => Yahoo,
+        Some("duckDuckGo") => DuckDuckGo,
+        Some("ecosia") => Ecosia,
+        Some("brave") => Brave,
+        Some("qwant") => Qwant,
+        Some("yandex") => Yandex,
+        Some("baidu") => Baidu,
+        _ => Google,
+    }
+}
+
 /// The keys, as `BrowserUserPreferencesStore.Key` and the classes that keep their own settings name them.
 pub mod key {
     pub const AUTOMATIC_UPDATES: &str = "browser.settings.automaticUpdatesEnabled";
