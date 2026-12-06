@@ -254,7 +254,21 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   brought the incognito window to the front after `--no-activate`; it stays behind now, as its other windows do.
 - Full screen: with the sidebar hidden the page fills the screen without insets or corners (`pageFillsScreen`), and
   the hover sidebar floats out over it. Unchecked live: full screen takes a desktop of its own on the person's
-  screen. Left: web-app windows (`BrowserWebAppRootView`).
+  screen.
+- Web-app windows (`BrowserWebAppRootView`). GPUI (`ui/web_app.rs`): the app's launcher starts the browser with
+  `--web-app-bundle=<bundle>`; the shell reads the bundle's `Info.plist` as the Mac app does (core:
+  `web_apps::web_app_configuration`) and opens the app's window alone, 1120 x 760 pt centered: its page in a rounded
+  frame 8 pt inside the window, under a 28 pt toolbar with the window controls, Back, Reload (Stop after 0.5 s), the
+  page's title (or its whole address with View ▸ Always Show Full URLs) in the middle, Extensions and More; in full
+  screen the toolbar goes unless View ▸ Always Show Toolbar in Full Screen. The app's own menus (App Info, Open in
+  Browser, Close Window ⌘W, Refresh and Force Refresh, View History) and More's menu (App Info, Copy URL, Open in
+  Browser, Uninstall, which moves the bundle to the Trash and quits). The Dock shows the app's icon; the session stays
+  in memory; a page the site opens shows over the one that opened it, and the window closes with its last page.
+  Steps `webapp-window`, `webapp-link` (a click on the page's link: Back turns on, the title follows), `webapp-back`
+  0.05 %; `webapp-menus` alike but for Enter Full Screen (GPUI's sits in View) and GPUI's window list. Left: zoom,
+  print, find and cast in More (unavailable), the extensions' control center (the button is off), installing a site
+  from the shell (File ▸ Install Current Site as App), and both interfaces' apps outlive their closed window in the
+  check (the engine keeps running), unexplained yet.
 
 ### Sidebar header and site controls
 
@@ -502,8 +516,16 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
 - Dragging the address out of the address row (`BrowserPageLinkDrag`). GPUI: past 4 pt the window starts an AppKit
   dragging session with the page's link, title and recorded icon in the same capsule; a click still opens the
   command bar.
-- Who is driving a window (`BrowserAgentPresenceView`, the stop button) is not in the shell: it does not serve the
-  agent socket (`openarc` CLI and MCP), so no agent can drive it yet.
+- Agents (`openarc` CLI and MCP, [agent-access.md](agent-access.md)). GPUI (`src/agent/`, core `agent::sessions`):
+  the shell serves the same socket and protocol while agent access is on, through the engine's DevTools: status,
+  tabs, profiles, open, select, here, close, navigate, back, forward, reload, read, snapshot (refs, `--diff`), click,
+  dblclick, fill, type, press, scroll, hover, choose, check, uncheck, screenshot, pdf, viewport, eval, wait, dialog,
+  spaces, space new, select and update, pin, batch, each agent session's own background tabs, and the changes report.
+  The first request of a program asks the person in the same alert (Allow, Allow Once, Don't Allow), remembered in
+  the same defaults; while an agent acts, the window shows the pill naming it with the app's icon and Stop, which
+  turns agent access off. A socket another app already answers on is left to it. Steps `agent-consent` 0.0 %,
+  `agent-presence` 0.5 %, `agent-presence-gone` 0.4 %, through each copy's own `openarc` on its own socket. Left:
+  sign-ins, userscripts, themes and plugins commands, history, notes and downloads.
 - Group Tabs by Topic, Max's Tidy Tabs without a click: it needs Apple Intelligence, as Tidy Tabs does, so the
   shell runs it no more than the Mac app does where Apple Intelligence is unavailable.
 

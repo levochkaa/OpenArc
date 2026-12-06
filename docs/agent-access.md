@@ -63,6 +63,10 @@ Every command has a tool (`browser_snapshot`, `browser_click`, `browser_history`
 
 Limits: a program that can already read this user's files can also talk to the socket, so the setting trusts everything the user runs; that includes the history, notes and cookies above. Incognito windows are out of reach, their history and notes too. A tab must be on screen for a screenshot to be reliable.
 
+## The GPUI shell
+
+The GPUI shell ([gpui-shell.md](gpui-shell.md)) serves the same socket and protocol on macOS (`Desktop/openarc-shell/src/agent`), with the same consent question, remembered agents and pill; it never takes over a socket another app already answers on, and the AppKit interface doesn't either. Sign-ins, userscripts, themes, plugins, history, notes and downloads are not served there yet.
+
 ## Engines
 
 The commands work alike on every engine. Chromium pages (CEF, the Chrome engine) answer DevTools' DOM, accessibility
