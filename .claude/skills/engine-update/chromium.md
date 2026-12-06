@@ -29,12 +29,13 @@ script/chromium_watch.sh merged          # the host's merged set into Chromium/c
 git diff --stat -- Chromium/chromium_src
 ```
 
-Every file in `Chromium/chromium_src` is a full copy of an upstream file (Chromium with CEF's patches, or CEF itself) with OpenArc's changes; `cef/patch/patches/*.patch` are CEF's own patches with OpenArc's changes folded in. The host merged each override three ways: `old-upstream` (the file at the old base), `openarc` (the override), `new-upstream` (the file at the new base). On the host, `<work_dir>/base/<path>` and `<work_dir>/theirs/<path>` hold the two upstream files; `ssh wsl cat <work_dir>/base/<path>` or `rsync` them here to diff.
+Every file in `Chromium/chromium_src` is a full copy of an upstream file (Chromium with CEF's patches, or CEF itself) with OpenArc's changes, except OpenArc's own files that were never upstream (`third_party/blink/renderer/platform/graphics/openarc_boost_colors.*`); `cef/patch/patches/*.patch` are CEF's own patches with OpenArc's changes folded in. The host merged each override three ways: `old-upstream` (the file at the old base), `openarc` (the override), `new-upstream` (the file at the new base). On the host, `<work_dir>/base/<path>` and `<work_dir>/theirs/<path>` hold the two upstream files; `ssh wsl cat <work_dir>/base/<path>` or `rsync` them here to diff.
 
 For each override, by its `merge` state:
 
 | State | What to do |
 | --- | --- |
+| `openarc-own` | OpenArc's own file, carried over as is. Check that the code it calls still exists in the new tree. |
 | `upstream-unchanged`, `same-as-upstream`, `merged` | Read `git diff` of the file anyway. A clean text merge can still be wrong where upstream changed the code around an OpenArc change. |
 | `conflict` | Resolve the diff3 markers. |
 | `removed-upstream`, `no-base` | Upstream moved or deleted the file: find where the code went in the new tree (`ssh wsl 'cd ~/cef-mac/chromium/src && git grep -n <symbol>'`), move the override there and delete the old one. |

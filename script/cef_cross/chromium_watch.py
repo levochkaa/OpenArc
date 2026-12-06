@@ -574,7 +574,10 @@ def merge_overrides(ours: Path, base: Path, theirs: Path, out: Path) -> dict:
         entry = {"path": rel}
         result = o.read_bytes()
         applies = True
-        if not t.is_file():
+        if not t.is_file() and not b.is_file():
+            # Never upstream: a file of OpenArc's own (openarc_boost_colors.cc).
+            entry["state"] = "openarc-own"
+        elif not t.is_file():
             entry["state"] = "removed-upstream"
             applies = False
         elif not b.is_file():
