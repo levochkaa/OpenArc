@@ -261,8 +261,9 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   a tab with sound shows AppKit's speaker between its icon and its title, which mutes it (a crossed-out one plays it
   again), and the menu's Mute or Unmute, through the engine's `setAudioMuted`. The `audio-*` steps play a tone just
   above the level Chrome counts as sound (its page is `audio.html`, muted in the next step); both interfaces show
-  the speaker for it. Left: Edit Pinned URL…, the Split View items; the menu of Easels;
-  the menu on Windows and Linux.
+  the speaker for it. An Easel's row has its own menu (icon, rename, split, duplicate and move, then Remove Easel
+  from Sidebar and Delete Easel… with the Mac app's question). Left: Edit Pinned URL…, the Split View items; the
+  menu on Windows and Linux.
 
 ### Pinned section, Favorites, folders
 
@@ -340,7 +341,7 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   0.25 s); Space creation (`BrowserSpaceCreationView`), icons (`BrowserSpaceIconCatalog`), profiles per Space. GPUI:
   dots that switch Spaces at once. The + over the dock opens the floating menu (`window/create.rs`,
   `ui/floating_menu.rs`) where AppKit's opens, its tail on the button and its plus turned into a cross (`create-menu`
-  6.4 %: New Easel and New Boost show unavailable, as the shell has neither; New Note makes a note; New Split is Add Split
+  6.0 %: New Boost shows unavailable, as the shell has none; New Easel and New Note make one; New Split is Add Split
   View; 6.9 % in a whole run: AppKit's card capture takes in the window under the card's transparent corners, there a
   selected row and the mini player, where GPUI's panel is a window of its own and its capture shows none of it). New Space (that
   menu and Spaces ▸ New Space…) slides in the page after the last Space with the Favorites and the address row
@@ -452,8 +453,10 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   a row, each picture made small with ImageIO (`thumbnail_png`, as `BrowserImageThumbnailer`) and fitted in a
   white frame; a click opens it, its menu shows it in Finder (`library-media` 0.3 %: the scenario hides
   Documents, Desktop and screenshots, whose reading would stop a copy on a permission prompt, and puts two
-  pictures in the run's downloads). Easels, Boosts and Mobile show the empty state, as the shell has none of
-  them.
+  pictures in the run's downloads). Easels shows a card per Easel, the latest changed first: a framed panel with the
+  pink Easel mark over its bold name (three lines at most); a click opens it, its menu has Open and Delete Easel…
+  (`easel-library` 0.4 %; the fixture's run starts with none, so `library-easels` shows the empty state). Boosts and
+  Mobile show the empty state, as the shell has neither.
 - Notes (`BrowserNoteEditorView`). GPUI: a tab at `openarc://notes/<id>` loads no page; the note's editor
   (`ui/note_editor.rs`, `window/notes.rs`) fills its page's frame or its Split View pane. The notes are the profile
   database's, read and written through the core's store (`notes.rs`), so both interfaces open the same notes; the
@@ -484,7 +487,38 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   and the text services, Import Notes… and Export Notes… (shown unavailable), New Note in the command bar's
   commands, and a note open in two windows following another's edits (the shell has one window). The "…" menu and the
   delete sheet are the system's, unchecked against AppKit's in the harness.
-- Easels and Boosts editors; Settings; About; onboarding; import; task manager; picture in picture.
+- Easels (`BrowserEaselView`, `BrowserEaselEditor`). GPUI: a tab at `openarc://easel/<id>` loads no page; the canvas
+  (`ui/easel_editor.rs`, `window/easels.rs`) fills its page's frame, cut to its corners, or its Split View pane.
+  Easels are the Mac app's files, `Easels/<id>/easel.json` beside the session and their pictures in `images/`,
+  read and written through the core's format (`easels.rs`), so both interfaces open the same drawings; the editor's
+  geometry (palette colors, each font's sizes and line heights, corner and arrow-end drags, alignment guides, hit
+  testing, new shapes, pen strokes, arrow heads) is the core's `easels::geometry`, which the Mac editor calls too.
+  The canvas is 1000 Easel points wide, scaled to the view, scrolling 400 points past its last object. Tools in the
+  bottom-left panel (Select, Image, Text, Circle, Rectangle, Arrow, Pen and their keys V, T, O, R, A, P; the
+  pen's key shows while it is on) and the capture button; Share in the bottom-right one. Shapes dragged out or made
+  by a click at 150 points, Shift keeping a square; arrows and pen strokes; text typed in place in the clean,
+  hip, fancy (New York) and mono (SF Mono) fonts at five styles, centered unless body text, its box growing with
+  its lines; pictures dropped, pasted or chosen with Image (at most 2400 pixels on their long side), page captures
+  with their rounded frame, Live badge, and on hover their page's name and open arrow. Selection with its outline
+  and handles, moving with dashed alignment guides (⌘ to skip them), corner resizing (Shift or a picture keeps the
+  shape), arrow ends dragged, arrows and Shift-arrows moving by 1 and 10 points, Delete, Return to type, Escape;
+  the color picker over a selected shape and the text menu (+, Aa, −) beside selected text; the object menu
+  (Open Page, Copy Page Link, Update from the Page, Use as Easel Title, Bring to Front, Send to Back, Delete, Cut,
+  Copy, Paste, Duplicate) and the canvas menu (Paste, Color Palette, Use Alignment Guides). Every change is one
+  undo step (⌘Z, ⇧⌘Z; typing has its own while it lasts) and is saved at once. File ▸ New Easel, ⌃⇧E and the +
+  menu pin a tab after the Space's last pinned tab with the title selected to type; the row takes the Easel's title
+  and its symbol, a rename of the row renames the Easel; Window ▸ View Easels… opens the Library's Easels.
+  `new-easel` 0.4 %, `easel-title-typed` 0.4 %, `easel-title-selected` 0.4 %, `easel-title-moved` 0.4 %,
+  `easel-title-larger` 0.4 %, `easel-font-hip` 0.4 %, `easel-font-fancy` 0.6 %, `easel-font-mono` 0.6 %,
+  `easel-tool` 0.3 %, `easel-rectangle` 0.3 %, `easel-rectangle-moved` 0.3 % (pointer), `easel-library` 0.4 %.
+  Comparing them found two AppKit bugs, fixed there: no tool showed selected until another was picked, and Escape
+  out of typing left the canvas without the keyboard, so arrows and Delete did nothing. Not yet: Share via…, Save as
+  Image… and Copy as Image (shown unavailable: the shell cannot draw the Easel's text into a picture off screen),
+  the capture button's outline on the page beside (the shell has no area capture; without a page beside, it opens
+  the split's command bar as AppKit does) and live captures refreshing from their page (both need the engine's
+  region capture), tool tooltips, the cards' press scale, and the color picker, text menu, menus, typing and drops
+  checked against AppKit in the harness (they need the pointer).
+- Boosts editors; Settings; About; onboarding; import; task manager; picture in picture.
 - The mini players over the footer (`BrowserMiniPlayerNSView`): a page with sound in the background, a call or a
   video gets a row with its controls above the dock, and the list ends above it. GPUI: `window/mini_player.rs` over
   `media.rs` (the model's `BrowserTabMedia`: start order, Close until it plays again, two at most, calls first, no
