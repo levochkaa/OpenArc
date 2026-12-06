@@ -30,6 +30,15 @@ enum BrowserRuntimeIdentity {
         suffix.map { "Session-\($0)" } ?? "Session"
     }
 
+    /// The keychain service a copy started with `--runtime-suffix` keeps its own items under, so a check's copy
+    /// never reads the person's saved passwords, addresses or cards (which would ask for the keychain password).
+    static func keychainService(
+        _ service: String,
+        suffix: String? = BrowserRuntimeIdentity.suffix(arguments: ProcessInfo.processInfo.arguments),
+    ) -> String {
+        suffix.map { "\(service).runtime-\($0)" } ?? service
+    }
+
     private static func sanitize(_ rawSuffix: String) -> String? {
         let allowedCharacters =
             CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_.")

@@ -30,3 +30,17 @@ import Testing
     #expect(BrowserRuntimeIdentity.rootCacheDirectoryName(suffix: "worktree-123") == "CEF-worktree-123")
     #expect(BrowserRuntimeIdentity.sessionDirectoryName(suffix: "worktree-123") == "Session-worktree-123")
 }
+
+@Test func runtimeIdentityKeepsKeychainServicesWithoutSuffix() {
+    #expect(
+        BrowserRuntimeIdentity.keychainService("com.levochkaa.OpenArc.passwords.Default", suffix: nil)
+            == "com.levochkaa.OpenArc.passwords.Default",
+    )
+}
+
+@Test func runtimeIdentityIsolatesKeychainServicesWithSuffix() {
+    #expect(
+        BrowserRuntimeIdentity.keychainService("com.levochkaa.OpenArc.addresses.Default", suffix: "parity-appkit")
+            == "com.levochkaa.OpenArc.addresses.Default.runtime-parity-appkit",
+    )
+}

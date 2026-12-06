@@ -324,7 +324,10 @@ struct BrowserPlugin: Equatable {
     func value(_ plugin: String, _ setting: CorePluginSetting) -> Any {
         switch setting.kind {
         case "toggle": registry.plugins[plugin]?.toggles[setting.key] ?? setting.defaultOn
-        case "secret": Self.keychainRead(service: "OpenArc plugin setting \(plugin)", account: setting.key) ?? ""
+        case "secret": Self.keychainRead(
+                service: BrowserRuntimeIdentity.keychainService("OpenArc plugin setting \(plugin)"),
+                account: setting.key,
+            ) ?? ""
         default: registry.plugins[plugin]?.values[setting.key] ?? setting.defaultText ?? ""
         }
     }
@@ -333,7 +336,7 @@ struct BrowserPlugin: Equatable {
         switch setting.kind {
         case "toggle": registry.plugins[plugin, default: Record()].toggles[setting.key] = value as? Bool ?? false
         case "secret": Self.keychainWrite(
-                service: "OpenArc plugin setting \(plugin)",
+                service: BrowserRuntimeIdentity.keychainService("OpenArc plugin setting \(plugin)"),
                 account: setting.key,
                 value: value as? String ?? "",
             )

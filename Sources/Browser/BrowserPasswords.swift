@@ -56,7 +56,7 @@ struct BrowserKeychainPasswordStore: BrowserPasswordStoring {
     let service: String
 
     init(profileID: String) {
-        self.service = "com.levochkaa.OpenArc.passwords." + profileID
+        self.service = BrowserRuntimeIdentity.keychainService("com.levochkaa.OpenArc.passwords." + profileID)
     }
 
     func allLogins() -> [BrowserSavedLogin] {
@@ -166,7 +166,8 @@ struct BrowserKeychainCardStore: BrowserCardStoring {
     init(profileID: String) {
         self.query = [
             kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: "com.levochkaa.OpenArc.cards." + profileID,
+            kSecAttrService as String: BrowserRuntimeIdentity
+                .keychainService("com.levochkaa.OpenArc.cards." + profileID),
             kSecAttrAccount as String: "cards",
         ]
     }
@@ -224,7 +225,9 @@ struct BrowserKeychainAddressStore: BrowserAddressStoring {
     init(profileID: String) {
         self.query = [
             kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: "com.levochkaa.OpenArc.addresses." + profileID,
+            kSecAttrService as String: BrowserRuntimeIdentity.keychainService(
+                "com.levochkaa.OpenArc.addresses." + profileID,
+            ),
             kSecAttrAccount as String: "addresses",
         ]
     }
