@@ -210,7 +210,10 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
 - The site toolbar over the page (⇧⌘D) and the bookmarks bar (`BrowserBookmarksBarNSView`).
 - Current-URL action visibility (0.15 s in, 0.12 s out), the trailing URL mask. GPUI: while the pointer is over the
   sidebar of the key window, Copy Link (⇧⌘C) and the site's controls (AppKit's drawn glyph) fade in at the address
-  row's end and the address fades out before them. Left: the site control center the second button opens.
+  row's end and the address fades out before them. Without a page the search prompt and its magnifier slide in
+  from where the address started, and the address slides back from where the prompt was, the magnifier leaving past
+  the row's edge (0.2 s; `address-slide-out`, `address-slide-in` 0.1 %, both curves within a frame or two). Left: the
+  site control center the second button opens.
 - Chrome button press spring (0.23 s / 0.72), hover ease-out 0.1 s. GPUI: both, with AppKit's press effects
   (compress, turn, nudge) and Reload and Stop dissolving into each other; Copy Link's link turns into a check (0.4 s,
   the check arriving after a pause), held 1.2 s, and back (0.3 s), as AppKit's.
@@ -309,8 +312,13 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   takes its axis from its first moving point, leaning sideways; the pages follow at half the fingers' distance with
   AppKit's rubber band past the ends; a quick swipe (under 0.5 s) turns the page, a slow one has to pass the middle,
   and the pages go on from where the fingers left them; on the first Space a swipe right pulls the Library in
-  (`swipe-next`, `swipe-back` 0.1 %: `ax swipe` posts a phased trackpad gesture through the system's event stream,
-  so they are pointer steps). GPUI does not tell a gesture's momentum from a wheel, so the pager takes only
+  (`swipe-next` 0.1 %, `swipe-back` 0.8 %: `ax swipe` posts a phased trackpad gesture through the system's event
+  stream, so they are pointer steps; after `swipe-back` the pointer rests on a row, which GPUI shows hovered and
+  AppKit does not until the pointer moves). Past the last Space the page gives way against a softer band (limit
+  110 pt) and the circle with a plus sits in the gap, its ring filling over 150 swipe points; full, it fills and pops
+  with the trackpad's level-change tap (`browser.settings.hapticFeedbackEnabled`), and letting go slides on to the new
+  Space's page; a swipe back from there returns to the last Space (`swipe-new-space` 0.4 %, `swipe-new-space-back`
+  0.1 %). GPUI does not tell a gesture's momentum from a wheel, so the pager takes only
   gestures that begin over it.
 - Space header row and its menu (GPUI: the menu item for item, `space-menu`: Change Space Icon… with the picker, New
   Folder, Rename Space…, Edit Theme Color…, Export into Folder, Manage Spaces… (the Library on Spaces,
@@ -332,10 +340,12 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   dots that switch Spaces at once. The + over the dock opens the floating menu (`window/create.rs`,
   `ui/floating_menu.rs`) where AppKit's opens, its tail on the button and its plus turned into a cross (`create-menu`
   6.8 %: New Easel, New Boost and New Note show unavailable, as the shell has none of them; New Split is Add Split
-  View). New Space (that
+  View; 7.1 % in a whole run, where AppKit's mini player for the page with sound shows past the menu's corner). New Space (that
   menu and Spaces ▸ New Space…) slides in the page after the last Space with the Favorites and the address row
   hidden: the picture the system draws, the name with its icon (the icon picker), Profile, Choose a Theme (the
-  theme editor), Create Space and Cancel (`new-space` 0.7 %, `new-space-named` 0.6 %, `new-space-created` 0.1 %).
+  theme editor), Create Space and Cancel (`new-space` 0.4 %, `new-space-named` 0.3 %, `new-space-created` 0.1 %;
+  2.3 % and 2.2 % in a whole run, where AppKit's mini player stands over the footer and the page ends above it). The
+  window shows the new Space's theme while the page is up, none until one is chosen.
   The profile is the window's only one: the shell has no profiles yet.
 - Theme editor (`BrowserSpaceThemeEditor`). GPUI: `ui/theme_editor.rs`, from the Space menu and Spaces ▸ Edit Theme…:
   the pad with its dot grid and knobs (the key one grows under the pointer, knobs glide 0.25 s to a chosen swatch or
@@ -443,6 +453,9 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   pictures in the run's downloads). Easels, Boosts and Mobile show the empty state, as the shell has none of
   them.
 - Notes, Easels and Boosts editors; Settings; About; onboarding; import; task manager; picture in picture.
+- The mini players over the footer (`BrowserMiniPlayerNSView`): a page with sound in the background, a call or a
+  video gets a row with its controls above the dock, and the list ends above it. GPUI has none yet; once the
+  `audio-*` steps' page plays, AppKit shows one in every later step that sees the footer.
 - The app menus and every shortcut of `BrowserKeyboardShortcuts` (the shortcut editor, non-Latin layouts through
   the physical-key monitor). GPUI: the menus list AppKit's items in its order with its shortcuts (`app-menus` reads
   both menu bars over accessibility: 0.0 %). What the shell does works:
