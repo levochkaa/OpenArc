@@ -183,6 +183,9 @@ enum BrowserEaselFont: String, Codable, CaseIterable {
     func font(style: BrowserEaselTextStyle, scale: CGFloat) -> NSFont {
         let (size, weight) = metrics(for: style)
         let pointSize = max(size * scale, 1)
+        if let bundled = BrowserEaselBundledFont.font(for: self, size: pointSize, weight: weight) {
+            return bundled
+        }
         switch self {
         case .clean, .hip:
             return .systemFont(ofSize: pointSize, weight: weight)
@@ -193,6 +196,57 @@ enum BrowserEaselFont: String, Codable, CaseIterable {
             let descriptor = base.fontDescriptor.withDesign(.serif) ?? base.fontDescriptor
             return NSFont(descriptor: descriptor, size: pointSize) ?? base
         }
+    }
+}
+
+// MARK: - BrowserEaselBundledFont
+
+/// The faces Hip, Fancy and Mono are set in (Inter, EB Garamond, Space Mono),
+/// shipped with the app; nil when they are missing, and the system's stand in.
+enum BrowserEaselBundledFont {
+    // MARK: Private
+
+    private static let registered: Void = {
+        let urls = ["Inter", "EBGaramond", "SpaceMono-Regular", "SpaceMono-Bold"]
+            .compactMap { Bundle.main.url(forResource: $0, withExtension: "ttf") }
+        CTFontManagerRegisterFontURLs(urls as CFArray, .process, false, nil)
+    }()
+
+    // MARK: Internal
+
+    static func font(for font: BrowserEaselFont, size: CGFloat, weight: NSFont.Weight) -> NSFont? {
+        _ = registered
+        switch font {
+        case .clean:
+            return nil
+        case .hip:
+            return variable(family: "Inter", size: size, weight: weight)
+        case .fancy:
+            return variable(family: "EB Garamond", size: size, weight: weight)
+        case .mono:
+            return NSFont(name: weight >= .semibold ? "SpaceMono-Bold" : "SpaceMono-Regular", size: size)
+        }
+    }
+
+    /// A variable face at the CSS weight that matches `weight`.
+    private static func variable(family: String, size: CGFloat, weight: NSFont.Weight) -> NSFont? {
+        let base = NSFontDescriptor(fontAttributes: [.family: family])
+        guard let font = NSFont(descriptor: base, size: size), font.familyName == family else { return nil }
+        let cssWeight: Double =
+            switch weight {
+            case ..<NSFont.Weight.light: 200
+            case ..<NSFont.Weight.regular: 300
+            case ..<NSFont.Weight.medium: 400
+            case ..<NSFont.Weight.semibold: 500
+            case ..<NSFont.Weight.bold: 600
+            case ..<NSFont.Weight.heavy: 700
+            case ..<NSFont.Weight.black: 800
+            default: 900
+            }
+        // The `wght` axis.
+        let axis = NSNumber(value: 0x7767_6874)
+        let descriptor = font.fontDescriptor.addingAttributes([.variation: [axis: cssWeight]])
+        return NSFont(descriptor: descriptor, size: size) ?? font
     }
 }
 
