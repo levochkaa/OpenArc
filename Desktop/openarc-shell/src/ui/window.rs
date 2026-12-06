@@ -615,7 +615,7 @@ impl BrowserWindow {
         if Self::is_first_window(cx) {
             this.start_control(window, cx);
         }
-        this.start_page_extras(window, cx);
+        Self::start_page_extras(cx);
         this._activation = Some(cx.observe_window_activation(window, |this, window, cx| {
             this.session.set_viewing(window.is_window_active());
             this.schedule_save(cx);

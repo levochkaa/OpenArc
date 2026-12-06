@@ -41,8 +41,6 @@ pub(super) struct PageExtrasState {
     recently_closed: RefCell<Option<(u64, Vec<(String, String)>)>>,
     /// The page the window last offered through Handoff, and whether it was the key window then.
     handoff: Option<(Option<(String, String)>, bool)>,
-    watch_task: Option<Task<()>>,
-    links_task: Option<Task<()>>,
     /// A press on New Tab held long enough lists the closed tabs instead of opening the command bar.
     new_tab_hold: Option<Task<()>>,
     new_tab_held: bool,
@@ -51,21 +49,28 @@ pub(super) struct PageExtrasState {
 }
 
 impl BrowserWindow {
-    /// The first window takes the pages other devices and Notify Me's notifications open, and checks the due
-    /// watches while it runs.
-    pub(super) fn start_page_extras(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    /// Once for the app, with its first window: pages other devices hand over and Notify Me's clicked notifications
+    /// open in the front window, and the due watches are checked while the shell runs.
+    pub(super) fn start_page_extras(cx: &mut gpui::App) {
+        static STARTED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+        if STARTED.swap(true, std::sync::atomic::Ordering::SeqCst) {
+            return;
+        }
         let (sender, receiver) = async_channel::unbounded::<String>();
         openarc_native::page_tools::handle_links(move |url| {
             let _ = sender.try_send(url);
         });
-        self.page_extras.links_task = Some(cx.spawn_in(window, async move |this, cx| {
+        cx.spawn(async move |cx| {
             while let Ok(url) = receiver.recv().await {
-                if this.update_in(cx, |this, window, cx| this.open_link_in_new_tab(&url, window, cx)).is_err() {
-                    break;
-                }
+                cx.update(|cx| {
+                    if let Some(front) = Self::front_window(cx) {
+                        front.update(cx, |this, window, cx| this.open_link_in_new_tab(&url, window, cx)).ok();
+                    }
+                });
             }
-        }));
-        self.page_extras.watch_task = Some(cx.spawn(async move |_, cx| {
+        })
+        .detach();
+        cx.spawn(async move |cx| {
             loop {
                 for watch in page_watches::due() {
                     let checked = watch.clone();
@@ -82,7 +87,8 @@ impl BrowserWindow {
                 }
                 cx.background_executor().timer(WATCH_INTERVAL).await;
             }
-        }));
+        })
+        .detach();
     }
 
     /// A page from another device or a clicked notification: a new tab, shown.
