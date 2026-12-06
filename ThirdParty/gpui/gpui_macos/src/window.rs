@@ -702,6 +702,9 @@ struct MacWindowState {
     // the titlebar or delay titlebar clicks (a delay first observed on macOS 27). Such
     // windows draw their own titlebar and move the window via `start_window_move`.
     app_owns_titlebar_drag: bool,
+    // Where, in window coordinates from the top left, the app's content takes titlebar
+    // clicks itself rather than letting AppKit drag the window from there.
+    titlebar_opaque_rect: Option<Bounds<Pixels>>,
     fullscreen_restore_bounds: Bounds<Pixels>,
     is_exiting_fullscreen: bool,
     simple_fullscreen_state: Option<SimpleFullscreenState>,
@@ -1220,6 +1223,7 @@ impl MacWindow {
                     external_files_dragged: false,
                     first_mouse: false,
                     app_owns_titlebar_drag,
+                    titlebar_opaque_rect: None,
                     fullscreen_restore_bounds: Bounds::default(),
                     is_exiting_fullscreen: false,
                     simple_fullscreen_state: None,
@@ -2465,6 +2469,10 @@ impl PlatformWindow for MacWindow {
                 })
             })
             .detach();
+    }
+
+    fn set_titlebar_opaque_rect(&self, rect: Option<Bounds<Pixels>>) {
+        self.0.lock().titlebar_opaque_rect = rect;
     }
 
     fn start_window_move(&self) {
@@ -3981,12 +3989,25 @@ extern "C" fn accepts_first_mouse(this: &AnyObject, _: Sel, _: *mut AnyObject) -
 extern "C" fn opaque_rect_for_window_move_when_in_titlebar(this: &AnyObject, _: Sel) -> NSRect {
     let zero_rect = NSRect::new(NSPoint::new(0., 0.), NSSize::new(0., 0.));
     let window_state = unsafe { get_window_state(this) };
-    let app_owns_titlebar_drag = window_state.as_ref().lock().app_owns_titlebar_drag;
+    let (app_owns_titlebar_drag, opaque_rect) = {
+        let lock = window_state.as_ref().lock();
+        (lock.app_owns_titlebar_drag, lock.titlebar_opaque_rect)
+    };
     if app_owns_titlebar_drag {
-        unsafe { msg_send![this, bounds] }
-    } else {
-        zero_rect
+        return unsafe { msg_send![this, bounds] };
     }
+    let Some(rect) = opaque_rect else {
+        return zero_rect;
+    };
+    // The view is not flipped: AppKit counts up from its bottom.
+    let bounds: NSRect = unsafe { msg_send![this, bounds] };
+    NSRect::new(
+        NSPoint::new(
+            f64::from(rect.origin.x),
+            bounds.size.height - f64::from(rect.origin.y) - f64::from(rect.size.height),
+        ),
+        NSSize::new(f64::from(rect.size.width), f64::from(rect.size.height)),
+    )
 }
 
 extern "C" fn character_index_for_point(this: &AnyObject, _: Sel, position: NSPoint) -> NSUInteger {

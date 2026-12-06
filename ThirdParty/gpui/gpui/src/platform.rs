@@ -1470,6 +1470,9 @@ pub trait PlatformWindow: HasWindowHandle + HasDisplayHandle {
     fn request_decorations(&self, _decorations: WindowDecorations) {}
     fn show_window_menu(&self, _position: Point<Pixels>) {}
     fn start_window_move(&self) {}
+    /// macOS: the part of the titlebar strip, in window coordinates, whose clicks the app takes
+    /// instead of AppKit dragging the window from there.
+    fn set_titlebar_opaque_rect(&self, _rect: Option<Bounds<Pixels>>) {}
     fn can_start_external_drag(&self) -> bool {
         false
     }

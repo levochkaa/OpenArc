@@ -3636,6 +3636,12 @@ impl Window {
         self.platform_window.start_window_move()
     }
 
+    /// On macOS, the part of the titlebar strip, in window coordinates, whose clicks the app takes
+    /// itself instead of AppKit dragging the window from there; `None` leaves the whole strip to AppKit.
+    pub fn set_titlebar_opaque_rect(&self, rect: Option<Bounds<Pixels>>) {
+        self.platform_window.set_titlebar_opaque_rect(rect)
+    }
+
     /// When using client side decorations, set this to the width of the invisible decorations (Wayland and X11)
     pub fn set_client_inset(&mut self, inset: Pixels) {
         self.client_inset = Some(inset);
