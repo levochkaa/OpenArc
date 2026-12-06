@@ -611,6 +611,35 @@ import Testing
         #expect(model.boostZapSession == nil)
         #expect(driver.evaluatedScripts.last?.code == BrowserBoostScript.zapStopScript)
     }
+
+    @Test func theEditorPanelGrowsWithItsControls() throws {
+        let (model, _) = makeBoostModel(urls: ["https://example.com"])
+        let window = NSWindow(
+            contentRect: NSRect(x: 100, y: 100, width: 1200, height: 800),
+            styleMask: [.titled],
+            backing: .buffered,
+            defer: false,
+        )
+        let controller = BrowserBoostEditorPanelController(model: model, host: "example.com", parent: window)
+        controller.show()
+        let panel = try #require(controller.editor.view.window)
+        let before = panel.frame
+        controller.editor.toggleAdvancedColors()
+        #expect(panel.frame.height == controller.editor.preferredContentSize.height)
+        #expect(panel.frame.height > before.height, "The sliders show under the tools")
+        #expect(panel.frame.maxY == before.maxY, "The top stays put")
+        #expect(controller.editor.view.frame.height == panel.frame.height)
+        controller.close()
+    }
+
+    @Test func anEditorButtonThatCannotBePressedDimsAtOnce() {
+        let button = BrowserBoostEditorButton(symbol: "nosign", style: .filled)
+        #expect(button.alphaValue == 1)
+        button.isInteractionEnabled = false
+        #expect(button.alphaValue == 0.45)
+        button.isInteractionEnabled = true
+        #expect(button.alphaValue == 1)
+    }
 }
 
 // MARK: - Model fixture

@@ -599,6 +599,11 @@ final class BrowserBoostEditorButton: BrowserNativePressableView {
         case leading
     }
 
+    /// A button that cannot be pressed shows so at once, not only after the pointer passes over it.
+    override var isInteractionEnabled: Bool {
+        didSet { if isInteractionEnabled != oldValue { interactionChanged() } }
+    }
+
     // MARK: Internal
 
     var title: String {
