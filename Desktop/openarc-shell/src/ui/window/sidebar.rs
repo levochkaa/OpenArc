@@ -286,6 +286,25 @@ fn ghost_row(ghost: &RowGhost, key: &str, width: Pixels, theme: &Theme) -> AnyEl
 
 /// A page's recorded site icon, or the sidebar's plain rounded square without one.
 pub(super) fn page_icon(url: &str, theme: &Theme) -> AnyElement {
+    // A note shows the note symbol in the internal pages' blue, fitted to the icon's square.
+    if crate::notes::note_id(url).is_some() {
+        let glyph = crate::ui::symbols::symbol("note.text", 13., crate::ui::symbols::Weight::Semibold);
+        let side = f32::from(theme::FAVICON_SIZE);
+        let scale = (side / f32::from(glyph.size.width)).min(side / f32::from(glyph.size.height));
+        return div()
+            .size_full()
+            .flex()
+            .items_center()
+            .justify_center()
+            .child(
+                gpui::svg()
+                    .path(glyph.path)
+                    .w(glyph.size.width * scale)
+                    .h(glyph.size.height * scale)
+                    .text_color(theme.internal_page_icon),
+            )
+            .into_any_element();
+    }
     match favicons::icon(url) {
         Some(image) => gpui::img(image).size_full().into_any_element(),
         None => fallback_icon(theme),

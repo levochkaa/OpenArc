@@ -53,8 +53,22 @@ pub enum CommandBarMode {
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Suggestion {
-    Open { url: String, title: String, search: bool },
-    SwitchToTab { tab: TabId, title: String, url: String },
+    Open {
+        url: String,
+        title: String,
+        search: bool,
+    },
+    SwitchToTab {
+        tab: TabId,
+        title: String,
+        url: String,
+    },
+    /// A note whose title or text match: its title, and a line of its text around the match.
+    Note {
+        note: String,
+        title: String,
+        detail: Option<String>,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -147,7 +161,7 @@ impl CommandBar {
         let white: gpui::Rgba = gpui::white().into();
         let page_icon = match suggestion {
             Suggestion::SwitchToTab { url, .. } | Suggestion::Open { url, search: false, .. } => favicons::icon(url),
-            Suggestion::Open { .. } => None,
+            Suggestion::Open { .. } | Suggestion::Note { .. } => None,
         };
         let (symbol_name, title, detail, switches) = match suggestion {
             Suggestion::Open { title, search, .. } => (
@@ -159,6 +173,13 @@ impl CommandBar {
             ),
             // An open tab shows only its title, with Switch to Tab.
             Suggestion::SwitchToTab { title, .. } => ("globe", title.clone(), String::new(), true),
+            // "Title — detail", the detail after a dash.
+            Suggestion::Note { title, detail, .. } => (
+                "note.text",
+                title.clone(),
+                detail.as_ref().map(|detail| format!("— {detail}")).unwrap_or_default(),
+                false,
+            ),
         };
         let glyph = symbol(symbol_name, 14., Weight::Regular);
         let arrow = symbol("arrow.right", 13., Weight::Medium);
@@ -314,6 +335,7 @@ impl Render for CommandBar {
         let field_symbol = match self.suggestions.get(self.selected) {
             _ if self.query(cx).is_empty() => "magnifyingglass",
             Some(Suggestion::Open { search: true, .. }) | None => "magnifyingglass",
+            Some(Suggestion::Note { .. }) => "note.text",
             Some(_) => "globe",
         };
         let magnifier = symbol(field_symbol, 18., Weight::Semibold);

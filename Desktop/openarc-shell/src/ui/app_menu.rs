@@ -10,10 +10,10 @@ use super::{
         AddSplitView, BringAllToFront, ChangeSpaceProfile, ClearToday, CloseSplitPane, CloseTab, CloseWindow,
         CollapseAllFolders, CopyUrl, CopyUrlAsMarkdown, DuplicateTab, EditSpaceTheme, EnterFullScreen,
         ExpandAllFolders, ExpandCurrentSplit, FindInPage, GoBack, GoForward, HideApp, HideOtherApps, ManageSpaces,
-        MinimizeWindow, NewFolder, NewSpace, NewTab, NextSpace, NextTab, OpenLocation, PreviousSpace, PreviousTab,
-        Quit, Reload, RenameSpace, RenameTab, ResetTab, SelectSpace, SeparateFromSplit, SeparateSplit, ShowAllApps,
-        StopLoading, ToggleOpenPinnedTabs, ToggleSidebar, ToggleSplitOrientation, UnpinTab, ViewDownloads, ViewLibrary,
-        ViewMedia, ZoomWindow,
+        MinimizeWindow, NewFolder, NewNote, NewNoteInSplitView, NewSpace, NewTab, NextSpace, NextTab, OpenLocation,
+        PreviousSpace, PreviousTab, Quit, Reload, RenameSpace, RenameTab, ResetTab, SelectSpace, SeparateFromSplit,
+        SeparateSplit, ShowAllApps, StopLoading, ToggleOpenPinnedTabs, ToggleSidebar, ToggleSplitOrientation, UnpinTab,
+        ViewDownloads, ViewLibrary, ViewMedia, ZoomWindow,
     },
 };
 
@@ -71,6 +71,8 @@ pub fn key_bindings(primary: &str) -> Vec<KeyBinding> {
             KeyBinding::new("cmd-alt-h", HideOtherApps, None),
             KeyBinding::new("cmd-m", MinimizeWindow, None),
             KeyBinding::new("ctrl-cmd-f", EnterFullScreen, None),
+            KeyBinding::new("ctrl-shift-n", NewNote, None),
+            KeyBinding::new("ctrl-alt-n", NewNoteInSplitView, None),
         ]);
     }
     for index in 0..9 {
@@ -92,8 +94,6 @@ pub fn key_bindings(primary: &str) -> Vec<KeyBinding> {
         ("cmd-alt-n", "New Small Window"),
         ("ctrl-shift-e", "New Easel"),
         ("cmd-shift-t", "Restore Last Closed Tab"),
-        ("ctrl-shift-n", "New Note"),
-        ("ctrl-alt-n", "New Note in Split View"),
         ("cmd-shift-2", "Capture…"),
         ("cmd-shift-s", "Save Page As"),
         ("cmd-p", "Print"),
@@ -166,8 +166,8 @@ pub fn menus(state: &MenuState) -> Vec<Menu> {
             MenuItem::action("Open Command Bar", OpenLocation),
             MenuItem::separator(),
             unavailable("New Profile"),
-            unavailable("New Note"),
-            unavailable("New Note in Split View"),
+            MenuItem::action("New Note", NewNote),
+            MenuItem::action("New Note in Split View", NewNoteInSplitView).disabled(!state.can_add_split),
             unavailable("Import Notes…"),
             unavailable("Export Notes…"),
             MenuItem::separator(),

@@ -14,6 +14,7 @@ pub mod icon_picker;
 pub mod library_glyph;
 pub mod loading_indicator;
 pub mod motion;
+pub mod note_editor;
 pub mod password_prompt;
 pub mod permission_prompt;
 pub mod space_theme;
@@ -51,6 +52,7 @@ pub fn install(cx: &mut App) {
     let primary = primary_modifier();
     cx.bind_keys(window::key_bindings(primary));
     cx.bind_keys(text_input::key_bindings(primary));
+    cx.bind_keys(note_editor::key_bindings(primary));
     cx.bind_keys(command_bar::key_bindings());
     cx.bind_keys(find_bar::key_bindings());
     cx.bind_keys(icon_picker::key_bindings());
@@ -96,7 +98,8 @@ pub fn open_window(
     window.update(cx, |_, window, cx| {
         let view = cx.entity();
         window.on_window_should_close(cx, move |_, cx| {
-            view.update(cx, |view, _| {
+            view.update(cx, |view, cx| {
+                view.save_notes(cx);
                 view.save_now();
                 view.release_pages();
             });
@@ -116,7 +119,8 @@ pub fn open_window(
     .detach();
     cx.on_app_quit(move |cx| {
         window
-            .update(cx, |view, _, _| {
+            .update(cx, |view, _, cx| {
+                view.save_notes(cx);
                 view.save_now();
                 view.release_pages();
             })

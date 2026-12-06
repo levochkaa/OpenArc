@@ -502,6 +502,11 @@ impl BrowserWindow {
                 live.surface.set_offset(point(px(0.), px(0.)), cx);
                 live.surface.element()
             });
+            // A note's pane shows its editor under the pane's bar.
+            let page = page.or_else(|| {
+                let size = gpui::size(px(frame.size.width), px((frame.size.height - PANE_BAR).max(0.)));
+                self.note_element(tab_id, size, cx)
+            });
             let placeholder = tab_id == PLACEHOLDER;
             let bar = if placeholder {
                 div().into_any_element()

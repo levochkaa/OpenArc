@@ -274,7 +274,7 @@ impl BrowserWindow {
                 symbol: "note.text",
                 title: "New Note",
                 keys: Some("⌃⇧N"),
-                enabled: false,
+                enabled: true,
                 id: "browser.sidebar.create-menu.note",
             },
             FloatingMenuItem::Separator,
@@ -385,6 +385,7 @@ impl BrowserWindow {
             "browser.sidebar.create-menu.tab" => {
                 window.dispatch_action(Box::new(super::NewTab), cx);
             }
+            "browser.sidebar.create-menu.note" => self.new_note(&super::NewNote, window, cx),
             _ => {}
         }
     }

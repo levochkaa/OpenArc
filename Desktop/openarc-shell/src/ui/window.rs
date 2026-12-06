@@ -71,6 +71,8 @@ actions!(
         SeparateSplit,
         ToggleSplitOrientation,
         ExpandCurrentSplit,
+        NewNote,
+        NewNoteInSplitView,
     ]
 );
 
@@ -258,6 +260,7 @@ mod library_tray;
 mod live;
 pub(crate) mod media;
 mod mini_player;
+mod notes;
 mod sidebar;
 mod split;
 
@@ -401,6 +404,9 @@ pub struct BrowserWindow {
     never_save_passwords: std::collections::HashSet<String>,
     /// Follows the window's activation: tabs count as viewed only while it is active.
     _activation: Option<Subscription>,
+    /// The profile's notes, and the editors of the note tabs on screen (`window/notes.rs`).
+    notes: crate::notes::NotesStore,
+    notes_state: notes::NotesState,
     /// Reads the control file of checks (`control.rs`).
     control_task: Option<Task<()>>,
     /// What the app menus were last set for.
@@ -469,7 +475,10 @@ impl BrowserWindow {
         if let Some(storage) = &storage {
             session.set_today_groups(storage.load_today_groups());
         }
+        let notes = crate::notes::NotesStore::new(storage.clone());
         let mut this = Self {
+            notes,
+            notes_state: Default::default(),
             session,
             storage,
             engine,
@@ -673,6 +682,7 @@ impl BrowserWindow {
             }
         }
         self.pane_pages = pane_pages;
+        self.sync_note_editors(window, cx);
         if self.command_bar.is_none() {
             self.focus_page(window, cx);
         }
@@ -1034,6 +1044,10 @@ impl BrowserWindow {
             return;
         }
         let Some(tab) = self.session.tab(tab_id).cloned() else { return };
+        // A note shows its editor in the page's place: no page loads for it.
+        if crate::notes::note_id(tab.url()).is_some() {
+            return;
+        }
         match PageSurface::new(window, cx, reserve_shortcuts) {
             Ok(surface) => {
                 surface.set_background(gpui::Hsla::from(Theme::for_window(window).content_background), cx);
@@ -1081,6 +1095,9 @@ impl BrowserWindow {
     }
 
     fn focus_page(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.focus_shown_note(window, cx) {
+            return;
+        }
         let focus = self
             .session
             .shown_tab()
@@ -1290,6 +1307,8 @@ impl BrowserWindow {
             .session
             .tab_record(tab)
             .filter(|record| record.placement == openarc_core::sync::model::CoreTabPlacement::Temporary)
+            // An empty note leaves nothing to restore.
+            .filter(|_| !self.is_empty_note_tab(tab))
             .zip(self.session.tab(tab).map(|tab| tab.display_title()));
         // The store archives only a tab it holds as it is now: a tab closed before the next save (opened, renamed or
         // gone to another page a moment ago) is saved first.
@@ -1766,6 +1785,7 @@ impl BrowserWindow {
     }
 
     fn quit(&mut self, _: &Quit, _: &mut Window, cx: &mut Context<Self>) {
+        self.save_notes(cx);
         self.save_now();
         cx.quit();
     }
@@ -1993,7 +2013,12 @@ impl BrowserWindow {
             .session
             .tabs()
             .iter()
-            .filter(|tab| Some(tab.id()) != shown.as_deref() && !tab.url().is_empty())
+            // Notes come as notes, matched by their text too.
+            .filter(|tab| {
+                Some(tab.id()) != shown.as_deref()
+                    && !tab.url().is_empty()
+                    && crate::notes::note_id(tab.url()).is_none()
+            })
             .collect();
         candidates.sort_by_key(|tab| tab.space_id() != space);
         let index = CoreSearchIndex::build(
@@ -2008,7 +2033,7 @@ impl BrowserWindow {
                 })
                 .collect(),
         );
-        let local: Vec<CoreCommandSuggestion> = index
+        let mut local: Vec<CoreCommandSuggestion> = index
             .search(query.to_owned(), MAX_TAB_SUGGESTIONS as u32, 0., None)
             .into_iter()
             .filter_map(|position| candidates.get(position as usize))
@@ -2021,6 +2046,11 @@ impl BrowserWindow {
                 )
             })
             .collect();
+        // Notes after the open tabs, four at most.
+        let notes = self.note_suggestions(query, 4);
+        local.extend(notes.iter().map(|(id, title, _)| {
+            suggestion(CoreCommandSuggestionKind::Note, title.clone(), crate::notes::url(id), Vec::new())
+        }));
         let remote: Vec<CoreCommandSuggestion> = self
             .remote_suggestions
             .iter()
@@ -2054,6 +2084,12 @@ impl BrowserWindow {
                     CoreCommandSuggestionSource::AiSearch => return None,
                 };
                 Some(match chosen.kind {
+                    CoreCommandSuggestionKind::Note => {
+                        let id = crate::notes::note_id(&chosen.resolved_url)?;
+                        let detail =
+                            notes.iter().find(|(note, _, _)| *note == id).and_then(|(_, _, detail)| detail.clone());
+                        Suggestion::Note { note: id, title: chosen.display_text.clone(), detail }
+                    }
                     CoreCommandSuggestionKind::OpenTab => Suggestion::SwitchToTab {
                         tab: row.tab_ids.first().cloned().or_else(|| chosen.tab_ids.first().cloned())?,
                         title: chosen.display_text.clone(),
@@ -2132,6 +2168,10 @@ impl BrowserWindow {
                     self.show_current_tab(window, cx);
                 }
             },
+            Suggestion::Note { note, .. } => {
+                self.pending_split_anchor = None;
+                self.open_note(&note, window, cx);
+            }
             Suggestion::SwitchToTab { tab, .. } => match self.pending_split_anchor.take() {
                 Some(anchor) if self.session.can_open_in_split(&tab, &anchor) => {
                     self.session.open_in_split(&tab, &anchor);
@@ -2245,6 +2285,7 @@ impl BrowserWindow {
         left: Pixels,
         width: Pixels,
         frame_left: Pixels,
+        window_height: Pixels,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
         let shift = left - frame_left;
@@ -2252,6 +2293,16 @@ impl BrowserWindow {
             live.surface.set_offset(point(shift, px(0.)), cx);
             live.surface.element()
         });
+        // A note's editor fills the page's frame, clipped to its corners as a page is not.
+        let height = window_height - theme::CONTENT_EDGE_INSET * 2.;
+        let note = match &page {
+            None => self
+                .session
+                .shown_tab()
+                .map(|tab| tab.id().to_owned())
+                .and_then(|tab| self.note_element(&tab, gpui::size(width, height), cx)),
+            Some(_) => None,
+        };
         div()
             .id("content")
             .absolute()
@@ -2275,12 +2326,13 @@ impl BrowserWindow {
                         spread_radius: px(0.),
                         inset: false,
                     }])
-                    .map(|frame| match page {
-                        Some(page) => frame
+                    .map(|frame| match (page, note) {
+                        (_, Some(note)) => frame.child(note),
+                        (Some(page), None) => frame
                             .relative()
                             .child(div().absolute().top(px(0.)).bottom(px(0.)).left(-shift).w(width).child(page))
                             .child(rounded_corners(corners)),
-                        None => frame.child(
+                        (None, None) => frame.child(
                             div()
                                 .size_full()
                                 .flex()
@@ -2423,6 +2475,7 @@ impl Focusable for BrowserWindow {
 
 impl Render for BrowserWindow {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.track_open_notes(cx);
         // A drag let go or given up leaves no drop zone behind.
         if self.page_drop.is_some() && !cx.has_active_drag() {
             self.page_drop = None;
@@ -2562,6 +2615,8 @@ impl Render for BrowserWindow {
             .font_family(theme::ui_font_family())
             .text_color(theme.primary_text)
             .on_action(cx.listener(Self::new_tab))
+            .on_action(cx.listener(Self::new_note))
+            .on_action(cx.listener(Self::new_note_in_split_view))
             .on_action(cx.listener(Self::open_location))
             .on_action(cx.listener(Self::close_tab))
             .on_action(cx.listener(Self::reload))
@@ -2768,8 +2823,17 @@ impl Render for BrowserWindow {
                             point(content_left, theme::CONTENT_EDGE_INSET),
                             gpui::size(content_width, height),
                         ));
-                        self.render_content(&theme, corners, content_left, content_width, page_frame_left, cx)
-                            .into_any_element()
+                        let window_height = window.viewport_size().height;
+                        self.render_content(
+                            &theme,
+                            corners,
+                            content_left,
+                            content_width,
+                            page_frame_left,
+                            window_height,
+                            cx,
+                        )
+                        .into_any_element()
                     }
                 },
             )
