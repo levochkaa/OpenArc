@@ -98,6 +98,7 @@ impl Startup {
         if let Some(session) = &options.session_directory {
             ui::window::media::set_captures(session.join("Captures"));
             crate::easels::set_directory(session.join("Easels"));
+            ui::window::windows::set_records_file(session.join("windows.json"));
         }
         let storage: Option<Rc<dyn SessionStorage>> = options.session_directory.as_deref().and_then(|directory| {
             ProfileStorage::open(directory)

@@ -275,6 +275,7 @@ pub use page_extras::{DescribeBoost, HideDistractingItems, ReopenClosedTab, Watc
 mod sidebar;
 mod split;
 mod switcher;
+pub mod windows;
 
 impl crate::ui::tooltip::HasTooltips for BrowserWindow {
     fn tooltips(&mut self) -> &mut crate::ui::tooltip::Tooltips {
@@ -475,6 +476,8 @@ pub struct BrowserWindow {
     renders: u64,
     /// The actions of the shortcuts the engine keeps from pages, by the id it reports them with.
     reserved_actions: Vec<Box<dyn gpui::Action>>,
+    /// Its place among the app's windows (`window/windows.rs`).
+    windows: windows::WindowRole,
     _events: Task<()>,
 }
 
@@ -484,6 +487,7 @@ impl BrowserWindow {
         storage: Option<Rc<dyn SessionStorage>>,
         engine: Rc<dyn PageEngine>,
         events: async_channel::Receiver<PageEvent>,
+        opening: windows::Opening,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
@@ -601,17 +605,22 @@ impl BrowserWindow {
             save_task: None,
             renders: 0,
             reserved_actions: Vec::new(),
+            windows: Default::default(),
             _events: events,
         };
+        this.apply_opening(&opening);
         this.reserved_actions = reserve_engine_shortcuts(this.engine.as_ref());
         this.install_boost_scripts();
         this.session.set_viewing(window.is_window_active());
-        this.start_control(window, cx);
+        if Self::is_first_window(cx) {
+            this.start_control(window, cx);
+        }
         this.start_page_extras(window, cx);
         this._activation = Some(cx.observe_window_activation(window, |this, window, cx| {
             this.session.set_viewing(window.is_window_active());
             this.schedule_save(cx);
             if window.is_window_active() {
+                this.came_forward(cx);
                 this.refresh_live_folders_if_due(window, cx);
                 this.refresh_extensions(cx);
             }
@@ -621,8 +630,13 @@ impl BrowserWindow {
         let selected = this.session.selected_space().id.clone();
         let index = this.session.spaces.iter().position(|space| space.id == selected).unwrap_or(0);
         this.space_pager.jump(index as f32);
+        if let Some(tab) = opening.tab.as_deref().filter(|tab| this.session.tab(tab).is_some()) {
+            this.session.select_tab(tab);
+        }
         this.show_current_tab(window, cx);
-        this.load_restored_pages(window, cx);
+        if !opening.additional {
+            this.load_restored_pages(window, cx);
+        }
         this.refresh_extensions(cx);
         if this.session.shown_tab().is_none() {
             this.open_command_bar(CommandBarMode::NewTab, window, cx);
@@ -642,7 +656,8 @@ impl BrowserWindow {
     pub fn save_now(&mut self) {
         self.save_task = None;
         self.session.prune_today_groups();
-        if let Some(storage) = &self.storage {
+        // A window besides the first hands its session to that one, which saves it.
+        if let Some(storage) = self.storage.as_ref().filter(|_| !self.windows.additional) {
             if let Err(error) = storage.save(self.session.snapshot()) {
                 log::error!("saving the session failed: {error:#}");
             }
@@ -655,7 +670,13 @@ impl BrowserWindow {
         if self.session.prune_today_groups() {
             cx.notify();
         }
-        if self.storage.is_none() {
+        self.share_session(cx);
+        self.schedule_store(cx);
+    }
+
+    /// Saves the session a moment from now, unless this window hands it to the first one.
+    pub(super) fn schedule_store(&mut self, cx: &mut Context<Self>) {
+        if self.storage.is_none() || self.windows.additional {
             return;
         }
         self.save_task = Some(cx.spawn(async move |this, cx| {
@@ -1091,6 +1112,10 @@ impl BrowserWindow {
         let Some(tab) = self.session.tab(tab_id).cloned() else { return };
         // A note or an Easel shows its editor in the page's place: no page loads for it.
         if crate::notes::note_id(tab.url()).is_some() || self.easel_of_tab(tab_id).is_some() {
+            return;
+        }
+        // Another window's page for the tab comes here.
+        if self.adopt_page(tab_id, hidden, window, cx) {
             return;
         }
         match PageSurface::new(window, cx, reserve_shortcuts) {
@@ -1567,8 +1592,12 @@ impl BrowserWindow {
         }
     }
 
-    fn close_window(&mut self, _: &CloseWindow, window: &mut Window, _: &mut Context<Self>) {
-        crate::platform::perform_close(window);
+    fn close_window(&mut self, _: &CloseWindow, window: &mut Window, cx: &mut Context<Self>) {
+        // Elsewhere than on the Mac the window goes without asking its close handler.
+        if !cfg!(target_os = "macos") {
+            self.window_closing(cx);
+        }
+        crate::platform::perform_close(window, cx);
     }
 
     /// Copy URL: the shown page's address without its tracking parameters, as the tab menu's Copy Link.
@@ -2557,15 +2586,20 @@ impl Render for BrowserWindow {
             log::debug!("rendering the window ({} times)", self.renders);
         }
         let theme = Theme::for_window(window);
-        // The window takes the shown page's title, as the AppKit window does (the Window menu lists it so).
-        let title = self.session.shown_tab().map_or_else(|| "OpenArc".to_owned(), |tab| tab.display_title());
+        // The window takes the shown page's title, or the Space's without one, as the AppKit window does (the Window
+        // menu lists it so).
+        let title = self
+            .session
+            .shown_tab()
+            .map_or_else(|| self.session.selected_space().title.clone(), |tab| tab.display_title());
         if self.window_title != title {
             window.set_window_title(&title);
             self.window_title = title;
         }
         self.update_handoff(window);
         let menus = self.menu_state();
-        if self.menu_state.as_ref() != Some(&menus) {
+        // The front window's state sets the menus.
+        if self.menu_state.as_ref() != Some(&menus) && self.is_front_window(cx) {
             super::app_menu::set(&menus, cx);
             self.menu_state = Some(menus);
         }

@@ -60,6 +60,7 @@ pub fn key_bindings(primary: &str) -> Vec<KeyBinding> {
     let p = primary;
     let mut bindings = vec![
         KeyBinding::new(key(format!("{p}-shift-w")), CloseWindow, None),
+        KeyBinding::new(key(format!("{p}-n")), super::window::windows::NewWindow, None),
         KeyBinding::new(key(format!("{p}-shift-c")), CopyUrl, None),
         KeyBinding::new(key(format!("{p}-alt-shift-c")), CopyUrlAsMarkdown, None),
         KeyBinding::new(key(format!("{p}-.")), StopLoading, None),
@@ -98,7 +99,6 @@ pub fn key_bindings(primary: &str) -> Vec<KeyBinding> {
         ("cmd-b", "Bold"),
         ("cmd-i", "Italic"),
         ("cmd-u", "Underline"),
-        ("cmd-n", "New Window"),
         ("ctrl-cmd-n", "Blank Window"),
         ("cmd-shift-n", "New Incognito Window"),
         ("cmd-alt-n", "New Small Window"),
@@ -168,7 +168,7 @@ pub fn menus(state: &MenuState) -> Vec<Menu> {
         ]),
         Menu::new("File").items([
             MenuItem::action("New Tab…", NewTab),
-            unavailable("New Window"),
+            MenuItem::action("New Window", super::window::windows::NewWindow),
             unavailable("Blank Window"),
             unavailable("New Incognito Window"),
             unavailable("New Small Window"),

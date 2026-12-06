@@ -369,15 +369,22 @@ pub fn attach_child_window(parent: *mut c_void, child: &Window) {
     let _ = (parent, child);
 }
 
-/// Closes a window as its close button does: it may refuse, as a window asking first does.
-pub fn perform_close(window: &mut Window) {
+/// Closes a window as its close button does: it may refuse, as a window asking first does. The close waits until the
+/// window's own update is over, so the window's close handler can run (GPUI skips it for a window being updated).
+pub fn perform_close(window: &mut Window, cx: &mut App) {
     #[cfg(target_os = "macos")]
     if let Some(view) = ns_view(window) {
-        // SAFETY: the view belongs to a live window, on the main thread.
-        unsafe { openarc_native::perform_close(view) };
+        let view = view as usize;
+        cx.defer(move |_| {
+            // SAFETY: the view belongs to a window GPUI still holds (it closes only through this), on the main thread.
+            unsafe { openarc_native::perform_close(view as *mut c_void) };
+        });
         return;
     }
-    window.remove_window();
+    let handle = window.window_handle();
+    cx.defer(move |cx| {
+        handle.update(cx, |_, window, _| window.remove_window()).ok();
+    });
 }
 
 /// Whether a page's native view covers whatever GPUI draws under it in the window. On macOS GPUI composites

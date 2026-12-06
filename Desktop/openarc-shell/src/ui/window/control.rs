@@ -1,7 +1,8 @@
 //! A control file for checks (`script/gpui_shell/parity.py` on Windows and Linux, where no accessibility API reaches
 //! the shell from a script): with `OPENARC_SHELL_CONTROL=<file>`, the window reads one command a line as the file
 //! grows and appends each answer, numbered as its line, to `<file>.out`. Presses go through the same code as a
-//! click; keys and text come through the system as a person's do.
+//! click; keys and text come through the system as a person's do. Each command goes to the front window: the one that
+//! opened or came forward last.
 //!
 //!   press-tab <title>          a tab row or Favorite whose title starts with this
 //!   press-folder <title>       a folder row
@@ -14,6 +15,8 @@
 //!   extension-action <id>      what the engine says the extension's action did, as its JSON
 //!   space-profile <folder>     Set Profile on the selected Space, asking first as the menu does
 //!   state                      what the window shows, as one line of JSON (the Space's theme as stored)
+//!   windows                    the browser windows, `; ` between them: index, front or back, first or additional,
+//!                              frame, title
 //!   boosts                     the Boosts, `host on|off title css:<bytes> js:<bytes> zapped:<count> id:<id>` a line,
 //!                              then the Boost whose editor shows, `editor: host id:<id>`
 //!   edit-boost                 Edit Boost for the shown page (its first Boost or a new one), as the + menu's
@@ -44,9 +47,13 @@ impl BrowserWindow {
                 let lines: Vec<String> = complete.lines().skip(done).map(str::to_owned).collect();
                 for line in lines {
                     done += 1;
-                    let answer = this
-                        .update_in(cx, |this, window, cx| this.control(line.trim(), window, cx))
-                        .unwrap_or_else(|_| "error: the window is gone".to_owned());
+                    // The front window takes it, outside this window's own update.
+                    let front = this.update(cx, |_, cx| Self::front_window(cx)).ok().flatten();
+                    let answer = front
+                        .and_then(|front| {
+                            front.update(cx, |view, window, cx| view.control(line.trim(), window, cx)).ok()
+                        })
+                        .unwrap_or_else(|| "error: the window is gone".to_owned());
                     let mut out = std::fs::read_to_string(&answers).unwrap_or_default();
                     let _ = writeln!(out, "{done} {answer}");
                     let _ = std::fs::write(&answers, out);
@@ -151,6 +158,7 @@ impl BrowserWindow {
                 Err(error) => format!("error: {error}"),
             },
             "state" => self.control_state(),
+            "windows" => self.describe_windows(window, cx),
             "boosts" => self.control_boosts(),
             "edit-boost" => {
                 self.edit_current_site_boost(&super::EditBoost, window, cx);

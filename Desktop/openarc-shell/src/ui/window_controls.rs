@@ -122,7 +122,7 @@ pub fn window_controls(window: &mut Window, cx: &mut App) -> Option<Div> {
                         });
                         cx.stop_propagation();
                         match control {
-                            Control::Close => crate::platform::perform_close(window),
+                            Control::Close => crate::platform::perform_close(window, cx),
                             Control::Minimize => window.minimize_window(),
                             // Option-click zooms, as the system's button does.
                             Control::Fullscreen if event.modifiers().alt => window.zoom_window(),

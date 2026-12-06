@@ -1,0 +1,736 @@
+//! Several browser windows of the profile, as the Mac app's windows (`BrowserProfileWindowGroup`): each has the same
+//! Spaces and tabs and its own selected Space and tab; a change in one shows in the others at once. A tab's page
+//! lives in one window at a time and moves to the window that shows it. Only the first window saves the session;
+//! the others hand it their changes. The windows besides the first come back at the next launch, from the record
+//! the Mac app keeps of them.
+
+use std::rc::Rc;
+
+use gpui::{
+    App, AppContext as _, Bounds, Context, EntityId, Global, Pixels, Task, TitlebarOptions, WeakEntity, Window,
+    WindowBounds, WindowHandle, WindowOptions, actions, point, px, size,
+};
+
+use super::{BrowserWindow, LivePage, reserve_shortcuts};
+use crate::{
+    engine::{PageEngine, PageEvent, PageId},
+    platform::PageSurface,
+    session::{Session, SessionStorage, TabId},
+    ui::theme::Theme,
+};
+
+actions!(openarc, [NewWindow]);
+
+/// The Mac app's record of the windows besides the first (`BrowserAdditionalWindowRecord`), in its defaults.
+const ADDITIONAL_WINDOWS_KEY: &str = "browser.windows.additional";
+const RESTORE_WINDOWS_KEY: &str = "browser.settings.restoreWindowsOnLaunch";
+/// The profile the windows show; the shell opens only the default one's.
+const DEFAULT_PROFILE_ID: &str = "Default";
+/// A new window opens this far right of and below the window it comes from, at its size.
+const NEW_WINDOW_OFFSET: f32 = 28.;
+const FIRST_WINDOW_SIZE: (f32, f32) = (1280., 820.);
+const WINDOW_MIN_SIZE: (f32, f32) = (470., 382.);
+
+/// How a window comes to be.
+#[derive(Clone, Debug, Default)]
+pub struct Opening {
+    /// Another window beside the first: it shows no tab until one is picked in it, unless `tab` names one.
+    pub additional: bool,
+    pub space: Option<String>,
+    pub tab: Option<TabId>,
+    pub sidebar_width: Option<Pixels>,
+}
+
+/// What a window knows of its place among the others.
+#[derive(Default)]
+pub(super) struct WindowRole {
+    /// A window besides the first: it hands its session to the others instead of saving it.
+    pub(super) additional: bool,
+}
+
+/// The Mac app's record of one window besides the first, as JSON in its defaults.
+#[derive(Clone, Debug, Default, PartialEq)]
+struct WindowRecord {
+    profile_id: String,
+    /// The frame as `NSStringFromRect` writes it, in the screen's coordinates (origin at the bottom left).
+    frame: String,
+    space_id: Option<String>,
+    selected_tab_sync_id: Option<String>,
+}
+
+impl WindowRecord {
+    fn to_json(&self) -> serde_json::Value {
+        let mut object = serde_json::Map::new();
+        object.insert("profileID".into(), self.profile_id.clone().into());
+        object.insert("frame".into(), self.frame.clone().into());
+        if let Some(space) = &self.space_id {
+            object.insert("spaceID".into(), space.clone().into());
+        }
+        if let Some(tab) = &self.selected_tab_sync_id {
+            object.insert("selectedTabSyncID".into(), tab.clone().into());
+        }
+        object.into()
+    }
+
+    fn from_json(value: &serde_json::Value) -> Option<Self> {
+        let text = |key: &str| value.get(key).and_then(serde_json::Value::as_str).map(str::to_owned);
+        Some(Self {
+            profile_id: text("profileID")?,
+            frame: text("frame")?,
+            space_id: text("spaceID"),
+            selected_tab_sync_id: text("selectedTabSyncID"),
+        })
+    }
+}
+
+fn records_json(records: &[WindowRecord]) -> Vec<u8> {
+    serde_json::to_vec(&records.iter().map(WindowRecord::to_json).collect::<Vec<_>>()).unwrap_or_default()
+}
+
+fn records_from_json(data: &[u8]) -> Vec<WindowRecord> {
+    serde_json::from_slice::<Vec<serde_json::Value>>(data)
+        .map(|values| values.iter().filter_map(WindowRecord::from_json).collect())
+        .unwrap_or_default()
+}
+
+struct Entry {
+    handle: WindowHandle<BrowserWindow>,
+    view: WeakEntity<BrowserWindow>,
+    events: async_channel::Sender<PageEvent>,
+    /// When the window last came forward: the largest is the front window.
+    forward: u64,
+}
+
+/// The app's browser windows, in the order they opened, and what they share.
+pub(crate) struct Windows {
+    engine: Rc<dyn PageEngine>,
+    storage: Option<Rc<dyn SessionStorage>>,
+    activate: bool,
+    entries: Vec<Entry>,
+    forward: u64,
+    /// Not on the Mac: where the record of the windows besides the first is kept.
+    records_file: Option<std::path::PathBuf>,
+    _router: Task<()>,
+}
+
+impl Global for Windows {}
+
+/// Where the record of the windows besides the first is kept outside the Mac's defaults.
+pub(crate) fn set_records_file(path: std::path::PathBuf) {
+    RECORDS_FILE.with(|file| *file.borrow_mut() = Some(path));
+}
+
+thread_local! {
+    static RECORDS_FILE: std::cell::RefCell<Option<std::path::PathBuf>> = const { std::cell::RefCell::new(None) };
+}
+
+/// The app's first window, and the windows besides it that the last run left open. The app quits when its last
+/// window closes. With `activate` false the app stays in the background and the windows open behind other apps'.
+pub(crate) fn open_first(
+    session: Session,
+    storage: Option<Rc<dyn SessionStorage>>,
+    engine: Rc<dyn PageEngine>,
+    events: async_channel::Receiver<PageEvent>,
+    activate: bool,
+    cx: &mut App,
+) -> anyhow::Result<()> {
+    let router = cx.spawn(async move |cx| {
+        while let Ok(event) = events.recv().await {
+            cx.update(|cx| route(event, cx));
+        }
+    });
+    cx.set_global(Windows {
+        engine,
+        storage,
+        activate,
+        entries: Vec::new(),
+        forward: 0,
+        records_file: RECORDS_FILE.with(|file| file.borrow().clone()),
+        _router: router,
+    });
+    let bounds = Bounds::centered(None, size(px(FIRST_WINDOW_SIZE.0), px(FIRST_WINDOW_SIZE.1)), cx);
+    open(session, WindowBounds::Windowed(bounds), Opening::default(), cx)?;
+    cx.on_window_closed(|cx, closed| {
+        // A window gone without its close handler leaves the list too.
+        if cx.has_global::<Windows>() {
+            cx.global_mut::<Windows>().entries.retain(|entry| entry.handle.window_id() != closed);
+        }
+        if cx.windows().is_empty() {
+            cx.quit();
+        }
+    })
+    .detach();
+    cx.on_app_quit(|cx| {
+        quit(cx);
+        async {}
+    })
+    .detach();
+    restore_additional(cx);
+    if activate {
+        cx.activate(true);
+    }
+    Ok(())
+}
+
+fn window_options(bounds: WindowBounds) -> WindowOptions {
+    WindowOptions {
+        window_bounds: Some(bounds),
+        // macOS draws its window controls over the sidebar; elsewhere the system's title bar stays.
+        titlebar: Some(TitlebarOptions {
+            title: Some("OpenArc".into()),
+            appears_transparent: cfg!(target_os = "macos"),
+            traffic_light_position: Some(point(px(16.), px(16.))),
+        }),
+        window_min_size: Some(size(px(WINDOW_MIN_SIZE.0), px(WINDOW_MIN_SIZE.1))),
+        // A window in the background keeps its motion at the display's rate, as the AppKit window does.
+        inactive_frame_interval: None,
+        ..WindowOptions::default()
+    }
+}
+
+/// Opens a browser window on `session`, in front of the app's others.
+fn open(
+    session: Session,
+    bounds: WindowBounds,
+    opening: Opening,
+    cx: &mut App,
+) -> anyhow::Result<WindowHandle<BrowserWindow>> {
+    let (engine, storage, activate) = {
+        let windows = cx.global::<Windows>();
+        (windows.engine.clone(), windows.storage.clone(), windows.activate)
+    };
+    let (sender, receiver) = async_channel::unbounded();
+    let handle = cx.open_window(window_options(bounds), |window, cx| {
+        cx.new(|cx| BrowserWindow::new(session, storage, engine, receiver, opening, window, cx))
+    })?;
+    let view = handle.update(cx, |_, _, cx| cx.entity().downgrade())?;
+    let windows = cx.global_mut::<Windows>();
+    windows.forward += 1;
+    let forward = windows.forward;
+    windows.entries.push(Entry { handle, view, events: sender, forward });
+    handle.update(cx, |_, window, cx| {
+        let view = cx.entity();
+        window.on_window_should_close(cx, move |_, cx| {
+            view.update(cx, |view, cx| view.window_closing(cx));
+            true
+        });
+        // The window draws its own controls in the sidebar.
+        crate::platform::hide_system_window_buttons(window);
+        if !activate {
+            crate::platform::send_to_back(window);
+        }
+    })?;
+    Ok(handle)
+}
+
+/// File ▸ New Window: another window of the profile beside the front one, at its size a step down and to the right
+/// (full screen when it is), on the Space it shows and with its sidebar's width, the command bar open for a page.
+pub(crate) fn new_window(cx: &mut App) {
+    let Some(source) = front(cx) else { return };
+    let Ok((snapshot, today, space, sidebar_width, bounds)) = source.update(cx, |view, window, _| {
+        (
+            view.session.snapshot(),
+            view.session.today_groups().to_vec(),
+            view.session.selected_space().id.clone(),
+            view.sidebar_width,
+            window.window_bounds(),
+        )
+    }) else {
+        return;
+    };
+    let bounds = match bounds {
+        WindowBounds::Fullscreen(bounds) => WindowBounds::Fullscreen(bounds),
+        WindowBounds::Windowed(bounds) | WindowBounds::Maximized(bounds) => {
+            WindowBounds::Windowed(constrained(offset(bounds), cx))
+        }
+    };
+    let mut session = Session::new(Some(snapshot));
+    session.set_today_groups(today);
+    let opening = Opening { additional: true, space: Some(space), tab: None, sidebar_width: Some(sidebar_width) };
+    if let Err(error) = open(session, bounds, opening, cx) {
+        log::error!("cannot open a window: {error:#}");
+    }
+}
+
+fn offset(bounds: Bounds<Pixels>) -> Bounds<Pixels> {
+    Bounds { origin: bounds.origin + point(px(NEW_WINDOW_OFFSET), px(NEW_WINDOW_OFFSET)), size: bounds.size }
+}
+
+/// Keeps a window that would leave the screen on it, as AppKit's `constrainFrameRect` does: down and right first.
+fn constrained(bounds: Bounds<Pixels>, cx: &App) -> Bounds<Pixels> {
+    let Some(screen) = cx
+        .displays()
+        .into_iter()
+        .map(|display| display.bounds())
+        .find(|screen| screen.contains(&bounds.origin))
+        .or_else(|| cx.primary_display().map(|display| display.bounds()))
+    else {
+        return bounds;
+    };
+    let mut bounds = bounds;
+    let right = screen.origin.x + screen.size.width;
+    let bottom = screen.origin.y + screen.size.height;
+    if bounds.origin.x + bounds.size.width > right {
+        bounds.origin.x = (right - bounds.size.width).max(screen.origin.x);
+    }
+    if bounds.origin.y + bounds.size.height > bottom {
+        bounds.origin.y = (bottom - bounds.size.height).max(screen.origin.y);
+    }
+    bounds
+}
+
+/// The front window: the one that came forward last.
+fn front(cx: &App) -> Option<WindowHandle<BrowserWindow>> {
+    front_entry(cx).map(|entry| entry.handle)
+}
+
+fn front_entry(cx: &App) -> Option<&Entry> {
+    cx.try_global::<Windows>()?.entries.iter().max_by_key(|entry| entry.forward)
+}
+
+/// The other windows than `this`, in the order they opened.
+fn peers(this: EntityId, cx: &App) -> Vec<WindowHandle<BrowserWindow>> {
+    cx.try_global::<Windows>()
+        .map(|windows| {
+            windows.entries.iter().filter(|entry| entry.view.entity_id() != this).map(|entry| entry.handle).collect()
+        })
+        .unwrap_or_default()
+}
+
+/// The page an event is about, or that asked for it.
+fn event_page(event: &PageEvent) -> Option<PageId> {
+    match event {
+        PageEvent::Created(page)
+        | PageEvent::AddressChanged(page, _)
+        | PageEvent::TitleChanged(page, _)
+        | PageEvent::FaviconChanged(page, _)
+        | PageEvent::Focused(page)
+        | PageEvent::Closed(page)
+        | PageEvent::ReservedKey(page, _) => Some(*page),
+        PageEvent::LoadingChanged { page, .. }
+        | PageEvent::AudibleChanged { page, .. }
+        | PageEvent::MediaChanged { page, .. }
+        | PageEvent::PictureInPictureChanged { page, .. }
+        | PageEvent::CaptureChanged { page, .. }
+        | PageEvent::FindResult { page, .. }
+        | PageEvent::PermissionRequested { page, .. }
+        | PageEvent::PermissionWithdrawn { page, .. }
+        | PageEvent::PasswordSubmitted { page, .. }
+        | PageEvent::PasswordFormFound { page, .. } => Some(*page),
+        PageEvent::OpenRequested { opener, .. } | PageEvent::Opened { opener, .. } => Some(*opener),
+        _ => None,
+    }
+}
+
+/// Hands an engine event to the window whose page it is about. A page no window holds (an Easel's, an extension's
+/// panel, one closing as its window went) reports its coming and going to every window and the rest to the front
+/// one, as do downloads.
+fn route(event: PageEvent, cx: &mut App) {
+    let Some(windows) = cx.try_global::<Windows>() else { return };
+    let to_all = matches!(event, PageEvent::AllClosed | PageEvent::Created(_) | PageEvent::Closed(_));
+    let owner = event_page(&event).and_then(|page| {
+        windows.entries.iter().find(|entry| entry.view.upgrade().is_some_and(|view| view.read(cx).owns_page(page)))
+    });
+    let targets: Vec<async_channel::Sender<PageEvent>> = match owner {
+        Some(owner) => vec![owner.events.clone()],
+        None if to_all => windows.entries.iter().map(|entry| entry.events.clone()).collect(),
+        None => windows
+            .entries
+            .iter()
+            .max_by_key(|entry| entry.forward)
+            .map(|entry| entry.events.clone())
+            .into_iter()
+            .collect(),
+    };
+    for target in targets {
+        target.try_send(event.clone()).ok();
+    }
+}
+
+/// Records the windows besides the first, for the next launch, and lets every window go as the app quits.
+fn quit(cx: &mut App) {
+    record_additional(cx);
+    let handles: Vec<WindowHandle<BrowserWindow>> = cx
+        .try_global::<Windows>()
+        .map(|windows| windows.entries.iter().map(|entry| entry.handle).collect())
+        .unwrap_or_default();
+    for handle in handles {
+        handle
+            .update(cx, |view, _, cx| {
+                view.save_notes(cx);
+                view.save_easels(cx);
+                view.save_now();
+                view.release_pages();
+            })
+            .ok();
+    }
+}
+
+/// `NSStringFromRect` of a window's frame: Cocoa's screen coordinates start at the primary screen's bottom left.
+fn frame_string(bounds: Bounds<Pixels>, primary_height: f32) -> String {
+    let (x, top) = (f32::from(bounds.origin.x), f32::from(bounds.origin.y));
+    let (width, height) = (f32::from(bounds.size.width), f32::from(bounds.size.height));
+    let y = primary_height - top - height;
+    format!("{{{{{x}, {y}}}, {{{width}, {height}}}}}")
+}
+
+/// The frame `NSStringFromRect` wrote, in GPUI's coordinates (origin at the primary screen's top left).
+fn parse_frame(frame: &str, primary_height: f32) -> Option<Bounds<Pixels>> {
+    let numbers: Vec<f32> = frame
+        .split(|character: char| !(character.is_ascii_digit() || matches!(character, '.' | '-' | 'e')))
+        .filter(|part| !part.is_empty())
+        .map(str::parse)
+        .collect::<Result<_, _>>()
+        .ok()?;
+    let [x, y, width, height] = numbers[..] else { return None };
+    (width > 0. && height > 0.)
+        .then(|| Bounds { origin: point(px(x), px(primary_height - y - height)), size: size(px(width), px(height)) })
+}
+
+fn primary_height(cx: &App) -> f32 {
+    cx.primary_display().map_or(0., |display| f32::from(display.bounds().size.height))
+}
+
+fn record_additional(cx: &mut App) {
+    let primary = primary_height(cx);
+    let handles: Vec<WindowHandle<BrowserWindow>> = cx
+        .try_global::<Windows>()
+        .map(|windows| windows.entries.iter().map(|entry| entry.handle).collect())
+        .unwrap_or_default();
+    let records: Vec<WindowRecord> = handles
+        .into_iter()
+        .filter_map(|handle| {
+            handle
+                .update(cx, |view, window, _| {
+                    view.windows.additional.then(|| WindowRecord {
+                        profile_id: DEFAULT_PROFILE_ID.to_owned(),
+                        frame: frame_string(window.bounds(), primary),
+                        space_id: Some(view.session.selected_space().id.clone()),
+                        selected_tab_sync_id: view.session.shown_tab().map(|tab| tab.id().to_owned()),
+                    })
+                })
+                .ok()
+                .flatten()
+        })
+        .collect();
+    save_records(&records, cx);
+}
+
+fn save_records(records: &[WindowRecord], cx: &App) {
+    let data = (!records.is_empty()).then(|| records_json(records));
+    if cfg!(target_os = "macos") {
+        openarc_native::set_defaults_data(ADDITIONAL_WINDOWS_KEY, data.as_deref());
+    } else if let Some(file) = cx.try_global::<Windows>().and_then(|windows| windows.records_file.clone()) {
+        let written = match data {
+            Some(data) => std::fs::write(&file, data),
+            None => std::fs::remove_file(&file)
+                .or_else(|error| if error.kind() == std::io::ErrorKind::NotFound { Ok(()) } else { Err(error) }),
+        };
+        if let Err(error) = written {
+            log::error!("cannot keep the windows in {}: {error}", file.display());
+        }
+    }
+}
+
+fn load_records(cx: &App) -> Vec<WindowRecord> {
+    let data = if cfg!(target_os = "macos") {
+        openarc_native::defaults_data(ADDITIONAL_WINDOWS_KEY)
+    } else {
+        cx.try_global::<Windows>()
+            .and_then(|windows| windows.records_file.as_ref())
+            .and_then(|file| std::fs::read(file).ok())
+    };
+    data.map(|data| records_from_json(&data)).unwrap_or_default()
+}
+
+/// Opens the windows besides the first that were open when the app last quit, as the Mac app's
+/// `restoreAdditionalWindows`: once, unless the person turned restoring windows off.
+fn restore_additional(cx: &mut App) {
+    let records = load_records(cx);
+    save_records(&[], cx);
+    if records.is_empty() || !openarc_native::defaults_bool(RESTORE_WINDOWS_KEY, true) {
+        return;
+    }
+    let primary = primary_height(cx);
+    for record in records.into_iter().filter(|record| record.profile_id == DEFAULT_PROFILE_ID) {
+        let Some(source) = front(cx) else { return };
+        let Ok((snapshot, today, sidebar_width)) = source.update(cx, |view, _, _| {
+            (view.session.snapshot(), view.session.today_groups().to_vec(), view.sidebar_width)
+        }) else {
+            return;
+        };
+        let bounds = parse_frame(&record.frame, primary)
+            .unwrap_or_else(|| Bounds::centered(None, size(px(FIRST_WINDOW_SIZE.0), px(FIRST_WINDOW_SIZE.1)), cx));
+        let mut session = Session::new(Some(snapshot));
+        session.set_today_groups(today);
+        let opening = Opening {
+            additional: true,
+            space: record.space_id,
+            tab: record.selected_tab_sync_id,
+            sidebar_width: Some(sidebar_width),
+        };
+        if let Err(error) = open(session, WindowBounds::Windowed(bounds), opening, cx) {
+            log::error!("cannot restore a window: {error:#}");
+        }
+    }
+}
+
+impl BrowserWindow {
+    /// Sets the window up as `opening` says, as it is made.
+    pub(super) fn apply_opening(&mut self, opening: &Opening) {
+        if !opening.additional {
+            return;
+        }
+        self.windows.additional = true;
+        self.session.show_nothing();
+        if let Some(space) = &opening.space {
+            self.session.select_space(space);
+        }
+        if let Some(width) = opening.sidebar_width {
+            self.sidebar_width = width;
+        }
+    }
+
+    /// Whether this is the app's first window: it reads the checks' control file.
+    pub(super) fn is_first_window(cx: &App) -> bool {
+        cx.try_global::<Windows>().is_none_or(|windows| windows.entries.is_empty())
+    }
+
+    /// Whether an engine event about `page` is this window's.
+    pub(super) fn owns_page(&self, page: PageId) -> bool {
+        self.tabs_by_page.contains_key(&page) || self.closing.contains_key(&page)
+    }
+
+    /// Whether this window sets the app menus: the front one.
+    pub(super) fn is_front_window(&self, cx: &Context<Self>) -> bool {
+        front_entry(cx).is_none_or(|entry| entry.view.entity_id() == cx.entity_id())
+    }
+
+    /// The window became active: it is the front one now, and the menus show its state.
+    pub(super) fn came_forward(&mut self, cx: &mut Context<Self>) {
+        let this = cx.entity_id();
+        if !cx.has_global::<Windows>() {
+            return;
+        }
+        let windows = cx.global_mut::<Windows>();
+        windows.forward += 1;
+        let forward = windows.forward;
+        if let Some(entry) = windows.entries.iter_mut().find(|entry| entry.view.entity_id() == this) {
+            entry.forward = forward;
+        }
+        self.menu_state = None;
+        cx.notify();
+    }
+
+    /// The front window: the checks' control file speaks to it.
+    pub(super) fn front_window(cx: &App) -> Option<WindowHandle<BrowserWindow>> {
+        front(cx)
+    }
+
+    /// The windows, in the order they opened, separated by `; `: `<index> <front|back> <additional|first> <x> <y> <width>
+    /// <height> <title>`, for checks.
+    pub(super) fn describe_windows(&self, window: &Window, cx: &mut Context<Self>) -> String {
+        let Some(windows) = cx.try_global::<Windows>() else { return String::new() };
+        let front = windows.entries.iter().max_by_key(|entry| entry.forward).map(|entry| entry.view.entity_id());
+        let entries: Vec<(WindowHandle<BrowserWindow>, EntityId)> =
+            windows.entries.iter().map(|entry| (entry.handle, entry.view.entity_id())).collect();
+        let this = cx.entity_id();
+        let mut lines = Vec::new();
+        for (index, (handle, id)) in entries.into_iter().enumerate() {
+            let describe = |view: &BrowserWindow, window: &Window| {
+                let bounds = window.bounds();
+                format!(
+                    "{index} {} {} {} {} {} {} {}",
+                    if Some(id) == front { "front" } else { "back" },
+                    if view.windows.additional { "additional" } else { "first" },
+                    f32::from(bounds.origin.x),
+                    f32::from(bounds.origin.y),
+                    f32::from(bounds.size.width),
+                    f32::from(bounds.size.height),
+                    view.window_title,
+                )
+            };
+            // Called through the front window's own update: the others are free to update.
+            let line = if id == this {
+                Some(describe(self, window))
+            } else {
+                handle.update(cx, |view, window, _| describe(view, window)).ok()
+            };
+            lines.extend(line);
+        }
+        lines.join("; ")
+    }
+
+    /// Hands what changed in the session to the other windows, which show it at once.
+    pub(super) fn share_session(&mut self, cx: &mut Context<Self>) {
+        let peers = peers(cx.entity_id(), cx);
+        if peers.is_empty() {
+            return;
+        }
+        let snapshot = self.session.snapshot();
+        let today = self.session.today_groups().to_vec();
+        cx.defer(move |cx| {
+            for peer in peers {
+                let (snapshot, today) = (snapshot.clone(), today.clone());
+                peer.update(cx, |view, window, cx| view.follow_peer(snapshot, today, window, cx)).ok();
+            }
+        });
+    }
+
+    /// Another window changed the session: this one takes it, closes the pages of tabs gone, and saves it if it is
+    /// the first window.
+    fn follow_peer(
+        &mut self,
+        snapshot: openarc_core::sync::model::CoreSessionSnapshot,
+        today: Vec<openarc_core::today_groups::CoreTodayGroup>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let shown_before = self.session.shown_tab().map(|tab| tab.id().to_owned());
+        let space_before = self.session.selected_space().id.clone();
+        self.session.follow_peer(snapshot, today);
+        let gone: Vec<TabId> = self.pages.keys().filter(|tab| self.session.tab(tab).is_none()).cloned().collect();
+        for tab in gone {
+            self.unload_page(&tab);
+            self.tab_media.forget(&tab);
+        }
+        let space = self.session.selected_space().id.clone();
+        if space != space_before
+            && let Some(index) = self.session.spaces.iter().position(|known| known.id == space)
+        {
+            self.space_pager.jump(index as f32);
+        }
+        // The tab shown here went: the Space's next one shows, unless its page is in another window, where it stays
+        // until it is picked here.
+        if shown_before.is_some()
+            && self.session.shown_tab().is_none()
+            && let Some(next) = self.session.next_shown_tab()
+            && !peers(cx.entity_id(), cx)
+                .iter()
+                .any(|peer| peer.read(cx).is_ok_and(|view| view.pages.contains_key(&next)))
+        {
+            self.session.select_tab(&next);
+        }
+        if self.session.shown_tab().map(|tab| tab.id().to_owned()) != shown_before {
+            self.show_current_tab(window, cx);
+        }
+        self.schedule_store(cx);
+        cx.notify();
+    }
+
+    /// Before the tab's page loads here: the page another window has for it moves here with what it shows (macOS),
+    /// or closes there to load here anew where the engine cannot move a page. Returns whether it moved.
+    pub(super) fn adopt_page(&mut self, tab: &str, hidden: bool, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        for peer in peers(cx.entity_id(), cx) {
+            let given = peer
+                .update(cx, |view, _, cx| {
+                    if cfg!(target_os = "linux") {
+                        view.unload_page(tab);
+                        cx.notify();
+                        None
+                    } else {
+                        view.give_page(tab, cx)
+                    }
+                })
+                .ok()
+                .flatten();
+            let Some((live, (loading, can_go_back, can_go_forward))) = given else { continue };
+            let page = live.page;
+            match PageSurface::new(window, cx, reserve_shortcuts) {
+                // SAFETY: the surface's handle is live while the surface is.
+                Ok(surface) if unsafe { self.engine.attach_page(page, surface.parent()) } => {
+                    surface.set_page(page, self.engine.clone());
+                    surface.set_background(gpui::Hsla::from(Theme::for_window(window).content_background), cx);
+                    self.engine.set_hidden(page, hidden);
+                    self.tabs_by_page.insert(page, tab.to_owned());
+                    self.pages.insert(tab.to_owned(), LivePage::new(page, surface, window, cx));
+                    self.session.set_loading(tab, loading, can_go_back, can_go_forward);
+                    // The surface the page left goes only now that the page sits in its new one.
+                    drop(live);
+                    return true;
+                }
+                _ => {
+                    self.engine.close(page);
+                    self.closing.insert(page, live.surface);
+                }
+            }
+        }
+        false
+    }
+
+    /// Another window shows the tab: its page leaves this window, which keeps the row without a page until it is
+    /// picked here again. `None` when this window has no page for it.
+    fn give_page(&mut self, tab: &str, cx: &mut Context<Self>) -> Option<(LivePage, (bool, bool, bool))> {
+        let live = self.pages.remove(tab)?;
+        self.tabs_by_page.remove(&live.page);
+        live.surface.yield_focus();
+        if self.shown_page == Some(live.page) {
+            self.shown_page = None;
+        }
+        self.engine.set_hidden(live.page, true);
+        let reported = self
+            .session
+            .tab(tab)
+            .map_or((false, false, false), |tab| (tab.loading, tab.can_go_back, tab.can_go_forward));
+        self.session.set_loading(tab, false, false, false);
+        cx.notify();
+        Some((live, reported))
+    }
+
+    /// The window is closing. The last one saves and leaves its pages to the engine, which closes them as the app
+    /// quits; any other closes its pages, and the session lives on in the windows left, the next of which saves it
+    /// when this was the first.
+    pub(super) fn window_closing(&mut self, cx: &mut Context<Self>) {
+        self.save_notes(cx);
+        self.save_easels(cx);
+        let this = cx.entity_id();
+        let others = peers(this, cx);
+        if others.is_empty() {
+            self.save_now();
+            self.release_pages();
+            return;
+        }
+        if !self.windows.additional {
+            self.save_now();
+        }
+        for (_, live) in self.pages.drain() {
+            live.surface.release();
+            self.engine.close(live.page);
+        }
+        self.tabs_by_page.clear();
+        if cx.has_global::<Windows>() {
+            cx.global_mut::<Windows>().entries.retain(|entry| entry.view.entity_id() != this);
+        }
+        if !self.windows.additional
+            && let Some(next) = others.first()
+        {
+            next.update(cx, |view, _, cx| {
+                view.windows.additional = false;
+                view.schedule_store(cx);
+            })
+            .ok();
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_frame_reads_back_as_written() {
+        let bounds = Bounds { origin: point(px(120.), px(80.)), size: size(px(1360.), px(860.)) };
+        let frame = frame_string(bounds, 1117.);
+        assert_eq!(frame, "{{120, 177}, {1360, 860}}");
+        assert_eq!(parse_frame(&frame, 1117.), Some(bounds));
+    }
+
+    #[test]
+    fn the_mac_apps_record_reads() {
+        let json = r#"[{"profileID":"Default","frame":"{{40.5, 60}, {900, 700}}","spaceID":"S"}]"#;
+        let records = records_from_json(json.as_bytes());
+        assert_eq!(records[0].space_id.as_deref(), Some("S"));
+        assert_eq!(records[0].selected_tab_sync_id, None);
+        assert_eq!(records_from_json(&records_json(&records)), records);
+    }
+}
