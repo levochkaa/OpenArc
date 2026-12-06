@@ -157,6 +157,8 @@ class Copy:
             # Downloads stay in the run's own folder: ~/Downloads would ask the person for access to it.
             ("browser.settings.downloadDirectoryPath", "-string", str(self.downloads())),
             ("browser.settings.boosts", "-data", json.dumps(SEEDED_BOOSTS, separators=(",", ":")).encode().hex()),
+            # Adaptive Dark Mode starts off, as the site control center's step turns it on.
+            ("browser.adaptiveDarkMode.enabled", "-bool", "NO"),
         ]:
             run(["/usr/bin/defaults", "write", self.bundle_id, key, kind, value])
         # Media leaves out Documents, Desktop and screenshots, whose reading would ask the person for access; it
@@ -890,6 +892,27 @@ SCENARIO: list[dict] = [
     # The downloads tray over the Library button, then Remove from List on its newest file: it leaves the tray and
     # stays in its folder, and an older file takes its place.
     {"name": "tray-remove", "tray_remove": "paper.pdf", "settle": 1.0, "pointer": True},
+    # The site control center (View ▸ Open Extensions) over an article on the site with two Boosts: the page's
+    # tools, the extensions, a row per Boost and the site's settings, then Reader and Dark Mode for This Site from
+    # their tiles, and the panel again with both lit. Dark mode is last: it stays on for the site.
+    {"name": "site-controls-page-open", "keys": ["cmd", "l"], "settle": 0.8},
+    {"name": "site-controls-page", "type": "boosts.openarc-parity.localhost:47731/article.html\n", "settle": 2.5},
+    # The popover's open and close curves, each copy's window recorded with its popover.
+    {"name": "site-controls-open-motion", "record_popup": 0.8, "menubar_press": "View > Open Extensions",
+     "gpui_action": "openarc::OpenExtensions"},
+    {"name": "site-controls-close-motion", "record_popup": 0.8, "keys": ["escape"]},
+    {"name": "site-controls", "menubar_press": "View > Open Extensions", "gpui_action": "openarc::OpenExtensions",
+     "settle": 1.0, "popup_arrow": 11},
+    {"name": "site-controls-reader-open", "menubar_press": "View > Open Extensions",
+     "gpui_action": "openarc::OpenExtensions", "settle": 1.0, "keep_open": True, "popup_arrow": 11},
+    {"name": "site-controls-reader", "press": "browser.site-control.reader", "fallback_menubar": "View > Show Reader",
+     "settle": 2.0},
+    {"name": "site-controls-dark-open", "menubar_press": "View > Open Extensions",
+     "gpui_action": "openarc::OpenExtensions", "settle": 1.0, "keep_open": True, "popup_arrow": 11},
+    {"name": "site-controls-dark", "press": "browser.site-control.dark-mode",
+     "fallback_menubar": "View > Dark Mode for This Site", "settle": 2.0},
+    {"name": "site-controls-lit", "menubar_press": "View > Open Extensions", "gpui_action": "openarc::OpenExtensions",
+     "settle": 1.0, "popup_arrow": 11},
 ]
 
 
@@ -1042,7 +1065,20 @@ def act(step: dict, copy: Copy, sent: dict | None = None) -> str | None:
         note_own_input()
     if "press" in step:
         # Rows match by title: each interface gives a restored tab an id of its own.
-        elements = [e for e in copy.elements(step["press"]) if e["label"].startswith(step.get("label", ""))]
+        def matching() -> list[dict]:
+            return [e for e in copy.elements(step["press"]) if e["label"].startswith(step.get("label", ""))]
+        elements = matching()
+        if not elements:
+            # GPUI fills a new popover's accessibility tree over a moment after the first client asks.
+            wait_until(lambda: bool(matching()), 4, 0.5)
+            elements = matching()
+        if not elements and "fallback_menubar" in step and not copy.gpui:
+            # AppKit lists a site control center opened again over accessibility only now and then: the step's
+            # command goes through its menu item instead.
+            if run([str(BIN / "ax"), "menubarpress", str(copy.pid), step["fallback_menubar"]], check=False).returncode:
+                return f"no element {step['press']}* and no menu item {step['fallback_menubar']!r}"
+            copy.keys(["escape"])
+            return None
         if not elements:
             return f"no element {step['press']}* labelled {step.get('label')!r}"
         if not copy.press(elements[0]["id"]):
@@ -1163,9 +1199,11 @@ def hover_capture(step: dict, copy: Copy, frame: list, path: Path) -> str | None
 MARGIN_OF_POPOVERS = 13
 
 
-def capture_popups(name: str, copies: tuple, out: Path, inset: float = MARGIN_OF_POPOVERS, close: bool = True) -> dict:
+def capture_popups(name: str, copies: tuple, out: Path, inset: float = MARGIN_OF_POPOVERS, close: bool = True,
+                   gpui_arrow: float = 0) -> dict:
     """The popover each copy shows: its picture, and where it sits from the window's origin. Escape closes it, unless
-    the next steps work in it (`keep_open`)."""
+    the next steps work in it (`keep_open`). A GPUI popover draws its arrow inside its window, `gpui_arrow` points
+    above the card; NSPopover draws it in the margin the card is cut from."""
     result: dict = {}
     shots, placed = {}, {}
     for copy in copies:
@@ -1192,6 +1230,8 @@ def capture_popups(name: str, copies: tuple, out: Path, inset: float = MARGIN_OF
         scale = image.width / width
         card = (frame[0] + inset_here - left, frame[1] + inset_here - top, frame[2] - 2 * inset_here,
                 frame[3] - 2 * inset_here)
+        if copy.gpui and gpui_arrow:
+            card = (card[0], card[1] + gpui_arrow, card[2], card[3] - gpui_arrow)
         image.crop(tuple(round(value * scale) for value in (card[0], card[1], card[0] + card[2],
                                                              card[1] + card[3]))).save(path)
         shots[copy.kind] = path
@@ -1268,6 +1308,8 @@ def play_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
             shots = {copy.kind: copy.capture(out / f"{name}.{copy.kind}.png") for copy in copies}
         result.update(compare(name, shots["appkit"], shots["gpui"], out))
         return result
+    if "record_popup" in step:
+        return record_popup_step(step, copies, out)
     if "menubar_press" in step:
         # An app menu item pressed over accessibility, in the background, and the popover it opens.
         for copy in copies:
@@ -1301,7 +1343,8 @@ def play_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
             shots = {copy.kind: copy.capture(out / f"{name}-window.{copy.kind}.png") for copy in copies}
             result["window"] = compare(f"{name}-window", shots["appkit"], shots["gpui"], out)
             return result
-        result.update(capture_popups(name, copies, out, step.get("popup_inset", MARGIN_OF_POPOVERS)))
+        result.update(capture_popups(name, copies, out, step.get("popup_inset", MARGIN_OF_POPOVERS),
+                                     not step.get("keep_open"), step.get("popup_arrow", 0)))
         return result
     if step.get("menubar"):
         # The app menus, item by item with their shortcuts, read over accessibility: no focus, no pointer.
@@ -1385,6 +1428,41 @@ def play_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
     for copy in copies:
         shots[copy.kind] = copy.capture(out / f"{name}.{copy.kind}.png")
     result.update(compare(name, shots["appkit"], shots["gpui"], out))
+    return result
+
+
+def record_popup_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
+    """Records each copy's window region with every window of the copy in it, the popover the step opens or closes
+    included, from the step's menu item (or GPUI action) or keys on: the popover's own open or close curve."""
+    name = step["name"]
+    result: dict = {"name": name}
+    frames_dir = out / "frames" / name
+    shutil.rmtree(frames_dir, ignore_errors=True)
+    regions = []
+    for copy in copies:
+        x, y, width, height = copy.bounds()
+        regions.append(f"app:{copy.pid}:{copy.window}:{x},{y},{width},{height}")
+    recorder = subprocess.Popen([str(BIN / "frames"), str(step["record_popup"] + 0.3), str(frames_dir), *regions],
+                                stdout=subprocess.PIPE, text=True)
+    if recorder.stdout.readline().strip() != "START":
+        recorder.kill()
+        raise RuntimeError("the frame recorder did not start")
+    sent: dict = {}
+    for copy in copies:
+        sent[copy.kind] = time.clock_gettime_ns(time.CLOCK_UPTIME_RAW) / 1e6
+        if "keys" in step:
+            sent[copy.kind] = copy.keys(step["keys"])
+        elif copy.gpui and "gpui_action" in step:
+            answer = copy.control(f"action {step['gpui_action']}")
+            if answer != "ok":
+                result[f"{copy.kind}_problem"] = answer
+        elif run([str(BIN / "ax"), "menubarpress", str(copy.pid), step["menubar_press"]], check=False).returncode:
+            result[f"{copy.kind}_problem"] = f"no menu item {step['menubar_press']!r}"
+    recorder.wait(timeout=step["record_popup"] + 60)
+    result["motion"] = analyse_motion(name, frames_dir, copies, sent, out)
+    result["sent_ms"] = sent
+    result["differs"] = 0.0
+    time.sleep(0.5)
     return result
 
 

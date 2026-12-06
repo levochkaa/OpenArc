@@ -49,6 +49,10 @@ script/gpui_shell/parity.py stop
   view does.
 - **Popovers.** A step with `popup`, or a `menubar_press` step, captures the popover each copy shows: its card
   without NSPopover's shadow margin (13 pt), and where it sits from the window's origin (`popup` in `results.json`).
+  `popup_arrow` cuts the arrow a GPUI popover draws inside its window off its picture. A `record_popup` step records
+  each copy's window region with all of the copy's windows in it (`frames app:PID:…`), so a popover's open or close
+  curve shows; a `press` with `fallback_menubar` presses that menu item in the AppKit copy when its popover lists
+  no accessibility, as a site control center opened again does now and then.
 - **Pictures.** For each step: both windows and a third pane with the pixels that differ (more than 24 levels of
   gray), and the share of such pixels (`<step>.compare.png`).
 - **Motion.** A step with `record` captures both windows with ScreenCaptureKit (`parity/frames.swift`, up to
@@ -247,8 +251,33 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   sidebar of the key window, Copy Link (⇧⌘C) and the site's controls (AppKit's drawn glyph) fade in at the address
   row's end and the address fades out before them. Without a page the search prompt and its magnifier slide in
   from where the address started, and the address slides back from where the prompt was, the magnifier leaving past
-  the row's edge (0.2 s; `address-slide-out`, `address-slide-in` 0.1 %, both curves within a frame or two). Left: the
-  site control center the second button opens.
+  the row's edge (0.2 s; `address-slide-out`, `address-slide-in` 0.1 %, both curves within a frame or two).
+- The site control center (`BrowserSiteControlCenterViewController`), from the site button and View ▸ Open
+  Extensions (⌘E). GPUI: `ui/window/site_controls.rs`, a popover window whose arrow points at the site button and
+  whose card is the Mac app's layout to the point: Share (the system's picker), New Boost, Capture Full Page (the
+  page through DevTools' `Page.captureScreenshot` onto the clipboard), Reader, Dark Mode for This Site, Summarize
+  and Notify Me, lit while on; the extension tiles with Manage and Add; a row per Boost of the site that turns it
+  on or off, with its arrow to the editor; the site's settings with a menu of values each (the blocker, remembered
+  camera and microphone answers, the Chrome engine's content settings through the page's
+  `contentSettingForURLString:kind:`, Developer Mode), kept where the Mac app keeps them; the connection chip with
+  the certificate sheet; and "…" (Clear Cache, Clear Cookies of the site's address, Developer Mode, Manage Boosts,
+  New Boost, New Boost from Description, Show Video Viewer, Manage, Add Extension, All Site Settings). The rules
+  are the core's `site_controls`. On the Mac it grows from its arrow on a spring as it fades in and shrinks back as
+  it goes, leaves the keys with the browser window, and goes on a click elsewhere, Escape or the app going to the
+  background. Page tools (`ui/window/page_tools.rs`) evaluate the Mac app's `OpenArcPageTools.js` with
+  Readability, poll Reader and the video viewer as the Mac app does, and apply Adaptive Dark Mode per site through
+  DevTools (`Emulation.setEmulatedMedia`, `setAutoDarkModeOverride`) as each page loads, or the page script where
+  an engine has no DevTools. `site-controls`, `-reader-open`, `-dark-open`, `-lit` (the panel, Reader and Dark Mode
+  lit) 6.6–6.8 %: nearly all of it is glyph edges of the panel's dense text, and AppKit's material showing a blur
+  of the sidebar behind it, which the solid fill does not; `site-controls-reader` and `-dark` 0.15 %. Curves
+  (`site-controls-open-motion`, `-close-motion`): open starts with AppKit's frame and peaks within about 10 ms of
+  it, settling some 60 ms sooner; close spans 92 ms in both. Left: area Capture (the Mac app's selection overlay);
+  Summarize needs Apple Intelligence, which the shell can't reach, so Reader's summary says so (Notify Me and New
+  Boost from Description open their sheets from `ui/window/page_extras.rs`); Adaptive Dark Mode does not follow an
+  appearance change of an open page yet; on Windows and Linux the panel shows without the Chrome engine's site
+  settings, DevTools or the native popover motion. AppKit's own popover fix from the comparison: its connection
+  chip cut the last letter of "Not Secure". Still open there: a control center opened a second time is at times
+  missing from accessibility (the parity steps then press the View menu's item).
 - Chrome button press spring (0.23 s / 0.72), hover ease-out 0.1 s. GPUI: both, with AppKit's press effects
   (compress, turn, nudge) and Reload and Stop dissolving into each other; Copy Link's link turns into a check (0.4 s,
   the check arriving after a pause), held 1.2 s, and back (0.3 s), as AppKit's.

@@ -4,6 +4,10 @@
 //
 //   frames SECONDS OUTDIR WINDOW_ID...
 //
+// A WINDOW_ID written `app:PID:NAME:X,Y,WIDTH,HEIGHT` records that part of the screen (points from the main display's
+// top left) with only the app's windows in it, the ones it opens while recording too, as a popover, into
+// OUTDIR/NAME.
+//
 // Writes OUTDIR/<window id>/<display time in ms>.png for each complete frame, in the clock of
 // clock_gettime_ns(CLOCK_UPTIME_RAW). Prints "START" once every stream runs, so the caller sends its input then.
 import AppKit
@@ -17,6 +21,14 @@ guard arguments.count >= 4, let seconds = Double(arguments[1]) else {
 }
 let outDirectory = arguments[2]
 let windowIDs = arguments[3...].compactMap { CGWindowID($0) }
+/// The app regions to record: the app's process, the folder's name and the region.
+let regions: [(pid_t, String, CGRect)] = arguments[3...].compactMap { argument in
+    let parts = argument.split(separator: ":").map(String.init)
+    guard parts.count == 4, parts[0] == "app", let pid = pid_t(parts[1]) else { return nil }
+    let numbers = parts[3].split(separator: ",").compactMap { Double($0) }
+    guard numbers.count == 4 else { return nil }
+    return (pid, parts[2], CGRect(x: numbers[0], y: numbers[1], width: numbers[2], height: numbers[3]))
+}
 var timebase = mach_timebase_info_data_t()
 mach_timebase_info(&timebase)
 func milliseconds(_ ticks: UInt64) -> Double { Double(ticks) * Double(timebase.numer) / Double(timebase.denom) / 1e6 }
@@ -73,6 +85,28 @@ Task {
             let stream = SCStream(
                 filter: SCContentFilter(desktopIndependentWindow: window), configuration: configuration, delegate: nil)
             try stream.addStreamOutput(sink, type: .screen, sampleHandlerQueue: DispatchQueue(label: "frames.\(id)"))
+            try await stream.startCapture()
+            streams.append((stream, sink))
+        }
+        for (pid, name, region) in regions {
+            guard let app = content.applications.first(where: { $0.processID == pid }),
+                  let display = content.displays.first(where: { $0.frame.contains(region.origin) })
+                      ?? content.displays.first
+            else {
+                print("no app \(pid)")
+                exit(1)
+            }
+            let configuration = SCStreamConfiguration()
+            configuration.sourceRect = region.offsetBy(dx: -display.frame.minX, dy: -display.frame.minY)
+            configuration.width = Int(region.width / 2)
+            configuration.height = Int(region.height / 2)
+            configuration.minimumFrameInterval = CMTime(value: 1, timescale: 120)
+            configuration.showsCursor = false
+            configuration.queueDepth = 16
+            let sink = Sink(directory: "\(outDirectory)/\(name)")
+            let filter = SCContentFilter(display: display, including: [app], exceptingWindows: [])
+            let stream = SCStream(filter: filter, configuration: configuration, delegate: nil)
+            try stream.addStreamOutput(sink, type: .screen, sampleHandlerQueue: DispatchQueue(label: "frames.\(name)"))
             try await stream.startCapture()
             streams.append((stream, sink))
         }
