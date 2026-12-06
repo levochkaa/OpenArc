@@ -350,8 +350,9 @@ pub fn quiet_poll_script(key: String, stop: bool) -> String {
 
 /// Answers the page's `alert`, `confirm` and `prompt` itself while an agent acts, under `window[key]`, so the page
 /// never stops on a dialog nobody sees: an alert is accepted, a confirm or prompt gets the answer the agent armed
-/// with `openarc dialog`, else is dismissed. Each dialog is logged for the action's report. `restore()` puts the
-/// page's own functions back.
+/// with `openarc dialog`, else is dismissed. A `print()` waits for the action to answer: Chromium's print preview
+/// holds the page until it closes, so the action would never hear back. Each dialog is logged for the action's
+/// report. `restore()` puts the page's own functions back.
 #[uniffi::export(name = "core_agent_dialog_shim_script")]
 pub fn dialog_shim_script(key: String) -> String {
     let key = super::javascript_literal(key);
@@ -359,7 +360,7 @@ pub fn dialog_shim_script(key: String) -> String {
         r"(() => {{
   if (window[{key}]) return 0;
   const state = {{log: [], armed: null}};
-  const own = {{alert: window.alert, confirm: window.confirm, prompt: window.prompt}};
+  const own = {{alert: window.alert, confirm: window.confirm, prompt: window.prompt, print: window.print}};
   const text = (value) => String(value ?? '').slice(0, 300);
   window.alert = function(message) {{ state.log.push({{kind: 'alert', message: text(message), answer: 'accepted'}}); }};
   window.confirm = function(message) {{
@@ -374,6 +375,11 @@ pub fn dialog_shim_script(key: String) -> String {
     state.log.push({{kind: 'prompt', message: text(message), answer: answer === null ? 'dismissed' : 'accepted', armed: !!armed}});
     return answer;
   }};
+  window.print = function() {{
+    if (!state.printing) state.log.push({{kind: 'print', message: '', answer: 'opened'}});
+    state.printing = true;
+  }};
+  state.own = own;
   state.restore = () => {{ Object.assign(window, own); delete window[{key}]; }};
   window[{key}] = state;
   return 0;
@@ -382,7 +388,9 @@ pub fn dialog_shim_script(key: String) -> String {
 }
 
 /// The dialogs the shim answered since the last call, as `[{kind, message, answer, armed}]`, emptied; `[]` when
-/// the shim isn't in the page. With `restore`, it also takes the shim out.
+/// the shim isn't in the page. With `restore`, it also takes the shim out and opens the print dialog the page
+/// asked for, once this script has answered; without, as in an agent's own tab, the print is dropped, as its
+/// preview would hold the page from the agent's next action.
 #[uniffi::export(name = "core_agent_dialog_take_script")]
 pub fn dialog_take_script(key: String, restore: bool) -> String {
     let key = super::javascript_literal(key);
@@ -391,6 +399,11 @@ pub fn dialog_take_script(key: String, restore: bool) -> String {
   const state = window[{key}];
   if (!state) return [];
   const log = state.log.splice(0);
+  if (state.printing) {{
+    state.printing = false;
+    for (const entry of log) if (entry.kind === 'print') entry.answer = {restore} ? 'opened' : 'skipped';
+    if ({restore}) setTimeout(() => state.own.print.call(window), 0);
+  }}
   if ({restore}) state.restore();
   return log;
 }})()"
@@ -423,6 +436,13 @@ pub fn dialog_report(dialogs_json: String) -> String {
             let kind = dialog["kind"].as_str().unwrap_or("dialog");
             let message = dialog["message"].as_str().unwrap_or("");
             let answer = dialog["answer"].as_str().unwrap_or("dismissed");
+            if kind == "print" {
+                return if answer == "opened" {
+                    "dialog: the page opened its print dialog; the page answers again once it closes".to_owned()
+                } else {
+                    "dialog: the page asked to print; an agent's own tab doesn't open the print dialog".to_owned()
+                };
+            }
             let hint = if kind != "alert" && answer == "dismissed" && dialog["armed"] != serde_json::Value::Bool(true) {
                 "; to accept it, run `openarc dialog accept` and act again"
             } else {
@@ -546,7 +566,8 @@ pub fn ref_labels(outline: String) -> Vec<CoreAgentRefLabel> {
 #[uniffi::export(name = "core_agent_ref_drifted")]
 pub fn ref_drifted(role_was: String, name_was: String, role_now: String, name_now: String) -> bool {
     let (was, now) = (name_was.trim().to_lowercase(), name_now.trim().to_lowercase());
-    role_was != role_now || !(was == now || was.is_empty() || now.is_empty() || was.contains(&now) || now.contains(&was))
+    role_was != role_now
+        || !(was == now || was.is_empty() || now.is_empty() || was.contains(&now) || now.contains(&was))
 }
 
 /// The characters `read` prints by default; `--full` lifts it to `MAXIMUM_LENGTH`.
@@ -717,7 +738,8 @@ mod tests {
     }
     #[test]
     fn refs_keep_their_labels() {
-        let labels = ref_labels("- heading \"Form\"\n  - button \"Save\" [ref=e2] [disabled]\n  - textbox [ref=e3]".into());
+        let labels =
+            ref_labels("- heading \"Form\"\n  - button \"Save\" [ref=e2] [disabled]\n  - textbox [ref=e3]".into());
         assert_eq!(
             labels,
             [
@@ -745,5 +767,20 @@ mod tests {
              `openarc dialog accept` and act again"
         );
         assert_eq!(dialog_report("[]".into()), "");
+    }
+    #[test]
+    fn a_print_waits_for_the_action_to_answer() {
+        assert_eq!(
+            dialog_report(r#"[{"kind":"print","message":"","answer":"opened"}]"#.into()),
+            "dialog: the page opened its print dialog; the page answers again once it closes"
+        );
+        assert_eq!(
+            dialog_report(r#"[{"kind":"print","message":"","answer":"skipped"}]"#.into()),
+            "dialog: the page asked to print; an agent's own tab doesn't open the print dialog"
+        );
+        let shim = dialog_shim_script("k".into());
+        assert!(shim.contains("print: window.print") && shim.contains("window.print = function()"));
+        assert!(dialog_take_script("k".into(), true).contains("setTimeout(() => state.own.print.call(window), 0)"));
+        assert!(dialog_take_script("k".into(), false).contains("if (false) setTimeout"));
     }
 }

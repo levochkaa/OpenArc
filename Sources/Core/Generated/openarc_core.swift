@@ -38629,8 +38629,9 @@ public func coreAgentDialogReport(dialogsJson: String) -> String  {
 /**
  * Answers the page's `alert`, `confirm` and `prompt` itself while an agent acts, under `window[key]`, so the page
  * never stops on a dialog nobody sees: an alert is accepted, a confirm or prompt gets the answer the agent armed
- * with `openarc dialog`, else is dismissed. Each dialog is logged for the action's report. `restore()` puts the
- * page's own functions back.
+ * with `openarc dialog`, else is dismissed. A `print()` waits for the action to answer: Chromium's print preview
+ * holds the page until it closes, so the action would never hear back. Each dialog is logged for the action's
+ * report. `restore()` puts the page's own functions back.
  */
 public func coreAgentDialogShimScript(key: String) -> String  {
     return try!  FfiConverterString.lift(try! rustCall() {
@@ -38642,7 +38643,9 @@ public func coreAgentDialogShimScript(key: String) -> String  {
 }
 /**
  * The dialogs the shim answered since the last call, as `[{kind, message, answer, armed}]`, emptied; `[]` when
- * the shim isn't in the page. With `restore`, it also takes the shim out.
+ * the shim isn't in the page. With `restore`, it also takes the shim out and opens the print dialog the page
+ * asked for, once this script has answered; without, as in an agent's own tab, the print is dropped, as its
+ * preview would hold the page from the agent's next action.
  */
 public func coreAgentDialogTakeScript(key: String, restore: Bool) -> String  {
     return try!  FfiConverterString.lift(try! rustCall() {
@@ -44048,10 +44051,10 @@ private let initializationResult: InitializationResult = {
     if (uniffi_openarc_core_checksum_func_core_agent_dialog_report() != 47754) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_openarc_core_checksum_func_core_agent_dialog_shim_script() != 59813) {
+    if (uniffi_openarc_core_checksum_func_core_agent_dialog_shim_script() != 9270) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_openarc_core_checksum_func_core_agent_dialog_take_script() != 37329) {
+    if (uniffi_openarc_core_checksum_func_core_agent_dialog_take_script() != 42744) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_agent_file_chooser_watch_script() != 54003) {
