@@ -68,6 +68,8 @@ mod ffi {
         pub fn oa_native_make_popover_window(view: *mut c_void);
         pub fn oa_native_place_window(view: *mut c_void, x: f64, y: f64, width: f64, height: f64);
         pub fn oa_native_attach_child_window(parent: *mut c_void, child: *mut c_void);
+        pub fn oa_native_put_away_child_window(child: *mut c_void);
+        pub fn oa_native_bring_back_child_window(parent: *mut c_void, child: *mut c_void);
         pub fn oa_native_name_prompt(
             title: *const std::ffi::c_char,
             value: *const std::ffi::c_char,
@@ -652,6 +654,29 @@ pub unsafe fn place_window(view: *mut std::ffi::c_void, x: f64, y: f64, width: f
 pub unsafe fn attach_child_window(parent: *mut std::ffi::c_void, child: *mut std::ffi::c_void) {
     // SAFETY: the caller vouches for the views.
     unsafe { ffi::oa_native_attach_child_window(parent, child) }
+}
+
+/// macOS: takes the window holding `child` off the screen and away from its parent window, keeping it.
+///
+/// # Safety
+///
+/// A live NSView in a window, on the main thread.
+#[cfg(target_os = "macos")]
+pub unsafe fn put_away_child_window(child: *mut std::ffi::c_void) {
+    // SAFETY: the caller vouches for the view.
+    unsafe { ffi::oa_native_put_away_child_window(child) }
+}
+
+/// macOS: shows the window holding `child` put away by [`put_away_child_window`] over the one holding `parent`
+/// again, its child, as the key window without bringing the app forward.
+///
+/// # Safety
+///
+/// Both must be live NSViews in windows, on the main thread.
+#[cfg(target_os = "macos")]
+pub unsafe fn bring_back_child_window(parent: *mut std::ffi::c_void, child: *mut std::ffi::c_void) {
+    // SAFETY: the caller vouches for the views.
+    unsafe { ffi::oa_native_bring_back_child_window(parent, child) }
 }
 
 /// macOS: asks for a name in a modal alert with `confirm` and Cancel, showing `placeholder` while the field is empty:

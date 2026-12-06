@@ -83,6 +83,8 @@ pub(crate) struct NativeViewState {
     background: Cell<Hsla>,
     /// Where the view shows relative to its element, without moving its frame.
     offset: Cell<Point<Pixels>>,
+    /// How large the view shows against its element, without resizing its frame.
+    scale: Cell<f32>,
     /// The hitbox of the occurrence that shows the view, which is the one
     /// painted first in a frame that paints the view more than once.
     shown_hitbox: Cell<Option<HitboxId>>,
@@ -121,6 +123,7 @@ impl NativeView {
             focus_handle: cx.focus_handle(),
             background: Cell::new(Hsla::transparent_black()),
             offset: Cell::new(Point::default()),
+            scale: Cell::new(1.),
             shown_hitbox: Cell::new(None),
             reserved_actions: RefCell::default(),
             _attachment: attachment,
@@ -160,6 +163,22 @@ impl NativeView {
     /// input still goes where the element is, so keep the offset to motion.
     pub fn set_offset(&self, offset: Point<Pixels>, cx: &mut App) {
         if self.0.offset.replace(offset) == offset {
+            return;
+        }
+        let window = self.0.window;
+        cx.defer(move |cx| {
+            window.update(cx, |_, window, _| window.refresh()).ok();
+        });
+    }
+
+    /// Shows the view `scale` times the size of its element, about the
+    /// element's top left corner (then moved by the offset), without changing
+    /// its frame: the platform scales it through its compositor alone, so its
+    /// contents keep their size and lay out nothing anew. The hole GPUI leaves
+    /// for the view and its clip scale with it. Mouse input still goes where the
+    /// element is, so keep the scale to motion.
+    pub fn set_scale(&self, scale: f32, cx: &mut App) {
+        if self.0.scale.replace(scale) == scale {
             return;
         }
         let window = self.0.window;
@@ -290,6 +309,7 @@ impl Element for NativeViewElement {
             bounds,
             content_mask,
             offset,
+            scale: self.0.0.scale.get(),
             background: self.0.0.background.get(),
         });
     }

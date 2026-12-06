@@ -96,6 +96,10 @@ pub struct PeekPanel {
     closing: bool,
     /// The card's page as it was when the card started closing, which shrinks with it.
     picture: Option<Arc<RenderImage>>,
+    /// The page shows once its document has started to arrive, 0.1 s on, as its first paint is near then; until then
+    /// the card shows its background instead of the engine's blank page.
+    revealed: bool,
+    _reveal: Option<Task<()>>,
     focus_handle: FocusHandle,
     _events: Task<()>,
     _closed: Option<Task<()>>,
@@ -132,6 +136,8 @@ impl PeekPanel {
             progress,
             closing: false,
             picture: None,
+            revealed: false,
+            _reveal: None,
             focus_handle: cx.focus_handle(),
             _events: events,
             _closed: None,
@@ -198,7 +204,19 @@ impl PeekPanel {
 
     fn page_event(&mut self, event: PageEvent, _: &mut Window, cx: &mut Context<Self>) {
         match event {
-            PageEvent::AddressChanged(_, url) if url != "about:blank" => self.url = url,
+            PageEvent::AddressChanged(page, url) if url != "about:blank" => {
+                self.url = url;
+                if !self.revealed && self._reveal.is_none() && self.owns_page(page) {
+                    self._reveal = Some(cx.spawn(async move |this, cx| {
+                        cx.background_executor().timer(std::time::Duration::from_millis(100)).await;
+                        this.update(cx, |this, cx| {
+                            this.revealed = true;
+                            cx.notify();
+                        })
+                        .ok();
+                    }));
+                }
+            }
             PageEvent::Created(page) => {
                 if let Some((own, surface)) = &self.page
                     && *own == page
@@ -444,12 +462,30 @@ impl Render for PeekPanel {
         let label_width = (width - 6. - BUTTON * 2. - 2. - 8. - label_x).max(0.);
         let page_top = BAR_HEIGHT * scale;
         let page_height = (height - BAR_HEIGHT) * scale;
+        // The page shows live as the card grows, scaled with it: its view keeps the size it has in place and the
+        // compositor scales it (`PageSurface::set_scale`), clipped to the part of the card that shows. Closing, its
+        // picture shrinks and fades with the card.
         let page: AnyElement = match (&self.page, &self.picture) {
-            // The page shows live once the card is in place, and while it closes until its picture comes.
-            (Some((_, surface)), _) if settled || (self.closing && self.picture.is_none() && !moving) => {
-                surface.element()
-            }
             (_, Some(picture)) if self.closing => img(picture.clone()).size_full().into_any_element(),
+            (Some((_, surface)), _) => {
+                surface.set_scale(scale, cx);
+                div()
+                    .size_full()
+                    .relative()
+                    .bg(theme.content_background)
+                    .child(
+                        div()
+                            .w(px(width))
+                            .h(px((mask - BAR_HEIGHT).max(0.)))
+                            .overflow_hidden()
+                            .child(div().w(px(width)).h(px(height - BAR_HEIGHT)).child(surface.element())),
+                    )
+                    // Over the engine's blank page until its document arrives.
+                    .when(!self.revealed, |page| {
+                        page.child(div().absolute().inset_0().bg(theme.content_background))
+                    })
+                    .into_any_element()
+            }
             _ => div().size_full().bg(theme.content_background).into_any_element(),
         };
         div()

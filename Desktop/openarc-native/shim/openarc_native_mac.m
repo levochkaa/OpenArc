@@ -600,6 +600,25 @@ void oa_native_attach_child_window(void* parent, void* child) {
   }
 }
 
+void oa_native_put_away_child_window(void* child) {
+  NSWindow* childWindow = ((__bridge NSView*)child).window;
+  [childWindow.parentWindow removeChildWindow:childWindow];
+  [childWindow orderOut:nil];
+}
+
+void oa_native_bring_back_child_window(void* parent, void* child) {
+  NSWindow* parentWindow = ((__bridge NSView*)parent).window;
+  NSWindow* childWindow = ((__bridge NSView*)child).window;
+  if (!parentWindow || !childWindow) {
+    return;
+  }
+  if (childWindow.parentWindow != parentWindow) {
+    [parentWindow addChildWindow:childWindow ordered:NSWindowAbove];
+  }
+  [childWindow orderWindow:NSWindowAbove relativeTo:parentWindow.windowNumber];
+  [childWindow makeKeyWindow];
+}
+
 /// The trackpad's alignment tap, as a resize snapping to a width gives.
 void oa_native_haptic_alignment(void) {
   [NSHapticFeedbackManager.defaultPerformer performFeedbackPattern:NSHapticFeedbackPatternAlignment

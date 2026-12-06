@@ -2423,14 +2423,14 @@ impl BrowserWindow {
         let shift = left - frame_left;
         // A note's editor fills the page's frame, clipped to its corners as a page is not.
         let height = window_height - self.content_edge() * 2.;
-        // Behind a Peek card the page shows as its picture, which steps back.
-        let page = match self.peek_backdrop(width, height) {
-            Some(picture) => Some(picture),
-            None => self.session.shown_tab().and_then(|tab| self.pages.get(tab.id())).map(|live| {
-                live.surface.set_offset(point(shift, px(0.)), cx);
-                live.surface.element()
-            }),
-        };
+        // Behind a Peek card the page steps back about its middle, its view scaled by the compositor.
+        let behind = self.peek_page_behind(width, height);
+        let page = self.session.shown_tab().and_then(|tab| self.pages.get(tab.id())).map(|live| {
+            let (inset, scale) = behind.map_or((point(px(0.), px(0.)), 1.), |(inset, scale, _)| (inset, scale));
+            live.surface.set_scale(scale, cx);
+            live.surface.set_offset(point(shift, px(0.)) + inset, cx);
+            live.surface.element()
+        });
         let note = match &page {
             None => self
                 .session
@@ -2478,6 +2478,18 @@ impl BrowserWindow {
                     (Some(page), None) => frame
                         .relative()
                         .child(div().absolute().top(px(0.)).bottom(px(0.)).left(-shift).w(width).child(page))
+                        // Stepped back, the page dims over its frame's background and keeps its rounded corners.
+                        .children(behind.map(|(inset, scale, opacity)| {
+                            let dim = gpui::Rgba { a: 1. - opacity, ..theme.content_background };
+                            div()
+                                .absolute()
+                                .left(inset.x)
+                                .top(inset.y)
+                                .w(width * scale)
+                                .h(height * scale)
+                                .bg(dim)
+                                .when(!fills, |page| page.child(rounded_corners([theme.content_background; 4])))
+                        }))
                         .when(!fills, |frame| frame.child(rounded_corners(corners))),
                     // No tab shown: the page's frame stays empty, as the AppKit window's does.
                     (None, None) => frame,

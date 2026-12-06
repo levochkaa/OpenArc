@@ -1858,6 +1858,11 @@ PEEK_STEPS: list[dict] = [
     {"name": "peek-page-open", "keys": ["cmd", "l"], "settle": 0.5},
     {"name": "peek-page", "type": "openarc-parity.localhost:47731/peek.html\n", "settle": 2.0},
     {"name": "peek-open", "peek": "shift_click", "page": "peek.html", "at": [400, 300], "record": 1.0, "settle": 1.5},
+    # Another tab puts the card away with its page; its tab shown again brings it back in place, without the motion.
+    {"name": "peek-other-tab", "peek": "press", "press": "browser.sidebar.tab.", "label": "Orange", "record": 1.0,
+     "settle": 1.0},
+    {"name": "peek-tab-back", "peek": "press", "press": "browser.sidebar.tab.", "label": "Peek", "record": 1.0,
+     "settle": 1.5},
     {"name": "peek-closed", "peek": "keys", "keys": ["escape"], "record": 1.0, "settle": 1.0},
     {"name": "peek-page-back", "keys": ["cmd", "["], "settle": 1.5},
 ]
@@ -1888,12 +1893,22 @@ def peek_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
             if answer.returncode:
                 result[f"{copy.kind}_problem"] = answer.stderr.strip()
             sent[copy.kind] = moment
+        elif step["peek"] == "press":
+            problem = act(step, copy, sent)
+            if problem:
+                result[f"{copy.kind}_problem"] = problem
         else:
             sent[copy.kind] = copy.keys(step["keys"])
     recorder.wait(timeout=step["record"] + 60)
     result["motion"] = analyse_motion(name, frames_dir, copies, sent, out)
     result["sent_ms"] = sent
     time.sleep(step.get("settle", 1.0))
+    # Whether the card shows: a window of the copy's on screen over the main one, besides its popovers.
+    for copy in copies:
+        result[f"{copy.kind}_card"] = any(
+            w["window_id"] != copy.window and w.get("is_on_screen") and w.get("title") != "OpenArc Engine Host"
+            and w["bounds"]["width"] > 600 and w["bounds"]["height"] > 400
+            for w in cua("list_windows", {"pid": copy.pid}).get("windows", []))
     shots = {copy.kind: copy.capture(out / f"{name}.{copy.kind}.png") for copy in copies}
     result.update(compare(name, shots["appkit"], shots["gpui"], out))
     return result

@@ -107,6 +107,8 @@ struct Placement {
     view: [f64; 4],
     /// How far the container's layer is moved from its frame, `[x, y]` in points.
     offset: [f64; 2],
+    /// How large the container's layer shows, about the view's top left corner.
+    scale: f64,
 }
 
 /// A `CGAffineTransform`, for `-[CALayer setAffineTransform:]`.
@@ -136,6 +138,7 @@ impl Placement {
         scale_factor: f64,
         gpui_frame: [f64; 4],
         offset: Point<ScaledPixels>,
+        scale: f32,
     ) -> Option<Self> {
         let visible = bounds.intersect(&content_mask);
         if visible.is_empty() {
@@ -163,7 +166,27 @@ impl Placement {
                 f64::from(offset.x) / scale_factor,
                 -f64::from(offset.y) / scale_factor,
             ],
+            scale: f64::from(scale),
         })
+    }
+
+    /// The container layer's transform: scaled about the view's top left
+    /// corner, then moved by the offset, for a layer whose anchor point is
+    /// `anchor` (in unit coordinates of its bounds).
+    fn transform(&self, anchor: [f64; 2]) -> AffineTransform {
+        let [x, y, width, height] = self.container;
+        let scale = self.scale;
+        // The view's top left corner, and the layer's anchor, in the container's superview.
+        let corner = [x + self.view[0], y + self.view[1] + self.view[3]];
+        let anchor = [x + anchor[0] * width, y + anchor[1] * height];
+        AffineTransform {
+            a: scale,
+            b: 0.,
+            c: 0.,
+            d: scale,
+            tx: (1. - scale) * (corner[0] - anchor[0]) + self.offset[0],
+            ty: (1. - scale) * (corner[1] - anchor[1]) + self.offset[1],
+        }
     }
 }
 
@@ -438,11 +461,12 @@ pub(super) fn plan_layout(state: &MacWindowState, scene: &Scene) -> Layout {
                     scale_factor,
                     gpui_frame,
                     native_view.offset,
+                    native_view.scale,
                 )
             });
         if attached.placement != placement {
             if let (Some(before), Some(after)) = (attached.placement, placement)
-                && before.offset != after.offset
+                && (before.offset != after.offset || before.scale != after.scale)
             {
                 moves_by_offset = true;
             }
@@ -534,13 +558,18 @@ pub(super) fn apply_layout(window_state: &Rc<Mutex<MacWindowState>>, layout: Lay
                 if previous.is_none_or(|previous| previous.view != placement.view) {
                     view.setFrame(to_rect(placement.view));
                 }
-                if previous.is_none_or(|previous| previous.offset != placement.offset) {
-                    let [tx, ty] = placement.offset;
+                if previous.is_none_or(|previous| {
+                    previous.offset != placement.offset
+                        || previous.scale != placement.scale
+                        || (placement.scale != 1.
+                            && (previous.container != placement.container || previous.view != placement.view))
+                }) {
                     // SAFETY: the container is layer-backed, as every view in GPUI's window is, on the main thread.
                     unsafe {
                         let layer: *mut AnyObject = msg_send![&*container, layer];
                         if !layer.is_null() {
-                            let transform = AffineTransform { a: 1., b: 0., c: 0., d: 1., tx, ty };
+                            let anchor: NSPoint = msg_send![layer, anchorPoint];
+                            let transform = placement.transform([anchor.x, anchor.y]);
                             let _: () = msg_send![layer, setAffineTransform: transform];
                         }
                     }
@@ -1542,25 +1571,27 @@ mod tests {
         let gpui_frame = [0., 10., 400., 300.];
         let bounds = scaled(100., 40., 200., 400.);
 
-        let unclipped = Placement::new(bounds, scaled(0., 0., 800., 600.), 2., gpui_frame, Point::default());
+        let unclipped = Placement::new(bounds, scaled(0., 0., 800., 600.), 2., gpui_frame, Point::default(), 1.);
         assert_eq!(
             unclipped,
             Some(Placement {
                 container: [50., 90., 100., 200.],
                 view: [0., 0., 100., 200.],
                 offset: [0., 0.],
+                scale: 1.,
             })
         );
 
         // Clipping the top 60 and left 20 pixels shrinks the container, and the
         // view keeps its size and stays where it was in the window.
-        let clipped = Placement::new(bounds, scaled(120., 100., 800., 600.), 2., gpui_frame, Point::default());
+        let clipped = Placement::new(bounds, scaled(120., 100., 800., 600.), 2., gpui_frame, Point::default(), 1.);
         assert_eq!(
             clipped,
             Some(Placement {
                 container: [60., 90., 90., 170.],
                 view: [-10., 0., 100., 200.],
                 offset: [0., 0.],
+                scale: 1.,
             })
         );
 
@@ -1571,10 +1602,11 @@ mod tests {
             2.,
             gpui_frame,
             point(ScaledPixels::from(40.), ScaledPixels::from(20.)),
+            1.,
         );
         assert_eq!(offset.map(|placement| placement.offset), Some([20., -10.]));
 
-        let hidden = Placement::new(bounds, scaled(0., 500., 800., 100.), 2., gpui_frame, Point::default());
+        let hidden = Placement::new(bounds, scaled(0., 500., 800., 100.), 2., gpui_frame, Point::default(), 1.);
         assert_eq!(hidden, None);
     }
 

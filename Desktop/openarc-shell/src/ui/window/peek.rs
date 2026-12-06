@@ -1,47 +1,32 @@
 //! Peek over the window (`ui/peek.rs` draws the card): a Shift-clicked link of the window's page opens in a card over
-//! it. The page behind steps back and dims as the AppKit interface's does; GPUI cannot scale the engine's view, so
-//! the window shows a picture the engine takes of the page in its place while the card is open, and the page itself
-//! again once the card has gone.
+//! it. The page behind steps back and dims as the AppKit interface's does: the compositor scales its view about its
+//! middle (`PageSurface::set_scale`), and the window paints the dimming and its corners over it. Showing another tab
+//! puts the card away with its page; showing the tab again brings it back in place.
 
-use std::sync::Arc;
-
-use gpui::{
-    AnyElement, Bounds, Context, Pixels, RenderImage, Subscription, Window, WindowHandle, div, img, point, prelude::*,
-    px, size,
-};
+use gpui::{Bounds, Context, Pixels, Point, Subscription, Window, WindowHandle, point, prelude::*, px, size};
 
 use super::{BrowserWindow, windows};
 use crate::ui::{
     motion::Animated,
     peek::{self, PageProfile, PeekEvent, PeekPanel, Placement},
-    theme,
 };
 
-/// The window's Peek card and the picture of the page behind it.
+/// The window's Peek card and how far the page behind it has stepped back.
 pub(super) struct PeekState {
     panel: Option<WindowHandle<PeekPanel>>,
     panel_id: Option<gpui::EntityId>,
-    /// The tab whose page the card covers: showing another closes the card.
+    /// The tab whose page the card covers: showing another puts the card away until the tab shows again.
     tab: Option<String>,
-    picture: Option<Arc<RenderImage>>,
+    /// The card is put away while another tab shows.
+    hidden: bool,
     /// 0 the page as it is, 1 stepped back and dimmed.
     back: Animated,
-    /// A Shift-click waiting for the picture of the page.
-    opening: bool,
     _events: Option<Subscription>,
 }
 
 impl Default for PeekState {
     fn default() -> Self {
-        Self {
-            panel: None,
-            panel_id: None,
-            tab: None,
-            picture: None,
-            back: Animated::new(0.),
-            opening: false,
-            _events: None,
-        }
+        Self { panel: None, panel_id: None, tab: None, hidden: false, back: Animated::new(0.), _events: None }
     }
 }
 
@@ -54,36 +39,11 @@ impl BrowserWindow {
             return;
         }
         let Some(tab) = self.session.shown_tab().map(|tab| tab.id().to_owned()) else { return };
-        let page = self.pages.get(&tab).map(|live| live.page);
-        self.present_peek(url, tab.clone(), window, cx);
-        // The page behind steps back once the engine has its picture, taken at the page's own size; the card does not
-        // wait for it.
-        let Some(page) = page.filter(|_| self.peek.panel.is_some()) else { return };
-        self.peek.opening = true;
-        let width = self.split_area.map_or(1200., |area| f32::from(area.size.width)) * window.scale_factor();
-        let (sender, receiver) = async_channel::bounded(1);
-        self.engine.capture_preview(
-            page,
-            f64::from(width),
-            Box::new(move |png| {
-                sender.try_send(png).ok();
-            }),
-        );
-        cx.spawn(async move |this, cx| {
-            let png = receiver.recv().await.ok().flatten();
-            this.update(cx, |this, cx| {
-                this.peek.opening = false;
-                if this.peek.panel.is_none() || this.peek.tab.as_deref() != Some(tab.as_str()) {
-                    return;
-                }
-                this.peek.picture = png.as_deref().and_then(bgra_picture);
-                // The page behind moves on the spring the card does not use.
-                this.peek.back.set(1., peek::CARD_CLOSES);
-                cx.notify();
-            })
-            .ok();
-        })
-        .detach();
+        self.present_peek(url, tab, window, cx);
+        if self.peek.panel.is_some() {
+            // The page behind moves on the spring the card does not use.
+            self.peek.back.set(1., peek::CARD_CLOSES);
+        }
     }
 
     fn present_peek(&mut self, url: String, tab: String, window: &mut Window, cx: &mut Context<Self>) {
@@ -122,10 +82,7 @@ impl BrowserWindow {
         let opened = cx.open_window(options, move |popup, cx| {
             cx.new(|cx| PeekPanel::new(engine, url, profile, placement, receiver, popup, cx))
         });
-        let Ok(handle) = opened else {
-            self.peek.picture = None;
-            return;
-        };
+        let Ok(handle) = opened else { return };
         let Ok(panel) = handle.update(cx, |panel, popup, cx| {
             // A clear borderless window without the system's shadow: the card draws its own.
             #[cfg(target_os = "macos")]
@@ -158,6 +115,7 @@ impl BrowserWindow {
         self.peek.panel = Some(handle);
         self.peek.panel_id = Some(panel.entity_id());
         self.peek.tab = Some(tab);
+        self.peek.hidden = false;
         cx.notify();
     }
 
@@ -197,12 +155,12 @@ impl BrowserWindow {
         }
         self.remove_peek(cx);
         self.peek.back.jump(0.);
-        self.peek.picture = None;
     }
 
     fn remove_peek(&mut self, cx: &mut Context<Self>) {
         self.peek._events = None;
         self.peek.tab = None;
+        self.peek.hidden = false;
         if let Some(id) = self.peek.panel_id.take() {
             windows::remove_page_owner(id, cx);
         }
@@ -214,51 +172,47 @@ impl BrowserWindow {
         cx.notify();
     }
 
-    /// Each frame: the page behind keeps moving, its picture goes once it is back, and a card whose tab the window
-    /// no longer shows goes with it.
+    /// Each frame: the page behind keeps moving, and a card whose tab the window no longer shows is put away with
+    /// its page, as the AppKit interface's `hideForOtherTab`; it comes back in place, without its opening motion,
+    /// once the tab shows again.
     pub(super) fn track_peek(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.peek.back.is_running() {
             window.request_animation_frame();
-        } else if self.peek.panel.is_none() && !self.peek.opening && self.peek.back.value() == 0. {
-            self.peek.picture = None;
         }
+        let Some(panel) = self.peek.panel else { return };
         let shown = self.session.shown_tab().map(|tab| tab.id().to_owned());
-        if self.peek.panel.is_some() && self.peek.tab != shown {
-            self.dismiss_peek(cx);
+        let away = self.peek.tab != shown;
+        if away == self.peek.hidden {
+            return;
         }
+        self.peek.hidden = away;
+        self.peek.back.jump(if away { 0. } else { 1. });
+        let parent = crate::platform::native_view(window);
+        cx.defer(move |cx| {
+            panel
+                .update(cx, |panel, popup, cx| {
+                    if away {
+                        crate::platform::put_away_child_window(popup);
+                    } else {
+                        if let Some(parent) = parent {
+                            crate::platform::bring_back_child_window(parent, popup);
+                        }
+                        panel.focus_page(popup, cx);
+                    }
+                })
+                .ok();
+        });
     }
 
-    /// The page behind the card: its picture, stepped back about its middle and faded over the window, while the
-    /// card is open or closing.
-    pub(super) fn peek_backdrop(&self, width: Pixels, height: Pixels) -> Option<AnyElement> {
-        let picture = self.peek.picture.clone()?;
+    /// The page behind the card while it steps back, in its frame of `width` x `height`: how far its view shows from
+    /// the frame's corner, how large, and how much of it shows through the dimming.
+    pub(super) fn peek_page_behind(&self, width: Pixels, height: Pixels) -> Option<(Point<Pixels>, f32, f32)> {
         let back = self.peek.back.value();
+        if back == 0. {
+            return None;
+        }
         let scale = 1. - (1. - peek::PAGE_SCALE) * back;
         let opacity = 1. - (1. - peek::PAGE_OPACITY) * back;
-        Some(
-            div()
-                .size_full()
-                .relative()
-                .child(
-                    img(picture)
-                        .absolute()
-                        .left(width * ((1. - scale) / 2.))
-                        .top(height * ((1. - scale) / 2.))
-                        .w(width * scale)
-                        .h(height * scale)
-                        .rounded(theme::CONTENT_RADIUS * scale)
-                        .opacity(opacity),
-                )
-                .into_any_element(),
-        )
+        Some((point(width * ((1. - scale) / 2.), height * ((1. - scale) / 2.)), scale, opacity))
     }
-}
-
-/// A PNG as GPUI's BGRA picture.
-fn bgra_picture(png: &[u8]) -> Option<Arc<RenderImage>> {
-    let mut image = image::load_from_memory(png).ok()?.into_rgba8();
-    for pixel in image.chunks_exact_mut(4) {
-        pixel.swap(0, 2);
-    }
-    Some(Arc::new(RenderImage::new(vec![image::Frame::new(image)])))
 }

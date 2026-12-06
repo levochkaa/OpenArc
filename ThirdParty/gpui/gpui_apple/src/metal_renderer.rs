@@ -1438,13 +1438,27 @@ fn write_instances(scene: &Scene, writer: &mut InstanceBufferWriter) -> Result<I
             content_mask: surface.content_mask,
         }))?,
         native_views: writer.write_iter(scene.native_views.iter().map(|native_view| {
-            // The hole follows the view where an offset shows it.
+            // The hole follows the view where an offset shows it, and its clip
+            // scales with it about the view's top left corner.
+            let origin = native_view.bounds.origin;
+            let scale = native_view.scale;
+            let content_mask = if scale == 1. {
+                native_view.content_mask
+            } else {
+                let mask = native_view.content_mask.bounds;
+                ContentMask {
+                    bounds: Bounds {
+                        origin: origin + native_view.offset + (mask.origin - origin) * scale,
+                        size: mask.size.map(|length| length * scale),
+                    },
+                }
+            };
             SurfaceBounds {
                 bounds: Bounds {
-                    origin: native_view.bounds.origin + native_view.offset,
-                    size: native_view.bounds.size,
+                    origin: origin + native_view.offset,
+                    size: native_view.bounds.size.map(|length| length * scale),
                 },
-                content_mask: native_view.content_mask,
+                content_mask,
             }
         }))?,
     })

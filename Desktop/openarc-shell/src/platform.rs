@@ -86,6 +86,12 @@ impl PageSurface {
     pub fn set_offset(&self, offset: gpui::Point<gpui::Pixels>, cx: &mut App) {
         self.view.set_offset(offset, cx);
     }
+
+    /// Shows the page `scale` times its element's size, about its top left corner, without resizing its frame
+    /// (macOS): the page lays out nothing anew while it grows or shrinks.
+    pub fn set_scale(&self, scale: f32, cx: &mut App) {
+        self.view.set_scale(scale, cx);
+    }
 }
 
 #[cfg(any(target_os = "macos", target_os = "windows"))]
@@ -189,6 +195,8 @@ impl PageSurface {
     pub fn set_background(&self, _color: gpui::Hsla, _cx: &mut App) {}
 
     pub fn set_offset(&self, _offset: gpui::Point<gpui::Pixels>, _cx: &mut App) {}
+
+    pub fn set_scale(&self, _scale: f32, _cx: &mut App) {}
 }
 
 /// Moves a page holder by its X11 id.
@@ -364,6 +372,32 @@ pub fn attach_child_window(parent: *mut c_void, child: &Window) {
     {
         // SAFETY: the caller's view of a live window and the child's own view, on the main thread.
         unsafe { openarc_native::attach_child_window(parent, child) };
+    }
+    #[cfg(not(target_os = "macos"))]
+    let _ = (parent, child);
+}
+
+/// Takes a child window ([`attach_child_window`]) off the screen, keeping it, where the platform has child windows
+/// (macOS).
+pub fn put_away_child_window(child: &Window) {
+    #[cfg(target_os = "macos")]
+    if let Some(child) = ns_view(child) {
+        // SAFETY: the child's own view of a live window, on the main thread.
+        unsafe { openarc_native::put_away_child_window(child) };
+    }
+    #[cfg(not(target_os = "macos"))]
+    let _ = child;
+}
+
+/// Shows a child window put away by [`put_away_child_window`] over the window of `parent` again, taking the keyboard
+/// without bringing the app forward (macOS).
+pub fn bring_back_child_window(parent: *mut c_void, child: &Window) {
+    #[cfg(target_os = "macos")]
+    if let Some(child) = ns_view(child)
+        && !parent.is_null()
+    {
+        // SAFETY: the caller's view of a live window and the child's own view, on the main thread.
+        unsafe { openarc_native::bring_back_child_window(parent, child) };
     }
     #[cfg(not(target_os = "macos"))]
     let _ = (parent, child);
