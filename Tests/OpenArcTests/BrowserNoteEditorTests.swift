@@ -137,6 +137,25 @@ import Testing
         return rep
     }
 
+    /// The rows and columns of the rendered pixels in `rect` (in `view`) that differ from the page.
+    private static func ink(in rect: NSRect, of view: NSView, rep: NSBitmapImageRep) throws -> NSRect? {
+        let scale = CGFloat(rep.pixelsWide) / view.bounds.width
+        let page = try #require(rep.colorAt(x: 4, y: 4)?.usingColorSpace(.sRGB))
+        let top = view.isFlipped ? rect.minY : view.bounds.height - rect.maxY
+        var bounds: NSRect?
+        for y in Int(top * scale)..<Int((top + rect.height) * scale) {
+            for x in Int(rect.minX * scale)..<Int(rect.maxX * scale) {
+                guard let color = rep.colorAt(x: x, y: y)?.usingColorSpace(.sRGB) else { continue }
+                let difference = abs(color.redComponent - page.redComponent) +
+                    abs(color.greenComponent - page.greenComponent) + abs(color.blueComponent - page.blueComponent)
+                guard difference > 0.3 else { continue }
+                bounds = (bounds ?? NSRect(x: x, y: y, width: 1, height: 1))
+                    .union(NSRect(x: x, y: y, width: 1, height: 1))
+            }
+        }
+        return bounds
+    }
+
     @Test func theEditorCentersAColumnUnderTheTitle() throws {
         let store = BrowserNotesStore()
         let note = store.createNote(title: "Painting", markdown: Self.sample)
@@ -192,6 +211,39 @@ import Testing
         editor.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification))
         #expect(store.note(id: note.id)?.title == "Errands")
         try Self.render(editor, name: "note-typed")
+        withExtendedLifetime(window) {}
+    }
+
+    @Test func anEmptyNumberedItemDrawsItsMarkerOnceWhereItsTextKeepsIt() throws {
+        let store = BrowserNotesStore()
+        let note = store.createNote()
+        let editor = BrowserNoteEditorView(noteID: note.id, store: store)
+        let window = Self.window(for: editor, size: NSSize(width: 900, height: 600))
+        let text = editor.textView
+        window.makeFirstResponder(text)
+        func type(_ string: String) {
+            for character in string {
+                text.insertText(String(character), replacementRange: text.selectedRange())
+            }
+        }
+        type("- butter")
+        text.doCommand(by: #selector(NSResponder.insertNewline(_:)))
+        type("1. ")
+        let empty = try Self.render(editor, name: "note-numbered-empty")
+        let drawn = try #require(text.drawnTrailingMarkerFrame, "The empty item shows its number at the caret")
+        let frame = editor.convert(drawn, from: text)
+
+        type("call")
+        #expect(text.drawnTrailingMarkerFrame == nil, "Text in the item clears the number drawn at the caret")
+        let typed = try Self.render(editor, name: "note-numbered-typed")
+        #expect(text.drawnTrailingMarkerFrame == nil)
+        editor.saveNow()
+        #expect(store.note(id: note.id)?.markdown == "- butter\n1. call")
+
+        let before = try #require(try Self.ink(in: frame, of: editor, rep: empty))
+        let after = try #require(try Self.ink(in: frame, of: editor, rep: typed))
+        #expect(abs(before.minY - after.minY) <= 1 && abs(before.maxY - after.maxY) <= 1, "\(before) \(after)")
+        #expect(abs(before.minX - after.minX) <= 1 && abs(before.maxX - after.maxX) <= 1, "\(before) \(after)")
         withExtendedLifetime(window) {}
     }
 

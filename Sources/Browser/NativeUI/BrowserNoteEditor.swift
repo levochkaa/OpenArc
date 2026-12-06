@@ -792,8 +792,16 @@ final class BrowserNoteTextView: NSTextView {
         [Self.markdownType, .string] + super.writablePasteboardTypes.filter { $0 != .string }
     }
 
+    override var typingAttributes: [NSAttributedString.Key: Any] {
+        didSet { invalidateTrailingMarker() }
+    }
+
     weak var editor: BrowserNoteEditorView?
     var placeholder: NSAttributedString?
+
+    /// Where the marker of an empty item at the end of the note was last drawn.
+    /// The view draws it outside the text, so it clears it itself.
+    private(set) var drawnTrailingMarkerFrame: NSRect?
 
     /// Where the placeholder sits: the first line, laid out as typed text is.
     private var placeholderRect: NSRect {
@@ -803,6 +811,17 @@ final class BrowserNoteTextView: NSTextView {
             width: max(bounds.width - textContainerOrigin.x * 2, 1),
             height: (placeholder?.size().height ?? 20) * 2,
         )
+    }
+
+    /// The block of an empty list item at the end of the note, which has no
+    /// paragraph to draw its marker, when the caret is in it.
+    private var trailingListBlock: BrowserNoteBlock? {
+        guard let storage = textStorage else { return nil }
+        let string = storage.string as NSString
+        guard string.length == 0 || string.character(at: string.length - 1) == 10 else { return nil }
+        let block = (typingAttributes[.browserNoteBlock] as? String).map(BrowserNoteBlock.init(rawValue:)) ?? .paragraph
+        guard block.isList, selectedRange().location == string.length else { return nil }
+        return block
     }
 
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
@@ -883,9 +902,19 @@ final class BrowserNoteTextView: NSTextView {
         // The placeholder and a trailing item's marker are drawn outside the text.
         setNeedsDisplay(placeholderRect)
         let string = (textStorage?.string ?? "") as NSString
-        if string.length <= 1 || string.character(at: string.length - 1) == 10 {
+        if string.length <= 1 {
             needsDisplay = true
         }
+        invalidateTrailingMarker()
+    }
+
+    override func setSelectedRanges(
+        _ ranges: [NSValue],
+        affinity: NSSelectionAffinity,
+        stillSelecting: Bool,
+    ) {
+        super.setSelectedRanges(ranges, affinity: affinity, stillSelecting: stillSelecting)
+        invalidateTrailingMarker()
     }
 
     /// The title field sits inside the text view, which reports only its text.
@@ -916,14 +945,24 @@ final class BrowserNoteTextView: NSTextView {
         placeholder.draw(in: placeholderRect)
     }
 
-    /// A list item with no text yet at the end of the note has no paragraph to
-    /// draw its marker, so the view draws it at the caret.
+    /// Clears the marker drawn last and has the view draw the current one: the
+    /// text's own redraw covers neither once the item gets text.
+    private func invalidateTrailingMarker() {
+        if let frame = drawnTrailingMarkerFrame {
+            setNeedsDisplay(frame)
+            drawnTrailingMarkerFrame = nil
+        }
+        if trailingListBlock != nil {
+            needsDisplay = true
+        }
+    }
+
+    /// Draws the marker of an empty trailing item at the caret, on the line's
+    /// baseline as the item's paragraph draws it once it has text.
     private func drawTrailingListMarker() {
-        guard let storage = textStorage else { return }
+        drawnTrailingMarkerFrame = nil
+        guard let storage = textStorage, let block = trailingListBlock else { return }
         let string = storage.string as NSString
-        guard string.length == 0 || string.character(at: string.length - 1) == 10 else { return }
-        let block = (typingAttributes[.browserNoteBlock] as? String).map(BrowserNoteBlock.init(rawValue:)) ?? .paragraph
-        guard block.isList, selectedRange().location == string.length else { return }
         var number = 1
         if case .numbered = block, string.length > 0 {
             let previous = BrowserNoteFormatting.block(in: storage, at: string.length - 1)
@@ -937,27 +976,32 @@ final class BrowserNoteTextView: NSTextView {
             }
         }
         guard let marker = BrowserNoteTextStyle.listMarker(for: block, number: number) else { return }
-        var caretRect = NSRect.zero
+        let font = BrowserNoteTextStyle.baseFont(for: block)
+        var lineTop: CGFloat = 0
+        var baseline = font.ascender
         if let manager = textLayoutManager {
             manager.enumerateTextSegments(
                 in: NSTextRange(location: manager.documentRange.endLocation),
                 type: .standard,
                 options: [.rangeNotRequired],
-            ) { _, frame, _, _ in
-                caretRect = frame
+            ) { _, frame, position, _ in
+                lineTop = frame.minY
+                baseline = position
                 return false
             }
         }
-        let font = BrowserNoteTextStyle.baseFont(for: block)
         let markerString = NSAttributedString(string: marker, attributes: [
             .font: font,
             .foregroundColor: NSColor.secondaryLabelColor,
         ])
+        let size = markerString.size()
         let indent = BrowserNoteTextStyle.listIndent * CGFloat(block.listLevel + 1)
-        let x = textContainerOrigin.x + indent - BrowserNoteLayoutFragment.markerGap - markerString.size().width
-        let lineHeight = font.ascender - font.descender + font.leading
-        let y = textContainerOrigin.y + caretRect.minY + max(caretRect.height - lineHeight, 0) / 2
-        markerString.draw(at: NSPoint(x: x, y: y))
+        let origin = NSPoint(
+            x: textContainerOrigin.x + indent - BrowserNoteLayoutFragment.markerGap - size.width,
+            y: textContainerOrigin.y + lineTop + baseline - font.ascender,
+        )
+        markerString.draw(at: origin)
+        drawnTrailingMarkerFrame = NSRect(origin: origin, size: size).insetBy(dx: -2, dy: -2).integral
     }
 }
 
