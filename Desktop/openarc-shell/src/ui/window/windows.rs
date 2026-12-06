@@ -99,9 +99,10 @@ fn records_from_json(data: &[u8]) -> Vec<WindowRecord> {
         .unwrap_or_default()
 }
 
-/// A small window (`ui/small_window.rs`): its pages' events come to it.
+/// A small window (`ui/small_window.rs`) or a Peek card (`ui/peek.rs`): its page's events come to it.
 struct SmallEntry {
-    view: WeakEntity<crate::ui::small_window::SmallWindow>,
+    id: EntityId,
+    owns: Box<dyn Fn(PageId, &App) -> bool>,
     events: async_channel::Sender<PageEvent>,
 }
 
@@ -191,6 +192,17 @@ pub(crate) fn open_first(
         cx.spawn(async move |cx| {
             while let Ok(url) = clicked.recv().await {
                 cx.update(|cx| crate::ui::small_window::open(Some(url), cx));
+            }
+        })
+        .detach();
+        // A Shift-clicked link, which opens in Peek over its page's window.
+        let (links, clicked) = async_channel::unbounded::<(PageId, String)>();
+        openarc_chrome::set_peek_link(move |page, url| {
+            links.try_send((page, url.to_owned())).ok();
+        });
+        cx.spawn(async move |cx| {
+            while let Ok((page, url)) = clicked.recv().await {
+                cx.update(|cx| open_peek(page, url, cx));
             }
         })
         .detach();
@@ -399,8 +411,7 @@ fn route(event: PageEvent, cx: &mut App) {
     // A small window's own page reports to it; what it opens becomes a tab of the front window.
     if let Some(page) = page
         && !matches!(event, PageEvent::OpenRequested { .. } | PageEvent::Opened { .. })
-        && let Some(small) =
-            windows.small.iter().find(|entry| entry.view.upgrade().is_some_and(|view| view.read(cx).owns_page(page)))
+        && let Some(small) = windows.small.iter().find(|entry| (entry.owns)(page, cx))
     {
         small.events.try_send(event).ok();
         return;
@@ -434,14 +445,43 @@ pub(crate) fn add_small_window(
     events: async_channel::Sender<PageEvent>,
     cx: &mut App,
 ) {
-    if cx.has_global::<Windows>() {
-        cx.global_mut::<Windows>().small.push(SmallEntry { view, events });
-    }
+    let id = view.entity_id();
+    add_page_owner(id, move |page, cx| view.upgrade().is_some_and(|view| view.read(cx).owns_page(page)), events, cx);
 }
 
 pub(crate) fn remove_small_window(view: EntityId, cx: &mut App) {
+    remove_page_owner(view, cx);
+}
+
+/// A view outside the browser windows with a page of its own, whose events go to `events`.
+pub(crate) fn add_page_owner(
+    id: EntityId,
+    owns: impl Fn(PageId, &App) -> bool + 'static,
+    events: async_channel::Sender<PageEvent>,
+    cx: &mut App,
+) {
     if cx.has_global::<Windows>() {
-        cx.global_mut::<Windows>().small.retain(|entry| entry.view.entity_id() != view);
+        cx.global_mut::<Windows>().small.push(SmallEntry { id, owns: Box::new(owns), events });
+    }
+}
+
+pub(crate) fn remove_page_owner(id: EntityId, cx: &mut App) {
+    if cx.has_global::<Windows>() {
+        cx.global_mut::<Windows>().small.retain(|entry| entry.id != id);
+    }
+}
+
+/// A Shift-clicked link: Peek over the window whose page it is (macOS: the Chrome engine reports them).
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+fn open_peek(page: PageId, url: String, cx: &mut App) {
+    let Some(windows) = cx.try_global::<Windows>() else { return };
+    let owner = windows
+        .entries
+        .iter()
+        .find(|entry| entry.view.upgrade().is_some_and(|view| view.read(cx).owns_page(page)))
+        .map(|entry| entry.handle);
+    if let Some(owner) = owner {
+        owner.update(cx, |view, window, cx| view.open_peek(url, window, cx)).ok();
     }
 }
 

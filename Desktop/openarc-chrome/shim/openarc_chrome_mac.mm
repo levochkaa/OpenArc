@@ -66,6 +66,9 @@ static oa_page_id Register(id<BrowserChromePage> page);
 /// Where an Option-Command-clicked link goes when the person set it to open in a small window.
 static void (*g_small_window_link)(void* context, const char* url);
 static void* g_small_window_link_context;
+/// Where a Shift-clicked link goes: Peek, over the page's window.
+static void (*g_peek_link)(void* context, oa_page_id page, const char* url);
+static void* g_peek_link_context;
 
 /// Reports one page's changes to the shell.
 @interface OpenArcShellChromePageDelegate : NSObject <BrowserChromePageDelegate>
@@ -80,7 +83,15 @@ static void* g_small_window_link_context;
      openURLString:(NSString*)urlString
        disposition:(NSInteger)disposition
        userGesture:(BOOL)userGesture {
-  // Chromium's WindowOpenDisposition: 3 a foreground tab, 4 a background one.
+  // Chromium's WindowOpenDisposition: 3 a foreground tab, 4 a background one, 6 a new window, which a Shift-click
+  // asks for: it opens in Peek unless the person turned Peek off (`browser.settings.peekEnabled`).
+  if (g_peek_link && userGesture && disposition == 6) {
+    id enabled = [NSUserDefaults.standardUserDefaults objectForKey:@"browser.settings.peekEnabled"];
+    if (![enabled respondsToSelector:@selector(boolValue)] || [enabled boolValue]) {
+      g_peek_link(g_peek_link_context, self.pageID, Text(urlString));
+      return YES;
+    }
+  }
   const NSEventModifierFlags flags = NSEvent.modifierFlags;
   if (g_small_window_link && userGesture && (disposition == 3 || disposition == 4) &&
       (flags & NSEventModifierFlagOption) && (flags & NSEventModifierFlagCommand) &&
@@ -327,6 +338,11 @@ extern "C" {
 void oa_chrome_set_small_window_link(void (*handler)(void* context, const char* url), void* context) {
   g_small_window_link = handler;
   g_small_window_link_context = context;
+}
+
+void oa_chrome_set_peek_link(void (*handler)(void* context, oa_page_id page, const char* url), void* context) {
+  g_peek_link = handler;
+  g_peek_link_context = context;
 }
 
 /// The engine's framework, once loaded: its extension functions are looked up in it.

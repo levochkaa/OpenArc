@@ -198,6 +198,21 @@ void oa_native_pip_hide_cursor(void) {
   [NSCursor setHiddenUntilMouseMoves:YES];
 }
 
+/// Makes the window holding `view` clear and borderless, without the system's shadow (a titled window takes the
+/// system's larger rounded corners): what it draws is all that shows. Picture in Picture's controls and Peek's card.
+void oa_native_clear_window(void* view) {
+  NSWindow* window = ((__bridge NSView*)view).window;
+  window.styleMask = NSWindowStyleMaskBorderless | (window.styleMask & NSWindowStyleMaskNonactivatingPanel);
+  window.opaque = NO;
+  window.backgroundColor = NSColor.clearColor;
+  window.hasShadow = NO;
+}
+
+/// Makes the window holding `view` the key window; a panel that does not activate leaves the app where it is.
+void oa_native_make_key_window(void* view) {
+  [((__bridge NSView*)view).window makeKeyWindow];
+}
+
 /// Puts the window holding `overlay` over the video window: clear, never key, at the video's level and frame,
 /// moving and resizing with it. The video takes the controls' rounded corners.
 void oa_native_pip_attach(uintptr_t address, void* overlay) {
@@ -206,11 +221,7 @@ void oa_native_pip_attach(uintptr_t address, void* overlay) {
   if (!window || !panel) {
     return;
   }
-  // Borderless: a titled window takes the system's larger rounded corners.
-  panel.styleMask = NSWindowStyleMaskBorderless | (panel.styleMask & NSWindowStyleMaskNonactivatingPanel);
-  panel.opaque = NO;
-  panel.backgroundColor = NSColor.clearColor;
-  panel.hasShadow = NO;
+  oa_native_clear_window(overlay);
   panel.hidesOnDeactivate = NO;
   panel.acceptsMouseMovedEvents = YES;
   panel.collectionBehavior = NSWindowCollectionBehaviorCanJoinAllSpaces |

@@ -64,6 +64,7 @@ type DownloadUpdated =
 unsafe extern "C" {
     fn oa_chrome_page_create_ephemeral(parent: *mut c_void, url: *const c_char, hidden: bool) -> PageId;
     fn oa_chrome_set_small_window_link(handler: extern "C" fn(*mut c_void, *const c_char), context: *mut c_void);
+    fn oa_chrome_set_peek_link(handler: extern "C" fn(*mut c_void, PageId, *const c_char), context: *mut c_void);
     fn oa_chrome_load(framework_binary: *const c_char) -> bool;
     fn oa_chrome_main(
         argc: c_int,
@@ -344,6 +345,19 @@ pub fn set_small_window_link(handler: impl Fn(&str) + 'static) {
     let handler: Box<Box<dyn Fn(&str)>> = Box::new(Box::new(handler));
     // SAFETY: the box lives for the process; the shim calls it on the main thread.
     unsafe { oa_chrome_set_small_window_link(trampoline, Box::into_raw(handler).cast()) }
+}
+
+/// Takes the links a Shift-click opens, which go to Peek over the page's window unless the person turned Peek off: the
+/// page does not open them itself then. Set once; it lives for the process.
+pub fn set_peek_link(handler: impl Fn(PageId, &str) + 'static) {
+    extern "C" fn trampoline(context: *mut c_void, page: PageId, url: *const c_char) {
+        // SAFETY: the box `set_peek_link` leaked for the process.
+        let handler = unsafe { &*context.cast::<Box<dyn Fn(PageId, &str)>>() };
+        handler(page, &text(url));
+    }
+    let handler: Box<Box<dyn Fn(PageId, &str)>> = Box::new(Box::new(handler));
+    // SAFETY: the box lives for the process; the shim calls it on the main thread.
+    unsafe { oa_chrome_set_peek_link(trampoline, Box::into_raw(handler).cast()) }
 }
 
 /// Makes a page for a tab inside `parent`, an NSView it fills.

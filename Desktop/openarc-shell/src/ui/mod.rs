@@ -19,6 +19,7 @@ pub mod loading_indicator;
 pub mod motion;
 pub mod note_editor;
 pub mod password_prompt;
+pub mod peek;
 pub mod permission_prompt;
 #[cfg(target_os = "macos")]
 pub mod pip;
@@ -73,6 +74,7 @@ pub fn install(cx: &mut App) {
     cx.bind_keys(floating_menu::key_bindings());
     cx.bind_keys(tab_switcher::key_bindings());
     cx.bind_keys(small_window::key_bindings(primary));
+    cx.bind_keys(peek::key_bindings(primary));
     cx.on_action(|_: &small_window::NewSmallWindow, cx| cx.defer(|cx| small_window::open(None, cx)));
     cx.on_action(|_: &window::windows::NewIncognitoWindow, cx| cx.defer(window::windows::new_incognito_window));
     cx.on_action(|_: &Quit, cx| cx.quit());

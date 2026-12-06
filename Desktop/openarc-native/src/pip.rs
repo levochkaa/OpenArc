@@ -83,6 +83,8 @@ unsafe extern "C" {
     fn oa_native_pip_hide_cursor();
     fn oa_native_pip_attach(window: usize, overlay: *mut c_void);
     fn oa_native_pip_detach(window: usize, overlay: *mut c_void, forget: bool);
+    fn oa_native_clear_window(view: *mut c_void);
+    fn oa_native_make_key_window(view: *mut c_void);
 }
 
 type Callback = Box<dyn Fn(usize, State)>;
@@ -188,4 +190,23 @@ pub unsafe fn attach(window: usize, overlay: *mut c_void) {
 pub unsafe fn detach(window: usize, overlay: *mut c_void, forget: bool) {
     // SAFETY: as the caller promises.
     unsafe { oa_native_pip_detach(window, overlay, forget) };
+}
+
+/// Makes the window of `view` clear and borderless without the system's shadow, so only what it draws shows:
+/// Picture in Picture's controls and Peek's card.
+///
+/// # Safety
+/// `view` is the view of a live window, on the main thread.
+pub unsafe fn clear_window(view: *mut c_void) {
+    // SAFETY: as the caller promises.
+    unsafe { oa_native_clear_window(view) };
+}
+
+/// Makes the window of `view` the key window; a panel that does not activate leaves the app where it is.
+///
+/// # Safety
+/// `view` is the view of a live window, on the main thread.
+pub unsafe fn make_key_window(view: *mut c_void) {
+    // SAFETY: as the caller promises.
+    unsafe { oa_native_make_key_window(view) };
 }

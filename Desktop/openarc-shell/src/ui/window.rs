@@ -274,6 +274,7 @@ mod notes;
 mod page_extras;
 pub use page_extras::{DescribeBoost, HideDistractingItems, ReopenClosedTab, WatchPage};
 mod page_tools;
+mod peek;
 mod sidebar;
 mod site_controls;
 
@@ -422,6 +423,8 @@ pub struct BrowserWindow {
     /// The tab switcher while Control is held after Control-Tab, and the pictures of the tabs it shows.
     tab_switcher: Option<crate::ui::tab_switcher::TabSwitcher>,
     tab_previews: switcher::TabPreviews,
+    /// The Peek card over the page and the picture of the page behind it (`window/peek.rs`).
+    peek: peek::PeekState,
     /// Sites whose sign-ins the shell never asks to keep (Never), for this run.
     never_save_passwords: std::collections::HashSet<String>,
     /// Follows the window's activation: tabs count as viewed only while it is active.
@@ -590,6 +593,7 @@ impl BrowserWindow {
             page_drop: None,
             tab_switcher: None,
             tab_previews: Default::default(),
+            peek: Default::default(),
             never_save_passwords: Default::default(),
             window_title: String::new(),
             space_pager: Animated::new(0.),
@@ -2406,12 +2410,16 @@ impl BrowserWindow {
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
         let shift = left - frame_left;
-        let page = self.session.shown_tab().and_then(|tab| self.pages.get(tab.id())).map(|live| {
-            live.surface.set_offset(point(shift, px(0.)), cx);
-            live.surface.element()
-        });
         // A note's editor fills the page's frame, clipped to its corners as a page is not.
         let height = window_height - self.content_edge() * 2.;
+        // Behind a Peek card the page shows as its picture, which steps back.
+        let page = match self.peek_backdrop(width, height) {
+            Some(picture) => Some(picture),
+            None => self.session.shown_tab().and_then(|tab| self.pages.get(tab.id())).map(|live| {
+                live.surface.set_offset(point(shift, px(0.)), cx);
+                live.surface.element()
+            }),
+        };
         let note = match &page {
             None => self
                 .session
@@ -2593,6 +2601,7 @@ impl Focusable for BrowserWindow {
 impl Render for BrowserWindow {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.track_open_notes(cx);
+        self.track_peek(window, cx);
         // A drag let go or given up leaves no drop zone behind.
         if self.page_drop.is_some() && !cx.has_active_drag() {
             self.page_drop = None;

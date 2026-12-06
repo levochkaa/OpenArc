@@ -1,0 +1,570 @@
+//! Peek: a Shift-clicked link opens in a card over the window, as the AppKit interface's `BrowserPeekPanel` over a
+//! window. The card is a clear window of its own over the window's page, its child: the page's host in a 36 pt bar
+//! with Close, Open in Split View and Open as Tab, and the page under it. It springs out of a strip of its top around
+//! the pointer, as wide as the page behind, which steps back and dims ([`PAGE_SCALE`], [`PAGE_OPACITY`]); closing
+//! springs it back into that strip as it fades. Escape, ⌘W, Close or a click beside the card close it; ⌘O and Open as
+//! Tab make its page a tab of the window.
+
+use std::{rc::Rc, sync::Arc};
+
+use gpui::{
+    AnyElement, App, Bounds, Context, EventEmitter, FocusHandle, Focusable, KeyBinding, MouseButton, Pixels,
+    RenderImage, Role, SharedString, Task, Window, actions, div, img, point, prelude::*, px, size, svg,
+};
+
+use crate::{
+    engine::{PageEngine, PageEvent, PageId},
+    platform::PageSurface,
+    ui::{
+        motion::{Animated, Curve},
+        symbols::{Weight, symbol},
+        theme::{self, Theme},
+    },
+};
+
+actions!(openarc, [ClosePeek, OpenPeekInTab]);
+
+const KEY_CONTEXT: &str = "Peek";
+const BAR_HEIGHT: f32 = 36.;
+const BUTTON: f32 = 28.;
+const CORNER_RADIUS: f32 = 12.;
+/// The card grows from a strip of its top this tall.
+const STRIP_HEIGHT: f32 = 133.5;
+/// The card's width against the page behind it.
+const WIDTH_FRACTION: f32 = 0.804;
+/// The card opens on a spring of stiffness 657.7 and damping 44.37 (mass 1), and closes on one of 779.82 and 49.99.
+pub const CARD_OPENS: Curve = Curve::Spring { response: 0.245, damping: 0.865 };
+pub const CARD_CLOSES: Curve = Curve::Spring { response: 0.225, damping: 0.895 };
+/// How far the page behind steps back, about its center, and how far it fades.
+pub const PAGE_SCALE: f32 = 0.9881;
+pub const PAGE_OPACITY: f32 = 0.3;
+
+pub fn key_bindings(primary: &str) -> Vec<KeyBinding> {
+    vec![
+        KeyBinding::new("escape", ClosePeek, Some(KEY_CONTEXT)),
+        KeyBinding::new(crate::ui::keys(format!("{primary}-w")), ClosePeek, Some(KEY_CONTEXT)),
+        KeyBinding::new(crate::ui::keys(format!("{primary}-o")), OpenPeekInTab, Some(KEY_CONTEXT)),
+    ]
+}
+
+/// The card's frame for a page area: 0.804 of its width, 4 pt shorter, centered.
+pub fn card_frame(area: Bounds<Pixels>) -> Bounds<Pixels> {
+    let width = (f32::from(area.size.width) * WIDTH_FRACTION).round();
+    let height = f32::from(area.size.height) - 4.;
+    let center = area.center();
+    Bounds::new(
+        point(px((f32::from(center.x) - width / 2.).round()), px((f32::from(center.y) - height / 2.).round())),
+        size(px(width), px(height)),
+    )
+}
+
+/// What the card asks of its window.
+#[derive(Clone, Debug, PartialEq)]
+pub enum PeekEvent {
+    /// The card started closing: the page behind comes forward again.
+    Closing,
+    /// The card is gone.
+    Closed,
+    /// Open as Tab, with the card's address.
+    OpenInTab(String),
+    /// Open in Split View, beside the page behind.
+    OpenInSplit(String),
+}
+
+/// How the card's page is made: in the window's profile, or kept nowhere for an incognito window.
+#[derive(Clone, Debug, Default)]
+pub struct PageProfile {
+    pub incognito: bool,
+    pub path: Option<String>,
+}
+
+/// Where the card goes: the page area it covers and the pointer's height, in the panel's coordinates.
+#[derive(Clone, Copy, Debug)]
+pub struct Placement {
+    pub area: Bounds<Pixels>,
+    pub pointer_y: Pixels,
+}
+
+pub struct PeekPanel {
+    engine: Rc<dyn PageEngine>,
+    page: Option<(PageId, PageSurface)>,
+    url: String,
+    placement: Placement,
+    card: Bounds<Pixels>,
+    /// 0 the strip, 1 the card in place.
+    progress: Animated,
+    closing: bool,
+    /// The card's page as it was when the card started closing, which shrinks with it.
+    picture: Option<Arc<RenderImage>>,
+    focus_handle: FocusHandle,
+    _events: Task<()>,
+    _closed: Option<Task<()>>,
+}
+
+impl EventEmitter<PeekEvent> for PeekPanel {}
+
+impl PeekPanel {
+    pub fn new(
+        engine: Rc<dyn PageEngine>,
+        url: String,
+        profile: PageProfile,
+        placement: Placement,
+        events: async_channel::Receiver<PageEvent>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let events = cx.spawn_in(window, async move |this, cx| {
+            while let Ok(event) = events.recv().await {
+                if this.update_in(cx, |this, window, cx| this.page_event(event, window, cx)).is_err() {
+                    break;
+                }
+            }
+        });
+        let card = card_frame(placement.area);
+        let mut progress = Animated::new(0.);
+        progress.set(1., CARD_OPENS);
+        let mut this = Self {
+            engine,
+            page: None,
+            url: url.clone(),
+            placement,
+            card,
+            progress,
+            closing: false,
+            picture: None,
+            focus_handle: cx.focus_handle(),
+            _events: events,
+            _closed: None,
+        };
+        this.create_page(&url, &profile, window, cx);
+        // The page takes the keyboard once the card is in place.
+        let settle = std::time::Duration::from_secs_f64(CARD_OPENS.duration());
+        cx.spawn_in(window, async move |this, cx| {
+            cx.background_executor().timer(settle).await;
+            this.update_in(cx, |this, window, cx| {
+                if !this.closing {
+                    this.focus_page(window, cx);
+                }
+            })
+            .ok();
+        })
+        .detach();
+        this
+    }
+
+    fn create_page(&mut self, url: &str, profile: &PageProfile, window: &mut Window, cx: &mut Context<Self>) {
+        let surface = match PageSurface::new(window, cx, |view| {
+            view.reserve_action::<ClosePeek>();
+            view.reserve_action::<OpenPeekInTab>();
+        }) {
+            Ok(surface) => surface,
+            Err(error) => {
+                log::error!("no page surface for Peek: {error:#}");
+                return;
+            }
+        };
+        surface.set_background(gpui::Hsla::from(Theme::for_window(window).content_background), cx);
+        let size = (f32::from(self.card.size.width) as i32, (f32::from(self.card.size.height) - BAR_HEIGHT) as i32);
+        // SAFETY: the surface's handle is live while the surface is.
+        let page = unsafe {
+            if profile.incognito {
+                self.engine.create_private_page(surface.parent(), url, false)
+            } else {
+                self.engine.create_page_in_profile(surface.parent(), size, url, false, profile.path.as_deref())
+            }
+        };
+        if let Some(page) = page {
+            surface.set_page(page, self.engine.clone());
+            self.page = Some((page, surface));
+        }
+    }
+
+    /// Whether an engine event about `page` is this card's.
+    pub fn owns_page(&self, page: PageId) -> bool {
+        self.page.as_ref().is_some_and(|(own, _)| *own == page)
+    }
+
+    /// Another Shift-click replaces the card's page.
+    pub fn load(&mut self, url: String, cx: &mut Context<Self>) {
+        if self.closing {
+            return;
+        }
+        self.url = url;
+        if let Some((page, _)) = &self.page {
+            self.engine.load(*page, &self.url);
+        }
+        cx.notify();
+    }
+
+    fn page_event(&mut self, event: PageEvent, _: &mut Window, cx: &mut Context<Self>) {
+        match event {
+            PageEvent::AddressChanged(_, url) if url != "about:blank" => self.url = url,
+            PageEvent::Created(page) => {
+                if let Some((own, surface)) = &self.page
+                    && *own == page
+                {
+                    surface.page_created();
+                }
+            }
+            PageEvent::Closed(page) => {
+                if self.owns_page(page) {
+                    self.page = None;
+                }
+            }
+            _ => {}
+        }
+        cx.notify();
+    }
+
+    pub fn focus_page(&self, window: &mut Window, cx: &mut Context<Self>) {
+        let focus =
+            self.page.as_ref().map_or_else(|| self.focus_handle.clone(), |(_, surface)| surface.focus_handle(cx));
+        window.focus(&focus, cx);
+    }
+
+    /// Closes the card back into its strip, its page's picture shrinking with it, then reports it gone. Reduce Motion
+    /// closes at once.
+    pub fn close(&mut self, cx: &mut Context<Self>) {
+        if self.closing {
+            return;
+        }
+        self.closing = true;
+        cx.emit(PeekEvent::Closing);
+        if crate::ui::motion::reduce_motion() {
+            self.finish(cx);
+            return;
+        }
+        let Some((page, _)) = &self.page else {
+            self.start_closing(cx);
+            return;
+        };
+        let (sender, receiver) = async_channel::bounded(1);
+        let width = f64::from(f32::from(self.card.size.width)) * 2.;
+        self.engine.capture_preview(
+            *page,
+            width,
+            Box::new(move |png| {
+                sender.try_send(png).ok();
+            }),
+        );
+        cx.spawn(async move |this, cx| {
+            let png = receiver.recv().await.ok().flatten();
+            this.update(cx, |this, cx| {
+                this.picture = png.as_deref().and_then(picture);
+                this.start_closing(cx);
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    fn start_closing(&mut self, cx: &mut Context<Self>) {
+        self.progress.set(0., CARD_CLOSES);
+        cx.notify();
+        let duration = std::time::Duration::from_secs_f64(CARD_CLOSES.duration());
+        self._closed = Some(cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(duration).await;
+            this.update(cx, |this, cx| this.finish(cx)).ok();
+        }));
+    }
+
+    fn finish(&mut self, cx: &mut Context<Self>) {
+        self.close_page();
+        cx.emit(PeekEvent::Closed);
+    }
+
+    /// The card's page closes with it.
+    pub fn close_page(&mut self) {
+        if let Some((page, surface)) = self.page.take() {
+            surface.release();
+            self.engine.close(page);
+        }
+    }
+
+    fn open_in_tab(&mut self, cx: &mut Context<Self>) {
+        if self.closing || self.url.is_empty() || self.url == "about:blank" {
+            return;
+        }
+        self.closing = true;
+        cx.emit(PeekEvent::OpenInTab(self.url.clone()));
+    }
+
+    fn open_in_split(&mut self, cx: &mut Context<Self>) {
+        if self.closing || self.url.is_empty() || self.url == "about:blank" {
+            return;
+        }
+        self.closing = true;
+        cx.emit(PeekEvent::OpenInSplit(self.url.clone()));
+    }
+
+    /// The bar's host: the address's host without `www.`, or the address of a page without one.
+    fn shown_host(&self) -> String {
+        if self.url.is_empty() || self.url == "about:blank" {
+            return String::new();
+        }
+        let host = self.url.split_once("://").and_then(|(_, rest)| {
+            let authority = rest.split(['/', '?', '#']).next()?;
+            let host = authority.rsplit_once('@').map_or(authority, |(_, host)| host);
+            let host = host.split(':').next()?;
+            (!host.is_empty()).then(|| host.to_owned())
+        });
+        host.map_or_else(
+            || openarc_core::web::display::url_display_string(self.url.clone()).unwrap_or_else(|| self.url.clone()),
+            openarc_core::web::display::host_display_string,
+        )
+    }
+
+    /// A bar button at `x` of a card `scale` times its size.
+    #[allow(clippy::too_many_arguments)]
+    fn bar_button(
+        &self,
+        id: &'static str,
+        symbol_name: &str,
+        label: &'static str,
+        x: f32,
+        scale: f32,
+        theme: &Theme,
+        on_press: fn(&mut Self, &mut Context<Self>),
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let glyph = symbol(symbol_name, 14., Weight::Semibold);
+        let hover = theme.current_url_button_hover;
+        div()
+            .id(id)
+            .role(Role::Button)
+            .accessibility_id(id)
+            .aria_label(label)
+            .absolute()
+            .left(px(x * scale))
+            .top(px((BAR_HEIGHT - BUTTON) / 2. * scale))
+            .size(px(BUTTON * scale))
+            .rounded(px(9. * scale))
+            .flex()
+            .items_center()
+            .justify_center()
+            .hover(move |style| style.bg(hover))
+            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+            .on_click(cx.listener(move |this, _, _, cx| on_press(this, cx)))
+            .child(
+                svg()
+                    .path(glyph.path)
+                    .w(glyph.size.width * scale)
+                    .h(glyph.size.height * scale)
+                    .text_color(theme.sidebar_chrome_foreground),
+            )
+            .into_any_element()
+    }
+}
+
+/// A PNG as GPUI's BGRA picture.
+fn picture(png: &[u8]) -> Option<Arc<RenderImage>> {
+    let mut image = image::load_from_memory(png).ok()?.into_rgba8();
+    for pixel in image.chunks_exact_mut(4) {
+        pixel.swap(0, 2);
+    }
+    Some(Arc::new(RenderImage::new(vec![image::Frame::new(image)])))
+}
+
+/// Where the card shows `progress` of the way from its strip to its place, and how large: its top `mask` of its
+/// height shows, `scale` times its size, `dy` below where that scale leaves it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Motion {
+    scale: f32,
+    dy: f32,
+    mask: f32,
+}
+
+fn motion(card: Bounds<Pixels>, placement: Placement, progress: f32) -> Motion {
+    let (width, height) = (f32::from(card.size.width), f32::from(card.size.height));
+    let area = placement.area;
+    let start_scale = (f32::from(area.size.width) / width.max(1.)).max(1.);
+    let half = STRIP_HEIGHT * start_scale / 2.;
+    let lowest = f32::from(area.bottom()) - half;
+    let highest = f32::from(area.top()) + half + 4.;
+    let target = f32::from(placement.pointer_y).min(lowest).max(highest);
+    // The strip's middle lands on the pointer's height.
+    let start_dy = target - f32::from(card.top()) - height / 2. - start_scale * (STRIP_HEIGHT / 2. - height / 2.);
+    Motion {
+        scale: start_scale + (1. - start_scale) * progress,
+        dy: start_dy * (1. - progress),
+        mask: STRIP_HEIGHT + (height - STRIP_HEIGHT) * progress,
+    }
+}
+
+impl Focusable for PeekPanel {
+    fn focus_handle(&self, _: &App) -> FocusHandle {
+        self.focus_handle.clone()
+    }
+}
+
+impl Render for PeekPanel {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let theme = Theme::for_window(window);
+        let progress = self.progress.value();
+        let moving = self.progress.is_running();
+        if moving {
+            window.request_animation_frame();
+        }
+        let settled = !moving && !self.closing;
+        let card = self.card;
+        let (width, height) = (f32::from(card.size.width), f32::from(card.size.height));
+        let Motion { scale, dy, mask } =
+            if settled { Motion { scale: 1., dy: 0., mask: height } } else { motion(card, self.placement, progress) };
+        let shown = Bounds::new(
+            point(card.origin.x + px(width / 2. * (1. - scale)), card.origin.y + px(height / 2. * (1. - scale) + dy)),
+            size(px(width * scale), px(mask * scale)),
+        );
+        let reveal = if settled { 1. } else { progress.clamp(0., 1.) };
+        // The window's own background, as the small window's bar shows it.
+        let background = if theme.dark { gpui::rgba(0x1b1b1bff) } else { gpui::rgba(0xececebff) };
+        let host = self.shown_host();
+        let close =
+            self.bar_button("browser.peek.close", "xmark", "Close", 6., scale, &theme, |this, cx| this.close(cx), cx);
+        let open = self.bar_button(
+            "browser.peek.open-in-tab",
+            "arrow.up.left.and.arrow.down.right",
+            "Open as Tab",
+            width - 6. - BUTTON,
+            scale,
+            &theme,
+            |this, cx| this.open_in_tab(cx),
+            cx,
+        );
+        let split = self.bar_button(
+            "browser.peek.open-in-split",
+            "rectangle.split.2x1",
+            "Open in Split View",
+            width - 6. - BUTTON * 2. - 2.,
+            scale,
+            &theme,
+            |this, cx| this.open_in_split(cx),
+            cx,
+        );
+        let label_x = 6. + BUTTON + 8.;
+        let label_width = (width - 6. - BUTTON * 2. - 2. - 8. - label_x).max(0.);
+        let page_top = BAR_HEIGHT * scale;
+        let page_height = (height - BAR_HEIGHT) * scale;
+        let page: AnyElement = match (&self.page, &self.picture) {
+            // The page shows live once the card is in place, and while it closes until its picture comes.
+            (Some((_, surface)), _) if settled || (self.closing && self.picture.is_none() && !moving) => {
+                surface.element()
+            }
+            (_, Some(picture)) if self.closing => img(picture.clone()).size_full().into_any_element(),
+            _ => div().size_full().bg(theme.content_background).into_any_element(),
+        };
+        div()
+            .id("browser.peek")
+            .key_context(KEY_CONTEXT)
+            .track_focus(&self.focus_handle)
+            .size_full()
+            .relative()
+            .font_family(theme::ui_font_family())
+            .text_color(theme.primary_text)
+            .on_action(cx.listener(|this, _: &ClosePeek, _, cx| this.close(cx)))
+            .on_action(cx.listener(|this, _: &OpenPeekInTab, _, cx| this.open_in_tab(cx)))
+            // A click beside the card, on the page behind, closes it.
+            .on_mouse_down(MouseButton::Left, cx.listener(|this, _, _, cx| this.close(cx)))
+            .child(
+                // The card's shadow stays where the card ends up and fades in with it.
+                div()
+                    .absolute()
+                    .left(card.origin.x)
+                    .top(card.origin.y)
+                    .w(card.size.width)
+                    .h(card.size.height)
+                    .rounded(px(CORNER_RADIUS))
+                    .shadow(vec![gpui::BoxShadow {
+                        color: gpui::hsla(0., 0., 0., 0.3 * reveal),
+                        offset: point(px(0.), px(8.)),
+                        blur_radius: px(24.),
+                        spread_radius: px(0.),
+                        inset: false,
+                    }]),
+            )
+            .child(
+                div()
+                    .id("browser.peek.card")
+                    .absolute()
+                    .left(shown.origin.x)
+                    .top(shown.origin.y)
+                    .w(shown.size.width)
+                    .h(shown.size.height)
+                    .rounded(px(CORNER_RADIUS * reveal * scale))
+                    .overflow_hidden()
+                    .bg(background)
+                    .when(self.closing, |card| card.opacity(progress.clamp(0., 1.)))
+                    .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                    .child(close)
+                    .child(
+                        div()
+                            .id("browser.peek.address")
+                            .role(Role::Label)
+                            .accessibility_id("browser.peek.address")
+                            .absolute()
+                            .left(px(label_x * scale))
+                            .top(px((BAR_HEIGHT - 16.) / 2. * scale))
+                            .w(px(label_width * scale))
+                            .h(px(16. * scale))
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .overflow_hidden()
+                            .whitespace_nowrap()
+                            .text_size(px(12. * scale))
+                            .font_weight(gpui::FontWeight::MEDIUM)
+                            .text_color(theme.secondary_text)
+                            .child(SharedString::from(host)),
+                    )
+                    .child(split)
+                    .child(open)
+                    .child(
+                        div()
+                            .id("browser.peek.page")
+                            .absolute()
+                            .left(px(0.))
+                            .top(px(page_top))
+                            .w(px(width * scale))
+                            .h(px(page_height))
+                            .child(page),
+                    ),
+            )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn area() -> Bounds<Pixels> {
+        Bounds::new(point(px(300.), px(8.)), size(px(1000.), px(800.)))
+    }
+
+    #[test]
+    fn the_card_takes_most_of_the_page_area() {
+        let card = card_frame(area());
+        assert_eq!(card, Bounds::new(point(px(398.), px(10.)), size(px(804.), px(796.))));
+    }
+
+    #[test]
+    fn the_card_grows_from_a_strip_as_wide_as_the_page_around_the_pointer() {
+        let area = area();
+        let card = card_frame(area);
+        let placement = Placement { area, pointer_y: px(400.) };
+        let start = motion(card, placement, 0.);
+        assert!((start.scale - 1000. / 804.).abs() < 0.001);
+        assert_eq!(start.mask, STRIP_HEIGHT);
+        // The strip's middle sits at the pointer.
+        let top = f32::from(card.top()) + 796. / 2. * (1. - start.scale) + start.dy;
+        assert!((top + STRIP_HEIGHT * start.scale / 2. - 400.).abs() < 0.01);
+        assert_eq!(motion(card, placement, 1.), Motion { scale: 1., dy: 0., mask: 796. });
+    }
+
+    #[test]
+    fn the_strip_stays_inside_the_page() {
+        let area = area();
+        let card = card_frame(area);
+        let start = motion(card, Placement { area, pointer_y: px(0.) }, 0.);
+        let top = f32::from(card.top()) + 796. / 2. * (1. - start.scale) + start.dy;
+        assert!((top - (8. + 4.)).abs() < 0.01);
+    }
+}
