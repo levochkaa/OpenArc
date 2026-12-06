@@ -2,6 +2,7 @@
 
 import Foundation
 import Testing
+import WebKit
 
 // MARK: - BrowserPageToolsTests
 
@@ -62,6 +63,47 @@ import Testing
             font: "San Francisco",
             size: 32,
         ))
+    }
+
+    @Test func readerChangesItsTypefaceInPlace() async throws {
+        /// The page tools the app ships, which the test bundle carries too.
+        func script(_ name: String) throws -> String {
+            let url = try #require(Bundle(for: PageToolsBundleToken.self).url(forResource: name, withExtension: "js"))
+            return try String(contentsOf: url, encoding: .utf8)
+        }
+        let tools = try [script("Readability"), script("Readability-readerable"), script("OpenArcPageTools")]
+            .joined(separator: "\n;\n")
+        let paragraph = "<p>" + String(repeating: "Reader keeps the article while its type changes. ", count: 20) + "</p>"
+        let webView = WKWebView(frame: CGRect(x: 0, y: 0, width: 800, height: 600))
+        webView.loadHTMLString(
+            "<title>Article</title><article><h1>Article</h1>" + String(repeating: paragraph, count: 6) + "</article>",
+            baseURL: URL(string: "https://reader.example/article"),
+        )
+        func evaluate(_ expression: String) async throws -> String? {
+            try await webView.evaluateJavaScript(tools + "\n;\n(function () { return \(expression); })()") as? String
+        }
+        for _ in 0..<100 where try await evaluate("document.readyState") != "complete" {
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        let options = BrowserPageToolsOptions(settings: BrowserReaderSettings(), canSummarize: false)
+        #expect(try await evaluate(
+            "window.__openArcMacTools.openReader(\(BrowserPageToolsScript.literal(options)))",
+        ) == "opened")
+
+        let answer = try await evaluate("""
+        (() => {
+          const shadow = document.getElementById("openarc-reader").shadowRoot;
+          shadow.querySelector(".oa-page").dataset.shown = "yes";
+          [...shadow.querySelectorAll(".oa-font")].find((row) => row.dataset.font === "Georgia").click();
+          const page = shadow.querySelector(".oa-page");
+          return [page.dataset.shown, getComputedStyle(page).fontFamily, shadow.querySelector(".oa-font.oa-on").dataset.font]
+            .join("|");
+        })()
+        """)
+        let parts = try #require(answer).split(separator: "|").map(String.init)
+        #expect(parts.first == "yes", "The article stays: no new page fades in over the site")
+        #expect(parts.dropFirst().first?.hasPrefix("Georgia") == true)
+        #expect(parts.last == "Georgia")
     }
 
     @Test func pollDecodesThePagesAnswer() {
@@ -246,3 +288,7 @@ import Testing
         ))
     }
 }
+
+// MARK: - PageToolsBundleToken
+
+private final class PageToolsBundleToken {}

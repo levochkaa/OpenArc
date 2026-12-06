@@ -180,7 +180,7 @@
     const shadow = host("openarc-reader");
     shadow.replaceChildren();
     shadow.adoptedStyleSheets = [];
-    adopt(shadow, readerCSS(s));
+    state.readerSheet = adopt(shadow, readerCSS(s));
     const page = element("div", "oa-page");
     const column = element("div", "oa-column");
     column.appendChild(element("div", "oa-site", readerArticle.siteName || location.hostname.replace(/^www\./, "")));
@@ -214,6 +214,7 @@
       swatch.style.background = theme.bg;
       swatch.style.color = theme.text;
       swatch.title = s.labels.themes[name];
+      swatch.dataset.theme = name;
       swatch.onclick = () => update({ theme: name });
       themeRow.appendChild(swatch);
     }
@@ -227,22 +228,32 @@
     for (const name of Object.keys(fonts)) {
       const row = element("button", "oa-font" + (name === s.font ? " oa-on" : ""), name);
       row.style.fontFamily = fonts[name];
+      row.dataset.font = name;
       row.onclick = () => update({ font: name });
       panel.appendChild(row);
     }
     shadow.appendChild(panel);
     appearance.onclick = () => (panel.hidden = !panel.hidden);
-    if (s.panelOpen) panel.hidden = false;
     page.onclick = () => (panel.hidden = true);
-    page.scrollTop = s.scrollTop || 0;
   }
 
+  /// A theme, font or size takes effect in place: the article is not built again, so the page under it never
+  /// shows through and the place in the text stays.
   function update(change) {
-    const shadow = document.getElementById("openarc-reader")?.shadowRoot;
-    const page = shadow?.querySelector(".oa-page");
-    Object.assign(state.settings, change, { panelOpen: true, scrollTop: page ? page.scrollTop : 0 });
+    const s = state.settings;
+    Object.assign(s, change);
     state.settingsChanged = true;
-    renderReader();
+    const shadow = document.getElementById("openarc-reader")?.shadowRoot;
+    if (!shadow) return;
+    const sheet = adopt(shadow, readerCSS(s));
+    unadopt(shadow, state.readerSheet);
+    state.readerSheet = sheet;
+    for (const swatch of shadow.querySelectorAll(".oa-swatch")) {
+      swatch.classList.toggle("oa-on", swatch.dataset.theme === s.theme);
+    }
+    for (const row of shadow.querySelectorAll(".oa-font")) {
+      row.classList.toggle("oa-on", row.dataset.font === s.font);
+    }
   }
 
   function summaryBox(s) {

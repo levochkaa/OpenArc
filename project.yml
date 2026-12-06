@@ -373,6 +373,7 @@ targets:
           - Support/BrowserPeerPageInput.swift
           - OpenAPI/**
           - Resources/filter-list-*.txt
+          - Resources/OpenArcPageTools.js
         excludes:
           - Browser*Controller.swift
           - Browser*View.swift
@@ -380,6 +381,12 @@ targets:
           - BrowserRuntimeConfiguration.swift
           - BrowserTabControllerDriver.swift
           - BrowserWindowSessions.swift
+      - path: Sources/BrowseriOS/Resources/Reader/Readability.js
+        group: Sources/Browser/Resources
+        buildPhase: resources
+      - path: Sources/BrowseriOS/Resources/Reader/Readability-readerable.js
+        group: Sources/Browser/Resources
+        buildPhase: resources
       - path: Backend/openapi.yaml
         group: Sources/Browser/OpenAPI
       - path: Tests/OpenArcTests
