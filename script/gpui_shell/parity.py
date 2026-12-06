@@ -501,6 +501,9 @@ SCENARIO: list[dict] = [
     {"name": "audio-open", "keys": ["cmd", "l"], "settle": 0.5},
     {"name": "audio-playing", "type": "openarc-parity.localhost:47731/audio.html\n", "settle": 3.0},
     {"name": "audio-muted", "press": "browser.sidebar.mute-tab.", "settle": 1.0},
+    # Last, as it changes the Spaces: the folder (renamed Projects above) becomes a Space of its own.
+    {"name": "folder-into-space", "menu": "browser.sidebar.folder.", "right_click": True,
+     "choose": "Turn “Projects” into Space", "settle": 1.5, "pointer": True},
 ]
 
 

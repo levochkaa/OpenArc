@@ -597,6 +597,120 @@ impl Session {
     }
 
     /// Move to for a folder: it goes first among another Space's pinned rows, with the folders and tabs inside it.
+    /// Export into Folder: the Space becomes a closed folder at the top of another Space's pinned rows, with the
+    /// Space's name and icon, holding its tabs and then its folders; the Space goes and the other is selected. As
+    /// the Mac app's `exportSpace(id:intoFolderInSpaceID:)`.
+    pub fn export_space_into_folder(&mut self, space_id: &str, target_id: &str) -> bool {
+        if space_id == target_id || self.spaces.len() < 2 || !self.spaces.iter().any(|space| space.id == target_id) {
+            return false;
+        }
+        let Some(space) = self.spaces.iter().find(|space| space.id == space_id).cloned() else { return false };
+        self.select_space(space_id);
+        let root = CoreSidebarContainer {
+            section: CoreSidebarSection::SpacePinned,
+            space_id: Some(space_id.to_owned()),
+            folder_id: None,
+        };
+        let root_folders: Vec<String> = self
+            .tree()
+            .items(root)
+            .into_iter()
+            .filter_map(|item| match item {
+                CoreSidebarItem::Folder { id } => Some(id),
+                _ => None,
+            })
+            .collect();
+        let tab_ids: Vec<TabId> = self
+            .tabs
+            .iter()
+            .filter(|tab| !tab.is_favorite() && tab.space_id() == space_id)
+            .filter(|tab| !tab.is_pinned() || tab.record.pinned_folder_id.is_none())
+            .map(|tab| tab.id().to_owned())
+            .collect();
+        let folder = if tab_ids.is_empty() {
+            self.create_empty_folder(space_id)
+        } else {
+            match self.create_folder(&tab_ids) {
+                Some(folder) => folder,
+                None => return false,
+            }
+        };
+        self.set_folder_title(&folder, &space.title);
+        self.set_folder_icon(&folder, Some(space.system_image_name.clone()));
+        for inner in self.folders.iter_mut().filter(|candidate| root_folders.contains(&candidate.id)) {
+            inner.parent_folder_id = Some(folder.clone());
+        }
+        if let Some(container) = self.folder_container(&folder) {
+            let tree = self.tree();
+            let items: Vec<CoreSidebarItem> = tree
+                .items(container.clone())
+                .into_iter()
+                .filter(|item| !matches!(item, CoreSidebarItem::Folder { .. }))
+                .chain(root_folders.iter().map(|id| CoreSidebarItem::Folder { id: id.clone() }))
+                .collect();
+            tree.set_items(container, items);
+            self.apply_ranks(&tree);
+        }
+        if !self.move_folder_to_space(&folder, target_id) {
+            return false;
+        }
+        // It arrives closed, a single row at the top of the other Space.
+        if let Some(moved) = self.folders.iter_mut().find(|candidate| candidate.id == folder) {
+            moved.is_expanded = false;
+        }
+        self.select_space(target_id);
+        self.delete_space(space_id)
+    }
+
+    /// Turn into Space: a new Space after the others, with the folder's name and icon and the theme and profile of
+    /// its Space, whose pinned rows are what the folder held, in its order. The folder itself goes; the new Space is
+    /// selected. As the Mac app's `turnFolderIntoSpace`.
+    pub fn turn_folder_into_space(&mut self, folder_id: &str) -> Option<String> {
+        let folder = self.folders.iter().find(|folder| folder.id == folder_id)?.clone();
+        let source = self.spaces.iter().find(|space| space.id == folder.space_id)?.clone();
+        let container = self.folder_container(folder_id)?;
+        let tree = self.tree();
+        let order = tree.items(container.clone());
+        let tabs: std::collections::HashSet<TabId> = tree.tab_ids(container).into_iter().collect();
+        let inner: std::collections::HashSet<String> =
+            tree.descendant_folder_ids(folder_id.to_owned()).into_iter().filter(|id| id != folder_id).collect();
+        let space_id = new_id();
+        self.spaces.push(CoreSpaceSnapshot {
+            id: space_id.clone(),
+            title: String::new(),
+            system_image_name: folder.system_image_name.clone().unwrap_or_else(|| DEFAULT_SPACE_ICON.to_owned()),
+            is_pinned_section_collapsed: false,
+            selected_tab_index: None,
+            color_name: source.color_name.clone(),
+            profile_directory: source.profile_directory.clone(),
+        });
+        // An empty name takes the Space's default one.
+        self.set_space_title(&space_id, &folder.title);
+        for inner_folder in self.folders.iter_mut().filter(|candidate| inner.contains(&candidate.id)) {
+            inner_folder.space_id = space_id.clone();
+            if inner_folder.parent_folder_id.as_deref() == Some(folder_id) {
+                inner_folder.parent_folder_id = None;
+            }
+        }
+        for tab in self.tabs.iter_mut().filter(|tab| tabs.contains(tab.id())) {
+            tab.record.space_id = Some(space_id.clone());
+            if tab.record.pinned_folder_id.as_deref() == Some(folder_id) {
+                tab.record.pinned_folder_id = None;
+            }
+        }
+        self.folders.retain(|candidate| candidate.id != folder_id);
+        let tree = self.tree();
+        let root = CoreSidebarContainer {
+            section: CoreSidebarSection::SpacePinned,
+            space_id: Some(space_id.clone()),
+            folder_id: None,
+        };
+        tree.set_items(root, order);
+        self.apply_ranks(&tree);
+        self.select_space(&space_id);
+        Some(space_id)
+    }
+
     pub fn move_folder_to_space(&mut self, folder_id: &str, space_id: &str) -> bool {
         let Some(folder) = self.folders.iter().find(|folder| folder.id == folder_id) else { return false };
         if folder.space_id == space_id || !self.spaces.iter().any(|space| space.id == space_id) {
@@ -1368,6 +1482,37 @@ mod tests {
         assert!(session.tab("b").and_then(|tab| tab.record.last_activity_timestamp).is_some());
         session.select_tab("d");
         assert!(session.tab("d").and_then(|tab| tab.record.last_activity_timestamp).is_some());
+    }
+
+    #[test]
+    fn a_space_exports_into_a_closed_folder_of_another() {
+        let mut session = sample();
+        session.select_space("work");
+        assert!(session.export_space_into_folder("work", "home"));
+        assert_eq!(session.selected_space().id, "home");
+        assert!(!session.spaces.iter().any(|space| space.id == "work"));
+        let folder = session.folders.iter().find(|folder| folder.space_id == "home").expect("the exported folder");
+        assert_eq!(folder.title, "work");
+        assert!(!folder.is_expanded);
+        let held = session.folder_tabs(&folder.id.clone());
+        for id in ["a", "b", "c"] {
+            assert!(held.contains(&id.to_owned()), "{id} is in the folder");
+        }
+        assert_eq!(session.favorites(), vec!["f".to_owned()]);
+    }
+
+    #[test]
+    fn a_folder_turns_into_a_space_with_what_it_held() {
+        let mut session = sample();
+        let folder = session.create_folder(&["a".to_owned()]).expect("a folder of the pinned tab");
+        session.set_folder_title(&folder, "Reading");
+        let space = session.turn_folder_into_space(&folder).expect("a Space");
+        assert_eq!(session.selected_space().id, space);
+        assert_eq!(session.selected_space().title, "Reading");
+        assert!(!session.folders.iter().any(|candidate| candidate.id == folder));
+        let rows = session.rows(&space);
+        assert_eq!(rows.pinned, vec![SidebarRow::Tab { id: "a".into(), depth: 0 }]);
+        assert!(session.tab("a").is_some_and(|tab| tab.is_pinned() && tab.record.pinned_folder_id.is_none()));
     }
 
     fn space(id: &str, selected: Option<i64>) -> CoreSpaceSnapshot {

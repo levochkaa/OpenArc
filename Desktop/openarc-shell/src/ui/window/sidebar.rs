@@ -1888,6 +1888,7 @@ enum SpaceMenuAction {
     ChangeIcon,
     Rename,
     NewFolder,
+    ExportInto(String),
     Delete,
     None,
 }
@@ -1919,7 +1920,14 @@ impl BrowserWindow {
         ];
         if !others.is_empty() {
             items.push((MenuItem::separator(), SpaceMenuAction::None));
-            items.push((MenuItem::new(format!("Export “{title}” into Folder"), false), SpaceMenuAction::None));
+            items.push((MenuItem::new(format!("Export “{title}” into Folder"), true), SpaceMenuAction::None));
+            for other in &others {
+                let name = if other.title.is_empty() { "Space".to_owned() } else { other.title.clone() };
+                items.push((
+                    MenuItem::new(name, true).nested(1).symbol(&other.system_image_name),
+                    SpaceMenuAction::ExportInto(other.id.clone()),
+                ));
+            }
         }
         items.extend([
             (MenuItem::separator(), SpaceMenuAction::None),
@@ -1944,6 +1952,14 @@ impl BrowserWindow {
                     this.schedule_save(cx);
                     cx.notify();
                 }
+                SpaceMenuAction::ExportInto(target) => {
+                    let previous = this.session.selected_space().id.clone();
+                    if this.session.export_space_into_folder(&space_id, &target) {
+                        this.space_selected(previous, window, cx);
+                        this.schedule_save(cx);
+                    }
+                    cx.notify();
+                }
                 SpaceMenuAction::Delete => {
                     for tab in this.session.space_tabs(&space_id) {
                         this.close_tab_id(&tab, window, cx);
@@ -1966,6 +1982,7 @@ impl BrowserWindow {
 #[derive(Clone, Debug)]
 enum FolderMenuAction {
     NewNested,
+    TurnIntoSpace,
     Duplicate,
     MoveTo(String),
     CopyAllLinks,
@@ -1992,7 +2009,7 @@ impl BrowserWindow {
         let moves = self.session.spaces.iter().any(|space| space.id != folder.space_id);
         let mut items: Vec<(MenuItem, FolderMenuAction)> = vec![
             (MenuItem::new("New Nested Folder…", true), FolderMenuAction::NewNested),
-            (MenuItem::new(format!("Turn “{}” into Space", folder.title), false), FolderMenuAction::None),
+            (MenuItem::new(format!("Turn “{}” into Space", folder.title), true), FolderMenuAction::TurnIntoSpace),
             (MenuItem::new("Copy All Links", true), FolderMenuAction::CopyAllLinks),
             (MenuItem::new("Share Folder…", false), FolderMenuAction::None),
             (MenuItem::separator(), FolderMenuAction::None),
@@ -2049,6 +2066,12 @@ impl BrowserWindow {
                     FolderMenuAction::Rename => this.begin_rename_folder(&folder_id, window, cx),
                     FolderMenuAction::Duplicate => {
                         this.session.duplicate_folder(&folder_id);
+                    }
+                    FolderMenuAction::TurnIntoSpace => {
+                        let previous = this.session.selected_space().id.clone();
+                        if this.session.turn_folder_into_space(&folder_id).is_some() {
+                            this.space_selected(previous, window, cx);
+                        }
                     }
                     FolderMenuAction::MoveTo(space) => {
                         this.session.move_folder_to_space(&folder_id, &space);

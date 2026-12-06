@@ -258,8 +258,10 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   GPUI: a press on the Space's title row hides its pinned rows (the divider stays) and shows them again, the rows
   moving and fading as AppKit's (`pinned-collapse` and `pinned-expand`, 0.2–0.3 %); over it the pointer shows the
   chevron turning with the section.
-- Folder menu: GPUI shows AppKit's item for item (`folder-menu`): New Nested Folder…, Copy All Links, Change Icon…
-  (and No Icon), Rename…, Duplicate, Move to and Delete work; Turn into Space and Share Folder… show unavailable.
+- Folder menu: GPUI shows AppKit's item for item (`folder-menu`): New Nested Folder…, Turn into Space (a new
+  Space with the folder's name, icon and pinned rows, `folder-into-space`), Copy All Links, Change Icon… (and No
+  Icon), Rename…, Duplicate, Move to and Delete work; Share Folder… shows unavailable. The Space menu's Export into
+  Folder works too (the Space becomes a closed folder atop the other Space's pinned rows).
 - Folders: icon with swinging panels (0.25 s), collapse 0.2 s / expand 0.25 s row motion, folder preview on hover
   (0.5 s, `BrowserFolderPreview`), rename, New Folder, nesting. GPUI: folders toggle at once with a rotated chevron.
 - Clear: GPUI shows it at the divider's end while the pointer is over the sidebar, the line stopping short of it
