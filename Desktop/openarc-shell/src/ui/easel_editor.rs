@@ -547,6 +547,7 @@ fn styled_run(
     format: Option<&CoreEaselTextFormat>,
     marked: bool,
     dark: bool,
+    thickness: Pixels,
 ) -> TextRun {
     let mut font = font.clone();
     let mut color = color;
@@ -570,8 +571,8 @@ fn styled_run(
         font,
         color,
         background_color: None,
-        underline: underline.then_some(UnderlineStyle { color: Some(color), thickness: px(1.), wavy: false }),
-        strikethrough: strikethrough.then_some(StrikethroughStyle { color: Some(color), thickness: px(1.) }),
+        underline: underline.then_some(UnderlineStyle { color: Some(color), thickness, wavy: false }),
+        strikethrough: strikethrough.then_some(StrikethroughStyle { color: Some(color), thickness }),
     }
 }
 
@@ -617,6 +618,8 @@ fn layout_text(
         })
         .filter(|(range, _)| !range.is_empty())
         .collect();
+    // Lines under and through the text grow with its size, as the face's own underline does.
+    let thickness = (font_size * 0.07).max(px(1.));
     let mut paragraphs = Vec::new();
     let mut top = px(0.);
     let mut start = 0;
@@ -637,7 +640,7 @@ fn layout_text(
             .map(|pair| {
                 let format = formats.iter().find(|(range, _)| range.contains(&pair[0])).map(|(_, format)| *format);
                 let marked = marks.marked.is_some_and(|marked| marked.contains(&pair[0]));
-                styled_run(pair[1] - pair[0], &font, color, format, marked, marks.dark)
+                styled_run(pair[1] - pair[0], &font, color, format, marked, marks.dark, thickness)
             })
             .collect();
         if runs.is_empty() {
