@@ -178,7 +178,7 @@ class Copy:
     def debugging_port(self) -> int:
         return 47741 if self.gpui else 47740
 
-    def launch(self, suffix: str | None = None, extra: list[str] | None = None) -> int:
+    def launch(self, suffix: str | None = None, extra: list[str] | None = None, env: dict | None = None) -> int:
         # The audio steps' page plays without a click first.
         arguments = [f"--runtime-suffix={suffix or self.suffix}", "--no-activate", "--use-mock-keychain",
                      f"--openarc-engine={ENGINE}", "--autoplay-policy=no-user-gesture-required",
@@ -193,6 +193,8 @@ class Copy:
         # LaunchServices with -g keeps the copy in the background; started from a shell it would come to the front.
         # Another browser's data comes from the run's fixture home (`import_home`), never the person's browsers.
         environment = ["--env", f"OPENARC_IMPORT_HOME={IMPORT_HOME}"]
+        for key, value in (env or {}).items():
+            environment += ["--env", f"{key}={value}"]
         if self.gpui:
             # The shell's control file (`ui/window/control.rs`) takes actions a background app's menus do not.
             self.control_path().write_text("")
@@ -391,6 +393,78 @@ class Pages:
 
     def close(self) -> None:
         self.server.shutdown()
+
+
+ACCOUNT_PORT = 47750
+ACCOUNT_EMAIL = "parity@openarc.test"
+ACCOUNT_CODE = "123456"
+
+
+class AccountServer:
+    """A loopback stand-in for the sync server's account API, for the Accounts steps: email is its only sign-in
+    method, the code is always ACCOUNT_CODE, the account shares nothing, and sync answers 503, so a copy that syncs
+    goes on showing its own state. No request leaves the Mac."""
+
+    def __init__(self):
+        self.server = http.server.ThreadingHTTPServer(("127.0.0.1", ACCOUNT_PORT), AccountHandler)
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+
+    @staticmethod
+    def url() -> str:
+        return f"http://127.0.0.1:{ACCOUNT_PORT}"
+
+    def close(self) -> None:
+        self.server.shutdown()
+        self.server.server_close()
+
+
+class AccountHandler(http.server.BaseHTTPRequestHandler):
+    def log_message(self, *_arguments) -> None:
+        pass
+
+    def answer(self, status: int, body: dict | None = None) -> None:
+        data = json.dumps(body).encode() if body is not None else b""
+        self.send_response(status)
+        if body is not None:
+            self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+    def body(self) -> dict:
+        length = int(self.headers.get("Content-Length") or 0)
+        try:
+            return json.loads(self.rfile.read(length) or b"{}")
+        except ValueError:
+            return {}
+
+    def do_GET(self) -> None:
+        if self.path.startswith("/v1/auth/providers"):
+            self.answer(200, {"providers": ["email"]})
+        elif self.path.startswith("/v1/shares"):
+            self.answer(200, {"shares": []})
+        else:
+            self.answer(404, {"message": "Not found"})
+
+    def do_POST(self) -> None:
+        body = self.body()
+        if self.path.startswith("/v1/auth/email/start"):
+            self.answer(202, {"expiresIn": 600, "resendIn": 60})
+        elif self.path.startswith("/v1/auth/email/verify"):
+            if body.get("code") != ACCOUNT_CODE:
+                self.answer(401, {"message": "Invalid code"})
+                return
+            self.answer(201, {
+                "accessToken": "parity-token", "tokenType": "Bearer", "expiresIn": 3600,
+                "user": {"id": "parity-user", "email": body.get("email")},
+                "device": {"id": "parity-device", "name": body.get("deviceName", "Mac"),
+                           "platform": body.get("devicePlatform", "macOS"), "lastSeenAt": None},
+            })
+        else:
+            self.answer(503, {"message": "Sync is not served here"})
+
+    def do_DELETE(self) -> None:
+        self.answer(204)
 
 
 class Quiet(http.server.SimpleHTTPRequestHandler):
@@ -1294,7 +1368,9 @@ def hover_capture(step: dict, copy: Copy, frame: list, path: Path) -> str | None
     if step.get("whole_window"):
         copy.capture(path)
     else:
-        run(["/usr/sbin/screencapture", "-x", "-R", f"{x - 60},{y - 60},{width + 300},{height + 120}", str(path)])
+        extra = step.get("capture_beside", (300, 120))
+        run(["/usr/sbin/screencapture", "-x", "-R", f"{x - 60},{y - 60},{width + extra[0]},{height + extra[1]}",
+             str(path)])
     move_pointer(x + 900, y + 300)
     time.sleep(0.8)
     return None
@@ -1359,6 +1435,9 @@ def play_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
             return {"name": name, "differs": 1.0, "gpui_problem": f"no element {step['hover']}*"}
         shots = {}
         for copy in copies:
+            # After the welcome started the copies again their windows may lie apart: each finds its own element.
+            if step.get("own_frame"):
+                frame = hover_frame(step, (copy,)) or frame
             problem = hover_capture(step, copy, frame, out / f"{name}.{copy.kind}.png")
             if problem:
                 result[f"{copy.kind}_problem"] = problem
@@ -1504,6 +1583,8 @@ def play_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
         return windows_step(step, copies, out)
     if "web_app" in step:
         return web_app_step(step, copies, out)
+    if step.get("account"):
+        return account_step(step, copies, out)
     if "agent" in step:
         return agent_step(step, copies, out)
     if "today_groups" in step:
@@ -2350,6 +2431,12 @@ ONBOARDING_STEPS.insert(2, {"name": "onboarding-import-run", "onboarding": "impo
 SCENARIO.extend(ONBOARDING_STEPS)
 SCENARIO.append({"name": "import-sidebar", "agent": "run", "args": ["space", "select", "Reading"], "settle": 2.0,
                  "press_first": "browser.onboarding.button"})
+# Accounts against the loopback account server (`AccountServer`): both copies start again with it, sign in with an
+# emailed code, pause sync, and show the signed-in account with its shared links; then they sign out.
+SCENARIO.append({"name": "accounts-signed-in", "account": True, "settle": 1.5})
+# Resting on the imported closed folder lists its tabs beside the sidebar after 0.5 s, the search field taking the keys.
+SCENARIO.append({"name": "folder-preview", "hover": "browser.sidebar.folder.", "label": "Papers", "wait": 1.2,
+                 "capture_beside": (420, 160), "own_frame": True, "pointer": True})
 
 
 def settings_window(copy: Copy) -> dict | None:
@@ -2866,6 +2953,51 @@ def agent_command(copy: Copy, *arguments: str) -> subprocess.Popen:
     cli = copy.app / "Contents" / "Resources" / "bin" / "openarc"
     return subprocess.Popen([str(cli), *arguments], env=environment, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                             text=True)
+
+
+def account_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
+    name = step["name"]
+    result: dict = {"name": name}
+    server = AccountServer()
+    try:
+        for copy in copies:
+            copy.stop()
+            copy.launch(env={"OPENARC_SYNC_BASE_URL": AccountServer.url()})
+            copy.window = wait_until(copy.find_window, 30, 0.5)
+        settings = {"name": f"{name}-open", "settings": "Accounts", "settle": 2.0}
+        opened = settings_step(settings, copies, out)
+        result.update({key: value for key, value in opened.items() if key.endswith("_problem")})
+
+        def press(copy: Copy, identifier: str) -> None:
+            if not wait_until(lambda: copy.press(identifier), 8, 0.5):
+                result[f"{copy.kind}_problem"] = f"no {identifier}"
+
+        for field, text, button in (("email", ACCOUNT_EMAIL, "send-code"), ("code", ACCOUNT_CODE, "sign-in-with-code")):
+            for copy in copies:
+                act({"focus": f"browser.settings.account.{field}", "type": text}, copy)
+                press(copy, f"browser.settings.account.{button}")
+            time.sleep(2.0)
+        for copy in copies:
+            press(copy, "browser.settings.account.sync")
+        time.sleep(step.get("settle", 1.5))
+        shots = {}
+        for copy in copies:
+            window = settings_window(copy)
+            if window:
+                path = out / f"{name}.{copy.kind}.png"
+                capture_settings(copy, window, path)
+                shots[copy.kind] = path
+        if len(shots) == 2:
+            result.update(compare(name, shots["appkit"], shots["gpui"], out))
+        else:
+            result["differs"] = 1.0
+        # The session leaves the copies' keychain items again.
+        for copy in copies:
+            copy.press("browser.settings.account.sign-out")
+        time.sleep(1.0)
+    finally:
+        server.close()
+    return result
 
 
 def agent_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
