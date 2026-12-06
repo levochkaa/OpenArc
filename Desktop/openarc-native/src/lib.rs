@@ -42,6 +42,7 @@ mod ffi {
         pub fn oa_native_perform_close(view: *mut c_void);
         pub fn oa_native_ignore_mouse(view: *mut c_void);
         pub fn oa_native_make_popover_window(view: *mut c_void);
+        pub fn oa_native_utc_offset() -> std::ffi::c_long;
         pub fn oa_native_defaults_data(key: *const std::ffi::c_char, length: *mut usize) -> *mut u8;
         pub fn oa_native_set_defaults_data(key: *const std::ffi::c_char, bytes: *const u8, length: usize);
         pub fn oa_native_haptic_alignment();
@@ -331,6 +332,15 @@ pub unsafe fn ignore_mouse(view: *mut std::ffi::c_void) {
 pub unsafe fn make_popover_window(view: *mut std::ffi::c_void) {
     // SAFETY: the caller vouches for the view.
     unsafe { ffi::oa_native_make_popover_window(view) }
+}
+
+/// The local time zone's offset from UTC now, in seconds: the system's on macOS, UTC elsewhere for now.
+pub fn utc_offset_seconds() -> i64 {
+    #[cfg(target_os = "macos")]
+    // SAFETY: no arguments; reads the current time zone.
+    return i64::from(unsafe { ffi::oa_native_utc_offset() });
+    #[cfg(not(target_os = "macos"))]
+    0
 }
 
 /// macOS: the data the app's defaults hold under `key` (`NSUserDefaults`), as the AppKit interface stores it.

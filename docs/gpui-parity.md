@@ -336,6 +336,15 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
 
 - Library button with the downloads tray on hover, download flight badge, Library window
   (`BrowserLibraryNSView`, spring 0.2 s, the sidebar fading and scaling around it), Archive window.
+  GPUI: the Library (`window/library.rs`) takes the sidebar's place from Window ▸ Open Library… (⇧⌘L), View
+  Downloads (⇧⌘J) and the Library button (Downloads while one runs), sliding in on the 0.2 s critically damped spring
+  while the sidebar fades and the page makes room: the column of sections, Exit Library, the window controls, the
+  search field and the filter; Downloads by day; a card per Space like its sidebar on its theme, a click going to it
+  (`library-open`, `library-downloads`, `library-easels` 0.4 %, `library-spaces` 0.8 %, `library-closed` 0.1 %).
+  Not yet: Archived Tabs' rows (the shell does not archive closed tabs yet), Media's pictures, the cards' drag and
+  menus, and the download rows' menus; Easels, Boosts and Mobile show the empty state, as the shell has none of
+  them. The scenario leaves Media out: it reads the Documents and Desktop folders, which stops a copy on a macOS
+  permission prompt.
 - Notes, Easels and Boosts editors; Settings; About; onboarding; import; task manager; picture in picture.
 - The app menus and every shortcut of `BrowserKeyboardShortcuts` (the shortcut editor, non-Latin layouts through
   the physical-key monitor). GPUI: the menus list AppKit's items in its order with its shortcuts (`app-menus` reads

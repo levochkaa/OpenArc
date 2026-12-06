@@ -346,6 +346,11 @@ void oa_native_ignore_mouse(void* view) {
   [host.window orderFront:nil];
 }
 
+/// The local time zone's offset from UTC now, in seconds.
+long oa_native_utc_offset(void) {
+  return (long)NSTimeZone.localTimeZone.secondsFromGMT;
+}
+
 /// The data stored in the app's defaults under `key`, or NULL. The caller frees it with `oa_native_free`.
 uint8_t* oa_native_defaults_data(const char* key, size_t* length) {
   @autoreleasepool {

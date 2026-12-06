@@ -151,6 +151,18 @@ fn fallback(name: &str) -> &'static str {
         "folder" => "folder",
         "chevron.right" | "chevron.down" => "chevron",
         "globe" => "globe",
+        "photo.on.rectangle" => "media",
+        "arrow.down.circle" => "download",
+        "scribble.variable" => "easel",
+        "square.on.square" => "spaces",
+        "paintbrush.pointed" => "boost",
+        "archivebox" => "archive",
+        "iphone" => "phone",
+        "doc" => "document",
+        "line.3.horizontal.decrease.circle" => "filter",
+        "ellipsis" => "more",
+        "pencil" => "pencil",
+        "arrow.up.and.down.and.arrow.left.and.right" => "move",
         _ => "space",
     }
 }

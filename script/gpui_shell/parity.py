@@ -535,6 +535,14 @@ SCENARIO: list[dict] = [
     # Last, as it changes the Spaces: the folder (renamed Projects above) becomes a Space of its own.
     {"name": "folder-into-space", "menu": "browser.sidebar.folder.", "right_click": True,
      "choose": "Turn “Projects” into Space", "settle": 1.5, "pointer": True},
+    # Window ▸ Open Library…: the Library in the sidebar's place, on Archived Tabs; then its sections; then Exit.
+    {"name": "library-open", "menubar_press": "Window > Open Library…", "gpui_action": "openarc::ViewLibrary",
+     "capture": "window", "settle": 1.2},
+    {"name": "library-downloads", "press": "browser.library.section.downloads", "settle": 0.8},
+    # Not Media: it reads the Documents and Desktop folders, which stops a copy on a macOS permission prompt.
+    {"name": "library-easels", "press": "browser.library.section.easels", "settle": 0.8},
+    {"name": "library-spaces", "press": "browser.library.section.spaces", "settle": 1.0},
+    {"name": "library-closed", "press": "browser.library.back", "settle": 1.0},
     # Tabs ▸ New Folder…: an empty folder after the pinned rows, its name a field at once; then named.
     {"name": "new-folder", "menubar_press": "Tabs > New Folder…", "gpui_action": "openarc::NewFolder",
      "capture": "window", "settle": 1.2},

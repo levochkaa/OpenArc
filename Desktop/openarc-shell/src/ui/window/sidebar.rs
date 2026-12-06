@@ -285,7 +285,7 @@ fn ghost_row(ghost: &RowGhost, key: &str, width: Pixels, theme: &Theme) -> AnyEl
 }
 
 /// A page's recorded site icon, or the sidebar's plain rounded square without one.
-fn page_icon(url: &str, theme: &Theme) -> AnyElement {
+pub(super) fn page_icon(url: &str, theme: &Theme) -> AnyElement {
     match favicons::icon(url) {
         Some(image) => gpui::img(image).size_full().into_any_element(),
         None => fallback_icon(theme),
@@ -1235,7 +1235,7 @@ impl BrowserWindow {
         .accessibility_id("browser.sidebar.library")
         .aria_label(if downloading { "Downloads" } else { "Library" })
         // The shell has no Library window yet: the button opens the downloads.
-        .on_click(cx.listener(|this, _, window, cx| this.toggle_downloads(window, cx)))
+        .on_click(cx.listener(|this, _, window, cx| this.library_button(window, cx)))
         .when(downloading, |button| {
             button.child(
                 div()

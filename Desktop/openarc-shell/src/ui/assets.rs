@@ -12,17 +12,29 @@ macro_rules! icons {
 }
 
 const ICONS: &[(&str, &[u8])] = icons![
+    "archive.svg",
     "back.svg",
+    "boost.svg",
     "chevron.svg",
     "close.svg",
+    "document.svg",
+    "download.svg",
+    "easel.svg",
+    "filter.svg",
     "folder.svg",
     "forward.svg",
     "globe.svg",
+    "media.svg",
+    "more.svg",
+    "move.svg",
+    "pencil.svg",
+    "phone.svg",
     "plus.svg",
     "reload.svg",
     "search.svg",
     "sidebar.svg",
     "space.svg",
+    "spaces.svg",
     "stop.svg",
 ];
 

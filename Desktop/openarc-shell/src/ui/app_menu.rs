@@ -11,7 +11,7 @@ use super::{
         DuplicateTab, EditSpaceTheme, EnterFullScreen, ExpandAllFolders, FindInPage, GoBack, GoForward, HideApp,
         HideOtherApps, MinimizeWindow, NewFolder, NewTab, NextSpace, NextTab, OpenLocation, PreviousSpace, PreviousTab,
         Quit, Reload, RenameSpace, RenameTab, ResetTab, SelectSpace, ShowAllApps, StopLoading, ToggleOpenPinnedTabs,
-        ToggleSidebar, UnpinTab, ViewDownloads, ZoomWindow,
+        ToggleSidebar, UnpinTab, ViewDownloads, ViewLibrary, ViewMedia, ZoomWindow,
     },
 };
 
@@ -51,6 +51,7 @@ pub fn key_bindings(primary: &str) -> Vec<KeyBinding> {
         KeyBinding::new(key(format!("{p}-shift-k")), ClearToday, None),
         KeyBinding::new(key(format!("{p}-d")), UnpinTab, None),
         KeyBinding::new(key(format!("{p}-shift-j")), ViewDownloads, None),
+        KeyBinding::new(key(format!("{p}-shift-l")), ViewLibrary, None),
     ];
     if cfg!(target_os = "macos") {
         bindings.extend([
@@ -104,7 +105,6 @@ pub fn key_bindings(primary: &str) -> Vec<KeyBinding> {
         ("ctrl-d", "Turn on Developer Mode for this site"),
         ("cmd-e", "Open Extensions"),
         ("cmd-y", "View History"),
-        ("cmd-shift-l", "Open Library…"),
     ];
     // Only the Mac shows these items; elsewhere their keys stay the page's.
     if cfg!(target_os = "macos") {
@@ -334,9 +334,9 @@ pub fn menus(state: &MenuState) -> Vec<Menu> {
             MenuItem::separator(),
             unavailable("View Easels…"),
             MenuItem::separator(),
-            unavailable("Open Library…"),
+            MenuItem::action("Open Library…", ViewLibrary),
             MenuItem::action("View Downloads…", ViewDownloads),
-            unavailable("View Media…"),
+            MenuItem::action("View Media…", ViewMedia),
             MenuItem::separator(),
             MenuItem::os_action("Bring All to Front", BringAllToFront, OsAction::BringAllToFront),
         ]),

@@ -61,6 +61,8 @@ actions!(
         CollapseAllFolders,
         ExpandAllFolders,
         ViewDownloads,
+        ViewLibrary,
+        ViewMedia,
     ]
 );
 
@@ -233,6 +235,7 @@ impl Render for DraggedTab {
 
 mod control;
 mod header;
+mod library;
 mod sidebar;
 
 impl crate::ui::tooltip::HasTooltips for BrowserWindow {
@@ -320,6 +323,8 @@ pub struct BrowserWindow {
     /// This run's downloads, newest first, and the tray that lists them.
     downloads: Vec<crate::engine::Download>,
     downloads_tray: Option<OpenDownloadsTray>,
+    /// The Library in the sidebar's place (`window/library.rs`).
+    library: library::LibraryState,
     /// Sites whose sign-ins the shell never asks to keep (Never), for this run.
     never_save_passwords: std::collections::HashSet<String>,
     /// Follows the window's activation: tabs count as viewed only while it is active.
@@ -428,6 +433,7 @@ impl BrowserWindow {
             password_prompt: None,
             downloads: Vec::new(),
             downloads_tray: None,
+            library: Default::default(),
             never_save_passwords: Default::default(),
             window_title: String::new(),
             space_pager: Animated::new(0.),
@@ -549,8 +555,21 @@ impl BrowserWindow {
         self.downloads.iter().any(|download| download.state == crate::engine::DownloadState::InProgress)
     }
 
+    /// View Downloads: the Library on Downloads, or closed from there, as the Mac app's window with a Library
+    /// does; a window without a Library shows the tray.
     fn view_downloads(&mut self, _: &ViewDownloads, window: &mut Window, cx: &mut Context<Self>) {
-        self.toggle_downloads(window, cx);
+        if !self.has_library() {
+            self.toggle_downloads(window, cx);
+        } else if self.library.section == Some(library::LibrarySection::Downloads) {
+            self.close_library(cx);
+        } else {
+            self.open_library(library::LibrarySection::Downloads, window, cx);
+        }
+    }
+
+    /// Every window of the shell keeps a session, so each has a Library; the Mac app's web-app windows have none.
+    fn has_library(&self) -> bool {
+        true
     }
 
     /// Opens the downloads tray above the Library button, or closes it.
@@ -999,6 +1018,7 @@ impl BrowserWindow {
                 self.password_form_found(page, frame, url, window, cx);
             }
             PageEvent::DownloadUpdated(download) => {
+                self.library.seen.entry(download.id).or_insert_with(std::time::SystemTime::now);
                 match self.downloads.iter_mut().find(|known| known.id == download.id) {
                     Some(known) => *known = download,
                     None => self.downloads.insert(0, download),
@@ -2079,19 +2099,32 @@ impl Render for BrowserWindow {
         if moving {
             window.request_animation_frame();
         }
-        let sidebar_shown = hidden < 1.;
+        // The Library slides in over the sidebar's place while the sidebar fades, and the page makes room for it.
+        let library_shown = self.library.shown.value();
+        let library_moving = self.library.shown.is_running();
+        if library_moving {
+            window.request_animation_frame();
+        }
+        let sidebar_shown = hidden < 1. && library_shown < 1.;
         let sidebar_left = -self.sidebar_width * hidden;
         let inset = theme::CONTENT_EDGE_INSET;
-        let content_left = self.sidebar_width + (inset - self.sidebar_width) * hidden;
         let window_width = window.viewport_size().width;
+        let sidebar_content_left = self.sidebar_width + (inset - self.sidebar_width) * hidden;
+        let library_reserved = self.library_reserved_width(window_width);
+        let content_left = sidebar_content_left + (library_reserved - sidebar_content_left) * library_shown;
         if !moving && self.sidebar_hidden.target() == self.sidebar_hidden.value() && hidden == 1. {
             self.page_widened = false;
         }
         // While the sidebar moves, the page's frame stays where it is with the sidebar gone, and the page moves on
-        // screen only.
-        let page_frame_left = if moving || self.page_widened { inset } else { content_left };
-        let content_width =
-            if moving || self.page_widened { window_width - inset * 2. } else { window_width - content_left - inset };
+        // screen only; while the Library moves, the frame keeps the wider of its two places.
+        let page_frame_left = if library_moving {
+            sidebar_content_left.min(library_reserved)
+        } else if moving || self.page_widened {
+            inset
+        } else {
+            content_left
+        };
+        let content_width = window_width - page_frame_left - inset;
         let selected_theme = space_theme::theme(self.session.selected_space());
         // The sidebar's text and fills follow the selected Space's theme.
         let sidebar_theme = selected_theme.as_ref().map_or(theme, space_theme::sidebar_theme);
@@ -2116,9 +2149,15 @@ impl Render for BrowserWindow {
             })
         };
         let sidebar = if sidebar_shown { Some(self.render_sidebar(&sidebar_theme, window, cx)) } else { None };
-        let hover_sidebar = (!self.sidebar_visible && hidden == 1.)
+        let hover_sidebar = (!self.sidebar_visible && hidden == 1. && library_shown == 0.)
             .then(|| self.render_hover_sidebar(&theme, &sidebar_theme, window, cx));
-        let sidebar = sidebar.unwrap_or_else(|| div().into_any_element());
+        let mut sidebar = sidebar;
+        let library_panel = (library_shown > 0.).then(|| {
+            let width = self.library_width(window_width);
+            let height = window.viewport_size().height;
+            let panel = self.render_library(width, height, &sidebar_theme, window, cx);
+            div().absolute().top(px(0.)).bottom(px(0.)).left(-width * (1. - library_shown)).w(width).child(panel)
+        });
         // The bar above the page while it loads, in the theme's title color or the window's text color.
         let loading = self.session.shown_tab().is_some_and(|tab| tab.loading);
         self.loading_indicator.set_loading(loading);
@@ -2167,6 +2206,10 @@ impl Render for BrowserWindow {
             .on_action(cx.listener(Self::quit))
             .on_action(cx.listener(Self::find_in_page))
             .on_action(cx.listener(Self::view_downloads))
+            .on_action(cx.listener(|this, _: &ViewLibrary, window, cx| this.toggle_library(window, cx)))
+            .on_action(cx.listener(|this, _: &ViewMedia, window, cx| {
+                this.open_library(library::LibrarySection::Media, window, cx)
+            }))
             .on_action(cx.listener(Self::close_window))
             .on_action(cx.listener(Self::copy_url))
             .on_action(cx.listener(Self::copy_url_as_markdown))
@@ -2192,7 +2235,20 @@ impl Render for BrowserWindow {
             .capture_any_mouse_down(|event, _, _| log::debug!("mouse down at {:?}", event.position))
             .capture_any_mouse_up(|event, _, _| log::debug!("mouse up at {:?}", event.position))
             .capture_key_down(|event, _, _| log::debug!("key down {:?}", event.keystroke))
-            .when(sidebar_shown, |root| {
+            .when(sidebar_shown && library_shown > 0., |root| {
+                // The sidebar keeps its place while it fades under the Library.
+                root.child(
+                    div()
+                        .absolute()
+                        .top(px(0.))
+                        .bottom(px(0.))
+                        .left(sidebar_left)
+                        .opacity(1. - library_shown)
+                        .child(sidebar.take().unwrap_or_else(|| div().into_any_element())),
+                )
+            })
+            .when(sidebar_shown && library_shown == 0., |root| {
+                let sidebar = sidebar.take().unwrap_or_else(|| div().into_any_element());
                 root.child(div().absolute().top(px(0.)).bottom(px(0.)).left(sidebar_left).child(sidebar)).child(
                     // The edge that resizes the sidebar: its inner 8 pt.
                     div()
@@ -2256,6 +2312,7 @@ impl Render for BrowserWindow {
                 )
             })
             .child(self.render_content(&theme, corners, content_left, content_width, page_frame_left, cx))
+            .children(library_panel)
             .children(hover_sidebar)
             .children(indicator)
             .children(self.permission_prompt.as_ref().filter(|open| open.popup.is_none()).map(|open| {
