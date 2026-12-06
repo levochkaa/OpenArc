@@ -170,6 +170,9 @@ struct Onboarding {
     skipped_profiles: Vec<String>,
     import: ImportState,
     pictures: std::collections::HashMap<String, Option<Arc<gpui::Image>>>,
+    /// The step left for the one shown, fading out under it (0.25 s) as AppKit's step views cross-fade.
+    leaving: Option<usize>,
+    fade: crate::ui::motion::Animated,
     _subscriptions: Vec<gpui::Subscription>,
 }
 
@@ -193,6 +196,8 @@ impl Onboarding {
             skipped_profiles: Vec::new(),
             import: ImportState::Choosing,
             pictures: Default::default(),
+            leaving: None,
+            fade: crate::ui::motion::Animated::new(1.),
             _subscriptions: vec![cx.observe_window_activation(window, |_, _, cx| cx.notify())],
         }
     }
@@ -220,6 +225,12 @@ impl Onboarding {
 
     fn advance(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.index + 1 < self.steps.len() {
+            // A new step fades in over the one left, unless the person asks for less motion.
+            if !openarc_native::reduce_motion() {
+                self.leaving = Some(self.index);
+                self.fade.jump(0.);
+                self.fade.set(1., crate::ui::motion::Curve::EaseInOut(0.25));
+            }
             self.index += 1;
             self.fit(window);
             cx.notify();
@@ -410,20 +421,41 @@ fn grain(width: u32, height: u32) -> Option<Vec<u8>> {
 
 impl Render for Onboarding {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let content = match self.step() {
+        let content = self.step_content(window, cx);
+        let fade = self.fade.value();
+        if self.fade.is_running() {
+            window.request_animation_frame();
+        } else {
+            self.leaving = None;
+        }
+        // The step left, drawn under the new one while it fades out.
+        let leaving = self.leaving.map(|index| {
+            let shown = std::mem::replace(&mut self.index, index);
+            let content = self.step_content(window, cx);
+            self.index = shown;
+            div().absolute().inset_0().opacity(1. - fade).child(content)
+        });
+        div()
+            .id("browser.onboarding")
+            .role(Role::Group)
+            .accessibility_id("browser.onboarding")
+            .relative()
+            .size_full()
+            .font_family(theme::ui_font_family())
+            .children(leaving)
+            .child(div().absolute().inset_0().opacity(fade).child(content))
+    }
+}
+
+impl Onboarding {
+    fn step_content(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        match self.step() {
             Step::Welcome => self.welcome(window, cx),
             Step::Import => self.import_step(window, cx),
             Step::Look => self.look(window, cx),
             Step::DefaultBrowser => self.default_browser(window, cx),
             Step::Done => self.done(window, cx),
-        };
-        div()
-            .id("browser.onboarding")
-            .role(Role::Group)
-            .accessibility_id("browser.onboarding")
-            .size_full()
-            .font_family(theme::ui_font_family())
-            .child(content)
+        }
     }
 }
 
