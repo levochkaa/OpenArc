@@ -115,6 +115,21 @@ unsafe extern "C" {
         username: *const c_char,
         password: *const c_char,
     );
+    fn oa_chrome_page_devtools(
+        page: PageId,
+        method: *const c_char,
+        params: *const c_char,
+        done: extern "C" fn(*mut c_void, *const c_char),
+        context: *mut c_void,
+    );
+    fn oa_chrome_page_content_setting(page: PageId, url: *const c_char, kind: *const c_char) -> c_int;
+    fn oa_chrome_page_set_content_setting(page: PageId, url: *const c_char, kind: *const c_char, value: c_int);
+    fn oa_chrome_page_reload_ignoring_cache(page: PageId);
+    fn oa_chrome_page_certificate_chain(
+        page: PageId,
+        add: extern "C" fn(*mut c_void, *const u8, usize),
+        list: *mut c_void,
+    );
 }
 
 fn text(value: *const c_char) -> String {
@@ -509,4 +524,55 @@ pub fn stop_finding(page: PageId) {
 pub fn quit() {
     // SAFETY: on the main thread.
     unsafe { oa_chrome_quit() }
+}
+
+/// Runs a DevTools protocol method on the page with `params` (JSON); `done` gets the result's JSON, `None` on
+/// failure.
+pub fn devtools(page: PageId, method: &str, params: &str, done: impl FnOnce(Option<String>) + 'static) {
+    extern "C" fn finish(context: *mut c_void, value: *const c_char) {
+        // SAFETY: the box `devtools` leaked, handed back once.
+        let done = unsafe { Box::from_raw(context.cast::<Box<dyn FnOnce(Option<String>)>>()) };
+        done((!value.is_null()).then(|| text(value)));
+    }
+    let (method, params) = (CString::new(method).unwrap_or_default(), CString::new(params).unwrap_or_default());
+    let done: Box<Box<dyn FnOnce(Option<String>)>> = Box::new(Box::new(done));
+    // SAFETY: the strings live through the call, which copies them; the box comes back once through `finish`.
+    unsafe { oa_chrome_page_devtools(page, method.as_ptr(), params.as_ptr(), finish, Box::into_raw(done).cast()) }
+}
+
+/// The page profile's content setting `kind` for the site of `url` (empty: the profile's default), numbered as
+/// Chromium's `ContentSetting`; `None` when the engine can't say.
+pub fn content_setting(page: PageId, url: &str, kind: &str) -> Option<i32> {
+    let (url, kind) = (CString::new(url).ok()?, CString::new(kind).ok()?);
+    // SAFETY: valid C strings; an unknown page answers -1.
+    let value = unsafe { oa_chrome_page_content_setting(page, url.as_ptr(), kind.as_ptr()) };
+    (value >= 0).then_some(value)
+}
+
+/// Sets the page profile's content setting `kind` for the site of `url`; 0 is the profile's default.
+pub fn set_content_setting(page: PageId, url: &str, kind: &str, value: i32) {
+    let (Ok(url), Ok(kind)) = (CString::new(url), CString::new(kind)) else { return };
+    // SAFETY: valid C strings; an unknown page is ignored.
+    unsafe { oa_chrome_page_set_content_setting(page, url.as_ptr(), kind.as_ptr(), value) }
+}
+
+/// Reloads the page past its cache.
+pub fn reload_ignoring_cache(page: PageId) {
+    // SAFETY: an unknown page is ignored.
+    unsafe { oa_chrome_page_reload_ignoring_cache(page) }
+}
+
+/// The page's certificate chain, leaf first, as DER.
+pub fn certificate_chain(page: PageId) -> Vec<Vec<u8>> {
+    extern "C" fn add(list: *mut c_void, bytes: *const u8, length: usize) {
+        // SAFETY: the vector `certificate_chain` passed, for the call's length; the layer's bytes live for the call.
+        let list = unsafe { &mut *list.cast::<Vec<Vec<u8>>>() };
+        if !bytes.is_null() {
+            list.push(unsafe { std::slice::from_raw_parts(bytes, length) }.to_vec());
+        }
+    }
+    let mut list: Vec<Vec<u8>> = Vec::new();
+    // SAFETY: `list` outlives the call, which hands it back to `add` synchronously.
+    unsafe { oa_chrome_page_certificate_chain(page, add, (&mut list as *mut Vec<Vec<u8>>).cast()) };
+    list
 }

@@ -258,6 +258,31 @@ pub trait PageEngine {
     fn fill_password(&self, page: PageId, frame: &str, url_prefix: &str, username: &str, password: &str) {
         let _ = (page, frame, url_prefix, username, password);
     }
+    /// Runs a DevTools protocol method on the page with `params` (JSON); `done` gets the result's JSON, `None` where
+    /// the engine has no DevTools or the method failed.
+    fn devtools(&self, page: PageId, method: &str, params: &str, done: Box<dyn FnOnce(Option<String>)>) {
+        let _ = (page, method, params);
+        done(None);
+    }
+    /// The page profile's content setting `kind` (`location`, `sound`, …) for the site of `url`, or the profile's
+    /// default for an empty `url`, numbered as Chromium's `ContentSetting`; `None` where the engine can't say.
+    fn content_setting(&self, page: PageId, url: &str, kind: &str) -> Option<i32> {
+        let _ = (page, url, kind);
+        None
+    }
+    /// Sets the page profile's content setting `kind` for the site of `url`; 0 is the profile's default.
+    fn set_content_setting(&self, page: PageId, url: &str, kind: &str, value: i32) {
+        let _ = (page, url, kind, value);
+    }
+    /// Reloads the page past its cache.
+    fn reload_ignoring_cache(&self, page: PageId) {
+        self.command(page, PageCommand::Reload);
+    }
+    /// The page's certificate chain, leaf first, as DER; empty where the engine can't say.
+    fn certificate_chain(&self, page: PageId) -> Vec<Vec<u8>> {
+        let _ = page;
+        Vec::new()
+    }
     /// Closes every page; [`PageEvent::AllClosed`] follows and the engine's message loop returns.
     fn quit(&self);
 }
@@ -542,6 +567,26 @@ impl PageEngine for ChromeEngine {
 
     fn fill_password(&self, page: PageId, frame: &str, url_prefix: &str, username: &str, password: &str) {
         openarc_chrome::fill_password(page, frame, url_prefix, username, password);
+    }
+
+    fn devtools(&self, page: PageId, method: &str, params: &str, done: Box<dyn FnOnce(Option<String>)>) {
+        openarc_chrome::devtools(page, method, params, done);
+    }
+
+    fn content_setting(&self, page: PageId, url: &str, kind: &str) -> Option<i32> {
+        openarc_chrome::content_setting(page, url, kind)
+    }
+
+    fn set_content_setting(&self, page: PageId, url: &str, kind: &str, value: i32) {
+        openarc_chrome::set_content_setting(page, url, kind, value);
+    }
+
+    fn reload_ignoring_cache(&self, page: PageId) {
+        openarc_chrome::reload_ignoring_cache(page);
+    }
+
+    fn certificate_chain(&self, page: PageId) -> Vec<Vec<u8>> {
+        openarc_chrome::certificate_chain(page)
     }
 
     fn set_bounds(&self, _page: PageId, _bounds: (i32, i32, i32, i32)) {}

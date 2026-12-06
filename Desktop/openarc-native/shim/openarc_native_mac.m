@@ -4,6 +4,7 @@
 #import <ImageIO/ImageIO.h>
 #import <QuickLookThumbnailing/QuickLookThumbnailing.h>
 #import <Quartz/Quartz.h>
+#import <SecurityInterface/SFCertificatePanel.h>
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 #import <objc/runtime.h>
 
@@ -954,4 +955,44 @@ void oa_native_guard_touch_bar_finder(void) {
                                }
                              }));
   });
+}
+
+/// The system's share picker for `url` below the rect `x`, `y`, `width`, `height` of `view` (points from its top
+/// left), as a Share button shows it.
+void oa_native_share(void* view, double x, double y, double width, double height, const char* url) {
+  NSView* host = (__bridge NSView*)view;
+  NSString* text = [NSString stringWithUTF8String:url ?: ""];
+  NSURL* address = [NSURL URLWithString:text];
+  NSRect rect = NSMakeRect(x, host.isFlipped ? y : NSHeight(host.bounds) - y - height, width, height);
+  NSSharingServicePicker* picker = [[NSSharingServicePicker alloc] initWithItems:@[ address ?: text ]];
+  [picker showRelativeToRect:rect ofView:host preferredEdge:NSRectEdgeMinY];
+}
+
+/// The system's certificate panel as a sheet on the window of `view`, with the chain of DER certificates, leaf
+/// first, up to its root.
+void oa_native_show_certificates(void* view, const uint8_t* const* certificates, const size_t* lengths, size_t count) {
+  NSMutableArray* chain = [NSMutableArray array];
+  for (size_t index = 0; index < count; index++) {
+    CFDataRef data = CFDataCreate(NULL, certificates[index], (CFIndex)lengths[index]);
+    SecCertificateRef certificate = SecCertificateCreateWithData(NULL, data);
+    CFRelease(data);
+    if (certificate) {
+      [chain addObject:(__bridge_transfer id)certificate];
+    }
+  }
+  if (chain.count == 0) {
+    return;
+  }
+  NSWindow* window = ((__bridge NSView*)view).window;
+  SFCertificatePanel* panel = [SFCertificatePanel sharedCertificatePanel] ?: [[SFCertificatePanel alloc] init];
+  if (window) {
+    [panel beginSheetForWindow:window
+                 modalDelegate:nil
+                didEndSelector:NULL
+                   contextInfo:NULL
+                  certificates:chain
+                     showGroup:YES];
+  } else {
+    [panel runModalForCertificates:chain showGroup:YES];
+  }
 }

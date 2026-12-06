@@ -431,3 +431,30 @@ pub fn own_popup(popup: &Window, owner: *mut c_void, x: gpui::Pixels, y: gpui::P
     }
     let _ = (popup, owner, x, y);
 }
+
+/// The system's share picker for `url` below `bounds` (points from the window's top left), where the platform has one.
+pub fn share(window: &Window, bounds: gpui::Bounds<gpui::Pixels>, url: &str) {
+    #[cfg(target_os = "macos")]
+    if let Some(view) = ns_view(window) {
+        let value = |pixels: gpui::Pixels| f64::from(f32::from(pixels));
+        let rect = (value(bounds.origin.x), value(bounds.origin.y), value(bounds.size.width), value(bounds.size.height));
+        // SAFETY: the window's own view, on the main thread.
+        unsafe { openarc_native::share(view, rect, url) };
+    }
+    #[cfg(not(target_os = "macos"))]
+    let _ = (window, bounds, url);
+}
+
+/// The system's certificate panel over the window for a chain of DER certificates, leaf first, where the platform
+/// has one.
+pub fn show_certificates(window: &Window, chain: &[Vec<u8>]) {
+    #[cfg(target_os = "macos")]
+    if let Some(view) = ns_view(window)
+        && !chain.is_empty()
+    {
+        // SAFETY: the window's own view, on the main thread.
+        unsafe { openarc_native::show_certificates(view, chain) };
+    }
+    #[cfg(not(target_os = "macos"))]
+    let _ = (window, chain);
+}

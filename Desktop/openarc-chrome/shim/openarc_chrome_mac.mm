@@ -620,4 +620,55 @@ void oa_chrome_permission_answer(uint64_t prompt, int answer) {
   decision(answer < 0 ? nil : @(answer == 1));
 }
 
+/// Runs a DevTools protocol method on the page (`params` JSON); `done` gets the result's JSON, NULL on failure, on the
+/// main thread, once.
+void oa_chrome_page_devtools(oa_page_id page,
+                             const char* method,
+                             const char* params,
+                             void (*done)(void* context, const char* result),
+                             void* context) {
+  id<BrowserChromePage> target = Page(page);
+  if (!target) {
+    done(context, NULL);
+    return;
+  }
+  [target executeDevToolsMethod:@(method ?: "")
+                         params:@(params ?: "{}")
+                     completion:^(NSString* result) {
+                       done(context, result.UTF8String);
+                     }];
+}
+
+/// The page profile's content setting `kind` for a site (`url` empty: the profile's default), numbered as
+/// Chromium's ContentSetting; -1 when the engine can't say.
+int oa_chrome_page_content_setting(oa_page_id page, const char* url, const char* kind) {
+  id<BrowserChromePage> target = Page(page);
+  if (![target respondsToSelector:@selector(contentSettingForURLString:kind:)]) {
+    return -1;
+  }
+  return (int)[target contentSettingForURLString:@(url ?: "") kind:@(kind ?: "")];
+}
+
+/// Sets the page profile's content setting `kind` for a site; 0 is the profile's default.
+void oa_chrome_page_set_content_setting(oa_page_id page, const char* url, const char* kind, int value) {
+  id<BrowserChromePage> target = Page(page);
+  if ([target respondsToSelector:@selector(setContentSetting:forURLString:kind:)]) {
+    [target setContentSetting:value forURLString:@(url ?: "") kind:@(kind ?: "")];
+  }
+}
+
+/// Reloads the page past its cache.
+void oa_chrome_page_reload_ignoring_cache(oa_page_id page) {
+  [Page(page) reloadWithIgnoringCache:YES];
+}
+
+/// The page's certificate chain, leaf first, each certificate's DER bytes handed to `add` with `list`.
+void oa_chrome_page_certificate_chain(oa_page_id page,
+                                      void (*add)(void* list, const uint8_t* bytes, size_t length),
+                                      void* list) {
+  for (NSData* certificate in Page(page).certificateChain) {
+    add(list, static_cast<const uint8_t*>(certificate.bytes), certificate.length);
+  }
+}
+
 }  // extern "C"

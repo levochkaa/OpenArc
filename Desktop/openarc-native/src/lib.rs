@@ -113,6 +113,20 @@ mod ffi {
             done: extern "C" fn(*mut c_void, bool, bool),
             context: *mut c_void,
         );
+        pub fn oa_native_share(
+            view: *mut c_void,
+            x: f64,
+            y: f64,
+            width: f64,
+            height: f64,
+            url: *const std::ffi::c_char,
+        );
+        pub fn oa_native_show_certificates(
+            view: *mut c_void,
+            certificates: *const *const u8,
+            lengths: *const usize,
+            count: usize,
+        );
     }
 }
 
@@ -441,6 +455,33 @@ pub unsafe fn ignore_mouse(view: *mut std::ffi::c_void) {
 pub unsafe fn make_popover_window(view: *mut std::ffi::c_void) {
     // SAFETY: the caller vouches for the view.
     unsafe { ffi::oa_native_make_popover_window(view) }
+}
+
+/// macOS: the system's share picker for `url` below the rect `bounds` (x, y, width, height in points from the view's
+/// top left) of `view`.
+///
+/// # Safety
+///
+/// `view` must be a live NSView in a window, on the main thread.
+#[cfg(target_os = "macos")]
+pub unsafe fn share(view: *mut std::ffi::c_void, bounds: (f64, f64, f64, f64), url: &str) {
+    let url = std::ffi::CString::new(url).unwrap_or_default();
+    // SAFETY: the caller vouches for the view; the string lives through the call.
+    unsafe { ffi::oa_native_share(view, bounds.0, bounds.1, bounds.2, bounds.3, url.as_ptr()) }
+}
+
+/// macOS: the system's certificate panel as a sheet on the window of `view`, for a chain of DER certificates, leaf
+/// first.
+///
+/// # Safety
+///
+/// `view` must be a live NSView in a window, on the main thread.
+#[cfg(target_os = "macos")]
+pub unsafe fn show_certificates(view: *mut std::ffi::c_void, chain: &[Vec<u8>]) {
+    let pointers: Vec<*const u8> = chain.iter().map(|certificate| certificate.as_ptr()).collect();
+    let lengths: Vec<usize> = chain.iter().map(Vec::len).collect();
+    // SAFETY: the caller vouches for the view; the certificates live through the call.
+    unsafe { ffi::oa_native_show_certificates(view, pointers.as_ptr(), lengths.as_ptr(), chain.len()) }
 }
 
 /// macOS: places the window holding `view` at `x`, `y` (its top left, in points from the primary screen's top left,
