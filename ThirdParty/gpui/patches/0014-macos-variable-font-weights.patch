@@ -1,0 +1,156 @@
+macOS variable fonts at the weight asked for: a font of a family loaded from memory (as an app's own fonts are) that
+has a `wght` axis, and no face near the weight asked for, takes the weight on its axis. font-kit lists a variable font
+as its one default face, so every weight drew at the default. The instance keeps its own font id, found again by its
+PostScript name and weight when Core Text hands its runs back.
+
+diff --git a/gpui_apple/src/text_system.rs b/gpui_apple/src/text_system.rs
+index cefcef65..7f103cd4 100644
+--- a/gpui_apple/src/text_system.rs
++++ b/gpui_apple/src/text_system.rs
+@@ -88,6 +88,46 @@ struct AppleTextSystemState {
+     /// CoreText rebuilds its glyph advance cache for every new `CTFont`, so `layout_line`
+     /// keeps the fonts it sets instead of making a fresh one for each run of each line.
+     sized_fonts: FxHashMap<(FontId, u32), CTFont>,
++    /// Fonts of families loaded from memory, which may take a weight on their `wght` axis.
++    memory_fonts: FxHashSet<FontId>,
++    /// Instances of variable fonts at a weight, by their PostScript name and the weight's bits.
++    varied_fonts: FxHashMap<(String, u64), FontId>,
++}
++
++/// A variable font's weight axis, `wght`.
++const WEIGHT_AXIS: i64 = 0x7767_6874;
++
++#[link(name = "CoreText", kind = "framework")]
++unsafe extern "C" {
++    static kCTFontVariationAxisIdentifierKey: core_foundation::string::CFStringRef;
++    static kCTFontVariationAxisMinimumValueKey: core_foundation::string::CFStringRef;
++    static kCTFontVariationAxisMaximumValueKey: core_foundation::string::CFStringRef;
++    fn CTFontCopyVariation(font: core_text::font::CTFontRef) -> core_foundation::dictionary::CFDictionaryRef;
++}
++
++/// The value of a font's `wght` axis, when it has one.
++fn weight_variation(font: &CTFont) -> Option<f64> {
++    use core_foundation::dictionary::CFDictionary;
++    let variation = unsafe { CTFontCopyVariation(font.as_concrete_TypeRef()) };
++    if variation.is_null() {
++        return None;
++    }
++    let variation: CFDictionary<CFNumber, CFNumber> = unsafe { TCFType::wrap_under_create_rule(variation) };
++    variation.find(CFNumber::from(WEIGHT_AXIS)).and_then(|value| value.to_f64())
++}
++
++/// The range of a font's `wght` axis.
++fn weight_axis(font: &CTFont) -> Option<(f64, f64)> {
++    let axes = font.get_variation_axes()?;
++    axes.iter().find_map(|axis| {
++        let number = |key| axis.find(key).and_then(|value| value.downcast::<CFNumber>());
++        let identifier = number(unsafe { kCTFontVariationAxisIdentifierKey })?.to_i64()?;
++        (identifier == WEIGHT_AXIS).then_some(())?;
++        Some((
++            number(unsafe { kCTFontVariationAxisMinimumValueKey })?.to_f64()?,
++            number(unsafe { kCTFontVariationAxisMaximumValueKey })?.to_f64()?,
++        ))
++    })
+ }
+ 
+ /// Font sizes can animate, so the cache is cleared rather than left to grow.
+@@ -106,6 +146,8 @@ impl AppleTextSystem {
+             has_color_glyphs: Vec::new(),
+             tab_paragraph_styles: FxHashMap::default(),
+             sized_fonts: FxHashMap::default(),
++            memory_fonts: FxHashSet::default(),
++            varied_fonts: FxHashMap::default(),
+         }))
+     }
+ }
+@@ -205,7 +247,14 @@ impl PlatformTextSystem for AppleTextSystem {
+                 None => font_kit::matching::find_best_match(&candidate_properties, &wanted)?,
+             };
+ 
+-            let font_id = candidates[ix];
++            let mut font_id = candidates[ix];
++            // A variable font loaded from memory, as an app ships its own, has no face near the weight: it takes the
++            // weight on its axis.
++            if close.is_none()
++                && let Some(varied) = lock.varied(font_id, font.weight)
++            {
++                font_id = varied;
++            }
+             lock.font_selections.insert(font.clone(), font_id);
+             Ok(font_id)
+         }
+@@ -323,10 +372,12 @@ impl AppleTextSystemState {
+ 
+         let mut font_ids = SmallVec::new();
+         let mut postscript_names_seen = FxHashSet::default();
+-        let family = self
+-            .memory_source
+-            .select_family_by_name(name)
+-            .or_else(|_| self.system_source.select_family_by_name(name))?;
++        let in_memory = self.memory_source.select_family_by_name(name).ok();
++        let from_memory = in_memory.is_some();
++        let family = match in_memory {
++            Some(family) => family,
++            None => self.system_source.select_family_by_name(name)?,
++        };
+         for font in family.fonts() {
+             let mut font = font.load()?;
+ 
+@@ -415,12 +466,44 @@ impl AppleTextSystemState {
+             font_ids.push(font_id);
+             self.font_ids_by_postscript_name
+                 .insert(postscript_name, font_id);
++            if from_memory {
++                self.memory_fonts.insert(font_id);
++            }
+             self.has_color_glyphs.push(has_color_glyphs(&font));
+             self.fonts.push(font);
+         }
+         Ok(font_ids)
+     }
+ 
++    /// The font at `weight` on its `wght` axis, for a font loaded from memory that has one.
++    fn varied(&mut self, font_id: FontId, weight: FontWeight) -> Option<FontId> {
++        if !self.memory_fonts.contains(&font_id) {
++            return None;
++        }
++        let native = self.fonts[font_id.0].native_font();
++        let (minimum, maximum) = weight_axis(&native)?;
++        let value = f64::from(weight.0).clamp(minimum, maximum);
++        if weight_variation(&native).unwrap_or(f64::NAN) == value {
++            return None;
++        }
++        use core_foundation::dictionary::CFDictionary;
++        let axes = CFDictionary::from_CFType_pairs(&[(CFNumber::from(WEIGHT_AXIS), CFNumber::from(value))]);
++        // Core Text keys the variation by the axis's number; the binding's type names strings.
++        let axes: CFDictionary<CFString, CFNumber> =
++            unsafe { TCFType::wrap_under_get_rule(axes.as_concrete_TypeRef()) };
++        let varied = core_text::font::new_from_CGFont_with_variations(&native.copy_to_CGFont(), native.pt_size(), &axes);
++        let key = (varied.postscript_name(), weight_variation(&varied)?.to_bits());
++        if let Some(existing) = self.varied_fonts.get(&key) {
++            return Some(*existing);
++        }
++        let font = unsafe { FontKitFont::from_native_font(&varied) };
++        let varied_id = FontId(self.fonts.len());
++        self.varied_fonts.insert(key, varied_id);
++        self.has_color_glyphs.push(has_color_glyphs(&font));
++        self.fonts.push(font);
++        Some(varied_id)
++    }
++
+     fn advance(&self, font_id: FontId, glyph_id: GlyphId) -> Result<Size<f32>> {
+         Ok(size_from_vector2f(
+             self.fonts[font_id.0].advance(glyph_id.0)?,
+@@ -433,6 +516,12 @@ impl AppleTextSystemState {
+ 
+     fn id_for_native_font(&mut self, requested_font: CTFont) -> FontId {
+         let postscript_name = requested_font.postscript_name();
++        if !self.varied_fonts.is_empty()
++            && let Some(weight) = weight_variation(&requested_font)
++            && let Some(font_id) = self.varied_fonts.get(&(postscript_name.clone(), weight.to_bits()))
++        {
++            return *font_id;
++        }
+         if let Some(font_id) = self.font_ids_by_postscript_name.get(&postscript_name) {
+             *font_id
+         } else {
