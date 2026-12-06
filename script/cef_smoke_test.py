@@ -1540,12 +1540,11 @@ class SmokeTest:
             missing.append("left out: the hidden paragraph and the menu outside the main content")
         before = {t["id"] for t in self.instance.cli("tabs")}
         pages = self.instance.cli("read", self.server.url("read.html"), self.server.url("agent.html")).get("text") or ""
-        # A tab closes a moment after it is asked to.
-        after = wait_until(lambda: (lambda ids: ids if ids == before else None)(
-            {t["id"] for t in self.instance.cli("tabs")}), 5, 0.25) or {t["id"] for t in self.instance.cli("tabs")}
+        # A tab closes a moment after it is asked to; one an earlier check closed may still be closing.
+        closed = wait_until(lambda: not ({t["id"] for t in self.instance.cli("tabs")} - before), 5, 0.25)
         if pages.count("## ") != 2 or "# Agent actions" not in pages:
             missing.append(f"two pages read: {pages[:300]!r}")
-        if after != before:
+        if not closed:
             missing.append("the reading tabs stayed open")
         self.instance.cli("close", tab)
         details = {"method": "read.html: a 6-link menu, a main element with a heading, a pagination line, a list, "
