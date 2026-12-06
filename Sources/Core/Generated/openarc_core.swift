@@ -11600,17 +11600,25 @@ public struct CoreEaselText: Equatable, Hashable {
      * The text that names the Easel.
      */
     public var isTitle: Bool
+    /**
+     * Bold, italic, underlined, struck-through and linked parts, in order.
+     */
+    public var formats: [CoreEaselTextFormat]
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
     public init(string: String, style: CoreEaselTextStyle, font: CoreEaselFont, 
         /**
          * The text that names the Easel.
-         */isTitle: Bool) {
+         */isTitle: Bool, 
+        /**
+         * Bold, italic, underlined, struck-through and linked parts, in order.
+         */formats: [CoreEaselTextFormat]) {
         self.string = string
         self.style = style
         self.font = font
         self.isTitle = isTitle
+        self.formats = formats
     }
 
     
@@ -11632,7 +11640,8 @@ public struct FfiConverterTypeCoreEaselText: FfiConverterRustBuffer {
                 string: FfiConverterString.read(from: &buf), 
                 style: FfiConverterTypeCoreEaselTextStyle.read(from: &buf), 
                 font: FfiConverterTypeCoreEaselFont.read(from: &buf), 
-                isTitle: FfiConverterBool.read(from: &buf)
+                isTitle: FfiConverterBool.read(from: &buf), 
+                formats: FfiConverterSequenceTypeCoreEaselTextFormat.read(from: &buf)
         )
     }
 
@@ -11641,6 +11650,7 @@ public struct FfiConverterTypeCoreEaselText: FfiConverterRustBuffer {
         FfiConverterTypeCoreEaselTextStyle.write(value.style, into: &buf)
         FfiConverterTypeCoreEaselFont.write(value.font, into: &buf)
         FfiConverterBool.write(value.isTitle, into: &buf)
+        FfiConverterSequenceTypeCoreEaselTextFormat.write(value.formats, into: &buf)
     }
 }
 
@@ -11657,6 +11667,83 @@ public func FfiConverterTypeCoreEaselText_lift(_ buf: RustBuffer) throws -> Core
 #endif
 @Sendable public func FfiConverterTypeCoreEaselText_lower(_ value: CoreEaselText) -> RustBuffer {
     return FfiConverterTypeCoreEaselText.lower(value)
+}
+
+
+/**
+ * Formatting over part of a text, in UTF-16 code units.
+ */
+public struct CoreEaselTextFormat: Equatable, Hashable {
+    public var location: UInt32
+    public var length: UInt32
+    public var bold: Bool
+    public var italic: Bool
+    public var underline: Bool
+    public var strikethrough: Bool
+    public var link: String?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(location: UInt32, length: UInt32, bold: Bool, italic: Bool, underline: Bool, strikethrough: Bool, link: String?) {
+        self.location = location
+        self.length = length
+        self.bold = bold
+        self.italic = italic
+        self.underline = underline
+        self.strikethrough = strikethrough
+        self.link = link
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreEaselTextFormat: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreEaselTextFormat: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreEaselTextFormat {
+        return
+            try CoreEaselTextFormat(
+                location: FfiConverterUInt32.read(from: &buf), 
+                length: FfiConverterUInt32.read(from: &buf), 
+                bold: FfiConverterBool.read(from: &buf), 
+                italic: FfiConverterBool.read(from: &buf), 
+                underline: FfiConverterBool.read(from: &buf), 
+                strikethrough: FfiConverterBool.read(from: &buf), 
+                link: FfiConverterOptionString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreEaselTextFormat, into buf: inout [UInt8]) {
+        FfiConverterUInt32.write(value.location, into: &buf)
+        FfiConverterUInt32.write(value.length, into: &buf)
+        FfiConverterBool.write(value.bold, into: &buf)
+        FfiConverterBool.write(value.italic, into: &buf)
+        FfiConverterBool.write(value.underline, into: &buf)
+        FfiConverterBool.write(value.strikethrough, into: &buf)
+        FfiConverterOptionString.write(value.link, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreEaselTextFormat_lift(_ buf: RustBuffer) throws -> CoreEaselTextFormat {
+    return try FfiConverterTypeCoreEaselTextFormat.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreEaselTextFormat_lower(_ value: CoreEaselTextFormat) -> RustBuffer {
+    return FfiConverterTypeCoreEaselTextFormat.lower(value)
 }
 
 
@@ -35304,6 +35391,31 @@ fileprivate struct FfiConverterSequenceTypeCoreEaselPoint: FfiConverterRustBuffe
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypeCoreEaselPoint.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeCoreEaselTextFormat: FfiConverterRustBuffer {
+    typealias SwiftType = [CoreEaselTextFormat]
+
+    public static func write(_ value: [CoreEaselTextFormat], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeCoreEaselTextFormat.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [CoreEaselTextFormat] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [CoreEaselTextFormat]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeCoreEaselTextFormat.read(from: &buf))
         }
         return seq
     }

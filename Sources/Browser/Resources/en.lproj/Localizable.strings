@@ -1319,6 +1319,10 @@
 "browser.easel.live_capture" = "Update from the Page";
 "browser.easel.open_page" = "Open Page";
 "browser.easel.copy_page_link" = "Copy Page Link";
+"browser.easel.link_title" = "Link to";
+"browser.easel.link_done" = "Link";
+"browser.easel.link_remove" = "Remove Link";
+"browser.easel.open_link" = "Open %@";
 "browser.easel.color_palette" = "Color Palette";
 "browser.easel.use_alignment_guides" = "Use Alignment Guides";
 "browser.easel.share" = "Share";

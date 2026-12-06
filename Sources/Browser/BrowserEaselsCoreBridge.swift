@@ -130,6 +130,14 @@ extension BrowserEaselContent {
             case .text(let text):
                 .text(BrowserEaselText(
                     string: text.string, style: .init(text.style), font: .init(text.font), isTitle: text.isTitle,
+                    formats: text.formats.isEmpty
+                        ? nil
+                        : text.formats.map {
+                            BrowserEaselTextFormat(
+                                location: Int($0.location), length: Int($0.length), bold: $0.bold, italic: $0.italic,
+                                underline: $0.underline, strikethrough: $0.strikethrough, link: $0.link,
+                            )
+                        },
                 ))
             case .shape(let shape):
                 .shape(BrowserEaselShape(
@@ -154,7 +162,15 @@ extension BrowserEaselContent {
     var core: CoreEaselContent {
         switch self {
         case .text(let text):
-            .text(text: .init(string: text.string, style: text.style.core, font: text.font.core, isTitle: text.isTitle))
+            .text(text: .init(
+                string: text.string, style: text.style.core, font: text.font.core, isTitle: text.isTitle,
+                formats: (text.formats ?? []).map {
+                    CoreEaselTextFormat(
+                        location: UInt32(clamping: $0.location), length: UInt32(clamping: $0.length), bold: $0.bold,
+                        italic: $0.italic, underline: $0.underline, strikethrough: $0.strikethrough, link: $0.link,
+                    )
+                },
+            ))
         case .shape(let shape):
             .shape(shape: .init(
                 kind: shape.kind.core, color: shape.color.core, points: shape.points.map(\.easelCore),

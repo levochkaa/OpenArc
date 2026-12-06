@@ -99,3 +99,52 @@ fn a_link_card_reads_back_as_written_with_and_without_its_picture() {
     assert!(!text.contains(r#""fileName":null"#), "{text}");
     assert_eq!(easel_document_read(data), Some(document));
 }
+
+#[test]
+fn formatted_text_reads_back_as_written_and_plain_text_writes_no_formats() {
+    let text = |formats: Vec<CoreEaselTextFormat>| CoreEaselObject {
+        id: "T".into(),
+        frame: CoreEaselRect { x: 0.0, y: 0.0, width: 300.0, height: 40.0 },
+        content: CoreEaselContent::Text {
+            text: CoreEaselText {
+                string: "Bold and a link".into(),
+                style: CoreEaselTextStyle::Body,
+                font: CoreEaselFont::Clean,
+                is_title: false,
+                formats,
+            },
+        },
+    };
+    let formats = vec![
+        CoreEaselTextFormat {
+            location: 0,
+            length: 4,
+            bold: true,
+            italic: false,
+            underline: false,
+            strikethrough: false,
+            link: None,
+        },
+        CoreEaselTextFormat {
+            location: 11,
+            length: 4,
+            bold: false,
+            italic: true,
+            underline: false,
+            strikethrough: true,
+            link: Some("https://example.com/".into()),
+        },
+    ];
+    let document = CoreEaselDocument {
+        id: "E".into(),
+        palette: CoreEaselPalette::Vibrant,
+        uses_alignment_guides: true,
+        created_at: 0.0,
+        modified_at: 0.0,
+        objects: vec![text(formats), text(Vec::new())],
+    };
+    let data = easel_document_write(document.clone()).unwrap();
+    let written = String::from_utf8(data.0.clone()).unwrap();
+    assert_eq!(written.matches("\"formats\"").count(), 1, "{written}");
+    assert_eq!(easel_document_read(data), Some(document));
+}

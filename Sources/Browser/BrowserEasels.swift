@@ -276,6 +276,75 @@ struct BrowserEaselText: Codable, Equatable {
     var font = BrowserEaselFont.clean
     /// The text that names the Easel.
     var isTitle = false
+    /// Bold, italic, underlined, struck-through and linked parts; nil for plain text.
+    var formats: [BrowserEaselTextFormat]?
+}
+
+// MARK: - BrowserEaselTextFormat
+
+/// Formatting over part of a text, in UTF-16 code units, as `NSString` counts them.
+struct BrowserEaselTextFormat: Codable, Equatable {
+    var location: Int
+    var length: Int
+    var bold = false
+    var italic = false
+    var underline = false
+    var strikethrough = false
+    var link: String?
+
+    var range: NSRange { NSRange(location: location, length: length) }
+
+    var isPlain: Bool { !bold && !italic && !underline && !strikethrough && link == nil }
+
+    /// The formats of `attributed`, drawn over `base`: a run whose font is bolder or more slanted than the
+    /// base font is bold or italic. Adjacent runs that look alike join.
+    static func formats(in attributed: NSAttributedString, base: NSFont) -> [Self]? {
+        let manager = NSFontManager.shared
+        let baseTraits = manager.traits(of: base)
+        var formats = [Self]()
+        attributed.enumerateAttributes(in: NSRange(location: 0, length: attributed.length)) { attributes, range, _ in
+            let traits = (attributes[.font] as? NSFont).map { manager.traits(of: $0) } ?? []
+            let link: String? =
+                switch attributes[.link] {
+                case let url as URL: url.absoluteString
+                case let string as String: string
+                default: nil
+                }
+            var format = Self(location: range.location, length: range.length)
+            format.bold = traits.contains(.boldFontMask) && !baseTraits.contains(.boldFontMask)
+            format.italic = traits.contains(.italicFontMask) && !baseTraits.contains(.italicFontMask)
+            format.underline = link == nil && (attributes[.underlineStyle] as? Int ?? 0) != 0
+            format.strikethrough = (attributes[.strikethroughStyle] as? Int ?? 0) != 0
+            format.link = link
+            guard !format.isPlain else { return }
+            if var last = formats.last, last.location + last.length == range.location,
+               Self(
+                   location: 0,
+                   length: 0,
+                   bold: last.bold,
+                   italic: last.italic,
+                   underline: last.underline,
+                   strikethrough: last.strikethrough,
+                   link: last.link,
+               )
+               == Self(
+                   location: 0,
+                   length: 0,
+                   bold: format.bold,
+                   italic: format.italic,
+                   underline: format.underline,
+                   strikethrough: format.strikethrough,
+                   link: format.link,
+               )
+            {
+                last.length += range.length
+                formats[formats.count - 1] = last
+            } else {
+                formats.append(format)
+            }
+        }
+        return formats.isEmpty ? nil : formats
+    }
 }
 
 // MARK: - BrowserEaselShape
@@ -860,11 +929,7 @@ enum BrowserEaselHandle: Equatable {
     static func textHeight(_ text: BrowserEaselText, width: CGFloat, fit: CGFloat = 1) -> CGFloat {
         let font = text.font.font(style: text.style, scale: fit)
         let string = text.string.isEmpty ? BrowserStrings.easelTextPlaceholder : text.string
-        let attributed = NSAttributedString(string: string, attributes: BrowserEaselRenderer.textAttributes(
-            text,
-            font: font,
-            color: .black,
-        ))
+        let attributed = BrowserEaselRenderer.attributedText(text, string: string, font: font, color: .black)
         let rect = attributed.boundingRect(
             with: CGSize(width: max(width - 2 * BrowserEaselRenderer.textInset, 1), height: .greatestFiniteMagnitude),
             options: [.usesLineFragmentOrigin, .usesFontLeading],
@@ -1140,7 +1205,9 @@ enum BrowserEaselHandle: Equatable {
               let style = larger ? text.style.larger : text.style.smaller
         else { return false }
         updateContent(of: id, actionName: BrowserStrings.easelUndoTextStyle) { content in
-            content = .text(BrowserEaselText(string: text.string, style: style, font: text.font, isTitle: text.isTitle))
+            var styled = text
+            styled.style = style
+            content = .text(styled)
         }
         fitTextHeight(of: id)
         return true
@@ -1149,12 +1216,9 @@ enum BrowserEaselHandle: Equatable {
     func cycleFont(of id: String) {
         guard let text = document.object(id)?.content.text else { return }
         updateContent(of: id, actionName: BrowserStrings.easelUndoTextStyle) { content in
-            content = .text(BrowserEaselText(
-                string: text.string,
-                style: text.style,
-                font: text.font.next,
-                isTitle: text.isTitle,
-            ))
+            var styled = text
+            styled.font = text.font.next
+            content = .text(styled)
         }
         fitTextHeight(of: id)
     }
@@ -1249,6 +1313,48 @@ enum BrowserEaselHandle: Equatable {
             : NSColor(srgbRed: 254 / 255, green: 253 / 255, blue: 254 / 255, alpha: 1)
     }
 
+    /// The text with its formats over the style's look: bold and italic from the font's family, underline,
+    /// strikethrough, and links in the link color, underlined.
+    static func attributedText(
+        _ text: BrowserEaselText,
+        string: String? = nil,
+        font: NSFont,
+        color: NSColor,
+    ) -> NSAttributedString {
+        let attributed = NSMutableAttributedString(
+            string: string ?? text.string,
+            attributes: textAttributes(text, font: font, color: color),
+        )
+        for format in text.formats ?? [] {
+            let range = NSIntersectionRange(format.range, NSRange(location: 0, length: attributed.length))
+            guard range.length > 0 else { continue }
+            var traits: NSFontTraitMask = []
+            if format.bold { traits.insert(.boldFontMask) }
+            if format.italic { traits.insert(.italicFontMask) }
+            if !traits.isEmpty {
+                attributed.addAttribute(
+                    .font,
+                    value: NSFontManager.shared.convert(font, toHaveTrait: traits),
+                    range: range,
+                )
+            }
+            if format.underline {
+                attributed.addAttribute(.underlineStyle, value: NSUnderlineStyle.single.rawValue, range: range)
+            }
+            if format.strikethrough {
+                attributed.addAttribute(.strikethroughStyle, value: NSUnderlineStyle.single.rawValue, range: range)
+            }
+            if let link = format.link {
+                attributed.addAttributes([
+                    .link: link,
+                    .foregroundColor: NSColor.linkColor,
+                    .underlineStyle: NSUnderlineStyle.single.rawValue,
+                ], range: range)
+            }
+        }
+        return attributed
+    }
+
     static func textAttributes(
         _ text: BrowserEaselText,
         font: NSFont,
@@ -1307,9 +1413,11 @@ enum BrowserEaselHandle: Equatable {
             let fit = BrowserEaselEditor.textFit(text, in: object.frame.size)
             let font = text.font.font(style: text.style, scale: scale * fit)
             let string = showsHint ? BrowserStrings.easelTextPlaceholder : text.string
-            NSAttributedString(
+            attributedText(
+                text,
                 string: string,
-                attributes: textAttributes(text, font: font, color: showsHint ? ink.withAlphaComponent(0.35) : ink),
+                font: font,
+                color: showsHint ? ink.withAlphaComponent(0.35) : ink,
             )
             .draw(
                 with: rect.insetBy(dx: textInset * scale, dy: 0),

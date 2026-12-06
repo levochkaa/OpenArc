@@ -300,6 +300,8 @@ import UniformTypeIdentifiers
     private var editingTextID: String?
     private var editingOriginal: BrowserEaselObject?
     private var textView: BrowserEaselTextView?
+    /// The font the text being typed has where it carries no format of its own.
+    private var editingBaseFont: NSFont?
     private let textUndoManager = UndoManager()
 
     /// View points per Easel point.
@@ -412,6 +414,11 @@ import UniformTypeIdentifiers
                     beginGroupMove(from: point)
                 } else {
                     editor.selectedObjectID = id
+                    // ⌘-click follows a link in a text.
+                    if event.modifierFlags.contains(.command), let url = textLink(at: point, in: object) {
+                        onOpenLink?(url)
+                        return
+                    }
                     if event.clickCount == 2, let link = object.content.link, let url = URL(string: link.urlString) {
                         onOpenLink?(url)
                         return
@@ -781,7 +788,14 @@ import UniformTypeIdentifiers
         let view = BrowserEaselTextView()
         view.delegate = self
         view.drawsBackground = false
-        view.isRichText = false
+        view.isRichText = true
+        view.importsGraphics = false
+        view.linkTextAttributes = [
+            .foregroundColor: NSColor.linkColor,
+            .underlineStyle: NSUnderlineStyle.single.rawValue,
+            .cursor: NSCursor.pointingHand,
+        ]
+        view.onFormat = { [weak self] format in self?.toggleFormat(format) }
         view.allowsUndo = true
         view.textContainerInset = .zero
         view.textContainer?.lineFragmentPadding = 0
@@ -791,8 +805,8 @@ import UniformTypeIdentifiers
         view.insertionPointColor = Self.selectionColor
         view.onEscape = { [weak self] in self?.endEditingText(commit: true) }
         textView = view
-        applyTextStyle(text, to: view)
         view.string = text.string
+        applyTextStyle(text, to: view)
         addSubview(view, positioned: .below, relativeTo: colorPicker)
         positionTextView(for: id)
         window?.makeFirstResponder(view)
@@ -806,6 +820,7 @@ import UniformTypeIdentifiers
               var object = liveDocument?.object(id) ?? editor?.document.object(id), var text = object.content.text
         else { return }
         text.string = view.string
+        text.formats = editingFormats(in: view)
         object.content = .text(text)
         setLive(id) { $0 = object }
         // The frame stays; what would overflow it shrinks as it is typed.
@@ -828,6 +843,7 @@ import UniformTypeIdentifiers
         editingTextID = nil
         textView = nil
         let string = view.string
+        let formats = editingFormats(in: view)
         view.delegate = nil
         view.removeFromSuperview()
         // The whole edit becomes one step of the Easel's Undo.
@@ -839,8 +855,9 @@ import UniformTypeIdentifiers
             if string.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, !text.isTitle {
                 editor.change(BrowserStrings.easelUndoTyping) { $0.objects.removeAll { $0.id == id } }
                 editor.selectedObjectID = nil
-            } else if string != text.string {
+            } else if string != text.string || formats != text.formats {
                 text.string = string
+                text.formats = formats
                 editor.change(BrowserStrings.easelUndoTyping) { document in
                     guard let index = document.index(of: id) else { return }
                     document.objects[index].content = .text(text)
@@ -1163,12 +1180,155 @@ import UniformTypeIdentifiers
             font: text.font.font(style: text.style, scale: scale * fit),
             color: BrowserEaselColor.black.color(palette: palette, isDark: isDark),
         )
-        view.typingAttributes = attributes
-        view.font = attributes[.font] as? NSFont
-        view.textColor = attributes[.foregroundColor] as? NSColor
         view.defaultParagraphStyle = attributes[.paragraphStyle] as? NSParagraphStyle
-        view.alignment = text.style == .body ? .left : .center
-        view.textStorage?.setAttributes(attributes, range: NSRange(location: 0, length: view.textStorage?.length ?? 0))
+        let font = attributes[.font] as? NSFont
+        editingBaseFont = font
+        // Typing in a marked (composed) run must not be disturbed; the next change restyles it.
+        if let storage = view.textStorage, !view.hasMarkedText(), let font {
+            let ranges = view.selectedRanges
+            var current = text
+            current.string = view.string
+            storage.setAttributedString(BrowserEaselRenderer.attributedText(
+                current,
+                font: font,
+                color: attributes[.foregroundColor] as? NSColor ?? .labelColor,
+            ))
+            view.selectedRanges = ranges
+        }
+        var typing = attributes
+        if let storage = view.textStorage, storage.length > 0 {
+            let location = min(max(view.selectedRange().location - 1, 0), storage.length - 1)
+            typing.merge(storage.attributes(at: location, effectiveRange: nil)) { _, new in new }
+            typing[.link] = nil
+        }
+        view.typingAttributes = typing
+    }
+
+    /// The link of a text under a document point, laid out as the canvas draws it.
+    private func textLink(at point: CGPoint, in object: BrowserEaselObject) -> URL? {
+        guard let text = object.content.text,
+              text.formats?.contains(where: { $0.link != nil }) == true else { return nil }
+        let fit = BrowserEaselEditor.textFit(text, in: object.frame.size)
+        let font = text.font.font(style: text.style, scale: fit)
+        let storage = NSTextStorage(attributedString: BrowserEaselRenderer.attributedText(
+            text,
+            font: font,
+            color: .black,
+        ))
+        let layout = NSLayoutManager()
+        let container = NSTextContainer(size: CGSize(
+            width: max(object.frame.width - 2 * BrowserEaselRenderer.textInset, 1),
+            height: .greatestFiniteMagnitude,
+        ))
+        container.lineFragmentPadding = 0
+        layout.addTextContainer(container)
+        storage.addLayoutManager(layout)
+        let local = CGPoint(
+            x: point.x - object.frame.minX - BrowserEaselRenderer.textInset,
+            y: point.y - object.frame.minY,
+        )
+        var fraction: CGFloat = 0
+        let index = layout.characterIndex(
+            for: local,
+            in: container,
+            fractionOfDistanceBetweenInsertionPoints: &fraction,
+        )
+        guard index < storage.length, layout.boundingRect(
+            forGlyphRange: layout.glyphRange(
+                forCharacterRange: NSRange(location: index, length: 1),
+                actualCharacterRange: nil,
+            ),
+            in: container,
+        )
+        .insetBy(dx: -2, dy: -2)
+        .contains(local) else { return nil }
+        switch storage.attribute(.link, at: index, effectiveRange: nil) {
+        case let url as URL: return url
+        case let string as String: return URL(string: string)
+        default: return nil
+        }
+    }
+
+    /// The formats typed so far, over the font the text view's style last set.
+    private func editingFormats(in view: NSTextView) -> [BrowserEaselTextFormat]? {
+        guard let storage = view.textStorage, let base = editingBaseFont else { return nil }
+        return BrowserEaselTextFormat.formats(in: storage, base: base)
+    }
+
+    /// ⌘B, ⌘I, ⌘U, ⇧⌘X turn a format on for the selection, or off when all of it has it; ⌘K links it.
+    private func toggleFormat(_ format: BrowserEaselTextView.Format) {
+        guard let view = textView, let storage = view.textStorage, let base = editingBaseFont else { return }
+        let range = view.selectedRange()
+        guard range.length > 0 else { return }
+        let manager = NSFontManager.shared
+        func all(_ test: ([NSAttributedString.Key: Any]) -> Bool) -> Bool {
+            var every = true
+            storage.enumerateAttributes(in: range) { attributes, _, stop in
+                if !test(attributes) {
+                    every = false
+                    stop.pointee = true
+                }
+            }
+            return every
+        }
+        storage.beginEditing()
+        switch format {
+        case .bold, .italic:
+            let trait: NSFontTraitMask = format == .bold ? .boldFontMask : .italicFontMask
+            let isOn = all { manager.traits(of: $0[.font] as? NSFont ?? base).contains(trait) }
+            storage.enumerateAttribute(.font, in: range) { value, run, _ in
+                let font = value as? NSFont ?? base
+                let changed = isOn
+                    ? manager.convert(font, toNotHaveTrait: trait)
+                    : manager.convert(font, toHaveTrait: trait)
+                storage.addAttribute(.font, value: changed, range: run)
+            }
+        case .strikethrough, .underline:
+            let key: NSAttributedString.Key = format == .underline ? .underlineStyle : .strikethroughStyle
+            let isOn = all { ($0[key] as? Int ?? 0) != 0 }
+            if isOn {
+                storage.removeAttribute(key, range: range)
+            } else {
+                storage.addAttribute(key, value: NSUnderlineStyle.single.rawValue, range: range)
+            }
+        case .link:
+            storage.endEditing()
+            askForLink(range: range)
+            return
+        }
+        storage.endEditing()
+        view.didChangeText()
+    }
+
+    private func askForLink(range: NSRange) {
+        guard let view = textView, let storage = view.textStorage, let window else { return }
+        let alert = NSAlert()
+        alert.messageText = BrowserStrings.easelLinkTitle
+        let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 280, height: 24))
+        field.placeholderString = "https://"
+        if let current = storage.attribute(.link, at: range.location, effectiveRange: nil) {
+            field.stringValue = (current as? URL)?.absoluteString ?? (current as? String) ?? ""
+        }
+        alert.accessoryView = field
+        alert.addButton(withTitle: BrowserStrings.easelLinkDone)
+        alert.addButton(withTitle: BrowserStrings.easelLinkRemove)
+        alert.addButton(withTitle: BrowserStrings.boostCancel)
+        alert.window.initialFirstResponder = field
+        alert.beginSheetModal(for: window) { [weak self, weak view] response in
+            guard let self, let view, view === textView, let storage = view.textStorage else { return }
+            let address = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+            switch response {
+            case .alertFirstButtonReturn where !address.isEmpty:
+                let link = URL(string: address)?.scheme == nil ? "https://\(address)" : address
+                storage.addAttribute(.link, value: link, range: range)
+            case .alertFirstButtonReturn, .alertSecondButtonReturn:
+                storage.removeAttribute(.link, range: range)
+            default:
+                return
+            }
+            view.didChangeText()
+            window.makeFirstResponder(view)
+        }
     }
 
     private func positionTextView(for id: String) {
@@ -1187,6 +1347,16 @@ import UniformTypeIdentifiers
     private func objectMenu(_ id: String) -> NSMenu {
         let menu = BrowserNativeMenus.menu()
         guard let editor, let object = editor.document.object(id) else { return menu }
+        let textLinks = (object.content.text?.formats ?? []).compactMap { $0.link.flatMap(URL.init(string:)) }
+        for url in textLinks.reduce(into: [URL](), { if !$0.contains($1) { $0.append($1) } }) {
+            let name = url.host(percentEncoded: false) ?? url.absoluteString
+            BrowserNativeMenus.add(String(format: BrowserStrings.easelOpenLink, name), to: menu) { [weak self] in
+                self?.onOpenLink?(url)
+            }
+        }
+        if !textLinks.isEmpty {
+            menu.addItem(.separator())
+        }
         if let link = object.content.link, let url = URL(string: link.urlString) {
             BrowserNativeMenus.add(BrowserStrings.easelOpenPage, to: menu) { [weak self] in self?.onOpenLink?(url) }
             BrowserNativeMenus.add(BrowserStrings.easelCopyPageLink, to: menu) {
@@ -1440,10 +1610,41 @@ import UniformTypeIdentifiers
 // MARK: - BrowserEaselTextView
 
 private final class BrowserEaselTextView: NSTextView {
+    enum Format { case bold, italic, underline, strikethrough, link }
+
     var onEscape: () -> Void = {}
+    var onFormat: (Format) -> Void = { _ in }
 
     override func cancelOperation(_: Any?) {
         onEscape()
+    }
+
+    /// ⌘B, ⌘I, ⌘U, ⇧⌘X and ⌘K format the selection. A layout without Latin letters, such as Russian, finds
+    /// them by the key's place.
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        let modifiers = event.modifierFlags.intersection([.command, .shift, .option, .control])
+        let key = event.charactersIgnoringModifiers?.lowercased() ?? ""
+        let isLatin = !key.isEmpty && key.unicodeScalars.allSatisfy(\.isASCII)
+        func pressed(_ letter: String, _ keyCode: UInt16) -> Bool {
+            isLatin ? key == letter : event.keyCode == keyCode
+        }
+        let format: Format? =
+            if modifiers == .command, pressed("b", 11) {
+                .bold
+            } else if modifiers == .command, pressed("i", 34) {
+                .italic
+            } else if modifiers == .command, pressed("u", 32) {
+                .underline
+            } else if modifiers == [.command, .shift], pressed("x", 7) {
+                .strikethrough
+            } else if modifiers == .command, pressed("k", 40) {
+                .link
+            } else {
+                nil
+            }
+        guard let format, window?.firstResponder === self else { return super.performKeyEquivalent(with: event) }
+        onFormat(format)
+        return true
     }
 }
 

@@ -185,6 +185,26 @@ extension BrowserStrings {
         comment: "Easel capture menu item.",
     )
 
+    static let easelLinkTitle = NSLocalizedString(
+        "browser.easel.link_title",
+        comment: "Title of the dialog that links the selected Easel text (Command-K).",
+    )
+
+    static let easelLinkDone = NSLocalizedString(
+        "browser.easel.link_done",
+        comment: "Button that links the selected Easel text to the typed address.",
+    )
+
+    static let easelLinkRemove = NSLocalizedString(
+        "browser.easel.link_remove",
+        comment: "Button that removes the link from the selected Easel text.",
+    )
+
+    static let easelOpenLink = NSLocalizedString(
+        "browser.easel.open_link",
+        comment: "Easel text menu item that opens a link in the text; the argument is its address.",
+    )
+
     static let easelColorPalette = NSLocalizedString(
         "browser.easel.color_palette",
         comment: "Easel canvas menu item with the palettes.",
@@ -287,7 +307,10 @@ extension BrowserStrings {
 
     static func easelEdited(_ date: Date) -> String {
         String(
-            format: NSLocalizedString("browser.easel.edited", comment: "Library Easel detail with the date it was last edited."),
+            format: NSLocalizedString(
+                "browser.easel.edited",
+                comment: "Library Easel detail with the date it was last edited.",
+            ),
             date.formatted(date: .abbreviated, time: .shortened),
         )
     }

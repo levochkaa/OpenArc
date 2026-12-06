@@ -346,6 +346,36 @@ import Testing
         #expect(far.offset == .zero && far.verticals.isEmpty && far.horizontals.isEmpty)
     }
 
+    @Test func formattedTextKeepsItsFormatsThroughDrawingAndStyleChanges() throws {
+        let formats = [
+            BrowserEaselTextFormat(location: 0, length: 4, bold: true),
+            BrowserEaselTextFormat(location: 5, length: 3, italic: true, underline: true),
+            BrowserEaselTextFormat(location: 9, length: 4, strikethrough: true),
+            BrowserEaselTextFormat(location: 14, length: 4, link: "https://example.com/"),
+        ]
+        let text = BrowserEaselText(string: "Bold and over link", formats: formats)
+        let font = text.font.font(style: text.style, scale: 1)
+        let drawn = BrowserEaselRenderer.attributedText(text, font: font, color: .black)
+        #expect(BrowserEaselTextFormat.formats(in: drawn, base: font) == formats)
+        let plain = BrowserEaselRenderer.attributedText(BrowserEaselText(string: "Plain"), font: font, color: .black)
+        #expect(BrowserEaselTextFormat.formats(in: plain, base: font) == nil)
+
+        // Two runs that look alike join into one.
+        let split = NSMutableAttributedString(attributedString: drawn)
+        split.addAttribute(.foregroundColor, value: NSColor.red, range: NSRange(location: 2, length: 1))
+        #expect(BrowserEaselTextFormat.formats(in: split, base: font)?.first == formats.first)
+
+        let editor = makeEditor()
+        let id = editor.insertText(at: CGPoint(x: 100, y: 300), string: text.string)
+        editor.updateContent(of: id, actionName: "") { content in
+            content = .text(text)
+        }
+        #expect(editor.stepTextStyle(of: id, larger: true))
+        editor.cycleFont(of: id)
+        let styled = try #require(editor.document.object(id)?.content.text)
+        #expect(styled.formats == formats && styled.style != text.style && styled.font != text.font)
+    }
+
     @Test func textShrinksToItsFixedFrameInsteadOfGrowingIt() {
         let short = BrowserEaselText(string: "Hi")
         let long = BrowserEaselText(string: String(repeating: "A long line of words that wraps. ", count: 12))

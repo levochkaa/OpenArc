@@ -78,6 +78,18 @@ pub struct CoreEaselRect {
     pub height: f64,
 }
 
+/// Formatting over part of a text, in UTF-16 code units.
+#[derive(Clone, Debug, PartialEq, uniffi::Record)]
+pub struct CoreEaselTextFormat {
+    pub location: u32,
+    pub length: u32,
+    pub bold: bool,
+    pub italic: bool,
+    pub underline: bool,
+    pub strikethrough: bool,
+    pub link: Option<String>,
+}
+
 #[derive(Clone, Debug, PartialEq, uniffi::Record)]
 pub struct CoreEaselText {
     pub string: String,
@@ -85,6 +97,8 @@ pub struct CoreEaselText {
     pub font: CoreEaselFont,
     /// The text that names the Easel.
     pub is_title: bool,
+    /// Bold, italic, underlined, struck-through and linked parts, in order.
+    pub formats: Vec<CoreEaselTextFormat>,
 }
 
 #[derive(Clone, Debug, PartialEq, uniffi::Record)]
@@ -262,6 +276,7 @@ pub fn easel_new(
                     style: CoreEaselTextStyle::H2,
                     font: CoreEaselFont::Clean,
                     is_title: true,
+                    formats: Vec::new(),
                 },
             },
         }],
@@ -349,6 +364,35 @@ fn case(value: &Value) -> json::Decoded<(&str, &Value)> {
     Ok((name.as_str(), Keyed::of(payload)?.decode("_0", Ok)?))
 }
 
+fn text_format(value: &Value) -> json::Decoded<CoreEaselTextFormat> {
+    let keys = Keyed::of(value)?;
+    let flag = |key: &str| keys.decode_if_present(key, json::boolean).map(Option::unwrap_or_default);
+    let count = |key: &str| {
+        keys.decode(key, json::integer).and_then(|value| u32::try_from(value).map_or_else(|_| json::error("bad range"), Ok))
+    };
+    Ok(CoreEaselTextFormat {
+        location: count("location")?,
+        length: count("length")?,
+        bold: flag("bold")?,
+        italic: flag("italic")?,
+        underline: flag("underline")?,
+        strikethrough: flag("strikethrough")?,
+        link: keys.decode_if_present("link", json::string)?,
+    })
+}
+
+fn text_format_json(format: &CoreEaselTextFormat) -> Json {
+    Object::new()
+        .put("bold", Json::Bool(format.bold))
+        .put("italic", Json::Bool(format.italic))
+        .put("length", Json::Int(i64::from(format.length)))
+        .put_some("link", format.link.as_deref().map(Json::string))
+        .put("location", Json::Int(i64::from(format.location)))
+        .put("strikethrough", Json::Bool(format.strikethrough))
+        .put("underline", Json::Bool(format.underline))
+        .build()
+}
+
 fn content(value: &Value) -> json::Decoded<CoreEaselContent> {
     let (name, payload) = case(value)?;
     let keys = Keyed::of(payload)?;
@@ -359,6 +403,7 @@ fn content(value: &Value) -> json::Decoded<CoreEaselContent> {
                 style: keys.decode("style", raw(CoreEaselTextStyle::of))?,
                 font: keys.decode("font", raw(CoreEaselFont::of))?,
                 is_title: keys.decode("isTitle", json::boolean)?,
+                formats: keys.decode_if_present("formats", |value| json::array(value, text_format))?.unwrap_or_default(),
             },
         },
         "shape" => CoreEaselContent::Shape {
@@ -442,6 +487,10 @@ fn content_json(content: &CoreEaselContent) -> Json {
                 .put("style", Json::string(text.style.raw()))
                 .put("font", Json::string(text.font.raw()))
                 .put("isTitle", Json::Bool(text.is_title))
+                .put_some(
+                    "formats",
+                    (!text.formats.is_empty()).then(|| Json::Array(text.formats.iter().map(text_format_json).collect())),
+                )
                 .build(),
         ),
         CoreEaselContent::Shape { shape } => (
