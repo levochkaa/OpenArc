@@ -3102,7 +3102,8 @@ NSMenuDelegate, NSUserInterfaceValidations {
         menubar.addItem(editMenuItem)
         menubar.addItem(viewMenuItem)
         menubar.addItem(historyMenuItem)
-        addWindowMenu(to: menubar, app: app)
+        // An installed site's window has no Easels.
+        addWindowMenu(to: menubar, app: app, includesEasels: false)
         app.mainMenu = menubar
 
         let appMenu = NSMenu()
@@ -3341,7 +3342,7 @@ NSMenuDelegate, NSUserInterfaceValidations {
 
     /// The system Window menu: Minimize, Zoom and Bring All to Front. As the
     /// app's windows menu, AppKit adds the window list and tiling items.
-    private func addWindowMenu(to menubar: NSMenu, app: NSApplication) {
+    private func addWindowMenu(to menubar: NSMenu, app: NSApplication, includesEasels: Bool = true) {
         let windowMenuItem = NSMenuItem()
         windowMenuItem.title = BrowserStrings.menuWindow
         let windowMenu = NSMenu(title: BrowserStrings.menuWindow)
@@ -3359,11 +3360,13 @@ NSMenuDelegate, NSUserInterfaceValidations {
             target: windowCommandTarget,
         ))
         windowMenu.addItem(.separator())
-        windowMenu.addItem(makeMenuItem(
-            descriptor: shortcutStore.descriptor(for: .viewEasels),
-            action: #selector(viewEasels(_:)),
-        ))
-        windowMenu.addItem(.separator())
+        if includesEasels {
+            windowMenu.addItem(makeMenuItem(
+                descriptor: shortcutStore.descriptor(for: .viewEasels),
+                action: #selector(viewEasels(_:)),
+            ))
+            windowMenu.addItem(.separator())
+        }
         windowMenu.addItem(makeStandardMenuItem(
             title: BrowserStrings.menuBringAllToFront,
             action: #selector(NSApplication.arrangeInFront(_:)),
