@@ -515,7 +515,11 @@ impl PageEngine for ChromeEngine {
 
     unsafe fn create_private_page(&self, parent: *mut c_void, url: &str, hidden: bool) -> Option<PageId> {
         // SAFETY: the caller vouches for `parent`.
-        unsafe { openarc_chrome::create_ephemeral_page(parent, &chrome_load_url(url), hidden) }
+        let page = unsafe { openarc_chrome::create_ephemeral_page(parent, &chrome_load_url(url), hidden) };
+        if let Some(page) = page {
+            crate::userscripts::note_private_page(page);
+        }
+        page
     }
 
     fn has_private_pages(&self) -> bool {
@@ -564,11 +568,12 @@ impl PageEngine for ChromeEngine {
         openarc_chrome::capture_region(page, fraction, done);
     }
     fn set_document_scripts(&self, provider: Box<dyn Fn(&str) -> Vec<String>>) {
-        // As the Mac app's tabs give them: the filter lists' hiding styles, then the site's Boost.
-        openarc_chrome::set_document_scripts(move |_, frame_url, document_url, main_frame| {
+        // As the Mac app's tabs give them: the filter lists' hiding styles, the site's Boost, then the userscripts.
+        openarc_chrome::set_document_scripts(move |page, frame_url, document_url, main_frame| {
             let mut scripts: Vec<String> =
                 crate::content_blocking::hiding_script(frame_url, document_url, main_frame).into_iter().collect();
             scripts.extend(provider(frame_url));
+            scripts.extend(crate::userscripts::page_scripts(page, main_frame));
             scripts
         });
     }

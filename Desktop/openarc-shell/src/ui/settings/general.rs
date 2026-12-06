@@ -198,16 +198,7 @@ fn appearance_row(colors: &Colors, window: &Window) -> AnyElement {
 
 /// The config folder (`core_config_directory`): the copy's own with a runtime suffix.
 pub(super) fn config_folder() -> PathBuf {
-    use openarc_core::config_folder::{CoreConfigEnvironment, CoreConfigPlatform, config_directory};
-    let variable = |name: &str| std::env::var(name).ok();
-    PathBuf::from(config_directory(CoreConfigEnvironment {
-        platform: if cfg!(windows) { CoreConfigPlatform::Windows } else { CoreConfigPlatform::Unix },
-        home: variable("HOME").or_else(|| variable("USERPROFILE")).unwrap_or_default(),
-        xdg_config_home: variable("XDG_CONFIG_HOME"),
-        app_data: variable("APPDATA"),
-        override_directory: variable("OPENARC_CONFIG_DIR"),
-        runtime_suffix: crate::session::runtime_suffix(std::env::args()),
-    }))
+    crate::userscripts::config_folder()
 }
 
 /// The themes of the config folder's `themes`, by name, and the one `config.json` picks.

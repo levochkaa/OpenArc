@@ -967,6 +967,15 @@ def play(steps: list[dict], out: Path, pointer: bool, mac_free: bool = False) ->
         if any(step.get("agent") == "consent" for step in steps):
             # The person is asked before an agent's first request (`agent-consent`).
             run(["/usr/bin/defaults", "write", copy.bundle_id, "browser.settings.agentAutoApprove", "-bool", "NO"])
+        # A userscript in the copy's own config folder (`~/.config/openarc-<suffix>/scripts`), for the steps that
+        # name one; the file goes otherwise.
+        userscript = Path.home() / ".config" / f"openarc-{copy.suffix}" / "scripts" / "parity.user.js"
+        source = next((step["userscript"] for step in steps if "userscript" in step), None)
+        if source:
+            userscript.parent.mkdir(parents=True, exist_ok=True)
+            userscript.write_text(source)
+        else:
+            userscript.unlink(missing_ok=True)
         overrides = next((step["shortcut_overrides"] for step in steps if "shortcut_overrides" in step), None)
         if overrides:
             run(["/usr/bin/defaults", "write", copy.bundle_id, "browser.settings.shortcutOverrides", "-data",
@@ -2004,6 +2013,20 @@ SHORTCUT_STEPS: list[dict] = [
                        ("shortcut-recorded-back", ["ctrl", "cmd", "s"]))
 ]
 SCENARIO.extend(SHORTCUT_STEPS)
+# A userscript from the config folder: on the fixture's pages it writes a line over the page as the document starts
+# (run only when named). Reload brings it to the page shown.
+USERSCRIPT = """// ==UserScript==
+// @name        Parity banner
+// @match       http://openarc-parity.localhost:47731/*
+// @run-at      document-end
+// ==/UserScript==
+const banner = document.createElement("div");
+banner.textContent = "Userscript ran";
+banner.style.cssText = "position:fixed;left:0;right:0;top:0;padding:24px;font:600 32px -apple-system;" +
+  "background:#222;color:#fff;text-align:center";
+document.body.append(banner);
+"""
+SCENARIO.append({"name": "userscript", "keys": ["cmd", "r"], "settle": 2.5, "userscript": USERSCRIPT})
 
 
 # MARK: - Settings
@@ -2622,7 +2645,7 @@ def main() -> None:
         # Steps on the fixture's own Easel run only when named: the Easel adds a row to the sidebar.
         steps = [s for s in SCENARIO
                  if (s["name"] in options.names if options.names
-                     else not s.get("easel_fixture") and not s.get("shortcut_overrides"))]
+                     else not s.get("easel_fixture") and not s.get("shortcut_overrides") and not s.get("userscript"))]
         if options.names and "window" not in options.names:
             steps.insert(0, SCENARIO[0])
         shutil.rmtree(options.out, ignore_errors=True)
