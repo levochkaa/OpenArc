@@ -1340,6 +1340,8 @@ def play_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
         return result
     if "tray_remove" in step:
         return tray_remove_step(step, copies, out)
+    if "windows" in step:
+        return windows_step(step, copies, out)
     if step.get("popup") and ("press" in step or "press_label_only" in step):
         # A press that opens a panel of its own, as the + over the dock does.
         for copy in copies:
@@ -1383,6 +1385,105 @@ def play_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
     for copy in copies:
         shots[copy.kind] = copy.capture(out / f"{name}.{copy.kind}.png")
     result.update(compare(name, shots["appkit"], shots["gpui"], out))
+    return result
+
+
+# MARK: - Several windows
+
+# The steps with a second window: File ▸ New Window opens it beside the first, a row picked there brings that tab's
+# page over, and its close button closes it. `windows` names what a step does; the newest window is captured.
+WINDOW_STEPS: list[dict] = [
+    {"name": "new-window", "windows": "new", "settle": 1.5},
+    {"name": "new-window-bar-closed", "windows": "keys", "keys": ["escape"], "settle": 1.0},
+    {"name": "new-window-tab", "windows": "click", "press": "browser.sidebar.tab.", "label": "Orange", "settle": 2.0},
+    {"name": "new-window-closed", "windows": "close", "settle": 1.5},
+]
+SCENARIO.extend(WINDOW_STEPS)
+
+# Where a window's close button sits, in points from its top left: both draw their controls in the sidebar.
+CLOSE_BUTTON = (22, 23)
+
+
+def browser_windows(copy: Copy) -> list[dict]:
+    """The copy's browser windows on screen, the oldest first (window ids grow)."""
+    found = cua("list_windows", {"pid": copy.pid}).get("windows", [])
+    found = [w for w in found if w.get("layer") == 0 and w.get("is_on_screen") and w["bounds"]["width"] > 400
+             and w.get("title") != "OpenArc Engine Host"]
+    return sorted(found, key=lambda w: w["window_id"])
+
+
+def click_in_window(copy: Copy, window: dict, x: float, y: float) -> None:
+    """A background click at a point of the window, in points from its top left: cua-driver takes its screenshot's
+    pixels."""
+    bounds = window["bounds"]
+    shot = cua("get_window_state", {"pid": copy.pid, "window_id": window["window_id"],
+                                    "include_accessibility_tree": False,
+                                    "screenshot_out_file": str(WORK / "window-scale.png")})
+    scale = shot.get("screenshot_width", bounds["width"]) / bounds["width"]
+    cua("click", {"pid": copy.pid, "window_id": window["window_id"], "x": x * scale, "y": y * scale})
+    note_own_input()
+
+
+def windows_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
+    name = step["name"]
+    result: dict = {"name": name}
+    for copy in copies:
+        windows = browser_windows(copy)
+        newest = windows[-1] if windows else None
+        if step["windows"] == "new":
+            if copy.gpui:
+                # GPUI enables a menu item only for its active window; a background copy takes the action itself.
+                answer = copy.control("action openarc::NewWindow")
+                if answer != "ok":
+                    result[f"{copy.kind}_problem"] = answer
+            elif run([str(BIN / "ax"), "menubarpress", str(copy.pid), "File > New Window"], check=False).returncode:
+                result[f"{copy.kind}_problem"] = "no menu item File > New Window"
+            if not wait_until(lambda: len(browser_windows(copy)) > len(windows), 10, 0.3):
+                result[f"{copy.kind}_problem"] = "no new window"
+        elif step["windows"] == "keys":
+            copy.keys(step["keys"])
+        elif step["windows"] == "click" and newest:
+            bounds = newest["bounds"]
+            inside = [e for e in copy.elements(step["press"]) if e["label"].startswith(step.get("label", ""))
+                      and e["frame"] and bounds["x"] <= e["frame"][0] < bounds["x"] + bounds["width"]
+                      and bounds["y"] <= e["frame"][1] < bounds["y"] + bounds["height"]]
+            if not inside:
+                result[f"{copy.kind}_problem"] = f"no element {step['press']}* labelled {step.get('label')!r}"
+                continue
+            x, y, width, height = inside[0]["frame"]
+            if copy.gpui:
+                # The click's pointer would stay over the GPUI row, whose hover AppKit's background window never
+                # shows: the row takes the press through the control file, in the front window.
+                answer = copy.control(f"press-tab {step['label']}")
+                if answer != "ok":
+                    result[f"{copy.kind}_problem"] = answer
+            else:
+                click_in_window(copy, newest, x + width / 2 - bounds["x"], y + height / 2 - bounds["y"])
+        elif step["windows"] == "close" and newest and len(windows) > 1:
+            click_in_window(copy, newest, *CLOSE_BUTTON)
+            if not wait_until(lambda: len(browser_windows(copy)) < len(windows), 10, 0.3):
+                result[f"{copy.kind}_problem"] = "the window stays"
+    time.sleep(step.get("settle", 1.0))
+    shots, frames = {}, {}
+    for copy in copies:
+        windows = browser_windows(copy)
+        frames[copy.kind] = [[round(w["bounds"][key]) for key in ("x", "y", "width", "height")] for w in windows]
+        if windows:
+            path = out / f"{name}.{copy.kind}.png"
+            run(["/usr/sbin/screencapture", "-x", "-o", f"-l{windows[-1]['window_id']}", str(path)])
+            shots[copy.kind] = path
+    # Every window's frame: a new window sits 28 pt right of and below the first, at its size.
+    result["frames"] = frames
+    if frames.get("appkit") != frames.get("gpui"):
+        result["frames_differ"] = True
+    if len(shots) == 2:
+        result.update(compare(name, shots["appkit"], shots["gpui"], out))
+    else:
+        result["differs"] = 1.0
+    if step["windows"] == "click":
+        # The first window, whose tab's page went to the new one.
+        first = {copy.kind: copy.capture(out / f"{name}-first.{copy.kind}.png") for copy in copies}
+        result["first_window"] = compare(f"{name}-first", first["appkit"], first["gpui"], out)
     return result
 
 
