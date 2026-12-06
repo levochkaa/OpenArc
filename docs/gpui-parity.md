@@ -190,8 +190,43 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
 - Sidebar resizing: snap to the default within 14 pt, double click restores it, below 82 pt hides it, at most
   500 pt, haptics (`BrowserNativeResizeHandle`). GPUI: all of it, the trackpad's alignment tap as the width snaps
   included, and the handle's line once the pointer has rested on the edge (0.5 s) or while it drags.
-- Fullscreen keeping the hover sidebar; web-app windows (`BrowserWebAppRootView`); incognito windows; several
-  windows; small window and Peek (`BrowserPeekPanel`).
+- Several windows (`BrowserProfileWindowGroup`). GPUI (`window/windows.rs`): File ▸ New Window (⌘N) opens one
+  beside the front window, at its size 28 pt right and down (full screen when it is), on its Space with its sidebar
+  width, the command bar open and no tab shown. Each window keeps a session of its own with the same Spaces and tabs
+  and its own selected Space and tab; a change in one shows in the others at once (`Session::follow_peer`), and only
+  the first saves it. A tab's page moves to the window that picks it (the engine's `attach_page`; on Linux it closes
+  there and loads anew); the other keeps the row. Engine events go to the window whose page they are about. Closing
+  a window closes its pages; the windows besides the first come back at launch from the Mac app's own record
+  (`browser.windows.additional`, `restoreWindowsOnLaunch`), and the Window menu lists each by its title (the
+  Space's without a tab). The front window sets the menus and takes the control file's commands (`windows` lists
+  the windows). Steps `new-window` 0.9 %, `new-window-bar-closed` 0.2 %, `new-window-tab` 0.2 % (the first window
+  0.1 %), `new-window-closed` 0.1 %, the frames alike. Left: the Window menu lists the windows newest first (AppKit
+  oldest first, as GPUI sets a new menu each time the front window changes); a tab dragged to another window or out
+  of every window; a new window's Favorites show their icons where AppKit's show placeholders until loaded; ⌘` is
+  the system's and stays unchecked (it needs the copy in front).
+- Small window (the standalone `BrowserPeekPanel`). GPUI (`ui/small_window.rs`): File ▸ New Small Window (⌥⌘N)
+  opens it in the screen's top right corner (its share of the visible area, 1185 x 832 pt on a 1728 x 1084 pt one,
+  820 x 640 pt at least), its address field taking the keyboard; its bar has the window controls, the address pill
+  with the host, Copy Link and the extension and split buttons, and Open in <Space> ⌘O, which opens the page as a
+  tab of the front window and closes the small window. An Option-Command-click opens a link in one when the person
+  set it so (the shim's `openURLString:disposition:userGesture:`; unchecked, as it needs a real click with the keys
+  held). Steps `small-window` 0.3 % at the same frame, `small-window-opened-in` 0.1 %. Left: AppKit asks where to go
+  in a launcher bar at the screen's top right first (`BrowserLittleWindowLauncher`), the shell in the window's own
+  field; Open in's Space menu, find, zoom and the closing of small windows unused for a while; links from other
+  apps, which go through link rules.
+- Peek (`BrowserPeekPanel` over a window, Shift-click). Left: the card springs out from the pointer while the page
+  behind steps back (scale 0.988) and dims, a transform GPUI cannot give the page's native view, which only moves;
+  it needs a decision on how the shell shows it (a separate panel window as AppKit's, or a scaled picture of the
+  page during the motion).
+- Incognito windows. GPUI: File ▸ New Incognito Window (⇧⌘N) opens a window of its own session beside the front
+  one, which nothing saves and the profile's windows do not share; its pages keep no data (the engine's ephemeral
+  pages, through the shim). It is a dark slate without Spaces: Incognito Tabs heads its tabs, the dock has no
+  Spaces, the command bar asks where to go. Steps `incognito-window` 0.4 %, `incognito-page` 0.1 %,
+  `incognito-closed` 0.1 %. Only the Mac: the Chrome engine on Windows and Linux has no ephemeral pages yet. AppKit
+  brought the incognito window to the front after `--no-activate`; it stays behind now, as its other windows do.
+- Full screen: with the sidebar hidden the page fills the screen without insets or corners (`pageFillsScreen`), and
+  the hover sidebar floats out over it. Unchecked live: full screen takes a desktop of its own on the person's
+  screen. Left: web-app windows (`BrowserWebAppRootView`).
 
 ### Sidebar header and site controls
 
