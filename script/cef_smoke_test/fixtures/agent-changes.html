@@ -14,6 +14,8 @@
 <button id="save" type="button" disabled>Save</button>
 <button id="load" type="button">Load results</button>
 <ul id="results"></ul>
+<button id="delete" type="button">Delete draft</button>
+<button id="notify" type="button">Notify</button>
 <a id="next" href="two.html">Next page</a>
 <button id="under" type="button">Under the banner</button>
 <div id="banner" role="dialog" aria-label="Cookies">
@@ -41,6 +43,10 @@
       list.append(item);
     }
   });
+  document.getElementById("delete").addEventListener("click", () => {
+    if (confirm("Delete this draft?")) window.smoke.deleted = true;
+  });
+  document.getElementById("notify").addEventListener("click", () => alert("Draft saved"));
   document.getElementById("under").addEventListener("click", () => { window.smoke.under = true; });
   document.getElementById("accept").addEventListener("click", () => document.getElementById("banner").remove());
 </script>

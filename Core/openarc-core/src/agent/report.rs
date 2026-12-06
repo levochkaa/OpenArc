@@ -348,6 +348,92 @@ pub fn quiet_poll_script(key: String, stop: bool) -> String {
     )
 }
 
+/// Answers the page's `alert`, `confirm` and `prompt` itself while an agent acts, under `window[key]`, so the page
+/// never stops on a dialog nobody sees: an alert is accepted, a confirm or prompt gets the answer the agent armed
+/// with `openarc dialog`, else is dismissed. Each dialog is logged for the action's report. `restore()` puts the
+/// page's own functions back.
+#[uniffi::export(name = "core_agent_dialog_shim_script")]
+pub fn dialog_shim_script(key: String) -> String {
+    let key = super::javascript_literal(key);
+    format!(
+        r"(() => {{
+  if (window[{key}]) return 0;
+  const state = {{log: [], armed: null}};
+  const own = {{alert: window.alert, confirm: window.confirm, prompt: window.prompt}};
+  const text = (value) => String(value ?? '').slice(0, 300);
+  window.alert = function(message) {{ state.log.push({{kind: 'alert', message: text(message), answer: 'accepted'}}); }};
+  window.confirm = function(message) {{
+    const armed = state.armed; state.armed = null;
+    const accepted = !!(armed && armed.accept);
+    state.log.push({{kind: 'confirm', message: text(message), answer: accepted ? 'accepted' : 'dismissed', armed: !!armed}});
+    return accepted;
+  }};
+  window.prompt = function(message, value) {{
+    const armed = state.armed; state.armed = null;
+    const answer = armed && armed.accept ? (armed.text ?? String(value ?? '')) : null;
+    state.log.push({{kind: 'prompt', message: text(message), answer: answer === null ? 'dismissed' : 'accepted', armed: !!armed}});
+    return answer;
+  }};
+  state.restore = () => {{ Object.assign(window, own); delete window[{key}]; }};
+  window[{key}] = state;
+  return 0;
+}})()"
+    )
+}
+
+/// The dialogs the shim answered since the last call, as `[{kind, message, answer, armed}]`, emptied; `[]` when
+/// the shim isn't in the page. With `restore`, it also takes the shim out.
+#[uniffi::export(name = "core_agent_dialog_take_script")]
+pub fn dialog_take_script(key: String, restore: bool) -> String {
+    let key = super::javascript_literal(key);
+    format!(
+        r"(() => {{
+  const state = window[{key}];
+  if (!state) return [];
+  const log = state.log.splice(0);
+  if ({restore}) state.restore();
+  return log;
+}})()"
+    )
+}
+
+/// Arms the answer to the page's next `confirm` or `prompt`: accept, with `text` for a prompt, or dismiss.
+#[uniffi::export(name = "core_agent_dialog_arm_script")]
+pub fn dialog_arm_script(key: String, accept: bool, text: Option<String>) -> String {
+    let key = super::javascript_literal(key);
+    let text = text.map_or_else(|| "null".to_owned(), super::javascript_literal);
+    format!(
+        r"(() => {{
+  const state = window[{key}];
+  if (!state) return false;
+  state.armed = {{accept: {accept}, text: {text}}};
+  return true;
+}})()"
+    )
+}
+
+/// One line per dialog the page showed while an action ran, saying how it was answered and how to answer it
+/// otherwise.
+#[uniffi::export(name = "core_agent_dialog_report")]
+pub fn dialog_report(dialogs_json: String) -> String {
+    let Ok(serde_json::Value::Array(dialogs)) = serde_json::from_str(&dialogs_json) else { return String::new() };
+    dialogs
+        .iter()
+        .map(|dialog| {
+            let kind = dialog["kind"].as_str().unwrap_or("dialog");
+            let message = dialog["message"].as_str().unwrap_or("");
+            let answer = dialog["answer"].as_str().unwrap_or("dismissed");
+            let hint = if kind != "alert" && answer == "dismissed" && dialog["armed"] != serde_json::Value::Bool(true) {
+                "; to accept it, run `openarc dialog accept` and act again"
+            } else {
+                ""
+            };
+            format!("dialog: {kind} \"{message}\" was {answer}{hint}")
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
 /// Called on an element with the point a click will land on, in its frame's viewport: `null` when the click would
 /// reach it, else `{disabled: true}` or `{covered: "dialog \"Cookies\""}` naming what is on top.
 #[uniffi::export(name = "core_agent_click_check_function")]
@@ -568,5 +654,17 @@ mod tests {
         assert!(ref_drifted("button".into(), "Save".into(), "link".into(), "Save".into()));
         assert!(ref_drifted("button".into(), "Save".into(), "button".into(), "Delete".into()));
         assert!(!ref_drifted("textbox".into(), String::new(), "textbox".into(), "Email".into()));
+    }
+    #[test]
+    fn dialogs_say_how_they_were_answered() {
+        let report = dialog_report(
+            r#"[{"kind":"alert","message":"Saved","answer":"accepted"},{"kind":"confirm","message":"Delete?","answer":"dismissed","armed":false}]"#.into(),
+        );
+        assert_eq!(
+            report,
+            "dialog: alert \"Saved\" was accepted\ndialog: confirm \"Delete?\" was dismissed; to accept it, run \
+             `openarc dialog accept` and act again"
+        );
+        assert_eq!(dialog_report("[]".into()), "");
     }
 }

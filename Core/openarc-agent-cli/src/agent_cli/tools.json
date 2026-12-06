@@ -56,6 +56,28 @@
       ]
     },
     {
+      "description" : "Answer the page's next confirm or prompt, which your next action meets. Alerts are accepted by themselves; a confirm or prompt you didn't answer is dismissed, and the action says so.",
+      "method" : "dialog",
+      "name" : "browser_dialog",
+      "properties" : {
+        "accept" : {
+          "description" : "Accept (true) or dismiss (false).",
+          "type" : "boolean"
+        },
+        "tab" : {
+          "description" : "Tab id from browser_tabs. Defaults to your tab: the last you opened or took with browser_here.",
+          "type" : "string"
+        },
+        "text" : {
+          "description" : "What to type into a prompt.",
+          "type" : "string"
+        }
+      },
+      "required" : [
+        "accept"
+      ]
+    },
+    {
       "description" : "Load an address in a tab.",
       "method" : "navigate",
       "name" : "browser_navigate",

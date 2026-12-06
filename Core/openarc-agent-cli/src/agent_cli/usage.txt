@@ -36,6 +36,9 @@ the new page's controls after a navigation; --no-changes leaves that out
   upload <target> <file...>    Put files into a file field
   type <text>              Type at the focus
   press <key>              Enter, Tab, Escape, ArrowDown, a...
+  dialog accept [text] | dialog dismiss
+                           Answer the page's next confirm or prompt; an alert is accepted
+                           by itself, and an unarmed confirm or prompt is dismissed
   scroll [dy]
 
 Sign-ins

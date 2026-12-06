@@ -38201,6 +38201,58 @@ public func coreAgentClickCheckFunction() -> String  {
     )
 })
 }
+/**
+ * Arms the answer to the page's next `confirm` or `prompt`: accept, with `text` for a prompt, or dismiss.
+ */
+public func coreAgentDialogArmScript(key: String, accept: Bool, text: String?) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_agent_dialog_arm_script(
+        FfiConverterString.lower(key),
+        FfiConverterBool.lower(accept),
+        FfiConverterOptionString.lower(text),uniffiCallStatus
+    )
+})
+}
+/**
+ * One line per dialog the page showed while an action ran, saying how it was answered and how to answer it
+ * otherwise.
+ */
+public func coreAgentDialogReport(dialogsJson: String) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_agent_dialog_report(
+        FfiConverterString.lower(dialogsJson),uniffiCallStatus
+    )
+})
+}
+/**
+ * Answers the page's `alert`, `confirm` and `prompt` itself while an agent acts, under `window[key]`, so the page
+ * never stops on a dialog nobody sees: an alert is accepted, a confirm or prompt gets the answer the agent armed
+ * with `openarc dialog`, else is dismissed. Each dialog is logged for the action's report. `restore()` puts the
+ * page's own functions back.
+ */
+public func coreAgentDialogShimScript(key: String) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_agent_dialog_shim_script(
+        FfiConverterString.lower(key),uniffiCallStatus
+    )
+})
+}
+/**
+ * The dialogs the shim answered since the last call, as `[{kind, message, answer, armed}]`, emptied; `[]` when
+ * the shim isn't in the page. With `restore`, it also takes the shim out.
+ */
+public func coreAgentDialogTakeScript(key: String, restore: Bool) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_agent_dialog_take_script(
+        FfiConverterString.lower(key),
+        FfiConverterBool.lower(restore),uniffiCallStatus
+    )
+})
+}
 public func coreAgentPageChangeBudget() -> UInt32  {
     return try!  FfiConverterUInt32.lift(try! rustCall() {
         uniffiCallStatus in
@@ -43519,6 +43571,18 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_agent_click_check_function() != 50280) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_agent_dialog_arm_script() != 19371) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_agent_dialog_report() != 47754) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_agent_dialog_shim_script() != 59813) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_agent_dialog_take_script() != 37329) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_agent_page_change_budget() != 5211) {

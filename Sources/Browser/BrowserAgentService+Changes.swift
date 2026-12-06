@@ -31,8 +31,9 @@ extension BrowserAgentService {
         let startURL = tab.urlString
         let tabsBefore = Set(model.tabs.map(\.id))
         let before = reports ? await controls(model, tab) : nil
-        // Watching starts before the action, so the requests it sends count.
+        // Watching starts before the action, so the requests it sends count, and so do its dialogs.
         _ = try? await run(model, tab.id, script: coreAgentQuietWatchScript(key: quietKey))
+        _ = try? await run(model, tab.id, script: coreAgentDialogShimScript(key: dialogKey))
         var result: [String: Any]
         do {
             result = try await action()
@@ -41,8 +42,20 @@ extension BrowserAgentService {
             throw error
         }
         await settle(model, tab.id, from: startURL)
+        // The person's own tab gets its dialogs back; an agent's tab keeps answering them.
+        let agentTab = sessions.values.contains { $0.owned.contains(tab.id) }
+        let dialogs = try? await run(
+            model,
+            tab.id,
+            script: coreAgentDialogTakeScript(key: dialogKey, restore: !agentTab),
+        )
         guard reports else { return result }
         var report = [String]()
+        if let dialogs = dialogs as? [[String: Any]], !dialogs.isEmpty,
+           let json = try? JSONSerialization.data(withJSONObject: dialogs)
+        {
+            report.append(coreAgentDialogReport(dialogsJson: String(decoding: json, as: UTF8.self)))
+        }
         for opened in model.tabs where !tabsBefore.contains(opened.id) {
             report.append("opened tab \(opened.id): \(opened.urlString)")
         }
@@ -107,6 +120,24 @@ extension BrowserAgentService {
 
     private var quietKey: String {
         scriptRefsKey + "Quiet"
+    }
+
+    var dialogKey: String {
+        scriptRefsKey + "Dialogs"
+    }
+
+    /// Arms the answer to the page's next `confirm` or `prompt`, which the agent's next action meets.
+    func dialog(_ params: [String: Any]) async throws -> [String: Any] {
+        let (model, tab) = try await loadedTarget(params)
+        let accept = params["accept"] as? Bool ?? false
+        _ = try await run(model, tab.id, script: coreAgentDialogShimScript(key: dialogKey))
+        let script = coreAgentDialogArmScript(key: dialogKey, accept: accept, text: params["text"] as? String)
+        guard try await run(model, tab.id, script: script) as? Bool == true else {
+            throw BrowserAgentError("This page can't take an answer for its dialogs.")
+        }
+        var result = pageSummary(model, tab.id)
+        result["armed"] = accept ? "accept" : "dismiss"
+        return result
     }
 
     /// Where a click on `target` lands: its centre, once the element is enabled and nothing covers that point. A

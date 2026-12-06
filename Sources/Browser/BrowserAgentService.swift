@@ -490,6 +490,7 @@ struct BrowserAgentError: Error {
         case "commandbar": try commandBar(params)
         case "batch": try await batch(params)
         case "here": try await here(params)
+        case "dialog": try await dialog(params)
         case "commands": try commands(params)
         case "command": try command(params)
         case let method where method.hasPrefix("scripts."): try await scripts(method, params)
@@ -526,7 +527,10 @@ struct BrowserAgentError: Error {
             }
         }
         if timedOut {
-            throw BrowserAgentError("The page did not answer \(method) in \(Int(Self.devToolsTimeout)) seconds.")
+            throw BrowserAgentError(
+                "The page did not answer \(method) in \(Int(Self.devToolsTimeout)) seconds. It may be showing a "
+                    + "dialog of its own: `openarc select` shows the tab to the person.",
+            )
         }
         guard let result else { throw BrowserAgentError("The page did not answer \(method).") }
         return result

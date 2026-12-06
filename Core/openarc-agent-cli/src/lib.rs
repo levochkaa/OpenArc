@@ -416,6 +416,16 @@ fn parse(arguments: &[String]) -> Result<(String, Map<String, Value>, bool), Str
             let method = if args[0] == "set" { "space.update" } else { "space.select" };
             return Ok((method.into(), params, json));
         }
+        "dialog" => {
+            let answer = args.first().copied().unwrap_or_default();
+            if !["accept", "dismiss"].contains(&answer) {
+                return Err("dialog takes accept [text] or dismiss.".into());
+            }
+            params.insert("accept".into(), (answer == "accept").into());
+            if args.len() > 1 {
+                params.insert("text".into(), joined(1).into());
+            }
+        }
         "split" => {
             require(1)?;
             params.insert("url".into(), args[0].into());

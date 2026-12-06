@@ -1380,7 +1380,8 @@ class SmokeTest:
         outline = self.instance.cli("snapshot", "--tab", tab, "-i")["snapshot"]
         refs = {}
         for role, name in (("textbox", "Title"), ("button", "Save"), ("button", "Load results"),
-                           ("button", "Under the banner"), ("button", "Accept"), ("link", "Next page")):
+                           ("button", "Under the banner"), ("button", "Accept"), ("link", "Next page"),
+                           ("button", "Delete draft"), ("button", "Notify")):
             found = re.search(rf'- {role} "{name}" \[ref=(e\d+)\]', outline)
             if not found:
                 raise CheckFailed(f"the interactive snapshot has no {role} \"{name}\" with a ref",
@@ -1392,6 +1393,16 @@ class SmokeTest:
         steps["load"] = loaded.get("changes")
         if not re.search(r'^\+ link "Gamma" \[ref=e\d+\]', steps["load"] or "", re.M):
             wrong["load"] = steps["load"]
+        # Dialogs never stop the page: an alert is accepted, a confirm is dismissed until the agent answers it.
+        notified = self.instance.cli("click", "--tab", tab, refs["Notify"]).get("changes") or ""
+        dismissed = self.instance.cli("click", "--tab", tab, refs["Delete draft"]).get("changes") or ""
+        self.instance.cli("dialog", "--tab", tab, "accept")
+        accepted = self.instance.cli("click", "--tab", tab, refs["Delete draft"]).get("changes") or ""
+        steps["dialogs"] = [notified, dismissed, accepted]
+        if ('alert "Draft saved" was accepted' not in notified
+                or 'confirm "Delete this draft?" was dismissed' not in dismissed
+                or 'confirm "Delete this draft?" was accepted' not in accepted):
+            wrong["dialogs"] = steps["dialogs"]
         # The banner covers this button: the click fails and names it instead of landing on the banner.
         try:
             self.instance.cli("click", "--tab", tab, refs["Under the banner"])
@@ -1424,6 +1435,8 @@ class SmokeTest:
         steps["page"] = page
         if (page.get("saved") or {}).get("title") != "Smoke title":
             wrong["saved"] = page.get("saved")
+        if not page.get("deleted"):
+            wrong["deleted"] = "the accepted confirm didn't reach the page"
         # A navigation answers with the new address and the new page's controls.
         moved = self.instance.cli("click", "--tab", tab, refs["Next page"])
         steps["navigate"] = moved.get("changes")
