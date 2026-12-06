@@ -892,6 +892,10 @@ SCENARIO: list[dict] = [
     # The downloads tray over the Library button, then Remove from List on its newest file: it leaves the tray and
     # stays in its folder, and an older file takes its place.
     {"name": "tray-remove", "tray_remove": "paper.pdf", "settle": 1.0, "pointer": True},
+    # The built-in blocker: a page with an ad picture, an ad slot and a tracker pixel shows none of them, its
+    # words saying the picture and the pixel were blocked.
+    {"name": "blocked-page-open", "keys": ["cmd", "l"], "settle": 0.8},
+    {"name": "blocked-page", "type": "openarc-parity.localhost:47731/blocked.html\n", "settle": 2.5},
     # The site control center (View ▸ Open Extensions) over an article on the site with two Boosts: the page's
     # tools, the extensions, a row per Boost and the site's settings, then Reader and Dark Mode for This Site from
     # their tiles, and the panel again with both lit. Dark mode is last: it stays on for the site.

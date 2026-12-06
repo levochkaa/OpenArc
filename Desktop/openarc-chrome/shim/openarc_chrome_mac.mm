@@ -379,12 +379,45 @@ static void FollowDownloadDirectory(void) {
                                               }];
 }
 
+/// The shell's built-in blocker: true when a page's request should not load.
+typedef bool (*oa_request_filter)(void* context,
+                                  const char* url,
+                                  const char* source_url,
+                                  const char* document_url,
+                                  int64_t resource_type);
+static oa_request_filter g_request_filter;
+static void* g_request_filter_context;
+
+/// Sets the blocker every page's requests go past, as the Mac app's (`setRequestFilter:`); called before
+/// oa_chrome_main. `source_url` is NULL for a frame that is not on the web; `resource_type` numbers resources as
+/// CEF's `cef_resource_type_t` does.
+void oa_chrome_set_request_filter(oa_request_filter filter, void* context) {
+  g_request_filter = filter;
+  g_request_filter_context = context;
+}
+
+/// Hands the blocker to the engine before it starts; an engine built before the blocker blocks nothing.
+static void InstallRequestFilter(void) {
+  Class<BrowserChromeEngine> engine = Engine();
+  if (!g_request_filter || ![(Class)engine respondsToSelector:@selector(setRequestFilter:)]) {
+    return;
+  }
+  oa_request_filter filter = g_request_filter;
+  void* context = g_request_filter_context;
+  [engine setRequestFilter:^BOOL(NSString* urlString, NSString* sourceURLString, NSString* documentURLString,
+                                 NSInteger resourceType) {
+    return filter(context, Text(urlString), sourceURLString ? Text(sourceURLString) : NULL, Text(documentURLString),
+                  resourceType);
+  }];
+}
+
 int oa_chrome_main(int argc,
                    const char** argv,
                    const oa_chrome_callbacks* callbacks,
                    void (*ready)(void* context),
                    void* ready_context) {
   g_callbacks = *callbacks;
+  InstallRequestFilter();
   return g_main(argc, argv, ^{
     FollowDownloadDirectory();
     ready(ready_context);

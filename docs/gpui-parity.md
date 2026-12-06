@@ -278,6 +278,14 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   settings, DevTools or the native popover motion. AppKit's own popover fix from the comparison: its connection
   chip cut the last letter of "Not Secure". Still open there: a control center opened a second time is at times
   missing from accessibility (the parity steps then press the View menu's item).
+- The built-in blocker (`BrowserContentBlocking.swift`). GPUI: `content_blocking.rs` keeps the core's blocker with
+  the Mac app's settings and lists (its last download in Application Support, else the app's copy) and hands it to
+  the Chrome engine through the shim's `setRequestFilter:` before the engine starts; every frame's new document runs
+  the lists' hiding styles before the site's Boost, as the Mac app's tabs run them. The control center's Ads and
+  Trackers row reloads it. `blocked-page` 0.1 % (an ad picture, an ad slot and a tracker pixel, none of them shown or
+  loaded in either). Left: list downloads stay with the Mac app, which shares the folder; Windows and Linux block
+  nothing, as the engine's table there (`openarc_embed.h`) has no request filter or document scripts yet, which takes
+  an engine change. Neither interface counts what it blocked.
 - Chrome button press spring (0.23 s / 0.72), hover ease-out 0.1 s. GPUI: both, with AppKit's press effects
   (compress, turn, nudge) and Reload and Stop dissolving into each other; Copy Link's link turns into a check (0.4 s,
   the check arriving after a pause), held 1.2 s, and back (0.3 s), as AppKit's.

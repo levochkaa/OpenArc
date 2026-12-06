@@ -1,0 +1,16 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Blocked</title>
+<style>html,body{margin:0;height:100%;background:#2f6f5e;color:#fff;font:600 32px -apple-system,system-ui,sans-serif}
+body{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:24px}
+#ad-banner-atf{width:320px;height:80px;background:#d23c3c}</style>
+<body>
+<!-- An ad picture (EasyList: /adbanners/*$image), an ad slot (###ad-banner-atf) and a tracker
+     (EasyPrivacy: /pixel.gif?): with the built-in blocker on, none of them shows or loads. -->
+<div id="ad">Ad loading</div>
+<img src="/adbanners/banner.svg" onload="ad.textContent='Ad shown'" onerror="ad.textContent='Ad blocked'">
+<div id="ad-banner-atf"></div>
+<div id="tracker">Tracker loading</div>
+<img src="/pixel.gif?parity" width="1" height="1" onload="tracker.textContent='Tracker loaded'"
+     onerror="tracker.textContent='Tracker blocked'">
+</body>

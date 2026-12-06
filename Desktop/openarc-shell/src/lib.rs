@@ -2,6 +2,7 @@
 //! Windows and Linux (docs/gpui-shell.md).
 
 pub mod boosts;
+pub mod content_blocking;
 pub mod easels;
 pub mod engine;
 mod extensions;

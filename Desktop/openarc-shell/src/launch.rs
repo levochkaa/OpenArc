@@ -245,6 +245,9 @@ fn run_on_chrome(options: LaunchOptions, framework_binary: &str, arguments: &[St
     }
     let startup = Startup::new(&options);
     let (sender, receiver) = async_channel::unbounded();
+    // The built-in blocker, which the engine takes before it starts.
+    crate::content_blocking::reload_settings();
+    openarc_chrome::set_request_filter(crate::content_blocking::should_block);
     openarc_chrome::run(
         arguments,
         move |event| {

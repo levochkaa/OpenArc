@@ -49,7 +49,6 @@ const CLOSE_DURATION: std::time::Duration = std::time::Duration::from_millis(210
 /// The arrow's tip below the address row's top.
 const TIP_BELOW_ROW: f32 = 34.;
 
-const CONTENT_BLOCKING: &str = "browser.settings.contentBlocking";
 const DEVELOPER_MODE_HOSTS: &str = "browser.settings.developerModeHosts";
 const PERMISSION_DECISIONS: &str = "browser.settings.sitePermissionDecisions";
 
@@ -737,15 +736,7 @@ pub(super) struct SiteControlsState {
 
 /// A content blocker's settings as stored, or its defaults.
 fn content_blocking() -> openarc_core::content_blocking::blocker::CoreContentBlockingSettings {
-    openarc_native::defaults_data(CONTENT_BLOCKING)
-        .and_then(|data| openarc_core::preferences::content_blocking_settings_read(data.into()))
-        .unwrap_or(openarc_core::content_blocking::blocker::CoreContentBlockingSettings {
-            blocks_ads: true,
-            blocks_trackers: true,
-            blocks_cookie_banners: true,
-            allowed_sites: Vec::new(),
-            allowed_sites_by_kind: Vec::new(),
-        })
+    crate::content_blocking::stored_settings()
 }
 
 fn developer_mode_hosts() -> openarc_core::preferences::CoreDeveloperModeHosts {
@@ -1019,7 +1010,8 @@ impl BrowserWindow {
                     url.to_owned(),
                 );
                 let data = openarc_core::preferences::content_blocking_settings_write(settings);
-                openarc_native::set_defaults_data(CONTENT_BLOCKING, Some(&data));
+                openarc_native::set_defaults_data(crate::content_blocking::SETTINGS_KEY, Some(&data));
+                crate::content_blocking::reload_settings();
                 // The page loads again, with or without its ads.
                 if let Some(page) = self.shown_page() {
                     self.engine.command(page, crate::engine::PageCommand::Reload);

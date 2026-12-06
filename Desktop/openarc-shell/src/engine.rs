@@ -555,7 +555,13 @@ impl PageEngine for ChromeEngine {
         openarc_chrome::capture_preview(page, pixel_width, done);
     }
     fn set_document_scripts(&self, provider: Box<dyn Fn(&str) -> Vec<String>>) {
-        openarc_chrome::set_document_scripts(move |_, frame_url, _, _| provider(frame_url));
+        // As the Mac app's tabs give them: the filter lists' hiding styles, then the site's Boost.
+        openarc_chrome::set_document_scripts(move |_, frame_url, document_url, main_frame| {
+            let mut scripts: Vec<String> =
+                crate::content_blocking::hiding_script(frame_url, document_url, main_frame).into_iter().collect();
+            scripts.extend(provider(frame_url));
+            scripts
+        });
     }
     fn installed_extensions(&self, profile_path: &str) -> Option<String> {
         openarc_chrome::installed_extensions(profile_path)
