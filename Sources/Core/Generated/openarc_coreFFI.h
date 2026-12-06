@@ -4589,6 +4589,12 @@ RustBuffer uniffi_openarc_core_fn_func_core_web_app_suggested_name(RustBuffer pa
 RustBuffer uniffi_openarc_core_fn_func_core_web_app_validated_url(RustBuffer text, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_WEB_APP_MANIFEST_SCRIPT
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_WEB_APP_MANIFEST_SCRIPT
+RustBuffer uniffi_openarc_core_fn_func_core_web_app_manifest_script(RustCallStatus *_Nonnull out_status
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_FFI_OPENARC_CORE_RUSTBUFFER_ALLOC
 #define UNIFFI_FFIDEF_FFI_OPENARC_CORE_RUSTBUFFER_ALLOC
 RustBuffer ffi_openarc_core_rustbuffer_alloc(uint64_t size, RustCallStatus *_Nonnull out_status
@@ -8194,6 +8200,12 @@ uint16_t uniffi_openarc_core_checksum_func_core_web_app_suggested_name(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_WEB_APP_VALIDATED_URL
 #define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_WEB_APP_VALIDATED_URL
 uint16_t uniffi_openarc_core_checksum_func_core_web_app_validated_url(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_WEB_APP_MANIFEST_SCRIPT
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_WEB_APP_MANIFEST_SCRIPT
+uint16_t uniffi_openarc_core_checksum_func_core_web_app_manifest_script(void
     
 );
 #endif

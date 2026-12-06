@@ -728,6 +728,8 @@ pub fn install_metadata(
     }
 }
 
+pub mod install;
+
 #[cfg(test)]
 mod fixture_tests;
 

@@ -328,7 +328,7 @@ import Foundation
 
     func requestActiveTabWebAppManifest() async -> String? {
         await withCheckedContinuation { continuation in
-            controller.requestActiveTabWebAppManifest { payloadJSON in
+            controller.requestActiveTabWebAppManifest(script: coreWebAppManifestScript()) { payloadJSON in
                 continuation.resume(returning: payloadJSON)
             }
         }

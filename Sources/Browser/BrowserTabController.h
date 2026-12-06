@@ -419,9 +419,10 @@ typedef NS_ENUM(NSInteger, BrowserTabCloseRequestOutcome) {
 /// The certificate of the active page's connection, then its issuers, as DER;
 /// empty without a secure connection.
 - (NSArray<NSData *> *)activeTabCertificateChain;
-- (void)requestActiveTabWebAppManifestWithCompletion:
-    (void (^)(NSString * _Nullable payloadJSON))completion
-    NS_SWIFT_NAME(requestActiveTabWebAppManifest(completion:));
+/// Runs `script` (the core's web app manifest script) in the active page and answers its JSON, nil without one.
+- (void)requestActiveTabWebAppManifestWithScript:(NSString *)script
+                                      completion:(void (^)(NSString * _Nullable payloadJSON))completion
+    NS_SWIFT_NAME(requestActiveTabWebAppManifest(script:completion:));
 /// The text selected in the active page, or nil without a selection.
 - (void)requestActiveTabSelectedTextWithCompletion:(void (^)(NSString * _Nullable text))completion
     NS_SWIFT_NAME(requestActiveTabSelectedText(completion:));

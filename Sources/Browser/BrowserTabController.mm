@@ -122,87 +122,7 @@ constexpr char kSelectedTextExpression[] = R"JS((() => {
 // A page that never answers gives up after this long.
 constexpr int64_t kRuntimeEvaluateTimeoutMs = 2000;
 
-constexpr char kWebAppManifestExpression[] = R"JS(
-(async () => {
-  const links = Array.from(document.querySelectorAll('link[rel]'));
-  const documentIcons = links.map((link) => ({
-    href: link.href || null,
-    rel: link.rel || null,
-    sizes: link.sizes ? link.sizes.value : null,
-    type: link.type || null
-  }));
-  const manifestLink = links.find((link) =>
-    (link.rel || '').toLowerCase().split(/\s+/).includes('manifest'));
-  const manifestURL = manifestLink && manifestLink.href
-    ? manifestLink.href
-    : null;
-  let manifest = null;
 
-  if (manifestURL) {
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 5000);
-    try {
-      const usesCredentials =
-        (manifestLink.crossOrigin || '').toLowerCase() === 'use-credentials';
-      const response = await fetch(manifestURL, {
-        credentials: usesCredentials ? 'include' : 'same-origin',
-        signal: controller.signal
-      });
-      if (response.ok) {
-        const rawManifest = await response.json();
-        if (rawManifest && typeof rawManifest === 'object' && !Array.isArray(rawManifest)) {
-          manifest = {
-            id: typeof rawManifest.id === 'string' ? rawManifest.id : null,
-            name: typeof rawManifest.name === 'string' ? rawManifest.name : null,
-            short_name: typeof rawManifest.short_name === 'string'
-              ? rawManifest.short_name
-              : null,
-            description: typeof rawManifest.description === 'string'
-              ? rawManifest.description
-              : null,
-            start_url: typeof rawManifest.start_url === 'string'
-              ? rawManifest.start_url
-              : null,
-            scope: typeof rawManifest.scope === 'string' ? rawManifest.scope : null,
-            display: typeof rawManifest.display === 'string'
-              ? rawManifest.display
-              : null,
-            display_override: Array.isArray(rawManifest.display_override)
-              ? rawManifest.display_override.filter((value) => typeof value === 'string')
-              : null,
-            theme_color: typeof rawManifest.theme_color === 'string'
-              ? rawManifest.theme_color
-              : null,
-            background_color: typeof rawManifest.background_color === 'string'
-              ? rawManifest.background_color
-              : null,
-            icons: Array.isArray(rawManifest.icons)
-              ? rawManifest.icons.filter((icon) => icon && typeof icon === 'object')
-                  .map((icon) => ({
-                    src: typeof icon.src === 'string' ? icon.src : null,
-                    type: typeof icon.type === 'string' ? icon.type : null,
-                    sizes: typeof icon.sizes === 'string' ? icon.sizes : null,
-                    purpose: typeof icon.purpose === 'string' ? icon.purpose : null
-                  }))
-              : null
-          };
-        }
-      }
-    } catch (_) {
-      manifest = null;
-    } finally {
-      clearTimeout(timeout);
-    }
-  }
-
-  return JSON.stringify({
-    documentURL: document.URL,
-    documentIcons,
-    manifestURL,
-    manifest
-  });
-})()
-)JS";
 
 enum class SavePageFormat : NSInteger {
   Complete = 0,
@@ -9233,10 +9153,30 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
   CastBrowserOnUI(it->second.browser);
 }
 
-- (void)requestActiveTabWebAppManifestWithCompletion:
-    (void (^)(NSString *payloadJSON))completion {
+- (void)requestActiveTabWebAppManifestWithScript:(NSString *)script
+                                      completion:(void (^)(NSString *payloadJSON))completion {
   std::string activeKey = ToStdString(_activeTabID);
   auto it = _tabRecords.find(activeKey);
+  if (it != _tabRecords.end() && it->second.peerPage != nil) {
+    // A page of the Chrome engine, WebKit or Ladybird has no CEF browser: the script runs through its DevTools
+    // methods, awaiting the manifest as CEF's observer does.
+    NSDictionary *params = @{@"expression" : script ?: @"", @"awaitPromise" : @YES, @"returnByValue" : @YES};
+    NSData *paramsData = [NSJSONSerialization dataWithJSONObject:params options:0 error:nil];
+    NSString *paramsJSON = [[NSString alloc] initWithData:paramsData encoding:NSUTF8StringEncoding];
+    [self executeDevToolsMethod:@"Runtime.evaluate"
+                         params:paramsJSON
+                    inTabWithID:_activeTabID
+                     completion:^(NSString *answer) {
+                       NSData *answerData = [answer dataUsingEncoding:NSUTF8StringEncoding];
+                       NSDictionary *reply =
+                           answerData ? [NSJSONSerialization JSONObjectWithData:answerData options:0 error:nil] : nil;
+                       NSDictionary *result =
+                           [reply isKindOfClass:NSDictionary.class] ? reply[@"result"] : nil;
+                       id value = [result isKindOfClass:NSDictionary.class] ? result[@"value"] : nil;
+                       completion([value isKindOfClass:NSString.class] ? value : nil);
+                     }];
+    return;
+  }
   if (it == _tabRecords.end() || !it->second.browser) {
     completion(nil);
     return;
@@ -9244,7 +9184,7 @@ NSMutableSet<NSString *> *ProtectedVideoSitesNotAskedAgain() {
 
   CefRefPtr<CefBrowserHost> host = it->second.browser->GetHost();
   CefRefPtr<RuntimeEvaluateObserver> observer =
-      new RuntimeEvaluateObserver(kWebAppManifestExpression, completion);
+      new RuntimeEvaluateObserver(script.UTF8String ?: "", completion);
   observer->Start(host);
 }
 

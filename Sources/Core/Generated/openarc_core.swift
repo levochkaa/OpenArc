@@ -45288,6 +45288,16 @@ public func coreWebAppValidatedUrl(text: String) -> String?  {
     )
 })
 }
+/**
+ * The page script that reads a page's web app manifest, for the Mac app's tabs.
+ */
+public func coreWebAppManifestScript() -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_web_app_manifest_script(uniffiCallStatus
+    )
+})
+}
 
 private enum InitializationResult {
     case ok
@@ -46985,6 +46995,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_web_app_validated_url() != 56548) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_web_app_manifest_script() != 8835) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_method_coreagenttree_frame_elements() != 56187) {
