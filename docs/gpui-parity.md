@@ -383,7 +383,8 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
 - View's page tools (Reader … New Boost from Description…), Edit ▸ Highlight Selection (⌃⌘H), Archive ▸ Back to
   Search Results (⌥⌘S) and Recently Closed, with their keys. GPUI (`window/page_extras.rs`): Archive ▸ Recently
   Closed lists the latest twelve closed tabs from the Archive and reopens one where it was, shown; a right click on
-  New Tab, or a press held half a second, shows them under their heading (`recently-closed-menu`, pointer). Notify Me… and New Boost from Description… show the Mac app's sheets, drawn by AppKit through
+  New Tab, or a press held half a second, shows them under their heading (`recently-closed-menu`, pointer: the same items; AppKit's
+  menu ends in the separator macOS adds to a view's context menu). Notify Me… and New Boost from Description… show the Mac app's sheets, drawn by AppKit through
   `openarc-native` (`notify-me`, `describe-boost`: alike but for what Apple Intelligence changes, see below); the
   watches are the Mac app's (`browser.pageWatches`, `page_watches.rs`), checked every five minutes while the shell
   runs and told in a notification when the page's text changed. Hide Distracting Items starts or stops zapping for
