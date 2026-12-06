@@ -81,6 +81,27 @@ pub enum PageEvent {
         page: PageId,
         audible: bool,
     },
+    /// What the page plays (macOS): `playing` while one of its players plays, `video` when one has a picture, `title`
+    /// the Media Session's or empty.
+    MediaChanged {
+        page: PageId,
+        audible: bool,
+        playing: bool,
+        paused: bool,
+        video: bool,
+        title: String,
+    },
+    /// A video of the page went into Picture in Picture or came out (macOS).
+    PictureInPictureChanged {
+        page: PageId,
+        active: bool,
+    },
+    /// The page started or stopped recording the camera or the microphone (macOS).
+    CaptureChanged {
+        page: PageId,
+        video: bool,
+        audio: bool,
+    },
     /// The page asks for permissions (`kinds`: camera, microphone, location, notifications, …); the shell answers
     /// with `answer_permission`.
     PermissionRequested {

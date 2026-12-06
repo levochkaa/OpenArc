@@ -27,6 +27,9 @@ struct Callbacks {
     password_submitted: extern "C" fn(*mut c_void, PageId, *const c_char, *const c_char, *const c_char),
     password_form_found: extern "C" fn(*mut c_void, PageId, *const c_char, *const c_char),
     download_updated: DownloadUpdated,
+    media_changed: extern "C" fn(*mut c_void, PageId, bool, bool, bool, bool, *const c_char),
+    picture_in_picture_changed: extern "C" fn(*mut c_void, PageId, bool),
+    capture_changed: extern "C" fn(*mut c_void, PageId, bool, bool),
 }
 
 type DownloadUpdated =
@@ -52,6 +55,9 @@ unsafe extern "C" {
     fn oa_chrome_page_command(page: PageId, command: c_int);
     fn oa_chrome_page_set_hidden(page: PageId, hidden: bool);
     fn oa_chrome_page_set_muted(page: PageId, muted: bool);
+    fn oa_chrome_page_control_media(page: PageId, action: *const c_char);
+    fn oa_chrome_page_set_media_volume(page: PageId, volume: f64);
+    fn oa_chrome_page_set_picture_in_picture(page: PageId, active: bool);
     fn oa_chrome_installed_extensions(profile_path: *const c_char) -> *mut c_char;
     fn oa_chrome_run_extension_action(profile_path: *const c_char, extension_id: *const c_char) -> *mut c_char;
     fn oa_chrome_free_string(value: *mut c_char);
@@ -123,6 +129,23 @@ extern "C" fn find_result(context: *mut c_void, page: PageId, matches: i64, acti
 }
 extern "C" fn audible_changed(context: *mut c_void, page: PageId, audible: bool) {
     sink(context)(PageEvent::AudibleChanged { page, audible });
+}
+extern "C" fn media_changed(
+    context: *mut c_void,
+    page: PageId,
+    audible: bool,
+    playing: bool,
+    paused: bool,
+    video: bool,
+    title: *const c_char,
+) {
+    sink(context)(PageEvent::MediaChanged { page, audible, playing, paused, video, title: text(title) });
+}
+extern "C" fn picture_in_picture_changed(context: *mut c_void, page: PageId, active: bool) {
+    sink(context)(PageEvent::PictureInPictureChanged { page, active });
+}
+extern "C" fn capture_changed(context: *mut c_void, page: PageId, video: bool, audio: bool) {
+    sink(context)(PageEvent::CaptureChanged { page, video, audio });
 }
 extern "C" fn permission_requested(
     context: *mut c_void,
@@ -219,6 +242,9 @@ pub fn run(args: &[String], sink: impl Fn(PageEvent) + 'static, ready: impl FnOn
         password_submitted,
         password_form_found,
         download_updated,
+        media_changed,
+        picture_in_picture_changed,
+        capture_changed,
     };
     // Chromium keeps argv for the whole process.
     let strings: &'static [CString] =
@@ -353,6 +379,25 @@ pub fn evaluate(page: PageId, script: &str, done: impl FnOnce(Option<String>) + 
 pub fn set_muted(page: PageId, muted: bool) {
     // SAFETY: an id the layer made, or one it ignores.
     unsafe { oa_chrome_page_set_muted(page, muted) }
+}
+
+/// A media control for the page's Media Session: "play", "pause", "previoustrack" or "nexttrack".
+pub fn control_media(page: PageId, action: &str) {
+    let action = CString::new(action).unwrap_or_default();
+    // SAFETY: an id the layer made, or one it ignores; the string lives through the call.
+    unsafe { oa_chrome_page_control_media(page, action.as_ptr()) }
+}
+
+/// The volume of the page's audio and video elements, from 0 to 1.
+pub fn set_media_volume(page: PageId, volume: f64) {
+    // SAFETY: an id the layer made, or one it ignores.
+    unsafe { oa_chrome_page_set_media_volume(page, volume) }
+}
+
+/// Puts the page's playing video in Picture in Picture, or takes it out.
+pub fn set_picture_in_picture(page: PageId, active: bool) {
+    // SAFETY: an id the layer made, or one it ignores.
+    unsafe { oa_chrome_page_set_picture_in_picture(page, active) }
 }
 
 /// Answers [`PageEvent::PermissionRequested`]: allow, block, or `None` to close the prompt unanswered.

@@ -257,6 +257,7 @@ mod library_icon;
 mod library_tray;
 mod live;
 pub(crate) mod media;
+mod mini_player;
 mod sidebar;
 mod split;
 
@@ -339,6 +340,9 @@ pub struct BrowserWindow {
     /// Tabs whose page makes sound now, and tabs silenced.
     audible: std::collections::HashSet<TabId>,
     muted: std::collections::HashSet<TabId>,
+    /// What the tabs play, and the mini players above the dock (`window/mini_player.rs`).
+    tab_media: crate::media::TabMedia,
+    mini_players: mini_player::MiniPlayers,
     /// This window, for what a pop-up of its own does to it.
     window_handle: Option<gpui::AnyWindowHandle>,
     sidebar_visible: bool,
@@ -497,6 +501,8 @@ impl BrowserWindow {
             row_captions: HashMap::new(),
             audible: Default::default(),
             muted: Default::default(),
+            tab_media: Default::default(),
+            mini_players: Default::default(),
             sidebar_visible: true,
             sidebar_hidden: Animated::new(0.),
             hover_sidebar: Animated::new(0.),
@@ -617,6 +623,8 @@ impl BrowserWindow {
 
     /// Shows the selected tab's page, creating it the first time, and hides the one shown before.
     fn show_current_tab(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let leaving = self.shown_page.and_then(|page| self.tabs_by_page.get(&page).cloned());
+        self.update_picture_in_picture(leaving, cx);
         let Some(tab) = self.session.shown_tab().cloned() else {
             if let Some(previous) = self.shown_page.take() {
                 self.engine.set_hidden(previous, true);
@@ -1168,6 +1176,7 @@ impl BrowserWindow {
                 self.closing.remove(&page);
                 if let Some(tab) = self.tabs_by_page.remove(&page) {
                     self.pages.remove(&tab);
+                    self.tab_media.forget(&tab);
                 }
             }
             PageEvent::Created(page) => {
@@ -1212,6 +1221,25 @@ impl BrowserWindow {
                     }
                 }
             }
+            PageEvent::MediaChanged { page, audible, playing, paused, video, title } => {
+                if let Some(tab) = tab_of(&page)
+                    && self.tab_media.media_changed(&tab, audible, playing, paused, video, title)
+                {
+                    self.picture_in_picture_ended(&tab, window, cx);
+                }
+            }
+            PageEvent::PictureInPictureChanged { page, active } => {
+                if let Some(tab) = tab_of(&page)
+                    && self.tab_media.picture_in_picture_changed(&tab, active)
+                {
+                    self.picture_in_picture_ended(&tab, window, cx);
+                }
+            }
+            PageEvent::CaptureChanged { page, video, audio } => {
+                if let Some(tab) = tab_of(&page) {
+                    self.tab_media.capture_changed(&tab, video || audio);
+                }
+            }
             PageEvent::Focused(page) => {
                 // A click in a pane's page focuses that pane.
                 if let Some(tab) = tab_of(&page)
@@ -1232,6 +1260,15 @@ impl BrowserWindow {
         self.session.select_tab(tab);
         self.show_current_tab(window, cx);
         self.schedule_save(cx);
+    }
+
+    /// The Picture in Picture window closed through its "back to tab": the tab shows, and the window comes forward.
+    fn picture_in_picture_ended(&mut self, tab: &str, window: &mut Window, cx: &mut Context<Self>) {
+        if self.session.shown_tab().is_some_and(|shown| shown.id() == tab) || self.session.tab(tab).is_none() {
+            return;
+        }
+        self.select_tab(tab, window, cx);
+        window.activate_window();
     }
 
     /// Mute or Unmute: the tab's page goes silent or plays again, as the AppKit row's speaker does.

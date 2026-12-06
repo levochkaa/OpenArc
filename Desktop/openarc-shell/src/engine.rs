@@ -39,6 +39,28 @@ pub enum PageEvent {
         page: PageId,
         audible: bool,
     },
+    /// What the page plays: `playing` while one of its players plays (or `paused` while one can resume), `video`
+    /// when one has a picture, `title` the Media Session's or empty. Engines that report only sound send
+    /// [`Self::AudibleChanged`].
+    MediaChanged {
+        page: PageId,
+        audible: bool,
+        playing: bool,
+        paused: bool,
+        video: bool,
+        title: String,
+    },
+    /// A video of the page went into Picture in Picture or came out.
+    PictureInPictureChanged {
+        page: PageId,
+        active: bool,
+    },
+    /// The page started or stopped recording the camera or the microphone.
+    CaptureChanged {
+        page: PageId,
+        video: bool,
+        audio: bool,
+    },
     /// A find in the page ([`PageEngine::find`]) counted `matches`; `active` is the selected one, from 1.
     FindResult {
         page: PageId,
@@ -80,6 +102,31 @@ pub enum PageEvent {
     AllClosed,
     /// A key kept with [`PageEngine::reserve_key`] was pressed in this page, which never saw it.
     ReservedKey(PageId, u32),
+}
+
+/// A media control the mini player sends a page, as its Media Session takes them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MediaAction {
+    Play,
+    Pause,
+    PreviousTrack,
+    NextTrack,
+    ToggleMicrophone,
+    ToggleCamera,
+}
+
+impl MediaAction {
+    /// The Media Session's name for it.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Play => "play",
+            Self::Pause => "pause",
+            Self::PreviousTrack => "previoustrack",
+            Self::NextTrack => "nexttrack",
+            Self::ToggleMicrophone => "togglemicrophone",
+            Self::ToggleCamera => "togglecamera",
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -173,6 +220,19 @@ pub trait PageEngine {
     }
     fn set_muted(&self, page: PageId, muted: bool) {
         let _ = (page, muted);
+    }
+    /// Plays, pauses or skips the page's media, or toggles its call's microphone or camera.
+    fn control_media(&self, page: PageId, action: MediaAction) {
+        let _ = (page, action);
+    }
+    /// The volume of the page's audio and video, from 0 to 1.
+    fn set_media_volume(&self, page: PageId, volume: f64) {
+        let _ = (page, volume);
+    }
+    /// Puts the page's playing video in Picture in Picture, or takes it out; [`PageEvent::PictureInPictureChanged`]
+    /// follows when it went.
+    fn set_picture_in_picture(&self, page: PageId, active: bool) {
+        let _ = (page, active);
     }
     /// Answers [`PageEvent::PermissionRequested`]: allow, block, or `None` to close the prompt unanswered.
     fn answer_permission(&self, prompt: u64, allowed: Option<bool>) {
@@ -351,6 +411,11 @@ impl ChromeEngine {
             Chrome::Opened { opener, page, url, foreground } => PageEvent::Opened { opener, page, url, foreground },
             Chrome::Focused(page) => PageEvent::Focused(page),
             Chrome::AudibleChanged { page, audible } => PageEvent::AudibleChanged { page, audible },
+            Chrome::MediaChanged { page, audible, playing, paused, video, title } => {
+                PageEvent::MediaChanged { page, audible, playing, paused, video, title }
+            }
+            Chrome::PictureInPictureChanged { page, active } => PageEvent::PictureInPictureChanged { page, active },
+            Chrome::CaptureChanged { page, video, audio } => PageEvent::CaptureChanged { page, video, audio },
             Chrome::FindResult { page, matches, active, final_update } => {
                 PageEvent::FindResult { page, matches, active, final_update }
             }
@@ -440,6 +505,15 @@ impl PageEngine for ChromeEngine {
     fn set_muted(&self, page: PageId, muted: bool) {
         openarc_chrome::set_muted(page, muted);
     }
+    fn control_media(&self, page: PageId, action: MediaAction) {
+        openarc_chrome::control_media(page, action.name());
+    }
+    fn set_media_volume(&self, page: PageId, volume: f64) {
+        openarc_chrome::set_media_volume(page, volume);
+    }
+    fn set_picture_in_picture(&self, page: PageId, active: bool) {
+        openarc_chrome::set_picture_in_picture(page, active);
+    }
 
     fn answer_permission(&self, prompt: u64, allowed: Option<bool>) {
         openarc_chrome::answer_permission(prompt, allowed);
@@ -491,6 +565,11 @@ impl EmbeddedChromeEngine {
             Chrome::Opened { opener, page, url, foreground } => PageEvent::Opened { opener, page, url, foreground },
             Chrome::Focused(page) => PageEvent::Focused(page),
             Chrome::AudibleChanged { page, audible } => PageEvent::AudibleChanged { page, audible },
+            Chrome::MediaChanged { page, audible, playing, paused, video, title } => {
+                PageEvent::MediaChanged { page, audible, playing, paused, video, title }
+            }
+            Chrome::PictureInPictureChanged { page, active } => PageEvent::PictureInPictureChanged { page, active },
+            Chrome::CaptureChanged { page, video, audio } => PageEvent::CaptureChanged { page, video, audio },
             Chrome::FindResult { page, matches, active, final_update } => {
                 PageEvent::FindResult { page, matches, active, final_update }
             }

@@ -33,6 +33,12 @@ typedef struct oa_chrome_callbacks {
   void (*download_updated)(void* context, oa_page_id page, uint32_t download, const char* file_name, const char* url,
                            const char* path, int64_t received_bytes, int64_t total_bytes, int64_t bytes_per_second,
                            int state);
+  /// What the page plays: `playing` while a player of it plays, `video` when one has a picture, `title` the
+  /// Media Session's or empty.
+  void (*media_changed)(void* context, oa_page_id page, bool audible, bool playing, bool paused, bool video,
+                        const char* title);
+  void (*picture_in_picture_changed)(void* context, oa_page_id page, bool active);
+  void (*capture_changed)(void* context, oa_page_id page, bool video, bool audio);
 } oa_chrome_callbacks;
 
 static oa_chrome_callbacks g_callbacks;
@@ -118,12 +124,24 @@ static oa_page_id Register(id<BrowserChromePage> page);
   if (g_callbacks.audible_changed) {
     g_callbacks.audible_changed(g_callbacks.context, self.pageID, audible);
   }
+  if (g_callbacks.media_changed) {
+    g_callbacks.media_changed(g_callbacks.context, self.pageID, audible, playing, paused, video, Text(title));
+  }
+}
+
+- (void)chromePage:(id)page didChangePictureInPicture:(BOOL)active {
+  if (g_callbacks.picture_in_picture_changed) {
+    g_callbacks.picture_in_picture_changed(g_callbacks.context, self.pageID, active);
+  }
 }
 
 - (void)webKitPage:(id)page didChangeFullscreen:(BOOL)fullscreen {
 }
 
 - (void)webKitPage:(id)page didChangeCaptureVideo:(BOOL)video audio:(BOOL)audio {
+  if (g_callbacks.capture_changed) {
+    g_callbacks.capture_changed(g_callbacks.context, self.pageID, video, audio);
+  }
 }
 
 - (void)webKitPage:(id)page didFindMatch:(BOOL)found {
@@ -405,6 +423,25 @@ void oa_chrome_page_evaluate(oa_page_id page,
 
 void oa_chrome_page_set_muted(oa_page_id page, bool muted) {
   [Page(page) setAudioMuted:muted];
+}
+
+/// A media control from the shell's mini player: "play", "pause", "previoustrack" or "nexttrack", as the page's
+/// Media Session takes them.
+void oa_chrome_page_control_media(oa_page_id page, const char* action) {
+  [Page(page) controlMedia:[NSString stringWithUTF8String:action ?: ""]];
+}
+
+/// The volume of the page's audio and video elements, from 0 to 1.
+void oa_chrome_page_set_media_volume(oa_page_id page, double volume) {
+  [Page(page) setMediaVolume:volume];
+}
+
+/// Puts the page's playing video in Picture in Picture, or takes it out.
+void oa_chrome_page_set_picture_in_picture(oa_page_id page, bool active) {
+  id<BrowserChromePage> chrome_page = Page(page);
+  if ([chrome_page respondsToSelector:@selector(setPictureInPicture:)]) {
+    [chrome_page setPictureInPicture:active];
+  }
 }
 
 void oa_chrome_page_set_hidden(oa_page_id page, bool hidden) {

@@ -347,7 +347,14 @@ impl BrowserWindow {
             }
         };
         let fade = self.render_library_tray_fade(background, window);
-        let tray = self.render_library_tray(self.sidebar_width - theme::SIDEBAR_OUTER_PADDING * 2., theme, window, cx);
+        let list_width = self.sidebar_width - theme::SIDEBAR_OUTER_PADDING * 2.;
+        let tray = self.render_library_tray(list_width, theme, window, cx);
+        // The mini players stand over the dock and the list ends above their collapsed rows; the tray covers them,
+        // and they fade with the list behind it.
+        let players = self.mini_player_items();
+        let reserved = Self::mini_players_reserved(&players);
+        let players_opacity = 1. - self.library_tray_fade().map_or(0., |(strength, _)| strength);
+        let players = self.render_mini_players(players, list_width, players_opacity, theme, window, cx);
         div()
             .id("browser.sidebar")
             .on_hover(cx.listener(|this, hovered: &bool, _, cx| {
@@ -367,9 +374,19 @@ impl BrowserWindow {
                     .flex_1()
                     .min_h_0()
                     .relative()
-                    .top(pager_drop)
-                    .pt(theme::SIDEBAR_LIST_TOP_SPACING)
-                    .child(pager)
+                    .flex()
+                    .flex_col()
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_h_0()
+                            .relative()
+                            .top(pager_drop)
+                            .pt(theme::SIDEBAR_LIST_TOP_SPACING)
+                            .child(pager),
+                    )
+                    .child(div().flex_none().h(reserved))
+                    .children(players)
                     .children(fade)
                     .children(tray),
             )
