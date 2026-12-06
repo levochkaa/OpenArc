@@ -346,6 +346,67 @@ import Testing
         #expect(far.offset == .zero && far.verticals.isEmpty && far.horizontals.isEmpty)
     }
 
+    @Test func aPastedAddressBecomesALinkCardThatFillsInWithinItsOwnUndoStep() throws {
+        #expect(BrowserEaselLink.address(in: " https://www.example.com/a?b=1 \n")?
+            .absoluteString == "https://www.example.com/a?b=1")
+        #expect(BrowserEaselLink.address(in: "see https://example.com") == nil)
+        #expect(BrowserEaselLink.address(in: "file:///tmp/a.png") == nil)
+        #expect(BrowserEaselLink.address(in: "example.com") == nil)
+
+        let editor = makeEditor()
+        let url = try #require(URL(string: "https://www.example.com/a"))
+        let id = editor.insertLink(url, center: CGPoint(x: 500, y: 300))
+        let inserted = try #require(editor.document.object(id))
+        #expect(inserted.frame.size == BrowserEaselLink.sizeWithoutPicture)
+        #expect(inserted.content.link?.host == "example.com")
+
+        var filled = try #require(inserted.content.link)
+        filled.title = "Example Domain"
+        filled.summary = "For documentation."
+        filled.fileName = "page.png"
+        editor.fillLink(filled, of: id)
+        let card = try #require(editor.document.object(id))
+        #expect(card.content.link == filled)
+        #expect(card.content.fileNames == ["page.png"])
+        #expect(card.frame.width == 320 && card.frame.height == 268, "A picture makes the card taller")
+
+        // A card whose address changed meanwhile keeps what it has.
+        var other = filled
+        other.urlString = "https://other.example/"
+        editor.fillLink(other, of: id)
+        #expect(editor.document.object(id)?.content.link == filled)
+
+        editor.undoManager.undo()
+        #expect(editor.document.object(id) == nil, "The fill joined the insert's step")
+        editor.undoManager.redo()
+        #expect(editor.document.object(id)?.content.link == filled)
+    }
+
+    @Test func aLinkCardSurvivesSavingWithAndWithoutItsPicture() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("easels-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let store = BrowserEaselStore(directory: directory)
+        var document = BrowserEaselDocument.new(id: "links", title: "Links", now: Date(timeIntervalSince1970: 0))
+        let png = try #require(BrowserEaselStoreTests.png())
+        let name = store.addImage(png, toEaselID: "links")
+        document.objects += [
+            BrowserEaselObject(
+                frame: CGRect(x: 0, y: 200, width: 320, height: 268),
+                content: .link(BrowserEaselLink(
+                    urlString: "https://example.com/", title: "Example", summary: "About", fileName: name,
+                )),
+            ),
+            BrowserEaselObject(
+                frame: CGRect(x: 400, y: 200, width: 320, height: 96),
+                content: .link(BrowserEaselLink(urlString: "https://example.org/", title: "https://example.org/")),
+            ),
+        ]
+        store.save(document)
+        let reopened = try #require(BrowserEaselStore(directory: directory).document(id: "links"))
+        #expect(reopened.objects == document.objects)
+        #expect(store.imageData(named: name, easelID: "links") != nil)
+    }
+
     @Test func severalObjectsSelectMoveAndDeleteTogether() throws {
         let editor = makeEditor()
         let first = editor.insertShape(.rectangle, from: CGPoint(x: 100, y: 200), to: CGPoint(x: 200, y: 300))

@@ -251,7 +251,8 @@ final class BrowserContentNSView: NSView {
         refreshEasels()
         refreshNotePages()
         model.drawNativePage = { [weak self] tabID, pixelWidth in
-            guard let self, let view = easelViews[tabID] as NSView? ?? notePages[tabID], !view.isHidden else { return nil }
+            guard let self, let view = easelViews[tabID] as NSView? ?? notePages[tabID],
+                  !view.isHidden else { return nil }
             return BrowserImageThumbnailer.viewSnapshot(of: view, maximumPixelWidth: pixelWidth)
         }
         model.onFocusNote = { [weak self] noteID, title in
@@ -462,6 +463,7 @@ final class BrowserContentNSView: NSView {
                 view.onDocumentChange = { [weak model] editor in model?.syncEaselTitle(tabID: id, editor: editor) }
                 view.onCapture = { [weak model] easelID in _ = model?.beginEaselCapture(easelID: easelID) }
                 view.onOpenCapture = { [weak model] capture in model?.openCapturedPage(capture) }
+                view.onOpenLink = { [weak model] url in model?.openURLInNewTab(url) }
                 view.refreshLiveCapture = { [weak model] capture, completion in
                     guard let model else { return completion(nil) }
                     model.refreshLiveCapture(capture, completion: completion)

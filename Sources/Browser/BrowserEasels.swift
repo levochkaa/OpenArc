@@ -258,6 +258,38 @@ struct BrowserEaselCapture: Codable, Equatable {
     var capturedAt: Date
 }
 
+// MARK: - BrowserEaselLink
+
+/// A pasted address shown as a card: the page's title, summary and picture,
+/// filled in once the page answers.
+struct BrowserEaselLink: Codable, Equatable {
+    /// A card's size in Easel points, with a picture and without one.
+    static let size = CGSize(width: 320, height: 268)
+    static let sizeWithoutPicture = CGSize(width: 320, height: 96)
+
+    var urlString: String
+    var title: String
+    var summary: String?
+    /// The page's picture in the Easel's folder, once fetched.
+    var fileName: String?
+
+    /// The site the card names under its title.
+    var host: String {
+        URL(string: urlString)?.host(percentEncoded: false).map { $0.hasPrefix("www.") ? String($0.dropFirst(4)) : $0 }
+            ?? urlString
+    }
+
+    /// The http or https address `string` holds alone, else nil.
+    static func address(in string: String) -> URL? {
+        let trimmed = string.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, !trimmed.contains(where: \.isWhitespace),
+              let url = URL(string: trimmed), let scheme = url.scheme?.lowercased(),
+              scheme == "http" || scheme == "https", url.host() != nil
+        else { return nil }
+        return url
+    }
+}
+
 // MARK: - BrowserEaselContent
 
 enum BrowserEaselContent: Codable, Equatable {
@@ -265,6 +297,7 @@ enum BrowserEaselContent: Codable, Equatable {
     case shape(BrowserEaselShape)
     case image(BrowserEaselImage)
     case capture(BrowserEaselCapture)
+    case link(BrowserEaselLink)
 
     // MARK: Internal
 
@@ -292,11 +325,20 @@ enum BrowserEaselContent: Codable, Equatable {
         }
     }
 
+    var link: BrowserEaselLink? {
+        if case .link(let link) = self {
+            link
+        } else {
+            nil
+        }
+    }
+
     /// Pictures the object keeps in the Easel's folder.
     var fileNames: [String] {
         switch self {
         case .image(let image): [image.fileName]
         case .capture(let capture): [capture.fileName]
+        case .link(let link): link.fileName.map { [$0] } ?? []
         default: []
         }
     }
@@ -927,6 +969,39 @@ enum BrowserEaselHandle: Equatable {
         ))
     }
 
+    /// A card for `url` with its address as the title until the page answers.
+    @discardableResult func insertLink(_ url: URL, center: CGPoint) -> String {
+        let link = BrowserEaselLink(urlString: url.absoluteString, title: url.absoluteString)
+        let size = BrowserEaselLink.sizeWithoutPicture
+        return insert(BrowserEaselObject(
+            frame: CGRect(
+                x: center.x - size.width / 2,
+                y: center.y - size.height / 2,
+                width: size.width,
+                height: size.height,
+            ),
+            content: .link(link),
+        ))
+    }
+
+    /// The page of a link card answered: its title, summary and picture join the
+    /// card in the step that inserted it, and a picture makes the card taller.
+    func fillLink(_ link: BrowserEaselLink, of id: String) {
+        guard let index = document.index(of: id), let old = document.objects[index].content.link,
+              old.urlString == link.urlString, old != link
+        else { return }
+        var next = document
+        next.objects[index].content = .link(link)
+        if old.fileName == nil, link.fileName != nil {
+            let frame = next.objects[index].frame
+            next.objects[index].frame.size
+                .height = (frame.width * BrowserEaselLink.size.height / BrowserEaselLink.size.width)
+                .rounded()
+        }
+        document = next
+        onChange?(document)
+    }
+
     func deleteSelection() {
         let ids = Set(selectedObjectIDs)
         guard !ids.isEmpty else { return }
@@ -1183,7 +1258,75 @@ enum BrowserEaselHandle: Equatable {
             (isDark ? NSColor(white: 0.41, alpha: 1) : NSColor(white: 0, alpha: 0.1)).setStroke()
             border.lineWidth = 1
             border.stroke()
+        case .link(let link):
+            drawLinkCard(
+                link,
+                picture: link.fileName.flatMap { store?.image(named: $0, easelID: document.id) },
+                in: rect,
+                scale: scale,
+                isDark: isDark,
+            )
         }
+    }
+
+    /// A pasted address: the page's picture across the top, then its site, title and summary.
+    static func drawLinkCard(
+        _ link: BrowserEaselLink,
+        picture: NSImage?,
+        in rect: CGRect,
+        scale: CGFloat,
+        isDark: Bool,
+    ) {
+        let radius = cardRadius * scale
+        let card = NSBezierPath(roundedRect: rect, xRadius: radius, yRadius: radius)
+        (isDark ? NSColor(white: 0.16, alpha: 1) : NSColor.white).setFill()
+        card.fill()
+        let inset = 12 * scale
+        var top = rect.minY
+        if let picture {
+            let pictureHeight = min(rect.width * 9 / 16, max(rect.height - 88 * scale, 0))
+            NSGraphicsContext.saveGraphicsState()
+            card.addClip()
+            drawPicture(
+                picture,
+                in: CGRect(x: rect.minX, y: rect.minY, width: rect.width, height: pictureHeight),
+                isDark: isDark,
+                radius: 0,
+            )
+            NSGraphicsContext.restoreGraphicsState()
+            top += pictureHeight
+        }
+        top += inset - 2 * scale
+        let width = max(rect.width - inset * 2, 1)
+        let secondary = isDark ? NSColor(white: 1, alpha: 0.55) : NSColor(white: 0, alpha: 0.5)
+        func line(_ string: String, font: NSFont, color: NSColor, lines: Int) {
+            guard !string.isEmpty, top < rect.maxY - inset / 2 else { return }
+            let paragraph = NSMutableParagraphStyle()
+            paragraph.lineBreakMode = .byWordWrapping
+            let text = NSAttributedString(
+                string: string,
+                attributes: [.font: font, .foregroundColor: color, .paragraphStyle: paragraph],
+            )
+            let lineHeight = ceil(font.ascender - font.descender + font.leading)
+            let fitting = text.boundingRect(
+                with: CGSize(width: width, height: lineHeight * CGFloat(lines)),
+                options: [.usesLineFragmentOrigin, .usesFontLeading],
+            )
+            let height = min(ceil(fitting.height), lineHeight * CGFloat(lines), rect.maxY - inset / 2 - top)
+            text.draw(
+                with: CGRect(x: rect.minX + inset, y: top, width: width, height: height),
+                options: [.usesLineFragmentOrigin, .usesFontLeading, .truncatesLastVisibleLine],
+            )
+            top += height + 3 * scale
+        }
+        line(link.host, font: .systemFont(ofSize: 11 * scale, weight: .medium), color: secondary, lines: 1)
+        let ink = isDark ? NSColor.white : NSColor.black
+        line(link.title, font: .systemFont(ofSize: 14 * scale, weight: .semibold), color: ink, lines: 2)
+        line(link.summary ?? "", font: .systemFont(ofSize: 12 * scale), color: secondary, lines: 3)
+        (isDark ? NSColor(white: 0.41, alpha: 1) : NSColor(white: 0, alpha: 0.1)).setStroke()
+        let border = NSBezierPath(roundedRect: rect.insetBy(dx: 0.5, dy: 0.5), xRadius: radius, yRadius: radius)
+        border.lineWidth = 1
+        border.stroke()
     }
 
     static func drawShape(

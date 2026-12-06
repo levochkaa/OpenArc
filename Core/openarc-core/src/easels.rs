@@ -118,12 +118,23 @@ pub struct CoreEaselCapture {
     pub captured_at: f64,
 }
 
+/// A pasted address shown as a card: the page's title, summary and picture.
+#[derive(Clone, Debug, PartialEq, uniffi::Record)]
+pub struct CoreEaselLink {
+    pub url_string: String,
+    pub title: String,
+    pub summary: Option<String>,
+    /// The page's picture in the Easel's folder, once fetched.
+    pub file_name: Option<String>,
+}
+
 #[derive(Clone, Debug, PartialEq, uniffi::Enum)]
 pub enum CoreEaselContent {
     Text { text: CoreEaselText },
     Shape { shape: CoreEaselShape },
     Image { image: CoreEaselImage },
     Capture { capture: CoreEaselCapture },
+    Link { link: CoreEaselLink },
 }
 
 #[derive(Clone, Debug, PartialEq, uniffi::Record)]
@@ -268,6 +279,7 @@ fn file_names(content: &CoreEaselContent) -> Vec<&str> {
     match content {
         CoreEaselContent::Image { image } => vec![image.file_name.as_str()],
         CoreEaselContent::Capture { capture } => vec![capture.file_name.as_str()],
+        CoreEaselContent::Link { link } => link.file_name.as_deref().into_iter().collect(),
         _ => Vec::new(),
     }
 }
@@ -374,6 +386,14 @@ fn content(value: &Value) -> json::Decoded<CoreEaselContent> {
                 captured_at: keys.decode("capturedAt", iso_date)?,
             },
         },
+        "link" => CoreEaselContent::Link {
+            link: CoreEaselLink {
+                url_string: keys.decode("urlString", json::string)?,
+                title: keys.decode("title", json::string)?,
+                summary: keys.decode_if_present("summary", json::string)?,
+                file_name: keys.decode_if_present("fileName", json::string)?,
+            },
+        },
         _ => return json::error("unknown content"),
     })
 }
@@ -450,6 +470,15 @@ fn content_json(content: &CoreEaselContent) -> Json {
                 .put("region", rect_json(&capture.region))
                 .put("isLive", Json::Bool(capture.is_live))
                 .put("capturedAt", Json::string(&date_string(capture.captured_at)))
+                .build(),
+        ),
+        CoreEaselContent::Link { link } => (
+            "link",
+            Object::new()
+                .put("urlString", Json::string(&link.url_string))
+                .put("title", Json::string(&link.title))
+                .put_some("summary", link.summary.as_deref().map(Json::string))
+                .put_some("fileName", link.file_name.as_deref().map(Json::string))
                 .build(),
         ),
     };

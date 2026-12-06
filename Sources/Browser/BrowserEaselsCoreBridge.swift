@@ -144,6 +144,10 @@ extension BrowserEaselContent {
                     region: CGRect(capture.region), isLive: capture.isLive,
                     capturedAt: Date(timeIntervalSinceReferenceDate: capture.capturedAt),
                 ))
+            case .link(let link):
+                .link(BrowserEaselLink(
+                    urlString: link.urlString, title: link.title, summary: link.summary, fileName: link.fileName,
+                ))
             }
     }
 
@@ -163,6 +167,10 @@ extension BrowserEaselContent {
                 fileName: capture.fileName, urlString: capture.urlString, title: capture.title,
                 region: capture.region.easelCore, isLive: capture.isLive,
                 capturedAt: capture.capturedAt.timeIntervalSinceReferenceDate,
+            ))
+        case .link(let link):
+            .link(link: .init(
+                urlString: link.urlString, title: link.title, summary: link.summary, fileName: link.fileName,
             ))
         }
     }

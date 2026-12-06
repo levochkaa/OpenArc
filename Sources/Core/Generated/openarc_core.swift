@@ -11263,6 +11263,77 @@ public func FfiConverterTypeCoreEaselImage_lift(_ buf: RustBuffer) throws -> Cor
 }
 
 
+/**
+ * A pasted address shown as a card: the page's title, summary and picture.
+ */
+public struct CoreEaselLink: Equatable, Hashable {
+    public var urlString: String
+    public var title: String
+    public var summary: String?
+    /**
+     * The page's picture in the Easel's folder, once fetched.
+     */
+    public var fileName: String?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(urlString: String, title: String, summary: String?, 
+        /**
+         * The page's picture in the Easel's folder, once fetched.
+         */fileName: String?) {
+        self.urlString = urlString
+        self.title = title
+        self.summary = summary
+        self.fileName = fileName
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreEaselLink: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreEaselLink: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreEaselLink {
+        return
+            try CoreEaselLink(
+                urlString: FfiConverterString.read(from: &buf), 
+                title: FfiConverterString.read(from: &buf), 
+                summary: FfiConverterOptionString.read(from: &buf), 
+                fileName: FfiConverterOptionString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreEaselLink, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.urlString, into: &buf)
+        FfiConverterString.write(value.title, into: &buf)
+        FfiConverterOptionString.write(value.summary, into: &buf)
+        FfiConverterOptionString.write(value.fileName, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreEaselLink_lift(_ buf: RustBuffer) throws -> CoreEaselLink {
+    return try FfiConverterTypeCoreEaselLink.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreEaselLink_lower(_ value: CoreEaselLink) -> RustBuffer {
+    return FfiConverterTypeCoreEaselLink.lower(value)
+}
+
+
 public struct CoreEaselObject: Equatable, Hashable {
     public var id: String
     /**
@@ -24576,6 +24647,8 @@ public enum CoreEaselContent: Equatable, Hashable {
     )
     case capture(capture: CoreEaselCapture
     )
+    case link(link: CoreEaselLink
+    )
 
 
 
@@ -24609,6 +24682,9 @@ public struct FfiConverterTypeCoreEaselContent: FfiConverterRustBuffer {
         case 4: return .capture(capture: try FfiConverterTypeCoreEaselCapture.read(from: &buf)
         )
         
+        case 5: return .link(link: try FfiConverterTypeCoreEaselLink.read(from: &buf)
+        )
+        
         default: throw UniffiInternalError.unexpectedEnumCase
         }
     }
@@ -24635,6 +24711,11 @@ public struct FfiConverterTypeCoreEaselContent: FfiConverterRustBuffer {
         case let .capture(capture):
             writeInt(&buf, Int32(4))
             FfiConverterTypeCoreEaselCapture.write(capture, into: &buf)
+            
+        
+        case let .link(link):
+            writeInt(&buf, Int32(5))
+            FfiConverterTypeCoreEaselLink.write(link, into: &buf)
             
         }
     }

@@ -20,6 +20,7 @@ import UniformTypeIdentifiers
     var onDocumentChange: ((BrowserEaselEditor) -> Void)?
     var onCapture: ((String) -> Void)?
     var onOpenCapture: ((BrowserEaselCapture) -> Void)?
+    var onOpenLink: ((URL) -> Void)?
     /// Asks the page of a live capture for a new picture.
     var refreshLiveCapture: ((BrowserEaselCapture, @escaping @MainActor (Data?) -> Void) -> Void)?
 
@@ -73,6 +74,7 @@ import UniformTypeIdentifiers
         canvas.onToolChange = { [weak self] tool in self?.toolbar.selectedTool = tool }
         canvas.onDocumentChange = { [weak self] in self?.documentChanged() }
         canvas.onOpenCapture = { [weak self] capture in self?.onOpenCapture?(capture) }
+        canvas.onOpenLink = { [weak self] url in self?.onOpenLink?(url) }
         toolbar.onSelectTool = { [weak self] tool in self?.canvas.select(tool: tool) }
         toolbar.onCapture = { [weak self] in
             guard let self else { return }
@@ -279,6 +281,7 @@ import UniformTypeIdentifiers
     var onToolChange: ((BrowserEaselTool) -> Void)?
     var onDocumentChange: (() -> Void)?
     var onOpenCapture: ((BrowserEaselCapture) -> Void)?
+    var onOpenLink: ((URL) -> Void)?
 
     private let store: BrowserEaselStore
     private let colorPicker = BrowserEaselColorPicker()
@@ -315,7 +318,7 @@ import UniformTypeIdentifiers
         self.store = store
         super.init(frame: .zero)
         wantsLayer = true
-        registerForDraggedTypes([.fileURL, .png, .tiff])
+        registerForDraggedTypes([.fileURL, .URL, .png, .tiff])
         setAccessibilityElement(true)
         setAccessibilityRole(.layoutArea)
         setAccessibilityLabel(BrowserStrings.easelCanvasLabel)
@@ -405,6 +408,10 @@ import UniformTypeIdentifiers
                     beginGroupMove(from: point)
                 } else {
                     editor.selectedObjectID = id
+                    if event.clickCount == 2, let link = object.content.link, let url = URL(string: link.urlString) {
+                        onOpenLink?(url)
+                        return
+                    }
                     if event.clickCount == 1, object.content.capture != nil,
                        captureOpenRect(object.frame).contains(point)
                     {
@@ -638,7 +645,8 @@ import UniformTypeIdentifiers
 
     override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
         let point = documentPoint(convert(sender.draggingLocation, from: nil))
-        return insertImages(from: sender.draggingPasteboard, at: point)
+        if insertImages(from: sender.draggingPasteboard, at: point) { return true }
+        return insertLinks(from: sender.draggingPasteboard, at: point)
     }
 
     @objc override func selectAll(_: Any?) {
@@ -650,6 +658,19 @@ import UniformTypeIdentifiers
 
     private static func rect(_ from: CGPoint, _ to: CGPoint) -> CGRect {
         CGRect(x: min(from.x, to.x), y: min(from.y, to.y), width: abs(to.x - from.x), height: abs(to.y - from.y))
+    }
+
+    /// A page's picture at most 1200 pixels on its long side, as PNG.
+    private static func linkPicture(at url: URL) async -> Data? {
+        var request = URLRequest(url: url, timeoutInterval: 10)
+        request.setValue(BrowserLinkFetch.userAgent, forHTTPHeaderField: "User-Agent")
+        guard let (data, response) = try? await BrowserLinkFetch.session.data(for: request),
+              (response as? HTTPURLResponse).map({ (200..<300).contains($0.statusCode) }) ?? false,
+              data.count <= 8_000_000,
+              let image = BrowserImageThumbnailer.image(data: data, maximumPixelSize: 1200),
+              let tiff = image.tiffRepresentation
+        else { return nil }
+        return NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:])
     }
 
     func layoutForWidth(_ width: CGFloat, visibleHeight: CGFloat) {
@@ -1160,6 +1181,14 @@ import UniformTypeIdentifiers
     private func objectMenu(_ id: String) -> NSMenu {
         let menu = BrowserNativeMenus.menu()
         guard let editor, let object = editor.document.object(id) else { return menu }
+        if let link = object.content.link, let url = URL(string: link.urlString) {
+            BrowserNativeMenus.add(BrowserStrings.easelOpenPage, to: menu) { [weak self] in self?.onOpenLink?(url) }
+            BrowserNativeMenus.add(BrowserStrings.easelCopyPageLink, to: menu) {
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(link.urlString, forType: .string)
+            }
+            menu.addItem(.separator())
+        }
         if let capture = object.content.capture {
             BrowserNativeMenus
                 .add(BrowserStrings.easelOpenPage, to: menu) { [weak self] in self?.onOpenCapture?(capture) }
@@ -1243,6 +1272,7 @@ import UniformTypeIdentifiers
                 {
                     pasteboard.setData(data, forType: .png)
                 }
+            case .link(let link): pasteboard.setString(link.urlString, forType: .string)
             case .shape: break
             }
         }
@@ -1277,6 +1307,9 @@ import UniformTypeIdentifiers
                     case .capture(var capture):
                         capture.fileName = name
                         object.content = .capture(capture)
+                    case .link(var link):
+                        link.fileName = name
+                        object.content = .link(link)
                     default: break
                     }
                 }
@@ -1289,11 +1322,52 @@ import UniformTypeIdentifiers
             return
         }
         if insertImages(from: pasteboard, at: center) { return }
+        if insertLinks(from: pasteboard, at: center) { return }
         if let string = pasteboard.string(forType: .string)?.trimmingCharacters(in: .whitespacesAndNewlines),
            !string.isEmpty
         {
             let id = editor.insertText(at: CGPoint(x: center.x - 150, y: center.y), string: string)
             editor.fitTextHeight(of: id)
+        }
+    }
+
+    /// Web addresses become link cards that fill in from their pages.
+    @discardableResult private func insertLinks(from pasteboard: NSPasteboard, at point: CGPoint) -> Bool {
+        guard let editor else { return false }
+        var urls = (pasteboard.readObjects(forClasses: [NSURL.self]) as? [URL] ?? []).filter { !$0.isFileURL }
+        if urls.isEmpty, let string = pasteboard.string(forType: .string),
+           let url = BrowserEaselLink.address(in: string)
+        {
+            urls = [url]
+        }
+        urls = urls.compactMap { BrowserEaselLink.address(in: $0.absoluteString) }
+        var offset: CGFloat = 0
+        for url in urls {
+            let id = editor.insertLink(url, center: CGPoint(x: point.x + offset, y: point.y + offset))
+            fetchLink(url, objectID: id)
+            offset += 20
+        }
+        return !urls.isEmpty
+    }
+
+    private func fetchLink(_ url: URL, objectID: String) {
+        let easelID = editor?.document.id
+        Task { @MainActor [weak self] in
+            guard let html = await BrowserLinkFetch.html(at: url) else { return }
+            let page = BrowserMaxText.pageContent(fromHTML: html, baseURL: url)
+            var link = BrowserEaselLink(
+                urlString: url.absoluteString,
+                title: page.title ?? BrowserEaselLink(urlString: url.absoluteString, title: "").host,
+                summary: page.description,
+            )
+            if let imageURL = page.imageURL, let png = await Self.linkPicture(at: imageURL),
+               let self, let easelID, editor?.document.id == easelID
+            {
+                link.fileName = store.addImage(png, toEaselID: easelID)
+            }
+            guard let self, let editor, editor.document.id == easelID else { return }
+            editor.fillLink(link, of: objectID)
+            needsDisplay = true
         }
     }
 

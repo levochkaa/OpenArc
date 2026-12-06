@@ -70,3 +70,32 @@ fn easels_match_the_swift_ones() {
     }
     assert!(failures.is_empty(), "{} mismatches:\n{}", failures.len(), failures[..failures.len().min(6)].join("\n"));
 }
+
+#[test]
+fn a_link_card_reads_back_as_written_with_and_without_its_picture() {
+    let link = |file_name: Option<&str>, summary: Option<&str>| CoreEaselObject {
+        id: "L".into(),
+        frame: CoreEaselRect { x: 10.0, y: 20.0, width: 320.0, height: 260.0 },
+        content: CoreEaselContent::Link {
+            link: CoreEaselLink {
+                url_string: "https://example.com/a?b=1".into(),
+                title: "Example".into(),
+                summary: summary.map(Into::into),
+                file_name: file_name.map(Into::into),
+            },
+        },
+    };
+    let document = CoreEaselDocument {
+        id: "E".into(),
+        palette: CoreEaselPalette::Vibrant,
+        uses_alignment_guides: true,
+        created_at: 0.0,
+        modified_at: 0.0,
+        objects: vec![link(Some("a.png"), Some("About it")), link(None, None)],
+    };
+    let data = easel_document_write(document.clone()).unwrap();
+    let text = String::from_utf8(data.0.clone()).unwrap();
+    assert!(text.contains(r#""link":{"_0":{"fileName":"a.png","summary":"About it","title":"Example""#), "{text}");
+    assert!(!text.contains(r#""fileName":null"#), "{text}");
+    assert_eq!(easel_document_read(data), Some(document));
+}
