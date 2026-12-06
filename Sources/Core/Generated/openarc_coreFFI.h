@@ -1939,6 +1939,17 @@ RustBuffer uniffi_openarc_core_fn_func_core_agent_quiet_poll_script(RustBuffer k
 RustBuffer uniffi_openarc_core_fn_func_core_agent_quiet_watch_script(RustBuffer key, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_AGENT_READ_BUDGET
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_AGENT_READ_BUDGET
+uint32_t uniffi_openarc_core_fn_func_core_agent_read_budget(RustCallStatus *_Nonnull out_status
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_AGENT_READ_SCRIPT
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_AGENT_READ_SCRIPT
+RustBuffer uniffi_openarc_core_fn_func_core_agent_read_script(int8_t with_links, uint32_t maximum, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_AGENT_REF_DRIFTED
 #define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_AGENT_REF_DRIFTED
 int8_t uniffi_openarc_core_fn_func_core_agent_ref_drifted(RustBuffer role_was, RustBuffer name_was, RustBuffer role_now, RustBuffer name_now, RustCallStatus *_Nonnull out_status
@@ -4856,6 +4867,18 @@ uint16_t uniffi_openarc_core_checksum_func_core_agent_quiet_poll_script(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_AGENT_QUIET_WATCH_SCRIPT
 #define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_AGENT_QUIET_WATCH_SCRIPT
 uint16_t uniffi_openarc_core_checksum_func_core_agent_quiet_watch_script(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_AGENT_READ_BUDGET
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_AGENT_READ_BUDGET
+uint16_t uniffi_openarc_core_checksum_func_core_agent_read_budget(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_AGENT_READ_SCRIPT
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_AGENT_READ_SCRIPT
+uint16_t uniffi_openarc_core_checksum_func_core_agent_read_script(void
     
 );
 #endif

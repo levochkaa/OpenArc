@@ -240,8 +240,8 @@ fn parse(arguments: &[String]) -> Result<(String, Map<String, Value>, bool), Str
                     params.insert("ms".into(), number(swift_double(value).unwrap_or(0.0), argument)?);
                 }
             }
-            "--annotate" | "--background" | "--close" | "--diff" | "--full" | "--landscape" | "--mobile"
-            | "--reset" | "-i" => flags.push(argument),
+            "--annotate" | "--background" | "--close" | "--diff" | "--full" | "--landscape" | "--links"
+            | "--mobile" | "--reset" | "-i" => flags.push(argument),
             "--no-changes" => {
                 params.insert("changes".into(), false.into());
             }
@@ -306,7 +306,17 @@ fn parse(arguments: &[String]) -> Result<(String, Map<String, Value>, bool), Str
                 params.insert("full".into(), true.into());
             }
         }
-        "read" | "wait" => {
+        "read" if args.first().is_some_and(|first| first.starts_with("http://") || first.starts_with("https://")) => {
+            params.insert("urls".into(), strings(0));
+            read_flags(&mut params, &flags);
+        }
+        "read" => {
+            if let Some(selector) = args.first() {
+                params.insert("selector".into(), (*selector).into());
+            }
+            read_flags(&mut params, &flags);
+        }
+        "wait" => {
             if let Some(selector) = args.first() {
                 params.insert("selector".into(), (*selector).into());
             }
@@ -594,6 +604,15 @@ fn batch_output(value: &Value) -> String {
         }
     }
     text
+}
+
+/// `read --links` and `read --full`, sent only when given, as the Swift tool sent `read` without them.
+fn read_flags(params: &mut Map<String, Value>, flags: &[&str]) {
+    for (flag, key) in [("--links", "links"), ("--full", "full")] {
+        if flags.contains(&flag) {
+            params.insert(key.into(), true.into());
+        }
+    }
 }
 
 // MARK: - Output as Foundation printed it
@@ -1084,6 +1103,15 @@ mod tests {
                 Err(message) => json!({"error": message}),
             };
             let mut wanted = updated_texts(&want["parse"]);
+            // Flags the Swift tool read and ignored, which `read` and `snapshot` take today.
+            let mut parsed = parsed;
+            for key in ["full", "links"] {
+                if wanted.pointer(&format!("/params/{key}")).is_none()
+                    && let Some(params) = parsed.get_mut("params").and_then(Value::as_object_mut)
+                {
+                    params.remove(key);
+                }
+            }
             if let Some(params) = wanted.get("params").and_then(Value::as_str) {
                 wanted["params"] = normalized(serde_json::from_str(params).unwrap());
             }

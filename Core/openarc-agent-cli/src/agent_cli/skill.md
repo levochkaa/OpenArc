@@ -22,6 +22,8 @@ enough. Refs stay valid on the same page.
   `openarc here` takes the person's current page when they mean it, and `openarc tabs`
   lists the others for `--tab <id>`. Close your tabs with `openarc close`; you can't close
   theirs, and yours close by themselves after 15 minutes without a command.
+- To read a page's content, `openarc read` prints its main text laid out (headings, lists,
+  table rows, menus folded); `openarc read <url> <url>` reads several addresses at once.
 - Reading, cheapest first: `snapshot -i`, `snapshot`, `snapshot <@ref|selector>` for one
   part, `read`, `screenshot --annotate` to see refs on the picture.
 - Before asking the person about earlier context, look it up: `openarc history <words>`

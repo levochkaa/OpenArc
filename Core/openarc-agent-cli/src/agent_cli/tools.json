@@ -221,10 +221,25 @@
       ]
     },
     {
-      "description" : "The page's text.",
+      "description" : "The page's main content as text: headings marked with #, list items, a table row per line, menus folded into one line. Cheaper than a snapshot for reading; a selector gives one element's text.",
       "method" : "read",
       "name" : "browser_read",
       "properties" : {
+        "full" : {
+          "description" : "More than the first 40,000 characters.",
+          "type" : "boolean"
+        },
+        "links" : {
+          "description" : "Keep links' addresses, as [text](url).",
+          "type" : "boolean"
+        },
+        "urls" : {
+          "description" : "Read these addresses instead, each in a background tab closed after.",
+          "items" : {
+            "type" : "string"
+          },
+          "type" : "array"
+        },
         "selector" : {
           "description" : "A CSS selector, if there is no ref.",
           "type" : "string"

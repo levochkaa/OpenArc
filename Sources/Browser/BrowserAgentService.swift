@@ -686,15 +686,48 @@ struct BrowserAgentError: Error {
 
     // MARK: Reading
 
+    /// A page's text: one element's with a selector, else the page's main content as `core_agent_read_script`
+    /// lays it out. `urls` reads each address in a tab of its own in the background, closed after.
     private func read(_ params: [String: Any]) async throws -> [String: Any] {
+        if let urls = params["urls"] as? [String], !urls.isEmpty {
+            return try await readPages(urls, params)
+        }
         let (model, tab) = try await loadedTarget(params)
-        let selector = params["selector"] as? String
-        let source = selector.flatMap { Self.javaScriptLiteral($0) }.map { "document.querySelector(\($0))" }
-            ?? "document.body"
-        let text = try await run(model, tab.id, script: "(\(source)||{}).innerText||''") as? String ?? ""
+        let limit = params["full"] as? Bool == true ? UInt32(BrowserAgentSnapshot.maximumLength) : coreAgentReadBudget()
+        let text: String
+        if let selector = (params["selector"] as? String).flatMap(Self.javaScriptLiteral) {
+            text = try await run(model, tab.id, script: "(document.querySelector(\(selector))||{}).innerText||''")
+                as? String ?? ""
+        } else {
+            let script = coreAgentReadScript(withLinks: params["links"] as? Bool == true, maximum: limit)
+            text = try await run(model, tab.id, script: script) as? String ?? ""
+        }
         var result = pageSummary(model, tab.id)
-        result["text"] = String(text.prefix(BrowserAgentSnapshot.maximumLength))
+        result["text"] = String(text.prefix(Int(limit)))
         return result
+    }
+
+    private func readPages(_ urls: [String], _ params: [String: Any]) async throws -> [String: Any] {
+        var sections = [String]()
+        for address in urls {
+            var opened = params
+            opened["url"] = address
+            opened["background"] = true
+            // A plain read: no session takes this tab as its own.
+            opened["session"] = nil
+            let page = try await open(opened)
+            guard let id = page["tab"] as? String else { continue }
+            defer {
+                if let (model, _) = tab(id) { model.closeTab(id: id) }
+            }
+            var reading = params
+            reading["urls"] = nil
+            reading["tab"] = id
+            let result = try await read(reading)
+            let title = result["title"] as? String ?? ""
+            sections.append("## \(title) — \(result["url"] as? String ?? address)\n\(result["text"] as? String ?? "")")
+        }
+        return ["text": sections.joined(separator: "\n\n")]
     }
 
     private func screenshot(_ params: [String: Any]) async throws -> [String: Any] {

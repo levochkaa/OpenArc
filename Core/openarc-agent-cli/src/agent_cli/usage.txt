@@ -18,7 +18,11 @@ Reading
                            target narrows it to one element, --diff prints what changed
                            since the last snapshot. A long page is cut to about 12,000
                            characters, controls first; --full prints all of it
-  read [selector]          Page text
+  read [selector] [--links] [--full]
+                           The page's main content: headings, lists, a table row per line,
+                           menus folded; --links keeps addresses. A selector prints that
+                           element's text
+  read <url...>            Read addresses in background tabs, closed after
   screenshot [path] [--full] [--annotate] [--element <target>]
                            --annotate draws each ref's box and name on the picture
   pdf [path] [--landscape] Print the page to a PDF

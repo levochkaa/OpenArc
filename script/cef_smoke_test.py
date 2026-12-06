@@ -890,6 +890,7 @@ class SmokeTest:
         self.check("agent-actions", self.check_agent_actions)
         self.check("agent-changes", self.check_agent_changes)
         self.check("agent-sessions", self.check_agent_sessions)
+        self.check("agent-read", self.check_agent_read)
         self.check("extension-sees-tabs", self.check_extension_tabs, needs=("chromium-extensions", "extension-tab-list"))
         self.check("passkeys", self.check_passkeys, needs=("webauthn",))
         self.check("media-devices", self.check_media_devices)
@@ -1516,6 +1517,33 @@ class SmokeTest:
         return {"evidence": "a new agent had no tab; `open` stayed in the background as its tab; it couldn't close "
                             "the person's tab; a second agent didn't see it and took the person's page with "
                             "`here`; `close` closed only the agent's tab", **details}
+
+    def check_agent_read(self) -> dict:
+        """`read` prints the main content laid out for an agent, and reads several addresses in background tabs."""
+        tab = self.open_tab("agent-read", self.server.url("read.html"))
+        text = self.instance.cli("read", "--tab", tab, "--links").get("text") or ""
+        wanted = ["scope: the page shows 1–20 of 340", "# Results", "- Brass desk lamp", "| Name | Price |",
+                  "| Brass desk lamp | $40 |", "[buying guide](" + self.server.url("guide") + ")"]
+        missing = [line for line in wanted if line not in text]
+        if "Hidden text" in text or "Shop" in text:
+            missing.append("left out: the hidden paragraph and the menu outside the main content")
+        before = {t["id"] for t in self.instance.cli("tabs")}
+        pages = self.instance.cli("read", self.server.url("read.html"), self.server.url("agent.html")).get("text") or ""
+        # A tab closes a moment after it is asked to.
+        after = wait_until(lambda: (lambda ids: ids if ids == before else None)(
+            {t["id"] for t in self.instance.cli("tabs")}), 5, 0.25) or {t["id"] for t in self.instance.cli("tabs")}
+        if pages.count("## ") != 2 or "# Agent actions" not in pages:
+            missing.append(f"two pages read: {pages[:300]!r}")
+        if after != before:
+            missing.append("the reading tabs stayed open")
+        self.instance.cli("close", tab)
+        details = {"method": "read.html: a 6-link menu, a main element with a heading, a pagination line, a list, "
+                             "a table, a link and a hidden paragraph", "text": text, "pages": pages[:600]}
+        if missing:
+            raise CheckFailed(f"read missed: {missing}", details)
+        return {"evidence": "read printed the scope line, the heading, list items, table rows and the linked "
+                            "address, left out the menu and hidden text, and read two addresses in tabs it "
+                            "closed", **details}
 
     def check_extension_tabs(self) -> dict:
         tab = self.start_tab()

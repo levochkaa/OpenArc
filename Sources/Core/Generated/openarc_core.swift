@@ -38324,6 +38324,27 @@ public func coreAgentQuietWatchScript(key: String) -> String  {
     )
 })
 }
+public func coreAgentReadBudget() -> UInt32  {
+    return try!  FfiConverterUInt32.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_agent_read_budget(uniffiCallStatus
+    )
+})
+}
+/**
+ * A page's text as an agent reads it: the main content, headings marked with `#`, list items with `-`, a table
+ * row per line, each menu as one line naming how many links it hides, links as `[text](url)` with `with_links`,
+ * and a `scope:` line when the page says what part of a longer list it shows.
+ */
+public func coreAgentReadScript(withLinks: Bool, maximum: UInt32) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_agent_read_script(
+        FfiConverterBool.lower(withLinks),
+        FfiConverterUInt32.lower(maximum),uniffiCallStatus
+    )
+})
+}
 /**
  * Whether the element a ref names has become another control since the snapshot: its role changed, or its name
  * changed beyond one containing the other ("Follow" to "Following" stays the same button).
@@ -43639,6 +43660,12 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_agent_quiet_watch_script() != 7331) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_agent_read_budget() != 27226) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_agent_read_script() != 56804) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_agent_ref_drifted() != 6627) {

@@ -549,6 +549,22 @@ pub fn ref_drifted(role_was: String, name_was: String, role_now: String, name_no
     role_was != role_now || !(was == now || was.is_empty() || now.is_empty() || was.contains(&now) || now.contains(&was))
 }
 
+/// The characters `read` prints by default; `--full` lifts it to `MAXIMUM_LENGTH`.
+pub const READ_BUDGET: usize = 40_000;
+
+/// A page's text as an agent reads it: the main content, headings marked with `#`, list items with `-`, a table
+/// row per line, each menu as one line naming how many links it hides, links as `[text](url)` with `with_links`,
+/// and a `scope:` line when the page says what part of a longer list it shows.
+#[uniffi::export(name = "core_agent_read_script")]
+pub fn read_script(with_links: bool, maximum: u32) -> String {
+    format!("{}({with_links}, {maximum})", include_str!("../agent_page_read.js").trim_end())
+}
+
+#[uniffi::export(name = "core_agent_read_budget")]
+pub fn read_budget() -> u32 {
+    READ_BUDGET as u32
+}
+
 #[uniffi::export(name = "core_agent_snapshot_budget")]
 pub fn snapshot_budget() -> u32 {
     SNAPSHOT_BUDGET as u32
