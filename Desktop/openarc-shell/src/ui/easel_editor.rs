@@ -372,7 +372,7 @@ fn rows_of(line: &WrappedLine) -> Vec<Row> {
 }
 
 #[cfg(target_os = "macos")]
-const MONO_FAMILY: &str = ".SF NS Mono";
+const MONO_FAMILY: &str = "SF Mono";
 #[cfg(target_os = "windows")]
 const MONO_FAMILY: &str = "Consolas";
 #[cfg(target_os = "linux")]
@@ -384,16 +384,22 @@ const SERIF_FAMILY: &str = "Georgia";
 #[cfg(target_os = "linux")]
 const SERIF_FAMILY: &str = "DejaVu Serif";
 
-/// The Mac's serif and monospaced system faces are hidden from font lists, so they load from their files.
+/// The Mac's serif and monospaced system faces are hidden from font lists, so they load from their files: New
+/// York from the system, and SF Mono's weights from Terminal, as one variable file gives only its regular weight.
 pub fn load_fonts(cx: &App) {
     if !cfg!(target_os = "macos") {
         return;
     }
-    let fonts: Vec<std::borrow::Cow<'static, [u8]>> = ["NewYork.ttf", "NewYorkItalic.ttf", "SFNSMono.ttf"]
-        .iter()
-        .filter_map(|name| std::fs::read(std::path::Path::new("/System/Library/Fonts").join(name)).ok())
-        .map(std::borrow::Cow::Owned)
-        .collect();
+    let system = std::path::Path::new("/System/Library/Fonts");
+    let terminal = std::path::Path::new("/System/Applications/Utilities/Terminal.app/Contents/Resources/Fonts");
+    let files = [
+        system.join("NewYork.ttf"),
+        system.join("NewYorkItalic.ttf"),
+        terminal.join("SF-Mono-Regular.otf"),
+        terminal.join("SF-Mono-Bold.otf"),
+    ];
+    let fonts: Vec<std::borrow::Cow<'static, [u8]>> =
+        files.iter().filter_map(|path| std::fs::read(path).ok()).map(std::borrow::Cow::Owned).collect();
     if let Err(error) = cx.text_system().add_fonts(fonts) {
         log::warn!("the Easel's fonts did not load: {error:#}");
     }
@@ -409,7 +415,8 @@ fn easel_font(font: CoreEaselFont, weight: CoreEaselFontWeight) -> Font {
         weight: match weight {
             CoreEaselFontWeight::Regular => FontWeight::NORMAL,
             CoreEaselFontWeight::Bold => FontWeight::BOLD,
-            CoreEaselFontWeight::Heavy => FontWeight::EXTRA_BOLD,
+            // Core Text's heavy face reads as weight 780 and its black one as 810: 800 would pick black.
+            CoreEaselFontWeight::Heavy => FontWeight(780.),
             CoreEaselFontWeight::Black => FontWeight::BLACK,
         },
         ..gpui::font(family)
