@@ -663,6 +663,9 @@ enum BrowserWindowMode: Equatable {
 
     let sessionSnapshotStore: BrowserTabSessionSnapshotStoring
 
+    /// Offers the shown page to the person's other devices.
+    var handoffHandler: ((String, URL?, String?) -> Void)?
+
     /// The core's copy of `tabs`, and the tabs it was last brought up to date with.
     private let coreTabList = CoreTabList()
     private var coreTabListTabs = [Tab]()
@@ -699,8 +702,6 @@ enum BrowserWindowMode: Equatable {
     private let extensionActionPopupDriver: (any BrowserExtensionActionPopupDriving)?
     private let syncCoordinator: BrowserSyncCoordinating?
     private let windowTitleHandler: (String) -> Void
-    /// Offers the shown page to the person's other devices.
-    var handoffHandler: ((String, URL?, String?) -> Void)?
     private let allTabsClosedHandler: () -> Void
     private let dateProvider: () -> Date
     private let spaceIDProvider: () -> String
@@ -4908,7 +4909,7 @@ enum BrowserWindowMode: Equatable {
         case .watchPage:
             canUsePageTools && !isIncognito
         case .toggleSiteDarkMode:
-            canUsePageTools
+            canToggleSiteDarkMode
         case .highlightSelection:
             canUsePageTools && !isIncognito
         case .toggleVideoViewer:

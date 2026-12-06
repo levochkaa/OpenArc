@@ -329,27 +329,43 @@ extension BrowserChromeModel {
 
     // MARK: Dark mode for sites
 
+    /// Adaptive Dark Mode is on for the shown site, whatever the appearance.
     var isSiteDarkModeOn: Bool {
         currentTab.flatMap { BrowserSiteDarkMode.shared.isOn(forURLString: $0.urlString) } ?? false
     }
 
-    /// Dark Mode for This Site: the site's pages turn dark from now on, or back.
+    /// Changing a site's exception keeps its host, which incognito windows do not.
+    var canToggleSiteDarkMode: Bool {
+        canUsePageTools && !(isIncognito && BrowserSiteDarkMode.shared.isEnabled)
+    }
+
+    /// Dark Mode for This Site: turns Adaptive Dark Mode on, or once it is on,
+    /// turns it off or back on for the shown site.
     @discardableResult func toggleSiteDarkMode() -> Bool {
-        guard canUsePageTools, let tab = currentTab else { return false }
+        guard canToggleSiteDarkMode, let tab = currentTab else { return false }
         BrowserSiteDarkMode.shared.toggle(forURLString: tab.urlString)
-        objectWillChange.send()
-        for other in tabs where URL(string: other.urlString)?.host == URL(string: tab.urlString)?.host {
-            applyPageTools(tabID: other.id, urlString: other.urlString)
-        }
         return true
+    }
+
+    /// Pages show dark or light again after Adaptive Dark Mode, a site's
+    /// exception or the appearance changed.
+    func applySiteDarkModeToOpenPages() {
+        objectWillChange.send()
+        for tab in tabs {
+            guard let scheme = URL(string: tab.urlString)?.scheme?.lowercased(), scheme == "http" || scheme == "https"
+            else { continue }
+            let dark = BrowserSiteDarkMode.shared.showsDark(forURLString: tab.urlString)
+            if dark || pageTools.darkTabIDs.contains(tab.id) {
+                applyDarkMode(dark, tabID: tab.id)
+            }
+        }
     }
 
     /// A page that finished loading gets its site's dark mode and its highlights again.
     func applyPageTools(tabID: String, urlString: String) {
         guard let scheme = URL(string: urlString)?.scheme?.lowercased(), scheme == "http" || scheme == "https"
         else { return }
-        let dark = !isIncognito && BrowserSiteDarkMode.shared.isOn(forURLString: urlString)
-        applyDarkMode(dark, tabID: tabID)
+        applyDarkMode(BrowserSiteDarkMode.shared.showsDark(forURLString: urlString), tabID: tabID)
         let highlights = isIncognito ? [] : BrowserPageHighlights.shared.texts(forURLString: urlString)
         if !highlights.isEmpty {
             evaluateJavaScript(
@@ -364,8 +380,13 @@ extension BrowserChromeModel {
     /// Chromium darkens the page itself, and sites with a dark theme of
     /// their own show it; other engines invert the page's colors.
     private func applyDarkMode(_ on: Bool, tabID: String) {
-        guard on || pageTools.engineDarkTabIDs.contains(tabID) else {
+        guard on || pageTools.darkTabIDs.contains(tabID) else {
             return
+        }
+        if on {
+            pageTools.darkTabIDs.insert(tabID)
+        } else {
+            pageTools.darkTabIDs.remove(tabID)
         }
         let media = on ? #"{"features":[{"name":"prefers-color-scheme","value":"dark"}]}"# : #"{"features":[]}"#
         executeDevTools(method: "Emulation.setEmulatedMedia", paramsJSON: media, tabID: tabID) { [weak self] answer in
@@ -379,11 +400,6 @@ extension BrowserChromeModel {
             }
             let override = on ? #"{"enabled":true}"# : "{}"
             executeDevTools(method: "Emulation.setAutoDarkModeOverride", paramsJSON: override, tabID: tabID) { _ in }
-            if on {
-                pageTools.engineDarkTabIDs.insert(tabID)
-            } else {
-                pageTools.engineDarkTabIDs.remove(tabID)
-            }
         }
     }
 
@@ -479,18 +495,37 @@ extension BrowserChromeModel {
 
 // MARK: - BrowserSiteDarkMode
 
-/// Sites whose pages show dark, kept per host on this Mac.
+/// Adaptive Dark Mode: while it is on and OpenArc's appearance is dark,
+/// websites show dark, even ones without a dark theme, except the sites
+/// turned off for it. Kept on this Mac.
 @MainActor final class BrowserSiteDarkMode {
     static let shared = BrowserSiteDarkMode()
+    /// Posted when Adaptive Dark Mode, a site's exception or the appearance changes.
+    static let didChange = Notification.Name("BrowserSiteDarkMode.didChange")
 
-    private static let key = "browser.siteDarkMode.hosts"
+    private static let enabledKey = "browser.adaptiveDarkMode.enabled"
+    private static let excludedKey = "browser.adaptiveDarkMode.excludedHosts"
+
+    /// Whether OpenArc's appearance is dark now.
+    var isAppearanceDark: () -> Bool = {
+        NSApp?.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+    }
+
+    var isEnabled: Bool {
+        didSet {
+            guard isEnabled != oldValue else { return }
+            defaults.set(isEnabled, forKey: Self.enabledKey)
+            changed()
+        }
+    }
 
     private let defaults: UserDefaults
-    private var hosts: Set<String>
+    private var excludedHosts: Set<String>
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
-        self.hosts = Set(defaults.stringArray(forKey: Self.key) ?? [])
+        self.isEnabled = defaults.bool(forKey: Self.enabledKey)
+        self.excludedHosts = Set(defaults.stringArray(forKey: Self.excludedKey) ?? [])
     }
 
     static func host(of urlString: String) -> String? {
@@ -498,16 +533,45 @@ extension BrowserChromeModel {
         return host.hasPrefix("www.") ? String(host.dropFirst(4)) : host
     }
 
+    /// On for the site, whatever the appearance.
     func isOn(forURLString urlString: String) -> Bool {
-        Self.host(of: urlString).map(hosts.contains) ?? false
+        guard isEnabled, let host = Self.host(of: urlString) else { return false }
+        return !excludedHosts.contains(host)
     }
 
+    /// The site's pages show dark now.
+    func showsDark(forURLString urlString: String) -> Bool {
+        isOn(forURLString: urlString) && isAppearanceDark()
+    }
+
+    /// Turns Adaptive Dark Mode on for the site: everywhere when it was off,
+    /// or back from the site's exception; or turns it off for the site.
     func toggle(forURLString urlString: String) {
         guard let host = Self.host(of: urlString) else { return }
-        if hosts.remove(host) == nil {
-            hosts.insert(host)
+        if !isEnabled {
+            excludedHosts.remove(host)
+            saveExcludedHosts()
+            isEnabled = true
+            return
         }
-        defaults.set(hosts.sorted(), forKey: Self.key)
+        if excludedHosts.remove(host) == nil {
+            excludedHosts.insert(host)
+        }
+        saveExcludedHosts()
+        changed()
+    }
+
+    /// The appearance changed.
+    func appearanceChanged() {
+        if isEnabled { changed() }
+    }
+
+    private func saveExcludedHosts() {
+        defaults.set(excludedHosts.sorted(), forKey: Self.excludedKey)
+    }
+
+    private func changed() {
+        NotificationCenter.default.post(name: Self.didChange, object: self)
     }
 }
 

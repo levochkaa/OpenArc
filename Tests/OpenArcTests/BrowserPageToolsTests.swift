@@ -137,6 +137,37 @@ import Testing
         #expect(store.watch(forURLString: "https://example.com/item") == nil)
     }
 
+    // MARK: Adaptive Dark Mode
+
+    @Test func adaptiveDarkModeFollowsTheAppearanceAndSkipsExceptions() {
+        let defaults = Self.defaults()
+        var dark = false
+        let darkMode = BrowserSiteDarkMode(defaults: defaults)
+        darkMode.isAppearanceDark = { dark }
+        #expect(!darkMode.isEnabled)
+        #expect(!darkMode.isOn(forURLString: "https://example.com/a"))
+
+        // The site's moon turns it on everywhere at first.
+        darkMode.toggle(forURLString: "https://www.example.com/a")
+        #expect(darkMode.isEnabled)
+        #expect(darkMode.isOn(forURLString: "https://other.org/"))
+        #expect(!darkMode.showsDark(forURLString: "https://other.org/"))
+        dark = true
+        #expect(darkMode.showsDark(forURLString: "https://other.org/"))
+
+        // Then it turns the site off, and back.
+        darkMode.toggle(forURLString: "https://example.com/b")
+        #expect(!darkMode.showsDark(forURLString: "https://www.example.com/c"))
+        #expect(darkMode.showsDark(forURLString: "https://other.org/"))
+        #expect(!BrowserSiteDarkMode(defaults: defaults).isOn(forURLString: "https://example.com/"))
+        darkMode.toggle(forURLString: "https://example.com/")
+        #expect(darkMode.showsDark(forURLString: "https://example.com/"))
+
+        darkMode.isEnabled = false
+        #expect(!darkMode.showsDark(forURLString: "https://other.org/"))
+        #expect(!BrowserSiteDarkMode(defaults: defaults).isEnabled)
+    }
+
     // MARK: Boost writer
 
     @Test func boostWriterCleansTheModelsAnswer() {

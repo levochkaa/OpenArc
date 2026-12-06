@@ -128,7 +128,7 @@ final class BrowserSiteControlCenterViewController: NSViewController {
             title: BrowserStrings.menuToggleSiteDarkMode,
             identifier: "dark-mode",
             action: .darkMode,
-        ) { $0.canUsePageTools },
+        ) { $0.canToggleSiteDarkMode },
         PageAction(
             symbol: "sparkles.rectangle.stack",
             title: BrowserStrings.menuSummarizePage,

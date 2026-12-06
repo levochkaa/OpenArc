@@ -106,6 +106,7 @@ NSMenuDelegate, NSUserInterfaceValidations {
         preferences: userPreferencesStore,
         ask: BrowserAgentGate.askWithAlert,
     )
+    private var siteDarkModeObservations = [Any]()
 
     private var smallWindowExtensionPresenters = [ObjectIdentifier: BrowserNativeExtensionPopoverPresenter]()
     private var downloadHistories = [String: BrowserDownloadHistory]()
@@ -344,6 +345,7 @@ NSMenuDelegate, NSUserInterfaceValidations {
         observePlugins()
         observeContentBlocking()
         startPageWatches()
+        followAdaptiveDarkMode()
         connectAppIntents()
         if let session = BrowserRuntimeConfiguration.currentConfiguration()?.sessionStoragePath {
             BrowserEaselStore.shared = BrowserEaselStore(
@@ -4747,6 +4749,26 @@ NSMenuDelegate, NSUserInterfaceValidations {
         }
         BrowserPageWatchChecker.shared.installNotificationDelegate()
         BrowserPageWatchChecker.shared.start()
+    }
+
+    /// Open pages turn dark or light as Adaptive Dark Mode, a site's exception
+    /// or the appearance changes.
+    private func followAdaptiveDarkMode() {
+        let darkMode = BrowserSiteDarkMode.shared
+        siteDarkModeObservations = [
+            NotificationCenter.default.addObserver(
+                forName: BrowserSiteDarkMode.didChange,
+                object: darkMode,
+                queue: .main,
+            ) { [weak self] _ in
+                MainActor.assumeIsolated {
+                    self?.allChromeModels.forEach { $0.applySiteDarkModeToOpenPages() }
+                }
+            },
+            NSApp.observe(\.effectiveAppearance, options: [.new]) { _, _ in
+                Task { @MainActor in darkMode.appearanceChanged() }
+            },
+        ]
     }
 
     /// Siri and Shortcuts see the pages of the profile windows, the front

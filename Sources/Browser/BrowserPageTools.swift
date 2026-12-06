@@ -141,8 +141,8 @@ struct BrowserPageToolsPoll: Decodable, Equatable {
 struct BrowserPageToolsState {
     var readerTabIDs = Set<String>()
     var videoTabIDs = Set<String>()
-    /// Pages whose dark mode the engine draws, which must be turned off on another site.
-    var engineDarkTabIDs = Set<String>()
+    /// Pages shown dark, which turn light again when the site or the appearance no longer wants it.
+    var darkTabIDs = Set<String>()
     var summaryTask: Task<Void, Never>?
     var summaryTabID: String?
     var isPolling = false

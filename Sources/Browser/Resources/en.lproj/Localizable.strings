@@ -609,6 +609,8 @@
 "browser.settings.general.blurred_background" = "Blur Browser Background";
 "browser.settings.general.split_focus_ring" = "Highlight Focused Split View Pane";
 "browser.settings.general.battery_saver" = "Battery Saver";
+"browser.settings.general.adaptive_dark_mode" = "Adaptive Dark Mode";
+"browser.settings.general.adaptive_dark_mode.detail" = "Websites turn dark while OpenArc is dark, even ones without a dark theme. The moon in a site's controls turns it off for that site.";
 "browser.settings.general.battery_saver.detail" = "Reduce Chromium frame updates when running on battery at 20% or below.";
 "browser.settings.profiles" = "Profiles";
 "browser.settings.profiles.intro" = "Profiles keep Chromium data separate, including history, logins, cookies, passwords, extensions, and profile-specific settings.";

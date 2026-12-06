@@ -126,7 +126,7 @@ extension BrowserStrings {
 
     static let menuToggleSiteDarkMode = NSLocalizedString(
         "browser.menu.toggle_site_dark_mode",
-        comment: "Command: turns the site's pages dark, or back.",
+        comment: "Command: turns Adaptive Dark Mode on, or off or back on for the shown site.",
     )
 
     static let menuRecentlyClosed = NSLocalizedString(
@@ -473,5 +473,15 @@ extension BrowserStrings {
     static let maxAutoTidyTabsDetail = NSLocalizedString(
         "browser.max.auto_tidy_tabs.detail",
         comment: "Max feature description in Settings.",
+    )
+
+    static let settingsAdaptiveDarkMode = NSLocalizedString(
+        "browser.settings.general.adaptive_dark_mode",
+        comment: "Setting: websites show dark while the appearance is dark.",
+    )
+
+    static let settingsAdaptiveDarkModeDetail = NSLocalizedString(
+        "browser.settings.general.adaptive_dark_mode.detail",
+        comment: "Adaptive Dark Mode setting description.",
     )
 }

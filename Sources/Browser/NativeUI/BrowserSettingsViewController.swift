@@ -55,6 +55,7 @@ struct BrowserSettingsIcon {
         "update-channel": .init("shippingbox.fill", .systemGray),
         "update-edition": .init("square.stack.3d.up.fill", .systemGray),
         "appearance": .init("circle.lefthalf.filled", .systemIndigo),
+        "adaptive-dark-mode": .init("moon.fill", .systemIndigo),
         "theme": .init("paintpalette.fill", .systemIndigo),
         "plugin": .init("puzzlepiece.extension.fill", .systemPurple),
         "sidebar-position": .init("sidebar.left", .systemIndigo),
@@ -738,6 +739,13 @@ final class BrowserSettingsViewController: NSViewController, @MainActor Settings
                     title: { $0.title },
                     get: { preferences.appearancePreference },
                     set: { preferences.appearancePreference = $0 },
+                ),
+                toggle(
+                    "adaptive-dark-mode",
+                    BrowserStrings.settingsAdaptiveDarkMode,
+                    detail: BrowserStrings.settingsAdaptiveDarkModeDetail,
+                    get: { BrowserSiteDarkMode.shared.isEnabled },
+                    set: { BrowserSiteDarkMode.shared.isEnabled = $0 },
                 ),
                 picker(
                     "theme",
