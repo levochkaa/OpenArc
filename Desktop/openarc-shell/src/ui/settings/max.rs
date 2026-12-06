@@ -151,8 +151,8 @@ pub(super) fn render(
             .into_any_element(),
         controls::card(
             vec![
-                controls::row(enable_label, turn_on_all).into_any_element(),
-                controls::row(controls::title_detail(t("browser.max.future_features"), None, colors), future)
+                row(enable_label, turn_on_all, 28.).into_any_element(),
+                row(controls::title_detail(t("browser.max.future_features"), None, colors), future, SWITCH_HEIGHT)
                     .into_any_element(),
             ],
             colors,
@@ -184,6 +184,23 @@ pub(super) fn render(
         )
         .into_any_element(),
     ]
+}
+
+/// A switch's height, which its row keeps 6 pt above and below at least.
+const SWITCH_HEIGHT: f32 = 16.;
+
+/// A row of the pane (its own `row(label:control:)`): the label 8 pt in from the top and bottom, the control
+/// centered, and at least 12 pt more than the control's height. The other panes' rows keep room for a 24 pt
+/// control, which made the switch's row 4 pt taller here.
+fn row(label: impl IntoElement, control: impl IntoElement, control_height: f32) -> gpui::Div {
+    div()
+        .flex()
+        .flex_row()
+        .items_center()
+        .gap(px(16.))
+        .min_h(px(control_height + 12.))
+        .child(div().flex_1().min_w_0().py(px(8.)).child(label))
+        .child(div().flex_none().child(control))
 }
 
 /// The words a feature's scene shows.
