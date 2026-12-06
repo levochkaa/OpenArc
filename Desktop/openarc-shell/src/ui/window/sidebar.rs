@@ -9,7 +9,7 @@ use gpui::{
 
 use super::{BrowserWindow, DraggedTab, NewTab};
 use crate::{
-    session::SidebarRow,
+    session::{SidebarRow, TODAY_FOLDER_PREFIX, TodayRow},
     ui::{
         chrome_button::{ButtonStyle, PressEffect, chrome_button, chrome_button_hovered},
         favicons, folder_icon,
@@ -625,12 +625,23 @@ impl BrowserWindow {
             theme::ROW_HEIGHT,
             self.render_new_tab_row(&space.id, width, theme, window, cx),
         ));
-        for tab in &rows.temporary {
-            entries.push((
-                format!("tab:{tab}"),
-                theme::ROW_HEIGHT,
-                self.render_tab_row(tab, 0, width, theme, window, cx),
-            ));
+        // Today, with its groups' headings and folders (`session/today.rs`).
+        for row in self.session.today_rows(&space.id) {
+            entries.push(match row {
+                TodayRow::Tab { id, indent } => {
+                    (format!("tab:{id}"), theme::ROW_HEIGHT, self.render_tab_row(&id, indent, width, theme, window, cx))
+                }
+                TodayRow::Folder { id, title, expanded } => (
+                    format!("folder:{id}"),
+                    theme::ROW_HEIGHT,
+                    self.render_folder_row(&id, &title, 0, expanded, width, theme, window, cx),
+                ),
+                TodayRow::Heading { id, title, run } => (
+                    format!("heading:{id}:{run}"),
+                    TODAY_HEADING_HEIGHT,
+                    self.render_today_heading(&id, &title, width, theme, cx),
+                ),
+            });
         }
         // A Space's first layout places its rows at once; later changes move them.
         let first_layout = self.laid_out_spaces.insert(space.id.clone());
@@ -1112,7 +1123,11 @@ impl BrowserWindow {
             let menu_folder = id.to_owned();
             cx.listener(move |this, event: &gpui::MouseDownEvent, window, cx| {
                 cx.stop_propagation();
-                this.show_folder_menu(&menu_folder, event.position, window, cx);
+                if menu_folder.starts_with(TODAY_FOLDER_PREFIX) {
+                    this.show_today_folder_menu(&menu_folder, event.position, window, cx);
+                } else {
+                    this.show_folder_menu(&menu_folder, event.position, window, cx);
+                }
             })
         })
         .on_click(cx.listener(move |this, _, _, cx| {
@@ -1123,7 +1138,11 @@ impl BrowserWindow {
             {
                 return;
             }
-            this.session.toggle_folder(&folder);
+            if folder.starts_with(TODAY_FOLDER_PREFIX) {
+                this.session.toggle_today_folder(&folder);
+            } else {
+                this.session.toggle_folder(&folder);
+            }
             this.schedule_save(cx);
             cx.notify();
         }))
@@ -1322,6 +1341,9 @@ impl BrowserWindow {
 enum TabMenuAction {
     CopyLink,
     NewFolder(Vec<String>),
+    NewTodayFolder(Vec<String>),
+    MoveToTodayFolder(String),
+    RemoveFromTodayGroup,
     Rename,
     SetMuted(bool),
     ChangeIcon,
@@ -1371,9 +1393,33 @@ impl BrowserWindow {
         if tab.record.system_image_name.is_some() {
             items.push((MenuItem::new("Site Icon", true), TabMenuAction::SiteIcon));
         }
+        let in_today = tab.record.placement == openarc_core::sync::model::CoreTabPlacement::Temporary;
         let folder_tabs = self.session.folder_creation_tabs(tab_id);
-        if !folder_tabs.is_empty() {
+        if !folder_tabs.is_empty() && in_today {
+            // Today tabs get a folder in Today, in the order they are listed.
+            let ordered = self.session.today_folder_tabs(tab_id);
+            items.push((MenuItem::new("New Folder", true), TabMenuAction::NewTodayFolder(ordered)));
+        } else if !folder_tabs.is_empty() {
             items.push((MenuItem::new("New Folder", true), TabMenuAction::NewFolder(folder_tabs)));
+        }
+        if in_today {
+            let current = self.session.today_group_of(tab_id).cloned();
+            let folders: Vec<_> = self
+                .session
+                .today_folders(tab.space_id())
+                .into_iter()
+                .filter(|(id, _)| current.as_ref().is_none_or(|current| current.id != *id))
+                .collect();
+            if !folders.is_empty() {
+                items.push((MenuItem::new("Move to Folder", true), TabMenuAction::None));
+                for (id, title) in folders {
+                    items.push((MenuItem::new(title, true).nested(1), TabMenuAction::MoveToTodayFolder(id)));
+                }
+            }
+            if let Some(current) = current {
+                let title = if current.is_folder == Some(true) { "Remove from Folder" } else { "Remove from Group" };
+                items.push((MenuItem::new(title, true), TabMenuAction::RemoveFromTodayGroup));
+            }
         }
         items.push((MenuItem::new("Rename…", true), TabMenuAction::Rename));
         // Only a tab that plays sound, or one already silenced, has anything to mute.
@@ -1480,6 +1526,29 @@ impl BrowserWindow {
                 self.schedule_save(cx);
                 return;
             }
+            TabMenuAction::NewTodayFolder(ids) => {
+                // The new folder's name turns into a field at once, as AppKit's does.
+                if let Some(folder) = self.session.create_today_folder(&ids) {
+                    self.schedule_save(cx);
+                    self.begin_rename_folder(&folder, window, cx);
+                }
+                cx.notify();
+                return;
+            }
+            TabMenuAction::MoveToTodayFolder(folder) => {
+                if self.session.move_tab_to_today_folder(tab_id, &folder) {
+                    self.schedule_save(cx);
+                    cx.notify();
+                }
+                return;
+            }
+            TabMenuAction::RemoveFromTodayGroup => {
+                if self.session.remove_tab_from_today_group(tab_id) {
+                    self.schedule_save(cx);
+                    cx.notify();
+                }
+                return;
+            }
             TabMenuAction::ReplacePinnedUrl => {
                 self.session.replace_pinned_url_with_current(tab_id);
                 self.schedule_save(cx);
@@ -1554,9 +1623,14 @@ impl BrowserWindow {
     }
 
     /// Rename a folder in its row.
-    fn begin_rename_folder(&mut self, folder_id: &str, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(folder) = self.session.folders.iter().find(|folder| folder.id == folder_id) else { return };
-        let initial = folder.title.clone();
+    pub(super) fn begin_rename_folder(&mut self, folder_id: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let initial = if folder_id.starts_with(TODAY_FOLDER_PREFIX) {
+            let Some(title) = self.session.today_group_title(folder_id) else { return };
+            title
+        } else {
+            let Some(folder) = self.session.folders.iter().find(|folder| folder.id == folder_id) else { return };
+            folder.title.clone()
+        };
         self.begin_renaming(folder_id, RenameKind::Folder, initial, window, cx);
     }
 
@@ -1603,6 +1677,9 @@ impl BrowserWindow {
             && text.trim() != renaming.initial.trim()
             && match renaming.kind {
                 RenameKind::Space => self.session.set_space_title(&renaming.tab, &text),
+                RenameKind::Folder if renaming.tab.starts_with(TODAY_FOLDER_PREFIX) => {
+                    self.session.rename_today_group(&renaming.tab, &text)
+                }
                 RenameKind::Folder => self.session.set_folder_title(&renaming.tab, &text),
                 RenameKind::Tab => self.session.set_user_title(&renaming.tab, &text),
             };
@@ -2044,11 +2121,7 @@ impl BrowserWindow {
                 }
                 SpaceMenuAction::Rename => this.begin_rename_space(&space_id, window, cx),
                 SpaceMenuAction::EditTheme => this.open_theme_editor(&space_id, window, cx),
-                SpaceMenuAction::NewFolder => {
-                    this.session.create_empty_folder(&space_id);
-                    this.schedule_save(cx);
-                    cx.notify();
-                }
+                SpaceMenuAction::NewFolder => this.new_empty_folder(&space_id, window, cx),
                 SpaceMenuAction::ExportInto(target) => {
                     let previous = this.session.selected_space().id.clone();
                     if this.session.export_space_into_folder(&space_id, &target) {
@@ -2068,6 +2141,121 @@ impl BrowserWindow {
                     cx.notify();
                 }
                 SpaceMenuAction::None => {}
+            })
+            .ok();
+        })
+        .detach();
+    }
+}
+
+/// The height of a Tidy Tabs heading in Today (`BrowserSidebarTodayGroupHeader`).
+const TODAY_HEADING_HEIGHT: Pixels = px(34.);
+
+impl BrowserWindow {
+    /// A Tidy Tabs group's heading in Today: its name in the secondary text color, 13 pt semibold, with Ungroup
+    /// and Archive Tabs in Group in its menu.
+    fn render_today_heading(
+        &mut self,
+        group_id: &str,
+        title: &str,
+        width: Pixels,
+        theme: &Theme,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let inset = px(10. + 2.);
+        let group = group_id.to_owned();
+        div()
+            .id(SharedString::from(format!("browser.sidebar.today-group.{group_id}")))
+            .role(Role::Heading)
+            .accessibility_id("browser.sidebar.today-group")
+            .aria_label(title.to_owned())
+            .relative()
+            .w(width)
+            .h(TODAY_HEADING_HEIGHT)
+            .child(
+                div()
+                    .absolute()
+                    .left(inset)
+                    .w((width - inset * 2.).max(px(0.)))
+                    .top(TODAY_HEADING_HEIGHT - px(24.))
+                    .h(px(17.))
+                    .text_size(px(13.))
+                    .font_weight(gpui::FontWeight::SEMIBOLD)
+                    .text_color(theme.secondary_text)
+                    .truncate()
+                    .child(title.to_owned()),
+            )
+            .on_mouse_down(
+                MouseButton::Right,
+                cx.listener(move |this, event: &gpui::MouseDownEvent, window, cx| {
+                    cx.stop_propagation();
+                    this.show_today_group_menu(&group, false, event.position, window, cx);
+                }),
+            )
+            .into_any_element()
+    }
+
+    /// A Today folder's menu, as the AppKit interface's: Rename…, then Remove Folder and Archive Tabs in Folder.
+    fn show_today_folder_menu(
+        &mut self,
+        folder_id: &str,
+        position: gpui::Point<Pixels>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.show_today_group_menu(folder_id, true, position, window, cx);
+    }
+
+    /// The menu of a Today folder or heading; it runs outside this update, as the other menus do.
+    fn show_today_group_menu(
+        &mut self,
+        group_id: &str,
+        folder: bool,
+        position: gpui::Point<Pixels>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        use openarc_native::MenuItem;
+        #[derive(Clone, Copy)]
+        enum Choice {
+            Rename,
+            Ungroup,
+            Archive,
+            None,
+        }
+        let Some(anchor) = crate::platform::MenuAnchor::of(window) else { return };
+        let items: Vec<(MenuItem, Choice)> = if folder {
+            vec![
+                (MenuItem::new("Rename…", true), Choice::Rename),
+                (MenuItem::separator(), Choice::None),
+                (MenuItem::new("Remove Folder", true), Choice::Ungroup),
+                (MenuItem::new("Archive Tabs in Folder", true), Choice::Archive),
+            ]
+        } else {
+            vec![
+                (MenuItem::new("Ungroup", true), Choice::Ungroup),
+                (MenuItem::new("Archive Tabs in Group", true), Choice::Archive),
+            ]
+        };
+        let group = group_id.to_owned();
+        cx.spawn_in(window, async move |this, cx| {
+            let menu: Vec<MenuItem> = items.iter().map(|(item, _)| item.clone()).collect();
+            let Some(chosen) = anchor.show(position, &menu) else { return };
+            let choice = items[chosen].1;
+            this.update_in(cx, |this, window, cx| match choice {
+                Choice::Rename => this.begin_rename_folder(&group, window, cx),
+                Choice::Ungroup => {
+                    if this.session.ungroup_today_group(&group) {
+                        this.schedule_save(cx);
+                        cx.notify();
+                    }
+                }
+                Choice::Archive => {
+                    for id in this.session.today_group_tabs(&group) {
+                        this.close_tab_id(&id, window, cx);
+                    }
+                }
+                Choice::None => {}
             })
             .ok();
         })

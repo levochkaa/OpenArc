@@ -388,6 +388,10 @@ impl BrowserWindow {
                 }
             }
         });
+        let mut session = session;
+        if let Some(storage) = &storage {
+            session.set_today_groups(storage.load_today_groups());
+        }
         let mut this = Self {
             session,
             storage,
@@ -481,14 +485,20 @@ impl BrowserWindow {
     /// The session as it stands, for a save at quit.
     pub fn save_now(&mut self) {
         self.save_task = None;
-        if let Some(storage) = &self.storage
-            && let Err(error) = storage.save(self.session.snapshot())
-        {
-            log::error!("saving the session failed: {error:#}");
+        self.session.prune_today_groups();
+        if let Some(storage) = &self.storage {
+            if let Err(error) = storage.save(self.session.snapshot()) {
+                log::error!("saving the session failed: {error:#}");
+            }
+            storage.save_today_groups(self.session.today_groups());
         }
     }
 
     fn schedule_save(&mut self, cx: &mut Context<Self>) {
+        // Today's groups follow what changed in Today at once: a tab closed or dragged out of a folder leaves it.
+        if self.session.prune_today_groups() {
+            cx.notify();
+        }
         if self.storage.is_none() {
             return;
         }
@@ -1220,16 +1230,18 @@ impl BrowserWindow {
         cx.notify();
     }
 
+    /// New Folder (⌥⌘N): an empty folder after the selected Space's pinned rows, its name ready to type over, as
+    /// the Mac app's `createFolderInSelectedSpace`.
     fn new_folder(&mut self, _: &NewFolder, window: &mut Window, cx: &mut Context<Self>) {
-        let tabs = self.session.shown_tab().map(|tab| self.session.folder_creation_tabs(tab.id())).unwrap_or_default();
-        if tabs.is_empty() {
-            let space = self.session.selected_space().id.clone();
-            self.session.create_empty_folder(&space);
-        } else {
-            self.session.create_folder(&tabs);
-        }
-        self.show_current_tab(window, cx);
+        let space = self.session.selected_space().id.clone();
+        self.new_empty_folder(&space, window, cx);
+    }
+
+    pub(super) fn new_empty_folder(&mut self, space_id: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let folder = self.session.create_empty_folder(space_id);
         self.schedule_save(cx);
+        self.begin_rename_folder(&folder, window, cx);
+        cx.notify();
     }
 
     fn duplicate_shown_tab(&mut self, _: &DuplicateTab, window: &mut Window, cx: &mut Context<Self>) {

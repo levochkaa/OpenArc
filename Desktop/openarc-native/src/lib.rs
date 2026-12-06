@@ -42,6 +42,8 @@ mod ffi {
         pub fn oa_native_perform_close(view: *mut c_void);
         pub fn oa_native_ignore_mouse(view: *mut c_void);
         pub fn oa_native_make_popover_window(view: *mut c_void);
+        pub fn oa_native_defaults_data(key: *const std::ffi::c_char, length: *mut usize) -> *mut u8;
+        pub fn oa_native_set_defaults_data(key: *const std::ffi::c_char, bytes: *const u8, length: usize);
         pub fn oa_native_haptic_alignment();
         pub fn oa_native_full_screen_shortcut();
     }
@@ -329,6 +331,42 @@ pub unsafe fn ignore_mouse(view: *mut std::ffi::c_void) {
 pub unsafe fn make_popover_window(view: *mut std::ffi::c_void) {
     // SAFETY: the caller vouches for the view.
     unsafe { ffi::oa_native_make_popover_window(view) }
+}
+
+/// macOS: the data the app's defaults hold under `key` (`NSUserDefaults`), as the AppKit interface stores it.
+pub fn defaults_data(key: &str) -> Option<Vec<u8>> {
+    #[cfg(target_os = "macos")]
+    {
+        let key = std::ffi::CString::new(key).ok()?;
+        let mut length = 0usize;
+        // SAFETY: a valid C string and an out-parameter; the bytes are ours to free.
+        let bytes = unsafe { ffi::oa_native_defaults_data(key.as_ptr(), &mut length) };
+        if bytes.is_null() {
+            return None;
+        }
+        // SAFETY: the shim returned `length` bytes it allocated.
+        let data = unsafe { std::slice::from_raw_parts(bytes, length) }.to_vec();
+        // SAFETY: allocated by the shim with malloc.
+        unsafe { ffi::oa_native_free(bytes.cast()) };
+        Some(data)
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = key;
+        None
+    }
+}
+
+/// macOS: stores `data` in the app's defaults under `key`; `None` removes it.
+pub fn set_defaults_data(key: &str, data: Option<&[u8]>) {
+    #[cfg(target_os = "macos")]
+    if let Ok(key) = std::ffi::CString::new(key) {
+        let (bytes, length) = data.map_or((std::ptr::null(), 0), |data| (data.as_ptr(), data.len()));
+        // SAFETY: a valid C string and `length` readable bytes or NULL.
+        unsafe { ffi::oa_native_set_defaults_data(key.as_ptr(), bytes, length) };
+    }
+    #[cfg(not(target_os = "macos"))]
+    let _ = (key, data);
 }
 
 /// macOS: gives the app menus' Enter Full Screen its Control-Command-F again, after AppKit gave it Globe-F as the

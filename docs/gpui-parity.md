@@ -275,7 +275,14 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   (`clear-shown`, 0.6 %); the first press archives the other tabs and keeps the one shown, an arrow then drops in
   before the word, and the second press archives that one too.
 - Today groups and their headers (`BrowserSidebarTodayGroupHeader`); Clear with its two steps, divider and fade
-  (0.1 s; hover text 0.12 s); Tidy Tabs.
+  (0.1 s; hover text 0.12 s); Tidy Tabs. GPUI: Today folders and headings from the core's `today_groups`
+  (`session/today.rs`), kept where the Mac app keeps them (its defaults key on the Mac, so both interfaces share
+  them; a file beside the session elsewhere): New Folder on a Today tab makes a folder in Today and renames it
+  (`today-folder`, `today-folder-named` 0.2 %), its tabs indented, a closed one showing only the shown tab; Move to
+  Folder, Remove from Folder or Group, the folder's menu (Rename…, Remove Folder, Archive Tabs in Folder) and the
+  heading's (Ungroup, Archive Tabs in Group); groups follow closes and drags. Tidy Tabs itself, which makes the
+  headings, is not in the shell. Tabs ▸ New Folder… and the Space menu's New Folder make an empty pinned folder
+  and rename it, as the Mac app does (`new-folder`, `new-folder-named` 0.2 %).
 
 ### Drag and drop
 

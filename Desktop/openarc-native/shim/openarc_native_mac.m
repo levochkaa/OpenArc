@@ -346,6 +346,32 @@ void oa_native_ignore_mouse(void* view) {
   [host.window orderFront:nil];
 }
 
+/// The data stored in the app's defaults under `key`, or NULL. The caller frees it with `oa_native_free`.
+uint8_t* oa_native_defaults_data(const char* key, size_t* length) {
+  @autoreleasepool {
+    NSData* data = [NSUserDefaults.standardUserDefaults dataForKey:[NSString stringWithUTF8String:key]];
+    if (!data) {
+      return NULL;
+    }
+    uint8_t* bytes = malloc(MAX(data.length, 1));
+    memcpy(bytes, data.bytes, data.length);
+    *length = data.length;
+    return bytes;
+  }
+}
+
+/// Stores `length` bytes in the app's defaults under `key`; NULL removes the key.
+void oa_native_set_defaults_data(const char* key, const uint8_t* bytes, size_t length) {
+  @autoreleasepool {
+    NSString* name = [NSString stringWithUTF8String:key];
+    if (bytes) {
+      [NSUserDefaults.standardUserDefaults setObject:[NSData dataWithBytes:bytes length:length] forKey:name];
+    } else {
+      [NSUserDefaults.standardUserDefaults removeObjectForKey:name];
+    }
+  }
+}
+
 /// A popover's window: borderless, so the system draws no title bar edge or corner mask of its own over the card
 /// the shell draws, and with the system's shadow around the card's shape, as an `NSPopover`'s.
 void oa_native_make_popover_window(void* view) {

@@ -535,6 +535,14 @@ SCENARIO: list[dict] = [
     # Last, as it changes the Spaces: the folder (renamed Projects above) becomes a Space of its own.
     {"name": "folder-into-space", "menu": "browser.sidebar.folder.", "right_click": True,
      "choose": "Turn “Projects” into Space", "settle": 1.5, "pointer": True},
+    # Tabs ▸ New Folder…: an empty folder after the pinned rows, its name a field at once; then named.
+    {"name": "new-folder", "menubar_press": "Tabs > New Folder…", "gpui_action": "openarc::NewFolder",
+     "capture": "window", "settle": 1.2},
+    {"name": "new-folder-named", "type": "Reading\n", "settle": 1.0},
+    # New Folder on a Today tab: a folder in Today, not among the pinned rows, its name a field; then named.
+    {"name": "today-folder", "menu": "browser.sidebar.tab.", "label": "Orange", "choose": "New Folder",
+     "right_click": True, "settle": 1.2, "pointer": True},
+    {"name": "today-folder-named", "type": "Errands\n", "settle": 1.0, "pointer": True},
     # Edit Theme… from the Spaces menu, last as the swatch leaves the Space themed: the editor beside the sidebar.
     {"name": "theme-editor", "menubar_press": "Spaces > Edit Theme…", "gpui_action": "openarc::EditSpaceTheme",
      "settle": 2.0},
@@ -809,6 +817,12 @@ def play_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
             elif run([str(BIN / "ax"), "menubarpress", str(copy.pid), step["menubar_press"]], check=False).returncode:
                 result[f"{copy.kind}_problem"] = f"no menu item {step['menubar_press']!r}"
         time.sleep(step.get("settle", 1.0))
+        if step.get("capture") == "window":
+            # The item changes the window, not a popover.
+            settle_both(copies, out / f"{name}.settle")
+            shots = {copy.kind: copy.capture(out / f"{name}.{copy.kind}.png") for copy in copies}
+            result.update(compare(name, shots["appkit"], shots["gpui"], out))
+            return result
         if "press_label" in step:
             # A control in the popover, by its label: AppKit names the editor's controls no other way.
             for copy in copies:

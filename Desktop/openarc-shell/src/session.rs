@@ -32,6 +32,10 @@ use openarc_core::{
     },
 };
 
+mod today;
+
+pub use today::{TODAY_FOLDER_PREFIX, TodayRow};
+
 /// The title the core gives a Space without one, as the Mac app passes it.
 pub const DEFAULT_SPACE_TITLE: &str = "Space 1";
 /// The profile database's file in a session folder.
@@ -107,11 +111,47 @@ pub struct SpaceRows {
 pub trait SessionStorage {
     fn load(&self) -> Result<Option<CoreSessionSnapshot>>;
     fn save(&self, snapshot: CoreSessionSnapshot) -> Result<()>;
+
+    /// Today's headings and folders, kept beside the session as the Mac app keeps them.
+    fn load_today_groups(&self) -> Vec<openarc_core::today_groups::CoreTodayGroup> {
+        Vec::new()
+    }
+
+    fn save_today_groups(&self, _groups: &[openarc_core::today_groups::CoreTodayGroup]) {}
 }
 
 /// The profile's database, through the core.
 pub struct ProfileStorage {
     store: Arc<CoreSessionStore>,
+    /// Where Today's groups are: the app's defaults on the Mac, under the AppKit interface's key, so both
+    /// interfaces share them; a file beside the session elsewhere.
+    today_groups: TodayGroupsPlace,
+}
+
+enum TodayGroupsPlace {
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+    Defaults(String),
+    #[cfg_attr(target_os = "macos", allow(dead_code))]
+    File(PathBuf),
+}
+
+/// The process's `--runtime-suffix=`, cleaned as the Mac app's `BrowserRuntimeIdentity` cleans it: letters, digits,
+/// `-`, `_` and `.` stay, any run of others becomes one `-`, and `-` and `.` go from the ends.
+fn runtime_suffix(arguments: impl IntoIterator<Item = String>) -> Option<String> {
+    let raw = arguments.into_iter().find_map(|argument| argument.strip_prefix("--runtime-suffix=").map(str::to_owned))?;
+    let mut cleaned = String::new();
+    let mut separated = false;
+    for character in raw.trim().chars() {
+        if character.is_ascii_alphanumeric() || matches!(character, '-' | '_' | '.') {
+            cleaned.push(character);
+            separated = false;
+        } else if !separated {
+            cleaned.push('-');
+            separated = true;
+        }
+    }
+    let cleaned = cleaned.trim_matches(|character| character == '-' || character == '.');
+    (!cleaned.is_empty()).then(|| cleaned.to_owned())
 }
 
 impl ProfileStorage {
@@ -119,7 +159,13 @@ impl ProfileStorage {
         let path: PathBuf = session_directory.join(DATABASE_FILE_NAME);
         let store = CoreSessionStore::new(path.to_string_lossy().into_owned(), DEFAULT_SPACE_TITLE.to_owned())
             .with_context(|| format!("opening {}", path.display()))?;
-        Ok(Self { store })
+        let today_groups = if cfg!(target_os = "macos") {
+            let suffix = runtime_suffix(std::env::args()).map(|suffix| format!(".{suffix}")).unwrap_or_default();
+            TodayGroupsPlace::Defaults(format!("browser.max.todayGroups.Default{suffix}"))
+        } else {
+            TodayGroupsPlace::File(session_directory.join("today-groups.json"))
+        };
+        Ok(Self { store, today_groups })
     }
 }
 
@@ -136,6 +182,33 @@ impl SessionStorage for ProfileStorage {
             archive_projection_snapshot: None,
         }])?;
         Ok(())
+    }
+
+    fn load_today_groups(&self) -> Vec<openarc_core::today_groups::CoreTodayGroup> {
+        let data = match &self.today_groups {
+            TodayGroupsPlace::Defaults(key) => openarc_native::defaults_data(key),
+            TodayGroupsPlace::File(path) => std::fs::read(path).ok(),
+        };
+        data.and_then(|data| openarc_core::today_groups::groups_read(data.into())).unwrap_or_default()
+    }
+
+    fn save_today_groups(&self, groups: &[openarc_core::today_groups::CoreTodayGroup]) {
+        let data: Option<Vec<u8>> =
+            (!groups.is_empty()).then(|| openarc_core::today_groups::groups_write(groups.to_vec()).into());
+        match &self.today_groups {
+            TodayGroupsPlace::Defaults(key) => openarc_native::set_defaults_data(key, data.as_deref()),
+            TodayGroupsPlace::File(path) => {
+                let written = match data {
+                    Some(data) => std::fs::write(path, data),
+                    None => std::fs::remove_file(path).or_else(|error| {
+                        if error.kind() == std::io::ErrorKind::NotFound { Ok(()) } else { Err(error) }
+                    }),
+                };
+                if let Err(error) = written {
+                    log::error!("cannot keep Today's groups in {}: {error}", path.display());
+                }
+            }
+        }
     }
 }
 
@@ -154,6 +227,9 @@ pub struct Session {
     /// activity only while it is the active app. A tab's page changing counts always.
     viewing: bool,
     search_engine: CoreSearchEngine,
+    /// Today's headings and folders (`today.rs`), and Today as they last saw it, to tell a drag from other changes.
+    today_groups: Vec<openarc_core::today_groups::CoreTodayGroup>,
+    today_seen: Vec<openarc_core::today_groups::CoreTodaySpace>,
 }
 
 impl Session {
@@ -192,6 +268,8 @@ impl Session {
             selection_history: Vec::new(),
             viewing: false,
             search_engine: CoreSearchEngine::Google,
+            today_groups: Vec::new(),
+            today_seen: Vec::new(),
         };
         session.restore_shown_tabs();
         session
@@ -1539,7 +1617,7 @@ mod tests {
         }
     }
 
-    fn sample() -> Session {
+    pub(super) fn sample() -> Session {
         Session::new(Some(CoreSessionSnapshot {
             spaces: Some(vec![space("work", Some(1)), space("home", None)]),
             pinned_tab_folders: Some(Vec::new()),
@@ -1781,6 +1859,15 @@ mod tests {
         let id = new_id();
         assert_eq!(id.len(), 36);
         assert_eq!(id.matches('-').count(), 4);
+    }
+
+    #[test]
+    fn the_runtime_suffix_is_cleaned_as_the_mac_app_cleans_it() {
+        let suffix = |argument: &str| runtime_suffix(vec!["openarc".to_owned(), argument.to_owned()]);
+        assert_eq!(suffix("--runtime-suffix=parity-gpui").as_deref(), Some("parity-gpui"));
+        assert_eq!(suffix("--runtime-suffix= my copy!! ").as_deref(), Some("my-copy"));
+        assert_eq!(suffix("--runtime-suffix=..."), None);
+        assert_eq!(suffix("--other"), None);
     }
 
     #[test]
