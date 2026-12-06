@@ -1,0 +1,686 @@
+//! The downloads tray over the bottom of the sidebar while the Library button is hovered, as the AppKit interface's
+//! `BrowserDownloadsTrayView`: the newest files of the download folder and the downloads still running, oldest at
+//! the top and the newest by the button. It shows 0.15 s after the pointer reaches the button and stays while the
+//! pointer is over the button or the tray; the rows rise from the button and fade in while the list above fades
+//! out, and on the way out they sink and fade first, then the list comes back.
+
+use std::{
+    path::{Path, PathBuf},
+    time::{Duration, SystemTime},
+};
+
+use gpui::{AnyElement, Context, MouseButton, Pixels, Role, SharedString, Window, div, prelude::*, px, svg};
+
+use super::BrowserWindow;
+use crate::{
+    engine::{Download, DownloadState},
+    ui::{
+        downloads::detail,
+        motion::{Animated, Curve},
+        symbols::{Weight, symbol},
+        theme::{self, Theme},
+    },
+};
+
+const ROW_HEIGHT: f32 = 56.;
+const MAXIMUM_ENTRIES: usize = 4;
+/// How far the rows gather toward the Library button as they come in, and as they leave, as a share of their
+/// distance from it; the point they gather toward lies this far below the tray.
+const SHOW_SPREAD: f32 = 0.46;
+const HIDE_SPREAD: f32 = 0.1;
+const GATHER_POINT_BELOW: f32 = 55.;
+const THUMBNAIL_SIZE: f32 = 40.;
+/// The list above fades in over this many points above the tray.
+const FADE_BAND: f32 = 155.;
+
+/// The tray's rows rising and fading in; sinking and fading out; the list fading out and coming back.
+const TRAY_IN: Curve = Curve::Bezier { duration: 0.19, x1: 0.215, y1: 0.61, x2: 0.355, y2: 1. };
+const TRAY_OUT: Curve = Curve::EaseInOut(0.12);
+const LIST_OUT: Curve = Curve::EaseInOut(0.1);
+const LIST_BACK: Curve = Curve::EaseInOut(0.14);
+
+/// A row: a file of the download folder, or a download the engine reports.
+#[derive(Clone, Debug, PartialEq)]
+pub struct TrayEntry {
+    pub path: PathBuf,
+    pub title: String,
+    pub date: SystemTime,
+    /// A running download's progress, in place of when it arrived.
+    pub progress: Option<String>,
+    pub fraction: Option<f32>,
+    /// A running download stops with this id.
+    pub cancel: Option<u32>,
+    /// A canceled or failed download: no file to show, open or reveal.
+    pub canceled: bool,
+}
+
+impl TrayEntry {
+    fn is_file(&self) -> bool {
+        self.progress.is_none() && !self.canceled
+    }
+}
+
+/// The tray's state in a window.
+pub struct LibraryTray {
+    button_hovered: bool,
+    tray_hovered: bool,
+    /// Whether it is on screen, coming in or going out.
+    visible: bool,
+    hiding: bool,
+    /// 0 while the rows are gathered toward the Library button and clear, 1 in place.
+    entrance: Animated,
+    spread: f32,
+    /// How far the list above is faded out, 0 to 1.
+    fade: Animated,
+    files: Vec<TrayEntry>,
+    thumbnails: super::media::Thumbnails,
+    /// The next change, after its delay.
+    pending: Option<gpui::Task<()>>,
+}
+
+impl Default for LibraryTray {
+    fn default() -> Self {
+        Self {
+            button_hovered: false,
+            tray_hovered: false,
+            visible: false,
+            hiding: false,
+            entrance: Animated::new(0.),
+            spread: SHOW_SPREAD,
+            fade: Animated::new(0.),
+            files: Vec::new(),
+            thumbnails: Default::default(),
+            pending: None,
+        }
+    }
+}
+
+/// The folder downloads go to, as the Mac app's `BrowserDownloadLocation` takes it.
+fn download_folder() -> PathBuf {
+    let home = std::env::var_os("HOME").map(PathBuf::from).unwrap_or_default();
+    openarc_native::defaults_string(None, "browser.settings.downloadDirectoryPath")
+        .filter(|path| !path.is_empty())
+        .map(PathBuf::from)
+        .unwrap_or_else(|| home.join("Downloads"))
+}
+
+/// The newest visible items of `folder`, newest last; unfinished downloads are left out.
+pub fn recent_entries(folder: &Path, limit: usize) -> Vec<TrayEntry> {
+    let Ok(items) = std::fs::read_dir(folder) else { return Vec::new() };
+    let mut entries: Vec<TrayEntry> = items
+        .flatten()
+        .filter_map(|item| {
+            let path = item.path();
+            let name = item.file_name().to_string_lossy().into_owned();
+            let extension = path.extension().map(|extension| extension.to_string_lossy().to_lowercase());
+            if name.starts_with('.') || matches!(extension.as_deref(), Some("crdownload" | "download")) {
+                return None;
+            }
+            let metadata = item.metadata().ok()?;
+            let date = metadata.created().or_else(|_| metadata.modified()).ok()?;
+            Some(TrayEntry { path, title: name, date, progress: None, fraction: None, cancel: None, canceled: false })
+        })
+        .collect();
+    entries.sort_by(|a, b| b.date.cmp(&a.date));
+    entries.truncate(limit);
+    entries.reverse();
+    entries
+}
+
+/// Files and canceled downloads by date, then the running downloads, newest last; a running download's file is
+/// already on disk and shows once, with its progress.
+pub fn merged(files: Vec<TrayEntry>, canceled: Vec<TrayEntry>, running: Vec<TrayEntry>) -> Vec<TrayEntry> {
+    let mut settled: Vec<TrayEntry> =
+        files.into_iter().filter(|file| !running.iter().any(|entry| entry.path == file.path)).chain(canceled).collect();
+    settled.sort_by(|a, b| a.date.cmp(&b.date));
+    let all: Vec<TrayEntry> = settled.into_iter().chain(running).collect();
+    let skip = all.len().saturating_sub(MAXIMUM_ENTRIES);
+    all.into_iter().skip(skip).collect()
+}
+
+/// "42 minutes ago", as `RelativeDateTimeFormatter` says it.
+pub fn relative_date(date: SystemTime, now: SystemTime) -> String {
+    let (seconds, past) = match now.duration_since(date) {
+        Ok(elapsed) => (elapsed.as_secs(), true),
+        Err(error) => (error.duration().as_secs(), false),
+    };
+    let (count, unit) = match seconds {
+        0..60 => (seconds, "second"),
+        60..3_600 => (seconds / 60, "minute"),
+        3_600..86_400 => (seconds / 3_600, "hour"),
+        86_400..604_800 => (seconds / 86_400, "day"),
+        604_800..2_629_800 => (seconds / 604_800, "week"),
+        2_629_800..31_557_600 => (seconds / 2_629_800, "month"),
+        _ => (seconds / 31_557_600, "year"),
+    };
+    let unit = if count == 1 { unit.to_owned() } else { format!("{unit}s") };
+    if past && seconds > 0 { format!("{count} {unit} ago") } else { format!("in {count} {unit}") }
+}
+
+/// How far below its place a row sits: rows farther from the button travel farther, so the stack opens upward
+/// from it.
+fn entrance_offset(row_mid: f32, tray_height: f32, entrance: f32, spread: f32) -> f32 {
+    (1. - entrance.clamp(0., 1.)) * spread * (tray_height + GATHER_POINT_BELOW - row_mid)
+}
+
+impl BrowserWindow {
+    /// The entries the tray shows now: the folder's newest files with the engine's downloads.
+    fn tray_entries(&self) -> Vec<TrayEntry> {
+        let entry = |download: &Download| TrayEntry {
+            path: if download.path.is_empty() {
+                PathBuf::from(&download.file_name)
+            } else {
+                PathBuf::from(&download.path)
+            },
+            title: download.file_name.clone(),
+            date: self.library.seen.get(&download.id).copied().unwrap_or_else(SystemTime::now),
+            progress: None,
+            fraction: None,
+            cancel: None,
+            canceled: false,
+        };
+        let running = self
+            .downloads
+            .iter()
+            .filter(|download| download.state == DownloadState::InProgress)
+            .map(|download| TrayEntry {
+                progress: Some(detail(download)),
+                fraction: (download.total_bytes > 0)
+                    .then(|| (download.received_bytes as f32 / download.total_bytes as f32).clamp(0., 1.)),
+                cancel: Some(download.id),
+                ..entry(download)
+            })
+            .collect();
+        // A canceled download left no file; it shows by when it began, with where it came from.
+        let canceled = self
+            .downloads
+            .iter()
+            .filter(|download| matches!(download.state, DownloadState::Canceled | DownloadState::Interrupted))
+            .map(|download| {
+                let host = download
+                    .url
+                    .split_once("://")
+                    .map(|(_, rest)| rest.split(['/', '?', '#']).next().unwrap_or_default().trim_start_matches("www."))
+                    .unwrap_or_default()
+                    .to_owned();
+                let progress = if download.state == DownloadState::Interrupted {
+                    "Failed to Download".to_owned()
+                } else if host.is_empty() {
+                    "Canceled".to_owned()
+                } else {
+                    format!("Canceled · from {host}")
+                };
+                TrayEntry { progress: Some(progress), canceled: true, ..entry(download) }
+            })
+            .collect();
+        merged(self.library_tray.files.clone(), canceled, running)
+    }
+
+    /// The pointer came onto the Library button or left it.
+    pub(super) fn library_button_hovered(&mut self, hovered: bool, cx: &mut Context<Self>) {
+        self.library_tray.button_hovered = hovered;
+        self.schedule_library_tray(cx);
+    }
+
+    fn schedule_library_tray(&mut self, cx: &mut Context<Self>) {
+        let tray = &mut self.library_tray;
+        let shows = tray.button_hovered || tray.tray_hovered;
+        if shows == (tray.visible && !tray.hiding) {
+            tray.pending = None;
+            return;
+        }
+        let delay = Duration::from_secs_f32(if shows { 0.15 } else { 0.1 });
+        tray.pending = Some(cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(delay).await;
+            this.update(cx, |this, cx| this.set_library_tray_shown(shows, cx)).ok();
+        }));
+    }
+
+    fn set_library_tray_shown(&mut self, shown: bool, cx: &mut Context<Self>) {
+        self.library_tray.pending = None;
+        if shown {
+            self.library_tray.files = recent_entries(&download_folder(), MAXIMUM_ENTRIES);
+        }
+        let entries = if shown { self.tray_entries() } else { Vec::new() };
+        let tray = &mut self.library_tray;
+        if entries.is_empty() {
+            if !tray.visible || tray.hiding {
+                return;
+            }
+            tray.hiding = true;
+            if tray.entrance.value() >= 1. {
+                tray.spread = HIDE_SPREAD;
+            }
+            tray.entrance.set(0., TRAY_OUT);
+            // The rows go first, then the list comes back.
+            tray.pending = Some(cx.spawn(async move |this, cx| {
+                cx.background_executor().timer(Duration::from_secs_f64(TRAY_OUT.duration())).await;
+                this.update(cx, |this, cx| {
+                    let tray = &mut this.library_tray;
+                    if tray.hiding {
+                        tray.fade.set(0., LIST_BACK);
+                    }
+                    cx.notify();
+                })
+                .ok();
+                cx.background_executor().timer(Duration::from_secs_f64(LIST_BACK.duration())).await;
+                this.update(cx, |this, cx| {
+                    let tray = &mut this.library_tray;
+                    if tray.hiding {
+                        tray.hiding = false;
+                        tray.visible = false;
+                        tray.pending = None;
+                    }
+                    cx.notify();
+                })
+                .ok();
+            }));
+            cx.notify();
+            return;
+        }
+        if !tray.visible {
+            tray.visible = true;
+            tray.entrance.jump(0.);
+            tray.spread = SHOW_SPREAD;
+        }
+        tray.hiding = false;
+        tray.entrance.set(1., TRAY_IN);
+        tray.fade.set(1., LIST_OUT);
+        cx.notify();
+    }
+
+    /// How far the list above the tray is faded out, and the tray's height; `None` while it is away.
+    pub(super) fn library_tray_fade(&self) -> Option<(f32, Pixels)> {
+        let tray = &self.library_tray;
+        (tray.visible || tray.fade.value() > 0.).then(|| {
+            let rows = self.tray_entries().len();
+            (tray.fade.value(), px(rows as f32 * ROW_HEIGHT))
+        })
+    }
+
+    /// The list's fade above the tray: the sidebar's background over the list from the tray's top down, fading in
+    /// over the band above it, as AppKit's mask over the list hides it.
+    pub(super) fn render_library_tray_fade(&self, background: gpui::Rgba, window: &mut Window) -> Option<AnyElement> {
+        let (strength, tray_height) = self.library_tray_fade()?;
+        if self.library_tray.fade.is_running() {
+            window.request_animation_frame();
+        }
+        if strength <= 0. {
+            return None;
+        }
+        let covered = gpui::Rgba { a: background.a * strength, ..background };
+        let clear = gpui::Rgba { a: 0., ..background };
+        Some(
+            div()
+                .absolute()
+                .size_full()
+                .overflow_hidden()
+                .child(div().absolute().left(px(0.)).right(px(0.)).bottom(tray_height).h(px(FADE_BAND)).bg(
+                    gpui::linear_gradient(
+                        180.,
+                        gpui::linear_color_stop(clear, 0.),
+                        gpui::linear_color_stop(covered, 1.),
+                    ),
+                ))
+                .child(div().absolute().left(px(0.)).right(px(0.)).bottom(px(0.)).h(tray_height).bg(covered))
+                .into_any_element(),
+        )
+    }
+
+    /// The tray's rows, their bottom at the bottom of the list above the footer, `width` wide.
+    pub(super) fn render_library_tray(
+        &mut self,
+        width: Pixels,
+        theme: &Theme,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
+        if !self.library_tray.visible {
+            return None;
+        }
+        let entries = self.tray_entries();
+        let entrance = self.library_tray.entrance.value();
+        if self.library_tray.entrance.is_running() {
+            window.request_animation_frame();
+        }
+        let spread = self.library_tray.spread;
+        let height = entries.len() as f32 * ROW_HEIGHT;
+        let mut tray = div()
+            .id("browser.sidebar.downloads-tray")
+            .absolute()
+            .left(px(0.))
+            .bottom(-theme::SIDEBAR_DOCK_TOP_INSET)
+            .w(width)
+            // It reaches down to the Library button, so the pointer crossing to it keeps it open.
+            .h(px(height) + theme::SIDEBAR_DOCK_TOP_INSET)
+            .on_hover(cx.listener(|this, hovered: &bool, _, cx| {
+                this.library_tray.tray_hovered = *hovered;
+                this.schedule_library_tray(cx);
+            }));
+        for (index, entry) in entries.into_iter().enumerate() {
+            let y = index as f32 * ROW_HEIGHT;
+            let offset = entrance_offset(y + ROW_HEIGHT / 2., height, entrance, spread);
+            tray =
+                tray.child(self.render_tray_row(entry, y + offset, entrance.clamp(0., 1.), width, theme, window, cx));
+        }
+        Some(tray.into_any_element())
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn render_tray_row(
+        &mut self,
+        entry: TrayEntry,
+        y: f32,
+        opacity: f32,
+        width: Pixels,
+        theme: &Theme,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let id: SharedString = format!("browser.sidebar.downloads-tray.{}", entry.path.display()).into();
+        let hovered = self.hovered_row.as_deref() == Some(id.as_ref()) && window.is_window_active();
+        let running = entry.progress.is_some() && !entry.canceled;
+        let thumbnail = entry.is_file().then(|| self.tray_thumbnail(&entry.path, window, cx)).flatten();
+        let detail = entry.progress.clone().unwrap_or_else(|| relative_date(entry.date, SystemTime::now()));
+        let cancel_size = 24.;
+        let text_x = 60.;
+        let text_width = if entry.cancel.is_some() {
+            f32::from(width) - 12. - cancel_size - 6. - text_x
+        } else {
+            f32::from(width) - 10. - text_x
+        };
+        let hover_id = id.clone();
+        let open = entry.clone();
+        let menu = entry.clone();
+        let cancel = entry.cancel;
+        let ring = running.then(|| progress_ring(entry.fraction.unwrap_or(0.)));
+        div()
+            .id(id.clone())
+            .role(Role::Button)
+            .accessibility_id(id)
+            .aria_label(entry.title.clone())
+            .absolute()
+            .left(px(0.))
+            .top(px(y))
+            .w(width)
+            .h(px(ROW_HEIGHT))
+            .opacity(opacity)
+            .when(hovered, |row| {
+                row.child(
+                    div()
+                        .absolute()
+                        .left(px(4.))
+                        .right(px(4.))
+                        .top(px(2.))
+                        .bottom(px(2.))
+                        .rounded(px(10.))
+                        .bg(theme.row_hover),
+                )
+            })
+            .children(thumbnail)
+            .children(
+                ring.map(|ring| {
+                    div().absolute().left(px(14.)).top(px((ROW_HEIGHT - 28.) / 2.)).size(px(28.)).child(ring)
+                }),
+            )
+            .child(
+                div()
+                    .absolute()
+                    .left(px(text_x))
+                    .top(px(ROW_HEIGHT / 2. - 18.))
+                    .w(px(text_width.max(0.)))
+                    .h(px(18.))
+                    .text_size(px(14.))
+                    .line_height(px(14. * 1.193))
+                    .text_color(theme.primary_text)
+                    .truncate()
+                    .child(entry.title.clone()),
+            )
+            .child(
+                div()
+                    .absolute()
+                    .left(px(text_x))
+                    .top(px(ROW_HEIGHT / 2. + 1.))
+                    .w(px(text_width.max(0.)))
+                    .h(px(16.))
+                    .text_size(px(12.))
+                    .line_height(px(12. * 1.193))
+                    .text_color(theme.secondary_text)
+                    .truncate()
+                    .child(detail),
+            )
+            .when_some(cancel, |row, download| {
+                let xmark = symbol("xmark", 11., Weight::Semibold);
+                row.child(
+                    div()
+                        .id(SharedString::from(format!("browser.sidebar.downloads-tray.cancel.{download}")))
+                        .role(Role::Button)
+                        .aria_label("Cancel Download")
+                        .absolute()
+                        .left(width - px(12. + cancel_size))
+                        .top(px((ROW_HEIGHT - cancel_size) / 2.))
+                        .size(px(cancel_size))
+                        .rounded(px(6.))
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .hover(|button| button.bg(theme.row_close_hover))
+                        .child(
+                            svg()
+                                .path(xmark.path)
+                                .w(xmark.size.width)
+                                .h(xmark.size.height)
+                                .text_color(theme.row_close_foreground),
+                        )
+                        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            cx.stop_propagation();
+                            this.engine.cancel_download(download);
+                        })),
+                )
+            })
+            .on_hover(cx.listener(move |this, hovered: &bool, _, cx| this.set_hovered_row(&hover_id, *hovered, cx)))
+            .on_click(cx.listener(move |_, _, _, cx| {
+                if open.is_file() {
+                    cx.open_with_system(&open.path);
+                }
+            }))
+            .on_mouse_down(
+                MouseButton::Right,
+                cx.listener(move |this, event: &gpui::MouseDownEvent, window, cx| {
+                    cx.stop_propagation();
+                    this.show_tray_menu(menu.clone(), event.position, window, cx);
+                }),
+            )
+            .into_any_element()
+    }
+
+    /// A picture fills a rounded square; another file shows its icon.
+    fn tray_thumbnail(&mut self, path: &Path, window: &Window, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let picture = super::media::is_picture(path);
+        let image = if picture {
+            match self.library_tray.thumbnails.get(path) {
+                Some(made) => made.clone(),
+                None => {
+                    self.library_tray.thumbnails.insert(path.to_owned(), None);
+                    let made_for = path.to_owned();
+                    cx.spawn(async move |this, cx| {
+                        let source = made_for.clone();
+                        let image =
+                            cx.background_executor().spawn(async move { super::media::thumbnail(&source) }).await;
+                        this.update(cx, |this, cx| {
+                            this.library_tray.thumbnails.insert(made_for, image);
+                            cx.notify();
+                        })
+                        .ok();
+                    })
+                    .detach();
+                    None
+                }
+            }
+        } else {
+            let extension =
+                path.extension().map(|extension| extension.to_string_lossy().to_lowercase()).unwrap_or_default();
+            openarc_native::file_icon_png(&extension, f64::from(THUMBNAIL_SIZE), f64::from(window.scale_factor()))
+                .and_then(|png| crate::ui::favicons::decode(&png))
+        }?;
+        // A picture is cut to the square, as a layer's aspect fill with its corners rounded.
+        let frame = div()
+            .absolute()
+            .left(px(8.))
+            .top(px((ROW_HEIGHT - THUMBNAIL_SIZE) / 2.))
+            .size(px(THUMBNAIL_SIZE))
+            .when(picture, |frame| frame.rounded(px(6.)).overflow_hidden());
+        Some(
+            frame
+                .child(if picture {
+                    gpui::img(image).size_full().object_fit(gpui::ObjectFit::Cover).rounded(px(6.)).into_any_element()
+                } else {
+                    gpui::img(image).size_full().object_fit(gpui::ObjectFit::Contain).into_any_element()
+                })
+                .into_any_element(),
+        )
+    }
+
+    /// A finished file's menu, as the tray's in the Mac app: Copy, Open, Show in Finder and Move to Trash; a
+    /// running download's Cancel Download.
+    fn show_tray_menu(
+        &mut self,
+        entry: TrayEntry,
+        position: gpui::Point<Pixels>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        use openarc_native::MenuItem;
+        let Some(anchor) = crate::platform::MenuAnchor::of(window) else { return };
+        let mac = cfg!(target_os = "macos");
+        let picture = super::media::is_picture(&entry.path);
+        let items: Vec<(MenuItem, u8)> = if entry.is_file() {
+            vec![
+                (MenuItem::new(if picture { "Copy Image" } else { "Copy File" }, mac), 1),
+                (MenuItem::separator(), 0),
+                (MenuItem::new("Open", true), 2),
+                (MenuItem::new(if mac { "Show in Finder" } else { "Show in Folder" }, true), 3),
+                (MenuItem::separator(), 0),
+                (MenuItem::new("Move to Trash", mac), 4),
+            ]
+        } else if entry.cancel.is_some() {
+            vec![(MenuItem::new("Cancel Download", true), 5)]
+        } else {
+            return;
+        };
+        cx.spawn_in(window, async move |this, cx| {
+            let menu: Vec<MenuItem> = items.iter().map(|(item, _)| item.clone()).collect();
+            let Some(chosen) = anchor.show(position, &menu) else { return };
+            let path = entry.path.clone();
+            this.update(cx, |this, cx| match items[chosen].1 {
+                1 => {
+                    openarc_native::copy_file(&path.to_string_lossy());
+                }
+                2 => cx.open_with_system(&path),
+                3 => cx.reveal_path(&path),
+                4 => {
+                    openarc_native::move_to_trash(&path.to_string_lossy());
+                }
+                5 => {
+                    if let Some(download) = entry.cancel {
+                        this.engine.cancel_download(download);
+                    }
+                }
+                _ => {}
+            })
+            .ok();
+        })
+        .detach();
+    }
+}
+
+/// A running download: an accent ring that fills with it, around a down arrow.
+fn progress_ring(fraction: f32) -> AnyElement {
+    let arrow = symbol("arrow.down", 12., Weight::Bold);
+    let accent = theme::accent_color();
+    div()
+        .size_full()
+        .relative()
+        .child(
+            gpui::canvas(
+                |_, _, _| {},
+                move |bounds, _, window, _| {
+                    let line = 2.5;
+                    let radius = f32::from(bounds.size.width) / 2. - line / 2.;
+                    let center = bounds.center();
+                    let point = |angle: f32| center + gpui::point(px(radius * angle.cos()), px(radius * angle.sin()));
+                    let arc = |from: f32, to: f32| {
+                        let mut path = gpui::PathBuilder::stroke(px(line));
+                        let steps = (((to - from).abs() / 0.1).ceil() as usize).max(2);
+                        path.move_to(point(from));
+                        for step in 1..=steps {
+                            path.line_to(point(from + (to - from) * step as f32 / steps as f32));
+                        }
+                        path.build().ok()
+                    };
+                    let start = -std::f32::consts::FRAC_PI_2;
+                    if let Some(track) = arc(start, start + std::f32::consts::TAU) {
+                        window.paint_path(track, accent.opacity(0.25));
+                    }
+                    if fraction > 0.
+                        && let Some(progress) = arc(start, start + std::f32::consts::TAU * fraction.min(1.))
+                    {
+                        window.paint_path(progress, accent);
+                    }
+                },
+            )
+            .absolute()
+            .size_full(),
+        )
+        .child(
+            div()
+                .absolute()
+                .size_full()
+                .flex()
+                .items_center()
+                .justify_center()
+                .child(svg().path(arrow.path).w(arrow.size.width).h(arrow.size.height).text_color(accent)),
+        )
+        .into_any_element()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn entry(name: &str, seconds: u64) -> TrayEntry {
+        TrayEntry {
+            path: PathBuf::from(format!("/d/{name}")),
+            title: name.to_owned(),
+            date: SystemTime::UNIX_EPOCH + Duration::from_secs(seconds),
+            progress: None,
+            fraction: None,
+            cancel: None,
+            canceled: false,
+        }
+    }
+
+    #[test]
+    fn the_newest_four_show_with_running_downloads_last() {
+        let files = vec![entry("a", 1), entry("b", 2), entry("c", 3), entry("d", 4)];
+        let running = vec![TrayEntry { progress: Some("1 MB".into()), ..entry("c", 9) }];
+        let merged = merged(files, vec![entry("x", 5)], running);
+        let names: Vec<&str> = merged.iter().map(|entry| entry.title.as_str()).collect();
+        assert_eq!(names, ["b", "d", "x", "c"]);
+    }
+
+    #[test]
+    fn dates_read_as_the_system_says_them() {
+        let now = SystemTime::UNIX_EPOCH + Duration::from_secs(100_000);
+        assert_eq!(relative_date(now - Duration::from_secs(42 * 60), now), "42 minutes ago");
+        assert_eq!(relative_date(now - Duration::from_secs(3_600), now), "1 hour ago");
+        assert_eq!(relative_date(now - Duration::from_secs(5), now), "5 seconds ago");
+    }
+
+    #[test]
+    fn rows_gather_toward_the_button() {
+        assert_eq!(entrance_offset(28., 112., 1., SHOW_SPREAD), 0.);
+        assert!(entrance_offset(28., 112., 0., SHOW_SPREAD) > entrance_offset(84., 112., 0., SHOW_SPREAD));
+    }
+}

@@ -83,7 +83,7 @@ pub fn files(folders: &[PathBuf], query: &str) -> Vec<PathBuf> {
     found.into_iter().take(LIMIT).map(|(path, _)| path).collect()
 }
 
-fn is_picture(path: &Path) -> bool {
+pub fn is_picture(path: &Path) -> bool {
     path.extension()
         .and_then(|extension| extension.to_str())
         .is_some_and(|extension| PICTURES.contains(&extension.to_lowercase().as_str()))

@@ -254,6 +254,7 @@ mod header;
 mod extensions;
 mod library;
 mod library_icon;
+mod library_tray;
 mod live;
 pub(crate) mod media;
 mod sidebar;
@@ -354,6 +355,8 @@ pub struct BrowserWindow {
     downloads_tray: Option<OpenDownloadsTray>,
     /// The Library button's picture: a box whose star stands up on hover.
     library_glyph: crate::ui::library_glyph::LibraryGlyph,
+    /// The downloads tray the Library button's hover shows above it.
+    library_tray: library_tray::LibraryTray,
     /// The Library in the sidebar's place (`window/library.rs`).
     library: library::LibraryState,
     /// The +'s menu while it shows, and its glyph turning into a cross (`window/create.rs`).
@@ -493,6 +496,7 @@ impl BrowserWindow {
             downloads: Vec::new(),
             downloads_tray: None,
             library_glyph: Default::default(),
+            library_tray: Default::default(),
             library: Default::default(),
             create_menu: None,
             create_glyph: Animated::new(0.),

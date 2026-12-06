@@ -309,6 +309,25 @@ impl BrowserWindow {
         let favorites = if self.space_draft.is_some() { None } else { self.render_favorites(theme, window, cx) };
         let pager = self.render_pager(theme, window, cx);
         let footer = self.render_footer(theme, window, cx);
+        // The downloads tray over the list's bottom while the Library button is hovered, the list fading out above
+        // it into the sidebar's background.
+        let background = {
+            let size = window.viewport_size();
+            let (width, height) = (f32::from(size.width).max(1.), f32::from(size.height).max(1.));
+            match crate::ui::space_theme::theme(self.session.selected_space()) {
+                Some(space_theme) => crate::ui::space_theme::color_at(
+                    &space_theme,
+                    width / height,
+                    crate::ui::space_theme::draws_dark(&space_theme, theme.dark),
+                    f32::from(self.sidebar_width) / 2. / width,
+                    (height - 120.) / height,
+                    theme.solid_background,
+                ),
+                None => theme.solid_background,
+            }
+        };
+        let fade = self.render_library_tray_fade(background, window);
+        let tray = self.render_library_tray(self.sidebar_width - theme::SIDEBAR_OUTER_PADDING * 2., theme, window, cx);
         div()
             .id("browser.sidebar")
             .on_hover(cx.listener(|this, hovered: &bool, _, cx| {
@@ -323,7 +342,16 @@ impl BrowserWindow {
             .p(theme::SIDEBAR_OUTER_PADDING)
             .child(header)
             .children(favorites)
-            .child(div().flex_1().min_h_0().pt(theme::SIDEBAR_LIST_TOP_SPACING).child(pager))
+            .child(
+                div()
+                    .flex_1()
+                    .min_h_0()
+                    .relative()
+                    .pt(theme::SIDEBAR_LIST_TOP_SPACING)
+                    .child(pager)
+                    .children(fade)
+                    .children(tray),
+            )
             .child(footer)
             .into_any_element()
     }
@@ -1408,6 +1436,7 @@ impl BrowserWindow {
             browser
                 .update(cx, |this, cx| {
                     this.library_glyph.set_hovered(*hovered);
+                    this.library_button_hovered(*hovered, cx);
                     cx.notify();
                 })
                 .ok();
