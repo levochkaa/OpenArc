@@ -214,7 +214,18 @@ impl BrowserWindow {
         let pinned = self.pinned_extensions.clone();
         let actions_width = action_size * (2 + pinned.len()) as f32 + px(5.);
         let masked = if shows_actions || actions_opacity > 0. { actions_width } else { px(3.) };
-        let url = self.session.shown_tab().map(|tab| tab.display_url()).unwrap_or_default();
+        // An Easel or a note is named by its title, not by its address's id.
+        let url = self
+            .session
+            .shown_tab()
+            .map(|tab| {
+                if crate::easels::easel_id(tab.url()).is_some() || crate::notes::note_id(tab.url()).is_some() {
+                    tab.display_title()
+                } else {
+                    tab.display_url()
+                }
+            })
+            .unwrap_or_default();
         let placeholder = url.is_empty();
         // The search prompt and its magnifier slide in from where the address started, and the address slides back
         // from where the prompt was, the magnifier leaving past the row's edge; a row that was not showing takes
