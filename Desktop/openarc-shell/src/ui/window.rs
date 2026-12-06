@@ -250,8 +250,8 @@ impl Render for DraggedTab {
 
 mod control;
 mod create;
-mod header;
 mod extensions;
+mod header;
 mod library;
 mod library_icon;
 mod library_tray;
@@ -323,6 +323,11 @@ pub struct BrowserWindow {
     sidebar_hovered: bool,
     /// How far the address row's actions have faded in.
     address_actions: Animated,
+    /// The address row's prompt or address sliding into place, 0 to 1; whether the row showed the search prompt in
+    /// this render, and in the render before, when it showed at all.
+    address_slide: Animated,
+    address_placeholder: Option<bool>,
+    address_placeholder_before: Option<bool>,
     /// The divider's Clear: how far it has come, its arrow, its hover color; and the shown tab a first Clear left.
     clear_shown: Animated,
     clear_arrow: Animated,
@@ -475,6 +480,9 @@ impl BrowserWindow {
             sidebar_hovered: false,
             link_copied: None,
             address_actions: Animated::new(0.),
+            address_slide: Animated::new(1.),
+            address_placeholder: None,
+            address_placeholder_before: None,
             clear_shown: Animated::new(0.),
             clear_arrow: Animated::new(0.),
             clear_hover: Animated::new(0.),
@@ -2363,6 +2371,8 @@ impl Render for BrowserWindow {
             self.page_drop = None;
         }
         self.renders += 1;
+        // The address row notes in this render whether it shows the search prompt (`window/header.rs`).
+        self.address_placeholder_before = self.address_placeholder.take();
         if self.renders % 100 == 1 {
             log::debug!("rendering the window ({} times)", self.renders);
         }
@@ -2555,7 +2565,6 @@ impl Render for BrowserWindow {
                 }
                 cx.notify();
             }))
-
             .capture_any_mouse_down(|event, _, _| log::debug!("mouse down at {:?}", event.position))
             .capture_any_mouse_up(|event, _, _| log::debug!("mouse up at {:?}", event.position))
             .capture_key_down(|event, _, _| log::debug!("key down {:?}", event.keystroke))

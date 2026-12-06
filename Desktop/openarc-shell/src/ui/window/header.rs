@@ -216,6 +216,24 @@ impl BrowserWindow {
         let masked = if shows_actions || actions_opacity > 0. { actions_width } else { px(3.) };
         let url = self.session.shown_tab().map(|tab| tab.display_url()).unwrap_or_default();
         let placeholder = url.is_empty();
+        // The search prompt and its magnifier slide in from where the address started, and the address slides back
+        // from where the prompt was, the magnifier leaving past the row's edge; a row that was not showing takes
+        // the change at once.
+        if self.address_placeholder_before.is_some_and(|before| before != placeholder) {
+            self.address_slide.jump(0.);
+            self.address_slide.set(1., Curve::ADDRESS_PLACEHOLDER);
+        }
+        self.address_placeholder = Some(placeholder);
+        let slide = self.address_slide.value();
+        if self.address_slide.is_running() {
+            window.request_animation_frame();
+        }
+        let shift = px(32.) - theme::CURRENT_URL_TEXT_LEADING;
+        let (text_offset, magnifier_offset, magnifier_opacity) = if placeholder {
+            (-shift * (1. - slide), -shift * (1. - slide), slide)
+        } else {
+            (shift * (1. - slide), -shift * slide, 1. - slide)
+        };
         // The fade at the row's end covers the address with what lies behind it: the row's fill over the window's
         // background there.
         let behind = self.background_at(
@@ -363,12 +381,13 @@ impl BrowserWindow {
             .bg(theme.current_url_row)
             .hover(|style| style.bg(theme.current_url_row_hover))
             .on_click(|_, window, cx| window.dispatch_action(Box::new(OpenLocation), cx))
-            .when(placeholder, |row| {
+            .when(magnifier_opacity > 0., |row| {
                 row.child(
                     svg()
                         .path(magnifier.path.clone())
                         .absolute()
-                        .left(px(18.) - magnifier.size.width / 2.)
+                        .left(px(18.) - magnifier.size.width / 2. + magnifier_offset)
+                        .opacity(magnifier_opacity)
                         .top((theme::ROW_HEIGHT - magnifier.size.height) / 2.)
                         .w(magnifier.size.width)
                         .h(magnifier.size.height)
@@ -378,7 +397,7 @@ impl BrowserWindow {
             .child(
                 div()
                     .absolute()
-                    .left(leading)
+                    .left(leading + text_offset)
                     .right(px(0.))
                     .top((theme::ROW_HEIGHT - px(17.)) / 2.)
                     .h(px(17.))

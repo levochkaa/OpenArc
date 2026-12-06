@@ -72,6 +72,8 @@ impl Curve {
     pub const CLOSE_GLYPH: Curve = spring(0.3, 0.6);
     /// The hover sidebar sliding in and out.
     pub const FLOATING_SIDEBAR: Curve = spring(0.17, 0.8);
+    /// The address row's search prompt and its magnifier sliding in, or the address sliding back.
+    pub const ADDRESS_PLACEHOLDER: Curve = bezier(0.2, 0.2, 0.8, 0.2, 1.);
     /// The address of the link under the pointer appearing.
     pub const LINK_STATUS: Curve = Curve::EaseOut(0.2);
     /// Reload and Stop dissolving into each other.

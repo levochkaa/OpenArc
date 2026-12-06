@@ -631,6 +631,10 @@ SCENARIO: list[dict] = [
      "capture": "window", "settle": 1.2},
     {"name": "new-space-named", "type": "Errands", "settle": 0.8},
     {"name": "new-space-created", "press": "browser.sidebar.create-space-confirm", "settle": 1.5},
+    # From the new Space's search prompt to the previous Space's page and back: the address slides back from where
+    # the prompt was, then the prompt and its magnifier slide in from where the address started (0.2 s).
+    {"name": "address-slide-out", "keys": ["cmd", "alt", "left"], "record": 0.6},
+    {"name": "address-slide-in", "keys": ["cmd", "alt", "right"], "record": 0.6},
     # Edit Theme… from the Spaces menu, last as the swatch leaves the Space themed: the editor beside the sidebar.
     {"name": "theme-editor", "menubar_press": "Spaces > Edit Theme…", "gpui_action": "openarc::EditSpaceTheme",
      "settle": 2.0},
