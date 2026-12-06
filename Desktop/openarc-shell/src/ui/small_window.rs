@@ -1,0 +1,585 @@
+//! The small window: one page in a window of its own, with its address in a pill and Open in at the trailing end of
+//! its bar, as the AppKit interface's standalone `BrowserPeekPanel`. It sits in the screen's top right corner;
+//! Open in (⌘O) takes its page into the front browser window as a tab, and closing it closes the page.
+
+use std::rc::Rc;
+
+use gpui::{
+    App, AppContext as _, Bounds, Context, Entity, FocusHandle, Focusable, InteractiveElement as _, KeyBinding, Pixels,
+    Role, SharedString, Subscription, Task, TitlebarOptions, Window, WindowBounds, WindowOptions, actions, div, point,
+    prelude::*, px, rgba, size, svg,
+};
+
+use openarc_core::web::search_engine::CoreSearchEngine;
+
+use crate::{
+    engine::{PageEngine, PageEvent, PageId},
+    platform::PageSurface,
+    ui::{
+        chrome_button::{ButtonStyle, PressEffect, chrome_button},
+        symbols::{Weight, symbol},
+        text_input::{TextInput, TextInputEvent},
+        theme::{self, Theme},
+        window_controls,
+    },
+};
+
+actions!(openarc, [NewSmallWindow, OpenSmallWindowInTab, EditSmallWindowAddress, CancelSmallWindowAddress]);
+
+const KEY_CONTEXT: &str = "SmallWindow";
+/// The bar over the page.
+const BAR_HEIGHT: Pixels = px(48.);
+const WINDOW_CONTROLS_LEADING: Pixels = px(13.);
+/// The address pill: where it starts, how far below the window's top, its height.
+const PILL_X: Pixels = px(83.);
+const PILL_TOP: Pixels = px(9.);
+const PILL_HEIGHT: Pixels = px(31.);
+/// The pill's buttons, square.
+const PILL_BUTTON: Pixels = px(28.);
+/// Open in: its height, how far below the window's top and from its trailing edge.
+const OPEN_IN_HEIGHT: Pixels = px(29.);
+const OPEN_IN_TOP: Pixels = px(10.);
+const OPEN_IN_TRAILING: Pixels = px(8.);
+/// The window's share of the screen's visible area (1185 x 832 pt on a 1728 x 1084 pt one), and its distance from
+/// the area's top right corner.
+const SCREEN_FRACTION: (f32, f32) = (1185. / 1728., 832. / 1084.);
+const SCREEN_MARGIN: f32 = 20.;
+const MIN_SIZE: (f32, f32) = (480., 360.);
+
+pub fn key_bindings(primary: &str) -> Vec<KeyBinding> {
+    vec![
+        KeyBinding::new(crate::ui::keys(format!("{primary}-alt-n")), NewSmallWindow, None),
+        KeyBinding::new(crate::ui::keys(format!("{primary}-o")), OpenSmallWindowInTab, Some(KEY_CONTEXT)),
+        KeyBinding::new(crate::ui::keys(format!("{primary}-l")), EditSmallWindowAddress, Some(KEY_CONTEXT)),
+        KeyBinding::new("escape", CancelSmallWindowAddress, Some(KEY_CONTEXT)),
+    ]
+}
+
+/// Where a small window opens on a screen's visible area: its share of it, kept between 820 x 640 pt and the area
+/// less 80 pt, in the top right corner.
+pub fn frame_in(visible: Bounds<Pixels>) -> Bounds<Pixels> {
+    let (area_width, area_height) = (f32::from(visible.size.width), f32::from(visible.size.height));
+    let width = (area_width * SCREEN_FRACTION.0).round().max(820.).min(area_width - 80.);
+    let height = (area_height * SCREEN_FRACTION.1).round().max(640.).min(area_height - 80.);
+    Bounds {
+        origin: point(
+            visible.origin.x + px((area_width - SCREEN_MARGIN - width).round()),
+            visible.origin.y + px(SCREEN_MARGIN),
+        ),
+        size: size(px(width), px(height)),
+    }
+}
+
+/// Opens a small window on `url`, or on an empty page with its address field taking the keyboard.
+pub fn open(url: Option<String>, cx: &mut App) {
+    let Some((engine, activate)) = crate::ui::window::windows::engine(cx) else { return };
+    let visible = cx
+        .primary_display()
+        .map(|display| display.visible_bounds())
+        .unwrap_or_else(|| Bounds::new(point(px(0.), px(0.)), size(px(1280.), px(800.))));
+    let options = WindowOptions {
+        window_bounds: Some(WindowBounds::Windowed(frame_in(visible))),
+        titlebar: Some(TitlebarOptions {
+            title: Some("".into()),
+            appears_transparent: cfg!(target_os = "macos"),
+            traffic_light_position: Some(point(px(16.), px(16.))),
+        }),
+        window_min_size: Some(size(px(MIN_SIZE.0), px(MIN_SIZE.1))),
+        inactive_frame_interval: None,
+        ..WindowOptions::default()
+    };
+    let (sender, receiver) = async_channel::unbounded();
+    let focus_address = url.is_none();
+    let opened = cx.open_window(options, |window, cx| {
+        cx.new(|cx| SmallWindow::new(engine, url.unwrap_or_else(|| "about:blank".to_owned()), receiver, window, cx))
+    });
+    let handle = match opened {
+        Ok(handle) => handle,
+        Err(error) => {
+            log::error!("cannot open a small window: {error:#}");
+            return;
+        }
+    };
+    handle
+        .update(cx, |view, window, cx| {
+            crate::ui::window::windows::add_small_window(cx.entity().downgrade(), sender, cx);
+            let entity = cx.entity();
+            window.on_window_should_close(cx, move |_, cx| {
+                entity.update(cx, |view, cx| view.close_page(cx));
+                true
+            });
+            crate::platform::hide_system_window_buttons(window);
+            if !activate {
+                crate::platform::send_to_back(window);
+            }
+            if focus_address {
+                view.edit_address(window, cx);
+            } else {
+                view.focus_page(window, cx);
+            }
+        })
+        .ok();
+}
+
+pub struct SmallWindow {
+    engine: Rc<dyn PageEngine>,
+    page: Option<(PageId, PageSurface)>,
+    url: String,
+    title: String,
+    address: Entity<TextInput>,
+    editing: bool,
+    link_copied: Option<Task<()>>,
+    focus_handle: FocusHandle,
+    _address_events: Subscription,
+    _events: Task<()>,
+}
+
+impl SmallWindow {
+    fn new(
+        engine: Rc<dyn PageEngine>,
+        url: String,
+        events: async_channel::Receiver<PageEvent>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let theme = Theme::for_window(window);
+        let address = cx.new(|cx| {
+            let mut input = TextInput::new("Search or Enter URL…", cx);
+            input.text_color = theme.primary_text.into();
+            input.placeholder_color = theme.secondary_text.into();
+            input
+        });
+        let address_events = cx.subscribe_in(&address, window, |this, input, event, window, cx| {
+            if *event == TextInputEvent::Confirmed {
+                let text = input.read(cx).text().trim().to_owned();
+                this.navigate(&text, window, cx);
+            }
+        });
+        let events = cx.spawn_in(window, async move |this, cx| {
+            while let Ok(event) = events.recv().await {
+                if this.update_in(cx, |this, window, cx| this.page_event(event, window, cx)).is_err() {
+                    break;
+                }
+            }
+        });
+        let mut this = Self {
+            engine,
+            page: None,
+            url: url.clone(),
+            title: String::new(),
+            address,
+            editing: false,
+            link_copied: None,
+            focus_handle: cx.focus_handle(),
+            _address_events: address_events,
+            _events: events,
+        };
+        this.create_page(&url, window, cx);
+        this
+    }
+
+    fn create_page(&mut self, url: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let surface = match PageSurface::new(window, cx, |_| {}) {
+            Ok(surface) => surface,
+            Err(error) => {
+                log::error!("no page surface: {error:#}");
+                return;
+            }
+        };
+        surface.set_background(gpui::Hsla::from(Theme::for_window(window).content_background), cx);
+        let size = window.viewport_size();
+        // SAFETY: the surface's handle is live while the surface is.
+        let page = unsafe {
+            self.engine.create_page_in_profile(
+                surface.parent(),
+                (f32::from(size.width) as i32, f32::from(size.height - BAR_HEIGHT) as i32),
+                url,
+                false,
+                None,
+            )
+        };
+        if let Some(page) = page {
+            surface.set_page(page, self.engine.clone());
+            self.page = Some((page, surface));
+        }
+    }
+
+    /// Whether an engine event about `page` is this window's.
+    pub fn owns_page(&self, page: PageId) -> bool {
+        self.page.as_ref().is_some_and(|(own, _)| *own == page)
+    }
+
+    fn page_event(&mut self, event: PageEvent, window: &mut Window, cx: &mut Context<Self>) {
+        match event {
+            PageEvent::AddressChanged(_, url) if url != "about:blank" || self.url.is_empty() => self.url = url,
+            PageEvent::TitleChanged(_, title) => {
+                window.set_window_title(&title);
+                self.title = title;
+            }
+            PageEvent::Created(page) => {
+                if let Some((own, surface)) = &self.page
+                    && *own == page
+                {
+                    surface.page_created();
+                }
+            }
+            PageEvent::Closed(page) => {
+                if self.owns_page(page) {
+                    self.page = None;
+                }
+            }
+            _ => {}
+        }
+        cx.notify();
+    }
+
+    fn focus_page(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let focus =
+            self.page.as_ref().map_or_else(|| self.focus_handle.clone(), |(_, surface)| surface.focus_handle(cx));
+        window.focus(&focus, cx);
+    }
+
+    /// The address field takes the keyboard with the address selected.
+    fn edit_address(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let address = if self.url == "about:blank" { String::new() } else { self.url.clone() };
+        self.address.update(cx, |input, cx| input.set_text(address, true, cx));
+        self.editing = true;
+        let focus = self.address.focus_handle(cx);
+        window.focus(&focus, cx);
+        cx.notify();
+    }
+
+    /// Typed text goes to its address, or to a search with it.
+    fn navigate(&mut self, text: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(resolved) =
+            openarc_core::web::navigation::resolve_navigation(text.to_owned(), CoreSearchEngine::Google)
+        else {
+            return;
+        };
+        self.url = resolved.resolved_url.clone();
+        match &self.page {
+            Some((page, _)) => self.engine.load(*page, &self.url),
+            None => {
+                let url = self.url.clone();
+                self.create_page(&url, window, cx);
+            }
+        }
+        self.editing = false;
+        self.focus_page(window, cx);
+        cx.notify();
+    }
+
+    fn cancel_address(&mut self, _: &CancelSmallWindowAddress, window: &mut Window, cx: &mut Context<Self>) {
+        if self.editing {
+            self.editing = false;
+            self.focus_page(window, cx);
+            cx.notify();
+        }
+    }
+
+    /// Open in: the page opens as a tab of the front browser window, and this window goes with its page, as the Mac
+    /// app's small window hands over its address.
+    fn open_in_tab(&mut self, _: &OpenSmallWindowInTab, window: &mut Window, cx: &mut Context<Self>) {
+        // An empty small window has nothing to keep.
+        if !self.url.is_empty() && self.url != "about:blank" {
+            crate::ui::window::windows::open_url_as_tab(&self.url, cx);
+        }
+        crate::platform::perform_close(window, cx);
+    }
+
+    /// The window is closing: its page goes with it.
+    fn close_page(&mut self, cx: &mut Context<Self>) {
+        if let Some((page, surface)) = self.page.take() {
+            surface.release();
+            self.engine.close(page);
+        }
+        crate::ui::window::windows::remove_small_window(cx.entity_id(), cx);
+    }
+
+    fn copy_link(&mut self, cx: &mut Context<Self>) {
+        if self.url.is_empty() || self.url == "about:blank" {
+            return;
+        }
+        let link = openarc_core::web::tracking::remove_tracking_parameters(self.url.clone());
+        cx.write_to_clipboard(gpui::ClipboardItem::new_string(link));
+        self.link_copied = Some(cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(std::time::Duration::from_millis(1200)).await;
+            this.update(cx, |this, cx| {
+                this.link_copied = None;
+                cx.notify();
+            })
+            .ok();
+        }));
+        cx.notify();
+    }
+
+    /// The address as the pill shows it: the host, or the whole address of a page without one.
+    fn shown_address(&self) -> String {
+        if self.url.is_empty() || self.url == "about:blank" {
+            return String::new();
+        }
+        host(&self.url).map_or_else(
+            || openarc_core::web::display::url_display_string(self.url.clone()).unwrap_or_else(|| self.url.clone()),
+            openarc_core::web::display::host_display_string,
+        )
+    }
+
+    fn render_open_in(&self, theme: &Theme, cx: &mut Context<Self>) -> gpui::AnyElement {
+        let space = crate::ui::window::windows::front_space_title(cx);
+        let secondary = theme.secondary_text;
+        let title = match space {
+            Some(space) => div()
+                .flex()
+                .child(div().text_color(secondary).font_weight(gpui::FontWeight::MEDIUM).child("Open in "))
+                .child(div().text_color(theme.primary_text).font_weight(gpui::FontWeight::SEMIBOLD).child(space)),
+            None => div().text_color(theme.primary_text).font_weight(gpui::FontWeight::SEMIBOLD).child("Open as Tab"),
+        };
+        let label = rgba(if theme.dark { 0xffffffff } else { 0x000000ff });
+        let tint = |alpha: f32| gpui::Rgba { a: alpha, ..label };
+        let chevron = symbol("chevron.down", 11., Weight::Semibold);
+        div()
+            .id("browser.peek.open-in")
+            .role(Role::Button)
+            .accessibility_id("browser.peek.open-in")
+            .aria_label("Open in")
+            .flex_none()
+            .mt(OPEN_IN_TOP)
+            .mr(OPEN_IN_TRAILING)
+            .ml(px(9.))
+            .h(OPEN_IN_HEIGHT)
+            .flex()
+            .items_center()
+            .rounded(px(8.))
+            .bg(gpui::Rgba { r: 0., g: 0., b: 0., a: 0.35 })
+            .text_size(px(13.))
+            .on_click(cx.listener(|this, _, window, cx| this.open_in_tab(&OpenSmallWindowInTab, window, cx)))
+            // The title's cell draws its text a few points inside its frame.
+            .child(div().pl(px(12.)).pr(px(6.)).child(title))
+            .child(
+                div()
+                    .ml(px(8.))
+                    .h(px(20.))
+                    .px(px(5.))
+                    .flex()
+                    .items_center()
+                    .rounded(px(5.))
+                    .bg(tint(0.1))
+                    .text_size(px(12.))
+                    .font_weight(gpui::FontWeight::SEMIBOLD)
+                    .text_color(secondary)
+                    .child("⌘O"),
+            )
+            .child(div().ml(px(8.)).w(px(1.)).h(OPEN_IN_HEIGHT - px(12.)).bg(tint(0.12)))
+            .child(
+                div()
+                    .w(px(28.))
+                    .h_full()
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .child(svg().path(chevron.path).w(chevron.size.width).h(chevron.size.height).text_color(secondary)),
+            )
+            .into_any_element()
+    }
+
+    fn render_pill(&mut self, theme: &Theme, window: &mut Window, cx: &mut Context<Self>) -> gpui::AnyElement {
+        let label = rgba(if theme.dark { 0xffffffff } else { 0x000000ff });
+        let magnifier = symbol("magnifyingglass", 13., Weight::Medium);
+        let style = ButtonStyle::current_url(theme);
+        let button_top = (PILL_HEIGHT - PILL_BUTTON) / 2.;
+        let copy_symbol = if self.link_copied.is_some() { "checkmark" } else { "link" };
+        let copy = chrome_button(
+            "browser.peek.copy-link",
+            copy_symbol,
+            style.clone(),
+            PressEffect::Compress,
+            true,
+            theme,
+            window,
+            cx,
+        )
+        .role(Role::Button)
+        .accessibility_id("browser.peek.copy-link")
+        .aria_label("Copy Link")
+        .absolute()
+        .top(button_top)
+        .right(px(4.))
+        .on_click(cx.listener(|this, _, _, cx| this.copy_link(cx)));
+        let split = chrome_button(
+            "browser.peek.open-in-split",
+            "rectangle.split.2x1",
+            style.clone(),
+            PressEffect::Compress,
+            true,
+            theme,
+            window,
+            cx,
+        )
+        .accessibility_id("browser.peek.open-in-split")
+        .absolute()
+        .top(button_top)
+        .right(px(4.) + PILL_BUTTON + px(2.));
+        let extensions = chrome_button(
+            "browser.peek.extensions",
+            "puzzlepiece.extension",
+            style,
+            PressEffect::Compress,
+            true,
+            theme,
+            window,
+            cx,
+        )
+        .accessibility_id("browser.peek.extensions")
+        .absolute()
+        .top(button_top)
+        .right(px(4.) + (PILL_BUTTON + px(2.)) * 2.);
+        // Clear of the buttons at both ends, so the address stays centered.
+        let inset = px(4.) + (PILL_BUTTON + px(2.)) * 3.;
+        let address: gpui::AnyElement = if self.editing {
+            div().w_full().text_size(px(12.)).child(self.address.clone()).into_any_element()
+        } else {
+            div()
+                .id("browser.peek.address")
+                .role(Role::TextInput)
+                .accessibility_id("browser.peek.address")
+                .w_full()
+                .h_full()
+                .flex()
+                .items_center()
+                .justify_center()
+                .overflow_hidden()
+                .text_size(px(12.))
+                .font_weight(gpui::FontWeight::MEDIUM)
+                .text_color(theme.secondary_text)
+                .on_click(cx.listener(|this, _, window, cx| this.edit_address(window, cx)))
+                .child(SharedString::from(self.shown_address()))
+                .into_any_element()
+        };
+        div()
+            .relative()
+            .flex_1()
+            .min_w(px(0.))
+            .mt(PILL_TOP)
+            .h(PILL_HEIGHT)
+            .rounded(px(8.))
+            .bg(gpui::Rgba { a: 0.08, ..label })
+            .child(
+                svg()
+                    .path(magnifier.path)
+                    .absolute()
+                    .left(px(9.))
+                    .top(px(7.5))
+                    .w(px(16.))
+                    .h(px(16.))
+                    .text_color(theme.secondary_text),
+            )
+            .child(
+                div()
+                    .absolute()
+                    .top(px(0.))
+                    .bottom(px(0.))
+                    .left(inset)
+                    .right(inset)
+                    .flex()
+                    .items_center()
+                    .child(address),
+            )
+            .child(extensions)
+            .child(split)
+            .child(copy)
+            .into_any_element()
+    }
+}
+
+impl Focusable for SmallWindow {
+    fn focus_handle(&self, _: &App) -> FocusHandle {
+        self.focus_handle.clone()
+    }
+}
+
+impl Render for SmallWindow {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let theme = Theme::for_window(window);
+        // The window's own background, as its bar shows it.
+        let background = if theme.dark { rgba(0x1b1b1bff) } else { rgba(0xececebff) };
+        let controls = window_controls::window_controls(window, cx);
+        let pill = self.render_pill(&theme, window, cx);
+        let open_in = self.render_open_in(&theme, cx);
+        let page = self.page.as_ref().map(|(_, surface)| surface.element());
+        div()
+            .id("browser.peek")
+            .key_context(KEY_CONTEXT)
+            .track_focus(&self.focus_handle)
+            .size_full()
+            .relative()
+            .bg(background)
+            .font_family(theme::ui_font_family())
+            .text_color(theme.primary_text)
+            .on_action(cx.listener(Self::open_in_tab))
+            .on_action(cx.listener(|this, _: &EditSmallWindowAddress, window, cx| this.edit_address(window, cx)))
+            .on_action(cx.listener(Self::cancel_address))
+            .child(
+                div()
+                    .absolute()
+                    .top(BAR_HEIGHT)
+                    .left(px(0.))
+                    .right(px(0.))
+                    .bottom(px(0.))
+                    .bg(theme.content_background)
+                    .children(page),
+            )
+            .children(controls.map(|controls| {
+                div()
+                    .absolute()
+                    .left(WINDOW_CONTROLS_LEADING)
+                    .top(px(0.))
+                    .h(BAR_HEIGHT)
+                    .flex()
+                    .items_center()
+                    .child(controls)
+            }))
+            .child(
+                div()
+                    .absolute()
+                    .top(px(0.))
+                    .left(PILL_X)
+                    .right(px(0.))
+                    .h(BAR_HEIGHT)
+                    .flex()
+                    .items_start()
+                    .child(pill)
+                    .child(open_in),
+            )
+    }
+}
+
+/// The host of an address with one, without its port.
+fn host(url: &str) -> Option<String> {
+    let (_, rest) = url.split_once("://")?;
+    let authority = rest.split(['/', '?', '#']).next()?;
+    let host = authority.rsplit_once('@').map_or(authority, |(_, host)| host);
+    let host = host.split(':').next()?;
+    (!host.is_empty()).then(|| host.to_owned())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_small_window_takes_the_screens_top_right_corner() {
+        // A 1728 x 1117 pt screen with a 33 pt menu bar.
+        let visible = Bounds { origin: point(px(0.), px(33.)), size: size(px(1728.), px(1084.)) };
+        let frame = frame_in(visible);
+        assert_eq!(frame, Bounds { origin: point(px(523.), px(53.)), size: size(px(1185.), px(832.)) });
+    }
+
+    #[test]
+    fn the_pill_shows_the_host() {
+        assert_eq!(
+            host("http://openarc-parity.localhost:47731/green.html").as_deref(),
+            Some("openarc-parity.localhost")
+        );
+        assert_eq!(host("about:blank"), None);
+    }
+}

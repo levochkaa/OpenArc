@@ -93,6 +93,12 @@ fn records_from_json(data: &[u8]) -> Vec<WindowRecord> {
         .unwrap_or_default()
 }
 
+/// A small window (`ui/small_window.rs`): its pages' events come to it.
+struct SmallEntry {
+    view: WeakEntity<crate::ui::small_window::SmallWindow>,
+    events: async_channel::Sender<PageEvent>,
+}
+
 struct Entry {
     handle: WindowHandle<BrowserWindow>,
     view: WeakEntity<BrowserWindow>,
@@ -107,6 +113,7 @@ pub(crate) struct Windows {
     storage: Option<Rc<dyn SessionStorage>>,
     activate: bool,
     entries: Vec<Entry>,
+    small: Vec<SmallEntry>,
     forward: u64,
     /// Not on the Mac: where the record of the windows besides the first is kept.
     records_file: Option<std::path::PathBuf>,
@@ -144,6 +151,7 @@ pub(crate) fn open_first(
         storage,
         activate,
         entries: Vec::new(),
+        small: Vec::new(),
         forward: 0,
         records_file: RECORDS_FILE.with(|file| file.borrow().clone()),
         _router: router,
@@ -166,6 +174,20 @@ pub(crate) fn open_first(
     })
     .detach();
     restore_additional(cx);
+    // An Option-Command-clicked link the person sends to a small window (macOS, the Chrome engine).
+    #[cfg(target_os = "macos")]
+    {
+        let (links, clicked) = async_channel::unbounded::<String>();
+        openarc_chrome::set_small_window_link(move |url| {
+            links.try_send(url.to_owned()).ok();
+        });
+        cx.spawn(async move |cx| {
+            while let Ok(url) = clicked.recv().await {
+                cx.update(|cx| crate::ui::small_window::open(Some(url), cx));
+            }
+        })
+        .detach();
+    }
     if activate {
         cx.activate(true);
     }
@@ -328,7 +350,17 @@ fn event_page(event: &PageEvent) -> Option<PageId> {
 fn route(event: PageEvent, cx: &mut App) {
     let Some(windows) = cx.try_global::<Windows>() else { return };
     let to_all = matches!(event, PageEvent::AllClosed | PageEvent::Created(_) | PageEvent::Closed(_));
-    let owner = event_page(&event).and_then(|page| {
+    let page = event_page(&event);
+    // A small window's own page reports to it; what it opens becomes a tab of the front window.
+    if let Some(page) = page
+        && !matches!(event, PageEvent::OpenRequested { .. } | PageEvent::Opened { .. })
+        && let Some(small) =
+            windows.small.iter().find(|entry| entry.view.upgrade().is_some_and(|view| view.read(cx).owns_page(page)))
+    {
+        small.events.try_send(event).ok();
+        return;
+    }
+    let owner = page.and_then(|page| {
         windows.entries.iter().find(|entry| entry.view.upgrade().is_some_and(|view| view.read(cx).owns_page(page)))
     });
     let targets: Vec<async_channel::Sender<PageEvent>> = match owner {
@@ -345,6 +377,48 @@ fn route(event: PageEvent, cx: &mut App) {
     for target in targets {
         target.try_send(event.clone()).ok();
     }
+}
+
+/// The engine pages are made with, and whether windows come to the front as they open.
+pub(crate) fn engine(cx: &App) -> Option<(Rc<dyn PageEngine>, bool)> {
+    cx.try_global::<Windows>().map(|windows| (windows.engine.clone(), windows.activate))
+}
+
+pub(crate) fn add_small_window(
+    view: WeakEntity<crate::ui::small_window::SmallWindow>,
+    events: async_channel::Sender<PageEvent>,
+    cx: &mut App,
+) {
+    if cx.has_global::<Windows>() {
+        cx.global_mut::<Windows>().small.push(SmallEntry { view, events });
+    }
+}
+
+pub(crate) fn remove_small_window(view: EntityId, cx: &mut App) {
+    if cx.has_global::<Windows>() {
+        cx.global_mut::<Windows>().small.retain(|entry| entry.view.entity_id() != view);
+    }
+}
+
+/// The front window's selected Space, by its title, for a small window's Open in.
+pub(crate) fn front_space_title(cx: &App) -> Option<String> {
+    let front = front(cx)?;
+    let view = front.read(cx).ok()?;
+    let space = view.session.selected_space();
+    Some(if space.title.is_empty() { "Space".to_owned() } else { space.title.clone() })
+}
+
+/// An address from outside the browser windows (a small window's Open in) opens as a tab of the front window, shown.
+pub(crate) fn open_url_as_tab(url: &str, cx: &mut App) {
+    let Some(front) = front(cx) else { return };
+    front
+        .update(cx, |view, window, cx| {
+            view.session.open_tab(url);
+            view.show_current_tab(window, cx);
+            view.schedule_save(cx);
+            cx.notify();
+        })
+        .ok();
 }
 
 /// Records the windows besides the first, for the next launch, and lets every window go as the app quits.

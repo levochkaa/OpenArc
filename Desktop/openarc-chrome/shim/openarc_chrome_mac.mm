@@ -63,12 +63,33 @@ static Class<BrowserChromeEngine> Engine(void) {
 
 static oa_page_id Register(id<BrowserChromePage> page);
 
+/// Where an Option-Command-clicked link goes when the person set it to open in a small window.
+static void (*g_small_window_link)(void* context, const char* url);
+static void* g_small_window_link_context;
+
 /// Reports one page's changes to the shell.
 @interface OpenArcShellChromePageDelegate : NSObject <BrowserChromePageDelegate>
 @property(nonatomic) oa_page_id pageID;
 @end
 
 @implementation OpenArcShellChromePageDelegate
+
+/// A link the page opens elsewhere than itself: an Option-Command-click goes to a small window when the person set it
+/// so (`browser.settings.littleWindowOptionCommandClick`), as the Mac app's tabs send it.
+- (BOOL)chromePage:(id)page
+     openURLString:(NSString*)urlString
+       disposition:(NSInteger)disposition
+       userGesture:(BOOL)userGesture {
+  // Chromium's WindowOpenDisposition: 3 a foreground tab, 4 a background one.
+  const NSEventModifierFlags flags = NSEvent.modifierFlags;
+  if (g_small_window_link && userGesture && (disposition == 3 || disposition == 4) &&
+      (flags & NSEventModifierFlagOption) && (flags & NSEventModifierFlagCommand) &&
+      [NSUserDefaults.standardUserDefaults boolForKey:@"browser.settings.littleWindowOptionCommandClick"]) {
+    g_small_window_link(g_small_window_link_context, Text(urlString));
+    return YES;
+  }
+  return NO;
+}
 
 - (void)reportLoading:(id<BrowserPeerPage>)page {
   if (g_callbacks.loading_changed) {
@@ -302,6 +323,11 @@ static void Embed(id<BrowserChromePage> page, void* parent) {
 }
 
 extern "C" {
+
+void oa_chrome_set_small_window_link(void (*handler)(void* context, const char* url), void* context) {
+  g_small_window_link = handler;
+  g_small_window_link_context = context;
+}
 
 /// The engine's framework, once loaded: its extension functions are looked up in it.
 static void* g_framework = nullptr;

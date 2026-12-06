@@ -62,6 +62,7 @@ type DownloadUpdated =
     extern "C" fn(*mut c_void, PageId, u32, *const c_char, *const c_char, *const c_char, i64, i64, i64, c_int);
 
 unsafe extern "C" {
+    fn oa_chrome_set_small_window_link(handler: extern "C" fn(*mut c_void, *const c_char), context: *mut c_void);
     fn oa_chrome_load(framework_binary: *const c_char) -> bool;
     fn oa_chrome_main(
         argc: c_int,
@@ -313,6 +314,19 @@ pub fn run(args: &[String], sink: impl Fn(PageEvent) + 'static, ready: impl FnOn
             Box::into_raw(ready) as *mut c_void,
         )
     }
+}
+
+/// Takes the links an Option-Command-click opens, when the person set them to open in a small window: the page does
+/// not open them itself then. Set once; it lives for the process.
+pub fn set_small_window_link(handler: impl Fn(&str) + 'static) {
+    extern "C" fn trampoline(context: *mut c_void, url: *const c_char) {
+        // SAFETY: the box `set_small_window_link` leaked for the process.
+        let handler = unsafe { &*context.cast::<Box<dyn Fn(&str)>>() };
+        handler(&text(url));
+    }
+    let handler: Box<Box<dyn Fn(&str)>> = Box::new(Box::new(handler));
+    // SAFETY: the box lives for the process; the shim calls it on the main thread.
+    unsafe { oa_chrome_set_small_window_link(trampoline, Box::into_raw(handler).cast()) }
 }
 
 /// Makes a page for a tab inside `parent`, an NSView it fills.
