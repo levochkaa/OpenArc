@@ -1749,6 +1749,15 @@ impl EaselView {
                     let edge = if dark { gpui::hsla(0., 0., 0.41, 1.) } else { gpui::hsla(0., 0., 0., 0.1) };
                     window.paint_quad(gpui::outline(rect, edge, gpui::BorderStyle::Solid).corner_radii(radius));
                 }
+                // A link card (from main): its picture, if it has one, in the card's frame for now.
+                CoreEaselContent::Link { link } => {
+                    let radius = px(CARD_RADIUS * scale);
+                    if let Some(file_name) = &link.file_name {
+                        paint_picture(self.image(file_name), rect, radius, dark, window);
+                    }
+                    let edge = if dark { gpui::hsla(0., 0., 0.41, 1.) } else { gpui::hsla(0., 0., 0., 0.1) };
+                    window.paint_quad(gpui::outline(rect, edge, gpui::BorderStyle::Solid).corner_radii(radius));
+                }
             }
         }
         for object in &document.objects {

@@ -269,6 +269,7 @@ impl EaselEditor {
                         style: CoreEaselTextStyle::Body,
                         font: CoreEaselFont::Clean,
                         is_title: false,
+                        formats: Vec::new(),
                     },
                 },
             },
