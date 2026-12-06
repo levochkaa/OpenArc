@@ -30,6 +30,7 @@ pub mod small_window;
 pub mod space_theme;
 pub mod symbols;
 pub mod tab_switcher;
+pub mod task_manager;
 pub mod text_input;
 pub mod theme;
 pub mod theme_editor;
@@ -82,6 +83,7 @@ pub fn install(cx: &mut App) {
     settings::install(cx);
     about::install(cx);
     onboarding::install(cx);
+    task_manager::install(cx);
     cx.on_action(|_: &window::windows::NewIncognitoWindow, cx| cx.defer(window::windows::new_incognito_window));
     cx.on_action(|_: &window::windows::NewBlankWindow, cx| cx.defer(window::windows::new_blank_window));
     cx.on_action(|_: &Quit, cx| cx.quit());

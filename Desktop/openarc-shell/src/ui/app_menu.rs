@@ -428,7 +428,7 @@ pub fn menus(state: &MenuState) -> Vec<Menu> {
             MenuItem::separator(),
             MenuItem::submenu(Menu::new("Troubleshooting").items([
                 unavailable("Record Trace…"),
-                unavailable("Open Task Manager"),
+                MenuItem::action("Open Task Manager", super::task_manager::OpenTaskManager),
                 unavailable("Reveal OpenArc Data"),
                 unavailable("Copy OpenArc Info"),
             ])),
