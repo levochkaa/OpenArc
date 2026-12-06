@@ -947,6 +947,7 @@ import WebKit
         #expect(editor.document.object("card")?.content.link?.isLive == false)
         #expect(editor.document.object("card")?.frame.size == BrowserEaselLink.sizeWithoutPicture)
         #expect(webViews().isEmpty, "Back to the card, the page goes")
+    }
 
     @Test func theToolbarShowsTheSelectToolChosenFromTheStart() throws {
         let toolbar = BrowserEaselToolbar()
