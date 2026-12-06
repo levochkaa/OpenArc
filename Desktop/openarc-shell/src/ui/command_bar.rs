@@ -244,8 +244,9 @@ impl CommandBar {
                 row.child(
                     div()
                         .absolute()
-                        .right(px(12. + 24. + 9.))
-                        .top((ROW_HEIGHT - px(18.)) / 2.)
+                        // AppKit's label ends 9 pt before the tile, its text 5 pt inside the label's end.
+                        .right(px(12. + 24. + 9. + 5.))
+                        .top((ROW_HEIGHT - px(18.)) / 2. - px(1.5))
                         .h(px(18.))
                         .text_size(px(13.))
                         .font_weight(gpui::FontWeight::MEDIUM)

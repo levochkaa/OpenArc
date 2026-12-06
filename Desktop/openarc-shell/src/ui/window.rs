@@ -445,6 +445,7 @@ impl BrowserWindow {
             _events: events,
         };
         this.reserved_actions = reserve_engine_shortcuts(this.engine.as_ref());
+        this.session.set_viewing(window.is_window_active());
         this._activation = Some(cx.observe_window_activation(window, |this, window, cx| {
             this.session.set_viewing(window.is_window_active());
             this.schedule_save(cx);

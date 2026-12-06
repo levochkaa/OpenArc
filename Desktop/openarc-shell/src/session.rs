@@ -150,11 +150,9 @@ pub struct Session {
     /// The tab each Space showed last.
     shown: HashMap<String, TabId>,
     selection_history: Vec<TabId>,
-    /// Whether tabs count as viewed: not while the window has stopped being active, as the Mac app records viewing
-    /// activity only until it resigns active.
+    /// Whether picking tabs counts as viewing them: only while the window is active, as the Mac app records viewing
+    /// activity only while it is the active app. A tab's page changing counts always.
     viewing: bool,
-    /// The tab shown at launch until another is picked: leaving it does not count as viewing it, as in the Mac app.
-    launch_shown: Option<TabId>,
     search_engine: CoreSearchEngine,
 }
 
@@ -192,8 +190,7 @@ impl Session {
             selected_space,
             shown: HashMap::new(),
             selection_history: Vec::new(),
-            viewing: true,
-            launch_shown: None,
+            viewing: false,
             search_engine: CoreSearchEngine::Google,
         };
         session.restore_shown_tabs();
@@ -225,8 +222,7 @@ impl Session {
         // The tab the window shows at launch counts as selected, as the Mac app records it: closing the next one
         // the person picks goes back to it.
         if let Some(shown) = self.shown.get(&self.selected_space).cloned() {
-            self.selection_history.push(shown.clone());
-            self.launch_shown = Some(shown);
+            self.selection_history.push(shown);
         }
     }
 
@@ -289,11 +285,9 @@ impl Session {
         // The tab left and the tab shown were both viewed, as the Mac app records it.
         if let Some(previous) = self.shown_tab().map(|tab| tab.id().to_owned())
             && previous != id
-            && self.launch_shown.as_deref() != Some(previous.as_str())
         {
             self.touch(&previous);
         }
-        self.launch_shown = None;
         self.touch(id);
         let Some(tab) = self.tab_mut(id) else {
             return;
@@ -388,8 +382,11 @@ impl Session {
     pub fn set_url(&mut self, id: &str, url: &str) {
         if let Some(tab) = self.tab_mut(id)
             && !(url == BLANK_PAGE && !tab.record.url_string.is_empty())
+            && tab.record.url_string != url
         {
             tab.record.url_string = url.to_owned();
+            // A tab whose page changed counts as used, as the Mac app records it on any new address.
+            self.advance_activity(id);
         }
     }
 
@@ -1262,9 +1259,12 @@ impl Session {
     /// Records that a tab was viewed now, in whole seconds and never earlier than before, as the Mac app's
     /// `advancedActivityDate` does: tabs viewed within one second stay level, and their order then decides.
     fn touch(&mut self, id: &str) {
-        if !self.viewing {
-            return;
+        if self.viewing {
+            self.advance_activity(id);
         }
+    }
+
+    fn advance_activity(&mut self, id: &str) {
         let now = now().floor();
         if let Some(tab) = self.tab_mut(id) {
             let old = tab.record.last_activity_timestamp.unwrap_or(f64::NEG_INFINITY);
@@ -1355,19 +1355,18 @@ mod tests {
     }
 
     #[test]
-    fn tabs_count_as_viewed_while_the_window_is_looked_at() {
+    fn tabs_count_as_used_when_picked_in_an_active_window_or_navigated() {
         let mut session = sample();
-        let launch = session.shown_tab().map(|tab| tab.id().to_owned()).expect("a tab shows at launch");
-        let other = if launch == "b" { "c" } else { "b" };
-        // Leaving the launch tab does not count as viewing it; the tab picked does.
-        session.select_tab(other);
-        assert_eq!(session.tab(&launch).and_then(|tab| tab.record.last_activity_timestamp), None);
-        assert!(session.tab(other).and_then(|tab| tab.record.last_activity_timestamp).is_some());
-        // Once the window stops being active, nothing counts until it is active again.
-        session.set_viewing(false);
-        session.select_tab("d");
-        assert_eq!(session.tab("d").and_then(|tab| tab.record.last_activity_timestamp), None);
+        // Picked while the window is in the background: not counted.
+        session.select_tab("b");
+        assert_eq!(session.tab("b").and_then(|tab| tab.record.last_activity_timestamp), None);
+        // A new page counts whenever it comes.
+        session.set_url("c", "https://elsewhere.example/");
+        assert!(session.tab("c").and_then(|tab| tab.record.last_activity_timestamp).is_some());
+        // Becoming active counts the tab shown, and picking counts from then on.
         session.set_viewing(true);
+        assert!(session.tab("b").and_then(|tab| tab.record.last_activity_timestamp).is_some());
+        session.select_tab("d");
         assert!(session.tab("d").and_then(|tab| tab.record.last_activity_timestamp).is_some());
     }
 
