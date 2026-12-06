@@ -476,6 +476,7 @@ impl Render for PreviewList {
             .map(|(position, index)| self.row(position, index, height, cx))
             .collect();
         let empty = rows.is_empty();
+        let glass = crate::ui::symbols::symbol("magnifyingglass", 11., crate::ui::symbols::Weight::Regular);
         div()
             .id("browser.folder-preview")
             .role(Role::Dialog)
@@ -500,17 +501,28 @@ impl Render for PreviewList {
                 div()
                     .id("browser.folder-preview.search")
                     .accessibility_id("browser.folder-preview.search")
-                    .h(px(SEARCH_HEIGHT - 10.))
-                    .mt(px(4.))
-                    .mb(px(6.))
+                    // `NSSearchField`: a capsule with the magnifying glass before the text.
+                    .h(px(SEARCH_HEIGHT - 12.))
+                    .mt(px(5.))
+                    .mb(px(7.))
                     .mx(px(2.))
-                    .px(px(6.))
-                    .rounded(px(6.))
+                    .pl(px(7.))
+                    .pr(px(8.))
+                    .rounded_full()
                     .bg(theme.command_bar_field_tint)
                     .text_size(px(13.))
                     .flex()
                     .items_center()
-                    .child(self.search.clone()),
+                    .gap(px(4.))
+                    .child(
+                        gpui::svg()
+                            .path(glass.path)
+                            .flex_none()
+                            .w(glass.size.width)
+                            .h(glass.size.height)
+                            .text_color(theme.secondary_text),
+                    )
+                    .child(div().flex_1().min_w_0().child(self.search.clone())),
             )
             .child(
                 div()
