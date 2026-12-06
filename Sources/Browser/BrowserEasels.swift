@@ -49,36 +49,7 @@ enum BrowserEaselColor: String, Codable, CaseIterable {
     ]
 
     func rgb(palette: BrowserEaselPalette, isDark: Bool) -> UInt32 {
-        switch self {
-        case .black: return isDark ? 0xFFFFFF : 0x000000
-        case .white: return isDark ? 0x000000 : 0xFFFFFF
-        case .gray: return 0xBBBBBB
-        default: break
-        }
-        switch palette {
-        case .chill:
-            switch self {
-            case .pink: return 0xF2C2AC
-            case .red: return 0xD74807
-            case .yellow: return 0xC2A12A
-            case .lightGreen: return 0xD0D87F
-            case .darkGreen: return 0x1D5914
-            case .lightBlue: return 0x55A2BD
-            case .darkBlue: return 0x3139FB
-            default: return 0xA6729D
-            }
-        case .vibrant:
-            switch self {
-            case .pink: return 0xFF994E
-            case .red: return 0xF53714
-            case .yellow: return 0xFFD335
-            case .lightGreen: return 0x34E895
-            case .darkGreen: return 0x107A00
-            case .lightBlue: return 0x00C7F3
-            case .darkBlue: return 0x3139FB
-            default: return 0xC0009F
-            }
-        }
+        coreEaselColorRgb(color: core, palette: palette.core, isDark: isDark)
     }
 
     func color(palette: BrowserEaselPalette, isDark: Bool) -> NSColor {
@@ -146,38 +117,20 @@ enum BrowserEaselFont: String, Codable, CaseIterable {
     }
 
     var lineHeight: CGFloat {
-        switch self {
-        case .clean: 1.2
-        case .hip: 1.28
-        case .fancy: 1.32
-        case .mono: 1.48
-        }
+        coreEaselFontMetrics(font: core, style: .body).lineHeight
     }
 
     /// Point size in Easel points and weight for a paragraph style.
     func metrics(for style: BrowserEaselTextStyle) -> (size: CGFloat, weight: NSFont.Weight) {
-        switch (self, style) {
-        case (.mono, .ultra): (80, .bold)
-        case (.mono, .h0): (60, .bold)
-        case (.mono, .h1): (44, .bold)
-        case (.mono, .h2): (24, .bold)
-        case (.mono, .body): (15, .regular)
-        case (.fancy, .ultra): (80, .regular)
-        case (.fancy, .h0): (60, .regular)
-        case (.fancy, .h1): (48, .regular)
-        case (.fancy, .h2): (28, .regular)
-        case (.fancy, .body): (16, .regular)
-        case (.hip, .ultra): (80, .black)
-        case (.hip, .h0): (60, .black)
-        case (.hip, .h1): (44, .black)
-        case (.hip, .h2): (21, .bold)
-        case (.hip, .body): (18, .regular)
-        case (.clean, .ultra): (80, .heavy)
-        case (.clean, .h0): (60, .heavy)
-        case (.clean, .h1): (44, .heavy)
-        case (.clean, .h2): (24, .bold)
-        case (.clean, .body): (15, .regular)
-        }
+        let metrics = coreEaselFontMetrics(font: core, style: style.core)
+        let weight: NSFont.Weight =
+            switch metrics.weight {
+            case .regular: .regular
+            case .bold: .bold
+            case .heavy: .heavy
+            case .black: .black
+            }
+        return (metrics.size, weight)
     }
 
     func font(style: BrowserEaselTextStyle, scale: CGFloat) -> NSFont {
@@ -259,12 +212,7 @@ enum BrowserEaselShapeKind: String, Codable, CaseIterable {
     case freehand
 
     var defaultColor: BrowserEaselColor {
-        switch self {
-        case .rectangle: .lightGreen
-        case .circle: .red
-        case .arrow: .lightBlue
-        case .freehand: .black
-        }
+        BrowserEaselColor(coreEaselDefaultColor(kind: core))
     }
 }
 
@@ -857,26 +805,12 @@ enum BrowserEaselHandle: Equatable {
         to point: CGPoint,
         keepsAspect: Bool,
     ) -> CGRect {
-        let anchor =
-            switch handle {
-            case .topLeft: CGPoint(x: frame.maxX, y: frame.maxY)
-            case .topRight: CGPoint(x: frame.minX, y: frame.maxY)
-            case .bottomLeft: CGPoint(x: frame.maxX, y: frame.minY)
-            case .arrowEnd, .arrowStart, .bottomRight: CGPoint(x: frame.minX, y: frame.minY)
-            }
-        var width = max(abs(point.x - anchor.x), minimumSize)
-        var height = max(abs(point.y - anchor.y), minimumSize)
-        if keepsAspect, frame.width > 0, frame.height > 0 {
-            let ratio = frame.width / frame.height
-            if width / height > ratio {
-                height = width / ratio
-            } else {
-                width = height * ratio
-            }
-        }
-        let x = point.x < anchor.x ? anchor.x - width : anchor.x
-        let y = point.y < anchor.y ? anchor.y - height : anchor.y
-        return CGRect(x: x, y: y, width: width, height: height)
+        CGRect(coreEaselResizedFrame(
+            frame: frame.easelCore,
+            handle: handle.core,
+            point: point.easelCore,
+            keepsAspect: keepsAspect,
+        ))
     }
 
     /// An arrow with one end moved: new frame and both ends within it.
@@ -886,28 +820,13 @@ enum BrowserEaselHandle: Equatable {
         handle: BrowserEaselHandle,
         to point: CGPoint,
     ) -> (CGRect, BrowserEaselShape) {
-        var start = CGPoint(
-            x: frame.minX + shape.arrowStart.x * frame.width,
-            y: frame.minY + shape.arrowStart.y * frame.height,
+        let moved = coreEaselMovedArrow(
+            frame: frame.easelCore,
+            shape: shape.core,
+            handle: handle.core,
+            point: point.easelCore,
         )
-        var end = CGPoint(
-            x: frame.minX + shape.arrowEnd.x * frame.width,
-            y: frame.minY + shape.arrowEnd.y * frame.height,
-        )
-        if handle == .arrowStart { start = point } else { end = point }
-        var bounds = CGRect(
-            x: min(start.x, end.x), y: min(start.y, end.y),
-            width: abs(end.x - start.x), height: abs(end.y - start.y),
-        )
-        if bounds.width < 1 { bounds = bounds.insetBy(dx: -0.5, dy: 0) }
-        if bounds.height < 1 { bounds = bounds.insetBy(dx: 0, dy: -0.5) }
-        var moved = shape
-        moved.arrowStart = CGPoint(
-            x: (start.x - bounds.minX) / bounds.width,
-            y: (start.y - bounds.minY) / bounds.height,
-        )
-        moved.arrowEnd = CGPoint(x: (end.x - bounds.minX) / bounds.width, y: (end.y - bounds.minY) / bounds.height)
-        return (bounds, moved)
+        return (CGRect(moved.frame), BrowserEaselShape(moved.shape))
     }
 
     /// Snaps a moving frame's edges and center to the page's center and to the
@@ -918,60 +837,17 @@ enum BrowserEaselHandle: Equatable {
         among others: [CGRect],
         distance: CGFloat = snapDistance,
     ) -> (offset: CGPoint, verticals: [CGFloat], horizontals: [CGFloat]) {
-        let xs = [frame.minX, frame.midX, frame.maxX]
-        let ys = [frame.minY, frame.midY, frame.maxY]
-        var targetXs: [CGFloat] = [BrowserEaselDocument.width / 2]
-        var targetYs = [CGFloat]()
-        for other in others {
-            targetXs += [other.minX, other.midX, other.maxX]
-            targetYs += [other.minY, other.midY, other.maxY]
-        }
-        func best(_ values: [CGFloat], _ targets: [CGFloat]) -> (CGFloat, CGFloat)? {
-            var result: (CGFloat, CGFloat)?
-            for value in values {
-                for target in targets where abs(target - value) <= distance {
-                    if result.map({ abs(target - value) < abs($0.0) }) ?? true {
-                        result = (target - value, target)
-                    }
-                }
-            }
-            return result
-        }
-        let x = best(xs, targetXs)
-        let y = best(ys, targetYs)
-        return (CGPoint(x: x?.0 ?? 0, y: y?.0 ?? 0), x.map { [$0.1] } ?? [], y.map { [$0.1] } ?? [])
+        let snap = coreEaselSnapOffset(frame: frame.easelCore, others: others.map(\.easelCore), distance: distance)
+        return (CGPoint(snap.offset), snap.verticals.map { CGFloat($0) }, snap.horizontals.map { CGFloat($0) })
     }
 
     /// The topmost object under `point`; lines and drawings count within `tolerance`.
     static func hitObject(at point: CGPoint, in document: BrowserEaselDocument, tolerance: CGFloat) -> String? {
-        for object in document.objects.reversed() {
-            let frame = object.frame
-            switch object.content {
-            case .shape(let shape) where shape.kind == .arrow || shape.kind == .freehand:
-                let points = shape.kind == .arrow ? [shape.arrowStart, shape.arrowEnd] : shape.points
-                let absolute = points.map { CGPoint(
-                    x: frame.minX + $0.x * frame.width,
-                    y: frame.minY + $0.y * frame.height,
-                ) }
-                if distance(from: point, toPolyline: absolute) <= tolerance { return object.id }
-            default:
-                if frame.insetBy(dx: -tolerance / 2, dy: -tolerance / 2).contains(point) { return object.id }
-            }
-        }
-        return nil
+        coreEaselHitObject(point: point.easelCore, objects: document.core.objects, tolerance: tolerance)
     }
 
     static func distance(from point: CGPoint, toPolyline points: [CGPoint]) -> CGFloat {
-        guard let first = points.first else { return .infinity }
-        guard points.count > 1 else { return hypot(point.x - first.x, point.y - first.y) }
-        var best = CGFloat.infinity
-        for (a, b) in zip(points, points.dropFirst()) {
-            let dx = b.x - a.x, dy = b.y - a.y
-            let length = dx * dx + dy * dy
-            let t = length == 0 ? 0 : max(0, min(1, ((point.x - a.x) * dx + (point.y - a.y) * dy) / length))
-            best = min(best, hypot(point.x - (a.x + t * dx), point.y - (a.y + t * dy)))
-        }
-        return best
+        coreEaselPolylineDistance(point: point.easelCore, points: points.map(\.easelCore))
     }
 
     /// How much a text shrinks to fit its fixed frame, from 1 (its style's size) down to a quarter.
@@ -1001,18 +877,12 @@ enum BrowserEaselHandle: Equatable {
     }
 
     static func fitted(_ size: CGSize, maxWidth: CGFloat) -> CGSize {
-        guard size.width > 0, size.height > 0 else { return CGSize(width: maxWidth, height: maxWidth * 0.6) }
-        let width = min(size.width, maxWidth)
-        return CGSize(width: width, height: width * size.height / size.width)
+        let fitted = coreEaselFitted(size: CoreEaselSize(width: size.width, height: size.height), maxWidth: maxWidth)
+        return CGSize(width: fitted.width, height: fitted.height)
     }
 
     private static func normalizedFrame(_ frame: CGRect) -> CGRect {
-        CGRect(
-            x: min(max(frame.minX, -frame.width + 20), BrowserEaselDocument.width - 20),
-            y: max(frame.minY, 0),
-            width: max(frame.width, 1),
-            height: max(frame.height, 1),
-        )
+        CGRect(coreEaselNormalizedFrame(frame: frame.easelCore))
     }
 
     /// Selects these objects, the ones the document still has.
@@ -1083,48 +953,26 @@ enum BrowserEaselHandle: Equatable {
         to end: CGPoint,
         keepsSquare: Bool = false,
     ) -> String {
-        var frame = CGRect(
-            x: min(start.x, end.x), y: min(start.y, end.y),
-            width: abs(end.x - start.x), height: abs(end.y - start.y),
+        let made = coreEaselNewShape(
+            kind: kind.core,
+            start: start.easelCore,
+            end: end.easelCore,
+            keepsSquare: keepsSquare,
         )
-        var shape = BrowserEaselShape(kind: kind, color: kind.defaultColor)
-        if kind == .arrow {
-            if frame.width < 4, frame.height < 4 {
-                frame = CGRect(x: start.x, y: start.y, width: Self.defaultShapeSize, height: 0)
-                shape.arrowStart = CGPoint(x: 0, y: 0.5)
-                shape.arrowEnd = CGPoint(x: 1, y: 0.5)
-                frame = frame.insetBy(dx: 0, dy: -1)
-            } else {
-                shape.arrowStart = CGPoint(x: start.x <= end.x ? 0 : 1, y: start.y <= end.y ? 0 : 1)
-                shape.arrowEnd = CGPoint(x: 1 - shape.arrowStart.x, y: 1 - shape.arrowStart.y)
-                if frame.width < 1 { frame = frame.insetBy(dx: -0.5, dy: 0) }
-                if frame.height < 1 { frame = frame.insetBy(dx: 0, dy: -0.5) }
-            }
-        } else if frame.width < 4, frame.height < 4 {
-            let size = Self.defaultShapeSize
-            frame = CGRect(x: start.x - size / 2, y: start.y - size / 2, width: size, height: size)
-        } else if keepsSquare {
-            let side = max(frame.width, frame.height)
-            frame.size = CGSize(width: side, height: side)
-            if end.x < start.x { frame.origin.x = start.x - side }
-            if end.y < start.y { frame.origin.y = start.y - side }
-        }
-        return insert(BrowserEaselObject(frame: frame, content: .shape(shape)))
+        return insert(BrowserEaselObject(frame: CGRect(made.frame), content: .shape(BrowserEaselShape(made.shape))))
     }
 
     /// A pen stroke in Easel points; nil for a stroke of one point.
     @discardableResult func insertDrawing(_ points: [CGPoint]) -> String? {
-        guard points.count > 1 else { return nil }
-        let xs = points.map(\.x), ys = points.map(\.y)
-        guard let minX = xs.min(), let maxX = xs.max(), let minY = ys.min(), let maxY = ys.max() else { return nil }
-        let frame = CGRect(x: minX, y: minY, width: max(maxX - minX, 1), height: max(maxY - minY, 1))
-        let normalized = points.map {
-            CGPoint(x: ($0.x - frame.minX) / frame.width, y: ($0.y - frame.minY) / frame.height)
-        }
+        guard let drawing = coreEaselDrawing(points: points.map(\.easelCore)) else { return nil }
         return insert(
             BrowserEaselObject(
-                frame: frame,
-                content: .shape(BrowserEaselShape(kind: .freehand, color: .black, points: normalized)),
+                frame: CGRect(drawing.frame),
+                content: .shape(BrowserEaselShape(
+                    kind: .freehand,
+                    color: .black,
+                    points: drawing.points.map(CGPoint.init),
+                )),
             ),
             select: false,
         )
@@ -1685,15 +1533,8 @@ enum BrowserEaselHandle: Equatable {
             let start = point(shape.arrowStart), end = point(shape.arrowEnd)
             path.move(to: start)
             path.line(to: end)
-            let dx = start.x - end.x, dy = start.y - end.y
-            let length = max(hypot(dx, dy), 1)
-            let flare = min(32 * scale, 0.3 * length) / length
-            for angle in [CGFloat.pi / 4, -CGFloat.pi / 4] {
-                let nub = CGPoint(
-                    x: end.x + (dx * cos(angle) - dy * sin(angle)) * flare,
-                    y: end.y + (dx * sin(angle) + dy * cos(angle)) * flare,
-                )
-                path.move(to: nub)
+            for nub in coreEaselArrowHead(start: start.easelCore, end: end.easelCore, scale: scale) {
+                path.move(to: CGPoint(nub))
                 path.line(to: end)
             }
         }

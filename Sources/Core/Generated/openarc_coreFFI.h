@@ -2442,6 +2442,71 @@ double uniffi_openarc_core_fn_func_core_easel_width(RustCallStatus *_Nonnull out
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_EASEL_ARROW_HEAD
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_EASEL_ARROW_HEAD
+RustBuffer uniffi_openarc_core_fn_func_core_easel_arrow_head(RustBuffer start, RustBuffer end, double scale, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_EASEL_COLOR_RGB
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_EASEL_COLOR_RGB
+uint32_t uniffi_openarc_core_fn_func_core_easel_color_rgb(RustBuffer color, RustBuffer palette, int8_t is_dark, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_EASEL_DEFAULT_COLOR
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_EASEL_DEFAULT_COLOR
+RustBuffer uniffi_openarc_core_fn_func_core_easel_default_color(RustBuffer kind, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_EASEL_DRAWING
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_EASEL_DRAWING
+RustBuffer uniffi_openarc_core_fn_func_core_easel_drawing(RustBuffer points, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_EASEL_FITTED
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_EASEL_FITTED
+RustBuffer uniffi_openarc_core_fn_func_core_easel_fitted(RustBuffer size, double max_width, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_EASEL_FONT_METRICS
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_EASEL_FONT_METRICS
+RustBuffer uniffi_openarc_core_fn_func_core_easel_font_metrics(RustBuffer font, RustBuffer style, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_EASEL_HIT_OBJECT
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_EASEL_HIT_OBJECT
+RustBuffer uniffi_openarc_core_fn_func_core_easel_hit_object(RustBuffer point, RustBuffer objects, double tolerance, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_EASEL_MOVED_ARROW
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_EASEL_MOVED_ARROW
+RustBuffer uniffi_openarc_core_fn_func_core_easel_moved_arrow(RustBuffer frame, RustBuffer shape, RustBuffer handle, RustBuffer point, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_EASEL_NEW_SHAPE
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_EASEL_NEW_SHAPE
+RustBuffer uniffi_openarc_core_fn_func_core_easel_new_shape(RustBuffer kind, RustBuffer start, RustBuffer end, int8_t keeps_square, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_EASEL_NORMALIZED_FRAME
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_EASEL_NORMALIZED_FRAME
+RustBuffer uniffi_openarc_core_fn_func_core_easel_normalized_frame(RustBuffer frame, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_EASEL_POLYLINE_DISTANCE
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_EASEL_POLYLINE_DISTANCE
+double uniffi_openarc_core_fn_func_core_easel_polyline_distance(RustBuffer point, RustBuffer points, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_EASEL_RESIZED_FRAME
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_EASEL_RESIZED_FRAME
+RustBuffer uniffi_openarc_core_fn_func_core_easel_resized_frame(RustBuffer frame, RustBuffer handle, RustBuffer point, int8_t keeps_aspect, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_EASEL_SNAP_OFFSET
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_EASEL_SNAP_OFFSET
+RustBuffer uniffi_openarc_core_fn_func_core_easel_snap_offset(RustBuffer frame, RustBuffer others, double distance, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_CHROMIUM_COOKIE_EXPIRY
 #define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_CHROMIUM_COOKIE_EXPIRY
 double uniffi_openarc_core_fn_func_core_chromium_cookie_expiry(int64_t expires, RustCallStatus *_Nonnull out_status
@@ -5508,6 +5573,84 @@ uint16_t uniffi_openarc_core_checksum_func_core_easel_url(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_EASEL_WIDTH
 #define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_EASEL_WIDTH
 uint16_t uniffi_openarc_core_checksum_func_core_easel_width(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_EASEL_ARROW_HEAD
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_EASEL_ARROW_HEAD
+uint16_t uniffi_openarc_core_checksum_func_core_easel_arrow_head(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_EASEL_COLOR_RGB
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_EASEL_COLOR_RGB
+uint16_t uniffi_openarc_core_checksum_func_core_easel_color_rgb(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_EASEL_DEFAULT_COLOR
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_EASEL_DEFAULT_COLOR
+uint16_t uniffi_openarc_core_checksum_func_core_easel_default_color(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_EASEL_DRAWING
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_EASEL_DRAWING
+uint16_t uniffi_openarc_core_checksum_func_core_easel_drawing(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_EASEL_FITTED
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_EASEL_FITTED
+uint16_t uniffi_openarc_core_checksum_func_core_easel_fitted(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_EASEL_FONT_METRICS
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_EASEL_FONT_METRICS
+uint16_t uniffi_openarc_core_checksum_func_core_easel_font_metrics(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_EASEL_HIT_OBJECT
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_EASEL_HIT_OBJECT
+uint16_t uniffi_openarc_core_checksum_func_core_easel_hit_object(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_EASEL_MOVED_ARROW
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_EASEL_MOVED_ARROW
+uint16_t uniffi_openarc_core_checksum_func_core_easel_moved_arrow(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_EASEL_NEW_SHAPE
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_EASEL_NEW_SHAPE
+uint16_t uniffi_openarc_core_checksum_func_core_easel_new_shape(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_EASEL_NORMALIZED_FRAME
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_EASEL_NORMALIZED_FRAME
+uint16_t uniffi_openarc_core_checksum_func_core_easel_normalized_frame(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_EASEL_POLYLINE_DISTANCE
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_EASEL_POLYLINE_DISTANCE
+uint16_t uniffi_openarc_core_checksum_func_core_easel_polyline_distance(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_EASEL_RESIZED_FRAME
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_EASEL_RESIZED_FRAME
+uint16_t uniffi_openarc_core_checksum_func_core_easel_resized_frame(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_EASEL_SNAP_OFFSET
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_EASEL_SNAP_OFFSET
+uint16_t uniffi_openarc_core_checksum_func_core_easel_snap_offset(void
     
 );
 #endif

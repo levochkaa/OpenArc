@@ -11007,6 +11007,63 @@ public func FfiConverterTypeCoreEaselDocument_lift(_ buf: RustBuffer) throws -> 
 
 
 /**
+ * A pen stroke's frame and its points, each from 0 to 1 within the frame.
+ */
+public struct CoreEaselDrawing: Equatable, Hashable {
+    public var frame: CoreEaselRect
+    public var points: [CoreEaselPoint]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(frame: CoreEaselRect, points: [CoreEaselPoint]) {
+        self.frame = frame
+        self.points = points
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreEaselDrawing: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreEaselDrawing: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreEaselDrawing {
+        return
+            try CoreEaselDrawing(
+                frame: FfiConverterTypeCoreEaselRect.read(from: &buf), 
+                points: FfiConverterSequenceTypeCoreEaselPoint.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreEaselDrawing, into buf: inout [UInt8]) {
+        FfiConverterTypeCoreEaselRect.write(value.frame, into: &buf)
+        FfiConverterSequenceTypeCoreEaselPoint.write(value.points, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreEaselDrawing_lift(_ buf: RustBuffer) throws -> CoreEaselDrawing {
+    return try FfiConverterTypeCoreEaselDrawing.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreEaselDrawing_lower(_ value: CoreEaselDrawing) -> RustBuffer {
+    return FfiConverterTypeCoreEaselDrawing.lower(value)
+}
+
+
+/**
  * A picture file in an Easel's folder and how long ago it was made, in seconds.
  */
 public struct CoreEaselFile: Equatable, Hashable {
@@ -11060,6 +11117,124 @@ public func FfiConverterTypeCoreEaselFile_lift(_ buf: RustBuffer) throws -> Core
 #endif
 @Sendable public func FfiConverterTypeCoreEaselFile_lower(_ value: CoreEaselFile) -> RustBuffer {
     return FfiConverterTypeCoreEaselFile.lower(value)
+}
+
+
+/**
+ * A paragraph style's type: its size in Easel points, its weight, and the line's height as a multiple of the size.
+ */
+public struct CoreEaselFontMetrics: Equatable, Hashable {
+    public var size: Double
+    public var weight: CoreEaselFontWeight
+    public var lineHeight: Double
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(size: Double, weight: CoreEaselFontWeight, lineHeight: Double) {
+        self.size = size
+        self.weight = weight
+        self.lineHeight = lineHeight
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreEaselFontMetrics: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreEaselFontMetrics: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreEaselFontMetrics {
+        return
+            try CoreEaselFontMetrics(
+                size: FfiConverterDouble.read(from: &buf), 
+                weight: FfiConverterTypeCoreEaselFontWeight.read(from: &buf), 
+                lineHeight: FfiConverterDouble.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreEaselFontMetrics, into buf: inout [UInt8]) {
+        FfiConverterDouble.write(value.size, into: &buf)
+        FfiConverterTypeCoreEaselFontWeight.write(value.weight, into: &buf)
+        FfiConverterDouble.write(value.lineHeight, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreEaselFontMetrics_lift(_ buf: RustBuffer) throws -> CoreEaselFontMetrics {
+    return try FfiConverterTypeCoreEaselFontMetrics.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreEaselFontMetrics_lower(_ value: CoreEaselFontMetrics) -> RustBuffer {
+    return FfiConverterTypeCoreEaselFontMetrics.lower(value)
+}
+
+
+/**
+ * An arrow after one of its ends moved: its new frame and both ends within it.
+ */
+public struct CoreEaselFramedShape: Equatable, Hashable {
+    public var frame: CoreEaselRect
+    public var shape: CoreEaselShape
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(frame: CoreEaselRect, shape: CoreEaselShape) {
+        self.frame = frame
+        self.shape = shape
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreEaselFramedShape: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreEaselFramedShape: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreEaselFramedShape {
+        return
+            try CoreEaselFramedShape(
+                frame: FfiConverterTypeCoreEaselRect.read(from: &buf), 
+                shape: FfiConverterTypeCoreEaselShape.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreEaselFramedShape, into buf: inout [UInt8]) {
+        FfiConverterTypeCoreEaselRect.write(value.frame, into: &buf)
+        FfiConverterTypeCoreEaselShape.write(value.shape, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreEaselFramedShape_lift(_ buf: RustBuffer) throws -> CoreEaselFramedShape {
+    return try FfiConverterTypeCoreEaselFramedShape.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreEaselFramedShape_lower(_ value: CoreEaselFramedShape) -> RustBuffer {
+    return FfiConverterTypeCoreEaselFramedShape.lower(value)
 }
 
 
@@ -11378,6 +11553,121 @@ public func FfiConverterTypeCoreEaselShape_lift(_ buf: RustBuffer) throws -> Cor
 #endif
 @Sendable public func FfiConverterTypeCoreEaselShape_lower(_ value: CoreEaselShape) -> RustBuffer {
     return FfiConverterTypeCoreEaselShape.lower(value)
+}
+
+
+public struct CoreEaselSize: Equatable, Hashable {
+    public var width: Double
+    public var height: Double
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(width: Double, height: Double) {
+        self.width = width
+        self.height = height
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreEaselSize: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreEaselSize: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreEaselSize {
+        return
+            try CoreEaselSize(
+                width: FfiConverterDouble.read(from: &buf), 
+                height: FfiConverterDouble.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreEaselSize, into buf: inout [UInt8]) {
+        FfiConverterDouble.write(value.width, into: &buf)
+        FfiConverterDouble.write(value.height, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreEaselSize_lift(_ buf: RustBuffer) throws -> CoreEaselSize {
+    return try FfiConverterTypeCoreEaselSize.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreEaselSize_lower(_ value: CoreEaselSize) -> RustBuffer {
+    return FfiConverterTypeCoreEaselSize.lower(value)
+}
+
+
+/**
+ * How far a moving frame snaps, and the guides it snapped to: vertical lines at x, horizontal ones at y.
+ */
+public struct CoreEaselSnap: Equatable, Hashable {
+    public var offset: CoreEaselPoint
+    public var verticals: [Double]
+    public var horizontals: [Double]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(offset: CoreEaselPoint, verticals: [Double], horizontals: [Double]) {
+        self.offset = offset
+        self.verticals = verticals
+        self.horizontals = horizontals
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CoreEaselSnap: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreEaselSnap: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreEaselSnap {
+        return
+            try CoreEaselSnap(
+                offset: FfiConverterTypeCoreEaselPoint.read(from: &buf), 
+                verticals: FfiConverterSequenceDouble.read(from: &buf), 
+                horizontals: FfiConverterSequenceDouble.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CoreEaselSnap, into buf: inout [UInt8]) {
+        FfiConverterTypeCoreEaselPoint.write(value.offset, into: &buf)
+        FfiConverterSequenceDouble.write(value.verticals, into: &buf)
+        FfiConverterSequenceDouble.write(value.horizontals, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreEaselSnap_lift(_ buf: RustBuffer) throws -> CoreEaselSnap {
+    return try FfiConverterTypeCoreEaselSnap.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreEaselSnap_lower(_ value: CoreEaselSnap) -> RustBuffer {
+    return FfiConverterTypeCoreEaselSnap.lower(value)
 }
 
 
@@ -24717,6 +25007,183 @@ public func FfiConverterTypeCoreEaselFont_lift(_ buf: RustBuffer) throws -> Core
 
 
 
+public enum CoreEaselFontWeight: Equatable, Hashable {
+    
+    case regular
+    case bold
+    case heavy
+    case black
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension CoreEaselFontWeight: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreEaselFontWeight: FfiConverterRustBuffer {
+    typealias SwiftType = CoreEaselFontWeight
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreEaselFontWeight {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .regular
+        
+        case 2: return .bold
+        
+        case 3: return .heavy
+        
+        case 4: return .black
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: CoreEaselFontWeight, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .regular:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .bold:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .heavy:
+            writeInt(&buf, Int32(3))
+        
+        
+        case .black:
+            writeInt(&buf, Int32(4))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreEaselFontWeight_lift(_ buf: RustBuffer) throws -> CoreEaselFontWeight {
+    return try FfiConverterTypeCoreEaselFontWeight.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreEaselFontWeight_lower(_ value: CoreEaselFontWeight) -> RustBuffer {
+    return FfiConverterTypeCoreEaselFontWeight.lower(value)
+}
+
+
+
+/**
+ * A selected object's corner, or an arrow's end.
+ */
+
+public enum CoreEaselHandle: Equatable, Hashable {
+    
+    case topLeft
+    case topRight
+    case bottomLeft
+    case bottomRight
+    case arrowStart
+    case arrowEnd
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension CoreEaselHandle: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreEaselHandle: FfiConverterRustBuffer {
+    typealias SwiftType = CoreEaselHandle
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreEaselHandle {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .topLeft
+        
+        case 2: return .topRight
+        
+        case 3: return .bottomLeft
+        
+        case 4: return .bottomRight
+        
+        case 5: return .arrowStart
+        
+        case 6: return .arrowEnd
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: CoreEaselHandle, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .topLeft:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .topRight:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .bottomLeft:
+            writeInt(&buf, Int32(3))
+        
+        
+        case .bottomRight:
+            writeInt(&buf, Int32(4))
+        
+        
+        case .arrowStart:
+            writeInt(&buf, Int32(5))
+        
+        
+        case .arrowEnd:
+            writeInt(&buf, Int32(6))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreEaselHandle_lift(_ buf: RustBuffer) throws -> CoreEaselHandle {
+    return try FfiConverterTypeCoreEaselHandle.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCoreEaselHandle_lower(_ value: CoreEaselHandle) -> RustBuffer {
+    return FfiConverterTypeCoreEaselHandle.lower(value)
+}
+
+
+
+
 public enum CoreEaselPalette: Equatable, Hashable {
     
     case vibrant
@@ -32589,6 +33056,30 @@ fileprivate struct FfiConverterOptionTypeCoreEaselDocument: FfiConverterRustBuff
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeCoreEaselDrawing: FfiConverterRustBuffer {
+    typealias SwiftType = CoreEaselDrawing?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeCoreEaselDrawing.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeCoreEaselDrawing.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypeCoreExtensionManifest: FfiConverterRustBuffer {
     typealias SwiftType = CoreExtensionManifest?
 
@@ -35038,6 +35529,31 @@ fileprivate struct FfiConverterSequenceTypeCoreEaselPoint: FfiConverterRustBuffe
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypeCoreEaselPoint.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeCoreEaselRect: FfiConverterRustBuffer {
+    typealias SwiftType = [CoreEaselRect]
+
+    public static func write(_ value: [CoreEaselRect], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeCoreEaselRect.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [CoreEaselRect] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [CoreEaselRect]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeCoreEaselRect.read(from: &buf))
         }
         return seq
     }
@@ -39159,6 +39675,173 @@ public func coreEaselWidth() -> Double  {
     return try!  FfiConverterDouble.lift(try! rustCall() {
         uniffiCallStatus in
     uniffi_openarc_core_fn_func_core_easel_width(uniffiCallStatus
+    )
+})
+}
+/**
+ * An arrow's two head strokes, each from the returned point to `end`, for a drawing `scale` view points to an
+ * Easel point: 32 at that scale, at most 0.3 of the arrow, at 45° either side.
+ */
+public func coreEaselArrowHead(start: CoreEaselPoint, end: CoreEaselPoint, scale: Double) -> [CoreEaselPoint]  {
+    return try!  FfiConverterSequenceTypeCoreEaselPoint.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_easel_arrow_head(
+        FfiConverterTypeCoreEaselPoint_lower(start),
+        FfiConverterTypeCoreEaselPoint_lower(end),
+        FfiConverterDouble.lower(scale),uniffiCallStatus
+    )
+})
+}
+/**
+ * The color as 0xRRGGBB. Black and white trade places in dark mode.
+ */
+public func coreEaselColorRgb(color: CoreEaselColor, palette: CoreEaselPalette, isDark: Bool) -> UInt32  {
+    return try!  FfiConverterUInt32.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_easel_color_rgb(
+        FfiConverterTypeCoreEaselColor_lower(color),
+        FfiConverterTypeCoreEaselPalette_lower(palette),
+        FfiConverterBool.lower(isDark),uniffiCallStatus
+    )
+})
+}
+/**
+ * The color a new shape of this kind takes.
+ */
+public func coreEaselDefaultColor(kind: CoreEaselShapeKind) -> CoreEaselColor  {
+    return try!  FfiConverterTypeCoreEaselColor_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_easel_default_color(
+        FfiConverterTypeCoreEaselShapeKind_lower(kind),uniffiCallStatus
+    )
+})
+}
+/**
+ * A pen stroke through `points`; `None` for a stroke of one point.
+ */
+public func coreEaselDrawing(points: [CoreEaselPoint]) -> CoreEaselDrawing?  {
+    return try!  FfiConverterOptionTypeCoreEaselDrawing.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_easel_drawing(
+        FfiConverterSequenceTypeCoreEaselPoint.lower(points),uniffiCallStatus
+    )
+})
+}
+/**
+ * A size fitted to `max_width`, its shape kept; a size without area gets a card of `max_width` by 0.6 of it.
+ */
+public func coreEaselFitted(size: CoreEaselSize, maxWidth: Double) -> CoreEaselSize  {
+    return try!  FfiConverterTypeCoreEaselSize_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_easel_fitted(
+        FfiConverterTypeCoreEaselSize_lower(size),
+        FfiConverterDouble.lower(maxWidth),uniffiCallStatus
+    )
+})
+}
+/**
+ * The type of a paragraph style in a font.
+ */
+public func coreEaselFontMetrics(font: CoreEaselFont, style: CoreEaselTextStyle) -> CoreEaselFontMetrics  {
+    return try!  FfiConverterTypeCoreEaselFontMetrics_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_easel_font_metrics(
+        FfiConverterTypeCoreEaselFont_lower(font),
+        FfiConverterTypeCoreEaselTextStyle_lower(style),uniffiCallStatus
+    )
+})
+}
+/**
+ * The topmost object under `point`, back to front as listed; lines and drawings count within `tolerance` of their
+ * stroke, the rest within half of it around their frame.
+ */
+public func coreEaselHitObject(point: CoreEaselPoint, objects: [CoreEaselObject], tolerance: Double) -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_easel_hit_object(
+        FfiConverterTypeCoreEaselPoint_lower(point),
+        FfiConverterSequenceTypeCoreEaselObject.lower(objects),
+        FfiConverterDouble.lower(tolerance),uniffiCallStatus
+    )
+})
+}
+/**
+ * An arrow with one end moved to `point`: its new frame and both ends within it.
+ */
+public func coreEaselMovedArrow(frame: CoreEaselRect, shape: CoreEaselShape, handle: CoreEaselHandle, point: CoreEaselPoint) -> CoreEaselFramedShape  {
+    return try!  FfiConverterTypeCoreEaselFramedShape_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_easel_moved_arrow(
+        FfiConverterTypeCoreEaselRect_lower(frame),
+        FfiConverterTypeCoreEaselShape_lower(shape),
+        FfiConverterTypeCoreEaselHandle_lower(handle),
+        FfiConverterTypeCoreEaselPoint_lower(point),uniffiCallStatus
+    )
+})
+}
+/**
+ * A shape dragged from `start` to `end`; a click makes one of the default size, and an arrow pointing right.
+ * `keeps_square` makes the frame square, held at `start`.
+ */
+public func coreEaselNewShape(kind: CoreEaselShapeKind, start: CoreEaselPoint, end: CoreEaselPoint, keepsSquare: Bool) -> CoreEaselFramedShape  {
+    return try!  FfiConverterTypeCoreEaselFramedShape_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_easel_new_shape(
+        FfiConverterTypeCoreEaselShapeKind_lower(kind),
+        FfiConverterTypeCoreEaselPoint_lower(start),
+        FfiConverterTypeCoreEaselPoint_lower(end),
+        FfiConverterBool.lower(keepsSquare),uniffiCallStatus
+    )
+})
+}
+/**
+ * A frame kept on the page: at least 20 points of it across, not above the top, and at least a point either way.
+ */
+public func coreEaselNormalizedFrame(frame: CoreEaselRect) -> CoreEaselRect  {
+    return try!  FfiConverterTypeCoreEaselRect_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_easel_normalized_frame(
+        FfiConverterTypeCoreEaselRect_lower(frame),uniffiCallStatus
+    )
+})
+}
+/**
+ * How far a point lies from a line through `points`.
+ */
+public func coreEaselPolylineDistance(point: CoreEaselPoint, points: [CoreEaselPoint]) -> Double  {
+    return try!  FfiConverterDouble.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_easel_polyline_distance(
+        FfiConverterTypeCoreEaselPoint_lower(point),
+        FfiConverterSequenceTypeCoreEaselPoint.lower(points),uniffiCallStatus
+    )
+})
+}
+/**
+ * The frame after dragging `handle` to `point`, with the opposite corner held; `keeps_aspect` keeps its shape.
+ */
+public func coreEaselResizedFrame(frame: CoreEaselRect, handle: CoreEaselHandle, point: CoreEaselPoint, keepsAspect: Bool) -> CoreEaselRect  {
+    return try!  FfiConverterTypeCoreEaselRect_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_easel_resized_frame(
+        FfiConverterTypeCoreEaselRect_lower(frame),
+        FfiConverterTypeCoreEaselHandle_lower(handle),
+        FfiConverterTypeCoreEaselPoint_lower(point),
+        FfiConverterBool.lower(keepsAspect),uniffiCallStatus
+    )
+})
+}
+/**
+ * Snaps a moving frame's edges and center to the page's center and to the other frames' edges and centers, within
+ * `distance`: the nearest wins, the first of equals.
+ */
+public func coreEaselSnapOffset(frame: CoreEaselRect, others: [CoreEaselRect], distance: Double) -> CoreEaselSnap  {
+    return try!  FfiConverterTypeCoreEaselSnap_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_easel_snap_offset(
+        FfiConverterTypeCoreEaselRect_lower(frame),
+        FfiConverterSequenceTypeCoreEaselRect.lower(others),
+        FfiConverterDouble.lower(distance),uniffiCallStatus
     )
 })
 }
@@ -43786,6 +44469,45 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_easel_width() != 30649) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_easel_arrow_head() != 44537) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_easel_color_rgb() != 22720) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_easel_default_color() != 51644) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_easel_drawing() != 2927) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_easel_fitted() != 47766) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_easel_font_metrics() != 9796) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_easel_hit_object() != 25685) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_easel_moved_arrow() != 3363) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_easel_new_shape() != 57503) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_easel_normalized_frame() != 48543) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_easel_polyline_distance() != 47561) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_easel_resized_frame() != 41139) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_easel_snap_offset() != 58812) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_chromium_cookie_expiry() != 46859) {

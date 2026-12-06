@@ -10,6 +10,9 @@ use crate::sync::json::{self, Json, Keyed, Object};
 use crate::sync::mobile_tabs::{date, date_string};
 use crate::sync::text::trim;
 
+mod geometry;
+pub use geometry::*;
+
 const SCHEME: &str = "openarc";
 const HOST: &str = "easel";
 /// The document is this many points wide and scales with the view.

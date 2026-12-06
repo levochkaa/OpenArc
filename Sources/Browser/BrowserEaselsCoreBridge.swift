@@ -123,6 +123,41 @@ extension BrowserEaselShapeKind {
     }
 }
 
+extension BrowserEaselPalette {
+    var core: CoreEaselPalette {
+        self == .chill ? .chill : .vibrant
+    }
+}
+
+extension BrowserEaselHandle {
+    var core: CoreEaselHandle {
+        switch self {
+        case .topLeft: .topLeft
+        case .topRight: .topRight
+        case .bottomLeft: .bottomLeft
+        case .bottomRight: .bottomRight
+        case .arrowStart: .arrowStart
+        case .arrowEnd: .arrowEnd
+        }
+    }
+}
+
+extension BrowserEaselShape {
+    init(_ core: CoreEaselShape) {
+        self.init(
+            kind: .init(core.kind), color: .init(core.color), points: core.points.map(CGPoint.init),
+            arrowStart: CGPoint(core.arrowStart), arrowEnd: CGPoint(core.arrowEnd),
+        )
+    }
+
+    var core: CoreEaselShape {
+        .init(
+            kind: kind.core, color: color.core, points: points.map(\.easelCore),
+            arrowStart: arrowStart.easelCore, arrowEnd: arrowEnd.easelCore,
+        )
+    }
+}
+
 extension BrowserEaselContent {
     init(_ core: CoreEaselContent) {
         self =
@@ -140,10 +175,7 @@ extension BrowserEaselContent {
                         },
                 ))
             case .shape(let shape):
-                .shape(BrowserEaselShape(
-                    kind: .init(shape.kind), color: .init(shape.color), points: shape.points.map(CGPoint.init),
-                    arrowStart: CGPoint(shape.arrowStart), arrowEnd: CGPoint(shape.arrowEnd),
-                ))
+                .shape(BrowserEaselShape(shape))
             case .image(let image):
                 .image(BrowserEaselImage(fileName: image.fileName, altText: image.altText))
             case .capture(let capture):
@@ -173,10 +205,7 @@ extension BrowserEaselContent {
                 },
             ))
         case .shape(let shape):
-            .shape(shape: .init(
-                kind: shape.kind.core, color: shape.color.core, points: shape.points.map(\.easelCore),
-                arrowStart: shape.arrowStart.easelCore, arrowEnd: shape.arrowEnd.easelCore,
-            ))
+            .shape(shape: shape.core)
         case .image(let image):
             .image(image: .init(fileName: image.fileName, altText: image.altText))
         case .capture(let capture):
@@ -210,7 +239,7 @@ extension BrowserEaselDocument {
 
     var core: CoreEaselDocument {
         .init(
-            id: id, palette: palette == .chill ? .chill : .vibrant, usesAlignmentGuides: usesAlignmentGuides,
+            id: id, palette: palette.core, usesAlignmentGuides: usesAlignmentGuides,
             createdAt: createdAt.timeIntervalSinceReferenceDate, modifiedAt: modifiedAt.timeIntervalSinceReferenceDate,
             objects: objects.map { CoreEaselObject(id: $0.id, frame: $0.frame.easelCore, content: $0.content.core) },
         )
