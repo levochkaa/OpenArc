@@ -9,6 +9,14 @@ use openarc_core::{
 
 use super::{Session, TabId, new_id, split_tab};
 
+/// Where a new pane joins a split, beside its anchor pane.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SplitInsertion {
+    End,
+    Before,
+    After,
+}
+
 impl Session {
     fn groups(&self) -> Vec<CoreTabSplitGroup> {
         self.split_groups.clone().unwrap_or_default()
@@ -54,6 +62,18 @@ impl Session {
     /// side, moved to right after the anchor's last pane in the sidebar and shown. A Favorite keeps its tile: a
     /// copy of its page joins instead, as the Mac app's `openInSplitView` does.
     pub fn open_in_split(&mut self, tab_id: &str, anchor_id: &str) -> Option<TabId> {
+        self.open_in_split_at(tab_id, anchor_id, SplitInsertion::End, CoreTabSplitOrientation::Horizontal)
+    }
+
+    /// As [`Self::open_in_split`], with the new pane before or after the anchor's (a tab dropped on a page's
+    /// edge); `orientation` applies when this makes the split, an existing one keeping its own.
+    pub fn open_in_split_at(
+        &mut self,
+        tab_id: &str,
+        anchor_id: &str,
+        insertion: SplitInsertion,
+        orientation: CoreTabSplitOrientation,
+    ) -> Option<TabId> {
         if !self.can_open_in_split(tab_id, anchor_id) {
             return None;
         }
@@ -67,14 +87,23 @@ impl Session {
         self.place_after(&tab_id, &last);
         match existing.and_then(|existing| groups.iter_mut().find(|group| group.id == existing.id)) {
             Some(group) => {
-                group.tab_ids.push(tab_id.clone());
+                let at = group.tab_ids.iter().position(|id| *id == anchor_id).unwrap_or(group.tab_ids.len() - 1);
+                match insertion {
+                    SplitInsertion::End => group.tab_ids.push(tab_id.clone()),
+                    SplitInsertion::Before => group.tab_ids.insert(at, tab_id.clone()),
+                    SplitInsertion::After => group.tab_ids.insert(at + 1, tab_id.clone()),
+                }
                 group.fractions = None;
                 group.focused_tab_id = Some(tab_id.clone());
             }
             None => groups.push(CoreTabSplitGroup {
                 id: new_id(),
-                tab_ids: vec![anchor_id, tab_id.clone()],
-                orientation: CoreTabSplitOrientation::Horizontal,
+                tab_ids: if insertion == SplitInsertion::Before {
+                    vec![tab_id.clone(), anchor_id]
+                } else {
+                    vec![anchor_id, tab_id.clone()]
+                },
+                orientation,
                 fractions: None,
                 focused_tab_id: Some(tab_id.clone()),
                 title: None,

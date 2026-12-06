@@ -377,7 +377,14 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   Separate All Tabs, Add Split View, Convert, Move to (the panes together), Rename Split View… in AppKit's alert
   (the row then shows its icon and name, the panes as icon chips at its end: `split-rename` 0.4 %, `split-renamed`
   0.3 %), Change Icon… with the picker and No Icon, Archive Split View, and per pane Separate Tab from Split, Copy
-  Link, Mute and Close Tab. Not yet: page drop zones.
+  Link, Mute and Close Tab. A sidebar tab dragged over the page shows the half it would take (the accent color at
+  12 % in a 2 pt ring), on the edge it is near (a third of the page, at most 80 pt from the sides and 50 pt from the
+  top and bottom) or, on a page not split, the nearer half; a split takes it only along its own orientation. Let go,
+  it opens there in a Split View, before or after that pane (`page_drop_at`, tested). Checked live in GPUI; the
+  AppKit copy starts that drag as a system dragging session, which the harness's posted events do not start, so
+  `parity.py` has no step for it yet (its drag steps take `hold`, capturing while the element is held, and `slow`).
+  Not yet: the page moving aside while a tab is held over a page not split, and a drop in the middle of a pane
+  replacing it.
 - Developer Tools docked beside the page; extension side panel (0.08 s).
 
 ### Footer, Library and the rest

@@ -367,6 +367,8 @@ pub struct BrowserWindow {
     expanded_split_pane: Option<String>,
     /// A pane held by its grip, and the pane it would land on.
     pane_drag: Option<(String, Option<String>)>,
+    /// A sidebar tab held over the page: where it would join it.
+    page_drop: Option<split::PageDrop>,
     /// Sites whose sign-ins the shell never asks to keep (Never), for this run.
     never_save_passwords: std::collections::HashSet<String>,
     /// Follows the window's activation: tabs count as viewed only while it is active.
@@ -490,6 +492,7 @@ impl BrowserWindow {
             pending_split_anchor: None,
             expanded_split_pane: None,
             pane_drag: None,
+            page_drop: None,
             never_save_passwords: Default::default(),
             window_title: String::new(),
             space_pager: Animated::new(0.),
@@ -2335,6 +2338,10 @@ impl Focusable for BrowserWindow {
 
 impl Render for BrowserWindow {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        // A drag let go or given up leaves no drop zone behind.
+        if self.page_drop.is_some() && !cx.has_active_drag() {
+            self.page_drop = None;
+        }
         self.renders += 1;
         if self.renders % 100 == 1 {
             log::debug!("rendering the window ({} times)", self.renders);
@@ -2518,7 +2525,17 @@ impl Render for BrowserWindow {
             .on_action(cx.listener(Self::reset_shown_tab))
             .on_action(cx.listener(|this, _: &CollapseAllFolders, _, cx| this.set_all_folders_expanded(false, cx)))
             .on_action(cx.listener(|this, _: &ExpandAllFolders, _, cx| this.set_all_folders_expanded(true, cx)))
-            .on_drag_move(cx.listener(|_, _: &DragMoveEvent<DraggedTab>, _, cx| cx.notify()))
+            .on_drag_move(cx.listener(|this, event: &DragMoveEvent<DraggedTab>, _, cx| {
+                // Over the page, a held tab shows the half it would take; over the sidebar, none.
+                let tab = event.drag(cx).tab.clone();
+                let over_page = this.split_area.is_some_and(|area| event.event.position.x >= area.origin.x);
+                let drop = over_page.then(|| this.page_drop_at(&tab, event.event.position)).flatten();
+                if this.page_drop != drop {
+                    this.page_drop = drop;
+                }
+                cx.notify();
+            }))
+
             .capture_any_mouse_down(|event, _, _| log::debug!("mouse down at {:?}", event.position))
             .capture_any_mouse_up(|event, _, _| log::debug!("mouse up at {:?}", event.position))
             .capture_key_down(|event, _, _| log::debug!("key down {:?}", event.keystroke))
@@ -2670,6 +2687,7 @@ impl Render for BrowserWindow {
                     }
                 },
             )
+            .children(self.render_page_drop(cx))
             .children(library_panel)
             .children(hover_sidebar)
             .children(indicator)

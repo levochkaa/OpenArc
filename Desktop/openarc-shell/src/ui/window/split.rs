@@ -24,6 +24,71 @@ const MINIMUM_PANE: f32 = 220.;
 const EQUAL_SNAP: f32 = 14.;
 const FOCUS_RING: f32 = 2.;
 
+/// A page's edges take a tab dropped there this far in, at most (`pageDropMaximumWidth`, `pageDropMaximumHeight`).
+const PAGE_DROP_WIDTH: f32 = 80.;
+const PAGE_DROP_HEIGHT: f32 = 50.;
+
+/// The side of a page a dropped tab takes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PageDropEdge {
+    Leading,
+    Trailing,
+    Top,
+    Bottom,
+}
+
+impl PageDropEdge {
+    fn orientation(self) -> CoreTabSplitOrientation {
+        match self {
+            Self::Leading | Self::Trailing => CoreTabSplitOrientation::Horizontal,
+            Self::Top | Self::Bottom => CoreTabSplitOrientation::Vertical,
+        }
+    }
+
+    /// The half of `pane` the dropped tab will take.
+    fn half(self, pane: Bounds<f32>) -> Bounds<f32> {
+        let (w, h) = (pane.size.width / 2., pane.size.height / 2.);
+        match self {
+            Self::Leading => Bounds::new(pane.origin, size(w, pane.size.height)),
+            Self::Trailing => Bounds::new(point(pane.origin.x + w, pane.origin.y), size(w, pane.size.height)),
+            Self::Top => Bounds::new(pane.origin, size(pane.size.width, h)),
+            Self::Bottom => Bounds::new(point(pane.origin.x, pane.origin.y + h), size(pane.size.width, h)),
+        }
+    }
+}
+
+/// The edge of `pane` the point is nearest to, within a third of the pane and the most a page's edge takes; none
+/// in the middle (`BrowserSplitPaneLayout.pageDropEdge`).
+pub fn page_drop_edge(at: gpui::Point<f32>, pane: Bounds<f32>) -> Option<PageDropEdge> {
+    let (min_x, min_y) = (pane.origin.x, pane.origin.y);
+    let (max_x, max_y) = (min_x + pane.size.width, min_y + pane.size.height);
+    if at.x < min_x || at.x >= max_x || at.y < min_y || at.y >= max_y {
+        return None;
+    }
+    let horizontal = (pane.size.width / 3.).min(PAGE_DROP_WIDTH);
+    let vertical = (pane.size.height / 3.).min(PAGE_DROP_HEIGHT);
+    [
+        (PageDropEdge::Leading, (at.x - min_x) / horizontal),
+        (PageDropEdge::Trailing, (max_x - at.x) / horizontal),
+        (PageDropEdge::Top, (at.y - min_y) / vertical),
+        (PageDropEdge::Bottom, (max_y - at.y) / vertical),
+    ]
+    .into_iter()
+    .filter(|(_, distance)| *distance < 1.)
+    .min_by(|a, b| a.1.total_cmp(&b.1))
+    .map(|(edge, _)| edge)
+}
+
+/// A tab from the sidebar held over the page: the pane it would join, on which side, and the half it would take.
+#[derive(Clone, Debug, PartialEq)]
+pub struct PageDrop {
+    pub anchor: String,
+    pub insertion: crate::session::SplitInsertion,
+    pub orientation: CoreTabSplitOrientation,
+    /// In window coordinates.
+    pub preview: Bounds<Pixels>,
+}
+
 /// The sizes as fractions of the room the panes share: the group's own when they fit, else equal shares.
 fn weights(fractions: Option<&[f64]>, count: usize) -> Vec<f64> {
     match fractions {
@@ -129,6 +194,97 @@ fn bar_host(url: &str) -> String {
 }
 
 impl BrowserWindow {
+    /// Where a tab dragged from the sidebar would join the page at `position`, as the AppKit bars'
+    /// `pageDropTarget`: a page not split takes it on the half nearer the pointer, or on the edge it is near; a
+    /// split takes it on a pane's edge along its own orientation.
+    pub(super) fn page_drop_at(&self, dragged: &str, position: gpui::Point<Pixels>) -> Option<PageDrop> {
+        let area = self.split_area?;
+        let at = point(f32::from(position.x - area.origin.x), f32::from(position.y - area.origin.y));
+        let split = self.live_split();
+        let panes: Vec<(String, Bounds<f32>)> = match &split {
+            Some(group) => {
+                let frames = pane_frames(
+                    f32::from(area.size.width),
+                    f32::from(area.size.height),
+                    f32::from(theme::CONTENT_EDGE_INSET),
+                    group.tab_ids.len(),
+                    group.orientation == CoreTabSplitOrientation::Vertical,
+                    group.fractions.as_deref(),
+                );
+                group.tab_ids.iter().cloned().zip(frames).collect()
+            }
+            None => vec![(
+                self.session.shown_tab()?.id().to_owned(),
+                Bounds::new(point(0., 0.), size(f32::from(area.size.width), f32::from(area.size.height))),
+            )],
+        };
+        let (anchor, pane) = panes.into_iter().find(|(_, frame)| {
+            at.x >= frame.origin.x
+                && at.x < frame.origin.x + frame.size.width
+                && at.y >= frame.origin.y
+                && at.y < frame.origin.y + frame.size.height
+        })?;
+        let nearer = (pane.origin.x + pane.size.width / 2. > at.x)
+            .then_some(PageDropEdge::Leading)
+            .unwrap_or(PageDropEdge::Trailing);
+        let edge = page_drop_edge(at, pane).or(split.is_none().then_some(nearer))?;
+        if split.as_ref().is_some_and(|group| group.orientation != edge.orientation())
+            || anchor == PLACEHOLDER
+            || !self.session.can_open_in_split(dragged, &anchor)
+        {
+            return None;
+        }
+        let half = edge.half(pane);
+        Some(PageDrop {
+            anchor,
+            insertion: if matches!(edge, PageDropEdge::Leading | PageDropEdge::Top) {
+                crate::session::SplitInsertion::Before
+            } else {
+                crate::session::SplitInsertion::After
+            },
+            orientation: edge.orientation(),
+            preview: Bounds::new(
+                area.origin + point(px(half.origin.x), px(half.origin.y)),
+                size(px(half.size.width), px(half.size.height)),
+            ),
+        })
+    }
+
+    /// The tab let go over the page joins it where the preview showed.
+    pub(super) fn drop_on_page(&mut self, dragged: &str, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        let Some(drop) = self.page_drop.take() else { return false };
+        if self.session.open_in_split_at(dragged, &drop.anchor, drop.insertion, drop.orientation).is_some() {
+            self.show_current_tab(window, cx);
+            self.schedule_save(cx);
+        }
+        cx.notify();
+        true
+    }
+
+    /// The half a held tab would take: the accent color at 12 % inside a 2 pt ring of it, as the bars draw it.
+    pub(super) fn render_page_drop(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let drop = self.page_drop.as_ref()?;
+        let accent: gpui::Rgba = theme::accent_color().into();
+        Some(
+            div()
+                .id("browser.split.page-drop")
+                // The half is under the pointer and over everything else there: the drop lands on it.
+                .on_drop(cx.listener(|this, dragged: &super::DraggedTab, window, cx| {
+                    this.drop_on_page(&dragged.tab, window, cx);
+                }))
+                .absolute()
+                .left(drop.preview.origin.x)
+                .top(drop.preview.origin.y)
+                .w(drop.preview.size.width)
+                .h(drop.preview.size.height)
+                .rounded(theme::CONTENT_RADIUS)
+                .bg(gpui::Rgba { a: 0.12, ..accent })
+                .border(px(FOCUS_RING))
+                .border_color(accent)
+                .into_any_element(),
+        )
+    }
+
     /// Add Split View: the command bar asks for the page that joins the shown tab.
     pub(super) fn add_split_view(&mut self, _: &super::AddSplitView, window: &mut Window, cx: &mut Context<Self>) {
         let Some(shown) = self.session.shown_tab().map(|tab| tab.id().to_owned()) else { return };
@@ -743,6 +899,19 @@ impl BrowserWindow {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_page_takes_a_dropped_tab_on_the_edge_it_is_near() {
+        use super::{PageDropEdge, page_drop_edge};
+        let pane = gpui::Bounds::new(gpui::point(0., 0.), gpui::size(900., 600.));
+        assert_eq!(page_drop_edge(gpui::point(30., 300.), pane), Some(PageDropEdge::Leading));
+        assert_eq!(page_drop_edge(gpui::point(880., 300.), pane), Some(PageDropEdge::Trailing));
+        assert_eq!(page_drop_edge(gpui::point(450., 20.), pane), Some(PageDropEdge::Top));
+        assert_eq!(page_drop_edge(gpui::point(450., 590.), pane), Some(PageDropEdge::Bottom));
+        // The middle, past 80 pt from the sides and 50 pt from the top and bottom, is no edge.
+        assert_eq!(page_drop_edge(gpui::point(450., 300.), pane), None);
+        assert_eq!(page_drop_edge(gpui::point(90., 300.), pane), None);
+    }
 
     #[test]
     fn panes_share_the_room_and_dividers_keep_their_rules() {

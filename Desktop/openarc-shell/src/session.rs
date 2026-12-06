@@ -34,6 +34,7 @@ use openarc_core::{
 
 mod live;
 mod split;
+pub use split::SplitInsertion;
 mod today;
 
 pub use live::{GITHUB_LOGIN_URL, GITHUB_PULLS_EXPRESSION, GITHUB_PULLS_URL, LiveOutcome, LivePage, live_outcome};

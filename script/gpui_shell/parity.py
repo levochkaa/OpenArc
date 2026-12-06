@@ -916,20 +916,33 @@ def play_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
             run(["/usr/bin/swift", "-e", "import AppKit; _ = NSRunningApplication(processIdentifier: "
                  f"{copy.pid})?.activate(options: [])"], check=False)
             time.sleep(0.8)
-            script = ("import CoreGraphics; import Foundation\n"
-                      f"let s = CGPoint(x: {start[0]}, y: {start[1]})\n"
-                      "func post(_ t: CGEventType, _ p: CGPoint) { CGEvent(mouseEventSource: nil, mouseType: t, "
-                      "mouseCursorPosition: p, mouseButton: .left)?.post(tap: .cghidEventTap); usleep(16000) }\n"
-                      "post(.mouseMoved, s); post(.leftMouseDown, s)\n"
-                      f"for i in 1...20 {{ post(.leftMouseDragged, CGPoint(x: s.x + {bx} * Double(i) / 20, "
-                      f"y: s.y + {by} * Double(i) / 20)) }}\n"
-                      f"post(.leftMouseUp, CGPoint(x: s.x + {bx}, y: s.y + {by}))\n")
-            run(["/usr/bin/swift", "-e", script], check=False)
+            prelude = ("import CoreGraphics; import Foundation\n"
+                       f"let s = CGPoint(x: {start[0]}, y: {start[1]})\n"
+                       "func post(_ t: CGEventType, _ p: CGPoint) { CGEvent(mouseEventSource: nil, mouseType: t, "
+                       "mouseCursorPosition: p, mouseButton: .left)?.post(tap: .cghidEventTap); usleep(16000) }\n")
+            # `slow`: a pause after the press and 60 steps, for drags AppKit starts as a dragging session.
+            steps = 60 if step.get("slow") else 20
+            carry = ("post(.mouseMoved, s); post(.leftMouseDown, s)\n"
+                     + ("usleep(300000)\n" if step.get("slow") else "")
+                     + f"for i in 1...{steps} {{ post(.leftMouseDragged, CGPoint(x: s.x + {bx} * Double(i) / {steps}, "
+                     f"y: s.y + {by} * Double(i) / {steps})) }}\n")
+            release = f"post(.leftMouseUp, CGPoint(x: s.x + {bx}, y: s.y + {by}))\n"
+            if step.get("hold"):
+                # `hold`: the copy is captured with the element still held over the place, then let go.
+                run(["/usr/bin/swift", "-e", prelude + carry], check=False)
+                time.sleep(0.6)
+                copy.capture(out / f"{name}.{copy.kind}.png")
+                run(["/usr/bin/swift", "-e", prelude + release], check=False)
+            else:
+                run(["/usr/bin/swift", "-e", prelude + carry + release], check=False)
             note_own_input()
             time.sleep(0.3)
             move_pointer(x + 900, y + 300)
         time.sleep(step.get("settle", 1.0))
-        shots = {copy.kind: copy.capture(out / f"{name}.{copy.kind}.png") for copy in copies}
+        if step.get("hold"):
+            shots = {copy.kind: out / f"{name}.{copy.kind}.png" for copy in copies}
+        else:
+            shots = {copy.kind: copy.capture(out / f"{name}.{copy.kind}.png") for copy in copies}
         result.update(compare(name, shots["appkit"], shots["gpui"], out))
         return result
     if "menubar_press" in step:
