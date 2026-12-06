@@ -60,4 +60,11 @@ enum BrowserWebAppLayout {
     static let toolbarSurfaceHeight = windowEdgeInset + toolbarHeight + toolbarContentGap
     static let titleMaximumWidth: CGFloat = 420
     static let minimumTitlePadding: CGFloat = 24
+
+    /// The title's width: all of its text where the room allows. A truncating label draws its text inside its cell's
+    /// insets, so its intrinsic width, which leaves those out, would cut a short title such as "Peek" to "Pe…".
+    @MainActor static func titleWidth(of label: NSTextField, room: CGFloat) -> CGFloat {
+        let text = label.cell.map(\.cellSize.width) ?? label.intrinsicContentSize.width
+        return min(ceil(text), titleMaximumWidth, room)
+    }
 }
