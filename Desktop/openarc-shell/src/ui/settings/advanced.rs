@@ -463,9 +463,14 @@ fn site_permissions(colors: &Colors) -> Vec<AnyElement> {
     rows
 }
 
-/// Where other browsers keep their data on this machine.
+/// Where other browsers keep their data on this machine; `OPENARC_IMPORT_HOME` points a test copy at a home of
+/// fixtures instead, as `BrowserImportLocations.current` takes it.
 pub(crate) fn import_locations() -> CoreImportLocations {
-    let home = std::env::var("HOME").unwrap_or_default();
+    let home = std::env::var("OPENARC_IMPORT_HOME")
+        .ok()
+        .filter(|home| !home.is_empty())
+        .or_else(|| std::env::var("HOME").ok())
+        .unwrap_or_default();
     CoreImportLocations { application_support: format!("{home}/Library/Application Support"), home }
 }
 

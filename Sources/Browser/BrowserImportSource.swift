@@ -14,9 +14,13 @@ enum BrowserImportEngine: String {
 
 // MARK: - BrowserImportLocations
 
-/// Where other browsers keep their data. Tests point it at a home of their own.
+/// Where other browsers keep their data. Tests point it at a home of their own, and a test copy at a home of
+/// fixtures with `OPENARC_IMPORT_HOME`.
 struct BrowserImportLocations {
     static var current: BrowserImportLocations {
+        if let home = ProcessInfo.processInfo.environment["OPENARC_IMPORT_HOME"], !home.isEmpty {
+            return BrowserImportLocations(home: URL(fileURLWithPath: home, isDirectory: true))
+        }
         let fileManager = FileManager.default
         return BrowserImportLocations(
             home: fileManager.homeDirectoryForCurrentUser,
