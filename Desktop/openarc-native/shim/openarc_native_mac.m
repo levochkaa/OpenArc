@@ -215,6 +215,58 @@ uint8_t* oa_native_fetch(const char* url, size_t* length) {
   }
 }
 
+/// Fetches a page with a browser's user agent and `Accept`, waiting for it: the body when the answer succeeds, its type
+/// contains `mime` and it is at most `limit` bytes, else NULL. The caller frees it with `oa_native_free`.
+uint8_t* oa_native_fetch_page(const char* url, const char* user_agent, const char* accept, const char* mime,
+                              size_t limit, size_t* length) {
+  @autoreleasepool {
+    NSURL* address = [NSURL URLWithString:[NSString stringWithUTF8String:url]];
+    if (!address) {
+      return NULL;
+    }
+    static NSURLSession* session;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+      NSURLSessionConfiguration* configuration = NSURLSessionConfiguration.ephemeralSessionConfiguration;
+      configuration.HTTPCookieStorage = nil;
+      configuration.HTTPShouldSetCookies = NO;
+      configuration.URLCache = nil;
+      configuration.timeoutIntervalForRequest = 10;
+      configuration.timeoutIntervalForResource = 15;
+      session = [NSURLSession sessionWithConfiguration:configuration];
+    });
+    NSMutableURLRequest* request = [NSMutableURLRequest requestWithURL:address
+                                                           cachePolicy:NSURLRequestUseProtocolCachePolicy
+                                                       timeoutInterval:10];
+    [request setValue:[NSString stringWithUTF8String:user_agent] forHTTPHeaderField:@"User-Agent"];
+    [request setValue:[NSString stringWithUTF8String:accept] forHTTPHeaderField:@"Accept"];
+    NSString* wanted = [NSString stringWithUTF8String:mime];
+    __block NSData* body = nil;
+    dispatch_semaphore_t done = dispatch_semaphore_create(0);
+    NSURLSessionDataTask* task = [session
+        dataTaskWithRequest:request
+          completionHandler:^(NSData* data, NSURLResponse* response, NSError* error) {
+            NSInteger status =
+                [response isKindOfClass:NSHTTPURLResponse.class] ? ((NSHTTPURLResponse*)response).statusCode : 200;
+            NSString* type = response.MIMEType ?: wanted;
+            if (!error && status >= 200 && status < 300 && data.length <= limit &&
+                (!wanted.length || [type containsString:wanted])) {
+              body = data;
+            }
+            dispatch_semaphore_signal(done);
+          }];
+    [task resume];
+    dispatch_semaphore_wait(done, dispatch_time(DISPATCH_TIME_NOW, 16 * NSEC_PER_SEC));
+    if (!body.length) {
+      return NULL;
+    }
+    uint8_t* bytes = malloc(body.length);
+    memcpy(bytes, body.bytes, body.length);
+    *length = body.length;
+    return bytes;
+  }
+}
+
 /// A menu item for `oa_native_popup_menu`: `depth` nests it under the last item one level up; a NULL title is a
 /// separator. `key` and `modifiers` (1 command, 2 shift, 4 option, 8 control) show its shortcut, `symbol` names an SF
 /// Symbol for its image, and `share_url` makes it a submenu of the sharing services for that address.
@@ -608,6 +660,28 @@ char* oa_native_prompt(const char* title, const char* value) {
     }
     NSString* text = [field.stringValue stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
     return text.length ? strdup(text.UTF8String) : NULL;
+  }
+}
+
+/// Asks for an address in a modal alert with `confirm`, `remove` and Cancel: `chosen` is 0, 1 or 2 for the button, and
+/// the answer the field's text, trimmed. The caller frees it with `oa_native_free`.
+char* oa_native_link_prompt(const char* title, const char* value, const char* placeholder, const char* confirm,
+                            const char* remove, int32_t* chosen) {
+  @autoreleasepool {
+    NSTextField* field = [[NSTextField alloc] initWithFrame:NSMakeRect(0, 0, 280, 24)];
+    field.stringValue = [NSString stringWithUTF8String:value];
+    field.placeholderString = [NSString stringWithUTF8String:placeholder];
+    NSAlert* alert = [[NSAlert alloc] init];
+    alert.messageText = [NSString stringWithUTF8String:title];
+    alert.accessoryView = field;
+    [alert addButtonWithTitle:[NSString stringWithUTF8String:confirm]];
+    [alert addButtonWithTitle:[NSString stringWithUTF8String:remove]];
+    [alert addButtonWithTitle:@"Cancel"];
+    alert.window.initialFirstResponder = field;
+    NSModalResponse response = [alert runModal];
+    *chosen = response == NSAlertFirstButtonReturn ? 0 : response == NSAlertSecondButtonReturn ? 1 : 2;
+    NSString* text = [field.stringValue stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+    return strdup(text.UTF8String ?: "");
   }
 }
 

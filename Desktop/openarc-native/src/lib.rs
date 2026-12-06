@@ -32,6 +32,14 @@ mod ffi {
         pub fn oa_native_free(bytes: *mut c_void);
         pub fn oa_native_hide_window_buttons(view: *mut c_void);
         pub fn oa_native_fetch(url: *const std::ffi::c_char, length: *mut usize) -> *mut u8;
+        pub fn oa_native_fetch_page(
+            url: *const std::ffi::c_char,
+            user_agent: *const std::ffi::c_char,
+            accept: *const std::ffi::c_char,
+            mime: *const std::ffi::c_char,
+            limit: usize,
+            length: *mut usize,
+        ) -> *mut u8;
         pub fn oa_native_popup_menu(
             view: *mut c_void,
             x: f64,
@@ -62,6 +70,14 @@ mod ffi {
         pub fn oa_native_prompt(
             title: *const std::ffi::c_char,
             value: *const std::ffi::c_char,
+        ) -> *mut std::ffi::c_char;
+        pub fn oa_native_link_prompt(
+            title: *const std::ffi::c_char,
+            value: *const std::ffi::c_char,
+            placeholder: *const std::ffi::c_char,
+            confirm: *const std::ffi::c_char,
+            remove: *const std::ffi::c_char,
+            chosen: *mut i32,
         ) -> *mut std::ffi::c_char;
         pub fn oa_native_guard_touch_bar_finder();
         pub fn oa_native_defaults_bool(key: *const std::ffi::c_char, fallback: bool) -> bool;
@@ -249,6 +265,40 @@ pub fn fetch(url: &str) -> Option<Vec<u8>> {
     #[cfg(not(target_os = "macos"))]
     {
         let _ = url;
+        None
+    }
+}
+
+/// Fetches a page as a browser would ask for it (macOS): its body when the answer succeeds, its type contains `mime`
+/// and it is at most `limit` bytes. Call it off the main thread. None elsewhere for now.
+pub fn fetch_page(url: &str, user_agent: &str, accept: &str, mime: &str, limit: usize) -> Option<Vec<u8>> {
+    #[cfg(target_os = "macos")]
+    {
+        let strings = [url, user_agent, accept, mime].map(std::ffi::CString::new);
+        let [Ok(url), Ok(user_agent), Ok(accept), Ok(mime)] = strings else { return None };
+        let mut length = 0usize;
+        // SAFETY: valid C strings and a live out pointer; the bytes are freed after the copy.
+        let bytes = unsafe {
+            ffi::oa_native_fetch_page(
+                url.as_ptr(),
+                user_agent.as_ptr(),
+                accept.as_ptr(),
+                mime.as_ptr(),
+                limit,
+                &mut length,
+            )
+        };
+        if bytes.is_null() {
+            return None;
+        }
+        // SAFETY: the layer returned `length` bytes it allocated with malloc.
+        let body = unsafe { std::slice::from_raw_parts(bytes, length) }.to_vec();
+        unsafe { ffi::oa_native_free(bytes.cast()) };
+        Some(body)
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = (url, user_agent, accept, mime, limit);
         None
     }
 }
@@ -715,6 +765,52 @@ pub fn prompt(title: &str, value: &str) -> Option<String> {
     #[cfg(not(target_os = "macos"))]
     {
         let _ = (title, value);
+        None
+    }
+}
+
+/// What the link prompt gave.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum LinkAnswer {
+    /// The address typed, trimmed; empty when the field was left empty.
+    Link(String),
+    Remove,
+}
+
+/// macOS: asks for an address in a modal alert with `confirm`, `remove` and Cancel, the field showing `placeholder`
+/// while empty; `None` when cancelled, and elsewhere. It runs its own event loop: call it outside any GPUI update.
+pub fn link_prompt(title: &str, value: &str, placeholder: &str, confirm: &str, remove: &str) -> Option<LinkAnswer> {
+    #[cfg(target_os = "macos")]
+    {
+        let strings = [title, value, placeholder, confirm, remove].map(std::ffi::CString::new);
+        let [Ok(title), Ok(value), Ok(placeholder), Ok(confirm), Ok(remove)] = strings else { return None };
+        let mut chosen = -1;
+        // SAFETY: valid C strings and a live out pointer; the answer is a string the shim allocated, ours to free.
+        let answer = unsafe {
+            ffi::oa_native_link_prompt(
+                title.as_ptr(),
+                value.as_ptr(),
+                placeholder.as_ptr(),
+                confirm.as_ptr(),
+                remove.as_ptr(),
+                &mut chosen,
+            )
+        };
+        let text = (!answer.is_null()).then(|| {
+            // SAFETY: a NUL-terminated string the shim made with strdup.
+            let text = unsafe { std::ffi::CStr::from_ptr(answer) }.to_string_lossy().into_owned();
+            unsafe { ffi::oa_native_free(answer.cast()) };
+            text
+        });
+        match chosen {
+            0 => Some(LinkAnswer::Link(text.unwrap_or_default())),
+            1 => Some(LinkAnswer::Remove),
+            _ => None,
+        }
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = (title, value, placeholder, confirm, remove);
         None
     }
 }
