@@ -121,7 +121,7 @@ remains):
 | Step | Differs | Left |
 | --- | --- | --- |
 | Window at rest, rows selected | 0.2 % | Back stays dimmed after a restore, since the GPUI shell keeps no page history across launches |
-| ⌘T, typing, ⌘L | 1.0–1.9 % | History, bookmarks, notes, phones' tabs, commands and internal pages among the typed suggestions (open tabs, the typed text's page and the search engine's suggestions are there, ordered by `core_command_bar_assemble`) |
+| ⌘T, typing, ⌘L | 1.0–1.9 % | History, bookmarks, phones' tabs, commands and internal pages among the typed suggestions (open tabs, notes, the typed text's page and the search engine's suggestions are there, ordered by `core_command_bar_assemble`) |
 | ⌘S hide and show | 0.1–0.3 % | Show matches AppKit's curve within a frame. Hide can stall about 50 ms in its middle while Chromium resizes the page on the main thread, which AppKit's render-server animation does not wait for |
 | Tab menu, Duplicate, rename in place | menus: all items but Split View alike; 0.3 % after | Split View is unavailable in GPUI. The AppKit icon picker opens only in the active app at the real pointer, so the check compares it by hand |
 | ⌥⌘→ ⌥⌘← (Space pager, theme) | 0.3–1.1 % | The address row's fade on a theme samples the gradient at one point |
@@ -340,8 +340,8 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   0.25 s); Space creation (`BrowserSpaceCreationView`), icons (`BrowserSpaceIconCatalog`), profiles per Space. GPUI:
   dots that switch Spaces at once. The + over the dock opens the floating menu (`window/create.rs`,
   `ui/floating_menu.rs`) where AppKit's opens, its tail on the button and its plus turned into a cross (`create-menu`
-  6.8 %: New Easel, New Boost and New Note show unavailable, as the shell has none of them; New Split is Add Split
-  View; 7.3 % in a whole run: AppKit's card capture takes in the window under the card's transparent corners, there a
+  6.4 %: New Easel and New Boost show unavailable, as the shell has neither; New Note makes a note; New Split is Add Split
+  View; 6.9 % in a whole run: AppKit's card capture takes in the window under the card's transparent corners, there a
   selected row and the mini player, where GPUI's panel is a window of its own and its capture shows none of it). New Space (that
   menu and Spaces ▸ New Space…) slides in the page after the last Space with the Favorites and the address row
   hidden at once and the pages' top following on the rows' curve (0.12 s), and back: the picture the system draws, the name with its icon (the icon picker), Profile, Choose a Theme (the
@@ -454,7 +454,37 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   Documents, Desktop and screenshots, whose reading would stop a copy on a permission prompt, and puts two
   pictures in the run's downloads). Easels, Boosts and Mobile show the empty state, as the shell has none of
   them.
-- Notes, Easels and Boosts editors; Settings; About; onboarding; import; task manager; picture in picture.
+- Notes (`BrowserNoteEditorView`). GPUI: a tab at `openarc://notes/<id>` loads no page; the note's editor
+  (`ui/note_editor.rs`, `window/notes.rs`) fills its page's frame or its Split View pane. The notes are the profile
+  database's, read and written through the core's store (`notes.rs`), so both interfaces open the same notes; the
+  core reads and writes their Markdown, finds them (`CoreNotesIndex`) and gives their snippets. The text is the
+  shell's own document (`notes/document.rs`, unit-tested) with the Mac app's edits: blocks a paragraph at a time
+  (Text, Heading 1–3, bulleted and numbered lists five levels deep with their markers, Tab and Shift-Tab), bold,
+  italic, underline, strikethrough and links over a range or for what is typed next, the Markdown shortcuts typed in
+  place (`# `, `- `, `1. `, `**bold**`, `_italic_`, `~strike~`), an address typed before a space linked, Return
+  continuing a list or leaving a heading, Return or Backspace on an empty item stepping out of the list. The title
+  (30 pt bold) and the text in a column 680 pt at most with the text view's metrics: lines of the font's height in
+  whole points times 1.25 on device pixels, the spacing before headings and after each paragraph, the caret kept in
+  view. The format bar shows over a selection (paragraph menu, the four marks, lists, link) with the selection's
+  marks lit; the "…" menu has Copy as Markdown, Export as Markdown… (the file and its pictures in `attachments`) and
+  Delete Note… with the Mac app's confirmation. Edits save 0.6 s after typing stops, at once when the tab leaves the
+  screen and at quit; ⌘Z and ⇧⌘Z undo and redo; copy puts Markdown beside the text, paste reads Markdown, an
+  address pasted over a selection links it, a PNG pasted alone becomes a picture. A click on a link opens it in a new
+  tab. A note tab takes the note's title and the note symbol in the internal pages' blue, opens at the top of Today,
+  skips the Archive when closed empty, and an empty note closed everywhere is deleted after 1 s. File ▸ New Note
+  (⌃⇧N), New Note in Split View (⌃⌥N) and the + menu's New Note make one; the command bar lists notes matching typed
+  text after the open tabs, with a line of their text. `new-note` 0.2 %, `note-typed` 0.3 %, `note-selected` 0.3 %,
+  `note-formatted` 0.3 %, `note-italic` 0.3 %, `note-bulleted` 0.3 %, `note-link-typed` 0.4 % (the AppKit copy draws
+  a numbered item's marker twice where a shortcut turned the line into the list, which GPUI does not copy),
+  `note-search` 0.7 %, and the Markdown both copies keep after the run is the same, byte for byte; forty typed lines
+  scroll to the same place line for line; a note with a picture between two lines, written into both profiles,
+  lays out within a pixel of AppKit's. Checked live in GPUI: a note reopens after a restart, a click on a link
+  opens its page, an empty note closed is deleted. Not yet: a picture beside text in one line (pictures show only
+  alone in a line), dragging pictures in, Remove Link (the shell's prompt has OK and Cancel), spelling, Writing Tools
+  and the text services, Import Notes… and Export Notes… (shown unavailable), New Note in the command bar's
+  commands, and a note open in two windows following another's edits (the shell has one window). The "…" menu and the
+  delete sheet are the system's, unchecked against AppKit's in the harness.
+- Easels and Boosts editors; Settings; About; onboarding; import; task manager; picture in picture.
 - The mini players over the footer (`BrowserMiniPlayerNSView`): a page with sound in the background, a call or a
   video gets a row with its controls above the dock, and the list ends above it. GPUI: `window/mini_player.rs` over
   `media.rs` (the model's `BrowserTabMedia`: start order, Close until it plays again, two at most, calls first, no
@@ -474,7 +504,7 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
 - The app menus and every shortcut of `BrowserKeyboardShortcuts` (the shortcut editor, non-Latin layouts through
   the physical-key monitor). GPUI: the menus list AppKit's items in its order with its shortcuts (`app-menus` reads
   both menu bars over accessibility: 0.0 %). What the shell does works:
-  Hide, Hide Others, Show All, Close Window, Copy URL and Copy URL as Markdown, Stop Loading, Hide or Show Sidebar,
+  Hide, Hide Others, Show All, New Note and New Note in Split View, Close Window, Copy URL and Copy URL as Markdown, Stop Loading, Hide or Show Sidebar,
   Collapse or Expand Pinned Tabs, Enter Full Screen (⌃⌘F, set again after AppKit gives it Globe-F), Rename Space,
   each Space by ⌃1…⌃9, Unpin Tab, New Folder…, Duplicate Tab, Rename Tab, Reset Tab to Original URL, Next and
   Previous Tab (⌥⌘↓/↑ and ⇧⌘]/[ in the sidebar's order: `next-tab`, `previous-tab` 0.3 %), Collapse and Expand All
