@@ -41,6 +41,8 @@ HERE = ROOT / "script" / "gpui_shell" / "parity"
 WORK = Path.home() / "Library" / "Caches" / "OpenArcParity"
 BIN = WORK / "bin"
 FIXTURE = WORK / "fixture"
+# A home with another browser's files for the import steps (`import_home`).
+IMPORT_HOME = WORK / "import-home"
 SUPPORT = Path.home() / "Library" / "Application Support" / "OpenArc"
 LIBRARY = "libopenarc_desktop.dylib"
 PORT = 47731
@@ -189,11 +191,12 @@ class Copy:
             arguments.insert(0, "--openarc-ui=gpui")
         log_path = WORK / f"{self.kind}.log"
         # LaunchServices with -g keeps the copy in the background; started from a shell it would come to the front.
-        environment = []
+        # Another browser's data comes from the run's fixture home (`import_home`), never the person's browsers.
+        environment = ["--env", f"OPENARC_IMPORT_HOME={IMPORT_HOME}"]
         if self.gpui:
             # The shell's control file (`ui/window/control.rs`) takes actions a background app's menus do not.
             self.control_path().write_text("")
-            environment = ["--env", f"OPENARC_SHELL_CONTROL={self.control_path()}"]
+            environment += ["--env", f"OPENARC_SHELL_CONTROL={self.control_path()}"]
         run(["/usr/bin/open", "-g", "-n", "-a", str(self.app), *environment, "--stdout", str(log_path), "--stderr",
              str(log_path), "--args", *arguments])
         executable = str(self.app / "Contents" / "MacOS" / "OpenArc")
@@ -428,6 +431,69 @@ def prepare(source: Path) -> None:
         log(f"Copying {source.name} as {copy.app.name} …")
         copy.make(source)
     seed(appkit)
+    import_home()
+
+
+def import_home() -> None:
+    """Writes the import steps' browser, Cra (a Chromium browser that keeps Spaces in a file of its own), into the
+    run's fixture home: its sidebar with two Spaces, a folder and two Favorites, one profile with bookmarks, history
+    and a site search. Both copies read it (`OPENARC_IMPORT_HOME`), so no import touches the person's browsers."""
+    shutil.rmtree(IMPORT_HOME, ignore_errors=True)
+    support = IMPORT_HOME / "Library" / "Application Support" / "Cra"
+    profile = support / "Chromium" / "Default"
+    profile.mkdir(parents=True)
+
+    def tab(item_id: str, parent: str, page: str, title: str | None = None) -> dict:
+        saved = {"savedURL": Pages.url(page), "savedTitle": page.split(".")[0].capitalize()}
+        item = {"id": item_id, "parentID": parent, "children": [], "data": {"tab": {"_0": saved}}}
+        if title:
+            item["title"] = title
+        return item
+
+    sidebar = {
+        "spaceOrder": ["READ", "PLAY"],
+        "spaces": [
+            {"id": "READ", "title": "Reading", "symbol": "book", "emoji": "", "pinnedContainerID": "P1",
+             "favoritesContainerID": "FAV", "theme": {"colors": ["#2E7D5B"], "intensity": 0.6}},
+            {"id": "PLAY", "title": "Play", "symbol": "gamecontroller", "emoji": "", "pinnedContainerID": "P2",
+             "favoritesContainerID": "FAV"},
+        ],
+        "items": [
+            {"id": "FAV", "children": ["F1", "F2"], "data": {"container": {"_0": {"favorites": {"spaceID": "READ"}}}}},
+            tab("F1", "FAV", "teal.html"),
+            tab("F2", "FAV", "red.html"),
+            {"id": "P1", "children": ["T1", "D1"], "data": {"container": {"_0": {"pinned": {"spaceID": "READ"}}}}},
+            tab("T1", "P1", "article.html", "Long read"),
+            {"id": "D1", "parentID": "P1", "title": "Papers", "folderSymbol": "doc.text", "children": ["T2", "T3"],
+             "data": {"folder": {}}},
+            tab("T2", "D1", "blue.html"),
+            tab("T3", "D1", "orange.html"),
+            {"id": "P2", "children": ["T4"], "data": {"container": {"_0": {"pinned": {"spaceID": "PLAY"}}}}},
+            tab("T4", "P2", "violet.html"),
+        ],
+    }
+    (support / "sidebar.json").write_text(json.dumps(sidebar))
+    (support / "Chromium" / "Local State").write_text(json.dumps(
+        {"profile": {"info_cache": {"Default": {"name": "Person 1", "active_time": time.time()}}}}))
+    (profile / "Preferences").write_text("{}")
+    bar = [{"type": "url", "name": "Gray", "url": Pages.url("gray.html")},
+           {"type": "folder", "name": "Pages", "children": [
+               {"type": "url", "name": "Green", "url": Pages.url("green.html")}]}]
+    roots = {"bookmark_bar": {"type": "folder", "name": "Bookmarks Bar", "children": bar},
+             "other": {"type": "folder", "name": "Other Bookmarks", "children": []}}
+    (profile / "Bookmarks").write_text(json.dumps({"roots": roots, "version": 1}))
+    # Chromium's clock: microseconds since 1601.
+    visit = int((time.time() + 11_644_473_600) * 1_000_000)
+    with sqlite3.connect(profile / "History") as db:
+        db.execute("CREATE TABLE urls (id INTEGER PRIMARY KEY, url TEXT, title TEXT, visit_count INTEGER, "
+                   "typed_count INTEGER, last_visit_time INTEGER, hidden INTEGER)")
+        for index, page in enumerate(("teal.html", "peek.html", "article.html")):
+            db.execute("INSERT INTO urls (url, title, visit_count, typed_count, last_visit_time, hidden) "
+                       "VALUES (?, ?, 3, 1, ?, 0)", (Pages.url(page), page.split(".")[0].capitalize(), visit - index))
+    with sqlite3.connect(profile / "Web Data") as db:
+        db.execute("CREATE TABLE keywords (id INTEGER PRIMARY KEY, short_name TEXT, keyword TEXT, url TEXT)")
+        db.execute("INSERT INTO keywords (short_name, keyword, url) VALUES ('Parity pages', 'pp', ?)",
+                   (Pages.url("article.html") + "?q={searchTerms}",))
 
 
 def add_favorites(database: Path) -> None:
@@ -1747,6 +1813,13 @@ def windows_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
 WEB_APP_STEPS: list[dict] = [
     {"name": "webapp-window", "web_app": "open", "settle": 2.5},
     {"name": "webapp-menus", "web_app": "menubar"},
+    # More's menu, listed with what is on, then its Zoom In: the page zooms to 110 %; Actual Size takes it back.
+    {"name": "webapp-zoomed", "web_app": "more", "choose": "Zoom In", "settle": 1.5},
+    {"name": "webapp-zoom-reset", "web_app": "more", "choose": "Zoom to Actual Size", "settle": 1.5},
+    # Find in page from ⌘F, its text typed (the page's one word), and Escape.
+    {"name": "webapp-find", "web_app": "keys", "keys": ["cmd", "f"], "settle": 1.0},
+    {"name": "webapp-find-typed", "web_app": "type", "text": "Peek", "settle": 1.5},
+    {"name": "webapp-find-closed", "web_app": "keys", "keys": ["escape"], "settle": 1.0},
     {"name": "webapp-link", "web_app": "click", "at": [400, 300], "settle": 2.0},
     {"name": "webapp-back", "web_app": "keys", "keys": ["cmd", "["], "settle": 2.0},
     {"name": "webapp-closed", "web_app": "close", "settle": 1.5},
@@ -1825,6 +1898,18 @@ def web_app_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
         elif step["web_app"] == "keys":
             run([str(BIN / "ax"), "key", str(WEB_APPS.get(copy.kind, 0)), "+".join(step["keys"])], check=False)
             note_own_input()
+        elif step["web_app"] == "type":
+            run([str(BIN / "ax"), "type", str(WEB_APPS.get(copy.kind, 0)), step["text"]], check=False)
+            note_own_input()
+        elif step["web_app"] == "more":
+            # More's menu opens over accessibility, its items are read, and one is chosen, which closes it.
+            pid = str(WEB_APPS.get(copy.kind, 0))
+            run([str(BIN / "ax"), "press", pid, "browser.webapp.more"], check=False)
+            time.sleep(0.6)
+            result[f"{copy.kind}_more"] = run([str(BIN / "ax"), "menuitems", pid], check=False).stdout.splitlines()
+            if run([str(BIN / "ax"), "menupress", pid, step["choose"]], check=False).returncode:
+                result[f"{copy.kind}_problem"] = f"no {step['choose']} in More"
+            note_own_input()
         elif step["web_app"] == "close":
             window = web_app_window(copy)
             if window:
@@ -1843,6 +1928,10 @@ def web_app_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
                     result[f"{copy.kind}_quit_s"] = None
                     run(["/usr/bin/pkill", "-9", "-f", f"web-app-bundle={bundle}"], check=False)
             WEB_APPS.pop(copy.kind, None)
+    if step["web_app"] == "more":
+        appkit, gpui = result.get("appkit_more", []), result.get("gpui_more", [])
+        result["more_only_appkit"] = [item for item in appkit if item not in gpui]
+        result["more_only_gpui"] = [item for item in gpui if item not in appkit]
     if step["web_app"] == "menubar":
         appkit, gpui = result.get("appkit_menus", []), result.get("gpui_menus", [])
         result["menu_only_appkit"] = [item for item in appkit if item not in gpui]
@@ -1944,7 +2033,10 @@ def peek_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
 PIP_STEPS: list[dict] = [
     {"name": "pip-video-open", "keys": ["cmd", "l"], "settle": 0.5},
     {"name": "pip-video", "type": "openarc-parity.localhost:47731/video.html\n", "settle": 3.0},
-    {"name": "pip-open", "pip": "press", "press": "browser.sidebar.tab.", "label": "Orange", "settle": 3.0},
+    # Each copy's video window moves to a place of its own as it opens, clear of the other's and of the pointer, so
+    # neither covers the other and neither is under the pointer.
+    {"name": "pip-open", "pip": "press", "press": "browser.sidebar.tab.", "label": "Orange", "apart": True,
+     "settle": 3.0},
     # The real pointer on the video window, each copy's in front in turn: a key held shrinks (Back to Tab, let go off
     # it); a slow drag moves the window, a fast one throws it into a corner, the bottom right edge resizes it; playing,
     # the controls fade 3 s after the pointer stops.
@@ -1953,6 +2045,9 @@ PIP_STEPS: list[dict] = [
     {"name": "pip-thrown", "pip": "throw", "by": [160, 90], "pointer": True, "settle": 1.5},
     {"name": "pip-resized", "pip": "resize", "by": [-80, -45], "pointer": True, "settle": 1.0},
     {"name": "pip-idle", "pip": "idle", "pointer": True, "settle": 0.2},
+    # Playing (Play pressed over accessibility, where the pointer steps have not already played it), the controls
+    # fade after 3 s and stay listed: Back to Tab is pressed while they are faded.
+    {"name": "pip-faded", "pip": "press_label", "press_label": "Play", "optional": True, "settle": 4.0},
     {"name": "pip-back", "pip": "press_label", "press_label": "Back to Tab", "settle": 2.0},
     {"name": "pip-video-closed", "keys": ["cmd", "w"], "settle": 1.0},
 ]
@@ -1985,6 +2080,13 @@ def pointer_path(points: list[tuple], hold: float = 0.0) -> None:
     lines.append(f"post(.leftMouseUp, {lx}, {ly})")
     run(["/usr/bin/swift", "-e", "\n".join(lines)], check=False)
     note_own_input()
+
+
+def pointer_location() -> tuple[float, float]:
+    """Where the pointer is, in points from the primary screen's top left."""
+    output = run(["/usr/bin/swift", "-e", "import CoreGraphics; let p = CGEvent(source: nil)?.location ?? .zero; "
+                  "print(p.x, p.y)"], check=False).stdout.split()
+    return (float(output[0]), float(output[1])) if len(output) == 2 else (-1.0, -1.0)
 
 
 def compose_pip(copy: Copy, path: Path) -> Path | None:
@@ -2066,12 +2168,27 @@ def pip_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
             pressed = wait_until(lambda: run([str(BIN / "ax"), "presslabel", str(copy.pid), step["press_label"]],
                                              check=False).returncode == 0, 5, 0.5)
             note_own_input()
-            if not pressed:
+            if not pressed and not step.get("optional"):
                 result[f"{copy.kind}_problem"] = f"no button {step['press_label']!r}"
         else:
             problem = act(step, copy)
             if problem:
                 result[f"{copy.kind}_problem"] = problem
+            if step.get("apart"):
+                # The video window, behind its controls' clear window, which follows it: each copy's in a place of
+                # its own, a window's width and 40 pt apart, and both clear of the pointer.
+                windows = wait_until(lambda: pip_windows(copy), 10, 0.3) or []
+                if windows:
+                    b = windows[-1]["bounds"]
+                    pointer = pointer_location()
+                    step_x = b["width"] + 40
+                    places = [b["x"] - step_x * n for n in range(1, 6)]
+                    free = [x for x in places if not (x <= pointer[0] <= x + b["width"]
+                                                      and b["y"] <= pointer[1] <= b["y"] + b["height"])]
+                    x = free[1 if copy.gpui else 0]
+                    cua("set_window_frame", {"pid": copy.pid, "window_id": windows[-1]["window_id"], "x": x,
+                                             "y": b["y"], "width": b["width"], "height": b["height"]})
+                    time.sleep(0.5)
     time.sleep(step.get("settle", 1.0))
     shots: dict = {}
     for copy in copies:
@@ -2224,7 +2341,13 @@ ONBOARDING_STEPS: list[dict] = [
     {"name": f"onboarding-{step}", "onboarding": step, "settle": 1.5}
     for step in ("welcome", "import", "look", "default", "done")
 ]
+# The import runs from the fixture home's browser (`import_home`), passwords and sign-ins unticked: the copies'
+# keychain stays out of it. Its result line shows on the step, and its Spaces in the sidebar after the welcome.
+ONBOARDING_STEPS.insert(2, {"name": "onboarding-import-run", "onboarding": "import-run", "settle": 4.0,
+                            "untick": ["passwords", "signIns"], "press_label": "Import from Cra"})
 SCENARIO.extend(ONBOARDING_STEPS)
+SCENARIO.append({"name": "import-sidebar", "agent": "run", "args": ["space", "select", "Reading"], "settle": 2.0,
+                 "press_first": "browser.onboarding.button"})
 
 
 def settings_window(copy: Copy) -> dict | None:
@@ -2285,6 +2408,14 @@ def onboarding_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
         if step["onboarding"] == "welcome":
             copy.stop()
             copy.launch(extra=["--show-onboarding"])
+        elif step["onboarding"] == "import-run":
+            for item in step.get("untick", []):
+                copy.press(f"browser.onboarding.item.{item}")
+            pressed = wait_until(lambda: run([str(BIN / "ax"), "presslabel", str(copy.pid), step["press_label"]],
+                                             check=False).returncode == 0, 6, 0.5)
+            note_own_input()
+            if not pressed:
+                result[f"{copy.kind}_problem"] = f"no {step['press_label']} button"
         elif not wait_until(lambda: copy.press("browser.onboarding.button"), 6, 0.5):
             result[f"{copy.kind}_problem"] = "no onboarding button"
     time.sleep(step.get("settle", 1.0))
@@ -2770,6 +2901,21 @@ def agent_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
         else:
             result["differs"] = 1.0
         return result
+    if step["agent"] == "run":
+        for copy in copies:
+            if step.get("press_first"):
+                copy.press(step["press_first"])
+                time.sleep(1.0)
+            # The welcome's steps start the copies again: their browser windows are new.
+            copy.window = copy.find_window()
+            command = agent_command(copy, *step["args"])
+            try:
+                _, errors = command.communicate(timeout=30)
+            except subprocess.TimeoutExpired:
+                command.kill()
+                errors = "no answer"
+            if command.returncode:
+                result[f"{copy.kind}_problem"] = errors.strip()[:200]
     if step["agent"] == "presence":
         # An action in the tab the person looks at: a scroll changes nothing on the fixture's short pages.
         for copy in copies:
@@ -2808,6 +2954,7 @@ def main() -> None:
             copy.stop()
     else:
         build_tools()
+        import_home()
         # Steps on the fixture's own Easel run only when named: the Easel adds a row to the sidebar.
         steps = [s for s in SCENARIO
                  if (s["name"] in options.names if options.names
