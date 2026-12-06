@@ -350,7 +350,11 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   focused pane, the site in the middle copying the link, close) and the focused one ringed with its grip; the
   dividers drag the sizes (220 pt at least, snapping to equal within 14 pt, a double click evening a pair); a click
   in a pane's page or its sidebar chip focuses it; the sidebar shows the group as one row of chips at its first
-  pane's place; closing a pane dissolves a split of two (`split-open` 1.3 %, `split-closed` 0.8 %). Not yet: pane
+  pane's place; closing a pane dissolves a split of two (`split-open` 1.3 %, `split-closed` 0.8 %). View's
+  Add Split View (⌃⇧=), Close this Split Pane (⌃⇧-), Separate Page from Split View, Separate All Tabs, Convert to
+  Vertical or Horizontal Split View and Expand Current Split (the focused pane as a page alone, Show All Split Panes
+  bringing the others back) work, enabled as AppKit enables them (`split-vertical` 1.4 %, `split-expanded` 0.2 %,
+  `split-all-shown` 1.4 %). Not yet: pane
   dragging by the grip, page drop zones, the pane bar's menus, renaming a split, the placeholder pane while Add
   Split View's command bar is open, and the focused pane's glow outside its ring.
 - Developer Tools docked beside the page; extension side panel (0.08 s).

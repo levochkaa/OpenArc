@@ -127,6 +127,91 @@ fn bar_host(url: &str) -> String {
 }
 
 impl BrowserWindow {
+    /// Add Split View: the command bar asks for the page that joins the shown tab.
+    pub(super) fn add_split_view(&mut self, _: &super::AddSplitView, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(shown) = self.session.shown_tab().map(|tab| tab.id().to_owned()) else { return };
+        if self.session.split_panes(&shown).len() >= openarc_core::split_view::MAXIMUM_PANES {
+            return;
+        }
+        self.pending_split_anchor = Some(shown);
+        window.dispatch_action(Box::new(super::NewTab), cx);
+    }
+
+    /// Close this Split Pane: the focused pane's tab closes as Close Tab closes it, the next pane taking focus.
+    pub(super) fn close_split_pane(&mut self, _: &super::CloseSplitPane, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(group) = self.shown_split() else { return };
+        let Some(shown) = self.session.shown_tab().map(|tab| tab.id().to_owned()) else { return };
+        let index = group.tab_ids.iter().position(|id| *id == shown).unwrap_or(0);
+        let sibling = group
+            .tab_ids
+            .get(index + 1)
+            .or_else(|| index.checked_sub(1).and_then(|before| group.tab_ids.get(before)))
+            .cloned();
+        self.session.separate_tab(&shown);
+        if let Some(sibling) = sibling {
+            self.session.select_tab(&sibling);
+        }
+        self.close_tab_id(&shown, window, cx);
+        self.show_current_tab(window, cx);
+    }
+
+    /// Separate Page from Split View: the focused pane's tab leaves the group and stays shown.
+    pub(super) fn separate_from_split(
+        &mut self,
+        _: &super::SeparateFromSplit,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(shown) = self.session.shown_tab().map(|tab| tab.id().to_owned()) else { return };
+        if self.session.separate_tab(&shown) {
+            self.show_current_tab(window, cx);
+            self.schedule_save(cx);
+        }
+    }
+
+    /// Separate All Tabs: the group goes; its tabs stay.
+    pub(super) fn separate_split(&mut self, _: &super::SeparateSplit, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(group) = self.shown_split() else { return };
+        if self.session.separate_group(&group.id) {
+            self.show_current_tab(window, cx);
+            self.schedule_save(cx);
+        }
+    }
+
+    /// Convert to Vertical (or Horizontal) Split View.
+    pub(super) fn toggle_split_orientation(
+        &mut self,
+        _: &super::ToggleSplitOrientation,
+        _: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(group) = self.shown_split() else { return };
+        let next = if group.orientation == CoreTabSplitOrientation::Horizontal {
+            CoreTabSplitOrientation::Vertical
+        } else {
+            CoreTabSplitOrientation::Horizontal
+        };
+        if self.session.set_split_orientation(&group.id, next) {
+            self.schedule_save(cx);
+            cx.notify();
+        }
+    }
+
+    /// Expand Current Split: the focused pane alone, or every pane again.
+    pub(super) fn expand_current_split(
+        &mut self,
+        _: &super::ExpandCurrentSplit,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.shown_split().is_none() {
+            return;
+        }
+        let shown = self.session.shown_tab().map(|tab| tab.id().to_owned());
+        self.expanded_split_pane = if self.expanded_split_pane == shown { None } else { shown };
+        self.show_current_tab(window, cx);
+    }
+
     /// The Split View the window shows: the shown tab's group, when it has its panes.
     pub(super) fn shown_split(&self) -> Option<CoreTabSplitGroup> {
         let shown = self.session.shown_tab()?;
@@ -148,6 +233,16 @@ impl BrowserWindow {
         let gap = f32::from(theme::CONTENT_EDGE_INSET);
         let vertical = group.orientation == CoreTabSplitOrientation::Vertical;
         let (w, h) = (f32::from(width), f32::from(height));
+        // An expanded pane takes the whole area; the others wait hidden behind it.
+        let expanded = self.expanded_split_pane.clone().filter(|pane| group.tab_ids.contains(pane));
+        let alone;
+        let group = match expanded {
+            Some(pane) => {
+                alone = CoreTabSplitGroup { tab_ids: vec![pane], fractions: None, ..group.clone() };
+                &alone
+            }
+            None => group,
+        };
         let frames = pane_frames(w, h, gap, group.tab_ids.len(), vertical, group.fractions.as_deref());
         let focused = self.session.shown_tab().map(|tab| tab.id().to_owned());
         let mut area =

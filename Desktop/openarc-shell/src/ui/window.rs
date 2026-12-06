@@ -65,6 +65,12 @@ actions!(
         ViewMedia,
         ManageSpaces,
         NewSpace,
+        AddSplitView,
+        CloseSplitPane,
+        SeparateFromSplit,
+        SeparateSplit,
+        ToggleSplitOrientation,
+        ExpandCurrentSplit,
     ]
 );
 
@@ -346,6 +352,8 @@ pub struct BrowserWindow {
     split_area: Option<gpui::Bounds<Pixels>>,
     pane_pages: Vec<PageId>,
     pending_split_anchor: Option<String>,
+    /// Expand Current Split: the pane shown alone while its Split View stays.
+    expanded_split_pane: Option<String>,
     /// Sites whose sign-ins the shell never asks to keep (Never), for this run.
     never_save_passwords: std::collections::HashSet<String>,
     /// Follows the window's activation: tabs count as viewed only while it is active.
@@ -465,6 +473,7 @@ impl BrowserWindow {
             split_area: None,
             pane_pages: Vec::new(),
             pending_split_anchor: None,
+            expanded_split_pane: None,
             never_save_passwords: Default::default(),
             window_title: String::new(),
             space_pager: Animated::new(0.),
@@ -573,8 +582,13 @@ impl BrowserWindow {
             self.shown_page = page;
         }
         // The other panes of a Split View show beside it; pages no longer in it hide.
-        let panes: Vec<String> =
-            self.session.split_panes(&tab_id).into_iter().filter(|pane| *pane != tab_id).collect();
+        // An expanded pane shows alone.
+        let expanded = self.expanded_split_pane.as_deref() == Some(tab_id.as_str());
+        let panes: Vec<String> = if expanded {
+            Vec::new()
+        } else {
+            self.session.split_panes(&tab_id).into_iter().filter(|pane| *pane != tab_id).collect()
+        };
         let mut pane_pages = Vec::new();
         for pane in &panes {
             self.load_page(pane, false, window, cx);
@@ -1260,6 +1274,15 @@ impl BrowserWindow {
             pinned_collapsed: space.is_pinned_section_collapsed,
             shown_pinned: self.session.shown_tab().is_some_and(|tab| tab.is_pinned()),
             spaces: self.session.spaces().iter().map(|space| space.title.clone()).collect(),
+            can_add_split: self.session.shown_tab().is_some_and(|tab| {
+                self.session.split_panes(tab.id()).len() < openarc_core::split_view::MAXIMUM_PANES
+            }),
+            in_split: self.shown_split().is_some(),
+            split_vertical: self.shown_split().is_some_and(|group| {
+                group.orientation == openarc_core::sync::model::CoreTabSplitOrientation::Vertical
+            }),
+            split_expanded: self.shown_split().is_some()
+                && self.expanded_split_pane == self.session.shown_tab().map(|tab| tab.id().to_owned()),
         }
     }
 
@@ -2321,6 +2344,12 @@ impl Render for BrowserWindow {
             .on_action(cx.listener(Self::view_downloads))
             .on_action(cx.listener(|this, _: &ViewLibrary, window, cx| this.toggle_library(window, cx)))
             .on_action(cx.listener(|this, _: &NewSpace, window, cx| this.begin_creating_space(window, cx)))
+            .on_action(cx.listener(Self::add_split_view))
+            .on_action(cx.listener(Self::close_split_pane))
+            .on_action(cx.listener(Self::separate_from_split))
+            .on_action(cx.listener(Self::separate_split))
+            .on_action(cx.listener(Self::toggle_split_orientation))
+            .on_action(cx.listener(Self::expand_current_split))
             .on_action(cx.listener(|this, _: &ManageSpaces, window, cx| {
                 this.open_library(library::LibrarySection::Spaces, window, cx)
             }))
@@ -2428,7 +2457,11 @@ impl Render for BrowserWindow {
                         ),
                 )
             })
-            .child(match self.shown_split() {
+            // An expanded pane shows as a page alone, without its bar.
+            .child(match self.shown_split().filter(|_| {
+                self.expanded_split_pane.is_none()
+                    || self.expanded_split_pane != self.session.shown_tab().map(|tab| tab.id().to_owned())
+            }) {
                 Some(group) => {
                     let height = window.viewport_size().height - theme::CONTENT_EDGE_INSET * 2.;
                     self.split_area = Some(gpui::Bounds::new(

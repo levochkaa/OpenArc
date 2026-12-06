@@ -569,6 +569,12 @@ SCENARIO: list[dict] = [
     # Open in Split View: Orange beside the page shown, focused; then ⌘W closes that pane.
     {"name": "split-open", "menu": "browser.sidebar.tab.", "label": "Orange", "choose": "Open in Split View",
      "right_click": True, "settle": 2.0, "pointer": True},
+    {"name": "split-vertical", "menubar_press": "View > Convert to Vertical Split View",
+     "gpui_action": "openarc::ToggleSplitOrientation", "capture": "window", "settle": 1.5, "pointer": True},
+    {"name": "split-expanded", "menubar_press": "View > Expand Current Split",
+     "gpui_action": "openarc::ExpandCurrentSplit", "capture": "window", "settle": 1.5, "pointer": True},
+    {"name": "split-all-shown", "menubar_press": "View > Show All Split Panes",
+     "gpui_action": "openarc::ExpandCurrentSplit", "capture": "window", "settle": 1.5, "pointer": True},
     {"name": "split-closed", "keys": ["cmd", "w"], "settle": 1.5, "pointer": True},
     # Tabs ▸ New Folder…: an empty folder after the pinned rows, its name a field at once; then named.
     {"name": "new-folder", "menubar_press": "Tabs > New Folder…", "gpui_action": "openarc::NewFolder",

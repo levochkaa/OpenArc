@@ -7,11 +7,12 @@ use gpui::{Action, KeyBinding, Menu, MenuItem, OsAction, SystemMenuType};
 use super::{
     text_input,
     window::{
-        BringAllToFront, ClearToday, CloseTab, CloseWindow, CollapseAllFolders, CopyUrl, CopyUrlAsMarkdown,
-        DuplicateTab, EditSpaceTheme, EnterFullScreen, ExpandAllFolders, FindInPage, GoBack, GoForward, HideApp,
-        HideOtherApps, ManageSpaces, NewSpace, MinimizeWindow, NewFolder, NewTab, NextSpace, NextTab, OpenLocation,
-        PreviousSpace, PreviousTab, Quit, Reload, RenameSpace, RenameTab, ResetTab, SelectSpace, ShowAllApps,
-        StopLoading, ToggleOpenPinnedTabs, ToggleSidebar, UnpinTab, ViewDownloads, ViewLibrary, ViewMedia, ZoomWindow,
+        AddSplitView, BringAllToFront, ClearToday, CloseSplitPane, CloseTab, CloseWindow, CollapseAllFolders, CopyUrl,
+        CopyUrlAsMarkdown, DuplicateTab, EditSpaceTheme, EnterFullScreen, ExpandAllFolders, ExpandCurrentSplit,
+        FindInPage, GoBack, GoForward, HideApp, HideOtherApps, ManageSpaces, MinimizeWindow, NewFolder, NewSpace,
+        NewTab, NextSpace, NextTab, OpenLocation, PreviousSpace, PreviousTab, Quit, Reload, RenameSpace, RenameTab,
+        ResetTab, SelectSpace, SeparateFromSplit, SeparateSplit, ShowAllApps, StopLoading, ToggleOpenPinnedTabs,
+        ToggleSidebar, ToggleSplitOrientation, UnpinTab, ViewDownloads, ViewLibrary, ViewMedia, ZoomWindow,
     },
 };
 
@@ -28,6 +29,11 @@ pub struct MenuState {
     /// The shown tab is pinned: Tabs offers Unpin Tab instead of Pin Tab.
     pub shown_pinned: bool,
     pub spaces: Vec<String>,
+    /// The shown tab can take another pane, is in a Split View, and how that one shows.
+    pub can_add_split: bool,
+    pub in_split: bool,
+    pub split_vertical: bool,
+    pub split_expanded: bool,
 }
 
 fn unavailable(title: &'static str) -> MenuItem {
@@ -52,6 +58,8 @@ pub fn key_bindings(primary: &str) -> Vec<KeyBinding> {
         KeyBinding::new(key(format!("{p}-d")), UnpinTab, None),
         KeyBinding::new(key(format!("{p}-shift-j")), ViewDownloads, None),
         KeyBinding::new(key(format!("{p}-shift-l")), ViewLibrary, None),
+        KeyBinding::new("ctrl-shift-=", AddSplitView, None),
+        KeyBinding::new("ctrl-shift--", CloseSplitPane, None),
     ];
     if cfg!(target_os = "macos") {
         bindings.extend([
@@ -93,8 +101,6 @@ pub fn key_bindings(primary: &str) -> Vec<KeyBinding> {
         ("cmd-shift-d", "Show Toolbar"),
         ("cmd-shift-b", "Show Bookmarks Bar"),
         ("cmd-shift-r", "Force Refresh the Page"),
-        ("ctrl-shift-=", "Add Split View"),
-        ("ctrl-shift--", "Close this Split Pane"),
         ("cmd-0", "Zoom to Actual Size"),
         ("cmd-=", "Zoom In"),
         ("cmd--", "Zoom Out"),
@@ -248,12 +254,24 @@ pub fn menus(state: &MenuState) -> Vec<Menu> {
             unavailable("Clear Cookies and Refresh"),
             unavailable("Clear Cache and Refresh"),
             MenuItem::separator(),
-            unavailable("Add Split View"),
-            unavailable("Close this Split Pane"),
-            unavailable("Separate Page from Split View"),
-            unavailable("Separate All Tabs"),
-            unavailable("Convert to Vertical Split View"),
-            unavailable("Expand Current Split"),
+            MenuItem::action("Add Split View", AddSplitView).disabled(!state.can_add_split),
+            MenuItem::action("Close this Split Pane", CloseSplitPane).disabled(!state.in_split),
+            MenuItem::action("Separate Page from Split View", SeparateFromSplit).disabled(!state.in_split),
+            MenuItem::action("Separate All Tabs", SeparateSplit).disabled(!state.in_split),
+            MenuItem::action(
+                if state.split_vertical {
+                    "Convert to Horizontal Split View"
+                } else {
+                    "Convert to Vertical Split View"
+                },
+                ToggleSplitOrientation,
+            )
+            .disabled(!state.in_split),
+            MenuItem::action(
+                if state.split_expanded { "Show All Split Panes" } else { "Expand Current Split" },
+                ExpandCurrentSplit,
+            )
+            .disabled(!state.in_split),
             MenuItem::separator(),
             unavailable("Zoom to Actual Size"),
             unavailable("Zoom In"),
