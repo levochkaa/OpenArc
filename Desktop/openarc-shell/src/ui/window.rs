@@ -1604,6 +1604,9 @@ impl BrowserWindow {
             recently_closed: self.recently_closed(),
             can_watch_page: self.can_watch_page(),
             can_describe_boost: self.can_describe_boost(),
+            can_use_page_tools: self.can_use_page_tools(),
+            reader_shown: self.is_reader_shown(),
+            site_dark_mode_on: self.is_site_dark_mode_on(),
         }
     }
 

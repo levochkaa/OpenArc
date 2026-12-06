@@ -7,14 +7,15 @@ use gpui::{Action, KeyBinding, Menu, MenuItem, OsAction, SystemMenuType};
 use super::{
     text_input,
     window::{
-        DescribeBoost, HideDistractingItems, ReopenClosedTab, WatchPage,
         AddSplitView, BringAllToFront, ChangeSpaceProfile, ClearToday, CloseSplitPane, CloseTab, CloseWindow,
-        CollapseAllFolders, CopyUrl, CopyUrlAsMarkdown, DuplicateTab, EditBoost, EditSpaceTheme, EnterFullScreen,
-        ExpandAllFolders, ExpandCurrentSplit, FindInPage, GoBack, GoForward, HideApp, HideOtherApps, ManageSpaces,
-        MinimizeWindow, NewEasel, NewFolder, NewNote, NewNoteInSplitView, NewSpace, NewTab, NextSpace, NextTab,
-        OpenLocation, PreviousSpace, PreviousTab, Quit, Reload, RenameSpace, RenameTab, ResetTab, SelectSpace,
-        SeparateFromSplit, SeparateSplit, ShowAllApps, StopLoading, ToggleOpenPinnedTabs, ToggleSidebar,
-        ToggleSplitOrientation, UnpinTab, ViewBoosts, ViewDownloads, ViewEasels, ViewLibrary, ViewMedia, ZoomWindow,
+        CollapseAllFolders, CopyUrl, CopyUrlAsMarkdown, DescribeBoost, DuplicateTab, EditBoost, EditSpaceTheme,
+        EnterFullScreen, ExpandAllFolders, ExpandCurrentSplit, FindInPage, GoBack, GoForward, HideApp,
+        HideDistractingItems, HideOtherApps, ManageSpaces, MinimizeWindow, NewEasel, NewFolder, NewNote,
+        NewNoteInSplitView, NewSpace, NewTab, NextSpace, NextTab, OpenLocation, PreviousSpace, PreviousTab, Quit,
+        Reload, RenameSpace, RenameTab, ReopenClosedTab, ResetTab, SelectSpace, SeparateFromSplit, SeparateSplit,
+        ShowAllApps, StopLoading, SummarizePage, ToggleOpenPinnedTabs, ToggleReader, ToggleSidebar, ToggleSiteDarkMode,
+        ToggleSplitOrientation, ToggleVideoViewer, UnpinTab, ViewBoosts, ViewDownloads, ViewEasels, ViewLibrary,
+        ViewMedia, WatchPage, ZoomWindow,
     },
 };
 
@@ -47,6 +48,10 @@ pub struct MenuState {
     /// Notify Me and New Boost from Description can show their sheets for the shown page.
     pub can_watch_page: bool,
     pub can_describe_boost: bool,
+    /// The page tools work on the shown page; Reader shows and the site is dark, which their items check.
+    pub can_use_page_tools: bool,
+    pub reader_shown: bool,
+    pub site_dark_mode_on: bool,
 }
 
 fn unavailable(title: &'static str) -> MenuItem {
@@ -82,6 +87,7 @@ pub fn key_bindings(primary: &str) -> Vec<KeyBinding> {
             KeyBinding::new("cmd-alt-h", HideOtherApps, None),
             KeyBinding::new("cmd-m", MinimizeWindow, None),
             KeyBinding::new("ctrl-cmd-f", EnterFullScreen, None),
+            KeyBinding::new("ctrl-cmd-r", ToggleReader, None),
             KeyBinding::new("ctrl-shift-n", NewNote, None),
             KeyBinding::new("ctrl-alt-n", NewNoteInSplitView, None),
         ]);
@@ -107,7 +113,6 @@ pub fn key_bindings(primary: &str) -> Vec<KeyBinding> {
         ("cmd-p", "Print"),
         ("ctrl-cmd-shift-c", "Copy URL as Quote"),
         ("ctrl-cmd-h", "Highlight Selection"),
-        ("ctrl-cmd-r", "Show Reader"),
         ("cmd-alt-s", "Back to Search Results"),
         ("cmd-alt-f", "Find and Replace"),
         ("cmd-g", "Find Next"),
@@ -292,10 +297,14 @@ pub fn menus(state: &MenuState) -> Vec<Menu> {
             unavailable("Zoom In"),
             unavailable("Zoom Out"),
             MenuItem::separator(),
-            unavailable("Show Reader"),
-            unavailable("Summarize Page"),
-            unavailable("Show Video Viewer"),
-            unavailable("Dark Mode for This Site"),
+            MenuItem::action("Show Reader", ToggleReader)
+                .checked(state.reader_shown)
+                .disabled(!state.can_use_page_tools),
+            MenuItem::action("Summarize Page", SummarizePage).disabled(!state.can_use_page_tools),
+            MenuItem::action("Show Video Viewer", ToggleVideoViewer).disabled(!state.can_use_page_tools),
+            MenuItem::action("Dark Mode for This Site", ToggleSiteDarkMode)
+                .checked(state.site_dark_mode_on)
+                .disabled(!state.can_use_page_tools),
             MenuItem::action("Hide Distracting Items", HideDistractingItems).disabled(!state.can_edit_boost),
             MenuItem::action("Notify Me…", WatchPage).disabled(!state.can_watch_page),
             MenuItem::action("New Boost from Description…", DescribeBoost).disabled(!state.can_describe_boost),
