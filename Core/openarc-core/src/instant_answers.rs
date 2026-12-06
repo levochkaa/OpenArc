@@ -573,6 +573,276 @@ fn lookup(text: &str) -> Option<String> {
     Some(words.join(" "))
 }
 
+// MARK: - Answers from services
+
+// What a platform without the Mac app's Swift (the desktop shell) needs to answer the queries the services answer:
+// the addresses to ask, and what to read from their JSON. Numbers and currencies are formatted by the platform, in
+// the person's locale.
+
+/// `12*(3+4)` as `12 × (3 + 4)`, as the answer shows what it worked out.
+pub fn display_expression(expression: &str) -> String {
+    let mut result = String::new();
+    for character in expression.chars().filter(|character| !character.is_whitespace()) {
+        match character {
+            '·' | '*' | '×' => result.push_str(" × "),
+            '/' | '÷' => result.push_str(" ÷ "),
+            '+' => result.push_str(" + "),
+            '-' | '–' | '−' => {
+                // A sign stays with its number.
+                let after_operand =
+                    result.chars().last().is_some_and(|last| last.is_numeric() || last == ')' || last == '%');
+                result.push_str(if after_operand { " − " } else { "−" });
+            }
+            other => result.push(other),
+        }
+    }
+    result.replace("  ", " ").trim().to_owned()
+}
+
+/// A number as the person's locale writes it, with `grouping` between thousands and `decimal` before the
+/// fraction, at most `maximum_fraction_digits` of it; very large and very small numbers in scientific notation, as
+/// `NumberFormatter` writes them (`1.5E20`).
+pub fn format_number(value: f64, maximum_fraction_digits: usize, grouping: &str, decimal: &str) -> String {
+    if !value.is_finite() {
+        return value.to_string();
+    }
+    if value.abs() >= 1e15 || (value.abs() < 1e-6 && value != 0.0) {
+        let formatted = format!("{value:.9E}");
+        let (mantissa, exponent) = formatted.split_once('E').unwrap_or((&formatted, "0"));
+        let mantissa = mantissa.trim_end_matches('0').trim_end_matches('.').replace('.', decimal);
+        return format!("{mantissa}E{exponent}");
+    }
+    let rounded = format!("{:.*}", maximum_fraction_digits, value.abs());
+    let (whole, fraction) = rounded.split_once('.').unwrap_or((&rounded, ""));
+    let fraction = fraction.trim_end_matches('0');
+    let digits: Vec<char> = whole.chars().collect();
+    let mut grouped = String::new();
+    for (index, digit) in digits.iter().enumerate() {
+        if index > 0 && (digits.len() - index) % 3 == 0 {
+            grouped.push_str(grouping);
+        }
+        grouped.push(*digit);
+    }
+    let negative = value < 0.0 && (grouped.chars().any(|digit| digit != '0') || !fraction.is_empty());
+    let sign = if negative { "-" } else { "" };
+    if fraction.is_empty() { format!("{sign}{grouped}") } else { format!("{sign}{grouped}{decimal}{fraction}") }
+}
+
+/// A query value as the services take it: letters, digits and `-._~` as they are, everything else escaped.
+pub fn query_component(text: &str) -> String {
+    let mut encoded = String::new();
+    for byte in text.bytes() {
+        if byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'.' | b'_' | b'~') {
+            encoded.push(byte as char);
+        } else {
+            encoded.push_str(&format!("%{byte:02X}"));
+        }
+    }
+    encoded
+}
+
+fn json(body: &[u8]) -> Option<serde_json::Value> {
+    serde_json::from_slice(body).ok()
+}
+
+/// The latest rates against `from` (open.er-api.com, no account).
+pub fn currency_url(from: &str) -> String {
+    format!("https://open.er-api.com/v6/latest/{from}")
+}
+
+/// The rate from the currency the rates were asked for to `to`.
+pub fn currency_rate(body: &[u8], to: &str) -> Option<f64> {
+    let object = json(body)?;
+    if object.get("result")?.as_str()? != "success" {
+        return None;
+    }
+    object.get("rates")?.get(to)?.as_f64()
+}
+
+/// Open-Meteo's geocoding for a place's name, in `language`.
+pub fn geocoding_url(place: &str, language: &str) -> String {
+    format!(
+        "https://geocoding-api.open-meteo.com/v1/search?count=1&language={}&name={}",
+        query_component(language),
+        query_component(place)
+    )
+}
+
+/// The first place found: its latitude, longitude and name.
+pub fn geocoded_place(body: &[u8]) -> Option<(f64, f64, Option<String>)> {
+    let object = json(body)?;
+    let first = object.get("results")?.as_array()?.first()?;
+    Some((
+        first.get("latitude")?.as_f64()?,
+        first.get("longitude")?.as_f64()?,
+        first.get("name").and_then(|name| name.as_str()).map(str::to_owned),
+    ))
+}
+
+/// Today's forecast at a place, in Fahrenheit when the person's locale uses it.
+pub fn forecast_url(latitude: f64, longitude: f64, fahrenheit: bool) -> String {
+    format!(
+        "https://api.open-meteo.com/v1/forecast?latitude={latitude}&longitude={longitude}\
+         &current=temperature_2m,weather_code,is_day&daily=temperature_2m_max,temperature_2m_min\
+         &timezone=auto&forecast_days=1{}",
+        if fahrenheit { "&temperature_unit=fahrenheit" } else { "" }
+    )
+}
+
+/// The weather now and today's range.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Forecast {
+    pub temperature: f64,
+    pub condition: WeatherCondition,
+    pub high: Option<f64>,
+    pub low: Option<f64>,
+}
+
+pub fn forecast(body: &[u8]) -> Option<Forecast> {
+    let object = json(body)?;
+    let current = object.get("current")?;
+    let temperature = current.get("temperature_2m")?.as_f64()?;
+    let code = current.get("weather_code")?.as_i64()?;
+    let is_day = current.get("is_day").and_then(|value| value.as_i64()).unwrap_or(1) == 1;
+    let first = |key: &str| object.get("daily")?.get(key)?.as_array()?.first()?.as_f64();
+    Some(Forecast {
+        temperature,
+        condition: WeatherCondition::new(code, is_day),
+        high: first("temperature_2m_max"),
+        low: first("temperature_2m_min"),
+    })
+}
+
+/// A WMO weather code as words and an SF Symbol.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct WeatherCondition {
+    pub title: &'static str,
+    pub symbol: &'static str,
+}
+
+impl WeatherCondition {
+    pub fn new(code: i64, is_day: bool) -> Self {
+        let (title, symbol) = match code {
+            0 => ("Clear", if is_day { "sun.max.fill" } else { "moon.stars.fill" }),
+            1 | 2 => ("Partly Cloudy", if is_day { "cloud.sun.fill" } else { "cloud.moon.fill" }),
+            45 | 48 => ("Fog", "cloud.fog.fill"),
+            51..=57 => ("Drizzle", "cloud.drizzle.fill"),
+            61..=67 | 80..=82 => ("Rain", "cloud.rain.fill"),
+            71..=77 | 85 | 86 => ("Snow", "cloud.snow.fill"),
+            95..=99 => ("Thunderstorm", "cloud.bolt.rain.fill"),
+            _ => ("Cloudy", "cloud.fill"),
+        };
+        Self { title, symbol }
+    }
+}
+
+/// A flight's route by its code (adsbdb, no account).
+pub fn flight_url(code: &str) -> String {
+    format!("https://api.adsbdb.com/v0/callsign/{}", query_component(code))
+}
+
+/// A flight's route, as its answer shows it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct FlightRoute {
+    /// "BA185 · British Airways".
+    pub title: String,
+    /// "London (LHR) → Newark (EWR)".
+    pub subtitle: String,
+    /// The live map of the flight.
+    pub page: String,
+}
+
+pub fn flight_route(body: &[u8], code: &str) -> Option<FlightRoute> {
+    let object = json(body)?;
+    let route = object.get("response")?.get("flightroute")?;
+    let text = |value: &serde_json::Value, key: &str| value.get(key).and_then(|text| text.as_str()).map(str::to_owned);
+    let place = |airport: &serde_json::Value| {
+        let city = text(airport, "municipality").or_else(|| text(airport, "name")).unwrap_or_default();
+        let code = text(airport, "iata_code").or_else(|| text(airport, "icao_code")).unwrap_or_default();
+        if code.is_empty() { city } else { format!("{city} ({code})") }
+    };
+    let origin = place(route.get("origin")?);
+    let destination = place(route.get("destination")?);
+    let airline = route.get("airline").and_then(|airline| text(airline, "name"));
+    let callsign = text(route, "callsign_iata").unwrap_or_else(|| code.to_owned());
+    let icao = text(route, "callsign_icao").unwrap_or_else(|| code.to_owned());
+    Some(FlightRoute {
+        title: [Some(callsign), airline].into_iter().flatten().collect::<Vec<_>>().join(" · "),
+        subtitle: format!("{origin} → {destination}"),
+        page: format!("https://www.flightaware.com/live/flight/{icao}"),
+    })
+}
+
+/// The encyclopedia the text is looked up in: Russian for Cyrillic, else English.
+pub fn encyclopedia_host(text: &str) -> String {
+    let cyrillic = text.chars().any(|character| ('\u{0400}'..='\u{04FF}').contains(&character));
+    format!("https://{}.wikipedia.org", if cyrillic { "ru" } else { "en" })
+}
+
+/// The entry title search for the typed text.
+pub fn encyclopedia_search_url(text: &str) -> String {
+    format!(
+        "{}/w/api.php?action=opensearch&limit=1&namespace=0&format=json&search={}",
+        encyclopedia_host(text),
+        query_component(text)
+    )
+}
+
+/// The entry found, when its title is the typed text, ignoring case and accents.
+pub fn encyclopedia_title(body: &[u8], text: &str) -> Option<String> {
+    let list = json(body)?;
+    let title = list.as_array()?.get(1)?.as_array()?.first()?.as_str()?.to_owned();
+    (without_accents(&title) == without_accents(text)).then_some(title)
+}
+
+fn without_accents(text: &str) -> String {
+    use icu_normalizer::DecomposingNormalizerBorrowed;
+    use icu_properties::{CodePointMapData, props::GeneralCategory};
+    let categories = CodePointMapData::<GeneralCategory>::new();
+    DecomposingNormalizerBorrowed::new_nfd()
+        .normalize(&crate::mobile_search::folded(text))
+        .chars()
+        .filter(|character| {
+            !matches!(categories.get(*character), GeneralCategory::NonspacingMark | GeneralCategory::EnclosingMark)
+        })
+        .collect()
+}
+
+/// The summary of the entry `title` names.
+pub fn encyclopedia_summary_url(text: &str, title: &str) -> String {
+    format!("{}/api/rest_v1/page/summary/{}", encyclopedia_host(text), query_component(&title.replace(' ', "_")))
+}
+
+/// An encyclopedia entry, as its answer shows it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct EncyclopediaEntry {
+    pub title: String,
+    /// Its short description, or the start of its text, capitalized.
+    pub subtitle: String,
+    pub picture: Option<String>,
+    pub page: String,
+}
+
+pub fn encyclopedia_entry(body: &[u8], text: &str, title: &str) -> Option<EncyclopediaEntry> {
+    let summary = json(body)?;
+    if summary.get("type")?.as_str()? != "standard" {
+        return None;
+    }
+    let field = |key: &str| summary.get(key).and_then(|value| value.as_str()).map(str::to_owned);
+    let description =
+        field("description").or_else(|| field("extract").map(|extract| extract.chars().take(140).collect()))?;
+    let mut characters = description.chars();
+    let first = characters.next()?;
+    let subtitle = first.to_uppercase().chain(characters).collect();
+    let picture = summary.get("thumbnail").and_then(|thumbnail| thumbnail.get("source")?.as_str()).map(str::to_owned);
+    let page = summary
+        .get("content_urls")
+        .and_then(|urls| urls.get("desktop")?.get("page")?.as_str())
+        .map(str::to_owned)
+        .unwrap_or_else(|| format!("{}/wiki/{}", encyclopedia_host(text), title.replace(' ', "_")));
+    Some(EncyclopediaEntry { title: field("title").unwrap_or_else(|| title.to_owned()), subtitle, picture, page })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -674,5 +944,47 @@ mod tests {
         assert_eq!(query("brad pitt"), Some(CoreInstantAnswerQuery::Lookup { text: "brad pitt".into() }));
         assert_eq!(query("apple.com"), None);
         assert_eq!(query("how do i make the best pancakes ever at home"), None);
+    }
+
+    #[test]
+    fn shows_sums_and_numbers_as_written() {
+        assert_eq!(display_expression("12*(3+4)"), "12 × (3 + 4)");
+        assert_eq!(display_expression("-3+5"), "−3 + 5");
+        assert_eq!(display_expression("10/4-1"), "10 ÷ 4 − 1");
+        assert_eq!(format_number(84.0, 10, ",", "."), "84");
+        assert_eq!(format_number(1234567.25, 10, ",", "."), "1,234,567.25");
+        assert_eq!(format_number(6.21371192237, 6, ",", "."), "6.213712");
+        assert_eq!(format_number(-0.5, 2, " ", ","), "-0,5");
+        assert_eq!(format_number(1.5e20, 10, ",", "."), "1.5E20");
+    }
+
+    #[test]
+    fn reads_the_services() {
+        assert_eq!(currency_rate(br#"{"result":"success","rates":{"EUR":0.9}}"#, "EUR"), Some(0.9));
+        assert_eq!(currency_rate(br#"{"result":"error"}"#, "EUR"), None);
+        let weather = forecast(
+            br#"{"current":{"temperature_2m":12.4,"weather_code":2,"is_day":1},"daily":{"temperature_2m_max":[14.2],"temperature_2m_min":[6.1]}}"#,
+        )
+        .unwrap();
+        assert_eq!(weather.condition, WeatherCondition { title: "Partly Cloudy", symbol: "cloud.sun.fill" });
+        assert_eq!((weather.high, weather.low), (Some(14.2), Some(6.1)));
+        let route = flight_route(
+            br#"{"response":{"flightroute":{"callsign_iata":"BA185","callsign_icao":"BAW185","airline":{"name":"British Airways"},"origin":{"municipality":"London","iata_code":"LHR"},"destination":{"municipality":"Newark","iata_code":"EWR"}}}}"#,
+            "BA185",
+        )
+        .unwrap();
+        assert_eq!(route.title, "BA185 · British Airways");
+        assert_eq!(route.subtitle, "London (LHR) → Newark (EWR)");
+        assert_eq!(encyclopedia_title(r#"["cafe",["Café"]]"#.as_bytes(), "cafe"), Some("Café".into()));
+        assert_eq!(encyclopedia_title(br#"["brad",["Bradford"]]"#, "brad"), None);
+        assert_eq!(encyclopedia_host("Москва"), "https://ru.wikipedia.org");
+        let entry = encyclopedia_entry(
+            br#"{"type":"standard","title":"Brad Pitt","description":"american actor","thumbnail":{"source":"https://x/p.jpg"}}"#,
+            "brad pitt",
+            "Brad Pitt",
+        )
+        .unwrap();
+        assert_eq!(entry.subtitle, "American actor");
+        assert_eq!(entry.page, "https://en.wikipedia.org/wiki/Brad_Pitt");
     }
 }
