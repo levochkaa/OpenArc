@@ -94,6 +94,12 @@ pub fn window_controls(window: &mut Window, cx: &mut App) -> Option<Div> {
         row = row.child(
             div()
                 .id(("window-control", index as usize))
+                // As the Mac app's window buttons read to assistive technology.
+                .role(gpui::Role::Button)
+                .accessibility_id(format!("browser.window.control.{index}"))
+                .aria_label(
+                    ["Close Window", "Minimize Window", "Full Screen"].get(index as usize).copied().unwrap_or_default(),
+                )
                 .size(theme::WINDOW_CONTROL_SIZE)
                 .on_mouse_down(MouseButton::Left, {
                     let state = state.clone();

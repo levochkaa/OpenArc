@@ -1926,7 +1926,7 @@ impl BrowserWindow {
             .child(tooltip::anchor(&self.tooltips.anchors, "browser.sidebar.library".into()))
             .role(Role::Button)
             .accessibility_id("browser.sidebar.library")
-            .aria_label(if downloading { "Downloads" } else { "Library" })
+            .aria_label(crate::ui::settings::strings::t("browser.menu.view_library"))
             .on_click(cx.listener(|this, _, window, cx| this.library_button(window, cx)))
             .when(downloading, |button| {
                 button.child(
@@ -1984,6 +1984,8 @@ impl BrowserWindow {
         for (index, (id, is_selected, icon, title)) in spaces.into_iter().enumerate() {
             let tip_id: SharedString = format!("browser.sidebar.select-space.{id}").into();
             // The first four Spaces have ⌃1 to ⌃4, as the Mac app's `BrowserSpaceShortcuts`.
+            // The button's accessibility label is its Space's title, as the Mac app's.
+            let label = SharedString::from(title.clone());
             let mut tip = TooltipContent::new(title).placed(tooltip::Placement::AboveCapsule);
             if index < 4 {
                 tip.keys = vec!["⌃".into(), (index + 1).to_string().into()];
@@ -2010,6 +2012,7 @@ impl BrowserWindow {
                     .child(tooltip::anchor(&self.tooltips.anchors, tip_id))
                     .role(Role::Button)
                     .accessibility_id(format!("browser.sidebar.select-space.{id}"))
+                    .aria_label(label)
                     .on_click(cx.listener(move |this, _, window, cx| {
                         this.select_space(&select, window, cx);
                     }))

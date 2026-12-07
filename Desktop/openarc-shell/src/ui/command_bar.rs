@@ -829,6 +829,10 @@ impl Render for CommandBar {
                     })
                     .child(
                         div()
+                            .id("browser.command.query")
+                            .role(Role::TextInput)
+                            .accessibility_id("browser.command.query")
+                            .aria_label("Search or Enter URL...")
                             .absolute()
                             .left(FIELD_LEADING + SYMBOL_WIDTH + ROW_CONTENT_SPACING)
                             .right(FIELD_LEADING)

@@ -84,7 +84,11 @@ impl BrowserWindow {
         .child(tooltip::anchor(&self.tooltips.anchors, "browser.sidebar.toggle".into()))
         .role(Role::Button)
         .accessibility_id("browser.sidebar.toggle")
-        .aria_label(if self.sidebar_visible { "Hide Sidebar" } else { "Show Sidebar" })
+        .aria_label(crate::ui::settings::strings::t(if self.sidebar_visible {
+            "browser.sidebar.hide"
+        } else {
+            "browser.sidebar.show"
+        }))
         .absolute()
         .map(|button| if mirrored { button.right(toggle_x) } else { button.left(toggle_x) })
         .top(button_y)
@@ -108,7 +112,7 @@ impl BrowserWindow {
         .child(tooltip::anchor(&self.tooltips.anchors, "browser.site.back".into()))
         .role(Role::Button)
         .accessibility_id("browser.site.back")
-        .aria_label("Back")
+        .aria_label(crate::ui::settings::strings::t("browser.navigation.back"))
         .absolute()
         .map(|button| if mirrored { button.left(reload_right) } else { button.right(reload_right + step * 2.) })
         .top(button_y)
@@ -134,7 +138,7 @@ impl BrowserWindow {
         .child(tooltip::anchor(&self.tooltips.anchors, "browser.site.forward".into()))
         .role(Role::Button)
         .accessibility_id("browser.site.forward")
-        .aria_label("Forward")
+        .aria_label(crate::ui::settings::strings::t("browser.navigation.forward"))
         .absolute()
         .map(|button| if mirrored { button.left(reload_right + step) } else { button.right(reload_right + step) })
         .top(button_y)
@@ -164,7 +168,8 @@ impl BrowserWindow {
         .child(tooltip::anchor(&self.tooltips.anchors, "browser.site.reload".into()))
         .role(Role::Button)
         .accessibility_id("browser.site.reload")
-        .aria_label(if shows_stop { "Stop Loading" } else { "Reload" })
+        // The Mac app's button keeps its title while it shows Stop.
+        .aria_label(crate::ui::settings::strings::t("browser.navigation.refresh"))
         .absolute()
         .map(|button| if mirrored { button.left(reload_right + step * 2.) } else { button.right(reload_right) })
         .top(button_y)
