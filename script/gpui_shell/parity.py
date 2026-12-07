@@ -960,6 +960,9 @@ def agent_ready(agent) -> bool:
 # action starts frame by frame for that many seconds instead of one picture after it. `menu` opens a row's context
 # menu and compares its items; with `choose` it then picks that item and compares the windows after. `pointer` steps move the real pointer, or show a menu over the screen that takes the
 # keyboard while it is open, and run only with --pointer.
+# The sidebar's part of a frame (fractions: left, top, right, bottom), for landings measured beside a live page.
+SIDEBAR_CROP = [0., 0., 0.185, 1.]
+
 SCENARIO: list[dict] = [
     {"name": "window", "settle": 0},
     # The app menus, item for item with their shortcuts (a window title in the Window menu included).
@@ -1062,7 +1065,7 @@ SCENARIO: list[dict] = [
     # row shows the insertion line with its ring above it and lands there pinned (resting on a row's middle makes a
     # Split View in AppKit); another over a folder's row lights the folder and goes in at its top.
     {"name": "drag-to-pinned", "drag": "browser.sidebar.tab.", "label": "Violet", "by": [0, -236], "hold": True,
-     "record_release": 0.6, "slow": True, "settle": 1.0, "pointer": True},
+     "record_release": 0.6, "motion_crop": SIDEBAR_CROP, "slow": True, "settle": 1.0, "pointer": True},
     {"name": "drag-to-pinned-dropped", "settle": 1.0},
     {"name": "drag-into-folder", "drag": "browser.sidebar.tab.", "label": "Orange", "by": [0, -140], "hold": True,
      "slow": True, "settle": 1.0, "pointer": True},
@@ -2154,7 +2157,8 @@ def play_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
             move_pointer(x + 900, y + 300)
         time.sleep(step.get("settle", 1.0))
         if step.get("record_release") and len(released) == 2:
-            result["motion"] = analyse_motion(f"{name}-release", landing_dir, copies, released, out)
+            result["motion"] = analyse_motion(f"{name}-release", landing_dir, copies, released, out,
+                                              crop=step.get("motion_crop"))
         if step.get("hold"):
             shots = {copy.kind: out / f"{name}.{copy.kind}.png" for copy in copies}
         else:
@@ -3086,7 +3090,8 @@ PICK_STEPS: list[dict] = [
     # them, and it lands there turning into a tile; another carried over them and back to the list leaves them as
     # they were.
     {"name": "drag-to-favorites", "drag": "browser.sidebar.tab.", "label": "Violet", "by": [60, -354], "hold": True,
-     "hold_for": 0.8, "record_release": 0.6, "slow": True, "settle": 1.0, "pointer": True},
+     "hold_for": 0.8, "record_release": 0.6, "motion_crop": SIDEBAR_CROP, "slow": True, "settle": 1.0,
+     "pointer": True},
     {"name": "drag-to-favorites-dropped", "settle": 1.0},
     {"name": "drag-favorites-leave", "drag": "browser.sidebar.tab.", "label": "Orange", "via": [60, -313],
      "by": [0, -96], "hold": True, "slow": True, "settle": 1.0, "pointer": True},
@@ -3094,7 +3099,7 @@ PICK_STEPS: list[dict] = [
     # A tab let go on a closed folder goes in and its preview fades into the folder's row.
     {"name": "landing-folder-closed", "press": "browser.sidebar.folder.", "settle": 1.0},
     {"name": "landing-folder", "drag": "browser.sidebar.tab.", "label": "Google", "by": [0, -99], "hold": True,
-     "record_release": 0.6, "slow": True, "settle": 1.0, "pointer": True},
+     "record_release": 0.6, "motion_crop": SIDEBAR_CROP, "slow": True, "settle": 1.0, "pointer": True},
     {"name": "landing-folder-dropped", "settle": 1.0},
 ]
 for _step in PICK_STEPS:
@@ -3113,7 +3118,8 @@ EMPTY_FAVORITES_STEPS: list[dict] = [
      "slow": True, "settle": 1.0, "pointer": True},
     {"name": "favorites-guide-dropped", "settle": 1.0},
     {"name": "favorites-first", "drag": "browser.sidebar.tab.", "label": "Violet", "by": [0, -316], "hold": True,
-     "hold_for": 0.8, "record_release": 0.6, "slow": True, "settle": 1.0, "pointer": True},
+     "hold_for": 0.8, "record_release": 0.6, "motion_crop": SIDEBAR_CROP, "slow": True, "settle": 1.0,
+     "pointer": True},
     {"name": "favorites-first-dropped", "settle": 1.0},
 ]
 for _step in EMPTY_FAVORITES_STEPS:
@@ -3914,11 +3920,12 @@ def leading_edge(image: Image.Image, y: int) -> float | None:
 
 
 def analyse_motion(name: str, frames_dir: Path, copies: tuple[Copy, Copy], sent: dict, out: Path,
-                   edge_y: float | None = None) -> dict:
+                   edge_y: float | None = None, crop: list[float] | None = None) -> dict:
     """Progress of each window from its state before the input to its final one, per frame, aligned on the input.
 
     Progress is 1 − |frame − last| / |first − last| over the whole window, so a fade, a slide and a resize all read as
-    0 → 1, and the two curves compare timing and easing without knowing what moved."""
+    0 → 1, and the two curves compare timing and easing without knowing what moved. `crop` (fractions of the window:
+    left, top, right, bottom) measures only that part, as a live page beside the sidebar moves on its own."""
     curves: dict[str, list[tuple[float, float]]] = {}
     strips: dict[str, list[Image.Image]] = {}
     summary: dict = {}
@@ -3940,7 +3947,14 @@ def analyse_motion(name: str, frames_dir: Path, copies: tuple[Copy, Copy], sent:
                     curve.append((t, max(-0.2, min(1.2, (edge - start) / span))))
             span = abs(span or 0) * 2 / 255
         else:
-            small = [Image.open(f).convert("L").resize((320, 205)) for f in files]
+            def measured(image: Image.Image) -> Image.Image:
+                if crop:
+                    width, height = image.size
+                    image = image.crop((round(crop[0] * width), round(crop[1] * height), round(crop[2] * width),
+                                        round(crop[3] * height)))
+                return image.convert("L").resize((320, 205))
+
+            small = [measured(Image.open(f)) for f in files]
             first, last = small[before], small[-1]
             span = ImageStat.Stat(ImageChops.difference(first, last)).mean[0] or 1e-6
             for t, image in zip(times, small):
