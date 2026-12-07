@@ -412,6 +412,9 @@ pub struct PipOverlay {
     controls: Animated,
     top: Animated,
     pointer_inside: bool,
+    /// The window changed size under a resize with the pointer in it: as AppKit's tracking area, made again for the
+    /// new size while the button was down, the pointer leaving goes unnoticed until it comes back in.
+    exit_unseen: bool,
     mouse: Point<Pixels>,
     press: Option<Press>,
     gesture: Gesture,
@@ -448,6 +451,7 @@ impl PipOverlay {
             controls: Animated::new(0.),
             top: Animated::new(0.),
             pointer_inside: false,
+            exit_unseen: false,
             mouse: point(px(-1.), px(-1.)),
             press: None,
             gesture: Gesture::default(),
@@ -917,6 +921,7 @@ impl PipOverlay {
                 if !press.edges.is_empty() {
                     let edges = press.edges;
                     self.resize(edges, mouse);
+                    sync_size(window, cx);
                     return;
                 }
                 if !press.dragging {
@@ -933,13 +938,22 @@ impl PipOverlay {
                 return;
             }
         }
-        let _ = window;
+        // The window is the first responder of its panel and hears every move while that is key; AppKit's
+        // overlay hears only those inside its tracking area, and a move out is the pointer leaving.
+        let viewport = window.viewport_size();
+        if !Bounds::new(point(px(0.), px(0.)), viewport).contains(&event.position) {
+            if self.pointer_inside {
+                self.pointer_left(cx);
+            }
+            return;
+        }
+        self.exit_unseen = false;
         self.pointer_inside = true;
         self.pointer_moved(cx);
         cx.notify();
     }
 
-    fn mouse_up(&mut self, event: &gpui::MouseUpEvent, cx: &mut Context<Self>) {
+    fn mouse_up(&mut self, event: &gpui::MouseUpEvent, window: &mut Window, cx: &mut Context<Self>) {
         if let Some((id, _)) = self.pressed_key.take() {
             self.set_key_pressed(id, false, cx);
         }
@@ -956,6 +970,11 @@ impl PipOverlay {
         let Some(press) = self.press.take() else { return };
         if !press.edges.is_empty() {
             self.resize(press.edges, native::mouse_location());
+            sync_size(window, cx);
+            let resized = self.visible_frame().is_some_and(|(frame, _)| {
+                (frame.width, frame.height) != (self.gesture.frame.width, self.gesture.frame.height)
+            });
+            self.exit_unseen = resized && self.pointer_inside;
             return;
         }
         if press.dragging {
@@ -970,14 +989,35 @@ impl PipOverlay {
         }
     }
 
+    /// Whether the pointer is over the window now. GPUI works hover out again each frame from where the pointer last
+    /// moved in the window, which a pointer gone out of it without a move there leaves inside: AppKit's tracking area
+    /// goes by the pointer itself.
+    fn pointer_within(&self) -> bool {
+        let (x, y) = native::mouse_location();
+        native::frames(self.video)
+            .is_some_and(|(frame, _)| x >= frame.0 && x < frame.0 + frame.2 && y >= frame.1 && y < frame.1 + frame.3)
+    }
+
     fn pointer_left(&mut self, cx: &mut Context<Self>) {
         self.pointer_inside = false;
         self.mouse = point(px(-1.), px(-1.));
+        if self.exit_unseen {
+            return;
+        }
         if self.press.as_ref().is_some_and(|press| press.dragging) || self.progress_drag.is_some() || self.volume_drag {
             return;
         }
         self.set_controls_shown(false, cx);
         cx.notify();
+    }
+}
+
+/// The controls' window follows the video window's size, and a size changed from inside the shell's own event handling
+/// reaches GPUI's resize notice while the window is busy, which drops it: the window takes its size again, so the
+/// controls lay out for it on the next frame, as AppKit's lay out as their view resizes.
+fn sync_size(window: &mut Window, cx: &mut App) {
+    if window.viewport_size() != window.bounds().size {
+        window.bounds_changed(cx);
     }
 }
 
@@ -1108,17 +1148,22 @@ impl Render for PipOverlay {
         root = root
             .on_hover(cx.listener(|this, hovered: &bool, _, cx| {
                 if *hovered {
+                    if !this.pointer_within() {
+                        return;
+                    }
+                    this.exit_unseen = false;
                     this.pointer_inside = true;
                     this.pointer_moved(cx);
                 } else {
                     this.pointer_left(cx);
                 }
             }))
-            .on_scroll(cx.listener(|this, event: &gpui::ScrollEvent, _, cx| {
+            .on_scroll(cx.listener(|this, event: &gpui::ScrollEvent, window, cx| {
                 let at = native::mouse_location();
                 this.scroll(event, at, cx);
+                sync_size(window, cx);
             }))
-            .on_pinch(cx.listener(|this, event: &gpui::PinchEvent, _, cx| {
+            .on_pinch(cx.listener(|this, event: &gpui::PinchEvent, window, cx| {
                 let at = native::mouse_location();
                 match event.phase {
                     gpui::TouchPhase::Started => {
@@ -1136,6 +1181,7 @@ impl Render for PipOverlay {
                         this.pinch_scale = 1.;
                     }
                 }
+                sync_size(window, cx);
             }));
 
         // Presses, moves and releases anywhere in the window, after the controls under the pointer had theirs.
@@ -1157,9 +1203,9 @@ impl Render for PipOverlay {
                         }
                     });
                     let up = entity.clone();
-                    window.on_mouse_event(move |event: &gpui::MouseUpEvent, phase, _, cx| {
+                    window.on_mouse_event(move |event: &gpui::MouseUpEvent, phase, window, cx| {
                         if phase == gpui::DispatchPhase::Bubble && event.button == MouseButton::Left {
-                            up.update(cx, |this, cx| this.mouse_up(event, cx)).ok();
+                            up.update(cx, |this, cx| this.mouse_up(event, window, cx)).ok();
                         }
                     });
                 },
