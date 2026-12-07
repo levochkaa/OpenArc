@@ -40,6 +40,8 @@ const GAP: f32 = 10.;
 const ROW_HEIGHT: f32 = 32.;
 const ROW_STRIDE: f32 = 40.;
 const FILE_NAME: &str = "OpenArc Capture";
+/// The first Capture's note about Shift-Command dragging was shown (`BrowserRootView.captureHintSeenKey`).
+const CAPTURE_HINT_SEEN: &str = "browser.capture.hintSeen";
 const CAPTURE_SOUND: &str =
     "/System/Library/Components/CoreAudio.component/Contents/SharedSupport/SystemSounds/system/Screen Capture.aif";
 
@@ -298,6 +300,9 @@ pub(super) struct AreaCaptureOverlay {
     selection: Option<Bounds<f32>>,
     hovered: Option<Bounds<f32>>,
     focus: FocusHandle,
+    /// The first Capture's note about Shift-Command dragging, at the window's top trailing corner: its trailing edge
+    /// and top in the overlay, and its fill.
+    corner_hint: Option<(f32, f32, Rgba)>,
 }
 
 impl EventEmitter<OverlayEvent> for AreaCaptureOverlay {}
@@ -310,7 +315,36 @@ impl Focusable for AreaCaptureOverlay {
 
 impl AreaCaptureOverlay {
     fn new(page: Size2, cx: &mut Context<Self>) -> Self {
-        Self { page, pictures: None, start: None, selection: None, hovered: None, focus: cx.focus_handle() }
+        Self {
+            page,
+            pictures: None,
+            start: None,
+            selection: None,
+            hovered: None,
+            focus: cx.focus_handle(),
+            corner_hint: None,
+        }
+    }
+
+    /// Shows the note about Shift-Command dragging, or takes it away.
+    fn set_corner_hint(&mut self, hint: Option<(f32, f32, Rgba)>, cx: &mut Context<Self>) {
+        self.corner_hint = hint;
+        cx.notify();
+    }
+
+    /// A Shift-Command drag over the page, which the browser window watches: it began at `at`, in the overlay.
+    fn press_at(&mut self, at: Point<Pixels>, cx: &mut Context<Self>) {
+        self.start = Some(self.clamped(at));
+        self.selection = None;
+        cx.notify();
+    }
+
+    fn drag_to(&mut self, to: Point<Pixels>, cx: &mut Context<Self>) {
+        let Some(start) = self.start else { return };
+        let now = self.clamped(to);
+        let origin = point(start.x.min(now.x), start.y.min(now.y));
+        self.selection = Some(Bounds::new(origin, size((now.x - start.x).abs(), (now.y - start.y).abs())));
+        cx.notify();
     }
 
     fn set_pictures(&mut self, pictures: (Arc<RenderImage>, Arc<RenderImage>), cx: &mut Context<Self>) {
@@ -341,9 +375,7 @@ impl AreaCaptureOverlay {
     }
 
     fn mouse_down(&mut self, event: &MouseDownEvent, _: &mut Window, cx: &mut Context<Self>) {
-        self.start = Some(self.clamped(event.position));
-        self.selection = None;
-        cx.notify();
+        self.press_at(event.position, cx);
     }
 
     fn mouse_move(&mut self, event: &MouseMoveEvent, _: &mut Window, cx: &mut Context<Self>) {
@@ -362,8 +394,12 @@ impl AreaCaptureOverlay {
         }
     }
 
-    /// A drag captures its outline; a click captures the element under it.
     fn mouse_up(&mut self, _: &MouseUpEvent, _: &mut Window, cx: &mut Context<Self>) {
+        self.release(cx);
+    }
+
+    /// A drag captures its outline; a click captures the element under it.
+    fn release(&mut self, cx: &mut Context<Self>) {
         let pressed = self.start.take();
         let result = match (self.selection, self.hovered) {
             (Some(selection), _) if selection.size.width >= MINIMUM_SIZE && selection.size.height >= MINIMUM_SIZE => {
@@ -419,6 +455,50 @@ impl AreaCaptureOverlay {
                     ),
             )
             .into_any_element()
+    }
+
+    /// "Next time, hold ⇧⌘ and drag your mouse to capture any time." on the window's corner, as the Mac app's capture
+    /// toast says it the first time Capture starts.
+    fn render_corner_hint(&self) -> Option<AnyElement> {
+        use crate::ui::settings::strings::t;
+        let (trailing, top, fill) = self.corner_hint?;
+        let black: Rgba = gpui::black().into();
+        let label = |text: SharedString| {
+            div()
+                .px(px(2.))
+                .text_size(px(14.))
+                .font_weight(gpui::FontWeight::MEDIUM)
+                .text_color(black)
+                .whitespace_nowrap()
+                .child(text)
+        };
+        Some(
+            div()
+                .id("browser.capture-area.keys-hint")
+                .absolute()
+                .top(px(top))
+                .right(px(self.page.0 - trailing))
+                .h(px(42.))
+                .px(px(12.))
+                .flex()
+                .items_center()
+                .gap(px(6.))
+                .rounded(px(12.))
+                .bg(fill)
+                .child(label(t("browser.capture.toast_hint_leading").into()))
+                .child(
+                    div()
+                        .h(px(24.))
+                        .px(px(6.))
+                        .flex()
+                        .items_center()
+                        .rounded(px(5.))
+                        .bg(Rgba { a: 0.1, ..black })
+                        .child(label("⇧⌘".into())),
+                )
+                .child(label(t("browser.capture.toast_hint_trailing").into()))
+                .into_any_element(),
+        )
     }
 
     /// "Click or drag to capture a portion of this page" at the page's bottom.
@@ -545,7 +625,7 @@ impl Render for AreaCaptureOverlay {
         if self.selection.is_none() {
             root = root.child(self.hint());
         }
-        root
+        root.children(self.render_corner_hint())
     }
 }
 
@@ -834,6 +914,11 @@ pub(crate) struct AreaCaptureState {
     backdrop: Option<Arc<RenderImage>>,
     /// The Easel whose capture button asked: the outlined part joins it instead of opening in the card.
     easel_target: Option<String>,
+    /// A Shift-Command drag over the page: the part goes to the clipboard instead of the card.
+    copy_to_clipboard: bool,
+    /// Where a Shift-Command press may start a capture in the window (the shown page, while it can be captured),
+    /// shared with the window's event watch, which is set up once.
+    drag_region: Option<std::rc::Rc<std::cell::Cell<Option<Bounds<Pixels>>>>>,
 }
 
 /// A window Capture… works in: the browser window's tabs, an installed site's pages (as the Mac app's web-app
@@ -1004,6 +1089,7 @@ pub(crate) trait AreaCaptureHost: Sized + 'static {
     fn end_area_capture(&mut self, cx: &mut Context<Self>) {
         let Some(page) = self.area_capture().overlay.as_ref().map(|overlay| overlay.page) else { return };
         self.area_capture().easel_target = None;
+        self.area_capture().copy_to_clipboard = false;
         self.cancel_area_capture(cx);
         self.reactivate_browser_window(cx);
         self.capture_engine().set_focus(page, true);
@@ -1019,6 +1105,7 @@ pub(crate) trait AreaCaptureHost: Sized + 'static {
     fn capture_outlined_part(&mut self, fraction: [f64; 4], window: &mut Window, cx: &mut Context<Self>) {
         let Some(overlay) = self.area_capture().overlay.as_ref() else { return };
         let (tab, page, frame) = (overlay.tab.clone(), overlay.page, overlay.frame);
+        let copy = std::mem::take(&mut self.area_capture().copy_to_clipboard);
         self.cancel_area_capture(cx);
         window.activate_window();
         if fraction[2] <= 0. || fraction[3] <= 0. {
@@ -1041,6 +1128,16 @@ pub(crate) trait AreaCaptureHost: Sized + 'static {
                 // Another tab shown meanwhile refuses.
                 let easel = this.area_capture().easel_target.take();
                 let Some((url, title)) = this.capture_shown_page_info(&tab) else { return };
+                if copy {
+                    // A Shift-Command drag: the picture goes to the clipboard, with the sound and the note.
+                    let image = gpui::Image::from_bytes(gpui::ImageFormat::Png, png.clone());
+                    cx.write_to_clipboard(gpui::ClipboardItem::new_image(&image));
+                    if crate::ui::settings::prefs::flag(crate::ui::settings::prefs::key::SOUND_EFFECTS, true) {
+                        openarc_native::play_sound(CAPTURE_SOUND);
+                    }
+                    this.capture_copied(png, cx);
+                    return;
+                }
                 match easel {
                     Some(easel) => this.add_capture_to_easel(png, fraction, &url, &title, &easel, cx),
                     None => this.present_capture_card(png, fraction, frame, window, cx),
@@ -1353,10 +1450,104 @@ impl AreaCaptureHost for BrowserWindow {
 }
 
 impl BrowserWindow {
-    /// File ▸ Capture….
+    /// File ▸ Capture…; the first time, a note says how to capture without the menu.
     pub(super) fn capture_area(&mut self, _: &CaptureArea, window: &mut Window, cx: &mut Context<Self>) {
         self.window_handle = Some(window.window_handle());
         self.begin_area_capture(window, cx);
+        let Some(overlay) = self.area_capture.overlay.as_ref() else { return };
+        if crate::ui::settings::prefs::flag(CAPTURE_HINT_SEEN, false) {
+            return;
+        }
+        crate::ui::settings::prefs::set_flag(CAPTURE_HINT_SEEN, true);
+        let (frame, view) = (overlay.frame, overlay.view.downgrade());
+        let corner = window.viewport_size().width - px(8.) - frame.origin.x;
+        let hint = (f32::from(corner), 8. - f32::from(frame.origin.y), self.capture_note_fill());
+        view.update(cx, |overlay, cx| overlay.set_corner_hint(Some(hint), cx)).ok();
+        cx.spawn(async move |_, cx| {
+            cx.background_executor().timer(Duration::from_secs(4)).await;
+            view.update(cx, |overlay, cx| overlay.set_corner_hint(None, cx)).ok();
+        })
+        .detach();
+    }
+
+    /// The capture toast's fill: the Space's pale color, or a light gray.
+    fn capture_note_fill(&self) -> Rgba {
+        self.shown_space_theme()
+            .and_then(|theme| theme.colors.first().cloned())
+            .map(|key| {
+                let pale = openarc_core::space_theme::palette(key).tinted_light;
+                Rgba { r: pale.red as f32, g: pale.green as f32, b: pale.blue as f32, a: 1. }
+            })
+            .unwrap_or(Rgba { r: 0.93, g: 0.93, b: 0.93, a: 1. })
+    }
+
+    /// Watches the window for Shift-Command drags over the shown page, once, and keeps where they may start up to
+    /// date as the window draws (macOS).
+    pub(super) fn watch_capture_drag(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let frame = self
+            .capture_shown()
+            .filter(|_| {
+                self.can_capture_area() && self.area_capture.overlay.is_none() && self.area_capture.card.is_none()
+            })
+            .map(|(tab, _)| self.capture_page_frame(&tab, window));
+        if let Some(region) = &self.area_capture.drag_region {
+            region.set(frame);
+            return;
+        }
+        let region = std::rc::Rc::new(std::cell::Cell::new(frame));
+        self.area_capture.drag_region = Some(region.clone());
+        #[cfg(target_os = "macos")]
+        if let Some(view) = crate::platform::native_view(window) {
+            use openarc_native::page_tools::CaptureDrag;
+            let (sender, receiver) = async_channel::unbounded::<(CaptureDrag, Point<Pixels>)>();
+            // SAFETY: the window's own view, on the main thread.
+            unsafe {
+                openarc_native::page_tools::watch_capture_drag(view, move |kind, x, y| {
+                    let at = point(px(x as f32), px(y as f32));
+                    if kind == CaptureDrag::Press {
+                        return region.get().is_some_and(|frame| frame.contains(&at));
+                    }
+                    sender.try_send((kind, at)).ok();
+                    true
+                })
+            };
+            cx.spawn_in(window, async move |this, cx| {
+                while let Ok((kind, at)) = receiver.recv().await {
+                    if this.update_in(cx, |this, window, cx| this.capture_drag(kind, at, window, cx)).is_err() {
+                        break;
+                    }
+                }
+            })
+            .detach();
+        }
+    }
+
+    /// A step of a Shift-Command drag over the page: it captures the outlined part to the clipboard.
+    #[cfg(target_os = "macos")]
+    fn capture_drag(
+        &mut self,
+        kind: openarc_native::page_tools::CaptureDrag,
+        at: Point<Pixels>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        use openarc_native::page_tools::CaptureDrag;
+        if kind == CaptureDrag::Begin {
+            if !self.can_capture_area() {
+                return;
+            }
+            self.window_handle = Some(window.window_handle());
+            self.begin_area_capture(window, cx);
+            self.area_capture.copy_to_clipboard = self.area_capture.overlay.is_some();
+        }
+        let Some(overlay) = self.area_capture.overlay.as_ref() else { return };
+        let at = at - overlay.frame.origin;
+        overlay.view.update(cx, |overlay, cx| match kind {
+            CaptureDrag::Begin => overlay.press_at(at, cx),
+            CaptureDrag::Move => overlay.drag_to(at, cx),
+            CaptureDrag::End => overlay.release(cx),
+            CaptureDrag::Press => {}
+        });
     }
 
     /// The Easel's capture button with a page beside the Easel: that page shows, and the part outlined on it joins

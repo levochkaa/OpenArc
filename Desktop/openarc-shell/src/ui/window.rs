@@ -2991,6 +2991,7 @@ impl Render for BrowserWindow {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.track_open_notes(cx);
         self.track_peek(window, cx);
+        self.watch_capture_drag(window, cx);
         // A drag let go or given up leaves no drop zone behind.
         if self.page_drop.is_some() && !cx.has_active_drag() {
             self.page_drop = None;

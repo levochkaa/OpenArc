@@ -32,6 +32,18 @@ mod ffi {
             host: *const c_char,
             unavailable: *const c_char,
         );
+        pub fn oa_page_tools_watch_capture_drag(
+            view: *mut c_void,
+            callback: extern "C" fn(*mut c_void, i32, f64, f64) -> bool,
+            context: *mut c_void,
+        );
+        pub fn oa_page_tools_begin_file_drag(
+            view: *mut c_void,
+            path: *const c_char,
+            png: *const u8,
+            length: usize,
+            side: f64,
+        ) -> bool;
         pub fn oa_page_tools_begin_link_drag(
             view: *mut c_void,
             url: *const c_char,
@@ -295,6 +307,61 @@ pub unsafe fn boost_description_sheet(view: *mut std::ffi::c_void, host: &str, u
     let (host, unavailable) = (c_string(host), c_string(unavailable));
     // SAFETY: the caller vouches for `view`; the strings live through the call, which copies them.
     unsafe { ffi::oa_page_tools_boost_description_sheet(view, host.as_ptr(), unavailable.as_ptr()) }
+}
+
+/// A step of a Shift-Command drag over the window's page, at a point in the window from its top left.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum CaptureDrag {
+    /// A press with exactly Shift-Command: the handler answers whether to take it from the page.
+    Press,
+    /// The pointer moved 4 pt: the drag begins at the press.
+    Begin,
+    Move,
+    End,
+}
+
+/// macOS: watches the window holding `view` for Shift-Command drags (`BrowserRootView.installCaptureDragMonitor`): a
+/// press with exactly those keys goes to `handler` before the page, which answers whether to take it; the drag's
+/// steps follow. A press that never moved goes to the page after all. The handler lives as long as the app.
+///
+/// # Safety
+///
+/// `view` must be a live NSView in a window, on the main thread.
+#[cfg(target_os = "macos")]
+pub unsafe fn watch_capture_drag(
+    view: *mut std::ffi::c_void,
+    handler: impl Fn(CaptureDrag, f64, f64) -> bool + 'static,
+) {
+    type Handler = Box<dyn Fn(CaptureDrag, f64, f64) -> bool>;
+    extern "C" fn call(context: *mut std::ffi::c_void, kind: i32, x: f64, y: f64) -> bool {
+        // SAFETY: the handler leaked below, called on the main thread only.
+        let handler = unsafe { &*context.cast::<Handler>() };
+        let kind = match kind {
+            0 => CaptureDrag::Press,
+            1 => CaptureDrag::Begin,
+            2 => CaptureDrag::Move,
+            _ => CaptureDrag::End,
+        };
+        handler(kind, x, y)
+    }
+    let handler: Box<Handler> = Box::new(Box::new(handler));
+    // SAFETY: the caller vouches for `view`; the handler is never freed, as the event monitor keeps it.
+    unsafe { ffi::oa_page_tools_watch_capture_drag(view, call, Box::into_raw(handler).cast()) }
+}
+
+/// macOS: starts dragging the downloaded file at `path` out of the window holding `view`, with the pointer's drag
+/// being handled; wherever it lands gets a copy. `picture` (PNG) shows while it is dragged, `side` points a side, or
+/// the file's icon without one. False when it cannot.
+///
+/// # Safety
+///
+/// `view` must be a live NSView in a window, on the main thread, while a mouse event is handled.
+#[cfg(target_os = "macos")]
+pub unsafe fn begin_file_drag(view: *mut std::ffi::c_void, path: &str, picture: Option<&[u8]>, side: f64) -> bool {
+    let path = c_string(path);
+    let (png, length) = picture.map_or((std::ptr::null(), 0), |picture| (picture.as_ptr(), picture.len()));
+    // SAFETY: the caller vouches for `view`; the string and bytes live through the call, which copies them.
+    unsafe { ffi::oa_page_tools_begin_file_drag(view, path.as_ptr(), png, length, side) }
 }
 
 /// macOS: starts dragging the page's link (`url`, `title`, its icon as PNG) out of the window holding `view`, with

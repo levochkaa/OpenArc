@@ -1,6 +1,7 @@
 // What the shell's page tools need from macOS: the locale's numbers, Handoff, and Notify Me's notifications.
 
 #import <Cocoa/Cocoa.h>
+#import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 #import <UserNotifications/UserNotifications.h>
 #import <objc/runtime.h>
 
@@ -782,6 +783,171 @@ void oa_page_tools_boost_description_sheet(void* view, const char* host, const c
 }
 
 @end
+
+/// A downloaded file dragged out of the downloads tray or the Library (`BrowserDownloadFileDrag`): wherever it lands
+/// gets a copy, made off the main thread; the file stays in the download folder. The file's address goes along for
+/// apps that take a file where it is.
+@interface OpenArcFilePromiseProvider : NSFilePromiseProvider
+@end
+
+@implementation OpenArcFilePromiseProvider
+
+- (NSArray<NSPasteboardType>*)writableTypesForPasteboard:(NSPasteboard*)pasteboard {
+  return [[super writableTypesForPasteboard:pasteboard] arrayByAddingObject:NSPasteboardTypeFileURL];
+}
+
+- (id)pasteboardPropertyListForType:(NSPasteboardType)type {
+  if ([type isEqualToString:NSPasteboardTypeFileURL]) {
+    return ((NSURL*)self.userInfo).absoluteString;
+  }
+  return [super pasteboardPropertyListForType:type];
+}
+
+@end
+
+@interface OpenArcFileDrag : NSObject <NSDraggingSource, NSFilePromiseProviderDelegate>
+@property(nonatomic, strong) NSOperationQueue* queue;
+@end
+
+@implementation OpenArcFileDrag
+
+- (NSDragOperation)draggingSession:(NSDraggingSession*)session
+    sourceOperationMaskForDraggingContext:(NSDraggingContext)context {
+  return NSDragOperationCopy;
+}
+
+- (NSString*)filePromiseProvider:(NSFilePromiseProvider*)provider fileNameForType:(NSString*)fileType {
+  return ((NSURL*)provider.userInfo).lastPathComponent;
+}
+
+- (void)filePromiseProvider:(NSFilePromiseProvider*)provider
+          writePromiseToURL:(NSURL*)destination
+          completionHandler:(void (^)(NSError* _Nullable))completionHandler {
+  NSError* error = nil;
+  [NSFileManager.defaultManager copyItemAtURL:(NSURL*)provider.userInfo toURL:destination error:&error];
+  completionHandler(error);
+}
+
+- (NSOperationQueue*)operationQueueForFilePromiseProvider:(NSFilePromiseProvider*)provider {
+  return self.queue;
+}
+
+@end
+
+/// Starts dragging the file at `path` out of the window holding `view`, with the event being handled (a drag of the
+/// pointer); its picture is `png` (the row's thumbnail), or the file's icon, `side` points a side. False when there is
+/// no such event or file.
+bool oa_page_tools_begin_file_drag(void* view, const char* path, const uint8_t* png, size_t length, double side) {
+  @autoreleasepool {
+    static OpenArcFileDrag* source;
+    if (!source) {
+      source = [[OpenArcFileDrag alloc] init];
+      source.queue = [[NSOperationQueue alloc] init];
+      source.queue.qualityOfService = NSQualityOfServiceUserInitiated;
+    }
+    NSView* content = ((__bridge NSView*)view).window.contentView;
+    NSEvent* event = NSApp.currentEvent;
+    NSString* file = [NSString stringWithUTF8String:path];
+    if (!content || !event || ![NSFileManager.defaultManager fileExistsAtPath:file] ||
+        (event.type != NSEventTypeLeftMouseDragged && event.type != NSEventTypeLeftMouseDown)) {
+      return false;
+    }
+    NSURL* url = [NSURL fileURLWithPath:file];
+    UTType* type = [UTType typeWithFilenameExtension:url.pathExtension] ?: UTTypeData;
+    OpenArcFilePromiseProvider* provider = [[OpenArcFilePromiseProvider alloc] initWithFileType:type.identifier
+                                                                                        delegate:source];
+    provider.userInfo = url;
+    NSImage* image = png ? [[NSImage alloc] initWithData:[NSData dataWithBytes:png length:length]] : nil;
+    image = image ?: [NSWorkspace.sharedWorkspace iconForFile:file];
+    NSDraggingItem* dragging = [[NSDraggingItem alloc] initWithPasteboardWriter:provider];
+    NSPoint point = [content convertPoint:event.locationInWindow fromView:nil];
+    [dragging setDraggingFrame:NSMakeRect(point.x - side / 2, point.y - side / 2, side, side) contents:image];
+    NSDraggingSession* session = [content beginDraggingSessionWithItems:@[ dragging ] event:event source:source];
+    session.animatesToStartingPositionsOnCancelOrFail = YES;
+    return true;
+  }
+}
+
+/// Holding Shift-Command and dragging over the page captures that part (`installCaptureDragMonitor`): the window's
+/// left button events go to `callback` before the page sees them. A press with exactly Shift-Command is asked about
+/// (kind 0, answered with whether to take it); once the pointer has moved 4 pt the drag begins at the press (kind 1),
+/// moves (kind 2) and ends (kind 3), each at a point in the window from its top left. A press that never moved goes to
+/// the page after all.
+typedef bool (*OpenArcCaptureDragCallback)(void* context, int kind, double x, double y);
+
+void oa_page_tools_watch_capture_drag(void* view, OpenArcCaptureDragCallback callback, void* context) {
+  NSWindow* window = ((__bridge NSView*)view).window;
+  if (!window) {
+    return;
+  }
+  __weak NSWindow* weakWindow = window;
+  __block NSEvent* start = nil;
+  __block BOOL dragging = NO;
+  NSEventMask mask = NSEventMaskLeftMouseDown | NSEventMaskLeftMouseDragged | NSEventMaskLeftMouseUp;
+  [NSEvent addLocalMonitorForEventsMatchingMask:mask
+                                        handler:^NSEvent*(NSEvent* event) {
+                                          NSWindow* watched = weakWindow;
+                                          if (!watched || event.window != watched) {
+                                            return event;
+                                          }
+                                          NSView* content = watched.contentView;
+                                          NSPoint point = [content convertPoint:event.locationInWindow fromView:nil];
+                                          double x = point.x;
+                                          double y = content.isFlipped ? point.y : NSHeight(content.bounds) - point.y;
+                                          switch (event.type) {
+                                            case NSEventTypeLeftMouseDown: {
+                                              dragging = NO;
+                                              NSEventModifierFlags keys =
+                                                  event.modifierFlags &
+                                                  (NSEventModifierFlagCommand | NSEventModifierFlagShift |
+                                                   NSEventModifierFlagOption | NSEventModifierFlagControl);
+                                              if (keys == (NSEventModifierFlagCommand | NSEventModifierFlagShift) &&
+                                                  callback(context, 0, x, y)) {
+                                                start = event;
+                                                return nil;
+                                              }
+                                              start = nil;
+                                              return event;
+                                            }
+                                            case NSEventTypeLeftMouseDragged: {
+                                              if (!start) {
+                                                return event;
+                                              }
+                                              if (!dragging) {
+                                                NSPoint from = start.locationInWindow;
+                                                NSPoint to = event.locationInWindow;
+                                                if (hypot(to.x - from.x, to.y - from.y) < 4) {
+                                                  return nil;
+                                                }
+                                                NSPoint begin = [content convertPoint:from fromView:nil];
+                                                double beginY =
+                                                    content.isFlipped ? begin.y : NSHeight(content.bounds) - begin.y;
+                                                dragging = YES;
+                                                callback(context, 1, begin.x, beginY);
+                                              }
+                                              callback(context, 2, x, y);
+                                              return nil;
+                                            }
+                                            case NSEventTypeLeftMouseUp: {
+                                              if (!start) {
+                                                return event;
+                                              }
+                                              NSEvent* pressed = start;
+                                              start = nil;
+                                              if (dragging) {
+                                                dragging = NO;
+                                                callback(context, 3, x, y);
+                                                return nil;
+                                              }
+                                              // Only a click: it was the page's after all.
+                                              [watched sendEvent:pressed];
+                                              return event;
+                                            }
+                                            default:
+                                              return event;
+                                          }
+                                        }];
+}
 
 /// A capsule with the page's icon and title, as links show while dragged.
 static NSImage* OpenArcLinkDragImage(NSString* title, NSImage* favicon) {
