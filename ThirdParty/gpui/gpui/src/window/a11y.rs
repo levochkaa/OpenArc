@@ -221,6 +221,16 @@ impl A11y {
         self.active_this_frame
     }
 
+    /// Turns the tree off for a frame drawn off screen, returning whether it was on.
+    pub(crate) fn pause(&mut self) -> bool {
+        std::mem::replace(&mut self.active_this_frame, false)
+    }
+
+    /// Restores what [`Self::pause`] returned.
+    pub(crate) fn resume(&mut self, active: bool) {
+        self.active_this_frame = active;
+    }
+
     pub(crate) fn set_focusable(&mut self, node_id: NodeId, focus_id: FocusId) {
         self.focus_ids.insert(node_id, focus_id);
     }

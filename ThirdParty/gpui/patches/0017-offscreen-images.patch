@@ -1,0 +1,217 @@
+Rendering off screen, outside tests: Window::render_to_image renders the window's last frame again into an image, and
+Window::render_element_to_image lays out, paints and renders an element of any size at any scale into one, presenting
+nothing and leaving the window's frame as it was (element state it reads from the last frame goes back after). On macOS
+both go through the window's Metal renderer into a texture of their own (render_scene_to_image), so a view GPUI draws
+becomes a picture without screen capture: an Easel exported, a note's or an Easel's card in the tab switcher.
+
+diff --git a/gpui/src/platform.rs b/gpui/src/platform.rs
+index 66377947..c7469c5a 100644
+--- a/gpui/src/platform.rs
++++ b/gpui/src/platform.rs
+@@ -51,7 +51,6 @@ use anyhow::{Context as _, Result};
+ use async_task::Runnable;
+ use futures::channel::oneshot;
+ use gpui_util::collections::FxHashMap;
+-#[cfg(any(test, feature = "test-support", feature = "bench-support"))]
+ use image::RgbaImage;
+ use image::codecs::{gif::GifDecoder, webp::WebPDecoder};
+ use image::{DynamicImage, Frame, Rgba};
+@@ -1551,10 +1550,15 @@ pub trait PlatformWindow: HasWindowHandle + HasDisplayHandle {
+     /// Renders the given scene to a texture and returns the pixel data as an RGBA image.
+     /// This does not present the frame to screen - useful for visual testing where we want
+     /// to capture what would be rendered without displaying it or requiring the window to be visible.
+-    #[cfg(any(test, feature = "test-support"))]
+     fn render_to_image(&self, _scene: &Scene) -> Result<RgbaImage> {
+         anyhow::bail!("render_to_image not implemented for this platform")
+     }
++
++    /// Renders a scene of the given size with the window's renderer into an image, presenting
++    /// nothing: a scene drawn off screen, sized apart from the window.
++    fn render_scene_to_image(&self, _scene: &Scene, _size: Size<DevicePixels>) -> Result<RgbaImage> {
++        anyhow::bail!("render_scene_to_image not implemented for this platform")
++    }
+ }
+ 
+ /// A renderer for headless windows that can produce real rendered output.
+diff --git a/gpui/src/window.rs b/gpui/src/window.rs
+index 7a2789bf..57ffdf53 100644
+--- a/gpui/src/window.rs
++++ b/gpui/src/window.rs
+@@ -3489,12 +3489,69 @@ impl Window {
+     /// Renders the current frame's scene to a texture and returns the pixel data as an RGBA image.
+     /// This does not present the frame to screen - useful for visual testing where we want
+     /// to capture what would be rendered without displaying it or requiring the window to be visible.
+-    #[cfg(any(test, feature = "test-support"))]
+     pub fn render_to_image(&self) -> anyhow::Result<image::RgbaImage> {
+         self.platform_window
+             .render_to_image(&self.rendered_frame.scene)
+     }
+ 
++    /// Lays out, paints and renders an element into an image of `size` at `scale_factor`, off
++    /// screen: nothing is presented and the window's own frame stays as it was. The element is
++    /// built inside the call, drawn as a root at the image's top left corner, with no input,
++    /// hover or accessibility; element state it reads from the window's last frame is handed
++    /// back after. Call it between frames, as from an event handler or a task.
++    pub fn render_element_to_image(
++        &mut self,
++        size: Size<Pixels>,
++        scale_factor: f32,
++        cx: &mut App,
++        build: impl FnOnce(&mut Window, &mut App) -> AnyElement,
++    ) -> anyhow::Result<image::RgbaImage> {
++        anyhow::ensure!(!draw_in_progress(), "an element is drawn off screen between frames only");
++        let device_size = Size {
++            width: DevicePixels((size.width.0 * scale_factor).ceil() as i32),
++            height: DevicePixels((size.height.0 * scale_factor).ceil() as i32),
++        };
++        anyhow::ensure!(
++            device_size.width.0 > 0 && device_size.height.0 > 0,
++            "an image needs a size"
++        );
++        let arena_scope = ElementArenaScope::enter(&cx.element_arena);
++        let frame = Frame::new(DispatchTree::new(cx.keymap.clone(), cx.actions.clone()));
++        let window_frame = mem::replace(&mut self.next_frame, frame);
++        let window_scale_factor = mem::replace(&mut self.scale_factor, scale_factor);
++        let window_viewport_size = mem::replace(&mut self.viewport_size, size);
++        let a11y_active = self.a11y.pause();
++        let layout_engine = self.layout_engine.as_mut().unwrap();
++        layout_engine.clear();
++        layout_engine.clear_if_scale_factor_changed(scale_factor);
++
++        self.invalidator.set_phase(DrawPhase::Prepaint);
++        let mut element = build(self, cx);
++        element.prepaint_as_root(Point::default(), size.into(), self, cx);
++        self.invalidator.set_phase(DrawPhase::Paint);
++        element.paint(self, cx);
++        self.invalidator.set_phase(DrawPhase::None);
++        drop(element);
++
++        let mut offscreen = mem::replace(&mut self.next_frame, window_frame);
++        self.scale_factor = window_scale_factor;
++        self.viewport_size = window_viewport_size;
++        self.a11y.resume(a11y_active);
++        let layout_engine = self.layout_engine.as_mut().unwrap();
++        layout_engine.clear();
++        layout_engine.clear_if_scale_factor_changed(window_scale_factor);
++        // State the element took from the last frame goes back for the next one to find.
++        self.rendered_frame
++            .element_states
++            .extend(offscreen.element_states.drain());
++        offscreen.scene.finish();
++        let image = self
++            .platform_window
++            .render_scene_to_image(&offscreen.scene, device_size);
++        arena_scope.exit(&cx.element_arena).clear(cx);
++        image
++    }
++
+     /// Borrows the most recently rendered frame's scene, so benchmarks can validate their
+     /// output and report batch counts without cloning it.
+     #[cfg(feature = "bench-support")]
+diff --git a/gpui/src/window/a11y.rs b/gpui/src/window/a11y.rs
+index 05c8190d..c6a60494 100644
+--- a/gpui/src/window/a11y.rs
++++ b/gpui/src/window/a11y.rs
+@@ -221,6 +221,16 @@ impl A11y {
+         self.active_this_frame
+     }
+ 
++    /// Turns the tree off for a frame drawn off screen, returning whether it was on.
++    pub(crate) fn pause(&mut self) -> bool {
++        std::mem::replace(&mut self.active_this_frame, false)
++    }
++
++    /// Restores what [`Self::pause`] returned.
++    pub(crate) fn resume(&mut self, active: bool) {
++        self.active_this_frame = active;
++    }
++
+     pub(crate) fn set_focusable(&mut self, node_id: NodeId, focus_id: FocusId) {
+         self.focus_ids.insert(node_id, focus_id);
+     }
+diff --git a/gpui_apple/src/metal_renderer.rs b/gpui_apple/src/metal_renderer.rs
+index dffe1cb2..54038362 100644
+--- a/gpui_apple/src/metal_renderer.rs
++++ b/gpui_apple/src/metal_renderer.rs
+@@ -5,7 +5,6 @@ use gpui::{
+     AtlasTextureId, Bounds, ContentMask, DevicePixels, PaintSurface, PaintedPath, PrimitiveBatch,
+     ScaledPixels, Scene, Size, quad_depth, quad_depth_scale, size,
+ };
+-#[cfg(any(test, feature = "bench-support", feature = "test-support"))]
+ use image::RgbaImage;
+ use objc2::{Message, rc::Retained, runtime::ProtocolObject};
+ use objc2_core_foundation::{CFRetained, CGSize};
+@@ -27,7 +26,6 @@ use objc2_metal::{
+     MTLResourceOptions, MTLStorageMode, MTLStoreAction, MTLTexture, MTLTextureDescriptor,
+     MTLTextureUsage, MTLViewport,
+ };
+-#[cfg(any(test, feature = "bench-support", feature = "test-support"))]
+ use objc2_metal::{MTLBlitCommandEncoder, MTLOrigin, MTLRegion, MTLSize};
+ use objc2_quartz_core::{CAMetalDrawable, CAMetalLayer};
+ use parking_lot::Mutex;
+@@ -564,7 +562,6 @@ impl MetalRenderer {
+     ///
+     /// Note: This requires a layer-backed renderer. For headless rendering,
+     /// use `render_scene_to_image()` instead.
+-    #[cfg(any(test, feature = "test-support"))]
+     pub fn render_to_image(&mut self, scene: &Scene) -> Result<RgbaImage> {
+         let layer = self
+             .layer
+@@ -584,7 +581,6 @@ impl MetalRenderer {
+     ///
+     /// This is the primary method for headless rendering. It creates an offscreen
+     /// texture, renders the scene to it, and returns the pixel data as an RGBA image.
+-    #[cfg(any(test, feature = "bench-support", feature = "test-support"))]
+     pub fn render_scene_to_image(
+         &mut self,
+         scene: &Scene,
+@@ -601,7 +597,6 @@ impl MetalRenderer {
+ 
+     /// Renders a scene into a new offscreen texture of `size` and reads it
+     /// back, without presenting anything.
+-    #[cfg(any(test, feature = "bench-support", feature = "test-support"))]
+     fn render_offscreen(&mut self, scene: &Scene, size: Size<DevicePixels>) -> Result<RgbaImage> {
+         if size.width.0 <= 0 || size.height.0 <= 0 {
+             anyhow::bail!("Invalid size for render_offscreen: {:?}", size);
+@@ -1317,7 +1312,6 @@ fn new_command_encoder_for_texture(
+     Ok(command_encoder)
+ }
+ 
+-#[cfg(any(test, feature = "bench-support", feature = "test-support"))]
+ fn read_texture_to_image(texture: &ProtocolObject<dyn MTLTexture>) -> Result<RgbaImage> {
+     let width = texture.width() as u32;
+     let height = texture.height() as u32;
+diff --git a/gpui_macos/src/window.rs b/gpui_macos/src/window.rs
+index 6ffa8c18..fc794866 100644
+--- a/gpui_macos/src/window.rs
++++ b/gpui_macos/src/window.rs
+@@ -17,7 +17,6 @@ use gpui::{
+     WindowBackgroundAppearance, WindowBounds, WindowControlArea, WindowKind, WindowParams,
+     WindowVisibility, point, px, size,
+ };
+-#[cfg(any(test, feature = "test-support"))]
+ use image::RgbaImage;
+ 
+ use core_foundation::base::{CFRelease, CFTypeRef};
+@@ -2616,12 +2615,20 @@ impl PlatformWindow for MacWindow {
+         NSBeep()
+     }
+ 
+-    #[cfg(any(test, feature = "test-support"))]
+     fn render_to_image(&self, scene: &gpui::Scene) -> Result<RgbaImage> {
+         let mut this = self.0.lock();
+         this.renderer.render_to_image(scene)
+     }
+ 
++    fn render_scene_to_image(
++        &self,
++        scene: &gpui::Scene,
++        size: gpui::Size<gpui::DevicePixels>,
++    ) -> Result<RgbaImage> {
++        let mut this = self.0.lock();
++        this.renderer.render_scene_to_image(scene, size)
++    }
++
+     fn a11y_init(&self, callbacks: gpui::A11yCallbacks) {
+         let mut lock = self.0.lock();
+ 

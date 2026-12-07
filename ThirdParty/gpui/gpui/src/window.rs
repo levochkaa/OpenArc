@@ -3489,10 +3489,67 @@ impl Window {
     /// Renders the current frame's scene to a texture and returns the pixel data as an RGBA image.
     /// This does not present the frame to screen - useful for visual testing where we want
     /// to capture what would be rendered without displaying it or requiring the window to be visible.
-    #[cfg(any(test, feature = "test-support"))]
     pub fn render_to_image(&self) -> anyhow::Result<image::RgbaImage> {
         self.platform_window
             .render_to_image(&self.rendered_frame.scene)
+    }
+
+    /// Lays out, paints and renders an element into an image of `size` at `scale_factor`, off
+    /// screen: nothing is presented and the window's own frame stays as it was. The element is
+    /// built inside the call, drawn as a root at the image's top left corner, with no input,
+    /// hover or accessibility; element state it reads from the window's last frame is handed
+    /// back after. Call it between frames, as from an event handler or a task.
+    pub fn render_element_to_image(
+        &mut self,
+        size: Size<Pixels>,
+        scale_factor: f32,
+        cx: &mut App,
+        build: impl FnOnce(&mut Window, &mut App) -> AnyElement,
+    ) -> anyhow::Result<image::RgbaImage> {
+        anyhow::ensure!(!draw_in_progress(), "an element is drawn off screen between frames only");
+        let device_size = Size {
+            width: DevicePixels((size.width.0 * scale_factor).ceil() as i32),
+            height: DevicePixels((size.height.0 * scale_factor).ceil() as i32),
+        };
+        anyhow::ensure!(
+            device_size.width.0 > 0 && device_size.height.0 > 0,
+            "an image needs a size"
+        );
+        let arena_scope = ElementArenaScope::enter(&cx.element_arena);
+        let frame = Frame::new(DispatchTree::new(cx.keymap.clone(), cx.actions.clone()));
+        let window_frame = mem::replace(&mut self.next_frame, frame);
+        let window_scale_factor = mem::replace(&mut self.scale_factor, scale_factor);
+        let window_viewport_size = mem::replace(&mut self.viewport_size, size);
+        let a11y_active = self.a11y.pause();
+        let layout_engine = self.layout_engine.as_mut().unwrap();
+        layout_engine.clear();
+        layout_engine.clear_if_scale_factor_changed(scale_factor);
+
+        self.invalidator.set_phase(DrawPhase::Prepaint);
+        let mut element = build(self, cx);
+        element.prepaint_as_root(Point::default(), size.into(), self, cx);
+        self.invalidator.set_phase(DrawPhase::Paint);
+        element.paint(self, cx);
+        self.invalidator.set_phase(DrawPhase::None);
+        drop(element);
+
+        let mut offscreen = mem::replace(&mut self.next_frame, window_frame);
+        self.scale_factor = window_scale_factor;
+        self.viewport_size = window_viewport_size;
+        self.a11y.resume(a11y_active);
+        let layout_engine = self.layout_engine.as_mut().unwrap();
+        layout_engine.clear();
+        layout_engine.clear_if_scale_factor_changed(window_scale_factor);
+        // State the element took from the last frame goes back for the next one to find.
+        self.rendered_frame
+            .element_states
+            .extend(offscreen.element_states.drain());
+        offscreen.scene.finish();
+        let image = self
+            .platform_window
+            .render_scene_to_image(&offscreen.scene, device_size);
+        arena_scope.exit(&cx.element_arena).clear(cx);
+        image
     }
 
     /// Borrows the most recently rendered frame's scene, so benchmarks can validate their
