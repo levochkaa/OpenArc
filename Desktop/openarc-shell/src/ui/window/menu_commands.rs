@@ -109,6 +109,10 @@ pub struct MenuExtras {
     pub supports_notes: bool,
     pub can_export_notes: bool,
     pub stay_on_top: bool,
+    /// The selected Space's place among the Spaces, which its Spaces item ticks.
+    pub selected_space: Option<usize>,
+    /// The Library shows, which Window ▸ Open Library… closes as Close Library.
+    pub library_open: bool,
     /// The window profile's extensions that are on, by ID and name.
     pub extensions: Vec<(String, String)>,
 }
@@ -172,6 +176,11 @@ fn getting_started_url() -> Option<String> {
 impl BrowserWindow {
     /// The menus' state of these commands for this window.
     pub(super) fn menu_extras(&self, window: &Window, cx: &Context<Self>) -> MenuExtras {
+        // Edit's ticks and undo names come from a note editor with the keyboard, and from none without one.
+        if !self.note_editor_has_focus(window, cx) {
+            crate::ui::text_services::set_checks(Default::default(), cx);
+            crate::ui::text_services::set_undo_names(None, None, cx);
+        }
         let shown = self.session.shown_tab();
         let url = shown.map(|tab| tab.url().to_owned()).unwrap_or_default();
         let web_page = {
@@ -206,6 +215,8 @@ impl BrowserWindow {
             stay_on_top: crate::platform::native_view(window)
                 // SAFETY: the window's own view, on the main thread.
                 .is_some_and(|view| unsafe { openarc_native::commands::window_floating(view) }),
+            selected_space: self.session.spaces().iter().position(|candidate| candidate.id == space),
+            library_open: self.library.section.is_some(),
             extensions,
         }
     }

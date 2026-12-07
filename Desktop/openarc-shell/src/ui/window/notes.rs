@@ -155,6 +155,11 @@ impl BrowserWindow {
     }
 
     /// A note tab closing with nothing in its note leaves nothing to restore: it skips the Archive.
+    /// Whether one of the window's note editors has the keyboard.
+    pub(super) fn note_editor_has_focus(&self, window: &Window, cx: &gpui::App) -> bool {
+        self.notes_state.editors.iter().any(|(_, editor, _)| editor.read(cx).contains_focus(window))
+    }
+
     pub(super) fn is_empty_note_tab(&self, tab: &str) -> bool {
         self.note_of_tab(tab).is_some_and(|note| self.notes.note(&note).is_none_or(notes::Note::is_empty))
     }

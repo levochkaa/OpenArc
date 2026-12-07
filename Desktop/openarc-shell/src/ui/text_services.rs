@@ -77,6 +77,16 @@ pub struct TextChecks {
 thread_local! {
     /// The checks of the editor that last had the keyboard, for the menus' ticks.
     static CHECKS: std::cell::Cell<TextChecks> = std::cell::Cell::new(TextChecks::default());
+    /// What Undo and Redo of the editor with the keyboard would undo and redo ("Typing"), for their titles.
+    static UNDO_NAMES: std::cell::Cell<(Option<&'static str>, Option<&'static str>)> =
+        const { std::cell::Cell::new((None, None)) };
+}
+
+/// The focused editor's next undo and redo steps changed: Edit ▸ Undo and Redo name them, as "Undo Typing".
+pub fn set_undo_names(undo: Option<&'static str>, redo: Option<&'static str>, cx: &gpui::App) {
+    if UNDO_NAMES.with(|names| names.replace((undo, redo))) != (undo, redo) {
+        super::app_menu::refresh(cx);
+    }
 }
 
 /// The focused editor's checks changed: the menus tick them.
@@ -94,9 +104,17 @@ fn item(title: &'static str, action: impl Action, selector: &'static str) -> Men
     MenuItem::os_action(title, action, OsAction::Responder(selector))
 }
 
-/// Undo and Redo: a page's own typing goes to the page, the shell's editors undo their own.
+/// Undo and Redo: a page's own typing goes to the page, the shell's editors undo their own, the step named.
 pub fn undo_items() -> [MenuItem; 2] {
-    [item("Undo", Undo, "undo:"), item("Redo", Redo, "redo:")]
+    let (undo, redo) = UNDO_NAMES.with(std::cell::Cell::get);
+    let title = |verb: &str, name: Option<&str>| match name {
+        Some(name) if !name.is_empty() => format!("{verb} {name}"),
+        _ => verb.to_owned(),
+    };
+    [
+        MenuItem::os_action(title("Undo", undo), Undo, OsAction::Responder("undo:")),
+        MenuItem::os_action(title("Redo", redo), Redo, OsAction::Responder("redo:")),
+    ]
 }
 
 pub fn paste_and_match_style() -> MenuItem {

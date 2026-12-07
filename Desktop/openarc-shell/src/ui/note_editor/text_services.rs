@@ -94,6 +94,7 @@ impl NoteEditor {
     fn delete_selection(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let field = self.focused(window);
         let range = self.smart_delete_range(field);
+        self.undo_name = Some("Delete");
         self.delete_range(field, range, cx);
     }
 

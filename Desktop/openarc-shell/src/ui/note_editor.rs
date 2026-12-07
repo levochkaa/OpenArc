@@ -386,6 +386,8 @@ struct Snapshot {
     title: Area,
     body: Area,
     field: Field,
+    /// What the step undoes, as Edit ▸ Undo names it ("Typing", "Paste"); empty for a plain Undo.
+    name: &'static str,
 }
 
 pub struct NoteEditor {
@@ -425,6 +427,8 @@ pub struct NoteEditor {
     /// The note's spelling document, for the words ignored in it.
     spell_tag: i64,
     check_task: Option<Task<()>>,
+    /// The name the next undo step takes, when it is not typing.
+    undo_name: Option<&'static str>,
 }
 
 impl EventEmitter<NoteEditorEvent> for NoteEditor {}
@@ -466,6 +470,7 @@ impl NoteEditor {
             marked: Vec::new(),
             spell_tag: openarc_native::commands::spell_document_tag(),
             check_task: None,
+            undo_name: None,
         }
     }
 
@@ -572,10 +577,11 @@ impl NoteEditor {
     // MARK: Editing
 
     fn snapshot(&mut self, coalesce: bool) {
+        let name = self.undo_name.take().unwrap_or("Typing");
         if coalesce && self.coalescing {
             return;
         }
-        self.undo.push(Snapshot { title: self.title.clone(), body: self.body.clone(), field: self.field });
+        self.undo.push(Snapshot { title: self.title.clone(), body: self.body.clone(), field: self.field, name });
         if self.undo.len() > 200 {
             self.undo.remove(0);
         }
@@ -659,6 +665,7 @@ impl NoteEditor {
 
     /// Changes the body's blocks or marks as one undoable step, keeping the selection.
     fn edit_body(&mut self, cx: &mut Context<Self>, change: impl FnOnce(&mut Document, &Range<usize>)) {
+        self.undo_name.get_or_insert("");
         self.snapshot(false);
         let selection = self.body.selection.clone();
         change(&mut self.body.document, &selection);
@@ -880,6 +887,7 @@ impl NoteEditor {
         self.copy(window, cx);
         let field = self.focused(window);
         let selection = self.smart_delete_range(field);
+        self.undo_name = Some("Cut");
         self.delete_range(field, selection, cx);
     }
 
@@ -891,6 +899,7 @@ impl NoteEditor {
         let text = item.text();
         if field == Field::Title || plain {
             if let Some(text) = text {
+                self.undo_name = Some("Paste");
                 let text = self.smart_paste_text(field, &text);
                 self.replace_selection(field, &text, cx);
             }
@@ -911,6 +920,7 @@ impl NoteEditor {
         let markdown = item.metadata().cloned().or(text.clone());
         if let Some(markdown) = markdown {
             let pasted = Document::from_markdown(&markdown);
+            self.undo_name = Some("Paste");
             self.snapshot(false);
             if pasted.paragraph_count() == 1 {
                 // One line keeps the paragraph it lands in.
@@ -1011,13 +1021,15 @@ impl NoteEditor {
 
     fn undo(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(snapshot) = self.undo.pop() else { return };
-        self.redo.push(Snapshot { title: self.title.clone(), body: self.body.clone(), field: self.field });
+        let name = snapshot.name;
+        self.redo.push(Snapshot { title: self.title.clone(), body: self.body.clone(), field: self.field, name });
         self.restore(snapshot, window, cx);
     }
 
     fn redo(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(snapshot) = self.redo.pop() else { return };
-        self.undo.push(Snapshot { title: self.title.clone(), body: self.body.clone(), field: self.field });
+        let name = snapshot.name;
+        self.undo.push(Snapshot { title: self.title.clone(), body: self.body.clone(), field: self.field, name });
         self.restore(snapshot, window, cx);
     }
 
@@ -1808,6 +1820,11 @@ impl NoteEditor {
         self.paint_marked(bounds.origin, window);
         if has_focus {
             crate::ui::text_services::set_checks(self.checks, cx);
+            crate::ui::text_services::set_undo_names(
+                self.undo.last().map(|step| step.name),
+                self.redo.last().map(|step| step.name),
+                cx,
+            );
         }
         // The caret, in the key window only.
         if active && has_focus {

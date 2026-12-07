@@ -190,7 +190,7 @@ pub fn menus(state: &MenuState) -> Vec<Menu> {
     let [undo, redo] = text_services::undo_items();
     let spaces = state.spaces.iter().enumerate().map(|(index, title)| {
         let title = if title.is_empty() { format!("Space {}", index + 1) } else { title.clone() };
-        MenuItem::action(title, SelectSpace(index))
+        MenuItem::action(title, SelectSpace(index)).checked(state.extra.selected_space == Some(index))
     });
     vec![
         Menu::new("OpenArc").items([
@@ -474,7 +474,7 @@ pub fn menus(state: &MenuState) -> Vec<Menu> {
             MenuItem::separator(),
             MenuItem::action("View Easels…", ViewEasels),
             MenuItem::separator(),
-            MenuItem::action("Open Library…", ViewLibrary),
+            MenuItem::action(if extra.library_open { "Close Library" } else { "Open Library…" }, ViewLibrary),
             MenuItem::action("View Downloads…", ViewDownloads),
             MenuItem::action("View Media…", ViewMedia),
             MenuItem::separator(),
