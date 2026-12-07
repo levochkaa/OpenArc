@@ -3458,6 +3458,7 @@ impl Render for BrowserWindow {
             .children(self.render_toolbar_palette(&theme, window, cx))
             .children(self.render_bookmark_panels(&theme, window, cx))
             .children(self.render_page_drop(cx))
+            .children(self.render_toolbar_page_drop(page_frame, cx))
             .child(self.render_tab_drag_watch(cx))
             .children(library_panel)
             .children(hover_sidebar)

@@ -301,6 +301,29 @@ impl BrowserWindow {
         super::windows::redraw_all(cx);
     }
 
+    /// While the toolbar is customized and something is dragged, a layer over the page: the page takes none of the
+    /// window's own drops, and a bar item let go there leaves the bar as anywhere else.
+    pub(super) fn render_toolbar_page_drop(
+        &self,
+        frame: gpui::Bounds<Pixels>,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
+        (self.bars.customizing && cx.has_active_drag()).then(|| {
+            div()
+                .id("browser.toolbar.page-drop")
+                .absolute()
+                .left(frame.origin.x)
+                .top(frame.origin.y)
+                .w(frame.size.width)
+                .h(frame.size.height)
+                .on_drop(cx.listener(|this, dragged: &DraggedToolbarItem, _, cx| {
+                    cx.stop_propagation();
+                    this.remove_dragged_toolbar_item(dragged, cx);
+                }))
+                .into_any_element()
+        })
+    }
+
     /// The root's drop: a bar item let go anywhere but the bar leaves it, as AppKit's drag that ends without a
     /// destination.
     pub(super) fn toolbar_drop_actions(
