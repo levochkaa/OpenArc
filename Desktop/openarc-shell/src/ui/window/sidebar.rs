@@ -696,9 +696,13 @@ impl BrowserWindow {
                     .child(page),
             );
         }
+        // Pages out of sight are left out, unless assistive technology reads the window: AppKit keeps every Space's
+        // page laid out beside the shown one, so their rows stay in its accessibility tree. The sidebar's edges clip
+        // them from sight and from the pointer.
+        let lays_out_all = window.is_a11y_active();
         for (index, space) in spaces.into_iter().enumerate() {
             let distance = index as f32 - position;
-            if distance.abs() >= 1. {
+            if distance.abs() >= 1. && !lays_out_all {
                 continue;
             }
             let page = self.render_space_page(space, theme, window, cx);

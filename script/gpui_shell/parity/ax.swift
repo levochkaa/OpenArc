@@ -3,6 +3,8 @@
 //
 //   ax list PID [PREFIX]   JSON lines: {"id", "role", "label", "frame": [x, y, w, h]} of every element whose
 //                          identifier starts with PREFIX, in tree order; frames in screen points
+//   ax dump PID [PREFIX]   JSON lines of the same elements with their accessibility structure: role, subrole,
+//                          value, title, description, help and the roles of their ancestors up to the window
 //   ax press PID ID        AXPress on the first element with that identifier
 //   ax showmenu PID ID     AXShowMenu on it: its context menu, as a right click opens it
 //   ax key PID COMBO...    posts each combo (`cmd+s`, `escape`, `cmd+alt+right`) to the process; prints the time
@@ -314,6 +316,41 @@ case "list":
             }
             return true
         }
+    }
+case "dump":
+    let prefix = arguments.count > 3 ? arguments[3] : "browser."
+    func text(_ value: CFTypeRef?) -> Any {
+        switch value {
+        case let string as String: return string
+        case let number as NSNumber: return number
+        case nil: return NSNull()
+        default: return String(describing: value!)
+        }
+    }
+    func dump(_ element: AXUIElement, ancestors: [String], depth: Int) {
+        let role = attribute(element, kAXRoleAttribute) as? String ?? ""
+        if let id = attribute(element, kAXIdentifierAttribute) as? String, id.hasPrefix(prefix) {
+            let entry: [String: Any] = [
+                "id": id,
+                "role": role,
+                "subrole": text(attribute(element, kAXSubroleAttribute)),
+                "value": text(attribute(element, kAXValueAttribute)),
+                "title": text(attribute(element, kAXTitleAttribute)),
+                "description": text(attribute(element, kAXDescriptionAttribute)),
+                "help": text(attribute(element, kAXHelpAttribute)),
+                "ancestors": ancestors,
+                "frame": frame(element) ?? [],
+            ]
+            let data = try! JSONSerialization.data(withJSONObject: entry, options: [.sortedKeys])
+            print(String(data: data, encoding: .utf8)!)
+        }
+        guard depth < 40 else { return }
+        for child in attribute(element, kAXChildrenAttribute) as? [AXUIElement] ?? [] {
+            dump(child, ancestors: ancestors + [role], depth: depth + 1)
+        }
+    }
+    for window in windows {
+        dump(window, ancestors: [], depth: 0)
     }
 case "swipe":
     // A two-finger swipe on a trackpad, posted to the process: a gesture that begins, moves `dx` points sideways

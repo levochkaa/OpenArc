@@ -100,6 +100,13 @@ pub fn window_controls(window: &mut Window, cx: &mut App) -> Option<Div> {
                 .aria_label(
                     ["Close Window", "Minimize Window", "Full Screen"].get(index as usize).copied().unwrap_or_default(),
                 )
+                // Their kinds, which give them the window buttons' subroles.
+                .aria_role_description(
+                    ["close button", "minimize button", "full screen button"]
+                        .get(index as usize)
+                        .copied()
+                        .unwrap_or_default(),
+                )
                 .size(theme::WINDOW_CONTROL_SIZE)
                 .on_mouse_down(MouseButton::Left, {
                     let state = state.clone();

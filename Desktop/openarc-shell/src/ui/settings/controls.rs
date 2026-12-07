@@ -454,6 +454,8 @@ pub fn popup(
         .role(Role::ComboBox)
         .accessibility_id(id)
         .aria_label(label.into())
+        // Its value is the chosen item's title, as `NSPopUpButton`'s is.
+        .aria_value(title.clone())
         .flex_none()
         .w(px((widest + 47.).ceil()))
         .h(px(CONTROL_HEIGHT))

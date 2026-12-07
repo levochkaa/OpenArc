@@ -1,0 +1,224 @@
+macOS accessibility structured as AppKit's controls: a switch is a button with the switch subrole, a toggle's value
+is a number (1 or 0) as `NSButton` gives it, and an element whose explicit role description is AppKit's for a role
+or subrole AccessKit lacks takes it: "scroll area" makes a scroll area, "close button", "minimize button", "full
+screen button" and "zoom button" give the window buttons' subroles. Elements take a role description with
+`aria_role_description` (AccessKit's `role_description`).
+
+diff --git a/gpui/src/elements/div.rs b/gpui/src/elements/div.rs
+index 217e3378..911aa080 100644
+--- a/gpui/src/elements/div.rs
++++ b/gpui/src/elements/div.rs
+@@ -1389,6 +1389,15 @@ pub trait StatefulInteractiveElement: InteractiveElement {
+         self
+     }
+ 
++    /// Set how assistive technology names this element's kind, in place of its
++    /// role's own name (maps to AccessKit's `role_description`). On macOS a
++    /// description AppKit gives a role or subrole AccessKit lacks, such as
++    /// "scroll area" or "close button", also gives the element that role.
++    fn aria_role_description(mut self, description: impl Into<SharedString>) -> Self {
++        self.interactivity().aria.role_description = Some(description.into());
++        self
++    }
++
+     /// Set the keyboard shortcut(s) that activate this element, announced by
+     /// assistive technology (maps to AccessKit's `keyboard_shortcut`).
+     ///
+@@ -2196,6 +2205,7 @@ pub(crate) struct AriaProperties {
+     pub(crate) author_id: Option<SharedString>,
+     pub(crate) label: Option<SharedString>,
+     pub(crate) description: Option<SharedString>,
++    pub(crate) role_description: Option<SharedString>,
+     pub(crate) keyshortcuts: Option<SharedString>,
+     pub(crate) selected: Option<bool>,
+     pub(crate) expanded: Option<bool>,
+@@ -3661,6 +3671,9 @@ impl Interactivity {
+         if let Some(description) = &self.aria.description {
+             node.set_description(description.to_string());
+         }
++        if let Some(role_description) = &self.aria.role_description {
++            node.set_role_description(role_description.to_string());
++        }
+         if let Some(keyshortcuts) = &self.aria.keyshortcuts {
+             node.set_keyboard_shortcut(keyshortcuts.to_string());
+         }
+diff --git a/gpui_macos/src/a11y_naming.rs b/gpui_macos/src/a11y_naming.rs
+index cbc06a61..a4947fa8 100644
+--- a/gpui_macos/src/a11y_naming.rs
++++ b/gpui_macos/src/a11y_naming.rs
+@@ -4,6 +4,10 @@
+ //! title and every element a subrole, so its element class (`AccessKitNode`) takes these methods. AppKit notes once
+ //! per class which attributes it serves, so the class takes them before any client reads an element: a throwaway
+ //! adapter over the window's view makes the class exist first.
++//!
++//! Roles follow AppKit's controls too: a switch is a button with the switch subrole, a toggle's value is a number
++//! (1 or 0, as `NSButton` gives it), and an element whose explicit role description is AppKit's for a role or
++//! subrole AccessKit lacks takes that role (a scroll view's "scroll area") or subrole (the window buttons').
+ 
+ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+ 
+@@ -20,6 +24,24 @@ static SUBROLE: AtomicUsize = AtomicUsize::new(0);
+ static ALLOWED: AtomicUsize = AtomicUsize::new(0);
+ static VALUE: AtomicUsize = AtomicUsize::new(0);
+ static NAMES: AtomicUsize = AtomicUsize::new(0);
++static ROLE: AtomicUsize = AtomicUsize::new(0);
++static ROLE_DESCRIPTION: AtomicUsize = AtomicUsize::new(0);
++static ACCESSIBILITY_VALUE: AtomicUsize = AtomicUsize::new(0);
++
++thread_local! {
++    /// Set while the element's role description is read: the base class derives one from the role and subrole,
++    /// which must then answer AccessKit's own.
++    static READING_DESCRIPTION: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
++}
++
++/// AppKit's roles and subroles for role descriptions AccessKit has no role for, as an element sets them explicitly.
++const ROLES_BY_DESCRIPTION: &[(&str, &str)] = &[("scroll area", "AXScrollArea")];
++const SUBROLES_BY_DESCRIPTION: &[(&str, &str)] = &[
++    ("close button", "AXCloseButton"),
++    ("minimize button", "AXMinimizeButton"),
++    ("full screen button", "AXFullScreenButton"),
++    ("zoom button", "AXZoomButton"),
++];
+ 
+ type Getter = unsafe extern "C-unwind" fn(&AnyObject, Sel) -> *mut AnyObject;
+ type Allowed = unsafe extern "C-unwind" fn(&AnyObject, Sel, Sel) -> bool;
+@@ -64,25 +86,98 @@ extern "C-unwind" fn accessibility_label(this: &AnyObject, _: Sel) -> *mut AnyOb
+     unsafe { label(this) }
+ }
+ 
+-extern "C-unwind" fn accessibility_subrole(this: &AnyObject, _: Sel) -> *mut AnyObject {
++/// Whether `string`, an `NSString` or null, is `text`.
++fn is_text(string: *mut AnyObject, text: &str) -> bool {
++    // SAFETY: a non-null `string` is an `NSString`.
++    !string.is_null() && unsafe { msg_send![&*string, isEqualToString: &*NSString::from_str(text)] }
++}
++
++/// `text` as an autoreleased `NSString`, for a getter to return.
++fn autoreleased(text: &str) -> *mut AnyObject {
++    objc2::rc::Retained::autorelease_return(NSString::from_str(text)).cast()
++}
++
++/// AccessKit's own subrole of the element, null for none.
++fn accesskit_subrole(this: &AnyObject) -> *mut AnyObject {
+     let Some(subrole) = original::<Getter>(&SUBROLE) else {
+         return std::ptr::null_mut();
+     };
+     // SAFETY: AccessKit's own `accessibilitySubrole`, on its element.
+     let answer = unsafe { subrole(this, sel!(accessibilitySubrole)) };
+-    if answer.is_null() {
+-        return answer;
+-    }
+-    // SAFETY: the answer is an `NSString`.
+-    let unknown: bool =
+-        unsafe { msg_send![&*answer, isEqualToString: &*NSString::from_str("AXUnknown")] };
+-    if unknown {
++    if is_text(answer, "AXUnknown") {
+         std::ptr::null_mut()
+     } else {
+         answer
+     }
+ }
+ 
++/// The role or subrole AppKit has for the element's explicit role description, if any.
++fn by_description(
++    this: &AnyObject,
++    table: &'static [(&'static str, &'static str)],
++) -> Option<&'static str> {
++    if READING_DESCRIPTION.with(|reading| reading.get()) {
++        return None;
++    }
++    let description = original::<Getter>(&ROLE_DESCRIPTION)?;
++    READING_DESCRIPTION.with(|reading| reading.set(true));
++    // SAFETY: AccessKit's own `accessibilityRoleDescription`, on its element.
++    let answer = unsafe { description(this, sel!(accessibilityRoleDescription)) };
++    READING_DESCRIPTION.with(|reading| reading.set(false));
++    table
++        .iter()
++        .find(|(description, _)| is_text(answer, description))
++        .map(|(_, found)| *found)
++}
++
++extern "C-unwind" fn accessibility_role(this: &AnyObject, _: Sel) -> *mut AnyObject {
++    let Some(role) = original::<Getter>(&ROLE) else {
++        return std::ptr::null_mut();
++    };
++    // SAFETY: AccessKit's own `accessibilityRole`, on its element.
++    let answer = unsafe { role(this, sel!(accessibilityRole)) };
++    // A switch is a button, as `NSSwitch` is.
++    if is_text(answer, "AXCheckBox") && is_text(accesskit_subrole(this), "AXSwitch") {
++        return autoreleased("AXButton");
++    }
++    if is_text(answer, "AXUnknown")
++        && let Some(role) = by_description(this, ROLES_BY_DESCRIPTION)
++    {
++        return autoreleased(role);
++    }
++    answer
++}
++
++/// A toggle's value as a number, as AppKit's buttons give it, where AccessKit gives a boolean.
++extern "C-unwind" fn accessibility_value(this: &AnyObject, _: Sel) -> *mut AnyObject {
++    let Some(value) = original::<Getter>(&ACCESSIBILITY_VALUE) else {
++        return std::ptr::null_mut();
++    };
++    // SAFETY: AccessKit's own `accessibilityValue`, on its element.
++    let answer = unsafe { value(this, sel!(accessibilityValue)) };
++    if answer.is_null() {
++        return answer;
++    }
++    // SAFETY: `NSNumber`'s booleans are the two shared `CFBoolean`s; a new number is autoreleased.
++    unsafe {
++        let number = objc2::class!(NSNumber);
++        let yes: *mut AnyObject = msg_send![number, numberWithBool: true];
++        let no: *mut AnyObject = msg_send![number, numberWithBool: false];
++        if answer == yes || answer == no {
++            return msg_send![number, numberWithInteger: isize::from(answer == yes)];
++        }
++    }
++    answer
++}
++
++extern "C-unwind" fn accessibility_subrole(this: &AnyObject, _: Sel) -> *mut AnyObject {
++    let answer = accesskit_subrole(this);
++    if !answer.is_null() {
++        return answer;
++    }
++    by_description(this, SUBROLES_BY_DESCRIPTION).map_or(std::ptr::null_mut(), autoreleased)
++}
++
+ /// The legacy entry point the accessibility server reads attributes through: AXDescription is the label, AccessKit
+ /// answers its braille attributes, and the base class every other from its getter.
+ extern "C-unwind" fn attribute_value(
+@@ -225,6 +320,32 @@ pub(crate) fn adopt() {
+             ),
+             Ordering::Relaxed,
+         );
++        let description =
++            objc2::ffi::class_getInstanceMethod(class, sel!(accessibilityRoleDescription));
++        if !description.is_null() {
++            ROLE_DESCRIPTION.store(
++                objc2::ffi::method_getImplementation(description).map_or(0, |imp| imp as usize),
++                Ordering::Relaxed,
++            );
++        }
++        let role: extern "C-unwind" fn(&AnyObject, Sel) -> *mut AnyObject = accessibility_role;
++        ROLE.store(
++            replace(
++                sel!(accessibilityRole),
++                std::mem::transmute::<_, Imp>(role),
++                c"@@:",
++            ),
++            Ordering::Relaxed,
++        );
++        let value: extern "C-unwind" fn(&AnyObject, Sel) -> *mut AnyObject = accessibility_value;
++        ACCESSIBILITY_VALUE.store(
++            replace(
++                sel!(accessibilityValue),
++                std::mem::transmute::<_, Imp>(value),
++                c"@@:",
++            ),
++            Ordering::Relaxed,
++        );
+         let allowed: extern "C-unwind" fn(&AnyObject, Sel, Sel) -> bool = is_selector_allowed;
+         ALLOWED.store(
+             replace(

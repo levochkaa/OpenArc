@@ -398,6 +398,8 @@ impl Render for SettingsWindow {
                 div()
                     .id(SharedString::from(format!("browser.settings.{}", pane.id())))
                     .role(Role::ScrollView)
+                    // A scroll area, as the pane's `NSScrollView` reads.
+                    .aria_role_description("scroll area")
                     .accessibility_id(SharedString::from(format!("browser.settings.{}", pane.id())))
                     .absolute()
                     .top(px(controls::TOOLBAR_HEIGHT))

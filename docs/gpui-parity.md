@@ -1359,9 +1359,21 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   window buttons (`browser.window.control.0`–`2`: Close Window, Minimize Window, Full Screen), the command bar's
   field (`browser.command.query`, Search or Enter URL...), the Easel's tools by their titles. A control's label is its
   AXDescription with no AXTitle, and an element without a subrole has none, as AppKit's controls give them (GPUI patch
-  0022 over AccessKit's element class; the main window's buttons compared element by element). Left: Settings'
-  switches are check boxes where AppKit's are buttons, the command bar's rows are buttons where AppKit's are table cells, the other Spaces' rows are not in
-  the tree while their Space is off screen, and help texts (the search menu's) are not given.
+  0022 over AccessKit's element class; the main window's buttons compared element by element). Roles, subroles and
+  values follow AppKit's (GPUI patch 0024): Settings' switches are buttons with the switch subrole and a value of 1
+  or 0, as `NSSwitch` reads; pop-up buttons give the chosen item's title as their value and the command bar's field
+  its text; the window buttons have the close, minimize and full screen subroles; Settings' pane and the command
+  bar's list are scroll areas (an element's role description, "scroll area", gives the role AccessKit lacks), the
+  list a table whose rows hold a cell with the row's button, as AppKit's table reads. Help texts are given where
+  AppKit's controls have a tooltip or help: the search menu's, a page row's address in the command bar, the Easel's
+  tools ("Select (V)"), capture and Share buttons. While assistive technology reads the window, every Space's page
+  is laid out beside the shown one, clipped by the sidebar, so the other Spaces' rows stay in the tree as AppKit's
+  do. Compared with `ax dump` (`script/gpui_shell/parity/ax.swift`: role, subrole, value, title, description, help
+  and ancestors of every identified element) in both copies, at rest, with the command bar open and in Settings ▸
+  General. Left: the command bar's rows are identified by their place (`browser.command.suggestion.0`) where AppKit
+  names them by kind and address; a push button with a title (Update Now) gives it as its description where AppKit
+  gives it as its title; the sidebar's lists are not scroll areas; AppKit's grouping views (`browser.window.chrome`,
+  `browser.sidebar`, `browser.content`) have no GPUI counterpart.
 
 ## What GPUI gives and what it lacks
 

@@ -377,11 +377,18 @@ impl CommandBar {
         };
         let glyph = symbol(symbol_name, 14., Weight::Regular);
         let arrow = symbol("arrow.right", 13., Weight::Medium);
+        // The row's detail, which AppKit gives as its help.
+        let help = match suggestion {
+            Suggestion::Open { detail, .. } | Suggestion::Note { detail, .. } => detail.clone(),
+            Suggestion::Command { detail, .. } => Some(detail.clone()).filter(|detail| !detail.is_empty()),
+            Suggestion::SwitchToTab { .. } => None,
+        };
         div()
             .id(("suggestion", index))
             .role(Role::Button)
             .accessibility_id(format!("browser.command.suggestion.{index}"))
             .aria_label(title.clone())
+            .when_some(help, |row, help| row.aria_description(help))
             .relative()
             .h(ROW_HEIGHT)
             .flex_none()
@@ -811,6 +818,10 @@ impl Render for CommandBar {
                                     .role(Role::Button)
                                     .accessibility_id("browser.command.search-menu")
                                     .aria_label(crate::ui::settings::strings::t("browser.command_bar.search_menu"))
+                                    // Its tooltip's text, which AppKit gives as its help.
+                                    .aria_description(crate::ui::settings::strings::t(
+                                        "browser.command_bar.search_menu",
+                                    ))
                                     .on_mouse_down(
                                         gpui::MouseButton::Left,
                                         cx.listener(|this, _, window, cx| {
@@ -833,6 +844,7 @@ impl Render for CommandBar {
                             .role(Role::TextInput)
                             .accessibility_id("browser.command.query")
                             .aria_label("Search or Enter URL...")
+                            .aria_value(self.input.read(cx).text().to_owned())
                             .absolute()
                             .left(FIELD_LEADING + SYMBOL_WIDTH + ROW_CONTENT_SPACING)
                             .right(FIELD_LEADING)
@@ -853,16 +865,47 @@ impl Render for CommandBar {
             .children(answer)
             .when(!rows.is_empty(), |panel| {
                 panel.child(
+                    // A scroll area holding a table of one column, a row's button in its cell, as AppKit's table
+                    // reads to assistive technology.
                     div()
                         .id("browser.command.suggestion-scroll")
+                        .role(Role::ScrollView)
+                        .aria_role_description("scroll area")
+                        .accessibility_id("browser.command.suggestion-scroll")
                         .mx(OUTER_PADDING * 2.)
                         .h(list_height(rows.len().min(MAXIMUM_VISIBLE_SUGGESTIONS)))
                         .overflow_y_scroll()
                         .py(LIST_INSET)
-                        .flex()
-                        .flex_col()
-                        .gap(ROW_SPACING)
-                        .children(rows),
+                        .child(
+                            div()
+                                .id("browser.command.suggestions")
+                                .role(Role::Table)
+                                .accessibility_id("browser.command.suggestions")
+                                .aria_row_count(rows.len())
+                                .aria_column_count(1)
+                                .flex()
+                                .flex_col()
+                                .gap(ROW_SPACING)
+                                .children(rows.into_iter().enumerate().map(|(index, row)| {
+                                    div()
+                                        .id(("suggestion-row", index))
+                                        .role(Role::Row)
+                                        .aria_row_index(index)
+                                        .flex_none()
+                                        .flex()
+                                        .flex_col()
+                                        .child(
+                                            div()
+                                                .id(("suggestion-cell", index))
+                                                .role(Role::Cell)
+                                                .aria_row_index(index)
+                                                .aria_column_index(0)
+                                                .flex()
+                                                .flex_col()
+                                                .child(row),
+                                        )
+                                })),
+                        ),
                 )
             })
             .when(rows_empty, |panel| panel.pb(OUTER_PADDING * if self.answer.is_some() { 2. } else { 1. }))

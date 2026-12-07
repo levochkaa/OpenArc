@@ -1389,6 +1389,15 @@ pub trait StatefulInteractiveElement: InteractiveElement {
         self
     }
 
+    /// Set how assistive technology names this element's kind, in place of its
+    /// role's own name (maps to AccessKit's `role_description`). On macOS a
+    /// description AppKit gives a role or subrole AccessKit lacks, such as
+    /// "scroll area" or "close button", also gives the element that role.
+    fn aria_role_description(mut self, description: impl Into<SharedString>) -> Self {
+        self.interactivity().aria.role_description = Some(description.into());
+        self
+    }
+
     /// Set the keyboard shortcut(s) that activate this element, announced by
     /// assistive technology (maps to AccessKit's `keyboard_shortcut`).
     ///
@@ -2196,6 +2205,7 @@ pub(crate) struct AriaProperties {
     pub(crate) author_id: Option<SharedString>,
     pub(crate) label: Option<SharedString>,
     pub(crate) description: Option<SharedString>,
+    pub(crate) role_description: Option<SharedString>,
     pub(crate) keyshortcuts: Option<SharedString>,
     pub(crate) selected: Option<bool>,
     pub(crate) expanded: Option<bool>,
@@ -3660,6 +3670,9 @@ impl Interactivity {
         }
         if let Some(description) = &self.aria.description {
             node.set_description(description.to_string());
+        }
+        if let Some(role_description) = &self.aria.role_description {
+            node.set_role_description(role_description.to_string());
         }
         if let Some(keyshortcuts) = &self.aria.keyshortcuts {
             node.set_keyboard_shortcut(keyshortcuts.to_string());

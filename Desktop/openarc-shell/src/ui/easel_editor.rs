@@ -2978,6 +2978,8 @@ impl EaselView {
                     candidate == tool,
                     dark,
                 )
+                // The system's tooltip, which AppKit gives as its help too.
+                .aria_description(tooltip.clone())
                 .child(self.tool_tip(tooltip))
                 .left(px(x))
                 .when(shows_key, |button| {
@@ -3006,6 +3008,7 @@ impl EaselView {
                 false,
                 dark,
             )
+            .aria_description("Capture Part of a Page")
             .child(self.tool_tip("Capture Part of a Page".to_owned()))
             .left(px(x + 5.))
             .on_click(cx.listener(|_, _, _, cx| cx.emit(EaselEvent::Capture))),
@@ -3019,6 +3022,7 @@ impl EaselView {
             .w(px(PANEL_HEIGHT))
             .child(
                 tool_button("browser.easel.share".to_owned(), "person.crop.circle.badge.plus", "Share", false, dark)
+                    .aria_description("Share")
                     .child(self.tool_tip("Share".to_owned()))
                     .left(px(3.))
                     .on_click(cx.listener(|this, event: &gpui::ClickEvent, window, cx| {
