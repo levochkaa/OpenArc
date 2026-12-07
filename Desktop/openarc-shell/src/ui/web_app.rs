@@ -150,6 +150,7 @@ pub fn open(configuration: WebAppConfiguration, engine: Rc<dyn PageEngine>, acti
                 true
             });
             crate::platform::hide_system_window_buttons(window);
+            crate::platform::exclude_from_windows_menu(window);
             if !activate {
                 crate::platform::send_to_back(window);
             }
@@ -217,10 +218,16 @@ fn set_menus(configuration: &WebAppConfiguration, cx: &mut App) {
             // AppKit adds Minimize All and Zoom All as their Option alternates.
             MenuItem::os_action("Minimize Window", crate::ui::window::MinimizeWindow, OsAction::Minimize),
             MenuItem::os_action("Zoom", crate::ui::window::ZoomWindow, OsAction::Zoom),
+            // In Window, after the system's Fill and Center (`keep_full_screen_after_center`), as the AppKit
+            // interface's installed site has it.
+            MenuItem::os_action("Enter Full Screen", crate::ui::window::EnterFullScreen, OsAction::ToggleFullScreen),
             MenuItem::separator(),
             MenuItem::os_action("Bring All to Front", crate::ui::window::BringAllToFront, OsAction::BringAllToFront),
         ]),
     ]);
+    openarc_native::leave_writing_tools();
+    #[cfg(target_os = "macos")]
+    openarc_native::keep_full_screen_after_center();
 }
 
 /// One page of the app: the site's, or one it opened over it.
@@ -413,6 +420,8 @@ impl WebApp {
             let title =
                 if shown.title.trim().is_empty() { self.configuration.name.clone() } else { shown.title.clone() };
             window.set_window_title(&title);
+            // GPUI lists a window in the Window menu again as it names it.
+            crate::platform::exclude_from_windows_menu(window);
         }
         cx.notify();
     }

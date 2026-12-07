@@ -226,6 +226,72 @@ void oa_native_hide_window_buttons(void* view) {
   }
 }
 
+/// Leaves the window holding `view` out of the Window menu's list, as AppKit leaves an installed site's borderless
+/// window out, with the separator AppKit put above the list when it listed the window.
+void oa_native_exclude_from_windows_menu(void* view) {
+  NSWindow* window = ((__bridge NSView*)view).window;
+  window.excludedFromWindowsMenu = YES;
+  [NSApp removeWindowsItem:window];
+  NSMenu* menu = NSApp.windowsMenu;
+  if (menu.itemArray.lastObject.isSeparatorItem) {
+    [menu removeItem:menu.itemArray.lastObject];
+  }
+}
+
+static NSInteger OpenArcCenterItemIndex(NSMenu* menu) {
+  for (NSMenuItem* item in menu.itemArray) {
+    if ([NSStringFromSelector(item.action) isEqualToString:@"_zoomCenter:"]) {
+      return [menu indexOfItem:item];
+    }
+  }
+  return -1;
+}
+
+static void OpenArcPlaceFullScreenItem(void) {
+  NSMenu* menu = NSApp.windowsMenu;
+  NSMenuItem* full_screen = nil;
+  for (NSMenuItem* item in menu.itemArray) {
+    if (item.action == @selector(toggleFullScreen:) && !item.hidden) {
+      full_screen = item;
+    }
+  }
+  const NSInteger center = OpenArcCenterItemIndex(menu);
+  if (!full_screen || center < 0 || [menu indexOfItem:full_screen] == center + 1) {
+    return;
+  }
+  [menu removeItem:full_screen];
+  [menu insertItem:full_screen atIndex:OpenArcCenterItemIndex(menu) + 1];
+}
+
+/// Keeps the Window menu's Enter Full Screen right after the system's Fill and Center, where AppKit puts it in a menu
+/// bar whose View menu has none: the system adds those items to the menu after the app sets it, several in a row,
+/// so the item moves once they are all in.
+void oa_native_keep_full_screen_after_center(void) {
+  static id observer;
+  static BOOL pending;
+  void (^place_soon)(void) = ^{
+    if (pending) {
+      return;
+    }
+    pending = YES;
+    dispatch_async(dispatch_get_main_queue(), ^{
+      pending = NO;
+      OpenArcPlaceFullScreenItem();
+    });
+  };
+  if (!observer) {
+    observer = [NSNotificationCenter.defaultCenter addObserverForName:NSMenuDidAddItemNotification
+                                                               object:nil
+                                                                queue:nil
+                                                           usingBlock:^(NSNotification* note) {
+                                                             if (note.object == NSApp.windowsMenu) {
+                                                               place_soon();
+                                                             }
+                                                           }];
+  }
+  place_soon();
+}
+
 /// The window's close button, as a click on the system's: the window may refuse.
 void oa_native_perform_close(void* view) {
   [((__bridge NSView*)view).window performClose:nil];
@@ -1069,9 +1135,15 @@ static BOOL OAIsWritingToolsItem(NSMenuItem* item) {
   return NO;
 }
 
+// Off in an installed site's app, whose menus leave Writing Tools where AppKit adds it.
+static BOOL OAWritingToolsAfterFind = YES;
+
 /// Puts Writing Tools right after Find, where AppKit puts it in an Edit menu whose items have its own actions: in the
 /// shell's it lands at the end, after a separator of its own, which goes.
 static void OAPlaceWritingTools(void) {
+  if (!OAWritingToolsAfterFind) {
+    return;
+  }
   for (NSMenuItem* top in NSApp.mainMenu.itemArray) {
     NSMenu* menu = top.submenu;
     NSInteger tools = -1, find = -1;
@@ -1121,6 +1193,12 @@ void oa_native_place_writing_tools(void) {
   dispatch_async(dispatch_get_main_queue(), ^{
     OAPlaceWritingTools();
   });
+}
+
+/// Leaves Writing Tools at the end of the Edit menu, after a separator, as AppKit adds it there to an installed site's
+/// menus.
+void oa_native_leave_writing_tools(void) {
+  OAWritingToolsAfterFind = NO;
 }
 
 /// Full screen is Control-Command-F: AppKit gives its item Globe-F as the menus are set, so the shortcut is set again

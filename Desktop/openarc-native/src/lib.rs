@@ -38,6 +38,7 @@ mod ffi {
         pub fn oa_native_reduce_motion() -> bool;
         pub fn oa_native_order_windows_menu();
         pub fn oa_native_place_writing_tools();
+        pub fn oa_native_leave_writing_tools();
         pub fn oa_native_window_number(view: *mut c_void) -> std::ffi::c_long;
         pub fn oa_native_window_number_at(x: f64, y: f64) -> std::ffi::c_long;
         pub fn oa_native_set_app_appearance(preference: *const std::ffi::c_char);
@@ -55,6 +56,8 @@ mod ffi {
         ) -> *mut u8;
         pub fn oa_native_free(bytes: *mut c_void);
         pub fn oa_native_hide_window_buttons(view: *mut c_void);
+        pub fn oa_native_exclude_from_windows_menu(view: *mut c_void);
+        pub fn oa_native_keep_full_screen_after_center();
         pub fn oa_native_fetch(url: *const std::ffi::c_char, length: *mut usize) -> *mut u8;
         pub fn oa_native_request(
             method: *const std::ffi::c_char,
@@ -296,6 +299,16 @@ pub fn order_windows_menu() {
     };
 }
 
+/// macOS: stops `place_writing_tools` for good, for an installed site's menus, where AppKit leaves Writing Tools at
+/// the end of Edit. Elsewhere a no-op.
+pub fn leave_writing_tools() {
+    #[cfg(target_os = "macos")]
+    // SAFETY: no arguments; called on the main thread.
+    unsafe {
+        ffi::oa_native_leave_writing_tools()
+    };
+}
+
 /// macOS: puts the Edit menu's Writing Tools, which AppKit adds by itself, right after Find, as in the AppKit
 /// interface's menu, for menus just set and whenever AppKit adds it again. Elsewhere a no-op.
 pub fn place_writing_tools() {
@@ -378,6 +391,24 @@ pub fn symbol_image(name: &str, point_size: f64, weight: f64, scale: f64) -> Opt
 pub unsafe fn hide_window_buttons(view: *mut std::ffi::c_void) {
     // SAFETY: the caller vouches for the view.
     unsafe { ffi::oa_native_hide_window_buttons(view) }
+}
+
+/// macOS: leaves the window holding `view` out of the Window menu's list of windows.
+///
+/// # Safety
+///
+/// `view` must be a live NSView in a window, on the main thread.
+#[cfg(target_os = "macos")]
+pub unsafe fn exclude_from_windows_menu(view: *mut std::ffi::c_void) {
+    // SAFETY: the caller vouches for the view.
+    unsafe { ffi::oa_native_exclude_from_windows_menu(view) }
+}
+
+/// macOS: keeps the Window menu's Enter Full Screen right after the system's Fill and Center. Main thread only.
+#[cfg(target_os = "macos")]
+pub fn keep_full_screen_after_center() {
+    // SAFETY: no arguments; the caller is on the main thread.
+    unsafe { ffi::oa_native_keep_full_screen_after_center() }
 }
 
 /// macOS: closes the window holding `view` as its close button does.

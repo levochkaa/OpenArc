@@ -295,6 +295,16 @@ pub fn hide_system_window_buttons(window: &Window) {
     let _ = window;
 }
 
+/// Leaves the window out of the Window menu's list (macOS), as an installed site's window is.
+pub fn exclude_from_windows_menu(window: &Window) {
+    #[cfg(target_os = "macos")]
+    if let Some(view) = ns_view(window) {
+        // SAFETY: the view belongs to a live window, on the main thread.
+        unsafe { openarc_native::exclude_from_windows_menu(view) };
+    }
+    let _ = window;
+}
+
 /// Where a context menu shows: the window's view (macOS), taken before the menu opens.
 #[derive(Clone, Copy)]
 pub struct MenuAnchor(#[cfg_attr(not(target_os = "macos"), allow(dead_code))] *mut c_void);
