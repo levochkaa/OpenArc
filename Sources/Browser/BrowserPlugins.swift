@@ -504,18 +504,23 @@ struct BrowserPlugin: Equatable {
             try saveStorage(name, all)
             return ["ok": true]
         case "secrets.get":
-            return ["value": Self.keychainRead(service: "OpenArc plugin \(name)", account: key) as Any? ?? NSNull()]
+            return ["value": Self.keychainRead(service: secretsService(name), account: key) as Any? ?? NSNull()]
         case "secrets.set":
-            Self.keychainWrite(service: "OpenArc plugin \(name)", account: key, value: params["value"] as? String ?? "")
+            Self.keychainWrite(service: secretsService(name), account: key, value: params["value"] as? String ?? "")
             return ["ok": true]
         case "secrets.delete":
-            Self.keychainWrite(service: "OpenArc plugin \(name)", account: key, value: nil)
+            Self.keychainWrite(service: secretsService(name), account: key, value: nil)
             return ["ok": true]
         case "net.fetch":
             return try await fetch(params, manifest: manifest)
         default:
             throw BrowserAgentError("\(method) isn't available.")
         }
+    }
+
+    /// A plugin's own Keychain items: a copy with a runtime suffix keeps its own, as its settings' secrets do.
+    private func secretsService(_ name: String) -> String {
+        BrowserRuntimeIdentity.keychainService("OpenArc plugin \(name)")
     }
 
     private func tab(withID id: String) -> [String: Any]? {
