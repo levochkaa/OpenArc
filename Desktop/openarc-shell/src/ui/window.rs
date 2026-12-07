@@ -484,6 +484,7 @@ pub struct BrowserWindow {
     pane_drag: Option<(String, Option<String>)>,
     /// A sidebar tab held over the page: where it would join it.
     page_drop: Option<split::PageDrop>,
+    page_aside: split::PageAside,
     /// The tab switcher while Control is held after Control-Tab, and the pictures of the tabs it shows.
     tab_switcher: Option<crate::ui::tab_switcher::TabSwitcher>,
     tab_previews: switcher::TabPreviews,
@@ -687,6 +688,7 @@ impl BrowserWindow {
             expanded_split_pane: None,
             pane_drag: None,
             page_drop: None,
+            page_aside: Default::default(),
             tab_switcher: None,
             tab_previews: Default::default(),
             peek: Default::default(),
@@ -2735,6 +2737,8 @@ impl BrowserWindow {
         let height = window_height - self.page_top() - self.content_edge();
         // Behind a Peek card the page steps back about its middle, its view scaled by the compositor.
         let behind = self.peek_page_behind(width, height);
+        // A page not split moves aside for a tab held over it, clipped as it goes.
+        let aside = self.page_aside.clip(width, height);
         let page = self.session.shown_tab().and_then(|tab| self.pages.get(tab.id())).map(|live| {
             let (inset, scale) = behind.map_or((point(px(0.), px(0.)), 1.), |(inset, scale, _)| (inset, scale));
             live.surface.set_scale(scale, cx);
@@ -2771,9 +2775,10 @@ impl BrowserWindow {
             div()
                 .size_full()
                 .when(!fills, |frame| frame.rounded(theme::CONTENT_RADIUS))
-                // A page view is never clipped here: a clip that changes as the page moves would resize it.
+                // A page view is never clipped here: a clip that changes as the page moves would resize it. A page
+                // moved aside for a held tab has a clip of its own, and the place it left shows the window.
                 .when(page.is_none(), |frame| frame.overflow_hidden())
-                .bg(theme.content_background)
+                .when(aside.is_none(), |frame| frame.bg(theme.content_background))
                 // The page's shadow: 25 % black, a Gaussian of 3 pt, offset 1 pt, upward as a layer of an unflipped
                 // view takes it.
                 .shadow(vec![gpui::BoxShadow {
@@ -2787,7 +2792,24 @@ impl BrowserWindow {
                     (_, Some(note)) => frame.child(note),
                     (Some(page), None) => frame
                         .relative()
-                        .child(div().absolute().top(px(0.)).bottom(px(0.)).left(-shift).w(width).child(page))
+                        .map(|frame| match aside {
+                            // Aside, the page keeps its size at its clip's top left and the clip takes the frame's
+                            // corners.
+                            Some(clip) => frame.child(
+                                div()
+                                    .absolute()
+                                    .left(clip.origin.x)
+                                    .top(clip.origin.y)
+                                    .w(clip.size.width)
+                                    .h(clip.size.height)
+                                    .overflow_hidden()
+                                    .bg(theme.content_background)
+                                    .child(div().absolute().left(-shift).top(px(0.)).w(width).h(height).child(page))
+                                    .when(!fills, |clip| clip.child(rounded_corners(corners))),
+                            ),
+                            None => frame
+                                .child(div().absolute().top(px(0.)).bottom(px(0.)).left(-shift).w(width).child(page)),
+                        })
                         // Stepped back, the page dims over its frame's background and keeps its rounded corners.
                         .children(behind.map(|(inset, scale, opacity)| {
                             let dim = gpui::Rgba { a: 1. - opacity, ..theme.content_background };
@@ -3043,6 +3065,10 @@ impl Render for BrowserWindow {
         // A drag let go or given up leaves no drop zone behind.
         if self.page_drop.is_some() && !cx.has_active_drag() {
             self.page_drop = None;
+            self.update_page_aside();
+        }
+        if self.page_aside.is_running() {
+            window.request_animation_frame();
         }
         self.renders += 1;
         self.sidebar_on_right = crate::ui::settings::prefs::sidebar_on_right();
@@ -3285,6 +3311,7 @@ impl Render for BrowserWindow {
                 let drop = over_page.then(|| this.page_drop_at(&tab, event.event.position)).flatten();
                 if this.page_drop != drop {
                     this.page_drop = drop;
+                    this.update_page_aside();
                 }
                 cx.notify();
             }))

@@ -1022,6 +1022,12 @@ SCENARIO: list[dict] = [
      "capture": "window", "settle": 1.0},
     {"name": "archive-section", "press": "browser.library.section.archive", "settle": 1.0},
     {"name": "archive-restored", "press_label_only": "Orange", "settle": 1.5},
+    # A Today tab held over the right half of a page not split: the page slides to the left half, keeping its size
+    # and clipped, and the place it left is outlined; let go, the two pages share the window (run by name: it makes a
+    # Split View). Option held, the press selects nothing, so the page under the tab stays the one shown.
+    {"name": "page-aside", "drag": "browser.sidebar.tab.", "label": "Violet", "by": [760, 0], "hold": True,
+     "hold_for": 0.8, "slow": True, "alt": True, "settle": 1.0, "pointer": True, "drag_extras": True},
+    {"name": "page-aside-dropped", "settle": 1.5, "pointer": True, "drag_extras": True},
     # Open in Split View: Orange beside the page shown, focused; then ⌘W closes that pane.
     {"name": "split-open", "menu": "browser.sidebar.tab.", "label": "Orange", "choose": "Open in Split View",
      "right_click": True, "settle": 2.0, "pointer": True},

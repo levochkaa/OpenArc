@@ -1566,14 +1566,17 @@ impl BrowserWindow {
                 this.show_tab_menu(&menu_tab, event.position, window, cx);
             })
         })
-        // Starting to drag a tab shows it, as AppKit's drag does; a cancelled drop leaves it shown.
+        // Starting to drag a tab shows it, as AppKit's press does; a cancelled drop leaves it shown. A press with a
+        // modifier key held selects nothing there, so such a drag leaves the page shown, which then moves aside for
+        // the tab.
         .on_drag(dragged, {
             let browser = cx.entity().downgrade();
             move |dragged, _, window, cx| {
                 let tab = dragged.tab.clone();
+                let modified = window.modifiers().modified();
                 browser
                     .update(cx, |this, cx| {
-                        if this.session.shown_tab().is_none_or(|shown| shown.id() != tab) {
+                        if !modified && this.session.shown_tab().is_none_or(|shown| shown.id() != tab) {
                             this.select_tab(&tab, window, cx);
                         }
                     })

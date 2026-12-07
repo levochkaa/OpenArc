@@ -13,6 +13,7 @@ use openarc_core::sync::model::{CoreTabSplitGroup, CoreTabSplitOrientation};
 use super::{BrowserWindow, PageCommand};
 use crate::ui::{
     chrome_button::{ButtonStyle, PressEffect, chrome_button},
+    motion::{Animated, Curve},
     symbols::{Weight, symbol},
     theme::{self, Theme},
 };
@@ -42,6 +43,18 @@ impl PageDropEdge {
         match self {
             Self::Leading | Self::Trailing => CoreTabSplitOrientation::Horizontal,
             Self::Top | Self::Bottom => CoreTabSplitOrientation::Vertical,
+        }
+    }
+
+    /// The place a page moved aside leaves in `pane` for the dropped tab: half of it, less a gap, on this side.
+    fn place(self, pane: Bounds<f32>, gap: f32) -> Bounds<f32> {
+        let (w, h) = ((pane.size.width - gap) / 2., (pane.size.height - gap) / 2.);
+        let (right, bottom) = (pane.origin.x + pane.size.width, pane.origin.y + pane.size.height);
+        match self {
+            Self::Leading => Bounds::new(pane.origin, size(w, pane.size.height)),
+            Self::Trailing => Bounds::new(point(right - w, pane.origin.y), size(w, pane.size.height)),
+            Self::Top => Bounds::new(pane.origin, size(pane.size.width, h)),
+            Self::Bottom => Bounds::new(point(pane.origin.x, bottom - h), size(pane.size.width, h)),
         }
     }
 
@@ -89,6 +102,54 @@ pub struct PageDrop {
     pub orientation: CoreTabSplitOrientation,
     /// In window coordinates.
     pub preview: Bounds<Pixels>,
+    /// Over a page not split: the side the tab takes, the page moving aside to the other half.
+    pub aside: Option<PageDropEdge>,
+}
+
+/// The curve a page moves aside on and back: 0.2 s, timing (0.2, 0.9, 0.3, 1).
+const PAGE_ASIDE: Curve = Curve::Bezier { duration: 0.2, x1: 0.2, y1: 0.9, x2: 0.3, y2: 1. };
+
+/// A page not split moving aside for a tab held over it, as AppKit's `movePageAsideForDrop`: the side the tab takes,
+/// kept while the page comes back, and how far the page has gone, 0 at rest and 1 aside.
+pub(super) struct PageAside {
+    edge: Option<PageDropEdge>,
+    progress: Animated,
+}
+
+impl Default for PageAside {
+    fn default() -> Self {
+        Self { edge: None, progress: Animated::new(0.) }
+    }
+}
+
+impl PageAside {
+    /// Where the page shows in its `width` by `height` frame, keeping its size: its clip's frame, from the whole
+    /// frame at rest to the other half, a pane gap away, aside (`pageAsideFrame`). The page sits at the clip's top
+    /// left. None at rest.
+    pub(super) fn clip(&self, width: Pixels, height: Pixels) -> Option<Bounds<Pixels>> {
+        let edge = self.edge?;
+        let progress = self.progress.value();
+        if progress == 0. && self.progress.target() == 0. {
+            return None;
+        }
+        let gap = theme::CONTENT_EDGE_INSET;
+        let (half_width, half_height) = ((width - gap) / 2., (height - gap) / 2.);
+        let aside = match edge {
+            PageDropEdge::Leading => Bounds::new(point(width - half_width, px(0.)), size(half_width, height)),
+            PageDropEdge::Trailing => Bounds::new(point(px(0.), px(0.)), size(half_width, height)),
+            PageDropEdge::Top => Bounds::new(point(px(0.), height - half_height), size(width, half_height)),
+            PageDropEdge::Bottom => Bounds::new(point(px(0.), px(0.)), size(width, half_height)),
+        };
+        let between = |from: Pixels, to: Pixels| from + (to - from) * progress;
+        Some(Bounds::new(
+            point(between(px(0.), aside.origin.x), between(px(0.), aside.origin.y)),
+            size(between(width, aside.size.width), between(height, aside.size.height)),
+        ))
+    }
+
+    pub(super) fn is_running(&self) -> bool {
+        self.progress.is_running()
+    }
 }
 
 /// The sizes as fractions of the room the panes share: the group's own when they fit, else equal shares.
@@ -243,6 +304,7 @@ impl BrowserWindow {
                     area.origin + point(px(pane.origin.x), px(pane.origin.y)),
                     size(px(pane.size.width), px(pane.size.height)),
                 ),
+                aside: None,
             });
         };
         if split.as_ref().is_some_and(|group| group.orientation != edge.orientation())
@@ -251,7 +313,10 @@ impl BrowserWindow {
         {
             return None;
         }
-        let half = edge.half(pane);
+        // A page not split moves aside, leaving its place for the tab: half of it less a pane gap.
+        let aside = split.is_none().then_some(edge);
+        let half =
+            if aside.is_some() { edge.place(pane, f32::from(theme::CONTENT_EDGE_INSET)) } else { edge.half(pane) };
         Some(PageDrop {
             anchor,
             replaces: false,
@@ -265,12 +330,32 @@ impl BrowserWindow {
                 area.origin + point(px(half.origin.x), px(half.origin.y)),
                 size(px(half.size.width), px(half.size.height)),
             ),
+            aside,
         })
+    }
+
+    /// The page moves aside for the held tab's drop zone, or back once none is left: AppKit's
+    /// `movePageAsideForDrop`, on its own curve, at once with reduced motion.
+    pub(super) fn update_page_aside(&mut self) {
+        let edge = self.page_drop.as_ref().and_then(|drop| drop.aside);
+        match edge {
+            Some(edge) => {
+                if self.page_aside.edge != Some(edge) && self.page_aside.progress.value() > 0. {
+                    // Another side: the page goes there from where it shows.
+                    self.page_aside.progress.jump(0.);
+                }
+                self.page_aside.edge = Some(edge);
+                self.page_aside.progress.set(1., PAGE_ASIDE);
+            }
+            None => self.page_aside.progress.set(0., PAGE_ASIDE),
+        }
     }
 
     /// The tab let go over the page joins it where the preview showed.
     pub(super) fn drop_on_page(&mut self, dragged: &str, window: &mut Window, cx: &mut Context<Self>) -> bool {
         let Some(drop) = self.page_drop.take() else { return false };
+        // The page takes its pane in the split at once.
+        self.page_aside = PageAside::default();
         let done = if drop.replaces {
             self.session.replace_split_pane(&drop.anchor, dragged)
         } else {
@@ -284,27 +369,30 @@ impl BrowserWindow {
         true
     }
 
-    /// The half a held tab would take: the accent color at 12 % inside a 2 pt ring of it, as the bars draw it.
+    /// The half a held tab would take: the accent color at 12 % inside a 2 pt ring of it, as the bars draw it; the
+    /// place a page moved aside left, light and empty, in a 1.5 pt ring of white at 45 %.
     pub(super) fn render_page_drop(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let drop = self.page_drop.as_ref()?;
         let accent: gpui::Rgba = theme::accent_color().into();
+        let zone = div()
+            .id("browser.split.page-drop")
+            // The half is under the pointer and over everything else there: the drop lands on it.
+            .on_drop(cx.listener(|this, dragged: &super::DraggedTab, window, cx| {
+                this.drop_on_page(&dragged.tab, window, cx);
+            }))
+            .absolute()
+            .left(drop.preview.origin.x)
+            .top(drop.preview.origin.y)
+            .w(drop.preview.size.width)
+            .h(drop.preview.size.height)
+            .rounded(theme::CONTENT_RADIUS);
         Some(
-            div()
-                .id("browser.split.page-drop")
-                // The half is under the pointer and over everything else there: the drop lands on it.
-                .on_drop(cx.listener(|this, dragged: &super::DraggedTab, window, cx| {
-                    this.drop_on_page(&dragged.tab, window, cx);
-                }))
-                .absolute()
-                .left(drop.preview.origin.x)
-                .top(drop.preview.origin.y)
-                .w(drop.preview.size.width)
-                .h(drop.preview.size.height)
-                .rounded(theme::CONTENT_RADIUS)
-                .bg(gpui::Rgba { a: 0.12, ..accent })
-                .border(px(FOCUS_RING))
-                .border_color(accent)
-                .into_any_element(),
+            if drop.aside.is_some() {
+                zone.border(px(1.5)).border_color(gpui::hsla(0., 0., 1., 0.45))
+            } else {
+                zone.bg(gpui::Rgba { a: 0.12, ..accent }).border(px(FOCUS_RING)).border_color(accent)
+            }
+            .into_any_element(),
         )
     }
 
