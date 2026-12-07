@@ -48,6 +48,7 @@ fn action(command: &str) -> Option<Box<dyn Action>> {
         "togglePinTab" => Box::new(UnpinTab),
         "duplicateTab" => Box::new(DuplicateTab),
         "renameTab" => Box::new(RenameTab),
+        "revealCurrentTab" => Box::new(RevealCurrentTab),
         "resetTabToPinnedURL" => Box::new(ResetTab),
         "collapseAllFolders" => Box::new(CollapseAllFolders),
         "expandAllFolders" => Box::new(ExpandAllFolders),

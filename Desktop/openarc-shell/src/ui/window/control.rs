@@ -86,15 +86,19 @@ impl BrowserWindow {
                 "ok".to_owned()
             }
             "press-folder" => {
-                let Some(folder) = self.session.selected_rows().pinned.into_iter().find_map(|row| match row {
-                    crate::session::SidebarRow::Folder { id, title, .. } if title.starts_with(argument) => Some(id),
-                    _ => None,
-                }) else {
+                let Some((folder, expanded)) =
+                    self.session.selected_rows().pinned.into_iter().find_map(|row| match row {
+                        crate::session::SidebarRow::Folder { id, title, expanded, .. }
+                            if title.starts_with(argument) =>
+                        {
+                            Some((id, expanded))
+                        }
+                        _ => None,
+                    })
+                else {
                     return format!("error: no folder {argument}");
                 };
-                self.session.toggle_folder(&folder);
-                self.schedule_save(cx);
-                cx.notify();
+                self.toggle_folder(&folder, expanded, cx);
                 "ok".to_owned()
             }
             "press-space-header" => {

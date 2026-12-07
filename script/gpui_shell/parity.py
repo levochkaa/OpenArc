@@ -857,6 +857,29 @@ SCENARIO: list[dict] = [
     # Reset all tabs in this Space: the pinned tab away from its page goes back to it.
     {"name": "space-reset", "menu": "browser.sidebar.space-header.", "right_click": True,
      "choose": "Reset all tabs in this Space", "settle": 1.5, "pointer": True},
+    # Edit Pinned URL… asks for the pinned tab's page in an alert: another page makes the tab away from it (the
+    # slash), its own page again brings it back.
+    {"name": "edit-pinned-url", "menu": "browser.sidebar.tab.", "label": "Blue", "right_click": True,
+     "choose": "Edit Pinned URL…", "settle": 1.0, "pointer": True},
+    {"name": "edit-pinned-url-away", "alert_text": "openarc-parity.localhost:47731/violet.html", "settle": 1.0,
+     "pointer": True},
+    {"name": "edit-pinned-url-again", "menu": "browser.sidebar.tab.", "label": "Blue", "right_click": True,
+     "choose": "Edit Pinned URL…", "settle": 1.0, "pointer": True},
+    {"name": "edit-pinned-url-back", "alert_text": "http://openarc-parity.localhost:47731/blue.html", "settle": 1.0,
+     "pointer": True},
+    # A Favorite's Rename… asks for its name in an alert, as its tile has no field.
+    {"name": "favorite-rename", "menu": "browser.sidebar.tab.", "label": "Teal", "right_click": True,
+     "choose": "Rename…", "settle": 1.0, "pointer": True},
+    {"name": "favorite-renamed", "alert_text": "Sea", "settle": 1.0, "pointer": True},
+    # Sidebar drags with the real pointer, captured while held and after: a Today tab over the top quarter of a pinned
+    # row shows the insertion line with its ring above it and lands there pinned (resting on a row's middle makes a
+    # Split View in AppKit); another over a folder's row lights the folder and goes in at its top.
+    {"name": "drag-to-pinned", "drag": "browser.sidebar.tab.", "label": "Violet", "by": [0, -236], "hold": True,
+     "slow": True, "settle": 1.0, "pointer": True},
+    {"name": "drag-to-pinned-dropped", "settle": 1.0},
+    {"name": "drag-into-folder", "drag": "browser.sidebar.tab.", "label": "Orange", "by": [0, -140], "hold": True,
+     "slow": True, "settle": 1.0, "pointer": True},
+    {"name": "drag-into-folder-dropped", "settle": 1.0},
     {"name": "folder-collapse", "press": "browser.sidebar.folder.", "record": 0.6},
     {"name": "folder-expand", "press": "browser.sidebar.folder.", "record": 0.6},
     # A press on the Space's title row hides its pinned rows, and another shows them.
@@ -871,12 +894,28 @@ SCENARIO: list[dict] = [
     {"name": "find-typed", "type": "lorem", "settle": 1.0},
     {"name": "find-next", "keys": ["return"], "settle": 0.6},
     {"name": "find-closed", "keys": ["escape"], "settle": 0.6},
+    # View ▸ Zoom In and Zoom to Actual Size: the page zooms and its new zoom shows at its top trailing corner for
+    # five seconds, which the next step waits out.
+    {"name": "zoom-in", "menubar_press": "View > Zoom In", "gpui_action": "openarc::ZoomIn", "capture": "window",
+     "settle": 1.0},
+    {"name": "zoom-reset", "menubar_press": "View > Zoom to Actual Size", "gpui_action": "openarc::ZoomToActualSize",
+     "capture": "window", "settle": 1.0},
+    {"name": "zoom-note-gone", "settle": 5.5},
     # `edge_y`: the page's leading edge on that line (points) carries the progress, rather than the whole window.
     {"name": "sidebar-hide", "keys": ["cmd", "s"], "record": 0.9, "edge_y": 650},
     # With the sidebar hidden, the pointer resting on the window's leading edge brings it out over the page.
     {"name": "hover-sidebar", "hover": "", "at": [0, 400, 8, 20], "inside": 3, "wait": 0.8, "whole_window": True,
      "pointer": True},
+    # The hidden sidebar out over the page: its edge dragged from 8 pt past it, in the zone around it, widens it.
+    {"name": "hover-sidebar-resize", "drag": "", "rest_at": [2, 400], "at": [5 + 228 + 8, 400, 2, 2],
+     "by": [60, 0], "hold": True, "settle": 0.5, "whole_window": True, "pointer": True},
     {"name": "sidebar-show", "keys": ["cmd", "s"], "record": 0.9, "edge_y": 650},
+    # Tabs ▸ Reveal Tab in Sidebar with the sidebar hidden: it floats out over the page, the tab's row in view, and
+    # stays until the pointer moves; ⌘S then pins it.
+    {"name": "reveal-hidden", "keys": ["cmd", "s"], "settle": 1.0},
+    {"name": "reveal-tab", "menubar_press": "Tabs > Reveal Tab in Sidebar", "gpui_action": "openarc::RevealCurrentTab",
+     "capture": "window", "settle": 1.0},
+    {"name": "reveal-pinned", "keys": ["cmd", "s"], "settle": 1.0},
     {"name": "next-space", "keys": ["cmd", "alt", "right"], "record": 1.0},
     {"name": "previous-space", "keys": ["cmd", "alt", "left"], "record": 1.0},
     # Two fingers sideways over the pages: the next Space, then back.
@@ -1536,7 +1575,15 @@ def play_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
                        "mouseCursorPosition: p, mouseButton: .left)?.post(tap: .cghidEventTap); usleep(16000) }\n")
             # `slow`: a pause after the press and 60 steps, for drags AppKit starts as a dragging session.
             steps = 60 if step.get("slow") else 20
-            carry = ("post(.mouseMoved, s); post(.leftMouseDown, s)\n"
+            # `rest_at`: the pointer rests there first (points in the window), as on the edge that brings the hidden
+            # sidebar out, then goes to the press.
+            rest = ""
+            if "rest_at" in step:
+                rx, ry = WINDOW_FRAME[0] + step["rest_at"][0], WINDOW_FRAME[1] + step["rest_at"][1]
+                rest = f"post(.mouseMoved, CGPoint(x: {rx}, y: {ry})); usleep(700000)\n"
+                rest += "for i in 1...10 { post(.mouseMoved, CGPoint(x: " + f"{rx} + (s.x - {rx}) * Double(i) / 10, "
+                rest += f"y: {ry} + (s.y - {ry}) * Double(i) / 10)) }}\n"
+            carry = (rest + "post(.mouseMoved, s); post(.leftMouseDown, s)\n"
                      + ("usleep(300000)\n" if step.get("slow") else "")
                      + f"for i in 1...{steps} {{ post(.leftMouseDragged, CGPoint(x: s.x + {bx} * Double(i) / {steps}, "
                      f"y: s.y + {by} * Double(i) / {steps})) }}\n")
@@ -1763,6 +1810,12 @@ WINDOW_STEPS: list[dict] = [
     # Open in's chevron: the Space picker over the bar's trailing end; Work chosen takes the page there as a tab.
     {"name": "small-window-spaces", "windows": "small", "url": "openarc-parity.localhost:47731/orange.html",
      "settle": 2.5},
+    # Zoom and find in the small window's page, as in a tab.
+    {"name": "small-window-zoomed", "windows": "keys", "keys": ["cmd", "="], "post_gpui": True, "settle": 1.0},
+    {"name": "small-window-find", "windows": "keys", "keys": ["cmd", "f"], "settle": 1.0},
+    {"name": "small-window-find-typed", "windows": "keys", "type": "orange", "keys": ["return"], "settle": 1.0},
+    {"name": "small-window-find-closed", "windows": "keys", "keys": ["escape"], "settle": 1.0},
+    {"name": "small-window-zoom-reset", "windows": "keys", "keys": ["cmd", "0"], "post_gpui": True, "settle": 5.5},
     {"name": "small-window-space-picker", "windows": "click_at", "from_right": [22, 24], "settle": 1.0},
     {"name": "small-window-opened-in-space", "windows": "keys", "type": "Work", "keys": ["return"], "settle": 2.0},
     # File ▸ New Incognito Window: a slate window without Spaces asking where to go; a page there; its close.
@@ -1894,7 +1947,8 @@ def windows_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
         elif step["windows"] == "keys":
             if "type" in step:
                 copy.type(step["type"])
-            copy.keys(step["keys"])
+            # `post_gpui`: the GPUI copy's menus are off in the background, so its keys go to the window itself.
+            copy.keys(step["keys"], post=copy.gpui and step.get("post_gpui", False))
         elif step["windows"] == "click" and newest:
             bounds = newest["bounds"]
             inside = [e for e in copy.elements(step["press"]) if e["label"].startswith(step.get("label", ""))
@@ -2208,6 +2262,14 @@ PEEK_STEPS: list[dict] = [
      "settle": 1.0},
     {"name": "peek-tab-back", "peek": "press", "press": "browser.sidebar.tab.", "label": "Peek", "record": 1.0,
      "settle": 1.5},
+    # Zoom and find in the card's page, as in a tab: the recording's last frame shows the card with them.
+    {"name": "peek-zoomed", "peek": "keys", "keys": ["cmd", "="], "post_gpui": True, "record": 0.6, "settle": 0.5},
+    {"name": "peek-zoom-reset", "peek": "keys", "keys": ["cmd", "0"], "post_gpui": True, "record": 0.6,
+     "settle": 5.5},
+    # AppKit's card takes ⌘F only as the key window of the app in front, so its find bar stays unchecked here; its
+    # Escape then closes the card, which peek-closed does in GPUI.
+    {"name": "peek-find", "peek": "keys", "keys": ["cmd", "f"], "record": 0.6, "settle": 0.5},
+    {"name": "peek-find-closed", "peek": "keys", "keys": ["escape"], "record": 0.6, "settle": 0.5},
     {"name": "peek-closed", "peek": "keys", "keys": ["escape"], "record": 1.0, "settle": 1.0},
     {"name": "peek-page-back", "keys": ["cmd", "["], "settle": 1.5},
 ]
@@ -2243,7 +2305,7 @@ def peek_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
             if problem:
                 result[f"{copy.kind}_problem"] = problem
         else:
-            sent[copy.kind] = copy.keys(step["keys"])
+            sent[copy.kind] = copy.keys(step["keys"], post=copy.gpui and step.get("post_gpui", False))
     recorder.wait(timeout=step["record"] + 60)
     result["motion"] = analyse_motion(name, frames_dir, copies, sent, out)
     result["sent_ms"] = sent

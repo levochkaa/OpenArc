@@ -11,7 +11,7 @@ use std::{
 
 use gpui::{
     AnyElement, Context, Entity, Focusable, FontWeight, LineCap, PathBuilder, PathStyle, Pixels, RenderImage, Rgba,
-    Role, StrokeOptions, Window, canvas, div, point, prelude::*, px, svg,
+    Role, SharedString, StrokeOptions, Window, canvas, div, point, prelude::*, px, svg,
 };
 use openarc_core::space_theme::CoreSpaceTheme;
 
@@ -32,6 +32,9 @@ pub struct SpaceDraft {
     pub name: Entity<TextInput>,
     pub icon: Option<String>,
     pub theme: Option<CoreSpaceTheme>,
+    /// The profile it takes, by folder (`None` the window's), or a new one named after it.
+    pub profile: Option<String>,
+    pub creates_profile: bool,
 }
 
 /// A swipe past the last Space pulls in a new one: how far, in swipe points, until it is ready.
@@ -413,7 +416,7 @@ impl BrowserWindow {
         window.focus(&name.focus_handle(cx), cx);
         // The window takes the new Space's theme, none until one is chosen.
         let from = self.shown_space_theme();
-        self.space_draft = Some(SpaceDraft { name, icon: None, theme: None });
+        self.space_draft = Some(SpaceDraft { name, icon: None, theme: None, profile: None, creates_profile: false });
         self.fade_theme_from(from);
         self.space_pager.set(self.session.spaces.len() as f32, Curve::SPACE_SELECT);
         cx.notify();
@@ -436,9 +439,13 @@ impl BrowserWindow {
         let Some(draft) = &self.space_draft else { return };
         let title = draft.name.read(cx).text().to_owned();
         let (icon, theme) = (draft.icon.clone(), draft.theme.clone());
+        let (profile, creates_profile) = (draft.profile.clone(), draft.creates_profile);
         let previous = self.session.selected_space().id.clone();
-        if self.session.create_space(&title, icon.as_deref(), theme.as_ref()).is_none() {
-            return;
+        let Some(space) = self.session.create_space(&title, icon.as_deref(), theme.as_ref()) else { return };
+        // A new profile named after the Space, or the one chosen, as the Mac app's `commitCreatingSpace`.
+        let profile = if creates_profile { crate::profiles::create(&title) } else { profile };
+        if let Some(directory) = profile.filter(|directory| directory != crate::profiles::WINDOW_PROFILE) {
+            self.session.set_space_profile(&space, &directory);
         }
         self.space_draft = None;
         self.space_selected(previous, window, cx);
@@ -446,6 +453,45 @@ impl BrowserWindow {
         self.theme_from = None;
         self.theme_fade.jump(1.);
         cx.notify();
+    }
+
+    /// The Profile pop-up: the profiles, the chosen one checked, then New Profile, which makes one named after the
+    /// Space as it is created, as AppKit's `BrowserSpaceCreationView` offers them.
+    fn choose_draft_profile(&mut self, position: gpui::Point<Pixels>, window: &mut Window, cx: &mut Context<Self>) {
+        use openarc_native::MenuItem;
+        let Some(draft) = &self.space_draft else { return };
+        let Some(anchor) = crate::platform::MenuAnchor::of(window) else { return };
+        crate::profiles::refresh();
+        let profiles = crate::profiles::profiles();
+        let chosen = draft.profile.clone().unwrap_or_else(|| crate::profiles::WINDOW_PROFILE.to_owned());
+        let mut items: Vec<MenuItem> = profiles
+            .iter()
+            .map(|profile| {
+                let mut item = MenuItem::new(crate::profiles::name(profile), true);
+                item.checked = !draft.creates_profile && profile.directory_name == chosen;
+                item
+            })
+            .collect();
+        items.push(MenuItem::separator());
+        let mut new_profile = MenuItem::new("New Profile", true).symbol("plus");
+        new_profile.checked = draft.creates_profile;
+        items.push(new_profile);
+        let directories: Vec<String> = profiles.into_iter().map(|profile| profile.directory_name).collect();
+        cx.spawn_in(window, async move |this, cx| {
+            let Some(index) = anchor.show(position, &items) else { return };
+            this.update(cx, |this, cx| {
+                let Some(draft) = &mut this.space_draft else { return };
+                if let Some(directory) = directories.get(index) {
+                    draft.profile = Some(directory.clone());
+                    draft.creates_profile = false;
+                } else if index == directories.len() + 1 {
+                    draft.creates_profile = true;
+                }
+                cx.notify();
+            })
+            .ok();
+        })
+        .detach();
     }
 
     /// The page that sets up a Space, as wide as a Space's page and as tall as the pager.
@@ -465,6 +511,18 @@ impl BrowserWindow {
         let title_empty = draft.name.read(cx).text().trim().is_empty();
         let icon = draft.icon.clone();
         let name = draft.name.clone();
+        // The profile choice, hidden where there are no profiles to choose from, as AppKit's pop-up.
+        let profiles = crate::profiles::profiles();
+        let profile_title: SharedString = if draft.creates_profile {
+            "New Profile".into()
+        } else {
+            let chosen = draft.profile.as_deref().unwrap_or(crate::profiles::WINDOW_PROFILE);
+            profiles
+                .iter()
+                .find(|profile| profile.directory_name == chosen)
+                .map_or_else(|| chosen.to_owned(), crate::profiles::name)
+                .into()
+        };
         let row = |id: &'static str| {
             div().id(id).absolute().left(px(14.)).w(inner).h(px(36.)).rounded(px(8.)).bg(theme.current_url_row)
         };
@@ -572,43 +630,52 @@ impl BrowserWindow {
                         .child(name),
                 ),
             )
-            .child(
-                row("browser.sidebar.create-space-profile")
-                    .top(px(234.))
-                    .child(
-                        div()
-                            .absolute()
-                            .left(px(12.))
-                            .top(px(10.))
-                            .text_size(px(13.))
-                            .line_height(line(13.))
-                            .font_weight(FontWeight::MEDIUM)
-                            .text_color(theme.sidebar_row_text)
-                            .child("Profile"),
-                    )
-                    .child(
-                        div()
-                            .absolute()
-                            .left(px(72.5))
-                            .top(px(10.5))
-                            .text_size(px(12.))
-                            .line_height(line(12.))
-                            .font_weight(FontWeight::MEDIUM)
-                            .text_color(theme.sidebar_row_text)
-                            .child("Default"),
-                    )
-                    .child({
-                        // The pop-up's arrows at its end.
-                        let arrows = symbol("chevron.up.chevron.down", 9., Weight::Semibold);
-                        div().absolute().right(px(10.)).top(px(0.)).h(px(36.)).flex().items_center().child(
-                            svg()
-                                .path(arrows.path)
-                                .w(arrows.size.width)
-                                .h(arrows.size.height)
-                                .text_color(theme.sidebar_row_text),
+            .when(!profiles.is_empty(), |page| {
+                page.child(
+                    row("browser.sidebar.create-space-profile")
+                        .role(Role::ComboBox)
+                        .accessibility_id("browser.sidebar.create-space-profile")
+                        .aria_label("Profile")
+                        .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                        .on_click(cx.listener(|this, event: &gpui::ClickEvent, window, cx| {
+                            this.choose_draft_profile(event.position(), window, cx);
+                        }))
+                        .top(px(234.))
+                        .child(
+                            div()
+                                .absolute()
+                                .left(px(12.))
+                                .top(px(10.))
+                                .text_size(px(13.))
+                                .line_height(line(13.))
+                                .font_weight(FontWeight::MEDIUM)
+                                .text_color(theme.sidebar_row_text)
+                                .child("Profile"),
                         )
-                    }),
-            )
+                        .child(
+                            div()
+                                .absolute()
+                                .left(px(72.5))
+                                .top(px(10.5))
+                                .text_size(px(12.))
+                                .line_height(line(12.))
+                                .font_weight(FontWeight::MEDIUM)
+                                .text_color(theme.sidebar_row_text)
+                                .child(profile_title),
+                        )
+                        .child({
+                            // The pop-up's arrows at its end.
+                            let arrows = symbol("chevron.up.chevron.down", 9., Weight::Semibold);
+                            div().absolute().right(px(10.)).top(px(0.)).h(px(36.)).flex().items_center().child(
+                                svg()
+                                    .path(arrows.path)
+                                    .w(arrows.size.width)
+                                    .h(arrows.size.height)
+                                    .text_color(theme.sidebar_row_text),
+                            )
+                        }),
+                )
+            })
             .child(
                 row("browser.sidebar.create-space-theme")
                     .role(Role::Button)

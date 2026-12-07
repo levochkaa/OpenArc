@@ -15,10 +15,10 @@ use super::{
         EditSpaceTheme, EnterFullScreen, ExpandAllFolders, ExpandCurrentSplit, FindInPage, GoBack, GoForward, HideApp,
         HideDistractingItems, HideOtherApps, InstallCurrentSiteAsApp, ManageSpaces, MinimizeWindow, NewEasel,
         NewFolder, NewNote, NewNoteInSplitView, NewSpace, NewTab, NextSpace, NextTab, OpenLocation, PreviousSpace,
-        PreviousTab, Quit, Reload, RenameSpace, RenameTab, ReopenClosedTab, ResetTab, SelectSpace, SeparateFromSplit,
-        SeparateSplit, ShowAllApps, StopLoading, SummarizePage, ToggleOpenPinnedTabs, ToggleReader, ToggleSidebar,
-        ToggleSiteDarkMode, ToggleSplitOrientation, ToggleVideoViewer, UnpinTab, ViewBoosts, ViewDownloads, ViewEasels,
-        ViewLibrary, ViewMedia, WatchPage, ZoomWindow,
+        PreviousTab, Quit, Reload, RenameSpace, RenameTab, ReopenClosedTab, ResetTab, RevealCurrentTab, SelectSpace,
+        SeparateFromSplit, SeparateSplit, ShowAllApps, StopLoading, SummarizePage, ToggleOpenPinnedTabs, ToggleReader,
+        ToggleSidebar, ToggleSiteDarkMode, ToggleSplitOrientation, ToggleVideoViewer, UnpinTab, ViewBoosts,
+        ViewDownloads, ViewEasels, ViewLibrary, ViewMedia, WatchPage, ZoomWindow,
     },
 };
 
@@ -413,7 +413,7 @@ pub fn menus(state: &MenuState) -> Vec<Menu> {
             MenuItem::separator(),
             MenuItem::action("Next Tab", NextTab),
             MenuItem::action("Previous Tab", PreviousTab),
-            unavailable("Reveal Tab in Sidebar"),
+            MenuItem::action("Reveal Tab in Sidebar", RevealCurrentTab),
             MenuItem::separator(),
             MenuItem::action("Collapse All Folders", CollapseAllFolders),
             MenuItem::action("Expand All Folders", ExpandAllFolders),

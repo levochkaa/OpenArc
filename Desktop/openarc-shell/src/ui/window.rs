@@ -57,6 +57,7 @@ actions!(
         NewFolder,
         DuplicateTab,
         RenameTab,
+        RevealCurrentTab,
         ResetTab,
         CollapseAllFolders,
         ExpandAllFolders,
@@ -180,6 +181,7 @@ fn reserve_shortcuts(view: &NativeView) {
     view.reserve_action::<crate::ui::tab_switcher::ShowNextTab>();
     view.reserve_action::<crate::ui::tab_switcher::ShowPreviousTab>();
     view.reserve_action::<crate::ui::tab_switcher::CancelTabSwitcher>();
+    crate::ui::zoom::reserve(view);
 }
 
 /// Keeps the window's shortcuts from pages through the engine, where the page's own window takes the keyboard
@@ -238,28 +240,59 @@ struct OpenCommandBar {
     _subscriptions: Vec<Subscription>,
 }
 
-/// The tab being dragged in the sidebar.
+/// The tab being dragged in the sidebar: its row as the pointer carries it, as wide as the row.
 #[derive(Clone)]
 struct DraggedTab {
     tab: TabId,
     title: SharedString,
+    url: String,
+    width: Pixels,
 }
 
 impl Render for DraggedTab {
+    /// As AppKit's drag preview: the row's icon and title on the window's color at 0.7, so the insertion line shows
+    /// through, a faint outline and a shadow 14 pt soft and 8 pt down.
     fn render(&mut self, window: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
         let theme = Theme::for_window(window);
+        let outline = theme.sidebar_drop_indicator;
         div()
-            .px(theme::ROW_PADDING)
+            .relative()
             .h(theme::ROW_HEIGHT)
-            .w(px(200.))
-            .flex()
-            .items_center()
+            .w(self.width)
             .rounded(theme::ROW_RADIUS)
-            .bg(theme.command_bar_panel_tint)
-            .shadow_lg()
-            .text_size(theme::ROW_FONT_SIZE)
-            .text_color(theme.sidebar_row_text)
-            .child(self.title.clone())
+            .bg(gpui::Rgba { a: 0.7, ..theme.solid_background })
+            .border_1()
+            .border_color(gpui::Rgba { a: 0.28, ..outline })
+            .shadow(vec![gpui::BoxShadow {
+                color: gpui::hsla(0., 0., 0., 0.32),
+                offset: point(px(0.), px(8.)),
+                blur_radius: px(14.),
+                spread_radius: px(0.),
+                inset: false,
+            }])
+            .child(
+                div()
+                    .absolute()
+                    .left((theme::ROW_LEADING_COLUMN - theme::FAVICON_SIZE) / 2.)
+                    .top((theme::ROW_HEIGHT - theme::FAVICON_SIZE) / 2.)
+                    .size(theme::FAVICON_SIZE)
+                    .child(sidebar::page_icon(&self.url, &theme)),
+            )
+            .child(
+                div()
+                    .absolute()
+                    .left(theme::ROW_TITLE_X + px(2.))
+                    .right(theme::ROW_PADDING)
+                    .top(px(0.))
+                    .h(theme::ROW_HEIGHT)
+                    .flex()
+                    .items_center()
+                    .overflow_hidden()
+                    .whitespace_nowrap()
+                    .text_size(theme::ROW_FONT_SIZE)
+                    .text_color(theme.sidebar_row_text)
+                    .child(self.title.clone()),
+            )
     }
 }
 
@@ -290,6 +323,7 @@ use page_tools::PageToolsHost as _;
 mod peek;
 mod share;
 mod sidebar;
+mod sidebar_drop;
 pub(crate) mod site_controls;
 
 pub use area_capture::CaptureArea;
@@ -493,6 +527,23 @@ pub struct BrowserWindow {
     remote_task: Option<Task<()>>,
     /// Each sidebar row's place in its Space's list, by Space and row.
     row_places: HashMap<String, sidebar::RowPlace>,
+    /// Each Space's list of rows, scrolled, and the tab Reveal Tab in Sidebar brings into view there next.
+    sidebar_scroll: HashMap<String, gpui::ScrollHandle>,
+    reveal_tab: Option<TabId>,
+    /// Where the pointer took the sidebar's resize handle, and the width then.
+    resize_grab: Option<(Pixels, Pixels)>,
+    /// The curve rows move on after a folder closed or opened, and since when.
+    row_curve: Option<(Curve, std::time::Instant)>,
+    /// A tab dragged over the sidebar: the selected Space's rows it can land among, where it would land there, and
+    /// the Space whose title it is over, which lights.
+    drop_rows: Vec<sidebar_drop::DropRow>,
+    sidebar_drop: Option<sidebar_drop::DropProposal>,
+    space_drop_lit: Option<String>,
+    /// The dock icon a dragged tab rests on, and the timer that shows its Space.
+    dock_drop: Option<(String, Task<()>)>,
+    /// The note showing the shown page's new zoom, and the timer that draws it again as it starts to fade.
+    zoom_note: Option<crate::ui::zoom::ZoomNote>,
+    zoom_note_task: Option<Task<()>>,
     /// How far each Space's pinned-section chevron has turned (1 open).
     pinned_disclosure: HashMap<String, Animated>,
     /// How far each folder's icon is open.
@@ -636,6 +687,16 @@ impl BrowserWindow {
             hovered_row: None,
             renaming: None,
             row_places: HashMap::new(),
+            sidebar_scroll: HashMap::new(),
+            reveal_tab: None,
+            row_curve: None,
+            resize_grab: None,
+            drop_rows: Vec::new(),
+            sidebar_drop: None,
+            space_drop_lit: None,
+            dock_drop: None,
+            zoom_note: None,
+            zoom_note_task: None,
             folder_openness: HashMap::new(),
             pinned_disclosure: HashMap::new(),
             laid_out_spaces: Default::default(),
@@ -1240,6 +1301,51 @@ impl BrowserWindow {
         self.session.shown_tab().and_then(|tab| self.pages.get(tab.id())).map(|live| live.page)
     }
 
+    /// View ▸ Zoom In, Zoom Out and Zoom to Actual Size on the shown page, as the Mac app's `zoomIn`: the engine
+    /// keeps the zoom per site, so it is read back from the page each time; the new zoom shows in a note at the
+    /// page's top trailing corner.
+    fn zoom(&mut self, step: crate::ui::zoom::Step, cx: &mut Context<Self>) {
+        use crate::ui::zoom;
+        let Some(page) = self.shown_page() else { return };
+        let Some(percent) = zoom::stepped(zoom::percent(self.engine.zoom_level(page)), step) else { return };
+        self.engine.set_zoom_level(page, zoom::level(percent));
+        self.zoom_note = Some(zoom::ZoomNote::new(percent));
+        self.zoom_note_task = Some(cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(zoom::ZoomNote::hold()).await;
+            this.update(cx, |_, cx| cx.notify()).ok();
+        }));
+        cx.notify();
+    }
+
+    /// The zoom note at the top trailing corner of the page at `left`, `width` wide, in the Space's pale color.
+    fn render_zoom_note(&mut self, left: Pixels, width: Pixels, window: &mut Window) -> Option<AnyElement> {
+        let note = self.zoom_note?;
+        if note.fading() {
+            window.request_animation_frame();
+        }
+        let fill = self
+            .shown_space_theme()
+            .and_then(|theme| theme.colors.first().cloned())
+            .map(|key| {
+                let pale = openarc_core::space_theme::palette(key).tinted_light;
+                gpui::Rgba { r: pale.red as f32, g: pale.green as f32, b: pale.blue as f32, a: 1. }
+            })
+            .unwrap_or(crate::ui::zoom::panel_colors(false).0);
+        let Some(card) = note.render(fill, gpui::black().into()) else {
+            self.zoom_note = None;
+            return None;
+        };
+        let right = window.viewport_size().width - left - width + px(crate::ui::zoom::NOTE_TRAILING);
+        Some(
+            div()
+                .absolute()
+                .top(theme::CONTENT_EDGE_INSET + px(crate::ui::zoom::NOTE_TOP))
+                .right(right)
+                .child(card)
+                .into_any_element(),
+        )
+    }
+
     fn handle_page_event(&mut self, event: PageEvent, window: &mut Window, cx: &mut Context<Self>) {
         log::debug!("page event {event:?}");
         let tab_of = |page: &PageId| self.tabs_by_page.get(page).cloned();
@@ -1776,6 +1882,25 @@ impl BrowserWindow {
         if let Some(tab) = self.session.shown_tab().map(|tab| tab.id().to_owned()) {
             self.begin_rename(&tab, window, cx);
         }
+    }
+
+    /// Tabs ▸ Reveal Tab in Sidebar, as the Mac app's `revealSelectedTabInSidebar`: a pinned tab's closed section
+    /// opens, a hidden sidebar floats out as the hover sidebar, staying until the pointer moves, and the tab's row
+    /// scrolls into view.
+    fn reveal_current_tab(&mut self, _: &RevealCurrentTab, _: &mut Window, cx: &mut Context<Self>) {
+        let Some(tab) = self.session.shown_tab().cloned() else { return };
+        let space = self.session.selected_space();
+        if tab.is_pinned() && space.is_pinned_section_collapsed {
+            let space = space.id.clone();
+            self.session.toggle_pinned_section(&space);
+            self.schedule_save(cx);
+        }
+        if !self.sidebar_visible {
+            self.hover_sidebar_task = None;
+            self.hover_sidebar.set(1., Curve::FLOATING_SIDEBAR);
+        }
+        self.reveal_tab = Some(tab.id().to_owned());
+        cx.notify();
     }
 
     fn reset_shown_tab(&mut self, _: &ResetTab, window: &mut Window, cx: &mut Context<Self>) {
@@ -2650,6 +2775,17 @@ impl BrowserWindow {
         )
         .absolute()
         .size(px(1.));
+        // Its resize handle reaches past its edge into the safe zone, where the pointer can overshoot without sending
+        // the sidebar away; the line stays on the inner strip.
+        let hit = theme::SIDEBAR_OUTER_PADDING;
+        let handle = self.render_sidebar_edge(
+            if on_right { left - HOVER_SIDEBAR_SAFE_ZONE } else { left + width - hit },
+            hit + HOVER_SIDEBAR_SAFE_ZONE,
+            if on_right { HOVER_SIDEBAR_SAFE_ZONE + hit / 2. } else { hit / 2. },
+            HOVER_SIDEBAR_INSET,
+            theme,
+            cx,
+        );
         div()
             .absolute()
             .left(px(0.))
@@ -2681,7 +2817,78 @@ impl BrowserWindow {
                             .border_color(theme.sidebar_overlay_border),
                     ),
             )
+            .child(handle.occlude())
             .into_any_element()
+    }
+
+    /// The sidebar's resize handle, `width` wide at `left` and `inset` from the window's top and bottom, its line
+    /// `line_center` into it: the line, 2 pt wide, shows once the pointer has rested there (0.5 s) or while it drags,
+    /// as AppKit's `BrowserNativeResizeHandle` draws it; a double click restores the default width.
+    fn render_sidebar_edge(
+        &self,
+        left: Pixels,
+        width: Pixels,
+        line_center: Pixels,
+        inset: Pixels,
+        theme: &Theme,
+        cx: &mut Context<Self>,
+    ) -> gpui::Stateful<gpui::Div> {
+        div()
+            .id("sidebar-edge")
+            .role(Role::Splitter)
+            .accessibility_id("browser.sidebar.resize")
+            .absolute()
+            .top(inset)
+            .bottom(inset)
+            .left(left)
+            .w(width)
+            .cursor_col_resize()
+            .when(self.sidebar_edge_highlighted || self.resizing_sidebar, |edge| {
+                edge.child(
+                    div()
+                        .absolute()
+                        .left(line_center - px(1.))
+                        .top(theme::SIDEBAR_OUTER_PADDING)
+                        .bottom(theme::SIDEBAR_OUTER_PADDING)
+                        .w(px(2.))
+                        .bg(if self.sidebar_edge_highlighted && !self.resizing_sidebar {
+                            theme.resize_handle_hover
+                        } else {
+                            theme.resize_handle
+                        }),
+                )
+            })
+            .on_hover(cx.listener(|this, hovered: &bool, window, cx| {
+                if *hovered && window.is_window_active() {
+                    this.sidebar_edge_task = Some(cx.spawn(async move |this, cx| {
+                        cx.background_executor().timer(std::time::Duration::from_millis(500)).await;
+                        this.update(cx, |this, cx| {
+                            if !this.resizing_sidebar {
+                                this.sidebar_edge_highlighted = true;
+                                cx.notify();
+                            }
+                        })
+                        .ok();
+                    }));
+                } else {
+                    this.sidebar_edge_task = None;
+                    this.sidebar_edge_highlighted = false;
+                    cx.notify();
+                }
+            }))
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(|this, event: &gpui::MouseDownEvent, window, cx| {
+                    if event.click_count == 2 {
+                        this.sidebar_width = theme::SIDEBAR_WIDTH;
+                    } else {
+                        this.resizing_sidebar = true;
+                        this.resize_grab = Some((event.position.x, this.sidebar_width));
+                    }
+                    window.refresh();
+                    cx.notify();
+                }),
+            )
     }
 
     /// `x`, measured from the sidebar's window edge, of a box `width` wide: the same place in the window with the
@@ -2943,6 +3150,19 @@ impl Render for BrowserWindow {
             .on_action(cx.listener(Self::new_folder))
             .on_action(cx.listener(Self::duplicate_shown_tab))
             .on_action(cx.listener(Self::rename_shown_tab))
+            .on_action(cx.listener(Self::reveal_current_tab))
+            // Zoom has a page to work on only while one shows.
+            .when(self.shown_page().is_some(), |root| {
+                root.on_action(
+                    cx.listener(|this, _: &crate::ui::zoom::ZoomIn, _, cx| this.zoom(crate::ui::zoom::Step::In, cx)),
+                )
+                .on_action(
+                    cx.listener(|this, _: &crate::ui::zoom::ZoomOut, _, cx| this.zoom(crate::ui::zoom::Step::Out, cx)),
+                )
+                .on_action(cx.listener(|this, _: &crate::ui::zoom::ZoomToActualSize, _, cx| {
+                    this.zoom(crate::ui::zoom::Step::ActualSize, cx)
+                }))
+            })
             .on_action(cx.listener(Self::reset_shown_tab))
             .on_action(cx.listener(|this, _: &CollapseAllFolders, _, cx| this.set_all_folders_expanded(false, cx)))
             .on_action(cx.listener(|this, _: &ExpandAllFolders, _, cx| this.set_all_folders_expanded(true, cx)))
@@ -2977,70 +3197,21 @@ impl Render for BrowserWindow {
             })
             .when(sidebar_shown && library_shown == 0., |root| {
                 let sidebar = sidebar.take().unwrap_or_else(|| div().into_any_element());
+                // The edge that resizes the sidebar: its inner 8 pt.
+                let edge_left = if self.sidebar_on_right {
+                    sidebar_left
+                } else {
+                    sidebar_left + self.sidebar_width - theme::SIDEBAR_OUTER_PADDING
+                };
                 root.child(div().absolute().top(px(0.)).bottom(px(0.)).left(sidebar_left).child(sidebar)).child(
-                    // The edge that resizes the sidebar: its inner 8 pt.
-                    div()
-                        .id("sidebar-edge")
-                        .role(Role::Splitter)
-                        .accessibility_id("browser.sidebar.resize")
-                        .absolute()
-                        .top(px(0.))
-                        .bottom(px(0.))
-                        .left(if self.sidebar_on_right {
-                            sidebar_left
-                        } else {
-                            sidebar_left + self.sidebar_width - theme::SIDEBAR_OUTER_PADDING
-                        })
-                        .w(theme::SIDEBAR_OUTER_PADDING)
-                        .cursor_col_resize()
-                        // The handle's line, 2 pt in the edge's middle, once the pointer has rested there (0.5 s) or
-                        // while it drags, as AppKit's `BrowserNativeResizeHandle` draws it.
-                        .when(self.sidebar_edge_highlighted || self.resizing_sidebar, |edge| {
-                            edge.child(
-                                div()
-                                    .absolute()
-                                    .left((theme::SIDEBAR_OUTER_PADDING - px(2.)) / 2.)
-                                    .top(theme::SIDEBAR_OUTER_PADDING)
-                                    .bottom(theme::SIDEBAR_OUTER_PADDING)
-                                    .w(px(2.))
-                                    .bg(if self.sidebar_edge_highlighted && !self.resizing_sidebar {
-                                        theme.resize_handle_hover
-                                    } else {
-                                        theme.resize_handle
-                                    }),
-                            )
-                        })
-                        .on_hover(cx.listener(|this, hovered: &bool, window, cx| {
-                            if *hovered && window.is_window_active() {
-                                this.sidebar_edge_task = Some(cx.spawn(async move |this, cx| {
-                                    cx.background_executor().timer(std::time::Duration::from_millis(500)).await;
-                                    this.update(cx, |this, cx| {
-                                        if !this.resizing_sidebar {
-                                            this.sidebar_edge_highlighted = true;
-                                            cx.notify();
-                                        }
-                                    })
-                                    .ok();
-                                }));
-                            } else {
-                                this.sidebar_edge_task = None;
-                                this.sidebar_edge_highlighted = false;
-                                cx.notify();
-                            }
-                        }))
-                        .on_mouse_down(
-                            MouseButton::Left,
-                            cx.listener(|this, event: &gpui::MouseDownEvent, window, cx| {
-                                if event.click_count == 2 {
-                                    // A double click restores the default width.
-                                    this.sidebar_width = theme::SIDEBAR_WIDTH;
-                                } else {
-                                    this.resizing_sidebar = true;
-                                }
-                                window.refresh();
-                                cx.notify();
-                            }),
-                        ),
+                    self.render_sidebar_edge(
+                        edge_left,
+                        theme::SIDEBAR_OUTER_PADDING,
+                        theme::SIDEBAR_OUTER_PADDING / 2.,
+                        px(0.),
+                        &theme,
+                        cx,
+                    ),
                 )
             })
             // An expanded pane shows as a page alone, without its bar.
@@ -3156,6 +3327,7 @@ impl Render for BrowserWindow {
                 deferred(anchored().position(point(x, y)).child(open.view.clone())).with_priority(1)
             }))
             .children(self.render_agent_presence(content_left, content_width, window, cx))
+            .children(self.render_zoom_note(content_left, content_width, window))
             .children(self.render_plugin_toast(window, cx))
             .children(self.find_bar.as_ref().filter(|(_, _, popup)| popup.is_none()).map(|(bar, ..)| {
                 // 10 pt inside the page's top trailing corner.
@@ -3182,7 +3354,17 @@ impl Render for BrowserWindow {
                             } else {
                                 event.position.x
                             };
-                            if x < theme::SIDEBAR_COLLAPSE_DRAG_WIDTH {
+                            // The floating sidebar follows the pointer from where its handle was taken, which may lie
+                            // past its edge, and does not hide below the width that hides the docked one.
+                            let floating = !this.sidebar_visible;
+                            let x = match this.resize_grab.filter(|_| floating) {
+                                Some((grab, width)) => {
+                                    let moved = event.position.x - grab;
+                                    width + if this.sidebar_on_right { -moved } else { moved }
+                                }
+                                None => x,
+                            };
+                            if x < theme::SIDEBAR_COLLAPSE_DRAG_WIDTH && !floating {
                                 // Dragged far enough in, the sidebar hides.
                                 this.resizing_sidebar = false;
                                 if this.sidebar_visible {
