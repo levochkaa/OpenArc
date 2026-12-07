@@ -253,8 +253,7 @@ mod tests {
         assert_eq!(params["clip"]["height"], 3750.0);
         assert_eq!(params["captureBeyondViewport"], true);
         assert_eq!(params["format"], "png");
-        let plain =
-            full_page_screenshot_params(r#"{"contentSize":{"width":10,"height":20}}"#.into()).unwrap();
+        let plain = full_page_screenshot_params(r#"{"contentSize":{"width":10,"height":20}}"#.into()).unwrap();
         assert_eq!(serde_json::from_str::<Value>(&plain).unwrap()["clip"]["height"], 20.0);
         assert!(full_page_screenshot_params(r#"{"cssContentSize":{"width":0,"height":20}}"#.into()).is_none());
         assert!(full_page_screenshot_params("not json".into()).is_none());

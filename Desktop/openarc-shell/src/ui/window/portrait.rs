@@ -100,10 +100,8 @@ impl BrowserWindow {
         let (left, width) = self.page_frame_at_rest(size.width);
         let top = self.page_top();
         let bottom = size.height - super::theme::CONTENT_EDGE_INSET;
-        let origin = point(
-            (left + width / 2. - px(WIDTH / 2.)).round(),
-            ((top + bottom) / 2. - px(HEIGHT / 2.)).round(),
-        );
+        let origin =
+            point((left + width / 2. - px(WIDTH / 2.)).round(), ((top + bottom) / 2. - px(HEIGHT / 2.)).round());
         let browser = cx.entity().downgrade();
         let escape = cx.intercept_keystrokes(move |event, _, cx| {
             if event.keystroke.key == "escape" && !event.keystroke.modifiers.modified() {

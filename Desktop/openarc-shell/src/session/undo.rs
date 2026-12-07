@@ -160,13 +160,21 @@ impl Session {
 
     /// Runs what opens a tab and records its Undo, which closes it, when it opened one; a move inside it belongs to
     /// it.
-    pub(crate) fn creating(&mut self, name: &'static str, open: impl FnOnce(&mut Self) -> Option<TabId>) -> Option<TabId> {
+    pub(crate) fn creating(
+        &mut self,
+        name: &'static str,
+        open: impl FnOnce(&mut Self) -> Option<TabId>,
+    ) -> Option<TabId> {
         let records = self.undo.records();
         self.undo.depth += 1;
         let opened = open(self);
         self.undo.depth -= 1;
         if records && let Some(tab) = opened.as_ref().filter(|tab| self.tab(tab).is_some()) {
-            self.undo.push(UndoEntry { name, step: UndoStep::Close { tab: tab.clone(), archives: false }, batch: None });
+            self.undo.push(UndoEntry {
+                name,
+                step: UndoStep::Close { tab: tab.clone(), archives: false },
+                batch: None,
+            });
         }
         opened
     }
@@ -178,7 +186,8 @@ impl Session {
         let item = CoreSidebarItem::Tab { id: id.to_owned() };
         let container = tree.container(item.clone())?;
         let siblings = tree.items(container.clone());
-        let before = siblings.iter().position(|sibling| *sibling == item).and_then(|index| siblings.get(index + 1)).cloned();
+        let before =
+            siblings.iter().position(|sibling| *sibling == item).and_then(|index| siblings.get(index + 1)).cloned();
         let shown = self.shown.get(tab.space_id()).is_some_and(|shown| shown == id);
         Some(Place { container, before, shown })
     }
@@ -271,7 +280,8 @@ impl Session {
         }
         let space = record.space_id.clone().filter(|space| self.spaces.iter().any(|known| known.id == *space))?;
         let placement = record.placement;
-        let folder = record.pinned_folder_id.clone().filter(|folder| self.folders.iter().any(|known| known.id == *folder));
+        let folder =
+            record.pinned_folder_id.clone().filter(|folder| self.folders.iter().any(|known| known.id == *folder));
         let mut record = record;
         record.pinned_folder_id = folder.clone();
         self.tabs.push(Tab { record, loading: false, can_go_back: false, can_go_forward: false });
@@ -301,7 +311,11 @@ impl Session {
         containers.sort_by(|left, right| container_key(&left.container).cmp(&container_key(&right.container)));
         Arrangement {
             containers,
-            tab_titles: self.tabs.iter().map(|tab| (tab.id().to_owned(), tab.record.user_title_override.clone())).collect(),
+            tab_titles: self
+                .tabs
+                .iter()
+                .map(|tab| (tab.id().to_owned(), tab.record.user_title_override.clone()))
+                .collect(),
             folder_titles: self.folders.iter().map(|folder| (folder.id.clone(), folder.title.clone())).collect(),
             space_titles: self.spaces.iter().map(|space| (space.id.clone(), space.title.clone())).collect(),
             space_order: self.spaces.iter().map(|space| space.id.clone()).collect(),
@@ -313,8 +327,12 @@ impl Session {
     pub fn apply_arrangement(&mut self, target: &Arrangement, changed: &Arrangement) {
         // The Spaces' order.
         if target.space_order != changed.space_order {
-            let order: Vec<String> =
-                target.space_order.iter().filter(|id| self.spaces.iter().any(|space| space.id == **id)).cloned().collect();
+            let order: Vec<String> = target
+                .space_order
+                .iter()
+                .filter(|id| self.spaces.iter().any(|space| space.id == **id))
+                .cloned()
+                .collect();
             for (index, id) in order.iter().enumerate() {
                 if self.spaces.iter().position(|space| space.id == *id) != Some(index) {
                     self.move_space(id, index);
@@ -369,7 +387,12 @@ impl Session {
     }
 
     /// Moves a row back into `container`, before the first of `following` still there.
-    fn restore_position(&mut self, item: &CoreSidebarItem, container: &CoreSidebarContainer, following: &[CoreSidebarItem]) {
+    fn restore_position(
+        &mut self,
+        item: &CoreSidebarItem,
+        container: &CoreSidebarContainer,
+        following: &[CoreSidebarItem],
+    ) {
         if container.space_id.as_ref().is_some_and(|space| !self.spaces.iter().any(|known| known.id == *space))
             || container.folder_id.as_ref().is_some_and(|folder| !self.folders.iter().any(|known| known.id == *folder))
         {
