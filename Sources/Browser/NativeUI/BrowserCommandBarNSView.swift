@@ -18,6 +18,9 @@ final class BrowserCommandBarNSView: NSView, NSTextFieldDelegate, NSTableViewDat
     /// The selected row's fill, from the Space's theme.
     var themeSelectionColor: NSColor?
 
+    /// Gives the keys back to the page under the bar once it closes without opening anything.
+    var onClosed: (@MainActor @Sendable () -> Void)?
+
     /// Selects the text the bar opens with, in place of the style's choice.
     var selectsTextOnFocus: Bool?
 
@@ -97,7 +100,7 @@ final class BrowserCommandBarNSView: NSView, NSTextFieldDelegate, NSTableViewDat
         panel.contentView.addSubview(divider)
         panel.contentView.addSubview(closeButton)
         closeButton.isHidden = true
-        closeButton.onAction = { [weak self] in self?.model.dismiss() }
+        closeButton.onAction = { [weak self] in self?.close() }
         closeButton.setAccessibilityIdentifier("browser.command.close")
         panel.contentView.addSubview(answerCard)
         answerCard.isHidden = true
@@ -189,7 +192,7 @@ final class BrowserCommandBarNSView: NSView, NSTextFieldDelegate, NSTableViewDat
         return x >= blockedLeadingInset && x <= bounds.width - blockedTrailingInset ? self : nil
     }
 
-    override func mouseDown(with _: NSEvent) { model.dismiss() }
+    override func mouseDown(with _: NSEvent) { close() }
 
     override func layout() {
         super.layout()
@@ -416,11 +419,18 @@ final class BrowserCommandBarNSView: NSView, NSTextFieldDelegate, NSTableViewDat
             if model.endSiteSearch(restoringQuery: false) {
                 refresh()
             } else {
-                model.dismiss()
+                close()
             }
             return true
         default: return false
         }
+    }
+
+    /// Closes the bar and gives the keys back to the page under it, as the field leaves no first responder.
+    private func close() {
+        model.dismiss()
+        guard let onClosed else { return }
+        DispatchQueue.main.async(execute: onClosed)
     }
 
     /// The search engines, the current one checked, then the latest searches.

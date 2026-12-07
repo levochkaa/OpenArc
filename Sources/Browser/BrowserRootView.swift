@@ -246,6 +246,9 @@ final class BrowserRootView: NSView {
         self.command = BrowserCommandBarNSView(model: model.commandBarModel)
         self.currentPageCommand = BrowserCommandBarNSView(model: model.currentPageCommandBarModel)
         super.init(frame: .zero)
+        for bar in [command, currentPageCommand] {
+            bar.onClosed = { [weak model] in model?.focusSelectedPage() }
+        }
         wantsLayer = true
         layer?.masksToBounds = true
         setAccessibilityElement(true)
