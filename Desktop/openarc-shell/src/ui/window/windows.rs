@@ -881,6 +881,7 @@ pub(crate) fn open_url_in_space(url: &str, space: &str, cx: &mut App) {
 
 /// A link the engine handed to the app instead of loading it (a shared Space's link, a web sign-in's callback): the
 /// tab whose page went there shows what its page still shows.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 pub(crate) fn link_handed_over(page: PageId, url: &str, cx: &mut App) {
     let Some(windows) = cx.try_global::<Windows>() else { return };
     let owner = windows.entries.iter().find_map(|entry| {
