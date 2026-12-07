@@ -1084,17 +1084,17 @@ SCENARIO: list[dict] = [
     {"name": "note-search-open", "keys": ["cmd", "t"], "settle": 0.8},
     {"name": "note-search", "type": "butter", "settle": 1.5},
     {"name": "note-search-closed", "keys": ["escape"], "settle": 0.8},
+    # Control-Tab over the note: its card shows the note as the window drew it, as a page's shows the page.
+    {"name": "note-switcher", "keys": ["ctrl", "tab"], "flags": "ctrl",
+     "gpui_control": "action tab_switcher::ShowNextTab", "settle": 1.5},
+    {"name": "note-switcher-closed", "keys": ["escape"], "flags": "",
+     "gpui_control": "action tab_switcher::CancelTabSwitcher", "settle": 1.0},
     # File ▸ New Easel: a pinned tab at the end of the Space's pinned rows, its canvas with the title selected for
     # typing; the title typed, Escape leaves it selected with its handles and text menu, and Shift-arrows move it.
     {"name": "new-easel", "menubar_press": "File > New Easel", "gpui_action": "openarc::NewEasel", "capture": "window",
      "settle": 1.5},
     {"name": "easel-title-typed", "type": "Moodboard", "settle": 1.2},
     {"name": "easel-title-selected", "keys": ["escape"], "settle": 1.0},
-    # Control-Tab over the note: its card shows the note as the window drew it, as a page's shows the page.
-    {"name": "note-switcher", "keys": ["ctrl", "tab"], "flags": "ctrl",
-     "gpui_control": "action tab_switcher::ShowNextTab", "settle": 1.5},
-    {"name": "note-switcher-closed", "keys": ["escape"], "flags": "",
-     "gpui_control": "action tab_switcher::CancelTabSwitcher", "settle": 1.0},
     {"name": "easel-title-moved", "keys": ["shift", "down"], "settle": 1.0},
     # The text menu: a larger style, then each font in turn (Hip, Fancy, Mono).
     {"name": "easel-title-larger", "press_label_only": "Larger Text", "settle": 1.0},
@@ -1128,17 +1128,17 @@ SCENARIO: list[dict] = [
     {"name": "easel-library", "menubar_press": "Window > View Easels…", "gpui_action": "openarc::ViewEasels",
      "capture": "window", "settle": 1.2},
     {"name": "easel-library-closed", "press": "browser.library.back", "settle": 1.0},
+    # Control-Tab over the Easel: its card shows the canvas as the window drew it.
+    {"name": "easel-switcher", "keys": ["ctrl", "tab"], "flags": "ctrl",
+     "gpui_control": "action tab_switcher::ShowNextTab", "settle": 1.5},
+    {"name": "easel-switcher-closed", "keys": ["escape"], "flags": "",
+     "gpui_control": "action tab_switcher::CancelTabSwitcher", "settle": 1.0},
     # An Easel of the fixture's own (`easel_fixture`, run only when named): text in Hip, Fancy and Mono, formatted
     # text, a list, text shrunk to its frame, link cards with and without a picture, and one showing its live page.
     # Select All outlines every object, Shift-arrows move them together, and a pinch zooms in on the canvas.
     {"name": "easel-fixture", "press": "browser.sidebar.tab.", "label": "Parity Easel", "settle": 3.0,
      "easel_fixture": True},
     {"name": "easel-fixture-all", "keys": ["cmd", "a"], "settle": 1.0, "easel_fixture": True, "activate": True,
-    # Control-Tab over the Easel: its card shows the canvas as the window drew it.
-    {"name": "easel-switcher", "keys": ["ctrl", "tab"], "flags": "ctrl",
-     "gpui_control": "action tab_switcher::ShowNextTab", "settle": 1.5},
-    {"name": "easel-switcher-closed", "keys": ["escape"], "flags": "",
-     "gpui_control": "action tab_switcher::CancelTabSwitcher", "settle": 1.0},
      "pointer": True},
     {"name": "easel-fixture-nudged", "keys": ["shift", "right"], "settle": 1.0, "easel_fixture": True},
     {"name": "easel-fixture-cleared", "keys": ["escape"], "settle": 1.0, "easel_fixture": True},
