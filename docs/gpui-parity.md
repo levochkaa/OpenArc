@@ -1136,8 +1136,11 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   0.25 s, as AppKit's do (none with reduced motion).
 - The task manager (`BrowserTaskManagerWindow`): Help ▸ Troubleshooting ▸ Open Task Manager opens
   `ui/task_manager.rs` with the app's processes (`openarc-native`'s `processes`: the kernel on macOS, `/proc` on
-  Linux), refreshed every 1.5 s, and End Process. Step `task-manager` 7.3 %, nearly all of it the rows, which list
-  each copy's own processes. Left: helpers show by process name, where AppKit names a renderer by its tabs.
+  Linux), refreshed every 1.5 s, and End Process. A renderer shows by its tabs' titles, sorted and joined as AppKit's
+  `taskManagerPages` does, from the Chrome engine's `rendererProcessID` of each page in every window; other helpers
+  by their process names. Step `task-manager` 7.4 %, nearly all of it the rows' numbers, which are each copy's own
+  processes (the same tabs name the renderers in both). Left: Windows and Linux name renderers by process, as their
+  engines do not report a page's renderer yet.
 - The mini players over the footer (`BrowserMiniPlayerNSView`): a page with sound in the background, a call or a
   video gets a row with its controls above the dock, and the list ends above it. GPUI: `window/mini_player.rs` over
   `media.rs` (the model's `BrowserTabMedia`: start order, Close until it plays again, two at most, calls first, no

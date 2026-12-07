@@ -1,7 +1,7 @@
 //! Help ▸ Troubleshooting ▸ Open Task Manager: the app's processes with their memory and CPU, refreshed every
 //! 1.5 s, and End Process for one of them, as the AppKit interface's `BrowserTaskManagerWindow` lists them in a
-//! 620 × 420 pt window. The engine's helpers show by their process names: the shell does not learn which tabs a
-//! renderer holds yet.
+//! 620 × 420 pt window. A renderer shows by the titles of the tabs it holds, the engine's other helpers by their
+//! process names.
 
 use std::{collections::HashMap, time::Duration};
 
@@ -117,19 +117,31 @@ impl TaskManager {
         manager
     }
 
-    /// Samples every process of the app: the app first under "Browser", its helpers by name, most memory first.
+    /// Samples every process of the app: the app first under "Browser", a renderer by its tabs, other helpers by
+    /// name, most memory first.
     fn refresh(&mut self, cx: &mut Context<Self>) {
         let own = processes::own_id();
         let now = std::time::Instant::now();
         let elapsed = now.duration_since(self.previous_at).as_secs_f64();
         let mut next = HashMap::new();
         let mut rows = Vec::new();
+        let tabs = crate::ui::window::windows::renderer_tabs(cx);
         for pid in std::iter::once(own).chain(processes::children(own)) {
             let Some(usage) = processes::usage(pid) else { continue };
             next.insert(pid, usage);
+            // A renderer goes by the tabs it shows, other helpers by their names.
+            let title = if pid == own {
+                t("browser.task_manager.browser")
+            } else {
+                u32::try_from(pid)
+                    .ok()
+                    .and_then(|pid| tabs.get(&pid))
+                    .map(|titles| titles.join(", "))
+                    .unwrap_or_else(|| processes::name(pid))
+            };
             rows.push(Row {
                 pid,
-                title: if pid == own { t("browser.task_manager.browser") } else { processes::name(pid) },
+                title,
                 memory_bytes: usage.memory_bytes,
                 cpu_percent: processes::cpu_percent(self.previous.get(&pid).copied(), usage, elapsed),
             });

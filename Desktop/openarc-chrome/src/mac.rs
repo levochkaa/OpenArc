@@ -98,6 +98,7 @@ unsafe extern "C" {
         done: extern "C" fn(*mut c_void, *const c_char),
         context: *mut c_void,
     );
+    fn oa_chrome_page_renderer_process_id(page: PageId) -> i32;
     fn oa_chrome_page_capture_preview(
         page: PageId,
         pixel_width: f64,
@@ -509,6 +510,13 @@ pub fn evaluate(page: PageId, script: &str, done: impl FnOnce(Option<String>) + 
     let done: Box<Box<dyn FnOnce(Option<String>)>> = Box::new(Box::new(done));
     // SAFETY: the script lives through the call, which copies it; the box comes back once through `finish`.
     unsafe { oa_chrome_page_evaluate(page, script.as_ptr(), finish, Box::into_raw(done).cast()) }
+}
+
+/// Chromium's renderer process for the page; `None` without one.
+pub fn renderer_process_id(page: PageId) -> Option<u32> {
+    // SAFETY: an id the layer made, or one it answers with nothing.
+    let pid = unsafe { oa_chrome_page_renderer_process_id(page) };
+    u32::try_from(pid).ok().filter(|pid| *pid > 0)
 }
 
 /// The whole page at most `pixel_width` pixels wide as PNG data, scaled while the engine copies it; `None` without

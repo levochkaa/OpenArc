@@ -534,6 +534,26 @@ pub(crate) fn agent_windows(cx: &App) -> Vec<WindowHandle<BrowserWindow>> {
     entries.into_iter().map(|entry| entry.handle).collect()
 }
 
+/// Each renderer process and the titles of the tabs it shows in every window, sorted: the task manager names a
+/// renderer by them, as the Mac app's `taskManagerPages` does.
+pub(crate) fn renderer_tabs(cx: &App) -> std::collections::HashMap<u32, Vec<String>> {
+    let mut tabs: std::collections::HashMap<u32, Vec<String>> = std::collections::HashMap::new();
+    let Some(windows) = cx.try_global::<Windows>() else { return tabs };
+    for entry in &windows.entries {
+        let Some(view) = entry.view.upgrade() else { continue };
+        let view = view.read(cx);
+        for (tab, live) in &view.pages {
+            let Some(pid) = windows.engine.renderer_process_id(live.page) else { continue };
+            let Some(title) = view.session.tab(tab).map(|tab| tab.display_title()) else { continue };
+            tabs.entry(pid).or_default().push(title);
+        }
+    }
+    for titles in tabs.values_mut() {
+        titles.sort();
+    }
+    tabs
+}
+
 pub(crate) fn engine(cx: &App) -> Option<(Rc<dyn PageEngine>, bool)> {
     cx.try_global::<Windows>().map(|windows| (windows.engine.clone(), windows.activate))
 }

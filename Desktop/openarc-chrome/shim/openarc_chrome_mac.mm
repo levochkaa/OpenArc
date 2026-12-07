@@ -603,6 +603,12 @@ static NSData* SRGBPNG(NSData* png) {
   return [converted representationUsingType:NSBitmapImageFileTypePNG properties:@{}] ?: png;
 }
 
+/// Chromium's renderer process for the page, 0 without one: the task manager names a renderer by its tabs.
+int32_t oa_chrome_page_renderer_process_id(oa_page_id page) {
+  id<BrowserChromePage> target = Page(page);
+  return [target respondsToSelector:@selector(rendererProcessID)] ? target.rendererProcessID : 0;
+}
+
 /// The whole page at most `pixel_width` pixels wide as PNG data, scaled while the engine copies it: the tab
 /// switcher's picture. `done` gets the bytes (NULL and 0 without a page or a picture), on the main thread, once.
 void oa_chrome_page_capture_preview(oa_page_id page,
