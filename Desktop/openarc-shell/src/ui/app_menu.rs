@@ -18,8 +18,7 @@ use super::{
         NextTab, OpenLocation, PreviousSpace, PreviousTab, Quit, Reload, RenameSpace, RenameTab, ReopenClosedTab,
         ResetTab, RevealCurrentTab, SelectSpace, SeparateFromSplit, SeparateSplit, ShowAllApps, StopLoading,
         SummarizePage, ToggleOpenPinnedTabs, ToggleReader, ToggleSidebar, ToggleSiteDarkMode, ToggleSplitOrientation,
-        ToggleVideoViewer, UnpinTab, ViewBoosts, ViewDownloads, ViewEasels, ViewLibrary, ViewMedia, WatchPage,
-        ZoomWindow,
+        ToggleVideoViewer, ViewBoosts, ViewDownloads, ViewEasels, ViewLibrary, ViewMedia, WatchPage, ZoomWindow,
     },
 };
 
@@ -77,6 +76,8 @@ pub struct MenuState {
     /// View ▸ Show Toolbar and Show Bookmarks Bar are on.
     pub site_toolbar: bool,
     pub bookmarks_bar: bool,
+    /// The state of the menus' other commands (`window::menu_commands`).
+    pub extra: super::window::menu_commands::MenuExtras,
 }
 
 /// Archive ▸ From iPhone ▸ a tab: its page opens here as a new tab of the front window, the phone keeping its own.
@@ -108,7 +109,7 @@ pub fn key_bindings(primary: &str) -> Vec<KeyBinding> {
         KeyBinding::new(key(format!("{p}-shift-]")), NextTab, None),
         KeyBinding::new(key(format!("{p}-shift-[")), PreviousTab, None),
         KeyBinding::new(key(format!("{p}-shift-k")), ClearToday, None),
-        KeyBinding::new(key(format!("{p}-d")), UnpinTab, None),
+        KeyBinding::new(key(format!("{p}-d")), super::window::menu_commands::TogglePinTab, None),
         KeyBinding::new(key(format!("{p}-shift-j")), ViewDownloads, None),
         KeyBinding::new(key(format!("{p}-shift-l")), ViewLibrary, None),
         KeyBinding::new("ctrl-shift-=", AddSplitView, None),
@@ -133,40 +134,37 @@ pub fn key_bindings(primary: &str) -> Vec<KeyBinding> {
     for index in 0..INDEXED_SPACES {
         bindings.push(KeyBinding::new(key(format!("ctrl-{}", index + 1)), SelectSpace(index), None));
     }
+    // Find and Replace stays unavailable, as AppKit's has no action for a browser window.
     let unavailable_keys: &[(&str, &'static str)] = &[
-        ("cmd-z", "Undo"),
-        ("cmd-shift-z", "Redo"),
-        ("cmd-shift-v", "Paste and Match Style"),
-        ("cmd-:", "Show Spelling and Grammar"),
-        ("cmd-;", "Check Document Now"),
-        ("cmd-b", "Bold"),
-        ("cmd-i", "Italic"),
-        ("cmd-u", "Underline"),
-        ("cmd-shift-t", "Restore Last Closed Tab"),
-        ("cmd-shift-s", "Save Page As"),
-        ("cmd-p", "Print"),
-        ("ctrl-cmd-shift-c", "Copy URL as Quote"),
         ("cmd-alt-f", "Find and Replace"),
-        ("cmd-g", "Find Next"),
-        ("cmd-shift-g", "Find Previous"),
-        ("cmd-j", "Jump to Selection"),
-        ("cmd-shift-r", "Force Refresh the Page"),
         ("cmd-0", "Zoom to Actual Size"),
         ("cmd-=", "Zoom In"),
         ("cmd--", "Zoom Out"),
-        ("cmd-alt-u", "View Source"),
-        ("cmd-alt-i", "Developer Tools"),
-        ("cmd-alt-c", "Inspect Elements"),
-        ("cmd-alt-j", "JavaScript Console"),
-        ("ctrl-d", "Turn on Developer Mode for this site"),
-        ("cmd-y", "View History"),
-        ("cmd-♡", "Set as Default Browser"),
     ];
     // Only the Mac shows these items; elsewhere their keys stay the page's.
     if cfg!(target_os = "macos") {
+        use super::window::menu_commands as commands;
         bindings.push(KeyBinding::new("ctrl-cmd-n", super::window::windows::NewBlankWindow, None));
         bindings.extend(unavailable_keys.iter().map(|(keys, title)| KeyBinding::new(keys, Unavailable(title), None)));
+        bindings.extend([
+            KeyBinding::new("cmd-shift-t", commands::RestoreLastClosedTab, None),
+            KeyBinding::new("cmd-shift-s", commands::SavePageAs, None),
+            KeyBinding::new("cmd-p", commands::PrintPage, None),
+            KeyBinding::new("ctrl-cmd-shift-c", commands::CopyUrlAsQuote, None),
+            KeyBinding::new("cmd-g", commands::FindNext, None),
+            KeyBinding::new("cmd-shift-g", commands::FindPrevious, None),
+            KeyBinding::new("cmd-j", commands::JumpToSelection, None),
+            KeyBinding::new("cmd-shift-r", commands::ForceReload, None),
+            KeyBinding::new("cmd-alt-u", commands::ViewSource, None),
+            KeyBinding::new("cmd-alt-i", commands::ShowDeveloperTools, None),
+            KeyBinding::new("cmd-alt-c", commands::InspectElements, None),
+            KeyBinding::new("cmd-alt-j", commands::ShowJavaScriptConsole, None),
+            KeyBinding::new("ctrl-d", commands::ToggleDeveloperMode, None),
+            KeyBinding::new("cmd-y", commands::ViewHistory, None),
+            KeyBinding::new("cmd-♡", commands::SetAsDefaultBrowser, None),
+        ]);
     }
+    bindings.extend(super::text_services::key_bindings(primary));
     bindings
 }
 
@@ -187,6 +185,9 @@ pub fn set(state: &MenuState, cx: &gpui::App) {
 
 /// The app menus for the window's state.
 pub fn menus(state: &MenuState) -> Vec<Menu> {
+    use super::{text_services, window::menu_commands as commands};
+    let extra = &state.extra;
+    let [undo, redo] = text_services::undo_items();
     let spaces = state.spaces.iter().enumerate().map(|(index, title)| {
         let title = if title.is_empty() { format!("Space {}", index + 1) } else { title.clone() };
         MenuItem::action(title, SelectSpace(index))
@@ -196,7 +197,9 @@ pub fn menus(state: &MenuState) -> Vec<Menu> {
             MenuItem::action("About OpenArc", super::about::OpenAbout),
             MenuItem::separator(),
             MenuItem::action("Settings…", super::settings::OpenSettings),
-            unavailable("Set as Default Browser"),
+            MenuItem::action("Set as Default Browser", commands::SetAsDefaultBrowser)
+                .checked(extra.default_browser)
+                .disabled(extra.default_browser),
             MenuItem::separator(),
             MenuItem::action("Import from Another Browser…", super::onboarding::ImportFromBrowser),
             unavailable("Check for Updates…"),
@@ -217,27 +220,28 @@ pub fn menus(state: &MenuState) -> Vec<Menu> {
                 MenuItem::action("New Incognito Window", super::window::windows::NewIncognitoWindow),
                 MenuItem::action("New Small Window", super::small_window::NewSmallWindow),
                 MenuItem::action("New Easel", NewEasel),
-                unavailable("Restore Last Closed Tab"),
+                MenuItem::action("Restore Last Closed Tab", commands::RestoreLastClosedTab)
+                    .disabled(!extra.can_restore_closed),
                 MenuItem::separator(),
                 MenuItem::action("Open Command Bar", OpenLocation),
                 MenuItem::separator(),
-                unavailable("New Profile"),
+                MenuItem::action("New Profile", commands::NewProfile),
                 MenuItem::action("New Note", NewNote),
                 MenuItem::action("New Note in Split View", NewNoteInSplitView).disabled(!state.can_add_split),
-                unavailable("Import Notes…"),
-                unavailable("Export Notes…"),
+                MenuItem::action("Import Notes…", commands::ImportNotes).disabled(!extra.supports_notes),
+                MenuItem::action("Export Notes…", commands::ExportNotes).disabled(!extra.can_export_notes),
                 MenuItem::separator(),
                 MenuItem::action("Close Window", CloseWindow),
                 MenuItem::action("Close Tab", CloseTab),
                 MenuItem::separator(),
-                unavailable("Share…"),
+                MenuItem::action("Share…", commands::ShareTab).disabled(!extra.has_tab || !cfg!(target_os = "macos")),
                 MenuItem::action("Capture…", CaptureArea).disabled(!state.can_capture_area),
-                unavailable("Capture Full Page"),
+                MenuItem::action("Capture Full Page", commands::CaptureFullPage).disabled(!extra.has_tab),
                 unavailable("Capture in Portrait Mode"),
-                unavailable("Save Page As"),
-                unavailable("Print"),
+                MenuItem::action("Save Page As", commands::SavePageAs).disabled(!extra.has_tab),
+                MenuItem::action("Print", commands::PrintPage).disabled(!extra.has_tab),
                 MenuItem::separator(),
-                unavailable("Add Bookmark"),
+                MenuItem::action("Add Bookmark", super::window::ToggleBookmark),
             ]
             .into_iter()
             // Only for a website with a web app manifest, as AppKit hides it otherwise.
@@ -245,64 +249,42 @@ pub fn menus(state: &MenuState) -> Vec<Menu> {
                 MenuItem::action(super::settings::strings::t("browser.web_app.install_action"), InstallCurrentSiteAsApp)
             })),
         ),
-        Menu::new("Edit").items([
-            // A page undoes its own typing: its view takes ⌘Z before the menu.
-            unavailable("Undo"),
-            unavailable("Redo"),
-            MenuItem::separator(),
-            MenuItem::os_action("Cut", text_input::Cut, OsAction::Cut),
-            MenuItem::os_action("Copy", text_input::Copy, OsAction::Copy),
-            MenuItem::action("Copy URL", CopyUrl),
-            MenuItem::action("Copy URL as Markdown", CopyUrlAsMarkdown),
-            unavailable("Copy URL as Quote"),
-            MenuItem::action("Highlight Selection", HighlightSelection).disabled(!state.can_highlight_selection),
-            MenuItem::os_action("Paste", text_input::Paste, OsAction::Paste),
-            unavailable("Paste and Match Style"),
-            unavailable("Delete"),
-            MenuItem::os_action("Select All", text_input::SelectAll, OsAction::SelectAll),
-            MenuItem::separator(),
-            MenuItem::submenu(Menu::new("Find").items([
-                MenuItem::action("Find…", FindInPage),
-                unavailable("Find and Replace"),
-                unavailable("Find Next"),
-                unavailable("Find Previous"),
-                unavailable("Use Selection to Find"),
-                unavailable("Jump to Selection"),
-            ])),
-            MenuItem::submenu(Menu::new("Spelling and Grammar").items([
-                unavailable("Show Spelling and Grammar"),
-                unavailable("Check Document Now"),
-                unavailable("Check Spelling While Typing"),
-                unavailable("Check Grammar With Spelling"),
-                unavailable("Correct Spelling Automatically"),
-            ])),
-            MenuItem::submenu(Menu::new("Substitutions").items([
-                unavailable("Show Substitutions"),
-                unavailable("Smart Copy/Paste"),
-                unavailable("Smart Quotes"),
-                unavailable("Smart Dashes"),
-                unavailable("Smart Links"),
-                unavailable("Data Detectors"),
-                unavailable("Text Replacement"),
-            ])),
-            MenuItem::submenu(Menu::new("Transformations").items([
-                unavailable("Make Upper Case"),
-                unavailable("Make Lower Case"),
-                unavailable("Capitalize"),
-            ])),
-            MenuItem::submenu(Menu::new("Speech").items([unavailable("Start Speaking"), unavailable("Stop Speaking")])),
-            MenuItem::submenu(Menu::new("Format").items([MenuItem::submenu(Menu::new("Font").items([
-                unavailable("Bold"),
-                unavailable("Italic"),
-                unavailable("Underline"),
-            ]))])),
-            MenuItem::separator(),
-        ]),
+        Menu::new("Edit").items(
+            vec![
+                // A page undoes its own typing; the shell's editors undo theirs.
+                undo,
+                redo,
+                MenuItem::separator(),
+                MenuItem::os_action("Cut", text_input::Cut, OsAction::Cut),
+                MenuItem::os_action("Copy", text_input::Copy, OsAction::Copy),
+                MenuItem::action("Copy URL", CopyUrl),
+                MenuItem::action("Copy URL as Markdown", CopyUrlAsMarkdown),
+                MenuItem::action("Copy URL as Quote", commands::CopyUrlAsQuote).disabled(!extra.web_page),
+                MenuItem::action("Highlight Selection", HighlightSelection).disabled(!state.can_highlight_selection),
+                MenuItem::os_action("Paste", text_input::Paste, OsAction::Paste),
+                text_services::paste_and_match_style(),
+                text_services::delete(),
+                MenuItem::os_action("Select All", text_input::SelectAll, OsAction::SelectAll),
+                MenuItem::separator(),
+                MenuItem::submenu(Menu::new("Find").items([
+                    MenuItem::action("Find…", FindInPage),
+                    // AppKit's has no action for a browser window either.
+                    unavailable("Find and Replace"),
+                    MenuItem::action("Find Next", commands::FindNext).disabled(!extra.can_step_find),
+                    MenuItem::action("Find Previous", commands::FindPrevious).disabled(!extra.can_step_find),
+                    MenuItem::action("Use Selection to Find", commands::UseSelectionToFind).disabled(!extra.has_tab),
+                    MenuItem::action("Jump to Selection", commands::JumpToSelection).disabled(!extra.has_tab),
+                ])),
+            ]
+            .into_iter()
+            .chain(text_services::submenus())
+            .chain([MenuItem::separator()]),
+        ),
         Menu::new("View").items([
             MenuItem::submenu(Menu::new("Appearance").items([
-                unavailable("Automatic"),
-                unavailable("Light"),
-                unavailable("Dark"),
+                MenuItem::action("Automatic", commands::UseAutomaticAppearance).checked(extra.appearance == "system"),
+                MenuItem::action("Light", commands::UseLightAppearance).checked(extra.appearance == "light"),
+                MenuItem::action("Dark", commands::UseDarkAppearance).checked(extra.appearance == "dark"),
             ])),
             MenuItem::separator(),
             MenuItem::action(if state.sidebar_visible { "Hide Sidebar" } else { "Show Sidebar" }, ToggleSidebar),
@@ -323,9 +305,9 @@ pub fn menus(state: &MenuState) -> Vec<Menu> {
             MenuItem::separator(),
             MenuItem::action("Stop Loading", StopLoading),
             MenuItem::action("Refresh the Page", Reload),
-            unavailable("Force Refresh the Page"),
-            unavailable("Clear Cookies and Refresh"),
-            unavailable("Clear Cache and Refresh"),
+            MenuItem::action("Force Refresh the Page", commands::ForceReload).disabled(!extra.has_tab),
+            MenuItem::action("Clear Cookies and Refresh", commands::ClearCookiesAndRefresh).disabled(!extra.has_tab),
+            MenuItem::action("Clear Cache and Refresh", commands::ClearCacheAndRefresh).disabled(!extra.has_tab),
             MenuItem::separator(),
             MenuItem::action("Add Split View", AddSplitView).disabled(!state.can_add_split),
             MenuItem::action("Close this Split Pane", CloseSplitPane).disabled(!state.in_split),
@@ -362,8 +344,13 @@ pub fn menus(state: &MenuState) -> Vec<Menu> {
             MenuItem::action("Notify Me…", WatchPage).disabled(!state.can_watch_page),
             MenuItem::action("New Boost from Description…", DescribeBoost).disabled(!state.can_describe_boost),
             MenuItem::separator(),
-            unavailable("Open Picture in Picture"),
-            unavailable("Cast"),
+            MenuItem::action(
+                if extra.in_picture_in_picture { "Close Picture in Picture" } else { "Open Picture in Picture" },
+                commands::TogglePictureInPicture,
+            )
+            .disabled(!extra.can_picture_in_picture),
+            MenuItem::action("Cast", commands::CastPage).disabled(!extra.has_tab),
+            // The shell has no WebKit pages beside its engine's.
             unavailable("Open Page in WebKit"),
             unavailable("Add Add-on to WebKit Pages"),
             MenuItem::submenu(Menu::new("Add-ons in WebKit Pages").items([unavailable("No Add-ons")])),
@@ -371,15 +358,26 @@ pub fn menus(state: &MenuState) -> Vec<Menu> {
                 .disabled(!state.can_edit_boost),
             MenuItem::action("View Boosts", ViewBoosts),
             MenuItem::separator(),
-            MenuItem::submenu(Menu::new("Developer").items([
-                unavailable("View Source"),
-                unavailable("Developer Tools"),
-                unavailable("Inspect Elements"),
-                unavailable("JavaScript Console"),
-                unavailable("Network Inspector"),
-                unavailable("Allow JavaScript from Apple Events"),
-                unavailable("Turn on Developer Mode for this site"),
-            ])),
+            MenuItem::submenu(
+                Menu::new("Developer").items([
+                    MenuItem::action("View Source", commands::ViewSource).disabled(!extra.web_page),
+                    MenuItem::action("Developer Tools", commands::ShowDeveloperTools).disabled(!extra.has_tab),
+                    MenuItem::action("Inspect Elements", commands::InspectElements).disabled(!extra.has_tab),
+                    MenuItem::action("JavaScript Console", commands::ShowJavaScriptConsole).disabled(!extra.has_tab),
+                    MenuItem::action("Network Inspector", commands::ShowNetworkInspector).disabled(!extra.has_tab),
+                    MenuItem::action("Allow JavaScript from Apple Events", commands::ToggleJavaScriptFromAppleEvents)
+                        .checked(extra.javascript_from_apple_events),
+                    MenuItem::action(
+                        if extra.developer_mode == Some(true) {
+                            "Turn off Developer Mode for this site"
+                        } else {
+                            "Turn on Developer Mode for this site"
+                        },
+                        commands::ToggleDeveloperMode,
+                    )
+                    .disabled(extra.developer_mode.is_none()),
+                ]),
+            ),
             MenuItem::action("Open Extensions", super::window::OpenExtensions),
             MenuItem::separator(),
             MenuItem::os_action("Enter Full Screen", EnterFullScreen, OsAction::ToggleFullScreen),
@@ -412,11 +410,8 @@ pub fn menus(state: &MenuState) -> Vec<Menu> {
         ),
         Menu::new("Tabs").items([
             MenuItem::action("New Tab…", NewTab),
-            if state.shown_pinned {
-                MenuItem::action("Unpin Tab", UnpinTab)
-            } else {
-                MenuItem::action("Pin Tab", Unavailable("Pin Tab")).disabled(true)
-            },
+            MenuItem::action(if state.shown_pinned { "Unpin Tab" } else { "Pin Tab" }, commands::TogglePinTab)
+                .disabled(!state.shown_pinned && !extra.can_toggle_pin),
             MenuItem::action("New Folder…", NewFolder),
             MenuItem::action("Duplicate Tab", DuplicateTab),
             MenuItem::action("Rename Tab", RenameTab),
@@ -430,14 +425,14 @@ pub fn menus(state: &MenuState) -> Vec<Menu> {
             MenuItem::action("Expand All Folders", ExpandAllFolders),
             MenuItem::separator(),
             MenuItem::action("Clear Today", ClearToday),
-            unavailable("Reset all tabs in this Space"),
+            MenuItem::action("Reset all tabs in this Space", commands::ResetSpaceTabs).disabled(!extra.can_reset_space),
         ]),
         Menu::new("Archive").items([
             MenuItem::action("Go Back", GoBack),
             MenuItem::action("Go Forward", GoForward),
             MenuItem::action("Back to Search Results", BackToSearchResults).disabled(!state.can_go_back),
             MenuItem::separator(),
-            unavailable("View History"),
+            MenuItem::action("View History", commands::ViewHistory),
             MenuItem::submenu(Menu::new("Recently Closed").items(if state.recently_closed.is_empty() {
                 vec![unavailable("No Closed Tabs")]
             } else {
@@ -456,12 +451,23 @@ pub fn menus(state: &MenuState) -> Vec<Menu> {
                     .map(|(title, url)| MenuItem::action(title.clone(), OpenMobileTab(url.clone())))
                     .collect()
             })),
-            unavailable("View Archive…"),
-            unavailable("Clear Archive…"),
+            MenuItem::action("View Archive…", commands::ViewArchive).disabled(!extra.can_browse_archive),
+            MenuItem::action("Clear Archive…", commands::ClearArchive).disabled(!extra.can_browse_archive),
         ]),
-        Menu::new("Extensions").items([unavailable("Add Extension…"), unavailable("Manage Extensions…")]),
+        Menu::new("Extensions").items(
+            extra
+                .extensions
+                .iter()
+                .map(|(id, name)| MenuItem::action(name.clone(), commands::OpenExtensionFromMenu(id.clone())))
+                .chain((!extra.extensions.is_empty()).then(MenuItem::separator))
+                .chain([
+                    MenuItem::action("Add Extension…", commands::AddExtension),
+                    MenuItem::action("Manage Extensions…", commands::ManageExtensions),
+                ])
+                .collect::<Vec<_>>(),
+        ),
         Menu::new("Window").items([
-            unavailable("Stay On Top"),
+            MenuItem::action("Stay On Top", commands::ToggleStayOnTop).checked(extra.stay_on_top),
             // AppKit adds Minimize All and Zoom All as their Option alternates.
             MenuItem::os_action("Minimize Window", MinimizeWindow, OsAction::Minimize),
             MenuItem::os_action("Zoom", ZoomWindow, OsAction::Zoom),
@@ -475,21 +481,21 @@ pub fn menus(state: &MenuState) -> Vec<Menu> {
             MenuItem::os_action("Bring All to Front", BringAllToFront, OsAction::BringAllToFront),
         ]),
         Menu::new("Help").items([
-            unavailable("Welcome to OpenArc…"),
-            unavailable("Getting Started"),
-            unavailable("Essential Keyboard Shortcuts"),
-            unavailable("Contact the Team"),
-            unavailable("Report an Issue"),
+            MenuItem::action("Welcome to OpenArc…", commands::ShowWelcome),
+            MenuItem::action("Getting Started", commands::GettingStarted),
+            MenuItem::action("Essential Keyboard Shortcuts", commands::KeyboardShortcuts),
+            MenuItem::action("Contact the Team", commands::ContactTeam),
+            MenuItem::action("Report an Issue", commands::ReportIssue),
             unavailable("Restore Data"),
             MenuItem::separator(),
-            unavailable("Privacy Policy"),
-            unavailable("Terms of Use"),
+            MenuItem::action("Privacy Policy", commands::PrivacyPolicy),
+            MenuItem::action("Terms of Use", commands::TermsOfUse),
             MenuItem::separator(),
             MenuItem::submenu(Menu::new("Troubleshooting").items([
                 unavailable("Record Trace…"),
                 MenuItem::action("Open Task Manager", super::task_manager::OpenTaskManager),
-                unavailable("Reveal OpenArc Data"),
-                unavailable("Copy OpenArc Info"),
+                MenuItem::action("Reveal OpenArc Data", commands::RevealData),
+                MenuItem::action("Copy OpenArc Info", commands::CopyInfo),
             ])),
         ]),
     ]

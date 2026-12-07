@@ -144,6 +144,21 @@ impl ShareServer {
         SharedLink::from_json(&answer).ok_or(ShareError::Unreachable)
     }
 
+    /// Publishes a quote (`SharePublishRequest` of kind quote): its text, the page's title and its address with the
+    /// quote's text fragment. The link opens the quote's page for anyone.
+    pub fn publish_quote(
+        &self,
+        title: &str,
+        text: &str,
+        url: &str,
+        session: &AuthSession,
+    ) -> Result<SharedLink, ShareError> {
+        let token = self.checked(session)?;
+        let body = json!({ "kind": ShareKind::Quote.name(), "title": title, "text": text, "url": url });
+        let answer = self.call("POST", "/v1/shares", Some(body), Some(token))?;
+        SharedLink::from_json(&answer).ok_or(ShareError::Unreachable)
+    }
+
     /// The account's links, the most recently shared first.
     pub fn list(&self, session: &AuthSession) -> Result<Vec<SharedLink>, ShareError> {
         let token = self.checked(session)?;

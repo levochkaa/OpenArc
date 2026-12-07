@@ -86,6 +86,11 @@ pub fn install(cx: &mut App) {
     cx.on_action(|_: &ImportFromBrowser, cx| cx.defer(open_import));
 }
 
+/// Help ▸ Welcome to OpenArc…: the welcome from its first step.
+pub fn open_welcome(cx: &mut App) {
+    open(false, cx);
+}
+
 /// OpenArc ▸ Import from Another Browser…: the welcome's import step on its own.
 pub fn open_import(cx: &mut App) {
     open(true, cx);

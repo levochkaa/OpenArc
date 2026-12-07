@@ -39,7 +39,7 @@ use crate::{
     platform::PageSurface,
     ui::{
         symbols::{Weight, symbol},
-        text_input,
+        text_input, text_services,
         theme::{self, Theme},
     },
 };
@@ -3437,6 +3437,25 @@ impl Render for EaselView {
             .on_action(cx.listener(|this, _: &PickPen, window, cx| this.set_tool(Tool::Freehand, window, cx)))
             .on_action(cx.listener(|this, _: &Undo, window, cx| this.undo(false, window, cx)))
             .on_action(cx.listener(|this, _: &Redo, window, cx| this.undo(true, window, cx)))
+            // The Edit menu's items, which take the same keys.
+            .on_action(cx.listener(|this, _: &text_services::Undo, window, cx| this.undo(false, window, cx)))
+            .on_action(cx.listener(|this, _: &text_services::Redo, window, cx| this.undo(true, window, cx)))
+            .on_action(cx.listener(|this, _: &text_services::Delete, window, cx| match &this.typing {
+                Some(typing) if !typing.selection.is_empty() => this.typing_delete(false, false, window, cx),
+                Some(_) => {}
+                None => this.delete_selection(cx),
+            }))
+            .when(typing, |root| {
+                root.on_action(cx.listener(|this, _: &text_services::Bold, window, cx| {
+                    this.toggle_format(CoreEaselTextFormatKind::Bold, window, cx)
+                }))
+                .on_action(cx.listener(|this, _: &text_services::Italic, window, cx| {
+                    this.toggle_format(CoreEaselTextFormatKind::Italic, window, cx)
+                }))
+                .on_action(cx.listener(|this, _: &text_services::Underline, window, cx| {
+                    this.toggle_format(CoreEaselTextFormatKind::Underline, window, cx)
+                }))
+            })
             .on_action(cx.listener(|this, _: &text_input::Copy, window, cx| this.copy(false, window, cx)))
             .on_action(cx.listener(|this, _: &text_input::Cut, window, cx| this.copy(true, window, cx)))
             .on_action(cx.listener(|this, _: &text_input::Paste, window, cx| this.paste(None, window, cx)))

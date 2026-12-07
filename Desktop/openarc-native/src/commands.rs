@@ -1,0 +1,554 @@
+//! What the shell's menu commands need from the system: Save Page As's panel, speech, the spelling checker with its
+//! panels, Stay On Top and the find pasteboard. macOS only; elsewhere they do nothing and answer nothing.
+
+#[cfg(target_os = "macos")]
+use std::ffi::{CStr, CString, c_char, c_void};
+
+#[cfg(target_os = "macos")]
+mod ffi {
+    use std::ffi::{c_char, c_void};
+
+    unsafe extern "C" {
+        #[allow(clippy::too_many_arguments)]
+        pub fn oa_native_save_page_panel(
+            view: *mut c_void,
+            base_name: *const c_char,
+            title: *const c_char,
+            prompt: *const c_char,
+            format_label: *const c_char,
+            complete: *const c_char,
+            single_file: *const c_char,
+            html_only: *const c_char,
+            done: extern "C" fn(*mut c_void, *const c_char, i32),
+            context: *mut c_void,
+        );
+        pub fn oa_native_start_speaking(text: *const c_char);
+        pub fn oa_native_stop_speaking();
+        pub fn oa_native_is_speaking() -> bool;
+        pub fn oa_native_spell_document_tag() -> std::ffi::c_long;
+        pub fn oa_native_spell_close_document(tag: std::ffi::c_long);
+        pub fn oa_native_check_text(
+            text: *const c_char,
+            types: u64,
+            tag: std::ffi::c_long,
+            caret: std::ffi::c_long,
+        ) -> *mut c_char;
+        pub fn oa_native_spell_guesses(word: *const c_char, tag: std::ffi::c_long) -> *mut c_char;
+        pub fn oa_native_spell_ignore(word: *const c_char, tag: std::ffi::c_long);
+        pub fn oa_native_spell_learn(word: *const c_char);
+        pub fn oa_native_spell_show_panel(word: *const c_char);
+        pub fn oa_native_spell_panel_shown() -> bool;
+        pub fn oa_native_show_substitutions_panel();
+        pub fn oa_native_text_substitution_defaults() -> i32;
+        pub fn oa_native_set_window_floating(view: *mut c_void, floating: bool);
+        pub fn oa_native_window_floating(view: *mut c_void) -> bool;
+        pub fn oa_native_find_pasteboard_string() -> *mut c_char;
+        pub fn oa_native_find_pasteboard_change_count() -> std::ffi::c_long;
+        pub fn oa_native_set_find_pasteboard_string(text: *const c_char);
+        pub fn oa_native_system_version() -> *mut c_char;
+        #[allow(clippy::too_many_arguments)]
+        pub fn oa_native_open_panel_sheet(
+            view: *mut c_void,
+            files: bool,
+            multiple: bool,
+            extensions: *const c_char,
+            prompt: *const c_char,
+            message: *const c_char,
+            done: extern "C" fn(*mut c_void, *const c_char),
+            context: *mut c_void,
+        );
+        pub fn oa_native_alert_sheet(view: *mut c_void, title: *const c_char, message: *const c_char);
+        pub fn oa_native_set_file_dates(path: *const c_char, created: f64, modified: f64);
+        pub fn oa_native_html_note_paragraphs(bytes: *const u8, length: usize) -> *mut c_char;
+        pub fn oa_native_handle_spelling_panel(
+            handler: extern "C" fn(*mut c_void, i32, *const c_char),
+            context: *mut c_void,
+        );
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn c(text: &str) -> CString {
+    CString::new(text.replace('\0', "")).unwrap_or_default()
+}
+
+#[cfg(target_os = "macos")]
+fn take_string(text: *mut c_char) -> Option<String> {
+    if text.is_null() {
+        return None;
+    }
+    // SAFETY: a NUL-terminated string the shim made with strdup.
+    let value = unsafe { CStr::from_ptr(text) }.to_string_lossy().into_owned();
+    // SAFETY: allocated by the shim with strdup.
+    unsafe { crate::ffi::oa_native_free(text.cast()) };
+    Some(value)
+}
+
+/// The words of Save Page As's panel, in the app's language.
+pub struct SavePanelText<'a> {
+    pub title: &'a str,
+    pub prompt: &'a str,
+    pub format: &'a str,
+    pub complete: &'a str,
+    pub single_file: &'a str,
+    pub html_only: &'a str,
+}
+
+/// Save Page As's panel as a sheet over the window holding `view`, named `base_name`, with a Format popup: `done`
+/// gets the path, with the format's extension, and the format (0 the complete page, 1 a single file, 2 HTML only),
+/// or nothing when cancelled. Elsewhere than on the Mac `done` gets nothing.
+///
+/// # Safety
+///
+/// `view` must be a live NSView in a window, or null, on the main thread.
+pub unsafe fn save_page_panel(
+    view: *mut std::ffi::c_void,
+    base_name: &str,
+    text: &SavePanelText,
+    done: impl FnOnce(Option<(String, i32)>) + 'static,
+) {
+    #[cfg(target_os = "macos")]
+    {
+        extern "C" fn finish(context: *mut c_void, path: *const c_char, format: i32) {
+            // SAFETY: the box `save_page_panel` leaked, handed back once.
+            let done = unsafe { Box::from_raw(context.cast::<Box<dyn FnOnce(Option<(String, i32)>)>>()) };
+            // SAFETY: the shim passes a NUL-terminated path that lives through the call, or NULL.
+            let path = (!path.is_null()).then(|| unsafe { CStr::from_ptr(path) }.to_string_lossy().into_owned());
+            done(path.map(|path| (path, format)));
+        }
+        let strings =
+            [base_name, text.title, text.prompt, text.format, text.complete, text.single_file, text.html_only].map(c);
+        let done: Box<Box<dyn FnOnce(Option<(String, i32)>)>> = Box::new(Box::new(done));
+        // SAFETY: the caller vouches for `view`; the strings live through the call, which copies them; the box comes
+        // back once through `finish`.
+        unsafe {
+            ffi::oa_native_save_page_panel(
+                view,
+                strings[0].as_ptr(),
+                strings[1].as_ptr(),
+                strings[2].as_ptr(),
+                strings[3].as_ptr(),
+                strings[4].as_ptr(),
+                strings[5].as_ptr(),
+                strings[6].as_ptr(),
+                finish,
+                Box::into_raw(done).cast(),
+            )
+        }
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = (view, base_name, text);
+        done(None);
+    }
+}
+
+/// Edit ▸ Speech ▸ Start Speaking: the system's voice reads `text`.
+pub fn start_speaking(text: &str) {
+    #[cfg(target_os = "macos")]
+    // SAFETY: a valid C string; AppKit on the main thread.
+    unsafe {
+        ffi::oa_native_start_speaking(c(text).as_ptr())
+    };
+    #[cfg(not(target_os = "macos"))]
+    let _ = text;
+}
+
+pub fn stop_speaking() {
+    #[cfg(target_os = "macos")]
+    // SAFETY: AppKit on the main thread.
+    unsafe {
+        ffi::oa_native_stop_speaking()
+    };
+}
+
+/// Whether the app's voice is reading, which Stop Speaking stops.
+pub fn is_speaking() -> bool {
+    #[cfg(target_os = "macos")]
+    // SAFETY: AppKit on the main thread.
+    return unsafe { ffi::oa_native_is_speaking() };
+    #[cfg(not(target_os = "macos"))]
+    false
+}
+
+/// A spelling document: words ignored in one stay ignored in it alone. 0 elsewhere.
+pub fn spell_document_tag() -> i64 {
+    #[cfg(target_os = "macos")]
+    // SAFETY: AppKit on the main thread.
+    return unsafe { ffi::oa_native_spell_document_tag() } as i64;
+    #[cfg(not(target_os = "macos"))]
+    0
+}
+
+pub fn spell_close_document(tag: i64) {
+    #[cfg(target_os = "macos")]
+    // SAFETY: AppKit on the main thread.
+    unsafe {
+        ffi::oa_native_spell_close_document(tag as std::ffi::c_long)
+    };
+    #[cfg(not(target_os = "macos"))]
+    let _ = tag;
+}
+
+/// What a check looks for, as `NSTextCheckingTypes`.
+pub mod checking {
+    pub const SPELLING: u64 = 1 << 1;
+    pub const GRAMMAR: u64 = 1 << 2;
+    pub const LINK: u64 = 1 << 5;
+    pub const QUOTE: u64 = 1 << 6;
+    pub const DASH: u64 = 1 << 7;
+    pub const REPLACEMENT: u64 = 1 << 8;
+    pub const CORRECTION: u64 = 1 << 9;
+}
+
+/// What the spelling checker found in a text.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Finding {
+    Misspelling,
+    Grammar,
+    /// An automatic correction, a smart quote or dash, or a text replacement: the text that goes there.
+    Replace(String),
+    /// A web address the text names.
+    Link(String),
+}
+
+/// The checker's findings in `text` with UTF-16 ranges, for `types` (see [`checking`]); `caret` is where the person
+/// types, past which corrections wait. Empty elsewhere than on the Mac.
+pub fn check_text(text: &str, types: u64, tag: i64, caret: Option<usize>) -> Vec<(std::ops::Range<usize>, Finding)> {
+    #[cfg(target_os = "macos")]
+    {
+        let caret = caret.map_or(std::ffi::c_long::MAX, |caret| caret as std::ffi::c_long);
+        // SAFETY: a valid C string; the answer is ours to free.
+        let answer =
+            take_string(unsafe { ffi::oa_native_check_text(c(text).as_ptr(), types, tag as std::ffi::c_long, caret) })
+                .unwrap_or_default();
+        parse_findings(&answer)
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = (text, types, tag, caret);
+        Vec::new()
+    }
+}
+
+/// The shim's lines, "kind start length replacement", as findings.
+#[cfg(any(target_os = "macos", test))]
+fn parse_findings(answer: &str) -> Vec<(std::ops::Range<usize>, Finding)> {
+    answer
+        .lines()
+        .filter_map(|line| {
+            let mut parts = line.splitn(4, ' ');
+            let kind = parts.next()?;
+            let start: usize = parts.next()?.parse().ok()?;
+            let length: usize = parts.next()?.parse().ok()?;
+            let rest = parts.next().unwrap_or_default().to_owned();
+            let finding = match kind {
+                "s" => Finding::Misspelling,
+                "g" => Finding::Grammar,
+                "l" => Finding::Link(rest),
+                "c" | "q" | "d" | "r" => Finding::Replace(rest),
+                _ => return None,
+            };
+            Some((start..start + length, finding))
+        })
+        .collect()
+}
+
+/// The checker's guesses for a misspelled word.
+pub fn spell_guesses(word: &str, tag: i64) -> Vec<String> {
+    #[cfg(target_os = "macos")]
+    // SAFETY: a valid C string; the answer is ours to free.
+    return take_string(unsafe { ffi::oa_native_spell_guesses(c(word).as_ptr(), tag as std::ffi::c_long) })
+        .map(|text| text.lines().filter(|line| !line.is_empty()).map(str::to_owned).collect())
+        .unwrap_or_default();
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = (word, tag);
+        Vec::new()
+    }
+}
+
+/// Ignore Spelling: the word stops counting as misspelled in this document.
+pub fn spell_ignore(word: &str, tag: i64) {
+    #[cfg(target_os = "macos")]
+    // SAFETY: a valid C string; AppKit on the main thread.
+    unsafe {
+        ffi::oa_native_spell_ignore(c(word).as_ptr(), tag as std::ffi::c_long)
+    };
+    #[cfg(not(target_os = "macos"))]
+    let _ = (word, tag);
+}
+
+/// Learn Spelling: the word joins the person's dictionary.
+pub fn spell_learn(word: &str) {
+    #[cfg(target_os = "macos")]
+    // SAFETY: a valid C string; AppKit on the main thread.
+    unsafe {
+        ffi::oa_native_spell_learn(c(word).as_ptr())
+    };
+    #[cfg(not(target_os = "macos"))]
+    let _ = word;
+}
+
+/// Shows Spelling and Grammar's panel on `word`, empty when nothing is misspelled.
+pub fn show_spelling_panel(word: &str) {
+    #[cfg(target_os = "macos")]
+    // SAFETY: a valid C string; AppKit on the main thread.
+    unsafe {
+        ffi::oa_native_spell_show_panel(c(word).as_ptr())
+    };
+    #[cfg(not(target_os = "macos"))]
+    let _ = word;
+}
+
+pub fn spelling_panel_shown() -> bool {
+    #[cfg(target_os = "macos")]
+    // SAFETY: AppKit on the main thread.
+    return unsafe { ffi::oa_native_spell_panel_shown() };
+    #[cfg(not(target_os = "macos"))]
+    false
+}
+
+pub fn show_substitutions_panel() {
+    #[cfg(target_os = "macos")]
+    // SAFETY: AppKit on the main thread.
+    unsafe {
+        ffi::oa_native_show_substitutions_panel()
+    };
+}
+
+/// The system's choices for typing (Keyboard ▸ Text Input), which text views start from.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct SubstitutionDefaults {
+    pub correction: bool,
+    pub quotes: bool,
+    pub dashes: bool,
+    pub replacement: bool,
+}
+
+pub fn substitution_defaults() -> SubstitutionDefaults {
+    #[cfg(target_os = "macos")]
+    {
+        // SAFETY: AppKit on the main thread.
+        let bits = unsafe { ffi::oa_native_text_substitution_defaults() };
+        SubstitutionDefaults {
+            correction: bits & 1 != 0,
+            quotes: bits & 2 != 0,
+            dashes: bits & 4 != 0,
+            replacement: bits & 8 != 0,
+        }
+    }
+    #[cfg(not(target_os = "macos"))]
+    SubstitutionDefaults::default()
+}
+
+/// Window ▸ Stay On Top: the window holding `view` floats over other apps' windows, or goes back among them.
+///
+/// # Safety
+///
+/// `view` must be a live NSView in a window, on the main thread.
+pub unsafe fn set_window_floating(view: *mut std::ffi::c_void, floating: bool) {
+    #[cfg(target_os = "macos")]
+    // SAFETY: the caller vouches for `view`.
+    unsafe {
+        ffi::oa_native_set_window_floating(view, floating)
+    };
+    #[cfg(not(target_os = "macos"))]
+    let _ = (view, floating);
+}
+
+/// Whether the window holding `view` floats.
+///
+/// # Safety
+///
+/// As [`set_window_floating`].
+pub unsafe fn window_floating(view: *mut std::ffi::c_void) -> bool {
+    #[cfg(target_os = "macos")]
+    // SAFETY: the caller vouches for `view`.
+    return unsafe { ffi::oa_native_window_floating(view) };
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = view;
+        false
+    }
+}
+
+/// The find pasteboard's text, which Use Selection to Find fills.
+pub fn find_pasteboard_string() -> Option<String> {
+    #[cfg(target_os = "macos")]
+    // SAFETY: the answer is ours to free.
+    return take_string(unsafe { ffi::oa_native_find_pasteboard_string() });
+    #[cfg(not(target_os = "macos"))]
+    None
+}
+
+/// The find pasteboard's change count, which moves when a page writes its selection there.
+pub fn find_pasteboard_change_count() -> i64 {
+    #[cfg(target_os = "macos")]
+    // SAFETY: AppKit on the main thread.
+    return unsafe { ffi::oa_native_find_pasteboard_change_count() } as i64;
+    #[cfg(not(target_os = "macos"))]
+    0
+}
+
+/// Puts `text` on the find pasteboard.
+pub fn set_find_pasteboard_string(text: &str) {
+    #[cfg(target_os = "macos")]
+    // SAFETY: a valid C string.
+    unsafe {
+        ffi::oa_native_set_find_pasteboard_string(c(text).as_ptr())
+    };
+    #[cfg(not(target_os = "macos"))]
+    let _ = text;
+}
+
+/// What the Spelling and Grammar panel asks of the text with the keyboard.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum SpellingPanelRequest {
+    /// Change: the selected misspelling becomes this word.
+    Change(String),
+    /// Ignore: the word stops counting as misspelled in this document.
+    Ignore(String),
+}
+
+/// Hands the Spelling and Grammar panel's Change and Ignore to `handler`, for text the shell draws itself, which
+/// takes no `changeSpelling:` of its own. Set once; it lives as long as the app.
+pub fn handle_spelling_panel(handler: impl Fn(SpellingPanelRequest) + 'static) {
+    #[cfg(target_os = "macos")]
+    {
+        extern "C" fn request(context: *mut c_void, kind: i32, word: *const c_char) {
+            // SAFETY: the box `handle_spelling_panel` leaked for the app's life.
+            let handler = unsafe { &*context.cast::<Box<dyn Fn(SpellingPanelRequest)>>() };
+            // SAFETY: the shim passes a NUL-terminated string that lives through the call.
+            let word = unsafe { CStr::from_ptr(word) }.to_string_lossy().into_owned();
+            handler(if kind == 0 { SpellingPanelRequest::Change(word) } else { SpellingPanelRequest::Ignore(word) });
+        }
+        let handler: Box<Box<dyn Fn(SpellingPanelRequest)>> = Box::new(Box::new(handler));
+        // SAFETY: the box lives as long as the app; AppKit on the main thread.
+        unsafe { ffi::oa_native_handle_spelling_panel(request, Box::into_raw(handler).cast()) }
+    }
+    #[cfg(not(target_os = "macos"))]
+    let _ = handler;
+}
+
+/// What an open panel offers: files of some extensions and folders, or folders alone.
+pub struct OpenPanel<'a> {
+    /// Files too, with these extensions; folders alone without.
+    pub files: Option<&'a [&'a str]>,
+    pub multiple: bool,
+    pub prompt: &'a str,
+    pub message: &'a str,
+}
+
+/// An open panel as a sheet over the window holding `view`: `done` gets the chosen paths, or nothing when cancelled.
+/// Elsewhere than on the Mac `done` gets nothing.
+///
+/// # Safety
+///
+/// `view` must be a live NSView in a window, or null, on the main thread.
+pub unsafe fn open_panel_sheet(
+    view: *mut std::ffi::c_void,
+    panel: &OpenPanel,
+    done: impl FnOnce(Option<Vec<String>>) + 'static,
+) {
+    #[cfg(target_os = "macos")]
+    {
+        extern "C" fn finish(context: *mut c_void, paths: *const c_char) {
+            // SAFETY: the box `open_panel_sheet` leaked, handed back once.
+            let done = unsafe { Box::from_raw(context.cast::<Box<dyn FnOnce(Option<Vec<String>>)>>()) };
+            // SAFETY: the shim passes a NUL-terminated string that lives through the call, or NULL.
+            let paths = (!paths.is_null()).then(|| {
+                unsafe { CStr::from_ptr(paths) }.to_string_lossy().lines().map(str::to_owned).collect::<Vec<_>>()
+            });
+            done(paths);
+        }
+        let extensions = c(&panel.files.unwrap_or_default().join(","));
+        let (prompt, message) = (c(panel.prompt), c(panel.message));
+        let done: Box<Box<dyn FnOnce(Option<Vec<String>>)>> = Box::new(Box::new(done));
+        // SAFETY: the caller vouches for `view`; the strings live through the call, which copies them; the box comes
+        // back once through `finish`.
+        unsafe {
+            ffi::oa_native_open_panel_sheet(
+                view,
+                panel.files.is_some(),
+                panel.multiple,
+                extensions.as_ptr(),
+                prompt.as_ptr(),
+                message.as_ptr(),
+                finish,
+                Box::into_raw(done).cast(),
+            )
+        }
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = (view, panel);
+        done(None);
+    }
+}
+
+/// An alert with OK as a sheet over the window holding `view`.
+///
+/// # Safety
+///
+/// As [`open_panel_sheet`].
+pub unsafe fn alert_sheet(view: *mut std::ffi::c_void, title: &str, message: &str) {
+    #[cfg(target_os = "macos")]
+    // SAFETY: the caller vouches for `view`; valid C strings.
+    unsafe {
+        ffi::oa_native_alert_sheet(view, c(title).as_ptr(), c(message).as_ptr())
+    };
+    #[cfg(not(target_os = "macos"))]
+    let _ = (view, title, message);
+}
+
+/// Sets a file's creation and modification dates, in seconds since 1970.
+pub fn set_file_dates(path: &str, created: f64, modified: f64) {
+    #[cfg(target_os = "macos")]
+    // SAFETY: a valid C string.
+    unsafe {
+        ffi::oa_native_set_file_dates(c(path).as_ptr(), created, modified)
+    };
+    #[cfg(not(target_os = "macos"))]
+    let _ = (path, created, modified);
+}
+
+/// An HTML file read as a note's rich text, as JSON (see the shim), by the system's HTML reader; `None` for data that
+/// is no HTML, or elsewhere than on the Mac.
+pub fn html_note_paragraphs(data: &[u8]) -> Option<String> {
+    #[cfg(target_os = "macos")]
+    // SAFETY: the bytes live through the call; the answer is ours to free.
+    return take_string(unsafe { ffi::oa_native_html_note_paragraphs(data.as_ptr(), data.len()) });
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = data;
+        None
+    }
+}
+
+/// The system's version as Copy OpenArc Info writes it, such as "Version 26.1 (Build 25B78)".
+pub fn system_version() -> String {
+    #[cfg(target_os = "macos")]
+    // SAFETY: the answer is ours to free.
+    return take_string(unsafe { ffi::oa_native_system_version() }).unwrap_or_default();
+    #[cfg(not(target_os = "macos"))]
+    String::new()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn findings_read_from_the_shims_lines() {
+        let findings = parse_findings("s 0 4 \nq 5 1 \u{201c}\nl 7 11 https://a.b/\nx 1 1 \n");
+        assert_eq!(
+            findings,
+            vec![
+                (0..4, Finding::Misspelling),
+                (5..6, Finding::Replace("\u{201c}".into())),
+                (7..18, Finding::Link("https://a.b/".into())),
+            ]
+        );
+    }
+}

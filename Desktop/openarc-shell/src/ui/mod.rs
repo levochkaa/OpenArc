@@ -36,6 +36,7 @@ pub(crate) mod sync;
 pub mod tab_switcher;
 pub mod task_manager;
 pub mod text_input;
+pub mod text_services;
 pub mod theme;
 pub mod theme_editor;
 pub mod tooltip;
@@ -75,6 +76,9 @@ pub fn install(cx: &mut App) {
     settings::install(cx);
     about::install(cx);
     onboarding::install(cx);
+    window::menu_commands::install(cx);
+    text_services::install(cx);
+    window::menu_commands::note_launch();
     task_manager::install(cx);
     cx.on_action(|_: &window::windows::NewIncognitoWindow, cx| cx.defer(window::windows::new_incognito_window));
     cx.on_action(|_: &window::windows::NewBlankWindow, cx| cx.defer(window::windows::new_blank_window));

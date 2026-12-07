@@ -1,0 +1,417 @@
+//! File ▸ Import Notes… and Export Notes…, as the Mac app's `BrowserNotesImport` and `BrowserNotesExport` do them:
+//! Markdown, text and HTML files, folders of them and zip archives become notes of the window's profile, one of
+//! them opening; every note becomes a Markdown file in a chosen folder, its title the first line, its pictures in
+//! `attachments/`. The Rust core names the files and reads and writes the Markdown.
+
+use std::{
+    collections::HashMap,
+    path::{Path, PathBuf},
+};
+
+use gpui::{Context, Window};
+use openarc_core::notes::{
+    self as core_notes, CoreNoteExportImage,
+    markdown::{CoreNoteBlock, CoreNoteParagraph, CoreNoteRun, IMAGE_SCHEME},
+};
+
+use super::super::BrowserWindow;
+use crate::{
+    notes::{self, Note, UNTITLED},
+    ui::settings::strings::t,
+};
+
+gpui::actions!(openarc, [ImportNotes, ExportNotes]);
+
+/// The pictures of an exported note go here, beside the Markdown files.
+const ATTACHMENTS: &str = "attachments";
+/// The files Import Notes reads (`BrowserNotesImport.fileExtensions`), and the archives it opens.
+const NOTE_EXTENSIONS: [&str; 6] = ["md", "markdown", "txt", "text", "html", "htm"];
+const PICTURE_EXTENSIONS: [&str; 7] = ["png", "jpg", "jpeg", "gif", "heic", "tiff", "webp"];
+
+/// A note read from a file.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(crate) struct ImportedNote {
+    pub title: String,
+    pub markdown: String,
+    pub images: HashMap<String, Vec<u8>>,
+    pub created_at: Option<f64>,
+    pub updated_at: Option<f64>,
+}
+
+impl BrowserWindow {
+    /// Export Notes…: a folder chosen in a sheet, a file for each note, then the Finder shows the first.
+    pub(in super::super) fn export_notes(&mut self, _: &ExportNotes, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(view) = crate::platform::native_view(window) else { return };
+        let notes: Vec<Note> = self.notes.notes().into_iter().cloned().collect();
+        if notes.is_empty() {
+            return;
+        }
+        let images: HashMap<String, Vec<u8>> = notes
+            .iter()
+            .flat_map(Note::image_ids)
+            .filter_map(|id| self.notes.image_data(&id).map(|data| (id, data.as_ref().clone())))
+            .collect();
+        let (prompt, message) = (t("browser.notes.export_prompt"), t("browser.notes.export_message"));
+        let panel =
+            openarc_native::commands::OpenPanel { files: None, multiple: false, prompt: &prompt, message: &message };
+        let _ = cx;
+        // SAFETY: the window's own view, on the main thread.
+        unsafe {
+            openarc_native::commands::open_panel_sheet(view, &panel, move |chosen| {
+                let Some(folder) = chosen.and_then(|paths| paths.into_iter().next()) else { return };
+                let folder = PathBuf::from(folder);
+                let (title, message) = match export(&notes, |id| images.get(id).cloned(), &folder) {
+                    Ok(files) => {
+                        openarc_native::settings::reveal(&files.first().unwrap_or(&folder).to_string_lossy());
+                        (counted("browser.notes.exported", files.len()), String::new())
+                    }
+                    Err(error) => (t("browser.notes.transfer_failed"), error.to_string()),
+                };
+                // SAFETY: as above; the sheet's window is still the view's.
+                openarc_native::commands::alert_sheet(view, &title, &message);
+            })
+        };
+    }
+
+    /// Import Notes…: files, folders or archives chosen in a sheet become notes; the first new one opens.
+    pub(in super::super) fn import_notes(&mut self, _: &ImportNotes, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(view) = crate::platform::native_view(window) else { return };
+        let (prompt, message) = (t("browser.notes.import_prompt"), t("browser.notes.import_message"));
+        let mut extensions: Vec<&str> = NOTE_EXTENSIONS.to_vec();
+        extensions.push("zip");
+        let panel = openarc_native::commands::OpenPanel {
+            files: Some(&extensions),
+            multiple: true,
+            prompt: &prompt,
+            message: &message,
+        };
+        let browser = cx.entity().downgrade();
+        let mut async_cx = window.to_async(cx);
+        // SAFETY: the window's own view, on the main thread.
+        unsafe {
+            openarc_native::commands::open_panel_sheet(view, &panel, move |chosen| {
+                let Some(paths) = chosen else { return };
+                let paths: Vec<PathBuf> = paths.into_iter().map(PathBuf::from).collect();
+                let (title, message) = match import(&paths) {
+                    Ok(imported) => {
+                        let count = imported.len();
+                        browser
+                            .update_in(&mut async_cx, |this, window, cx| this.add_imported_notes(imported, window, cx))
+                            .ok();
+                        if count == 0 {
+                            (t("browser.notes.nothing_to_import"), String::new())
+                        } else {
+                            (counted("browser.notes.imported", count), String::new())
+                        }
+                    }
+                    Err(error) => (t("browser.notes.transfer_failed"), error.to_string()),
+                };
+                openarc_native::commands::alert_sheet(view, &title, &message);
+            })
+        };
+    }
+
+    fn add_imported_notes(&mut self, imported: Vec<ImportedNote>, window: &mut Window, cx: &mut Context<Self>) {
+        let mut first = None;
+        for note in imported {
+            let note = self.notes.add(&note.title, &note.markdown, note.images, note.created_at, note.updated_at);
+            self.share_note(&note.id, cx);
+            first.get_or_insert(note.id);
+        }
+        if let Some(first) = first {
+            self.open_note(&first, window, cx);
+        }
+        cx.notify();
+    }
+}
+
+/// "Imported 3 notes.", "Exported 1 note.".
+fn counted(key: &str, count: usize) -> String {
+    if count == 1 { t(&format!("{key}_one")) } else { t(key).replace("%d", &count.to_string()) }
+}
+
+/// Writes each note to `folder` and returns the files written.
+pub(crate) fn export(
+    notes: &[Note],
+    image_data: impl Fn(&str) -> Option<Vec<u8>>,
+    folder: &Path,
+) -> std::io::Result<Vec<PathBuf>> {
+    std::fs::create_dir_all(folder)?;
+    let existing: Vec<String> =
+        std::fs::read_dir(folder)?.filter_map(|entry| entry.ok()?.file_name().into_string().ok()).collect();
+    let names = core_notes::notes_export_file_names(
+        notes.iter().map(|note| note.title.clone()).collect(),
+        existing,
+        UNTITLED.to_owned(),
+    );
+    let mut written = Vec::new();
+    for (note, name) in notes.iter().zip(names) {
+        let file = folder.join(name);
+        let mut images = Vec::new();
+        for id in note.image_ids() {
+            let Some(data) = image_data(&id) else { continue };
+            let attachments = folder.join(ATTACHMENTS);
+            std::fs::create_dir_all(&attachments)?;
+            let extension =
+                core_notes::notes_export_image_extension(data.iter().take(4).copied().collect::<Vec<_>>().into());
+            let file_name = format!("{id}.{extension}");
+            std::fs::write(attachments.join(&file_name), &data)?;
+            images.push(CoreNoteExportImage { id, file_name });
+        }
+        let body = core_notes::notes_export_body(note.markdown.clone(), images);
+        std::fs::write(&file, core_notes::notes_export_document(note.display_title(), body))?;
+        openarc_native::commands::set_file_dates(&file.to_string_lossy(), note.created_at, note.updated_at);
+        written.push(file);
+    }
+    Ok(written)
+}
+
+/// Every note in these files, folders and archives.
+pub(crate) fn import(paths: &[PathBuf]) -> std::io::Result<Vec<ImportedNote>> {
+    let mut notes = Vec::new();
+    for path in paths {
+        if path.is_dir() {
+            notes.extend(import_folder(path)?);
+        } else if extension(path) == "zip" {
+            let unpacked = std::env::temp_dir().join(format!("OpenArc-Notes-{}", crate::session::new_id()));
+            let unzipped = unzip(path, &unpacked).and_then(|()| import_folder(&unpacked));
+            let _ = std::fs::remove_dir_all(&unpacked);
+            notes.extend(unzipped?);
+        } else if NOTE_EXTENSIONS.contains(&extension(path).as_str())
+            && let Some(note) = note_from_file(path)?
+        {
+            notes.push(note);
+        }
+    }
+    Ok(notes)
+}
+
+fn extension(path: &Path) -> String {
+    path.extension().map(|extension| extension.to_string_lossy().to_lowercase()).unwrap_or_default()
+}
+
+/// The note files in a folder and the folders in it, skipping hidden ones, in the Finder's order of their paths.
+fn import_folder(folder: &Path) -> std::io::Result<Vec<ImportedNote>> {
+    let mut files = Vec::new();
+    let mut pending = vec![folder.to_owned()];
+    while let Some(directory) = pending.pop() {
+        for entry in std::fs::read_dir(&directory)? {
+            let path = entry?.path();
+            if path.file_name().is_some_and(|name| name.to_string_lossy().starts_with('.')) {
+                continue;
+            }
+            if path.is_dir() {
+                pending.push(path);
+            } else if NOTE_EXTENSIONS.contains(&extension(&path).as_str()) {
+                files.push(path);
+            }
+        }
+    }
+    files.sort_by_key(|path| finder_order_key(&path.to_string_lossy()));
+    let mut notes = Vec::new();
+    for file in files {
+        if let Some(note) = note_from_file(&file)? {
+            notes.push(note);
+        }
+    }
+    Ok(notes)
+}
+
+/// A key that sorts as `localizedStandardCompare` does for plain names: case aside, and numbers by their value.
+fn finder_order_key(text: &str) -> Vec<(u8, u64, String)> {
+    let mut key = Vec::new();
+    let mut digits = String::new();
+    let mut letters = String::new();
+    for character in text.chars().chain(std::iter::once('\0')) {
+        if character.is_ascii_digit() {
+            if !letters.is_empty() {
+                key.push((1, 0, std::mem::take(&mut letters)));
+            }
+            digits.push(character);
+        } else {
+            if !digits.is_empty() {
+                key.push((0, digits.parse().unwrap_or(u64::MAX), std::mem::take(&mut digits)));
+            }
+            if character != '\0' {
+                letters.extend(character.to_lowercase());
+            }
+        }
+    }
+    if !letters.is_empty() {
+        key.push((1, 0, letters));
+    }
+    key
+}
+
+fn unzip(archive: &Path, folder: &Path) -> std::io::Result<()> {
+    std::fs::create_dir_all(folder)?;
+    let status = std::process::Command::new("/usr/bin/ditto").arg("-x").arg("-k").arg(archive).arg(folder).status()?;
+    if status.success() {
+        Ok(())
+    } else {
+        Err(std::io::Error::new(std::io::ErrorKind::InvalidData, format!("{} could not be read", archive.display())))
+    }
+}
+
+/// A note from one file: HTML through the system's reader, anything else as Markdown with its pictures beside it.
+fn note_from_file(file: &Path) -> std::io::Result<Option<ImportedNote>> {
+    let data = std::fs::read(file)?;
+    let name = file.file_stem().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default();
+    let mut note = match extension(file).as_str() {
+        "htm" | "html" => note_from_html(&data, &name),
+        _ => {
+            let text =
+                String::from_utf8(data.clone()).unwrap_or_else(|_| data.iter().map(|byte| char::from(*byte)).collect());
+            Some(note_from_markdown(&text, &name, file.parent()))
+        }
+    };
+    if let Some(note) = &mut note
+        && let Ok(metadata) = std::fs::metadata(file)
+    {
+        let seconds = |time: std::io::Result<std::time::SystemTime>| {
+            time.ok()?.duration_since(std::time::UNIX_EPOCH).ok().map(|since| since.as_secs_f64())
+        };
+        note.created_at = seconds(metadata.created());
+        note.updated_at = seconds(metadata.modified());
+    }
+    Ok(note)
+}
+
+/// A Markdown note: the first line's heading is its title, else the file's name; pictures beside the file become
+/// the note's own.
+pub(crate) fn note_from_markdown(text: &str, fallback_title: &str, folder: Option<&Path>) -> ImportedNote {
+    let imported = core_notes::notes_import_markdown(text.to_owned(), fallback_title.to_owned());
+    let mut markdown = imported.markdown;
+    let mut images = HashMap::new();
+    if let Some(folder) = folder {
+        let root = folder.canonicalize().unwrap_or_else(|_| folder.to_owned());
+        let references = core_notes::notes_local_image_references(markdown.clone());
+        for reference in references.into_iter().rev() {
+            let decoded = percent_decoded(&reference.path);
+            let file = root.join(&decoded);
+            let Ok(file) = file.canonicalize() else { continue };
+            if !file.starts_with(&root) || !PICTURE_EXTENSIONS.contains(&extension(&file).as_str()) {
+                continue;
+            }
+            let Ok(data) = std::fs::read(&file) else { continue };
+            if data.is_empty() {
+                continue;
+            }
+            let id = crate::session::new_id();
+            let start = notes::document::utf16_to_byte(&markdown, reference.location as usize);
+            let end = notes::document::utf16_to_byte(&markdown, (reference.location + reference.length) as usize);
+            markdown.replace_range(start..end, &format!("![]({IMAGE_SCHEME}:{id})"));
+            images.insert(id, data);
+        }
+    }
+    ImportedNote { title: imported.title, markdown, images, created_at: None, updated_at: None }
+}
+
+fn percent_decoded(text: &str) -> String {
+    let bytes = text.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut index = 0;
+    while index < bytes.len() {
+        if bytes[index] == b'%'
+            && let Some(value) = text.get(index + 1..index + 3).and_then(|hex| u8::from_str_radix(hex, 16).ok())
+        {
+            out.push(value);
+            index += 3;
+            continue;
+        }
+        out.push(bytes[index]);
+        index += 1;
+    }
+    String::from_utf8(out).unwrap_or_else(|_| text.to_owned())
+}
+
+/// An HTML note: its `<title>` or first heading names it.
+fn note_from_html(data: &[u8], fallback_title: &str) -> Option<ImportedNote> {
+    let json: serde_json::Value = serde_json::from_str(&openarc_native::commands::html_note_paragraphs(data)?).ok()?;
+    let mut images = HashMap::new();
+    for (id, base64) in json.get("images").and_then(|images| images.as_object()).into_iter().flatten() {
+        if let Some(data) = base64.as_str().and_then(openarc_core::base64::decode) {
+            images.insert(id.clone(), data);
+        }
+    }
+    let paragraphs: Vec<CoreNoteParagraph> = json
+        .get("paragraphs")
+        .and_then(|paragraphs| paragraphs.as_array())
+        .into_iter()
+        .flatten()
+        .map(|paragraph| {
+            let level = paragraph.get("level").and_then(serde_json::Value::as_u64).unwrap_or(0) as u32;
+            let block = match paragraph.get("block").and_then(serde_json::Value::as_str) {
+                Some("heading") => CoreNoteBlock::Heading { level: level.clamp(1, 3) },
+                Some("bulleted") => CoreNoteBlock::Bulleted { level },
+                Some("numbered") => CoreNoteBlock::Numbered { level },
+                _ => CoreNoteBlock::Paragraph,
+            };
+            let runs = paragraph
+                .get("runs")
+                .and_then(|runs| runs.as_array())
+                .into_iter()
+                .flatten()
+                .map(|run| {
+                    let flag = |key: &str| run.get(key).and_then(serde_json::Value::as_bool).unwrap_or(false);
+                    let text = |key: &str| run.get(key).and_then(serde_json::Value::as_str).map(str::to_owned);
+                    CoreNoteRun {
+                        text: text("text").unwrap_or_default(),
+                        bold: flag("bold"),
+                        italic: flag("italic"),
+                        underline: flag("underline"),
+                        strike: flag("strike"),
+                        link: text("link"),
+                        image_id: text("image").filter(|id| images.contains_key(id)),
+                    }
+                })
+                .collect();
+            CoreNoteParagraph { block, runs }
+        })
+        .collect();
+    let markdown = core_notes::note_markdown(paragraphs, false);
+    let title = core_notes::notes_html_title(data.to_vec().into());
+    let note = core_notes::notes_import_html(title, markdown, fallback_title.to_owned());
+    Some(ImportedNote { title: note.title, markdown: note.markdown, images, created_at: None, updated_at: None })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn note(id: &str, title: &str, markdown: &str) -> Note {
+        Note { id: id.into(), title: title.into(), markdown: markdown.into(), created_at: 1.0e9, updated_at: 1.1e9 }
+    }
+
+    #[test]
+    fn exported_notes_come_back_as_they_were() {
+        let folder = std::env::temp_dir().join(format!("openarc-notes-test-{}", crate::session::new_id()));
+        let notes = [note("a", "First", "Some **bold** text"), note("b", "", "Untitled body")];
+        let files = export(&notes, |_| None, &folder).unwrap();
+        assert_eq!(files.len(), 2);
+        let imported = import(&[folder.clone()]).unwrap();
+        let _ = std::fs::remove_dir_all(&folder);
+        let first = imported.iter().find(|note| note.title == "First").expect("the first note");
+        assert_eq!(first.markdown.trim(), "Some **bold** text");
+        assert!(first.updated_at.is_some());
+    }
+
+    #[test]
+    fn a_picture_beside_a_markdown_file_becomes_the_notes_own() {
+        let folder = std::env::temp_dir().join(format!("openarc-notes-test-{}", crate::session::new_id()));
+        std::fs::create_dir_all(folder.join("attachments")).unwrap();
+        std::fs::write(folder.join("attachments/p%20q.png"), b"\x89PNG....").unwrap();
+        let note = note_from_markdown("# Title\n\n![](attachments/p%2520q.png)\n", "file", Some(&folder));
+        let _ = std::fs::remove_dir_all(&folder);
+        assert_eq!(note.title, "Title");
+        assert_eq!(note.images.len(), 1);
+        assert!(note.markdown.contains("note-image:"), "{}", note.markdown);
+    }
+
+    #[test]
+    fn files_sort_by_their_numbers() {
+        let mut names = vec!["Note 10.md", "note 2.md", "Note 1.md"];
+        names.sort_by_key(|name| finder_order_key(name));
+        assert_eq!(names, ["Note 1.md", "note 2.md", "Note 10.md"]);
+    }
+}

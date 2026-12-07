@@ -83,8 +83,9 @@ pub enum Suggestion {
     },
     /// A note whose title or text match: its title, and a line of its text around the match.
     Note { note: String, title: String, detail: Option<String> },
-    /// A plugin's command (`crate::plugins`): its title, the plugin's after a dash, on a tile with its symbol.
-    Command { plugin: String, command: String, title: String, detail: String, symbol: String },
+    /// A command on a tile with its symbol: a plugin's (`crate::plugins`), its title and the plugin's after a dash,
+    /// or the app's own (an empty `plugin`, its ID as `command`) with its shortcut on a badge at the row's end.
+    Command { plugin: String, command: String, title: String, detail: String, symbol: String, shortcut: Option<String> },
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -340,14 +341,23 @@ impl CommandBar {
             Suggestion::Open { .. } | Suggestion::Note { .. } | Suggestion::Command { .. } => None,
         };
         let tiled = matches!(suggestion, Suggestion::Command { .. });
+        // An app command's shortcut on a badge at the row's end: 11 pt semibold, 7 pt inside a 22 pt pill.
+        let badge = match suggestion {
+            Suggestion::Command { shortcut: Some(shortcut), .. } => Some(shortcut.clone()),
+            _ => None,
+        };
+        let badge_width = badge.as_ref().map(|text| px(text.chars().count() as f32 * 9. + 14.));
         let switch_label = match suggestion {
             Suggestion::SwitchToTab { space: Some(space), .. } => space.clone(),
             _ => "Switch to Tab".to_owned(),
         };
         let (symbol_name, title, detail, switches) = match suggestion {
-            Suggestion::Command { title, detail, symbol, .. } => {
-                (symbol.as_str(), title.clone(), format!("— {detail}"), false)
-            }
+            Suggestion::Command { title, detail, symbol, .. } => (
+                symbol.as_str(),
+                title.clone(),
+                if detail.is_empty() { String::new() } else { format!("— {detail}") },
+                false,
+            ),
             // "Title — address" for a bookmark or a visited page; the typed text's own page shows only its address.
             Suggestion::Open { title, search, detail, .. } => (
                 if *search { "magnifyingglass" } else { "globe" },
@@ -422,7 +432,13 @@ impl CommandBar {
                 div()
                     .absolute()
                     .left(px(42.5))
-                    .right(if switches { px(12. + 24. + 9. + 100.) } else { ROW_PADDING })
+                    .right(if switches {
+                        px(12. + 24. + 9. + 100.)
+                    } else if let Some(width) = badge_width {
+                        ROW_PADDING + width + px(10.)
+                    } else {
+                        ROW_PADDING
+                    })
                     .top(px(-1.5))
                     .bottom(px(1.5))
                     .flex()
@@ -490,6 +506,25 @@ impl CommandBar {
                                 theme.primary_text
                             }),
                         ),
+                )
+            })
+            .when_some(badge, |row, text| {
+                row.child(
+                    div()
+                        .absolute()
+                        .right(ROW_PADDING)
+                        .top((ROW_HEIGHT - px(22.)) / 2.)
+                        .h(px(22.))
+                        .px(px(7.))
+                        .rounded(px(5.))
+                        // White on the selected row, in its color.
+                        .bg(if selected { white } else { theme.command_bar_panel_border })
+                        .flex()
+                        .items_center()
+                        .text_size(px(11.))
+                        .font_weight(gpui::FontWeight::SEMIBOLD)
+                        .text_color(if selected { self.selection } else { theme.secondary_text })
+                        .child(text),
                 )
             })
     }

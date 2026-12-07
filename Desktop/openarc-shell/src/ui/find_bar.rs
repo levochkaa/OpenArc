@@ -98,6 +98,17 @@ impl FindBar {
         cx.notify();
     }
 
+    /// Matches were found, which Find Next and Find Previous step through.
+    pub fn has_matches(&self) -> bool {
+        matches!(self.result, FindResult::Matches { count, .. } if count > 0)
+    }
+
+    /// Use Selection to Find: the text to find, selected and found at once.
+    pub fn set_text(&mut self, text: &str, cx: &mut Context<Self>) {
+        let text = text.to_owned();
+        self.input.update(cx, |input, cx| input.set_text(text, true, cx));
+    }
+
     fn step(&mut self, forward: bool, cx: &mut Context<Self>) {
         let text = self.text(cx);
         if !text.is_empty() {

@@ -1,0 +1,756 @@
+//! The app menus' commands that the Mac app's `BrowserApplicationController` does for the front window and the
+//! shell does here: Restore Last Closed Tab, Share…, the captures, Save Page As, Print, Copy URL as Quote, the Find
+//! items, the refreshes, Picture in Picture, Cast, View Source and the Developer Tools, Developer Mode, Pin Tab,
+//! Reset all tabs in this Space, View History, the Archive's items, Extensions, Stay On Top and the Help menu's pages;
+//! and the app's own (Set as Default Browser, Appearance, Allow JavaScript from Apple Events, the welcome, the
+//! troubleshooting items), which need no window.
+
+use std::{cell::RefCell, collections::HashMap};
+
+use gpui::{App, Context, EntityId, Window, actions};
+
+use super::BrowserWindow;
+use crate::ui::settings::strings::t;
+
+pub(crate) mod command_rows;
+mod notes_transfer;
+
+pub use notes_transfer::{ExportNotes, ImportNotes};
+
+actions!(
+    openarc,
+    [
+        SetAsDefaultBrowser,
+        RestoreLastClosedTab,
+        NewProfile,
+        ShareTab,
+        CaptureFullPage,
+        SavePageAs,
+        PrintPage,
+        CopyUrlAsQuote,
+        FindNext,
+        FindPrevious,
+        UseSelectionToFind,
+        JumpToSelection,
+        ForceReload,
+        ClearCookiesAndRefresh,
+        ClearCacheAndRefresh,
+        TogglePictureInPicture,
+        CastPage,
+        ViewSource,
+        ShowDeveloperTools,
+        InspectElements,
+        ShowJavaScriptConsole,
+        ShowNetworkInspector,
+        ToggleJavaScriptFromAppleEvents,
+        ToggleDeveloperMode,
+        TogglePinTab,
+        ResetSpaceTabs,
+        ViewHistory,
+        ViewArchive,
+        ClearArchive,
+        AddExtension,
+        ManageExtensions,
+        ToggleStayOnTop,
+        ShowWelcome,
+        GettingStarted,
+        KeyboardShortcuts,
+        ContactTeam,
+        ReportIssue,
+        PrivacyPolicy,
+        TermsOfUse,
+        RevealData,
+        CopyInfo,
+        UseAutomaticAppearance,
+        UseLightAppearance,
+        UseDarkAppearance,
+    ]
+);
+
+/// Extensions ▸ an extension: its toolbar action, as its button runs it.
+#[derive(Clone, Debug, PartialEq, gpui::Action)]
+#[action(namespace = openarc, no_json)]
+pub struct OpenExtensionFromMenu(pub String);
+
+const APPEARANCE: &str = "browser.settings.appearancePreference";
+const JAVASCRIPT_FROM_APPLE_EVENTS: &str = "browser.settings.allowsJavaScriptFromAppleEvents";
+const HISTORY_URL: &str = "openarc://history/";
+const EXTENSIONS_URL: &str = "openarc://extensions/";
+const WEB_STORE_URL: &str = "https://chromewebstore.google.com/";
+const CONTACT_URL: &str = "mailto:support@openarc.su";
+const ISSUES_URL: &str = "https://github.com/levochkaa/OpenArc/issues";
+const PRIVACY_URL: &str = "https://openarc.su/privacy/";
+const TERMS_URL: &str = "https://openarc.su/terms/";
+/// How long Use Selection to Find waits for the page to write its selection to the find pasteboard, which Chromium
+/// does on its own time.
+const FIND_PASTEBOARD_WAIT: std::time::Duration = std::time::Duration::from_millis(50);
+const FIND_PASTEBOARD_ATTEMPTS: usize = 10;
+
+/// What the menus of these commands show for the front window.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct MenuExtras {
+    pub default_browser: bool,
+    pub can_restore_closed: bool,
+    /// A tab is shown, which Share, Save Page As, Print, the refreshes and the Developer Tools work on.
+    pub has_tab: bool,
+    /// The shown page is on the web: View Source and Copy URL as Quote.
+    pub web_page: bool,
+    pub can_step_find: bool,
+    pub can_picture_in_picture: bool,
+    pub in_picture_in_picture: bool,
+    /// Developer Mode for the shown site: on or off, or `None` where the site has none.
+    pub developer_mode: Option<bool>,
+    pub javascript_from_apple_events: bool,
+    pub appearance: String,
+    pub can_toggle_pin: bool,
+    pub can_reset_space: bool,
+    pub can_browse_archive: bool,
+    /// Notes can come in, and there are notes to export.
+    pub supports_notes: bool,
+    pub can_export_notes: bool,
+    pub stay_on_top: bool,
+    /// The window profile's extensions that are on, by ID and name.
+    pub extensions: Vec<(String, String)>,
+}
+
+/// The app's own commands, which work without a window.
+pub fn install(cx: &mut App) {
+    cx.on_action(|_: &SetAsDefaultBrowser, cx| {
+        if !openarc_native::settings::is_default_browser() {
+            openarc_native::settings::set_default_browser();
+        }
+        crate::ui::app_menu::refresh(cx);
+    });
+    // View ▸ Appearance ▸ Automatic, Light or Dark: the app's own appearance (`BrowserAppearancePreference`), over
+    // the system's.
+    let appearance = |preference: &'static str, cx: &mut App| {
+        openarc_native::settings::set_defaults_string(APPEARANCE, Some(preference));
+        openarc_native::set_app_appearance(preference);
+        super::windows::redraw_all(cx);
+        crate::ui::settings::refresh(cx);
+        crate::ui::app_menu::refresh(cx);
+    };
+    cx.on_action(move |_: &UseAutomaticAppearance, cx| appearance("system", cx));
+    cx.on_action(move |_: &UseLightAppearance, cx| appearance("light", cx));
+    cx.on_action(move |_: &UseDarkAppearance, cx| appearance("dark", cx));
+    cx.on_action(|_: &ToggleJavaScriptFromAppleEvents, cx| {
+        let on = openarc_native::defaults_bool(JAVASCRIPT_FROM_APPLE_EVENTS, false);
+        openarc_native::set_defaults_bool(JAVASCRIPT_FROM_APPLE_EVENTS, !on);
+        crate::ui::app_menu::refresh(cx);
+    });
+    cx.on_action(|_: &NewProfile, cx| {
+        crate::ui::settings::open(Some(crate::ui::settings::Pane::Profiles), cx);
+    });
+    cx.on_action(|_: &KeyboardShortcuts, cx| {
+        crate::ui::settings::open(Some(crate::ui::settings::Pane::Shortcuts), cx);
+    });
+    cx.on_action(|_: &ShowWelcome, cx| cx.defer(crate::ui::onboarding::open_welcome));
+    cx.on_action(|_: &ContactTeam, cx| cx.open_url(CONTACT_URL));
+    cx.on_action(|_: &ReportIssue, cx| cx.open_url(ISSUES_URL));
+    cx.on_action(|_: &RevealData, _| {
+        if let Some(path) = crate::profiles::root() {
+            openarc_native::settings::reveal(&path.to_string_lossy());
+        }
+    });
+    cx.on_action(|_: &CopyInfo, cx| cx.write_to_clipboard(gpui::ClipboardItem::new_string(application_info())));
+}
+
+/// What Copy OpenArc Info puts on the clipboard: the app's version and build, and the system's.
+fn application_info() -> String {
+    let version = openarc_native::settings::info_string("CFBundleShortVersionString").unwrap_or_else(|| "?".into());
+    let build = openarc_native::settings::info_string("CFBundleVersion").unwrap_or_else(|| "?".into());
+    format!("OpenArc {version} ({build})\nmacOS {}", openarc_native::commands::system_version())
+}
+
+/// The bundled Getting Started page, beside the app's other resources.
+fn getting_started_url() -> Option<String> {
+    let executable = std::env::current_exe().ok()?;
+    let page = executable.parent()?.parent()?.join("Resources").join("GettingStarted.html");
+    page.exists().then(|| format!("file://{}", page.display()))
+}
+
+impl BrowserWindow {
+    /// The menus' state of these commands for this window.
+    pub(super) fn menu_extras(&self, window: &Window, cx: &Context<Self>) -> MenuExtras {
+        let shown = self.session.shown_tab();
+        let url = shown.map(|tab| tab.url().to_owned()).unwrap_or_default();
+        let web_page = {
+            let lower = url.to_ascii_lowercase();
+            lower.starts_with("http://") || lower.starts_with("https://")
+        };
+        let space = self.session.selected_space().id.clone();
+        let incognito = self.is_incognito();
+        let extensions = self
+            .extensions
+            .iter()
+            .filter(|extension| extension.enabled)
+            .map(|extension| (extension.id.clone(), extension.name.clone()))
+            .collect();
+        MenuExtras {
+            default_browser: is_default_browser(),
+            can_restore_closed: self.last_closed_this_launch(cx.entity_id()).is_some(),
+            has_tab: shown.is_some(),
+            web_page,
+            can_step_find: self.find_bar.as_ref().is_some_and(|(bar, ..)| bar.read(cx).has_matches()),
+            can_picture_in_picture: shown
+                .is_some_and(|tab| self.tab_media.state(tab.id()).is_some_and(|state| state.video)),
+            in_picture_in_picture: shown.is_some_and(|tab| self.tab_media.in_picture_in_picture(tab.id())),
+            developer_mode: super::site_controls::developer_mode_on(&url),
+            javascript_from_apple_events: openarc_native::defaults_bool(JAVASCRIPT_FROM_APPLE_EVENTS, false),
+            appearance: openarc_native::defaults_string(None, APPEARANCE).unwrap_or_else(|| "system".to_owned()),
+            can_toggle_pin: shown.is_some_and(|tab| !tab.is_favorite() && tab.space_id() == space),
+            can_reset_space: !self.session.resettable_tabs(&space).is_empty(),
+            can_browse_archive: !incognito,
+            supports_notes: !incognito,
+            can_export_notes: !incognito && self.notes.count() > 0,
+            stay_on_top: crate::platform::native_view(window)
+                // SAFETY: the window's own view, on the main thread.
+                .is_some_and(|view| unsafe { openarc_native::commands::window_floating(view) }),
+            extensions,
+        }
+    }
+
+    /// The newest tab closed into the Archive in this run of the app, which Restore Last Closed Tab brings back; read
+    /// again only when the Archive changed, as the menus ask on every change of the window.
+    fn last_closed_this_launch(&self, window_id: EntityId) -> Option<String> {
+        let revision = self.library.archive_revision;
+        if let Some((read_at, entry)) = LAST_CLOSED.with(|cache| cache.borrow().get(&window_id).cloned())
+            && read_at == revision
+        {
+            return entry;
+        }
+        let entry = self
+            .storage
+            .as_ref()
+            .and_then(|storage| storage.archived("", 1).into_iter().next())
+            .filter(|entry| entry.archived_at >= launch_time())
+            .map(|entry| entry.id);
+        LAST_CLOSED.with(|cache| cache.borrow_mut().insert(window_id, (revision, entry.clone())));
+        entry
+    }
+
+    fn shown_page_id(&self) -> Option<crate::engine::PageId> {
+        self.shown_page
+    }
+
+    fn open_in_new_tab(&mut self, url: &str, window: &mut Window, cx: &mut Context<Self>) {
+        self.session.open_tab(url);
+        self.show_current_tab(window, cx);
+        self.schedule_save(cx);
+    }
+
+    fn restore_last_closed_tab(&mut self, _: &RestoreLastClosedTab, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(id) = self.last_closed_this_launch(cx.entity_id()) {
+            self.reopen_closed_tab(&super::page_extras::ReopenClosedTab(id), window, cx);
+        }
+    }
+
+    /// File ▸ Share…: the system's share picker for the page's address, under the window's toolbar. The Mac's only:
+    /// elsewhere the item shows unavailable.
+    #[cfg(target_os = "macos")]
+    fn share_tab(&mut self, _: &ShareTab, window: &mut Window, _: &mut Context<Self>) {
+        let Some(url) = self.session.shown_tab().map(|tab| tab.url().to_owned()).filter(|url| !url.is_empty()) else {
+            return;
+        };
+        let Some(view) = crate::platform::native_view(window) else { return };
+        let size = window.viewport_size();
+        let (left, width) = (f64::from(f32::from(self.sidebar_width)), f64::from(f32::from(size.width)));
+        // SAFETY: the window's own view, on the main thread.
+        unsafe { openarc_native::share(view, (left, 0., (width - left).max(1.), 1.), &url) };
+    }
+
+    #[cfg(not(target_os = "macos"))]
+    fn share_tab(&mut self, _: &ShareTab, _: &mut Window, _: &mut Context<Self>) {}
+
+    /// File ▸ Capture Full Page: the whole page, as tall as its content, on the clipboard.
+    fn capture_full_page(&mut self, _: &CaptureFullPage, _: &mut Window, cx: &mut Context<Self>) {
+        let Some(page) = self.shown_page_id() else { return };
+        let capture = self.engine.clone();
+        let app = cx.to_async();
+        self.engine.devtools(
+            page,
+            "Page.getLayoutMetrics",
+            "{}",
+            Box::new(move |metrics| {
+                let size =
+                    metrics.and_then(|text| serde_json::from_str::<serde_json::Value>(&text).ok()).and_then(|value| {
+                        let content = value.get("cssContentSize").or_else(|| value.get("contentSize"))?;
+                        Some((content.get("width")?.as_f64()?, content.get("height")?.as_f64()?))
+                    });
+                let Some((width, height)) = size else { return };
+                let params = serde_json::json!({
+                    "format": "png",
+                    "captureBeyondViewport": true,
+                    "clip": { "x": 0, "y": 0, "width": width, "height": height, "scale": 1 },
+                });
+                capture.devtools(
+                    page,
+                    "Page.captureScreenshot",
+                    &params.to_string(),
+                    Box::new(move |answer| {
+                        let Some(png) = answer
+                            .and_then(|text| serde_json::from_str::<serde_json::Value>(&text).ok())
+                            .and_then(|value| value.get("data")?.as_str().map(str::to_owned))
+                            .and_then(|data| openarc_core::base64::decode(&data))
+                        else {
+                            return;
+                        };
+                        app.update(|cx| {
+                            cx.write_to_clipboard(gpui::ClipboardItem::new_image(&gpui::Image::from_bytes(
+                                gpui::ImageFormat::Png,
+                                png,
+                            )));
+                        });
+                    }),
+                );
+            }),
+        );
+    }
+
+    /// File ▸ Save Page As: the save panel, then the engine saves the page in the chosen format.
+    fn save_page_as(&mut self, _: &SavePageAs, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(page) = self.shown_page_id() else { return };
+        let Some(tab) = self.session.shown_tab() else { return };
+        let base_name = save_page_base_name(&tab.display_title(), tab.url());
+        let Some(view) = crate::platform::native_view(window) else { return };
+        let engine = self.engine.clone();
+        let text = openarc_native::commands::SavePanelText {
+            title: &t("browser.save_page.title"),
+            prompt: &t("browser.save_page.prompt"),
+            format: &t("browser.save_page.format"),
+            complete: &t("browser.save_page.format.complete"),
+            single_file: &t("browser.save_page.format.single_file"),
+            html_only: &t("browser.save_page.format.html_only"),
+        };
+        let _ = cx;
+        // SAFETY: the window's own view, on the main thread.
+        unsafe {
+            openarc_native::commands::save_page_panel(view, &base_name, &text, move |chosen| {
+                let Some((path, format)) = chosen else { return };
+                if !engine.save_page(page, &path, format) {
+                    openarc_native::settings::alert(
+                        &t("browser.save_page.error.title"),
+                        &t("browser.save_page.error.browser_save_failed"),
+                        &[&t("browser.action.ok")],
+                    );
+                }
+            })
+        };
+    }
+
+    fn print_page(&mut self, _: &PrintPage, _: &mut Window, _: &mut Context<Self>) {
+        if let Some(page) = self.shown_page_id() {
+            self.engine.print(page);
+        }
+    }
+
+    /// Edit ▸ Copy URL as Quote: the page's address with a text fragment for its selection, widened to whole words.
+    fn copy_url_as_quote(&mut self, _: &CopyUrlAsQuote, _: &mut Window, cx: &mut Context<Self>) {
+        let Some(page) = self.shown_page_id() else { return };
+        let Some(tab) = self.session.shown_tab() else { return };
+        let (tab_id, url, title) = (tab.id().to_owned(), tab.url().to_owned(), tab.display_title());
+        let incognito = self.is_incognito();
+        let browser = cx.entity().downgrade();
+        let mut app = cx.to_async();
+        self.engine.evaluate(
+            page,
+            SELECTED_TEXT_SCRIPT,
+            Box::new(move |text| {
+                let text = text.unwrap_or_default();
+                let text = serde_json::from_str::<String>(&text).unwrap_or(text);
+                let Some(fragment) = quote_link(&url, &text) else { return };
+                // A late answer must not copy a page left since.
+                let still_shown = browser
+                    .update(&mut app, |this, _| this.session.shown_tab().is_some_and(|tab| tab.id() == tab_id))
+                    .unwrap_or(false);
+                if !still_shown {
+                    return;
+                }
+                // Signed in, the quote is published and its link copied, as the Mac app does; else the page's link.
+                let account = (!incognito)
+                    .then(|| crate::share::ShareServer::current().zip(crate::account::load_session()))
+                    .flatten();
+                let Some((server, session)) = account else {
+                    app.update(|cx| cx.write_to_clipboard(gpui::ClipboardItem::new_string(fragment)));
+                    return;
+                };
+                let quote: String = text.chars().take(QUOTE_LIMIT).collect();
+                let background = app.background_executor().clone();
+                app.spawn(async move |cx| {
+                    let fallback = fragment.clone();
+                    let published = background
+                        .spawn(async move { server.publish_quote(&title, &quote, &fragment, &session) })
+                        .await;
+                    let link = published.map_or(fallback, |shared| shared.share_url);
+                    cx.update(|cx| cx.write_to_clipboard(gpui::ClipboardItem::new_string(link)));
+                })
+                .detach();
+            }),
+        );
+    }
+
+    fn find_step(&mut self, forward: bool, cx: &mut Context<Self>) {
+        let (Some(page), Some((bar, ..))) = (self.shown_page_id(), &self.find_bar) else { return };
+        let text = bar.read(cx).text(cx);
+        if !text.is_empty() {
+            self.engine.find(page, &text, forward, true);
+        }
+    }
+
+    /// Edit ▸ Find ▸ Use Selection to Find: the page writes its selection to the find pasteboard, and the find bar
+    /// takes it, as AppKit's text views do.
+    fn use_selection_to_find(&mut self, _: &UseSelectionToFind, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(page) = self.shown_page_id() else { return };
+        let before = openarc_native::commands::find_pasteboard_change_count();
+        if !self.engine.send_action(page, "copyToFindPboard:") {
+            return;
+        }
+        cx.spawn_in(window, async move |this, cx| {
+            for _ in 0..FIND_PASTEBOARD_ATTEMPTS {
+                cx.background_executor().timer(FIND_PASTEBOARD_WAIT).await;
+                if openarc_native::commands::find_pasteboard_change_count() == before {
+                    continue;
+                }
+                let Some(text) = openarc_native::commands::find_pasteboard_string() else { return };
+                this.update_in(cx, |this, window, cx| {
+                    this.find_in_page(&super::FindInPage, window, cx);
+                    if let Some((bar, ..)) = &this.find_bar {
+                        bar.update(cx, |bar, cx| bar.set_text(&text, cx));
+                    }
+                })
+                .ok();
+                return;
+            }
+        })
+        .detach();
+    }
+
+    fn jump_to_selection(&mut self, _: &JumpToSelection, _: &mut Window, _: &mut Context<Self>) {
+        if let Some(page) = self.shown_page_id() {
+            self.engine.send_action(page, "centerSelectionInVisibleArea:");
+        }
+    }
+
+    fn force_reload(&mut self, _: &ForceReload, _: &mut Window, _: &mut Context<Self>) {
+        if let Some(page) = self.shown_page_id() {
+            self.engine.reload_ignoring_cache(page);
+        }
+    }
+
+    fn clear_site_data(&mut self, cookies: bool) {
+        let (Some(page), Some(tab)) = (self.shown_page_id(), self.session.shown_tab()) else { return };
+        let url = tab.url().to_owned();
+        super::site_controls::clear_site_data(self.engine.clone(), page, &url, cookies);
+    }
+
+    /// View ▸ Open Picture in Picture: the shown tab's video goes into its own window, or comes back.
+    fn toggle_picture_in_picture(&mut self, _: &TogglePictureInPicture, _: &mut Window, _: &mut Context<Self>) {
+        let Some(tab) = self.session.shown_tab().map(|tab| tab.id().to_owned()) else { return };
+        let Some(page) = self.shown_page_id() else { return };
+        let active = !self.tab_media.in_picture_in_picture(&tab);
+        self.engine.set_picture_in_picture(page, active);
+    }
+
+    fn cast_page(&mut self, _: &CastPage, _: &mut Window, _: &mut Context<Self>) {
+        if let Some(page) = self.shown_page_id() {
+            self.engine.cast(page);
+        }
+    }
+
+    /// View Source opens the page's source as a new tab.
+    fn view_source(&mut self, _: &ViewSource, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(url) = self.session.shown_tab().map(|tab| tab.url().to_owned()) else { return };
+        self.open_in_new_tab(&format!("view-source:{url}"), window, cx);
+    }
+
+    fn show_devtools(&mut self, panel: Option<&str>) {
+        if let Some(page) = self.shown_page_id() {
+            self.engine.show_devtools(page, panel);
+        }
+    }
+
+    fn toggle_developer_mode(&mut self, _: &ToggleDeveloperMode, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(url) = self.session.shown_tab().map(|tab| tab.url().to_owned()) else { return };
+        super::site_controls::toggle_developer_mode(&url, None);
+        if let Some(page) = self.shown_page_id() {
+            self.engine.command(page, crate::engine::PageCommand::Reload);
+        }
+        let _ = window;
+        cx.notify();
+    }
+
+    /// Tabs ▸ Pin Tab or Unpin Tab for the shown tab.
+    fn toggle_pin_tab(&mut self, _: &TogglePinTab, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(tab) = self.session.shown_tab().map(|tab| tab.id().to_owned()) else { return };
+        self.agent_toggle_pin(&tab, window, cx);
+    }
+
+    fn reset_space_tabs_from_menu(&mut self, _: &ResetSpaceTabs, window: &mut Window, cx: &mut Context<Self>) {
+        let space = self.session.selected_space().id.clone();
+        self.reset_space_tabs(&space, window, cx);
+    }
+
+    fn view_history(&mut self, _: &ViewHistory, window: &mut Window, cx: &mut Context<Self>) {
+        self.open_in_new_tab(HISTORY_URL, window, cx);
+    }
+
+    fn view_archive(&mut self, _: &ViewArchive, window: &mut Window, cx: &mut Context<Self>) {
+        self.open_library(super::library::LibrarySection::Archive, window, cx);
+    }
+
+    /// Archive ▸ Clear Archive…: the Archive shown, and the Mac app's question; yes deletes every entry archived
+    /// before it was asked.
+    fn clear_archive(&mut self, _: &ClearArchive, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(store) = self.storage.as_ref().and_then(|storage| storage.core_store()) else { return };
+        let Ok(boundary) = store.archive_clear_boundary() else { return };
+        self.open_library(super::library::LibrarySection::Archive, window, cx);
+        let Some(view) = crate::platform::native_view(window) else { return };
+        let browser = cx.entity().downgrade();
+        let mut async_cx = window.to_async(cx);
+        let (title, message, cancel) =
+            (t("browser.archive.clear_confirm"), t("browser.archive.clear_message"), t("browser.action.cancel"));
+        let question = openarc_native::Confirmation {
+            title: &title,
+            message: &message,
+            confirm: &title,
+            cancel: &cancel,
+            suppression: None,
+        };
+        // SAFETY: the window's own view, on the main thread.
+        unsafe {
+            openarc_native::confirm_sheet(view, &question, move |confirmed, _| {
+                if !confirmed {
+                    return;
+                }
+                if let Err(error) = store.clear_archive(boundary) {
+                    log::error!("clearing the Archive failed: {error:#}");
+                }
+                browser
+                    .update(&mut async_cx, |this, cx| {
+                        this.library.archive_revision += 1;
+                        cx.notify();
+                    })
+                    .ok();
+            })
+        };
+    }
+
+    fn open_extension_from_menu(
+        &mut self,
+        action: &OpenExtensionFromMenu,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.open_extension(&action.0, window, cx);
+    }
+
+    /// Window ▸ Stay On Top: the window floats over other apps' windows, or goes back among them.
+    fn toggle_stay_on_top(&mut self, _: &ToggleStayOnTop, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(view) = crate::platform::native_view(window) else { return };
+        // SAFETY: the window's own view, on the main thread.
+        unsafe {
+            let floating = openarc_native::commands::window_floating(view);
+            openarc_native::commands::set_window_floating(view, !floating);
+        }
+        cx.notify();
+    }
+
+    fn getting_started(&mut self, _: &GettingStarted, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(url) = getting_started_url() {
+            self.open_in_new_tab(&url, window, cx);
+        }
+    }
+
+    /// Format ▸ Font on a page: the page's own editing command on its selection.
+    fn format_page(&mut self, command: &str) {
+        if let Some(page) = self.shown_page_id() {
+            self.engine.evaluate(page, &format!("document.execCommand('{command}'); undefined"), Box::new(|_| {}));
+        }
+    }
+
+    /// The actions of this file, on the window's root.
+    pub(super) fn menu_command_actions(
+        root: gpui::Stateful<gpui::Div>,
+        cx: &mut Context<Self>,
+    ) -> gpui::Stateful<gpui::Div> {
+        use crate::ui::text_services;
+        use gpui::InteractiveElement as _;
+        root.on_action(cx.listener(Self::restore_last_closed_tab))
+            .on_action(cx.listener(Self::import_notes))
+            .on_action(cx.listener(Self::export_notes))
+            .on_action(cx.listener(Self::share_tab))
+            .on_action(cx.listener(Self::capture_full_page))
+            .on_action(cx.listener(Self::save_page_as))
+            .on_action(cx.listener(Self::print_page))
+            .on_action(cx.listener(Self::copy_url_as_quote))
+            .on_action(cx.listener(|this, _: &FindNext, _, cx| this.find_step(true, cx)))
+            .on_action(cx.listener(|this, _: &FindPrevious, _, cx| this.find_step(false, cx)))
+            .on_action(cx.listener(Self::use_selection_to_find))
+            .on_action(cx.listener(Self::jump_to_selection))
+            .on_action(cx.listener(Self::force_reload))
+            .on_action(cx.listener(|this, _: &ClearCookiesAndRefresh, _, _| this.clear_site_data(true)))
+            .on_action(cx.listener(|this, _: &ClearCacheAndRefresh, _, _| this.clear_site_data(false)))
+            .on_action(cx.listener(Self::toggle_picture_in_picture))
+            .on_action(cx.listener(Self::cast_page))
+            .on_action(cx.listener(Self::view_source))
+            .on_action(cx.listener(|this, _: &ShowDeveloperTools, _, _| this.show_devtools(None)))
+            .on_action(cx.listener(|this, _: &InspectElements, _, _| this.show_devtools(Some("inspect"))))
+            .on_action(cx.listener(|this, _: &ShowJavaScriptConsole, _, _| this.show_devtools(Some("console"))))
+            .on_action(cx.listener(|this, _: &ShowNetworkInspector, _, _| this.show_devtools(Some("network"))))
+            .on_action(cx.listener(Self::toggle_developer_mode))
+            .on_action(cx.listener(Self::toggle_pin_tab))
+            .on_action(cx.listener(Self::reset_space_tabs_from_menu))
+            .on_action(cx.listener(Self::view_history))
+            .on_action(cx.listener(Self::view_archive))
+            .on_action(cx.listener(Self::clear_archive))
+            .on_action(
+                cx.listener(|this, _: &AddExtension, window, cx| this.open_in_new_tab(WEB_STORE_URL, window, cx)),
+            )
+            .on_action(
+                cx.listener(|this, _: &ManageExtensions, window, cx| this.open_in_new_tab(EXTENSIONS_URL, window, cx)),
+            )
+            .on_action(cx.listener(Self::open_extension_from_menu))
+            .on_action(cx.listener(Self::toggle_stay_on_top))
+            .on_action(cx.listener(Self::getting_started))
+            .on_action(cx.listener(|this, _: &PrivacyPolicy, window, cx| this.open_in_new_tab(PRIVACY_URL, window, cx)))
+            .on_action(cx.listener(|this, _: &TermsOfUse, window, cx| this.open_in_new_tab(TERMS_URL, window, cx)))
+            .on_action(cx.listener(|this, _: &text_services::Bold, _, _| this.format_page("bold")))
+            .on_action(cx.listener(|this, _: &text_services::Italic, _, _| this.format_page("italic")))
+            .on_action(cx.listener(|this, _: &text_services::Underline, _, _| this.format_page("underline")))
+    }
+}
+
+thread_local! {
+    /// Each window's newest closed tab of this run, by the Archive revision it was read at.
+    static LAST_CLOSED: RefCell<HashMap<EntityId, (u64, Option<String>)>> = RefCell::new(HashMap::new());
+    /// Whether the app is the default browser, and when that was asked.
+    static DEFAULT_BROWSER: std::cell::Cell<Option<(std::time::Instant, bool)>> = const { std::cell::Cell::new(None) };
+}
+
+/// Whether the app is the default browser, asked of the system at most every 2 s, as the menus ask on every change.
+fn is_default_browser() -> bool {
+    DEFAULT_BROWSER.with(|cached| {
+        if let Some((asked, answer)) = cached.get()
+            && asked.elapsed() < std::time::Duration::from_secs(2)
+        {
+            return answer;
+        }
+        let answer = openarc_native::settings::is_default_browser();
+        cached.set(Some((std::time::Instant::now(), answer)));
+        answer
+    })
+}
+
+/// When this run of the app started, in seconds since 1970, as the Archive dates its entries.
+fn launch_time() -> f64 {
+    static LAUNCH: std::sync::OnceLock<f64> = std::sync::OnceLock::new();
+    *LAUNCH.get_or_init(|| {
+        std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0., |since| since.as_secs_f64())
+    })
+}
+
+/// Notes the run's start, before any tab can close.
+pub(crate) fn note_launch() {
+    launch_time();
+}
+
+/// A published quote keeps at most this many characters (`BrowserShareConversion.maximumQuoteLength`).
+const QUOTE_LIMIT: usize = 2000;
+
+/// The selected text, widened to whole words at its ends as a text fragment needs; the person's selection is put
+/// back before anything paints (the Mac app's `kSelectedTextExpression`).
+const SELECTED_TEXT_SCRIPT: &str = r#"(() => {
+  const selection = window.getSelection();
+  if (!selection || selection.rangeCount === 0 || selection.isCollapsed) {
+    return '';
+  }
+  const original = selection.getRangeAt(0);
+  const range = original.cloneRange();
+  if (typeof Intl.Segmenter === 'function') {
+    const words = new Intl.Segmenter(undefined, { granularity: 'word' });
+    const snap = (node, offset, toStart) => {
+      if (node.nodeType !== Node.TEXT_NODE) {
+        return offset;
+      }
+      for (const part of words.segment(node.data)) {
+        const end = part.index + part.segment.length;
+        if (part.isWordLike && part.index < offset && offset < end) {
+          return toStart ? part.index : end;
+        }
+      }
+      return offset;
+    };
+    range.setStart(range.startContainer, snap(range.startContainer, range.startOffset, true));
+    range.setEnd(range.endContainer, snap(range.endContainer, range.endOffset, false));
+  }
+  selection.removeAllRanges();
+  selection.addRange(range);
+  const text = String(selection);
+  selection.removeAllRanges();
+  selection.addRange(original);
+  return text;
+})()"#;
+
+/// The page's address with a text fragment for `quote`, its lines and words as the core's `quote_link_url` takes
+/// them (`BrowserQuoteLink.urlString`).
+fn quote_link(page_url: &str, quote: &str) -> Option<String> {
+    use openarc_core::web::links::{CoreQuoteLine, CoreTextRange, quote_link_url};
+    use unicode_segmentation::UnicodeSegmentation as _;
+    let lines = quote
+        .lines()
+        .map(|line| line.split_whitespace().collect::<Vec<_>>().join(" "))
+        .filter(|line| !line.is_empty())
+        .map(|line| {
+            let words = line
+                .split_word_bound_indices()
+                .filter(|(_, word)| word.chars().any(char::is_alphanumeric))
+                .map(|(start, word)| {
+                    let utf16 = |end: usize| line[..end].encode_utf16().count() as u64;
+                    CoreTextRange { start: utf16(start), end: utf16(start + word.len()) }
+                })
+                .collect();
+            CoreQuoteLine { text: line, words }
+        })
+        .collect();
+    quote_link_url(page_url.to_owned(), lines)
+}
+
+/// The name Save Page As suggests: the page's title, else the last part of its address or its host, without the
+/// characters a file name cannot hold (`SavePageSuggestedBaseName`).
+fn save_page_base_name(title: &str, url: &str) -> String {
+    let candidate = if !title.is_empty() {
+        title.to_owned()
+    } else {
+        let rest = url.split_once("://").map_or(url, |(_, rest)| rest);
+        let rest = rest.split(['?', '#']).next().unwrap_or_default();
+        let (host, path) = rest.split_once('/').unwrap_or((rest, ""));
+        path.rsplit('/').find(|part| !part.is_empty()).unwrap_or(host).to_owned()
+    };
+    let invalid = |character: char| matches!(character, '/' | ':' | '\\' | '?' | '%' | '*' | '|' | '"' | '<' | '>');
+    let mut name: String =
+        candidate.chars().map(|character| if invalid(character) { '-' } else { character }).collect();
+    name = name.trim().to_owned();
+    while name.contains("--") {
+        name = name.replace("--", "-");
+    }
+    if name.is_empty() { "Page".to_owned() } else { name }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_quote_links_to_its_text() {
+        let link = quote_link("https://example.com/a", "hello world").unwrap();
+        assert!(link.ends_with("#:~:text=hello%20world"), "{link}");
+        assert!(quote_link("https://example.com/a", "  ").is_none());
+    }
+
+    #[test]
+    fn save_page_names_the_file_after_the_page() {
+        assert_eq!(save_page_base_name("A/B: C", "https://x.test/"), "A-B- C");
+        assert_eq!(save_page_base_name("", "https://x.test/docs/page.html"), "page.html");
+        assert_eq!(save_page_base_name("", "https://x.test/"), "x.test");
+    }
+}

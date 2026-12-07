@@ -324,6 +324,23 @@ pub trait PageEngine {
         let _ = page;
         Vec::new()
     }
+    /// Shows the page's Developer Tools on `panel` ("console", "network", "inspect"); `None` opens or closes them.
+    /// Engines without their own tools show none.
+    fn show_devtools(&self, page: PageId, panel: Option<&str>) {
+        let _ = (page, panel);
+    }
+    /// Sends a text action such as `copyToFindPboard:` to the engine's own view of the page, as AppKit's menus
+    /// send it; whether a view took it.
+    fn send_action(&self, page: PageId, selector: &str) -> bool {
+        let _ = (page, selector);
+        false
+    }
+    /// Saves the page to `path`: `format` 0 is the complete page with its files, 1 a single file, 2 its HTML only;
+    /// whether the engine started it.
+    fn save_page(&self, page: PageId, path: &str, format: i32) -> bool {
+        let _ = (page, path, format);
+        false
+    }
     /// Closes every page; [`PageEvent::AllClosed`] follows and the engine's message loop returns.
     fn quit(&self);
 }
@@ -666,6 +683,18 @@ impl PageEngine for ChromeEngine {
 
     fn certificate_chain(&self, page: PageId) -> Vec<Vec<u8>> {
         openarc_chrome::certificate_chain(page)
+    }
+
+    fn show_devtools(&self, page: PageId, panel: Option<&str>) {
+        openarc_chrome::show_devtools(page, panel);
+    }
+
+    fn send_action(&self, page: PageId, selector: &str) -> bool {
+        openarc_chrome::send_action(page, selector)
+    }
+
+    fn save_page(&self, page: PageId, path: &str, format: i32) -> bool {
+        openarc_chrome::save_page(page, path, format)
     }
 
     fn set_bounds(&self, _page: PageId, _bounds: (i32, i32, i32, i32)) {}

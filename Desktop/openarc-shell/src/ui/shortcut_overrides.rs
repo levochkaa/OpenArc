@@ -47,7 +47,7 @@ pub(crate) fn action(command: &str) -> Option<Box<dyn Action>> {
         "toggleReader" => Box::new(ToggleReader),
         "findInPage" => Box::new(FindInPage),
         "clearTemporaryTabs" => Box::new(ClearToday),
-        "togglePinTab" => Box::new(UnpinTab),
+        "togglePinTab" => Box::new(menu_commands::TogglePinTab),
         "duplicateTab" => Box::new(DuplicateTab),
         "renameTab" => Box::new(RenameTab),
         "revealCurrentTab" => Box::new(RevealCurrentTab),
@@ -75,6 +75,36 @@ pub(crate) fn action(command: &str) -> Option<Box<dyn Action>> {
         "expandCurrentSplit" => Box::new(ExpandCurrentSplit),
         "toggleSidebar" => Box::new(ToggleSidebar),
         "toggleSidebarPosition" => Box::new(super::app_menu::ToggleSidebarPosition),
+        "setAsDefaultBrowser" => Box::new(menu_commands::SetAsDefaultBrowser),
+        "restoreLastClosedTab" => Box::new(menu_commands::RestoreLastClosedTab),
+        "developerTools" => Box::new(menu_commands::ShowDeveloperTools),
+        "shareTab" => Box::new(menu_commands::ShareTab),
+        "networkInspector" => Box::new(menu_commands::ShowNetworkInspector),
+        "toggleDeveloperMode" => Box::new(menu_commands::ToggleDeveloperMode),
+        "exportNotes" => Box::new(menu_commands::ExportNotes),
+        "importNotes" => Box::new(menu_commands::ImportNotes),
+        "togglePictureInPicture" => Box::new(menu_commands::TogglePictureInPicture),
+        "javaScriptConsole" => Box::new(menu_commands::ShowJavaScriptConsole),
+        "inspectElements" => Box::new(menu_commands::InspectElements),
+        "viewSource" => Box::new(menu_commands::ViewSource),
+        "openHistory" => Box::new(menu_commands::ViewHistory),
+        "toggleBookmark" => Box::new(ToggleBookmark),
+        "viewArchive" => Box::new(menu_commands::ViewArchive),
+        "clearArchive" => Box::new(menu_commands::ClearArchive),
+        "savePage" => Box::new(menu_commands::SavePageAs),
+        "printPage" => Box::new(menu_commands::PrintPage),
+        "copyLinkAsQuote" => Box::new(menu_commands::CopyUrlAsQuote),
+        "findNext" => Box::new(menu_commands::FindNext),
+        "findPrevious" => Box::new(menu_commands::FindPrevious),
+        "jumpToSelection" => Box::new(menu_commands::JumpToSelection),
+        "resetSpaceTabs" => Box::new(menu_commands::ResetSpaceTabs),
+        "captureFullPage" => Box::new(menu_commands::CaptureFullPage),
+        "forceReload" => Box::new(menu_commands::ForceReload),
+        "clearCacheAndRefresh" => Box::new(menu_commands::ClearCacheAndRefresh),
+        "clearCookiesAndRefresh" => Box::new(menu_commands::ClearCookiesAndRefresh),
+        "toggleBookmarksBar" => Box::new(ToggleBookmarksBar),
+        "toggleSiteToolbar" => Box::new(ToggleSiteToolbar),
+        "customizeToolbar" => Box::new(CustomizeToolbar),
         _ => return None,
     })
 }
@@ -154,6 +184,7 @@ mod tests {
         for command in ["newTab", "toggleSidebar", "toggleSidebarPosition", "selectNextTabAlternate", "openSettings"] {
             assert!(action(command).is_some(), "{command}");
         }
-        assert!(action("printPage").is_none());
+        assert!(action("printPage").is_some());
+        assert!(action("translatePage").is_none());
     }
 }

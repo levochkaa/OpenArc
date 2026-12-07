@@ -143,6 +143,45 @@ impl TextInput {
         cx.emit(TextInputEvent::Confirmed);
     }
 
+    /// Edit ▸ Transformations: the selection, or the word the caret is in, in capitals, lowercase or capitalized.
+    fn transform(&mut self, transformation: crate::ui::text_services::Transformation, cx: &mut Context<Self>) {
+        let range = crate::ui::text_services::transformation_range(&self.content, self.selected_range.clone());
+        if range.is_empty() {
+            return;
+        }
+        let changed = transformation.apply(&self.content[range.clone()]);
+        self.content = format!("{}{changed}{}", &self.content[..range.start], &self.content[range.end..]).into();
+        self.selected_range = range.start..range.start + changed.len();
+        self.marked_range = None;
+        cx.emit(TextInputEvent::Changed);
+        cx.notify();
+    }
+
+    /// The Edit menu's text commands a field takes: Delete, Paste and Match Style, Transformations and Speech.
+    fn text_service_actions(root: gpui::Div, cx: &mut Context<Self>) -> gpui::Div {
+        use crate::ui::text_services::{self as services, Transformation};
+        root.on_action(cx.listener(|this, _: &services::Delete, window, cx| {
+            if !this.selected_range.is_empty() {
+                this.replace_text_in_range(None, "", window, cx);
+            }
+        }))
+        .on_action(cx.listener(|this, _: &services::PasteAndMatchStyle, window, cx| this.paste(&Paste, window, cx)))
+        .on_action(cx.listener(|this, _: &services::UppercaseWord, _, cx| this.transform(Transformation::Upper, cx)))
+        .on_action(cx.listener(|this, _: &services::LowercaseWord, _, cx| this.transform(Transformation::Lower, cx)))
+        .on_action(
+            cx.listener(|this, _: &services::CapitalizeWord, _, cx| this.transform(Transformation::Capitalize, cx)),
+        )
+        .on_action(cx.listener(|this, _: &services::StartSpeaking, _, _| {
+            let text = if this.selected_range.is_empty() {
+                &this.content[..]
+            } else {
+                &this.content[this.selected_range.clone()]
+            };
+            openarc_native::commands::start_speaking(text);
+        }))
+        .on_action(cx.listener(|_, _: &services::StopSpeaking, _, _| openarc_native::commands::stop_speaking()))
+    }
+
     fn on_mouse_down(&mut self, event: &MouseDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         self.is_selecting = true;
         if event.modifiers.shift {
@@ -565,6 +604,7 @@ impl Render for TextInput {
             .key_context(KEY_CONTEXT)
             .track_focus(&self.focus_handle(cx))
             .cursor(CursorStyle::IBeam)
+            .map(|root| Self::text_service_actions(root, cx))
             .on_action(cx.listener(Self::backspace))
             .on_action(cx.listener(Self::delete))
             .on_action(cx.listener(Self::left))

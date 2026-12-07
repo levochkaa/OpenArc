@@ -468,6 +468,108 @@ pub fn command_bar_mobile_tabs(query: String, tabs: Vec<CoreMobileTabText>, maxi
         .collect()
 }
 
+// MARK: - Commands
+
+/// `NSEvent.ModifierFlags` bits of a command's shortcut.
+const SHIFT: u64 = 1 << 17;
+const CONTROL: u64 = 1 << 18;
+const OPTION: u64 = 1 << 19;
+const COMMAND: u64 = 1 << 20;
+
+/// A shortcut's key caps, ⌃⌥⇧⌘ then the key, arrows as arrows (`BrowserKeyboardShortcut.keyCaps`); none without a
+/// key.
+pub fn shortcut_key_caps(key_equivalent: &str, modifiers: u64) -> Vec<String> {
+    if key_equivalent.is_empty() {
+        return Vec::new();
+    }
+    let mut caps: Vec<String> =
+        [(CONTROL, "\u{2303}"), (OPTION, "\u{2325}"), (SHIFT, "\u{21E7}"), (COMMAND, "\u{2318}")]
+            .into_iter()
+            .filter(|(bit, _)| modifiers & bit != 0)
+            .map(|(_, cap)| cap.to_owned())
+            .collect();
+    caps.push(match key_equivalent {
+        "\u{f700}" => "\u{2191}".to_owned(),
+        "\u{f701}" => "\u{2193}".to_owned(),
+        "\u{f702}" => "\u{2190}".to_owned(),
+        "\u{f703}" => "\u{2192}".to_owned(),
+        key => key.to_uppercase(),
+    });
+    caps
+}
+
+/// What the command bar's badge shows of a shortcut, such as "⇧⌘T" (`BrowserKeyboardShortcut.displayText`).
+pub fn shortcut_display_text(key_equivalent: &str, modifiers: u64) -> String {
+    shortcut_key_caps(key_equivalent, modifiers).concat()
+}
+
+/// The words a command is also found by for its shortcut (`BrowserKeyboardShortcut.commandBarSearchAliases`): the
+/// keys as shown and as caps, and each spelling of the modifiers before the key, with a space or a plus.
+pub fn shortcut_search_aliases(key_equivalent: &str, modifiers: u64) -> Vec<String> {
+    if key_equivalent.is_empty() {
+        return Vec::new();
+    }
+    let mut aliases =
+        vec![shortcut_display_text(key_equivalent, modifiers), shortcut_key_caps(key_equivalent, modifiers).join(" ")];
+    let mut phrases = vec![String::new()];
+    for (bit, names) in [
+        (CONTROL, &["control", "ctrl"][..]),
+        (OPTION, &["option", "alt"][..]),
+        (SHIFT, &["shift"][..]),
+        (COMMAND, &["command", "cmd"][..]),
+    ] {
+        if modifiers & bit != 0 {
+            phrases = phrases
+                .iter()
+                .flat_map(|phrase| {
+                    names.iter().map(
+                        move |name| if phrase.is_empty() { (*name).to_owned() } else { format!("{phrase} {name}") },
+                    )
+                })
+                .collect();
+        }
+    }
+    let keys: Vec<String> = match key_equivalent {
+        "," => vec![",".into(), "comma".into()],
+        "[" => vec!["[".into(), "left bracket".into(), "open bracket".into()],
+        "]" => vec!["]".into(), "right bracket".into(), "close bracket".into()],
+        "\u{2661}" => vec!["heart".into()],
+        "=" => vec!["=".into(), "equals".into(), "plus".into()],
+        "-" => vec!["-".into(), "minus".into(), "hyphen".into()],
+        key => vec![key.to_lowercase()],
+    };
+    for key in &keys {
+        for phrase in phrases.iter().filter(|phrase| !phrase.is_empty()) {
+            aliases.push(format!("{phrase} {key}"));
+            aliases.push(format!("{phrase}+{key}"));
+        }
+    }
+    aliases
+}
+
+/// The commands whose words (title, help title, ID, other words and shortcut words) hold the typed text, by their
+/// place in `commands`, at most `maximum`, as `commandActionSuggestions` finds them: case and accents aside.
+pub fn matching_commands(query: &str, commands: &[Vec<String>], maximum: usize) -> Vec<usize> {
+    let wanted = crate::sync::text::fold_search(query.trim()).to_lowercase();
+    if wanted.is_empty() || maximum == 0 {
+        return Vec::new();
+    }
+    commands
+        .iter()
+        .enumerate()
+        .filter(|(_, words)| {
+            words
+                .iter()
+                .map(|word| crate::sync::text::fold_search(word).to_lowercase())
+                .collect::<Vec<_>>()
+                .join(" ")
+                .contains(&wanted)
+        })
+        .map(|(index, _)| index)
+        .take(maximum)
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     #[test]
@@ -635,5 +737,28 @@ mod tests {
             failures.len(),
             failures[..failures.len().min(6)].join("\n")
         );
+    }
+
+    #[test]
+    fn a_command_is_found_by_its_shortcut() {
+        let restore = shortcut_search_aliases("t", COMMAND | SHIFT);
+        assert_eq!(restore[0], "\u{21E7}\u{2318}T");
+        assert!(restore.contains(&"shift cmd t".to_owned()));
+        assert!(restore.contains(&"shift command+t".to_owned()));
+        assert_eq!(shortcut_display_text("\u{f701}", COMMAND | OPTION), "\u{2325}\u{2318}\u{2193}");
+        assert!(shortcut_search_aliases("", 0).is_empty());
+    }
+
+    #[test]
+    fn commands_match_their_words_without_case_or_accents() {
+        let commands = vec![
+            vec!["New Note".to_owned(), "note".to_owned()],
+            vec!["Réglages".to_owned()],
+            vec!["New Tab".to_owned()],
+        ];
+        assert_eq!(matching_commands("new", &commands, 6), vec![0, 2]);
+        assert_eq!(matching_commands("REGL", &commands, 6), vec![1]);
+        assert_eq!(matching_commands("new", &commands, 1), vec![0]);
+        assert!(matching_commands("  ", &commands, 6).is_empty());
     }
 }

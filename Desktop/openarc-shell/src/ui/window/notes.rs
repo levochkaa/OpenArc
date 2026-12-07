@@ -138,7 +138,7 @@ impl BrowserWindow {
 
     /// The profile's other windows take a note's change, as the Mac app's windows share one store: their notes, the
     /// titles of their tabs of it, and their editors of it.
-    fn share_note(&self, note_id: &str, cx: &mut Context<Self>) {
+    pub(super) fn share_note(&self, note_id: &str, cx: &mut Context<Self>) {
         let Some(note) = self.notes.note(note_id).cloned() else { return };
         for peer in super::windows::peers(cx.entity_id(), cx) {
             let note = note.clone();

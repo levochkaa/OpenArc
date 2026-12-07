@@ -120,6 +120,11 @@ impl NotesStore {
         self.notes.get(id)
     }
 
+    /// How many notes the profile keeps.
+    pub fn count(&self) -> usize {
+        self.notes.len()
+    }
+
     /// Every note, the latest edited first.
     pub fn notes(&self) -> Vec<&Note> {
         let mut notes: Vec<&Note> = self.notes.values().collect();
@@ -140,6 +145,29 @@ impl NotesStore {
         self.notes.insert(note.id.clone(), note.clone());
         self.index.set(note.text());
         self.write(&note, HashMap::new());
+        note
+    }
+
+    /// A note from elsewhere (Import Notes): its title, Markdown, pictures and dates, now where none are given.
+    pub fn add(
+        &mut self,
+        title: &str,
+        markdown: &str,
+        images: HashMap<String, Vec<u8>>,
+        created_at: Option<f64>,
+        updated_at: Option<f64>,
+    ) -> Note {
+        let now = now();
+        let note = Note {
+            id: crate::session::new_id(),
+            title: title.to_owned(),
+            markdown: markdown.to_owned(),
+            created_at: created_at.unwrap_or(now),
+            updated_at: updated_at.or(created_at).unwrap_or(now),
+        };
+        self.notes.insert(note.id.clone(), note.clone());
+        self.index.set(note.text());
+        self.write(&note, images);
         note
     }
 

@@ -142,6 +142,9 @@ unsafe extern "C" {
     fn oa_chrome_page_zoom_level(page: PageId) -> f64;
     fn oa_chrome_page_set_zoom_level(page: PageId, level: f64);
     fn oa_chrome_page_print(page: PageId);
+    fn oa_chrome_page_show_devtools(page: PageId, panel: *const c_char);
+    fn oa_chrome_page_send_action(page: PageId, selector: *const c_char) -> bool;
+    fn oa_chrome_page_save(page: PageId, path: *const c_char, format: c_int) -> bool;
     fn oa_chrome_page_certificate_chain(
         page: PageId,
         add: extern "C" fn(*mut c_void, *const u8, usize),
@@ -686,6 +689,28 @@ pub fn set_zoom_level(page: PageId, level: f64) {
 pub fn print(page: PageId) {
     // SAFETY: an unknown page is ignored.
     unsafe { oa_chrome_page_print(page) }
+}
+
+/// Shows the page's Developer Tools on `panel` ("console", "network", "inspect"); `None` opens or closes them.
+pub fn show_devtools(page: PageId, panel: Option<&str>) {
+    let panel = panel.and_then(|panel| CString::new(panel).ok());
+    // SAFETY: the string lives through the call; an unknown page is ignored.
+    unsafe { oa_chrome_page_show_devtools(page, panel.as_ref().map_or(std::ptr::null(), |panel| panel.as_ptr())) }
+}
+
+/// Sends a text action such as `copyToFindPboard:` to Chrome's view of the page; whether a view took it.
+pub fn send_action(page: PageId, selector: &str) -> bool {
+    let Ok(selector) = CString::new(selector) else { return false };
+    // SAFETY: the string lives through the call; an unknown page answers false.
+    unsafe { oa_chrome_page_send_action(page, selector.as_ptr()) }
+}
+
+/// Saves the page to `path` through Chrome's own Save Page: `format` 0 is the complete page, 1 a single file, 2 HTML
+/// only; whether it started.
+pub fn save_page(page: PageId, path: &str, format: i32) -> bool {
+    let Ok(path) = CString::new(path) else { return false };
+    // SAFETY: the string lives through the call; an unknown page answers false.
+    unsafe { oa_chrome_page_save(page, path.as_ptr(), format) }
 }
 
 /// The page's certificate chain, leaf first, as DER.

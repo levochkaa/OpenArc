@@ -47,6 +47,76 @@ def shortcut(text: str) -> tuple[str, int]:
     return key, sum(MODIFIERS[name] for name in names)
 
 
+def switch_cases(text: str, start: str) -> dict:
+    """The `case .a, .b: value` arms of the switch after `start`, by case name."""
+    body = text[text.index(start):]
+    body = body[body.index("switch self {") + len("switch self {"):]
+    depth, end = 1, 0
+    for index, character in enumerate(body):
+        if character == "{":
+            depth += 1
+        elif character == "}":
+            depth -= 1
+            if depth == 0:
+                end = index
+                break
+    body = body[:end]
+    arms = {}
+    for match in re.finditer(r"case ((?:\.\w+,?\s*)+):(.*?)(?=\n\s*case |\n\s*default:|\Z)", body, re.S):
+        for name in re.findall(r"\.(\w+)", match.group(1)):
+            arms[name] = match.group(2).strip()
+    return arms
+
+
+def help_titles(body: str, keys: dict, defaults: dict, commands: list) -> dict:
+    """Each command's help title's string key and argument, as its menu title's."""
+    titles = {}
+    for match in re.finditer(r"static let (\w+) = BrowserCommandDescriptor\((.*?)\n    \)", body, re.S):
+        help_title = re.search(r"helpTitle:\s*BrowserStrings\.(\w+)(?:\(([^)]*)\))?", match.group(2))
+        if help_title:
+            titles[match.group(1)] = (keys[help_title.group(1)], (help_title.group(2) or "").strip())
+    item = re.search(r"static func goToSidebarItem.*?helpTitle:\s*BrowserStrings\.(\w+)", body, re.S)
+    for index in range(8):
+        titles[f"goToSidebarItem{index + 1}"] = (keys[item.group(1)], str(index + 1)) if item else ("", "")
+    return {command: titles.get(defaults[command], ("", "")) for command in commands}
+
+
+def command_bar_lines(commands: list, helps: dict) -> list:
+    """`COMMAND_BAR`: each command's help title, the words the command bar also finds it by and its symbol
+    (`commandBarSearchAliases`, `commandBarSystemImageName`)."""
+    model = (SWIFT / "BrowserChromeModel.swift").read_text()
+    aliases = switch_cases(model, "var commandBarSearchAliases: [String] {")
+    symbols = switch_cases(model, "var commandBarSystemImageName: String {")
+    note_symbol = re.search(r'static let symbolName = "([^"]+)"', (SWIFT / "BrowserNotes.swift").read_text())
+    lines = [
+        "",
+        "/// What the command bar finds each command by and shows it with, in `COMMANDS`' order: its help title's string",
+        "/// key and argument, the other words it is found by, and its symbol (`commandBarSearchAliases`,",
+        "/// `commandBarSystemImageName`).",
+        "#[rustfmt::skip]",
+        "pub const COMMAND_BAR: &[(&str, &str, &str, &[&str], &str)] = &[",
+    ]
+    for command in commands:
+        number = re.search(r"(\d+)$", command)
+
+        def interpolated(text: str) -> str:
+            # `\(sidebarItemIndex + 1)` is the command's own number, as goToSidebarItem3's "tab 3".
+            if not number:
+                return text
+            text = re.sub(r"\\\(\w+ \+ 1\)", number.group(1), text)
+            return re.sub(r"\\\(\w+\)", str(int(number.group(1)) - 1), text)
+
+        words = [interpolated(word) for word in re.findall(r'"((?:[^"\\]|\\.)*)"', aliases.get(command, "[]"))]
+        symbol_text = interpolated(symbols.get(command, '"command"'))
+        symbol = re.search(r'"([^"]+)"', symbol_text)
+        name = symbol.group(1) if symbol else (note_symbol.group(1) if note_symbol and "BrowserNoteURL" in symbol_text else "command")
+        help_key, help_argument = helps[command]
+        quoted = ", ".join(f'"{word}"' for word in words)
+        lines.append(f'    ("{command}", "{help_key}", "{help_argument}", &[{quoted}], "{name}"),')
+    lines.append("];")
+    return lines
+
+
 def main() -> None:
     keys = strings()
     swift = (SWIFT / "BrowserKeyboardShortcuts.swift").read_text()
@@ -82,6 +152,7 @@ def main() -> None:
         escaped = key.replace("\\", "\\\\").replace('"', '\\"') if not key.startswith("\\u{") else key
         lines.append(f'    ("{command}", "{title}", "{argument}", "{escaped}", {modifiers}),')
     lines.append("];")
+    lines += command_bar_lines(commands, help_titles(body, keys, defaults, commands))
     text = "\n".join(lines) + "\n"
     if "--check" in sys.argv:
         if OUT.read_text() != text:

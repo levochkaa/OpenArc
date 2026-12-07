@@ -29,6 +29,8 @@ use crate::{
     },
 };
 
+mod text_services;
+
 actions!(
     note_editor,
     [
@@ -416,6 +418,13 @@ pub struct NoteEditor {
     coalescing: bool,
     /// The caret moved or the text changed: the next layout scrolls the caret into view.
     reveal_caret: bool,
+    /// The spelling checker's and the substitutions' switches (Edit ▸ Spelling and Grammar, Substitutions).
+    checks: crate::ui::text_services::TextChecks,
+    /// The misspellings and grammar the checker marked in the body.
+    marked: Vec<text_services::Marked>,
+    /// The note's spelling document, for the words ignored in it.
+    spell_tag: i64,
+    check_task: Option<Task<()>>,
 }
 
 impl EventEmitter<NoteEditorEvent> for NoteEditor {}
@@ -453,6 +462,10 @@ impl NoteEditor {
             redo: Vec::new(),
             coalescing: false,
             reveal_caret: false,
+            checks: text_services::default_checks(),
+            marked: Vec::new(),
+            spell_tag: openarc_native::commands::spell_document_tag(),
+            check_task: None,
         }
     }
 
@@ -575,6 +588,7 @@ impl NoteEditor {
         match field {
             Field::Title => cx.emit(NoteEditorEvent::TitleChanged(self.title.document.text().to_owned())),
             Field::Body => {
+                self.schedule_check(cx);
                 self.unsaved = true;
                 self.save_task = Some(cx.spawn(async move |this, cx| {
                     cx.background_executor().timer(SAVE_DELAY).await;
@@ -615,8 +629,12 @@ impl NoteEditor {
                 // Text typed after a shortcut is plain again.
                 self.body.typing = Some(Marks::default());
             }
+            if applied.is_none() {
+                self.after_typing(&text, caret);
+            }
             // An address typed before a space or a line break becomes a link.
-            if applied.is_none() && (text == " " || text == "\n") {
+            let caret = self.body.caret();
+            if applied.is_none() && (text == " " || text == "\n") && self.links_typed_addresses() {
                 self.body.document.link_typed_address(caret - 1);
             }
         }
@@ -861,7 +879,7 @@ impl NoteEditor {
     fn cut(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.copy(window, cx);
         let field = self.focused(window);
-        let selection = self.area(field).selection.clone();
+        let selection = self.smart_delete_range(field);
         self.delete_range(field, selection, cx);
     }
 
@@ -873,6 +891,7 @@ impl NoteEditor {
         let text = item.text();
         if field == Field::Title || plain {
             if let Some(text) = text {
+                let text = self.smart_paste_text(field, &text);
                 self.replace_selection(field, &text, cx);
             }
             return;
@@ -1786,6 +1805,10 @@ impl NoteEditor {
                 }
             }
         }
+        self.paint_marked(bounds.origin, window);
+        if has_focus {
+            crate::ui::text_services::set_checks(self.checks, cx);
+        }
         // The caret, in the key window only.
         if active && has_focus {
             let area = self.area(focused);
@@ -2017,6 +2040,7 @@ impl Render for NoteEditor {
         let body_bounds = layout.body_bounds;
         let painted = layout.clone();
         root.key_context(KEY_CONTEXT)
+            .map(|root| Self::text_service_actions(root, cx))
             .cursor(CursorStyle::IBeam)
             .on_action(cx.listener(|this, _: &Backspace, window, cx| this.backspace(window, cx)))
             .on_action(cx.listener(|this, _: &Delete, window, cx| this.delete_forward(window, cx)))

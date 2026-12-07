@@ -1081,12 +1081,15 @@ static void OAPlaceWritingTools(void) {
         find = index;
       }
     }
-    if (tools < 0 || find < 0 || tools == find + 1) {
+    if (tools < 0 || find < 0) {
       continue;
     }
-    NSMenuItem* item = [menu itemAtIndex:tools];
-    [menu removeItemAtIndex:tools];
-    [menu insertItem:item atIndex:find < tools ? find + 1 : find];
+    if (tools != find + 1) {
+      NSMenuItem* item = [menu itemAtIndex:tools];
+      [menu removeItemAtIndex:tools];
+      [menu insertItem:item atIndex:find < tools ? find + 1 : find];
+    }
+    // AppKit's own items come with a separator of their own, which can meet the menu's.
     for (NSInteger index = menu.numberOfItems - 1; index > 0; index--) {
       if ([menu itemAtIndex:index].isSeparatorItem && [menu itemAtIndex:index - 1].isSeparatorItem) {
         [menu removeItemAtIndex:index];

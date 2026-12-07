@@ -1,0 +1,196 @@
+//! The app's commands among the command bar's rows for typed text, as the Mac app's `commandActionSuggestions` lists
+//! them: the commands of Settings ▸ Shortcuts the shell does and the window can do now, found by their titles, other
+//! words and shortcut, at most six, in the commands' order, each with its symbol on a tile and its shortcut.
+
+use crate::ui::{
+    app_menu::MenuState,
+    settings::{
+        self,
+        shortcut_catalog::{COMMAND_BAR, COMMANDS},
+        strings::{t, tf},
+    },
+    shortcut_overrides,
+};
+
+use super::super::BrowserWindow;
+
+/// The command bar lists at most this many commands (`maximumActions`).
+const MAXIMUM: usize = 6;
+/// A command row's address in the core's list, which the window reads back.
+pub(crate) const ROW_PREFIX: &str = "openarc-command:";
+
+/// A command as its row shows it.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct CommandRow {
+    pub id: String,
+    pub title: String,
+    pub symbol: String,
+    /// Its shortcut as the badge shows it, such as "⇧⌘T".
+    pub shortcut: Option<String>,
+}
+
+impl BrowserWindow {
+    /// The commands typed text finds, for the command bar.
+    pub(in super::super) fn command_rows(&self, query: &str) -> Vec<CommandRow> {
+        let state = self.menu_state.clone().unwrap_or_default();
+        let has_tab = self.session.shown_tab().is_some();
+        let loading = self.session.shown_tab().is_some_and(|tab| tab.loading);
+        let overridden = settings::shortcuts::overridden();
+        let candidates: Vec<(usize, String)> = COMMANDS
+            .iter()
+            .enumerate()
+            .filter(|(_, (id, ..))| {
+                shortcut_overrides::action(id).is_some() && available(id, &state, has_tab, loading, self.is_incognito())
+            })
+            .map(|(index, (id, ..))| (index, (*id).to_owned()))
+            .collect();
+        let shortcut = |index: usize| {
+            let (id, _, _, key, modifiers) = COMMANDS[index];
+            match overridden.iter().find(|(command, ..)| command == id) {
+                Some((_, _, shortcut)) => (shortcut.key_equivalent.clone(), shortcut.modifiers),
+                None => (key.to_owned(), modifiers),
+            }
+        };
+        let words: Vec<Vec<String>> = candidates
+            .iter()
+            .map(|(index, id)| {
+                let (_, title_key, title_argument, ..) = COMMANDS[*index];
+                let (_, help_key, help_argument, aliases, _) = COMMAND_BAR[*index];
+                let (key, modifiers) = shortcut(*index);
+                [title(title_key, title_argument), title(help_key, help_argument), id.clone()]
+                    .into_iter()
+                    .chain(aliases.iter().map(|alias| (*alias).to_owned()))
+                    .chain(openarc_core::command_bar::shortcut_search_aliases(&key, modifiers))
+                    .collect()
+            })
+            .collect();
+        openarc_core::command_bar::matching_commands(query, &words, MAXIMUM)
+            .into_iter()
+            .filter_map(|found| candidates.get(found))
+            .map(|(index, id)| {
+                let (_, title_key, title_argument, ..) = COMMANDS[*index];
+                let (key, modifiers) = shortcut(*index);
+                CommandRow {
+                    id: id.clone(),
+                    title: display_title(id, &state).unwrap_or_else(|| title(title_key, title_argument)),
+                    symbol: COMMAND_BAR[*index].4.to_owned(),
+                    shortcut: (!key.is_empty())
+                        .then(|| openarc_core::command_bar::shortcut_display_text(&key, modifiers)),
+                }
+            })
+            .collect()
+    }
+}
+
+fn title(key: &str, argument: &str) -> String {
+    if key.is_empty() {
+        String::new()
+    } else if argument.is_empty() {
+        t(key)
+    } else {
+        tf(key, &[argument])
+    }
+}
+
+/// A switch's title as its state makes it (`commandDisplayText`).
+fn display_title(id: &str, state: &MenuState) -> Option<String> {
+    Some(match id {
+        "toggleBookmarksBar" => {
+            if state.bookmarks_bar {
+                t("browser.bookmarks.hide_bar_action")
+            } else {
+                t("browser.settings.content.show_bookmarks_bar")
+            }
+        }
+        "toggleSplitOrientation" => {
+            if state.split_vertical { "Convert to Horizontal Split View" } else { "Convert to Vertical Split View" }
+                .to_owned()
+        }
+        "toggleSidebarPosition" => {
+            if state.sidebar_on_right { "Move Sidebar to the Left" } else { "Move Sidebar to the Right" }.to_owned()
+        }
+        "expandCurrentSplit" => {
+            if state.split_expanded { "Show All Split Panes" } else { "Expand Current Split" }.to_owned()
+        }
+        "toggleSiteToolbar" => if state.site_toolbar { "Hide Toolbar" } else { "Show Toolbar" }.to_owned(),
+        "togglePinTab" => if state.shown_pinned { "Unpin Tab" } else { "Pin Tab" }.to_owned(),
+        _ => return None,
+    })
+}
+
+/// Whether the window can do the command now (`isCommandBarActionAvailable`).
+fn available(id: &str, state: &MenuState, has_tab: bool, loading: bool, incognito: bool) -> bool {
+    let extra = &state.extra;
+    match id {
+        "restoreLastClosedTab" => extra.can_restore_closed,
+        "stopLoading" => loading,
+        "developerTools"
+        | "inspectElements"
+        | "javaScriptConsole"
+        | "networkInspector"
+        | "shareTab"
+        | "savePage"
+        | "printPage"
+        | "toggleBookmark"
+        | "copyLink"
+        | "copyLinkAsMarkdown"
+        | "findInPage"
+        | "jumpToSelection"
+        | "duplicateTab"
+        | "renameTab"
+        | "revealCurrentTab"
+        | "captureFullPage"
+        | "reload"
+        | "forceReload"
+        | "clearCacheAndRefresh"
+        | "clearCookiesAndRefresh" => has_tab,
+        "resetTabToPinnedURL" => has_tab && state.shown_pinned,
+        "toggleDeveloperMode" => extra.developer_mode.is_some(),
+        "editBoost" | "hideDistractingItems" => state.can_edit_boost,
+        "newNote" | "importNotes" => extra.supports_notes,
+        "newNoteInSplitView" => extra.supports_notes && state.can_add_split,
+        "exportNotes" => extra.can_export_notes,
+        "togglePictureInPicture" => extra.can_picture_in_picture,
+        "viewSource" | "copyLinkAsQuote" => extra.web_page,
+        "viewArchive" | "clearArchive" => extra.can_browse_archive,
+        "describeBoost" => state.can_describe_boost,
+        "watchPage" => state.can_watch_page,
+        "toggleSiteDarkMode" | "toggleVideoViewer" | "summarizePage" | "toggleReader" => state.can_use_page_tools,
+        "highlightSelection" => state.can_highlight_selection,
+        "backToSearchResults" | "goBack" => state.can_go_back,
+        "findNext" | "findPrevious" => extra.can_step_find,
+        "togglePinTab" => extra.can_toggle_pin || state.shown_pinned,
+        "resetSpaceTabs" => extra.can_reset_space,
+        "captureArea" => state.can_capture_area,
+        "selectNextSpace" | "selectPreviousSpace" => state.spaces.len() > 1,
+        "addSplitView" => state.can_add_split,
+        "closeSplitPane"
+        | "separateTabFromSplit"
+        | "separateSplitView"
+        | "toggleSplitOrientation"
+        | "expandCurrentSplit" => state.in_split,
+        "newIncognitoWindow" | "blankWindow" => !incognito || id == "blankWindow",
+        _ => true,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_command_has_its_command_bar_entry() {
+        assert_eq!(COMMANDS.len(), COMMAND_BAR.len());
+        for (command, entry) in COMMANDS.iter().zip(COMMAND_BAR) {
+            assert_eq!(command.0, entry.0);
+        }
+    }
+
+    #[test]
+    fn a_switch_names_what_it_does_next() {
+        let state = MenuState { shown_pinned: true, bookmarks_bar: false, ..Default::default() };
+        assert_eq!(display_title("togglePinTab", &state).as_deref(), Some("Unpin Tab"));
+        assert_eq!(display_title("toggleBookmarksBar", &state).as_deref(), Some("Show Bookmarks Bar"));
+        assert_eq!(display_title("newTab", &state), None);
+    }
+}

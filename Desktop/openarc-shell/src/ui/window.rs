@@ -315,6 +315,7 @@ mod library_tray;
 mod live;
 mod mail;
 pub(crate) mod media;
+pub(crate) mod menu_commands;
 mod mini_player;
 mod notes;
 pub(crate) mod page_extras;
@@ -1751,7 +1752,7 @@ impl BrowserWindow {
     }
 
     /// What the app menus show for this window; they are set again when it changes.
-    fn menu_state(&self) -> super::app_menu::MenuState {
+    fn menu_state(&self, window: &Window, cx: &Context<Self>) -> super::app_menu::MenuState {
         let space = self.session.selected_space();
         super::app_menu::MenuState {
             sidebar_visible: self.sidebar_visible,
@@ -1800,6 +1801,7 @@ impl BrowserWindow {
             can_go_back: self.session.shown_tab().is_some_and(|tab| tab.can_go_back),
             site_toolbar: self.shows_site_toolbar(),
             bookmarks_bar: self.shows_bookmarks_bar(),
+            extra: self.menu_extras(window, cx),
         }
     }
 
@@ -2454,8 +2456,19 @@ impl BrowserWindow {
                 local.push(suggestion(CoreCommandSuggestionKind::History, page.title, page.url_string, Vec::new()));
             }
         }
-        // The commands of plugins that are on, as actions after the pages, six at most.
-        let plugin_commands = crate::plugins::command_rows(query);
+        // The app's commands, then those of plugins that are on, as actions after the pages, six at most.
+        let app_commands = self.command_rows(query);
+        local.extend(app_commands.iter().map(|command| CoreCommandSuggestion {
+            is_action: true,
+            ..suggestion(
+                CoreCommandSuggestionKind::Command,
+                command.title.clone(),
+                format!("{}{}", menu_commands::command_rows::ROW_PREFIX, command.id),
+                Vec::new(),
+            )
+        }));
+        let mut plugin_commands = crate::plugins::command_rows(query);
+        plugin_commands.truncate(6usize.saturating_sub(app_commands.len()));
         local.extend(plugin_commands.iter().map(|command| CoreCommandSuggestion {
             is_action: true,
             ..suggestion(
@@ -2504,6 +2517,20 @@ impl BrowserWindow {
                             notes.iter().find(|(note, _, _)| *note == id).and_then(|(_, _, detail)| detail.clone());
                         Suggestion::Note { note: id, title: chosen.display_text.clone(), detail }
                     }
+                    CoreCommandSuggestionKind::Command
+                        if chosen.resolved_url.starts_with(menu_commands::command_rows::ROW_PREFIX) =>
+                    {
+                        let id = &chosen.resolved_url[menu_commands::command_rows::ROW_PREFIX.len()..];
+                        let command = app_commands.iter().find(|command| command.id == id)?;
+                        Suggestion::Command {
+                            plugin: String::new(),
+                            command: command.id.clone(),
+                            title: command.title.clone(),
+                            detail: String::new(),
+                            symbol: command.symbol.clone(),
+                            shortcut: command.shortcut.clone(),
+                        }
+                    }
                     CoreCommandSuggestionKind::Command => {
                         let command = plugin_commands
                             .iter()
@@ -2514,6 +2541,7 @@ impl BrowserWindow {
                             title: command.title.clone(),
                             detail: command.plugin_title.clone(),
                             symbol: command.symbol.clone(),
+                            shortcut: None,
                         }
                     }
                     CoreCommandSuggestionKind::OpenTab => {
@@ -2612,6 +2640,15 @@ impl BrowserWindow {
             Suggestion::Note { note, .. } => {
                 self.pending_split_anchor = None;
                 self.open_note(&note, window, cx);
+            }
+            Suggestion::Command { plugin, command, .. } if plugin.is_empty() => {
+                // The app's own command, as its menu item does it, once the bar is gone.
+                self.pending_split_anchor = None;
+                if let Some(action) = super::shortcut_overrides::action(&command) {
+                    self.focus_page(window, cx);
+                    window.dispatch_action(action, cx);
+                    return;
+                }
             }
             Suggestion::Command { plugin, command, .. } => {
                 self.pending_split_anchor = None;
@@ -3090,7 +3127,7 @@ impl Render for BrowserWindow {
             self.window_title = title;
         }
         self.update_handoff(window);
-        let menus = self.menu_state();
+        let menus = self.menu_state(window, cx);
         // The front window's state sets the menus.
         if self.menu_state.as_ref() != Some(&menus) && self.is_front_window(cx) {
             super::app_menu::set(&menus, cx);
@@ -3240,6 +3277,7 @@ impl Render for BrowserWindow {
             .font_family(theme::ui_font_family())
             .text_color(theme.primary_text)
             .map(|root| Self::page_extra_actions(root, cx))
+            .map(|root| Self::menu_command_actions(root, cx))
             .map(|root| Self::toolbar_drop_actions(Self::bar_actions(root, cx), cx))
             .on_action(cx.listener(Self::new_tab))
             .on_action(cx.listener(Self::new_note))

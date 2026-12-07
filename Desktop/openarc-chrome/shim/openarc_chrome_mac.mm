@@ -791,6 +791,33 @@ void oa_chrome_page_print(oa_page_id page) {
   [Page(page) print];
 }
 
+/// The page's Developer Tools on `panel` ("console", "network", "inspect"), or opened and closed in turn with NULL.
+void oa_chrome_page_show_devtools(oa_page_id page, const char* panel) {
+  id<BrowserChromePage> target = Page(page);
+  if ([target respondsToSelector:@selector(showDevToolsPanel:)]) {
+    [target showDevToolsPanel:panel ? @(panel) : nil];
+  }
+}
+
+/// Sends an editing or text action (`copyToFindPboard:`, `centerSelectionInVisibleArea:`) to Chrome's view of the
+/// page; whether a view took it.
+bool oa_chrome_page_send_action(oa_page_id page, const char* selector) {
+  id<BrowserChromePage> target = Page(page);
+  if (selector == nullptr || ![target respondsToSelector:@selector(sendAction:)]) {
+    return false;
+  }
+  return [target sendAction:NSSelectorFromString(@(selector))];
+}
+
+/// Saves the page through Chrome's own Save Page: `format` 0 is the complete page, 1 a single file, 2 HTML only.
+bool oa_chrome_page_save(oa_page_id page, const char* path, int format) {
+  id<BrowserChromePage> target = Page(page);
+  if (path == nullptr || ![target respondsToSelector:@selector(savePageToPath:format:)]) {
+    return false;
+  }
+  return [target savePageToPath:@(path) format:format];
+}
+
 /// The page's certificate chain, leaf first, each certificate's DER bytes handed to `add` with `list`.
 void oa_chrome_page_certificate_chain(oa_page_id page,
                                       void (*add)(void* list, const uint8_t* bytes, size_t length),
