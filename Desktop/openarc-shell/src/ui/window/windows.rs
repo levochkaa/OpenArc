@@ -705,6 +705,8 @@ fn open_peek(page: PageId, url: String, cx: &mut App) {
 }
 
 /// A shared page's Add to OpenArc link: the front profile window asks to add its Space or folder (`openShareLink`).
+/// Only the Mac's Chrome engine hands the link over yet.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 pub(crate) fn open_share_link(id: String, cx: &mut App) {
     let Some(windows) = cx.try_global::<Windows>() else { return };
     let front = windows.entries.iter().filter(|entry| !entry.incognito).max_by_key(|entry| entry.forward);

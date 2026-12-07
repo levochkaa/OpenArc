@@ -22,6 +22,7 @@ static BUSY: AtomicBool = AtomicBool::new(false);
 
 /// A tab's favicon in a shared link, and a symbol icon's picture, in pixels a side (`faviconSide`, `iconSide`).
 const FAVICON_SIDE: u32 = 32;
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 const ICON_SIDE: u32 = 64;
 
 /// The text of a share call's failure (`BrowserShareStore.message(for:)`).
@@ -92,7 +93,8 @@ fn theme_colors(space: &openarc_core::sync::model::CoreSpaceSnapshot) -> Vec<Str
 }
 
 /// The color a symbol icon is drawn in on the shared page (`iconInk(onColors:)`): blue on the plain tile, cream on a
-/// dark color, ink on a light one.
+/// dark color, ink on a light one. Only macOS draws the symbols.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 fn icon_ink(colors: &[String]) -> [u8; 3] {
     match colors.first().and_then(|first| openarc_core::share::luminance(first)) {
         None => [0x31, 0x39, 0xFB],
