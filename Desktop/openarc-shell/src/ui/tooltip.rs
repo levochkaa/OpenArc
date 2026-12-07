@@ -100,6 +100,8 @@ pub fn anchor(anchors: &Anchors, id: SharedString) -> impl IntoElement {
 pub struct Tooltips {
     pub anchors: Anchors,
     hovered: Option<SharedString>,
+    /// `hovered` is a button's.
+    button_hovered: bool,
     shown: Option<(SharedString, WindowHandle<TooltipView>)>,
     has_shown_row: bool,
     activation: Option<Task<()>>,
@@ -121,6 +123,19 @@ pub fn hover<V: HasTooltips>(
     window: &mut Window,
     cx: &mut Context<V>,
 ) {
+    // A button stays hovered while the pointer is on it, as an AppKit tracking area keeps it, though something that
+    // passes over it takes the pointer's hit for a moment (the downloads tray's rows coming in over the Library
+    // button): its tooltip goes on waiting instead of starting over, and the row passing takes none of its own.
+    if window.is_window_active()
+        && let Some(button) = view.tooltips().hovered.clone()
+        && view.tooltips().button_hovered
+        && view.tooltips().anchors.borrow().get(&button).is_some_and(|bounds| bounds.contains(&window.mouse_position()))
+    {
+        let waiting = view.tooltips().activation.is_some();
+        if (button == id && (!hovered || waiting)) || (button != id && hovered && target == TooltipTarget::Row) {
+            return;
+        }
+    }
     // Only the key window shows tooltips, as only it tracks the pointer in AppKit.
     if !hovered || !window.is_window_active() {
         end(view, &id, cx);
@@ -128,6 +143,7 @@ pub fn hover<V: HasTooltips>(
     }
     let tooltips = view.tooltips();
     tooltips.hovered = Some(id.clone());
+    tooltips.button_hovered = target == TooltipTarget::Button;
     if target == TooltipTarget::Button {
         tooltips.cooldown = None;
     }
