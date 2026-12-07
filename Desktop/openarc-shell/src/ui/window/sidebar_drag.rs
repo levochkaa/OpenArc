@@ -77,6 +77,8 @@ pub(super) fn tab_preview(title: &SharedString, url: &str, width: Pixels, theme:
             spread_radius: px(0.),
             inset: false,
         }])
+        // The row inside it drawn selected, as AppKit's preview shows the tab's row.
+        .child(div().absolute().inset_0().rounded(theme::ROW_RADIUS).bg(theme.row_selected))
         .child(
             div()
                 .absolute()
