@@ -433,6 +433,7 @@ impl BrowserWindow {
             // Its empty places move the window, as AppKit's sidebar view does.
             .relative()
             .child(window_drag::area(BarPress::Drag))
+            .child(super::sidebar_drag::sidebar_bounds_watch())
             .child(header)
             .children(favorites)
             .child(
@@ -1086,6 +1087,13 @@ impl BrowserWindow {
         let mut reveal_at = None;
         // Where each row lies, for a drag's drop.
         let mut measured: Vec<(String, f32, f32)> = Vec::new();
+        // A tab landing from a drop: its row waits, in place, for the preview to arrive.
+        let landing = self
+            .drag_extras
+            .landing
+            .as_ref()
+            .filter(|landing| landing.is_landing())
+            .map(|landing| (format!("{}/tab:{}", space.id, landing.tab), landing.to.clone()));
         for (key, height, element) in entries {
             if reveal_keys.contains(&key) {
                 reveal_at = Some((y, height));
@@ -1116,7 +1124,12 @@ impl BrowserWindow {
                 place.opacity.set(1., curve);
             }
             place.ghost = ghost;
-            place.y.set(target, curve);
+            let landing_here = landing.as_ref().filter(|(landing, _)| *landing == key);
+            if landing_here.is_some() {
+                place.y.jump(target);
+            } else {
+                place.y.set(target, curve);
+            }
             running |= place.y.is_running() || place.opacity.is_running();
             placed.push(
                 div()
@@ -1125,7 +1138,11 @@ impl BrowserWindow {
                     .w(width)
                     .top(px(place.y.value()))
                     .h(height)
-                    .opacity(place.opacity.value())
+                    .opacity(if landing_here.is_some() { 0. } else { place.opacity.value() })
+                    .children(landing_here.map(|(_, to)| {
+                        let to = to.clone();
+                        gpui::canvas(move |bounds, _, _| to.set(Some(bounds)), |_, _, _, _| {}).absolute().inset_0()
+                    }))
                     .child(element),
             );
             y += height + theme::SIDEBAR_LIST_SPACING;
@@ -1275,6 +1292,9 @@ impl BrowserWindow {
                         this.sidebar_drop = None;
                         return;
                     }
+                    if this.sidebar_drop.is_some() {
+                        this.begin_landing(dragged, window);
+                    }
                     this.drop_in_list(&dragged.tab, window, cx);
                 }))
             })
@@ -1286,7 +1306,8 @@ impl BrowserWindow {
                     .size_full()
                     .child(window_drag::area(BarPress::Drag)),
             )
-            .child(div().relative().w(width).h(total).children(drop_band).children(placed).children(drop_line));
+            .child(div().relative().w(width).h(total).children(drop_band).children(placed).children(drop_line))
+            .children(self.render_landing(theme, window));
         // An incognito window shows no Space's title above its tabs.
         let title_row = (!self.is_spaceless()).then_some(title_row);
         div().size_full().flex().flex_col().children(title_row).child(list).into_any_element()

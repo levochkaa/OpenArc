@@ -4,11 +4,22 @@
 //! side after 0.5 s, and on every 0.9 s while it stays; resting 0.5 s on the middle half of another tab's row offers
 //! a Split View with it, the row showing the half the tab will take; and Option held at the drop copies the tab there
 //! instead of moving it. Files dragged in from other apps find the same line and open as background tabs there,
-//! pinned in a pinned section or folder, as the Mac app's sidebar takes links (`BrowserSidebarLinkDrop`).
+//! pinned in a pinned section or folder, as the Mac app's sidebar takes links (`BrowserSidebarLinkDrop`); so do links
+//! dragged from pages and other apps. The drag preview lies in the sidebar as AppKit's does, cut by its edges, while
+//! the pointer is over it.
 
-use std::time::Duration;
+use std::{
+    cell::{Cell, RefCell},
+    collections::HashMap,
+    rc::Rc,
+    time::Duration,
+};
 
-use gpui::{Bounds, Context, Pixels, Point, ScrollHandle, Task, Window, div, prelude::*, px};
+use gpui::{
+    AnyElement, App, Bounds, ContentMask, Context, Div, Element, ElementId, GlobalElementId, InspectorElementId,
+    LayoutId, Pixels, Point, ScrollHandle, SharedString, Task, Window, WindowId, anchored, deferred, div, point,
+    prelude::*, px,
+};
 use openarc_core::sidebar::{CoreSidebarItem, CoreSidebarSection};
 
 use super::{
@@ -17,7 +28,10 @@ use super::{
 };
 use crate::{
     session::SplitInsertion,
-    ui::theme::{self, Theme},
+    ui::{
+        motion::{Animated, Curve},
+        theme::{self, Theme},
+    },
 };
 
 /// The autoscroll's reach into the list from its edge, its top speed, and how often it moves.
@@ -30,6 +44,169 @@ const EDGE_SPRING_REPEAT: Duration = Duration::from_millis(900);
 /// Resting this long on the middle of a row offers the split; the middle is this share of the row's height.
 const SPLIT_DELAY: Duration = Duration::from_millis(500);
 const SPLIT_BAND: f32 = 0.5;
+
+thread_local! {
+    /// Each window's sidebar, where it was drawn this frame: none while it is away.
+    static SIDEBAR: RefCell<HashMap<WindowId, Bounds<Pixels>>> = RefCell::default();
+    /// Where each window's drag preview was drawn last, and its sidebar.
+    static PREVIEW: RefCell<HashMap<WindowId, Bounds<Pixels>>> = RefCell::default();
+    static LAST_SIDEBAR: RefCell<HashMap<WindowId, Bounds<Pixels>>> = RefCell::default();
+}
+
+/// The window draws no sidebar until its sidebar says where it is, later in the same frame.
+pub(super) fn forget_sidebar_bounds(window: &Window) {
+    SIDEBAR.with_borrow_mut(|sidebars| sidebars.remove(&window.window_handle().window_id()));
+}
+
+/// As AppKit's drag preview: the row's icon and title on the window's color at 0.7, so the insertion line shows
+/// through, a faint outline and a shadow 14 pt soft and 8 pt down.
+pub(super) fn tab_preview(title: &SharedString, url: &str, width: Pixels, theme: &Theme) -> Div {
+    let outline = theme.sidebar_drop_indicator;
+    div()
+        .relative()
+        .h(theme::ROW_HEIGHT)
+        .w(width)
+        .rounded(theme::ROW_RADIUS)
+        .bg(gpui::Rgba { a: 0.7, ..theme.solid_background })
+        .border_1()
+        .border_color(gpui::Rgba { a: 0.28, ..outline })
+        .shadow(vec![gpui::BoxShadow {
+            color: gpui::hsla(0., 0., 0., 0.32),
+            offset: point(px(0.), px(8.)),
+            blur_radius: px(14.),
+            spread_radius: px(0.),
+            inset: false,
+        }])
+        .child(
+            div()
+                .absolute()
+                .left((theme::ROW_LEADING_COLUMN - theme::FAVICON_SIZE) / 2.)
+                .top((theme::ROW_HEIGHT - theme::FAVICON_SIZE) / 2.)
+                .size(theme::FAVICON_SIZE)
+                .child(super::sidebar::page_icon(url, theme)),
+        )
+        .child(
+            div()
+                .absolute()
+                .left(theme::ROW_TITLE_X + px(2.))
+                .right(theme::ROW_PADDING)
+                .top(px(0.))
+                .h(theme::ROW_HEIGHT)
+                .flex()
+                .items_center()
+                .overflow_hidden()
+                .whitespace_nowrap()
+                .text_size(theme::ROW_FONT_SIZE)
+                .text_color(theme.sidebar_row_text)
+                .child(title.clone()),
+        )
+}
+
+/// A tab let go in the list: its preview travels from where it was let go to the tab's row on the drop landing's
+/// curve (0.12 s), and the row shows once it arrives, as AppKit's drop lands.
+pub(super) struct Landing {
+    pub(super) tab: String,
+    from: Bounds<Pixels>,
+    /// Where the row is in the window, as it was drawn last.
+    pub(super) to: Rc<Cell<Option<Bounds<Pixels>>>>,
+    progress: Animated,
+    title: SharedString,
+    url: String,
+}
+
+impl Landing {
+    pub(super) fn is_landing(&self) -> bool {
+        self.progress.is_running() || self.progress.value() < 1.
+    }
+}
+
+/// A layer filling the sidebar that notes where it is, for the drag preview's clip.
+pub(super) fn sidebar_bounds_watch() -> impl IntoElement {
+    gpui::canvas(
+        |bounds, window, _| {
+            let id = window.window_handle().window_id();
+            SIDEBAR.with_borrow_mut(|sidebars| sidebars.insert(id, bounds));
+            LAST_SIDEBAR.with_borrow_mut(|sidebars| sidebars.insert(id, bounds));
+        },
+        |_, _, _, _| {},
+    )
+    .absolute()
+    .inset_0()
+}
+
+/// A tab's drag preview, cut by the sidebar's edges while the pointer is over the sidebar: AppKit's preview is a view
+/// in the sidebar until the drag leaves it.
+pub(super) fn clip_to_sidebar(preview: AnyElement, window: &Window) -> ClippedPreview {
+    let sidebar = SIDEBAR.with_borrow(|sidebars| sidebars.get(&window.window_handle().window_id()).copied());
+    ClippedPreview {
+        clip: sidebar.filter(|sidebar| sidebar.contains(&window.mouse_position())),
+        preview,
+        records: true,
+    }
+}
+
+pub(super) struct ClippedPreview {
+    clip: Option<Bounds<Pixels>>,
+    preview: AnyElement,
+    /// The drag's own preview notes where it is, for the landing.
+    records: bool,
+}
+
+impl Element for ClippedPreview {
+    type RequestLayoutState = ();
+    type PrepaintState = ();
+
+    fn id(&self) -> Option<ElementId> {
+        None
+    }
+
+    fn source_location(&self) -> Option<&'static core::panic::Location<'static>> {
+        None
+    }
+
+    fn request_layout(
+        &mut self,
+        _: Option<&GlobalElementId>,
+        _: Option<&InspectorElementId>,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> (LayoutId, ()) {
+        (self.preview.request_layout(window, cx), ())
+    }
+
+    fn prepaint(
+        &mut self,
+        _: Option<&GlobalElementId>,
+        _: Option<&InspectorElementId>,
+        bounds: Bounds<Pixels>,
+        _: &mut (),
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        if self.records {
+            PREVIEW.with_borrow_mut(|previews| previews.insert(window.window_handle().window_id(), bounds));
+        }
+        self.preview.prepaint(window, cx);
+    }
+
+    fn paint(
+        &mut self,
+        _: Option<&GlobalElementId>,
+        _: Option<&InspectorElementId>,
+        _: Bounds<Pixels>,
+        _: &mut (),
+        _: &mut (),
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        match self.clip {
+            Some(bounds) => {
+                window.with_content_mask(Some(ContentMask { bounds }), |window| self.preview.paint(window, cx))
+            }
+            None => self.preview.paint(window, cx),
+        }
+    }
+}
 
 /// Where a split offered by a resting drag puts the dragged tab: the row's tab, and whether before it.
 #[derive(Clone, Debug, PartialEq)]
@@ -49,6 +226,8 @@ pub(super) struct SidebarDragExtras {
     candidate: Option<(SplitTarget, Task<()>)>,
     /// The split the drag offers now.
     pub(super) split: Option<SplitTarget>,
+    /// A drop landing in the list.
+    pub(super) landing: Option<Landing>,
 }
 
 /// The autoscroll's speed for a pointer `y` in a list from `top` to `bottom`: toward the edge it is near, faster
@@ -85,6 +264,44 @@ pub(super) fn margin_direction(point: Point<Pixels>, list: Bounds<Pixels>, paddi
 }
 
 impl BrowserWindow {
+    /// A tab let go in the list lands there from where its preview was.
+    pub(super) fn begin_landing(&mut self, dragged: &super::DraggedTab, window: &Window) {
+        let Some(from) = PREVIEW.with_borrow(|previews| previews.get(&window.window_handle().window_id()).copied())
+        else {
+            return;
+        };
+        let mut progress = Animated::new(0.);
+        progress.set(1., Curve::ROW_LIST);
+        self.drag_extras.landing = Some(Landing {
+            tab: dragged.tab.clone(),
+            from,
+            to: Rc::default(),
+            progress,
+            title: dragged.title.clone(),
+            url: dragged.url.clone(),
+        });
+    }
+
+    /// The landing preview on its way to its row, over the sidebar and cut by its edges.
+    pub(super) fn render_landing(&mut self, theme: &Theme, window: &mut Window) -> Option<AnyElement> {
+        let landing = self.drag_extras.landing.as_ref()?;
+        if !landing.is_landing() {
+            self.drag_extras.landing = None;
+            return None;
+        }
+        window.request_animation_frame();
+        let progress = landing.progress.value();
+        let (from, to) = (landing.from, landing.to.get().unwrap_or(landing.from));
+        let origin = from.origin + (to.origin - from.origin) * progress;
+        let width = from.size.width + (to.size.width - from.size.width) * progress;
+        let clip = LAST_SIDEBAR.with_borrow(|sidebars| sidebars.get(&window.window_handle().window_id()).copied());
+        let preview = tab_preview(&landing.title, &landing.url, width, theme).into_any_element();
+        Some(
+            deferred(anchored().position(origin).child(ClippedPreview { clip, preview, records: false }))
+                .into_any_element(),
+        )
+    }
+
     /// A drag moved over or beside the selected Space's list (`list`, scrolled by `scroll`): scrolls it near its
     /// edges, waits on a side margin and on the middle of a row. Returns whether a split is offered, which takes the
     /// place of the line.

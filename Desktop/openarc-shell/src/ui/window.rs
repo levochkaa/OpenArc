@@ -250,49 +250,10 @@ struct DraggedTab {
 }
 
 impl Render for DraggedTab {
-    /// As AppKit's drag preview: the row's icon and title on the window's color at 0.7, so the insertion line shows
-    /// through, a faint outline and a shadow 14 pt soft and 8 pt down.
     fn render(&mut self, window: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
         let theme = Theme::for_window(window);
-        let outline = theme.sidebar_drop_indicator;
-        div()
-            .relative()
-            .h(theme::ROW_HEIGHT)
-            .w(self.width)
-            .rounded(theme::ROW_RADIUS)
-            .bg(gpui::Rgba { a: 0.7, ..theme.solid_background })
-            .border_1()
-            .border_color(gpui::Rgba { a: 0.28, ..outline })
-            .shadow(vec![gpui::BoxShadow {
-                color: gpui::hsla(0., 0., 0., 0.32),
-                offset: point(px(0.), px(8.)),
-                blur_radius: px(14.),
-                spread_radius: px(0.),
-                inset: false,
-            }])
-            .child(
-                div()
-                    .absolute()
-                    .left((theme::ROW_LEADING_COLUMN - theme::FAVICON_SIZE) / 2.)
-                    .top((theme::ROW_HEIGHT - theme::FAVICON_SIZE) / 2.)
-                    .size(theme::FAVICON_SIZE)
-                    .child(sidebar::page_icon(&self.url, &theme)),
-            )
-            .child(
-                div()
-                    .absolute()
-                    .left(theme::ROW_TITLE_X + px(2.))
-                    .right(theme::ROW_PADDING)
-                    .top(px(0.))
-                    .h(theme::ROW_HEIGHT)
-                    .flex()
-                    .items_center()
-                    .overflow_hidden()
-                    .whitespace_nowrap()
-                    .text_size(theme::ROW_FONT_SIZE)
-                    .text_color(theme.sidebar_row_text)
-                    .child(self.title.clone()),
-            )
+        let preview = sidebar_drag::tab_preview(&self.title, &self.url, self.width, &theme);
+        sidebar_drag::clip_to_sidebar(preview.into_any_element(), window)
     }
 }
 
@@ -3260,6 +3221,7 @@ impl Render for BrowserWindow {
             && self.shown_page().is_some())
         .then(|| gpui::Bounds::new(page_frame.origin, gpui::size(content_width, px(window_drag::PAGE_TOP_STRIP))));
         window_drag::set_page_top(window, page_top_strip);
+        sidebar_drag::forget_sidebar_bounds(window);
         div()
             .id("browser-window")
             // The tab switcher's Escape works while it is open.
