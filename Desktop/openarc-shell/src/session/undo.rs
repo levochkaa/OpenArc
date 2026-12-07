@@ -32,6 +32,7 @@ pub const NEW_FOLDER: &str = "browser.pinned_tab_folder.new_action";
 pub const SPLIT_VIEW: &str = "browser.split.button";
 pub const SEPARATE_ALL: &str = "browser.split.separate_all_tabs";
 pub const SEPARATE_TAB: &str = "browser.split.separate_tab";
+pub const PEEK_CLOSE: &str = "browser.peek.close";
 
 /// The sidebar as an edit leaves it: what each container holds in order, the titles the person gave, the Spaces'
 /// order and the Split Views.
@@ -93,6 +94,8 @@ pub enum UndoStep {
     Arrange { target: Box<Arrangement>, changed: Box<Arrangement> },
     /// The steps of one command, as Clear's closes: Undo takes them back last first.
     Steps(Vec<UndoStep>),
+    /// Opens a closed Peek card on its page again, as the Mac app's `registerPeekReopenUndo`.
+    ReopenPeek(String),
 }
 
 #[derive(Clone, Debug)]
@@ -219,6 +222,13 @@ impl Session {
                 _ => self.undo.push(UndoEntry { name, step, batch: Some(batch) }),
             },
             None => self.undo.push(UndoEntry { name: ARCHIVE_TAB, step, batch: None }),
+        }
+    }
+
+    /// The person closed a Peek card on `url`: Undo, or Restore Last Closed Tab, opens it again.
+    pub fn record_peek_closed(&mut self, url: &str) {
+        if self.undo.records() && !url.is_empty() && url != "about:blank" {
+            self.undo.push(UndoEntry { name: PEEK_CLOSE, step: UndoStep::ReopenPeek(url.to_owned()), batch: None });
         }
     }
 

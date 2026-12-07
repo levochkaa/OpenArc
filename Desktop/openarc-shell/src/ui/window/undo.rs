@@ -109,6 +109,10 @@ impl BrowserWindow {
                 self.session.apply_arrangement(&target, &changed);
                 Some(UndoStep::Arrange { target: changed, changed: target })
             }
+            UndoStep::ReopenPeek(url) => {
+                self.open_peek(url, window, cx);
+                None
+            }
             UndoStep::Steps(steps) => {
                 let mut inverses: Vec<UndoStep> =
                     steps.into_iter().rev().filter_map(|step| self.perform_undo_step(step, window, cx)).collect();

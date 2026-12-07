@@ -297,8 +297,8 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   (pointer: a click into the card's page, then ⌘=) now read 110 % and 125 % in both cards; GPUI's card also shows
   Chrome's own zoom bubble, as the small window's page does (see Small window above), which takes the engine
   (1.9 % for the bubble). `peek-zoomed` in the background still reaches only AppKit's card: a background GPUI app
-  has no active window. Open In's menu is unchecked live. Left: links from pinned tabs to other sites (link rules), Undo for a
-  closed card.
+  has no active window. Open In's menu is unchecked live. Undo, or Restore Last Closed Tab, opens a closed card again on the
+  page it showed ("Undo Close Peek", checked in GPUI). Left: links from pinned tabs to other sites (link rules).
 - Incognito windows. GPUI: File ▸ New Incognito Window (⇧⌘N) opens a window of its own session beside the front
   one, which nothing saves and the profile's windows do not share; its pages keep no data (the engine's ephemeral
   pages, through the shim). It is a dark slate without Spaces: Incognito Tabs heads its tabs, the dock has no

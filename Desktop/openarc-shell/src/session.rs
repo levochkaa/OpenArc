@@ -40,7 +40,7 @@ mod split;
 pub use split::SplitInsertion;
 mod today;
 mod undo;
-pub use undo::{ARCHIVE_TAB, CLEAR, UndoStep};
+pub use undo::{ARCHIVE_TAB, CLEAR, PEEK_CLOSE, UndoStep};
 mod windows;
 
 pub use live::{GITHUB_LOGIN_URL, GITHUB_PULLS_EXPRESSION, GITHUB_PULLS_URL, LiveOutcome, LivePage, live_outcome};

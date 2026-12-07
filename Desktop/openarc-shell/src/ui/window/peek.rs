@@ -151,7 +151,15 @@ impl BrowserWindow {
             // The page behind moves on the spring the card does not use.
             PeekEvent::Opening => self.peek.back.set(1., peek::CARD_CLOSES),
             PeekEvent::Closing => self.peek.back.set(0., peek::CARD_OPENS),
-            PeekEvent::Closed => self.remove_peek(cx),
+            PeekEvent::Closed => {
+                // Undo, or Restore Last Closed Tab, opens the card again on the page it showed.
+                if let Some(url) =
+                    self.peek.panel.and_then(|panel| panel.update(cx, |panel, _, _| panel.url().to_owned()).ok())
+                {
+                    self.session.record_peek_closed(&url);
+                }
+                self.remove_peek(cx);
+            }
             PeekEvent::OpenInTab(url) => {
                 self.dismiss_peek(cx);
                 self.session.open_tab(&url);

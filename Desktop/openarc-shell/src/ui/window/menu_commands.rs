@@ -201,7 +201,7 @@ impl BrowserWindow {
         MenuExtras {
             default_browser: is_default_browser(),
             can_restore_closed: self.last_closed_this_launch(cx.entity_id()).is_some()
-                || matches!(self.session.undo_name(false), Some(crate::session::ARCHIVE_TAB | crate::session::CLEAR)),
+                || matches!(self.session.undo_name(false), Some(crate::session::ARCHIVE_TAB | crate::session::CLEAR | crate::session::PEEK_CLOSE)),
             has_tab: shown.is_some(),
             web_page,
             can_step_find: self.find_bar.as_ref().is_some_and(|(bar, ..)| bar.read(cx).has_matches()),
@@ -256,7 +256,7 @@ impl BrowserWindow {
 
     fn restore_last_closed_tab(&mut self, _: &RestoreLastClosedTab, window: &mut Window, cx: &mut Context<Self>) {
         // Undo, when the latest step closed tabs, as the Mac app's: the tab comes back where it was.
-        if matches!(self.session.undo_name(false), Some(crate::session::ARCHIVE_TAB | crate::session::CLEAR)) {
+        if matches!(self.session.undo_name(false), Some(crate::session::ARCHIVE_TAB | crate::session::CLEAR | crate::session::PEEK_CLOSE)) {
             self.browser_undo(false, window, cx);
             return;
         }

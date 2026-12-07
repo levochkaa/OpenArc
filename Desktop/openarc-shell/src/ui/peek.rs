@@ -250,6 +250,11 @@ impl PeekPanel {
         }
     }
 
+    /// The address the card shows now.
+    pub fn url(&self) -> &str {
+        &self.url
+    }
+
     /// Whether an engine event about `page` is this card's.
     pub fn owns_page(&self, page: PageId) -> bool {
         self.page.as_ref().is_some_and(|(own, _)| *own == page)
