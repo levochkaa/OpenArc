@@ -65,7 +65,9 @@ impl BrowserWindow {
     pub(super) fn browser_undo(&mut self, redo: bool, window: &mut Window, cx: &mut Context<Self>) {
         // The page took the keyboard and was typed in since the menu was set: its own typing goes back.
         if self.page_typed_since_step(window, cx) {
-            openarc_native::web_app::send_action(if redo { "redo:" } else { "undo:" });
+            if let Some(page) = self.shown_page_id() {
+                self.engine.send_action(page, if redo { "redo:" } else { "undo:" });
+            }
             return;
         }
         let Some(entry) = self.session.take_undo(redo) else { return };
