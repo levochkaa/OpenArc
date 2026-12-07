@@ -1090,6 +1090,11 @@ SCENARIO: list[dict] = [
      "settle": 1.5},
     {"name": "easel-title-typed", "type": "Moodboard", "settle": 1.2},
     {"name": "easel-title-selected", "keys": ["escape"], "settle": 1.0},
+    # Control-Tab over the note: its card shows the note as the window drew it, as a page's shows the page.
+    {"name": "note-switcher", "keys": ["ctrl", "tab"], "flags": "ctrl",
+     "gpui_control": "action tab_switcher::ShowNextTab", "settle": 1.5},
+    {"name": "note-switcher-closed", "keys": ["escape"], "flags": "",
+     "gpui_control": "action tab_switcher::CancelTabSwitcher", "settle": 1.0},
     {"name": "easel-title-moved", "keys": ["shift", "down"], "settle": 1.0},
     # The text menu: a larger style, then each font in turn (Hip, Fancy, Mono).
     {"name": "easel-title-larger", "press_label_only": "Larger Text", "settle": 1.0},
@@ -1129,6 +1134,11 @@ SCENARIO: list[dict] = [
     {"name": "easel-fixture", "press": "browser.sidebar.tab.", "label": "Parity Easel", "settle": 3.0,
      "easel_fixture": True},
     {"name": "easel-fixture-all", "keys": ["cmd", "a"], "settle": 1.0, "easel_fixture": True, "activate": True,
+    # Control-Tab over the Easel: its card shows the canvas as the window drew it.
+    {"name": "easel-switcher", "keys": ["ctrl", "tab"], "flags": "ctrl",
+     "gpui_control": "action tab_switcher::ShowNextTab", "settle": 1.5},
+    {"name": "easel-switcher-closed", "keys": ["escape"], "flags": "",
+     "gpui_control": "action tab_switcher::CancelTabSwitcher", "settle": 1.0},
      "pointer": True},
     {"name": "easel-fixture-nudged", "keys": ["shift", "right"], "settle": 1.0, "easel_fixture": True},
     {"name": "easel-fixture-cleared", "keys": ["escape"], "settle": 1.0, "easel_fixture": True},
@@ -1337,7 +1347,13 @@ def act(step: dict, copy: Copy, sent: dict | None = None) -> str | None:
         run(["/usr/bin/swift", "-e", "import AppKit; _ = NSRunningApplication(processIdentifier: "
              f"{copy.pid})?.activate(options: [])"], check=False)
         time.sleep(0.8)
-    if "keys" in step:
+    if copy.gpui and step.get("gpui_control"):
+        # Keys a GPUI view with the keyboard never sees in a window in the background, as Control-Tab, which the
+        # system keeps for its key view loop there: the GPUI copy takes their action through the control file.
+        answer = copy.control(step["gpui_control"])
+        if answer != "ok":
+            return answer
+    elif "keys" in step:
         moment = copy.keys(step["keys"], post=step.get("post", False))
     if step.get("activate"):
         time.sleep(0.3)

@@ -257,7 +257,7 @@ impl BrowserWindow {
                 cx.notify();
             }
         });
-        Some(editor.into_any_element())
+        Some(self.tab_previews.drawn(tab, editor.into_any_element()))
     }
 
     /// Follows which notes the tabs show: a note closed everywhere and empty is deleted after a moment.

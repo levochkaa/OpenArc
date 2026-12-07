@@ -826,6 +826,8 @@ impl BrowserWindow {
                 self.capture_tab_previews(&left.clone(), cx);
             }
         }
+        let kept = self.session.shown_tab().map(|tab| self.session.shown_split_panes(tab.id())).unwrap_or_default();
+        self.capture_drawn_previews(&kept, window);
         self.update_picture_in_picture(leaving, cx);
         let Some(tab) = self.session.shown_tab().cloned() else {
             if let Some(previous) = self.shown_page.take() {

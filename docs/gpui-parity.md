@@ -794,8 +794,12 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   `capturePreviewWithMaximumPixelWidth:` at 480 pixels, turned to sRGB), cut around its middle to its frame; a tab
   never shown has the outline of a page with its title (`tab-switcher`, `tab-switcher-next`, `tab-switcher-back`
   0.4 %, `tab-switcher-chosen` 0.1 %, `tab-switcher-again` 0.3 %; the steps hold Control with `flags`, a
-  flags-changed event posted to the process). Left: an Easel or a note shows the outline, where AppKit draws its view;
-  on Windows and Linux the pages cover the panel, and a page with the keyboard keeps Control-Tab and the release of
+  flags-changed event posted to the process). A note's or an Easel's card shows its view as the window last drew it,
+  as AppKit draws such a view: when the window leaves it or opens the switcher, the window's last frame is rendered
+  again off screen (`Window::render_to_image`, GPUI patch 0017, no screen capture) and cut to the view, at most 480
+  pixels wide (`note-switcher` 0.8 %, `easel-switcher` 1.1 %; the GPUI copy takes Control-Tab's action through the
+  control file there, as a background window's GPUI view never sees Control-Tab, which the system keeps for its key
+  view loop). Left: on Windows and Linux the pages cover the panel, and a page with the keyboard keeps Control-Tab and the release of
   Control from the shell.
 - Floating menus (0.1 s in, 0.07 s out, scale 0.95 around the tail; `BrowserFloatingMenu`).
 - Split View: panes, divider, pane bars (`BrowserSplitDividerView`, `BrowserSplitPaneBarsView`). GPUI: groups by

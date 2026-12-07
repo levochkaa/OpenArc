@@ -20,6 +20,30 @@ pub(super) struct TabPreviews {
     next_request: u64,
     /// Counts the switchers opened, so a late presentation of one closed meanwhile is dropped.
     opened: u64,
+    /// Where the window's last frame drew each tab shown by the shell itself (a note, an Easel), in the window.
+    drawn: std::rc::Rc<std::cell::RefCell<std::collections::HashMap<String, gpui::Bounds<gpui::Pixels>>>>,
+}
+
+impl TabPreviews {
+    /// A note's or an Easel's view, noting where the frame draws it, so the switcher's card can show it.
+    pub(super) fn drawn(&self, tab: &str, view: AnyElement) -> AnyElement {
+        let (drawn, tab) = (self.drawn.clone(), tab.to_owned());
+        gpui::div()
+            .relative()
+            .size_full()
+            .child(view)
+            .child(
+                gpui::canvas(
+                    move |bounds, _, _| {
+                        drawn.borrow_mut().insert(tab, bounds);
+                    },
+                    |_, _, _, _| (),
+                )
+                .absolute()
+                .inset_0(),
+            )
+            .into_any_element()
+    }
 }
 
 impl BrowserWindow {
@@ -55,6 +79,7 @@ impl BrowserWindow {
         if let Some(shown) = self.session.shown_tab().map(|tab| tab.id().to_owned()) {
             self.capture_tab_previews(&shown, cx);
         }
+        self.capture_drawn_previews(&[], window);
         let Some(switcher) = TabSwitcher::open(self.session.switcher_cards(tab_switcher::MAXIMUM_CARDS), reverse)
         else {
             return;
@@ -98,6 +123,11 @@ impl BrowserWindow {
     /// leaves them; the switcher shows each once it comes.
     pub(super) fn capture_tab_previews(&mut self, tab: &str, cx: &mut Context<Self>) {
         for pane in self.session.shown_split_panes(tab) {
+            // A note or an Easel is drawn by the window (`capture_drawn_previews`), whatever page it may keep.
+            let url = self.session.tab(&pane).map(|tab| tab.url().to_owned()).unwrap_or_default();
+            if crate::notes::note_id(&url).is_some() || crate::easels::easel_id(&url).is_some() {
+                continue;
+            }
             let Some(page) = self.pages.get(&pane).map(|live| live.page) else { continue };
             self.tab_previews.next_request += 1;
             let request = self.tab_previews.next_request;
@@ -137,8 +167,53 @@ impl BrowserWindow {
         }
     }
 
+    /// Draws what the window's last frame showed of each note and Easel, but those in `kept`, into its card's
+    /// picture, as AppKit draws such a view when the window leaves it: the frame rendered again off screen and cut
+    /// to the view, at most the engine's preview width.
+    pub(super) fn capture_drawn_previews(&mut self, kept: &[String], window: &mut Window) {
+        let drawn: Vec<_> = self
+            .tab_previews
+            .drawn
+            .borrow()
+            .iter()
+            .filter(|(tab, _)| !kept.contains(tab))
+            .map(|(tab, bounds)| (tab.clone(), *bounds))
+            .collect();
+        if drawn.is_empty() {
+            return;
+        }
+        let Ok(frame) = window.render_to_image() else { return };
+        let scale = window.scale_factor();
+        for (tab, bounds) in drawn {
+            let x = (f32::from(bounds.origin.x) * scale).round().max(0.) as u32;
+            let y = (f32::from(bounds.origin.y) * scale).round().max(0.) as u32;
+            let width = ((f32::from(bounds.size.width) * scale).round() as u32).min(frame.width().saturating_sub(x));
+            let height = ((f32::from(bounds.size.height) * scale).round() as u32).min(frame.height().saturating_sub(y));
+            if width == 0 || height == 0 {
+                continue;
+            }
+            let view = image::imageops::crop_imm(&frame, x, y, width, height).to_image();
+            let most = tab_switcher::PREVIEW_PIXEL_WIDTH as u32;
+            let mut picture = if width > most {
+                let height = ((height as f32 * most as f32 / width as f32).round() as u32).max(1);
+                image::imageops::resize(&view, most, height, image::imageops::FilterType::Triangle)
+            } else {
+                view
+            };
+            // GPUI takes BGRA.
+            for pixel in picture.chunks_exact_mut(4) {
+                pixel.swap(0, 2);
+            }
+            self.tab_previews.requests.remove(&tab);
+            self.tab_previews.filled.retain(|(filled, _), _| *filled != tab);
+            self.tab_previews.images.insert(tab, std::sync::Arc::new(picture));
+        }
+    }
+
     /// The switcher over the middle of the window, once it shows.
     pub(super) fn render_tab_switcher(&mut self, theme: &Theme, window: &Window) -> Option<AnyElement> {
+        // The frame being laid out notes again which notes and Easels it draws.
+        self.tab_previews.drawn.borrow_mut().clear();
         // Tabs closed while it is open leave it; with one card left, nothing is left to switch to.
         let session = &self.session;
         let previews = &mut self.tab_previews;

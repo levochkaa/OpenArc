@@ -313,7 +313,7 @@ impl BrowserWindow {
                 cx.notify();
             }
         });
-        Some(editor.into_any_element())
+        Some(self.tab_previews.drawn(tab, editor.into_any_element()))
     }
 
     /// Keeps the text being typed in every Easel on screen, as at quit.
