@@ -1430,6 +1430,20 @@ uint8_t* oa_native_quick_look_thumbnail_png(const char* path, double points, dou
   return index >= 0 && index < (NSInteger)self.urls.count ? self.urls[(NSUInteger)index] : nil;
 }
 
+- (void)showPanel {
+  QLPreviewPanel* panel = [QLPreviewPanel sharedPreviewPanel];
+  if (!self.urls.count || !panel) {
+    return;
+  }
+  if (panel.visible && panel.dataSource == self) {
+    [panel reloadData];
+    panel.currentPreviewItemIndex = self.selectedIndex;
+  } else {
+    [panel updateController];
+    [panel makeKeyAndOrderFront:nil];
+  }
+}
+
 @end
 
 // The panel takes its data source from the first object along the responder chain that accepts it; the app's
@@ -1466,8 +1480,7 @@ void oa_native_preview_files(const char* paths, long selected) {
         [urls addObject:[NSURL fileURLWithPath:line]];
       }
     }
-    QLPreviewPanel* panel = [QLPreviewPanel sharedPreviewPanel];
-    if (!urls.count || !panel) {
+    if (!urls.count || ![QLPreviewPanel sharedPreviewPanel]) {
       return;
     }
     id delegate = NSApp.delegate;
@@ -1481,13 +1494,12 @@ void oa_native_preview_files(const char* paths, long selected) {
     preview.urls = urls;
     NSUInteger index = chosen ? [urls indexOfObject:[NSURL fileURLWithPath:chosen]] : NSNotFound;
     preview.selectedIndex = index == NSNotFound ? 0 : (NSInteger)index;
-    if (panel.visible && panel.dataSource == preview) {
-      [panel reloadData];
-      panel.currentPreviewItemIndex = preview.selectedIndex;
-    } else {
-      [panel updateController];
-      [panel makeKeyAndOrderFront:nil];
-    }
+    // The panel waits for its first preview in a nested run loop, up to a deadline, and sizes itself for what it
+    // shows by then. The preview arrives on the main queue, which that loop cannot drain while the shell's click
+    // runs as a main-queue block: the panel would time out and keep the placeholder's smaller frame. It opens from
+    // the run loop instead, as a click AppKit dispatches does.
+    [NSObject cancelPreviousPerformRequestsWithTarget:preview selector:@selector(showPanel) object:nil];
+    [preview performSelector:@selector(showPanel) withObject:nil afterDelay:0 inModes:@[ NSRunLoopCommonModes ]];
   }
 }
 
