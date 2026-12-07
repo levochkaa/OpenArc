@@ -354,6 +354,19 @@ final class BrowserMobilePhoneViewController: UIViewController {
         min(pagePanel.contentHeight + safeBottom, view.bounds.height - view.safeAreaInsets.top)
     }
 
+    /// Where cards flying between the switcher and the tab stack come out
+    /// over the page's card: the bar's top, or higher where the stack's
+    /// cards reach above it, so they land whole.
+    private var stackFlightLine: CGFloat {
+        let width = view.bounds.width
+        let tops = (0..<Self.hiddenStackSlot).map { slot in
+            let pose = stackPose(slot: slot, width: width)
+            let box = CGRect(origin: .zero, size: pose.size).applying(pose.transform)
+            return pose.center.y - box.height / 2
+        }
+        return min(bar.frame.minY, tops.min() ?? bar.frame.minY)
+    }
+
     init(workspace: BrowserMobileWorkspace, contentView: UIView) {
         self.workspace = workspace
         self.contentView = contentView
@@ -2393,7 +2406,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
         switcher.lift(ordered.filter(\.isOlder).map(\.card), into: under)
         switcher.lift(ordered.filter { !$0.isOlder }.map(\.card), into: over)
         let page = currentID.flatMap { switcher.card(for: $0) }
-        let hole = page.map { makeFlightHole(in: under, around: $0) }
+        let hole = page.map { makeFlightHole(in: under, around: $0, showingBelow: stackFlightLine) }
         // The cards go on screen first, standing in for the stack's pictures
         // and the page, and move from the next pass on: started at once, the
         // first frames would pass while the new cards are drawn, and the
@@ -2488,7 +2501,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
             zoomRow(of: switcher, into: card, keeping: id)
             return
         }
-        let others = liftIntoStackFlight(switcher, keeping: id)
+        let (others, hole) = liftIntoStackFlight(switcher, keeping: id)
         UIView.animate(withDuration: 0.1) {
             self.bar.setShowsSwitcherControls(false)
         }
@@ -2497,6 +2510,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
             card.center = CGPoint(x: self.view.bounds.midX, y: self.view.bounds.midY)
             card.depthDim = 0
             card.layoutIfNeeded()
+            if let hole { self.placeFlightHole(hole.ring, in: hole.host, around: card) }
             self.flyIntoStack(others)
         } completion: { _ in
             self.landInStack()
@@ -2552,7 +2566,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
         isLeavingSwitcher = true
         setNeedsStatusBarAppearanceUpdate()
         card.superview?.bringSubviewToFront(card)
-        let others = liftIntoStackFlight(switcher, keeping: id)
+        let (others, hole) = liftIntoStackFlight(switcher, keeping: id)
         view.layoutIfNeeded()
         // Lifting the cards and redrawing the stack make a heavy commit; the
         // flight starts on the next pass so it keeps its first frames.
@@ -2563,6 +2577,7 @@ final class BrowserMobilePhoneViewController: UIViewController {
                 card.center = CGPoint(x: self.view.bounds.midX, y: self.view.bounds.midY)
                 card.depthDim = 0
                 card.layoutIfNeeded()
+                if let hole { self.placeFlightHole(hole.ring, in: hole.host, around: card) }
                 self.flyIntoStack(others)
             } completion: { _ in
                 self.landInStack()
@@ -2618,14 +2633,20 @@ final class BrowserMobilePhoneViewController: UIViewController {
     }
 
     /// Masks `host` with a hole the shape of `card`, so what flies in it is
-    /// hidden where the card covers it. Move the hole with `placeFlightHole`
-    /// in the card's own animation.
-    private func makeFlightHole(in host: UIView, around card: UIView) -> UIView {
+    /// hidden where the card covers it, except below `line`, where it shows
+    /// over the card. Move the hole with `placeFlightHole` in the card's own
+    /// animation.
+    private func makeFlightHole(in host: UIView, around card: UIView, showingBelow line: CGFloat) -> UIView {
         let mask = UIView(frame: host.bounds)
         let ring = UIView()
         ring.layer.borderColor = UIColor.black.cgColor
         ring.layer.cornerCurve = .continuous
         mask.addSubview(ring)
+        let below = UIView(frame: CGRect(
+            x: 0, y: line, width: host.bounds.width, height: max(host.bounds.height - line, 0),
+        ))
+        below.backgroundColor = .black
+        mask.addSubview(below)
         host.mask = mask
         placeFlightHole(ring, in: host, around: card)
         return ring
@@ -2644,19 +2665,35 @@ final class BrowserMobilePhoneViewController: UIViewController {
 
     /// Lifts the cards other than `id`'s over the bar for their flight into
     /// the stack, which shows the tabs it will have, but not where they land.
+    /// Tabs before `id`'s fly under its card, the way they came out, and come
+    /// out over it at the bar: move the hole with `placeFlightHole` in the
+    /// card's animation.
     private func liftIntoStackFlight(
         _ switcher: BrowserMobileTabSwitcherView, keeping id: String,
-    ) -> [(card: BrowserMobileTabSwitcherView.Card, slot: Int)] {
-        let slots = stackSlots(around: id, in: switcher.entries.map(\.id))
+    ) -> (cards: [(card: BrowserMobileTabSwitcherView.Card, slot: Int)], hole: (ring: UIView, host: UIView)?) {
+        let ids = switcher.entries.map(\.id)
+        let slots = stackSlots(around: id, in: ids)
         updateTabStack()
         hideStackCards(under: Set(slots.values))
-        let others = switcher.entries
-            .compactMap { entry in
-                slots[entry.id].flatMap { slot in switcher.card(for: entry.id).map { (card: $0, slot: slot) } }
+        let keptIndex = ids.firstIndex(of: id) ?? ids.count
+        let others = ids.enumerated()
+            .compactMap { index, entryID in
+                slots[entryID].flatMap { slot in
+                    switcher.card(for: entryID).map { (card: $0, slot: slot, isOlder: index < keptIndex) }
+                }
             }
             .sorted { $0.slot > $1.slot }
-        switcher.lift(others.map(\.card), into: makeSwitcherFlight())
-        return others
+        let flight = makeSwitcherFlight()
+        let under = UIView(frame: flight.bounds)
+        flight.addSubview(under)
+        let over = UIView(frame: flight.bounds)
+        flight.addSubview(over)
+        switcher.lift(others.filter(\.isOlder).map(\.card), into: under)
+        switcher.lift(others.filter { !$0.isOlder }.map(\.card), into: over)
+        let hole = switcher.card(for: id).map {
+            (ring: makeFlightHole(in: under, around: $0, showingBelow: stackFlightLine), host: under)
+        }
+        return (others.map { ($0.card, $0.slot) }, hole)
     }
 
     /// Hides the stack's pictures that switcher cards stand in for.
