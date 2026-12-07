@@ -46,7 +46,7 @@ pub(super) fn area_except(press: BarPress, except: Option<Bounds<Pixels>>) -> im
                 }
                 // The system moves the window from the press, as the pointer moves.
                 if press == BarPress::DragOrDoubleClick && event.click_count == 2 {
-                    window.titlebar_double_click();
+                    bar_double_click(window);
                 } else {
                     window.start_window_move();
                 }
@@ -55,6 +55,34 @@ pub(super) fn area_except(press: BarPress, except: Option<Bounds<Pixels>>) -> im
     )
     .absolute()
     .inset_0()
+}
+
+/// What a double click on a window's bar does.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum BarDoubleClick {
+    Zoom,
+    Minimize,
+    Nothing,
+}
+
+/// System Settings › Desktop & Dock's choice for a title bar's double click (`AppleActionOnDoubleClick`), as the
+/// AppKit window reads it (`performBarDoubleClickAction`): minimize, nothing, or else zoom, Fill included.
+fn bar_double_click_action(setting: Option<&str>) -> BarDoubleClick {
+    match setting {
+        Some("Minimize") => BarDoubleClick::Minimize,
+        Some("None") => BarDoubleClick::Nothing,
+        _ => BarDoubleClick::Zoom,
+    }
+}
+
+/// A double click on the window's bar does what System Settings asks of a title bar, read as the app's defaults
+/// read it, so the app's own domain comes before the global one.
+fn bar_double_click(window: &mut gpui::Window) {
+    match bar_double_click_action(openarc_native::defaults_string(None, "AppleActionOnDoubleClick").as_deref()) {
+        BarDoubleClick::Zoom => window.zoom_window(),
+        BarDoubleClick::Minimize => window.minimize_window(),
+        BarDoubleClick::Nothing => {}
+    }
 }
 
 /// How tall the strip at the page's top is that moves the window.
@@ -87,5 +115,20 @@ pub(super) fn set_page_top(window: &gpui::Window, strip: Option<Bounds<Pixels>>)
                 region.get().is_some_and(|strip| strip.contains(&gpui::point(gpui::px(x as f32), gpui::px(y as f32))))
             })
         };
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_bar_double_click_zooms_unless_settings_ask_otherwise() {
+        assert_eq!(bar_double_click_action(Some("Minimize")), BarDoubleClick::Minimize);
+        assert_eq!(bar_double_click_action(Some("None")), BarDoubleClick::Nothing);
+        assert_eq!(bar_double_click_action(Some("Maximize")), BarDoubleClick::Zoom);
+        // Fill zooms too, as the AppKit window does.
+        assert_eq!(bar_double_click_action(Some("Fill")), BarDoubleClick::Zoom);
+        assert_eq!(bar_double_click_action(None), BarDoubleClick::Zoom);
     }
 }
