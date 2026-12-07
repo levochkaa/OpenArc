@@ -237,7 +237,8 @@ pub fn menus(state: &MenuState) -> Vec<Menu> {
                 MenuItem::action("Share…", commands::ShareTab).disabled(!extra.has_tab || !cfg!(target_os = "macos")),
                 MenuItem::action("Capture…", CaptureArea).disabled(!state.can_capture_area),
                 MenuItem::action("Capture Full Page", commands::CaptureFullPage).disabled(!extra.has_tab),
-                unavailable("Capture in Portrait Mode"),
+                MenuItem::action("Capture in Portrait Mode", super::window::CaptureInPortraitMode)
+                    .disabled(!state.can_capture_area),
                 MenuItem::action("Save Page As", commands::SavePageAs).disabled(!extra.has_tab),
                 MenuItem::action("Print", commands::PrintPage).disabled(!extra.has_tab),
                 MenuItem::separator(),
@@ -486,7 +487,7 @@ pub fn menus(state: &MenuState) -> Vec<Menu> {
             MenuItem::action("Essential Keyboard Shortcuts", commands::KeyboardShortcuts),
             MenuItem::action("Contact the Team", commands::ContactTeam),
             MenuItem::action("Report an Issue", commands::ReportIssue),
-            unavailable("Restore Data"),
+            MenuItem::action("Restore Data", commands::RestoreData),
             MenuItem::separator(),
             MenuItem::action("Privacy Policy", commands::PrivacyPolicy),
             MenuItem::action("Terms of Use", commands::TermsOfUse),

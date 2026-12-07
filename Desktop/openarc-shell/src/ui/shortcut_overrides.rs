@@ -57,6 +57,7 @@ pub(crate) fn action(command: &str) -> Option<Box<dyn Action>> {
         "newFolder" => Box::new(NewFolder),
         "newSpace" => Box::new(NewSpace),
         "captureArea" => Box::new(CaptureArea),
+        "capturePortrait" => Box::new(crate::ui::window::CaptureInPortraitMode),
         "viewDownloads" => Box::new(ViewDownloads),
         "viewLibrary" => Box::new(ViewLibrary),
         "selectNextTab" | "selectNextTabAlternate" => Box::new(NextTab),

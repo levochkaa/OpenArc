@@ -1,0 +1,247 @@
+//! File ▸ Capture in Portrait Mode, as the Mac app's `BrowserPortraitCaptureView`: the page's picture on a colored
+//! backdrop in a dark card over the page's middle. A slider picks the backdrop's hue, or a plain gray or black at its
+//! ends; the button on top copies the result, with the capture's sound and note. Escape or a click outside closes it.
+//! The pictures are drawn by the system as AppKit draws them (`openarc_native::commands::portrait_compose`), so the
+//! copy is the same.
+
+use std::sync::Arc;
+
+use gpui::{
+    Context, Image, ImageFormat, InteractiveElement as _, IntoElement, MouseButton, MouseDownEvent, MouseMoveEvent,
+    ParentElement as _, Pixels, Point, StatefulInteractiveElement as _, Styled as _, Window, actions, div, img, point,
+    px, rgb,
+};
+use openarc_native::commands::{PortraitBackdrop, portrait_compose, portrait_slider};
+
+use super::{BrowserWindow, area_capture::AreaCaptureHost as _};
+use crate::ui::settings::strings::t;
+
+actions!(openarc, [CaptureInPortraitMode]);
+
+/// The card's size, as `BrowserPortraitCaptureView.size`.
+const WIDTH: f32 = 260.;
+const HEIGHT: f32 = 219.;
+/// The preview's canvas, which keeps the copy's proportions.
+const PREVIEW_CANVAS: (f64, f64) = (960., 512.);
+const SLIDER_WIDTH: f32 = WIDTH - 20.;
+
+pub(super) struct PortraitCard {
+    page_png: Arc<Vec<u8>>,
+    /// The knob's place on the rainbow, which is the backdrop's hue unless a swatch was picked.
+    value: f64,
+    plain: Option<PortraitBackdrop>,
+    preview: Option<Arc<Image>>,
+    slider: Option<Arc<Image>>,
+    slider_scale: f32,
+    /// The card's top left corner in the window.
+    origin: Point<Pixels>,
+    sliding: bool,
+    /// Escape closes the card wherever the keyboard is in the window, as the Mac app's key monitor does.
+    _escape: gpui::Subscription,
+}
+
+impl PortraitCard {
+    fn backdrop(&self) -> PortraitBackdrop {
+        self.plain.unwrap_or(PortraitBackdrop::Hue(self.value))
+    }
+
+    fn refresh(&mut self, scale: f32) {
+        self.preview = portrait_compose(&self.page_png, self.backdrop(), Some(PREVIEW_CANVAS))
+            .map(|png| Arc::new(Image::from_bytes(ImageFormat::Png, png)));
+        self.slider = portrait_slider(self.value, f64::from(SLIDER_WIDTH), f64::from(scale))
+            .map(|png| Arc::new(Image::from_bytes(ImageFormat::Png, png)));
+        self.slider_scale = scale;
+    }
+
+    /// A press or drag at `x` on the slider, from its left edge: a swatch at an end, or the knob along the track.
+    fn slide(&mut self, x: f32, scale: f32) {
+        let track = (32., SLIDER_WIDTH - 64.);
+        if x < 24. {
+            self.plain = Some(PortraitBackdrop::Gray);
+        } else if x > SLIDER_WIDTH - 24. {
+            self.plain = Some(PortraitBackdrop::Black);
+        } else {
+            self.plain = None;
+            self.value = f64::from(((x - track.0) / track.1.max(1.)).clamp(0., 1.));
+        }
+        self.refresh(scale);
+    }
+}
+
+impl BrowserWindow {
+    /// Capture in Portrait Mode: the shown page's picture, then the card over the page's middle.
+    pub(super) fn capture_in_portrait_mode(
+        &mut self,
+        _: &CaptureInPortraitMode,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if !self.can_capture_area() {
+            return;
+        }
+        let Some(page) = self.shown_page_id() else { return };
+        let (sender, receiver) = async_channel::bounded(1);
+        self.engine.capture_region(
+            page,
+            [0., 0., 1., 1.],
+            Box::new(move |png| {
+                sender.try_send(png).ok();
+            }),
+        );
+        cx.spawn_in(window, async move |this, cx| {
+            let Some(png) = receiver.recv().await.ok().flatten() else { return };
+            this.update_in(cx, |this, window, cx| this.present_portrait(png, window, cx)).ok();
+        })
+        .detach();
+    }
+
+    fn present_portrait(&mut self, png: Vec<u8>, window: &mut Window, cx: &mut Context<Self>) {
+        let size = window.viewport_size();
+        let (left, width) = self.page_frame_at_rest(size.width);
+        let top = self.page_top();
+        let bottom = size.height - super::theme::CONTENT_EDGE_INSET;
+        let origin = point(
+            (left + width / 2. - px(WIDTH / 2.)).round(),
+            ((top + bottom) / 2. - px(HEIGHT / 2.)).round(),
+        );
+        let browser = cx.entity().downgrade();
+        let escape = cx.intercept_keystrokes(move |event, _, cx| {
+            if event.keystroke.key == "escape" && !event.keystroke.modifiers.modified() {
+                browser.update(cx, |this, cx| this.dismiss_portrait(cx)).ok();
+            }
+        });
+        let mut card = PortraitCard {
+            page_png: Arc::new(png),
+            value: 0.85,
+            plain: None,
+            preview: None,
+            slider: None,
+            slider_scale: 0.,
+            origin,
+            sliding: false,
+            _escape: escape,
+        };
+        card.refresh(window.scale_factor());
+        self.portrait = Some(card);
+        cx.notify();
+    }
+
+    fn dismiss_portrait(&mut self, cx: &mut Context<Self>) {
+        if self.portrait.take().is_some() {
+            cx.notify();
+        }
+    }
+
+    /// The button: the picture at the copy's size goes to the clipboard, with the capture's sound and note.
+    fn copy_portrait(&mut self, cx: &mut Context<Self>) {
+        let Some(card) = self.portrait.take() else { return };
+        cx.notify();
+        let Some(png) = portrait_compose(&card.page_png, card.backdrop(), None) else { return };
+        let image = Image::from_bytes(ImageFormat::Png, png.clone());
+        cx.write_to_clipboard(gpui::ClipboardItem::new_image(&image));
+        if crate::ui::settings::prefs::flag(crate::ui::settings::prefs::key::SOUND_EFFECTS, true) {
+            openarc_native::play_sound(super::area_capture::CAPTURE_SOUND);
+        }
+        self.capture_copied(png, cx);
+    }
+
+    pub(super) fn render_portrait(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Option<gpui::AnyElement> {
+        let scale = window.scale_factor();
+        let card = self.portrait.as_mut()?;
+        if card.slider_scale != scale {
+            card.refresh(scale);
+        }
+        let origin = card.origin;
+        let preview = card.preview.clone();
+        let slider = card.slider.clone();
+        let slider_left = origin.x + px(10.);
+        // Children sit inside the card's 1 pt border, where AppKit's subviews take the bounds' corner: 1 pt less.
+        let slide = move |this: &mut Self, x: Pixels, window: &mut Window, cx: &mut Context<Self>| {
+            let scale = window.scale_factor();
+            if let Some(card) = this.portrait.as_mut() {
+                card.slide(f32::from(x - slider_left), scale);
+                cx.notify();
+            }
+        };
+        let button = div()
+            .id("browser.capture.portrait.copy")
+            .role(gpui::Role::Button)
+            .accessibility_id("browser.capture.portrait.copy")
+            .aria_label(t("browser.capture.portrait"))
+            .absolute()
+            .left(px(9.))
+            .top(px(13.))
+            .w(px(240.))
+            .h(px(25.))
+            .rounded(px(6.))
+            .bg(rgb(0x2b2b2b))
+            .border_1()
+            .border_color(rgb(0x212121))
+            .flex()
+            .items_center()
+            .justify_center()
+            .text_size(px(13.))
+            .text_color(gpui::rgba(0xffffffd9))
+            .child(t("browser.capture.portrait"))
+            .active(|style| style.bg(rgb(0x3a3a3a)))
+            .on_click(cx.listener(|this, _, _, cx| this.copy_portrait(cx)));
+        let preview = div()
+            .absolute()
+            .left(px(9.))
+            .top(px(49.))
+            .w(px(240.))
+            .h(px(128.))
+            .rounded(px(8.))
+            .overflow_hidden()
+            .children(preview.map(|image| img(image).w(px(240.)).h(px(128.)).rounded(px(8.))));
+        let slider = div()
+            .id("browser.capture.portrait.slider")
+            .absolute()
+            .left(px(9.))
+            .top(px(181.))
+            .w(px(SLIDER_WIDTH))
+            .h(px(30.))
+            .children(slider.map(|image| img(image).w(px(SLIDER_WIDTH)).h(px(30.))))
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(move |this, event: &MouseDownEvent, window, cx| {
+                    if let Some(card) = this.portrait.as_mut() {
+                        card.sliding = true;
+                    }
+                    slide(this, event.position.x, window, cx);
+                }),
+            )
+            .on_mouse_move(cx.listener(move |this, event: &MouseMoveEvent, window, cx| {
+                if this.portrait.as_ref().is_some_and(|card| card.sliding) && event.dragging() {
+                    slide(this, event.position.x, window, cx);
+                }
+            }))
+            .on_mouse_up(
+                MouseButton::Left,
+                cx.listener(|this, _, _, _| {
+                    if let Some(card) = this.portrait.as_mut() {
+                        card.sliding = false;
+                    }
+                }),
+            );
+        Some(
+            div()
+                .id("browser.capture.portrait")
+                .absolute()
+                .left(origin.x)
+                .top(origin.y)
+                .w(px(WIDTH))
+                .h(px(HEIGHT))
+                .rounded(px(20.))
+                .bg(rgb(0x191919))
+                .border_1()
+                .border_color(gpui::rgba(0xffffff26))
+                .occlude()
+                .on_mouse_down_out(cx.listener(|this, _, _, cx| this.dismiss_portrait(cx)))
+                .child(button)
+                .child(preview)
+                .child(slider)
+                .into_any_element(),
+        )
+    }
+}

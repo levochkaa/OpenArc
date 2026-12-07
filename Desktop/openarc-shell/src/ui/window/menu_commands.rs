@@ -57,6 +57,7 @@ actions!(
         KeyboardShortcuts,
         ContactTeam,
         ReportIssue,
+        RestoreData,
         PrivacyPolicy,
         TermsOfUse,
         RevealData,
@@ -243,7 +244,7 @@ impl BrowserWindow {
         entry
     }
 
-    fn shown_page_id(&self) -> Option<crate::engine::PageId> {
+    pub(super) fn shown_page_id(&self) -> Option<crate::engine::PageId> {
         self.shown_page
     }
 
@@ -316,6 +317,59 @@ impl BrowserWindow {
                     }),
                 );
             }),
+        );
+    }
+
+    /// Help ▸ Restore Data: the profile's dated copies in the Mac app's window; the one chosen goes in place at the
+    /// next launch, which follows at once.
+    fn restore_data(&mut self, _: &RestoreData, _: &mut Window, cx: &mut Context<Self>) {
+        use openarc_core::store::snapshots::{CoreSessionSnapshots, session_snapshot_date};
+        let Some(database) = self.storage.as_ref().and_then(|storage| storage.database_path()) else { return };
+        let snapshots = CoreSessionSnapshots::new(database.to_string_lossy().into_owned());
+        let files = snapshots.snapshots();
+        let copies: Vec<(Option<f64>, String)> = files
+            .iter()
+            .map(|file| {
+                let name = std::path::Path::new(file)
+                    .file_name()
+                    .map(|name| name.to_string_lossy().into_owned())
+                    .unwrap_or_default();
+                (session_snapshot_date(name.clone()), name)
+            })
+            .collect();
+        let text = [
+            "browser.menu.restore_data",
+            "browser.restore_data.note",
+            "browser.restore_data.none",
+            "browser.restore_data.restore",
+            "browser.restore_data.confirm",
+            "browser.restore_data.confirm_detail",
+            "browser.restore_data.restart",
+            "browser.js_dialog.cancel",
+        ]
+        .map(t);
+        let app = cx.to_async();
+        openarc_native::commands::show_restore_data(
+            &openarc_native::commands::RestoreDataText {
+                title: &text[0],
+                note: &text[1],
+                none: &text[2],
+                restore: &text[3],
+                confirm: &text[4],
+                confirm_detail: &text[5],
+                restart: &text[6],
+                cancel: &text[7],
+            },
+            &copies,
+            move |index| {
+                let Some(file) = files.get(index) else { return };
+                match snapshots.schedule_restore(file.clone()) {
+                    Ok(()) => {
+                        app.update(crate::ui::settings::advanced::relaunch);
+                    }
+                    Err(error) => log::error!("cannot restore {file}: {error}"),
+                }
+            },
         );
     }
 
@@ -592,6 +646,8 @@ impl BrowserWindow {
             .on_action(cx.listener(Self::export_notes))
             .on_action(cx.listener(Self::share_tab))
             .on_action(cx.listener(Self::capture_full_page))
+            .on_action(cx.listener(Self::capture_in_portrait_mode))
+            .on_action(cx.listener(Self::restore_data))
             .on_action(cx.listener(Self::save_page_as))
             .on_action(cx.listener(Self::print_page))
             .on_action(cx.listener(Self::copy_url_as_quote))

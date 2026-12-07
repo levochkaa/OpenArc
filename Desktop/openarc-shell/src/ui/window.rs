@@ -303,6 +303,8 @@ mod web_app_install;
 pub use web_app_install::InstallCurrentSiteAsApp;
 mod plugins;
 mod split;
+mod portrait;
+pub use portrait::CaptureInPortraitMode;
 mod switcher;
 mod undo;
 mod window_drag;
@@ -471,6 +473,8 @@ pub struct BrowserWindow {
     page_extras: page_extras::PageExtrasState,
     /// The site control center and the page tools its keys run.
     site_controls: site_controls::SiteControlsState,
+    /// Capture in Portrait Mode's card (`window/portrait.rs`).
+    portrait: Option<portrait::PortraitCard>,
     web_app_install: web_app_install::WebAppInstallState,
     /// The site toolbar and the bookmarks bar over the page (`site_toolbar`, `bookmarks_bar`).
     bars: site_toolbar::Bars,
@@ -582,6 +586,7 @@ impl BrowserWindow {
             boosts_state: Default::default(),
             page_extras: Default::default(),
             site_controls: Default::default(),
+            portrait: None,
             web_app_install: Default::default(),
             bars: Default::default(),
             area_capture: Default::default(),
@@ -3512,6 +3517,7 @@ impl Render for BrowserWindow {
             .children(self.render_agent_presence(content_left, content_width, window, cx))
             .children(self.render_zoom_note(content_left, content_width, window))
             .children(self.render_page_note(window, cx))
+            .children(self.render_portrait(window, cx))
             .children(self.render_plugin_toast(window, cx))
             .children(self.find_bar.as_ref().filter(|(_, _, popup)| popup.is_none()).map(|(bar, ..)| {
                 // 10 pt inside the page's top trailing corner.

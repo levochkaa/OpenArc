@@ -196,7 +196,7 @@ fn offer_relaunch(chosen: &'static str, window: &mut Window, cx: &mut gpui::App)
 }
 
 /// Starts the app again once this process has quit, with the same arguments, and quits: `relaunchApplication`.
-fn relaunch(cx: &mut gpui::App) {
+pub(crate) fn relaunch(cx: &mut gpui::App) {
     let Ok(program) = std::env::current_exe() else { return };
     // A Mac app opens again through LaunchServices; elsewhere the program starts itself.
     let bundle = program.ancestors().find(|folder| folder.extension().is_some_and(|extension| extension == "app"));

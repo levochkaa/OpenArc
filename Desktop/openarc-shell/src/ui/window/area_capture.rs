@@ -42,7 +42,7 @@ const ROW_STRIDE: f32 = 40.;
 const FILE_NAME: &str = "OpenArc Capture";
 /// The first Capture's note about Shift-Command dragging was shown (`BrowserRootView.captureHintSeenKey`).
 const CAPTURE_HINT_SEEN: &str = "browser.capture.hintSeen";
-const CAPTURE_SOUND: &str =
+pub(crate) const CAPTURE_SOUND: &str =
     "/System/Library/Components/CoreAudio.component/Contents/SharedSupport/SystemSounds/system/Screen Capture.aif";
 
 fn srgb(red: u8, green: u8, blue: u8) -> Rgba {

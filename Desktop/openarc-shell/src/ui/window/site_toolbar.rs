@@ -680,6 +680,7 @@ impl BrowserWindow {
             Copy,
             Capture,
             CaptureFullPage,
+            CapturePortrait,
             ToggleToolbar,
             FullUrl,
             ToggleBookmarksBar,
@@ -687,6 +688,7 @@ impl BrowserWindow {
             None,
         }
         let Some(anchor) = crate::platform::MenuAnchor::of(window) else { return };
+        let this_can_capture = super::area_capture::AreaCaptureHost::can_capture_area(self);
         let tab = self.session.shown_tab();
         let has_tab = tab.is_some();
         let mut share = MenuItem::new(t("browser.tab.share_action"), has_tab);
@@ -704,7 +706,7 @@ impl BrowserWindow {
             (share, Choice::None),
             (MenuItem::new(item_title("command:captureArea"), has_tab), Choice::Capture),
             (MenuItem::new(t("browser.site.capture_full_page"), has_tab), Choice::CaptureFullPage),
-            (MenuItem::new(item_title("command:capturePortrait"), false), Choice::None),
+            (MenuItem::new(item_title("command:capturePortrait"), this_can_capture), Choice::CapturePortrait),
             (MenuItem::separator(), Choice::None),
             (
                 MenuItem::new(
@@ -748,6 +750,9 @@ impl BrowserWindow {
                 Choice::Copy => this.copy_shown_link(cx),
                 Choice::Capture => window.dispatch_action(Box::new(super::CaptureArea), cx),
                 Choice::CaptureFullPage => this.capture_full_page(window, cx),
+                Choice::CapturePortrait => {
+                    this.capture_in_portrait_mode(&super::CaptureInPortraitMode, window, cx);
+                }
                 Choice::ToggleToolbar => this.toggle_site_toolbar(&ToggleSiteToolbar, window, cx),
                 Choice::FullUrl => {
                     prefs::set_flag(prefs::key::TOOLBAR_FULL_URL, !full);

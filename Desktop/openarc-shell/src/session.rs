@@ -218,11 +218,17 @@ pub trait SessionStorage {
     fn remove_archived(&self, _id: &str) -> bool {
         false
     }
+
+    /// The profile's database file, whose dated copies Help ▸ Restore Data goes back to.
+    fn database_path(&self) -> Option<PathBuf> {
+        None
+    }
 }
 
 /// The profile's database, through the core.
 pub struct ProfileStorage {
     store: Arc<CoreSessionStore>,
+    path: PathBuf,
     /// Where Today's groups are: the app's defaults on the Mac, under the AppKit interface's key, so both
     /// interfaces share them; a file beside the session elsewhere.
     today_groups: TodayGroupsPlace,
@@ -258,6 +264,7 @@ pub(crate) fn runtime_suffix(arguments: impl IntoIterator<Item = String>) -> Opt
 impl ProfileStorage {
     pub fn open(session_directory: &Path) -> Result<Self> {
         let path: PathBuf = session_directory.join(DATABASE_FILE_NAME);
+        prepare_restore_points(&path);
         let store = CoreSessionStore::new(path.to_string_lossy().into_owned(), DEFAULT_SPACE_TITLE.to_owned())
             .with_context(|| format!("opening {}", path.display()))?;
         let today_groups = if cfg!(target_os = "macos") {
@@ -266,11 +273,31 @@ impl ProfileStorage {
         } else {
             TodayGroupsPlace::File(session_directory.join("today-groups.json"))
         };
-        Ok(Self { store, today_groups })
+        Ok(Self { store, path, today_groups })
+    }
+}
+
+/// Before a profile's database opens, once a process: a dated copy at most once a day, and the copy Help ▸ Restore
+/// Data chose put in place, as the Mac app's `BrowserSessionSnapshots.prepareForLaunch` does. A failure leaves
+/// things as they are.
+fn prepare_restore_points(database: &Path) {
+    static PREPARED: std::sync::Mutex<Vec<PathBuf>> = std::sync::Mutex::new(Vec::new());
+    let mut prepared = PREPARED.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    if prepared.iter().any(|known| known == database) {
+        return;
+    }
+    prepared.push(database.to_owned());
+    let snapshots = openarc_core::store::snapshots::CoreSessionSnapshots::new(database.to_string_lossy().into_owned());
+    if let Err(error) = snapshots.prepare_for_launch(now()) {
+        log::error!("restore points of {}: {error}", database.display());
     }
 }
 
 impl SessionStorage for ProfileStorage {
+    fn database_path(&self) -> Option<PathBuf> {
+        Some(self.path.clone())
+    }
+
     fn core_store(&self) -> Option<Arc<CoreSessionStore>> {
         Some(self.store.clone())
     }
