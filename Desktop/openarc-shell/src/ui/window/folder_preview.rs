@@ -82,6 +82,15 @@ impl BrowserWindow {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        // After a drag the rows take no hover until the pointer moves; the preview waits for that too.
+        if self.hover_rest.is_some() {
+            if hovered {
+                self.rested_preview = Some((source, anchor));
+            } else if self.rested_preview.as_ref().is_some_and(|(rested, _)| *rested == source) {
+                self.rested_preview = None;
+            }
+            return;
+        }
         if hovered {
             if let PreviewSource::RecentPages(tab) = &source {
                 self.refresh_mail_preview(tab, window, cx);

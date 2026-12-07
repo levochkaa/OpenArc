@@ -555,6 +555,13 @@ pub struct BrowserWindow {
     laid_out_spaces: std::collections::HashSet<String>,
     /// The sidebar row under the pointer, by its accessibility id.
     hovered_row: Option<String>,
+    /// Where the pointer was when a drag ended: the rows show no hover and open no preview until it moves from there,
+    /// as AppKit's tracking areas stay still after a dragging session (`window/sidebar.rs`, `row_hovered`).
+    hover_rest: Option<gpui::Point<Pixels>>,
+    /// A drag was under way at the last render.
+    was_dragging: bool,
+    /// The link preview a row's hover asked for while the hover rested, asked for again once the pointer moves.
+    rested_preview: Option<(folder_preview::PreviewSource, SharedString)>,
     /// The tab whose title is being renamed in its row.
     renaming: Option<sidebar::Renaming>,
     resizing_sidebar: bool,
@@ -693,6 +700,9 @@ impl BrowserWindow {
             sidebar_on_right: crate::ui::settings::prefs::sidebar_on_right(),
             loading_since: HashMap::new(),
             hovered_row: None,
+            hover_rest: None,
+            was_dragging: false,
+            rested_preview: None,
             renaming: None,
             row_places: HashMap::new(),
             sidebar_scroll: HashMap::new(),
@@ -3135,6 +3145,14 @@ impl Render for BrowserWindow {
         self.track_open_notes(cx);
         self.track_peek(window, cx);
         self.watch_capture_drag(window, cx);
+        // A drag let go or given up leaves the hover where it was until the pointer moves.
+        let dragging = cx.has_active_drag();
+        if self.was_dragging && !dragging {
+            self.hover_rest = Some(window.mouse_position());
+            // The row the drag kept hovered takes its hover again only from the pointer.
+            self.hovered_row = None;
+        }
+        self.was_dragging = dragging;
         // A drag let go or given up leaves no drop zone behind.
         if self.page_drop.is_some() && !cx.has_active_drag() {
             self.page_drop = None;
@@ -3537,6 +3555,7 @@ impl Render for BrowserWindow {
             .children(self.render_page_drop(cx))
             .children(self.render_toolbar_page_drop(page_frame, cx))
             .child(self.render_tab_drag_watch(cx))
+            .children(self.hover_rest_watch(cx))
             .children(library_panel)
             .children(hover_sidebar)
             .children(indicator)

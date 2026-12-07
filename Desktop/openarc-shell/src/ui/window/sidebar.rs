@@ -1511,12 +1511,53 @@ impl BrowserWindow {
     }
 
     /// Whether the row with this id shows the pointer over it: only in the key window, as the AppKit rows track the
-    /// pointer (`activeInKeyWindow`).
+    /// pointer (`activeInKeyWindow`), and not after a drag until the pointer moves, as AppKit's tracking areas see
+    /// nothing until then once its dragging session ends.
     fn row_hovered(&self, id: &str, window: &Window) -> bool {
-        window.is_window_active() && self.hovered_row.as_deref() == Some(id)
+        window.is_window_active() && self.hover_rest.is_none() && self.hovered_row.as_deref() == Some(id)
+    }
+
+    /// While the hover rests after a drag, watches the pointer: the first move from where the drag ended gives the
+    /// rows their hover back and asks again for the preview the row under it wanted.
+    pub(super) fn hover_rest_watch(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let rest = self.hover_rest?;
+        let this = cx.entity().downgrade();
+        Some(
+            gpui::canvas(
+                |_, _, _| {},
+                move |_, _, window, _| {
+                    window.on_mouse_event(move |event: &gpui::MouseMoveEvent, phase, window, cx| {
+                        if phase != gpui::DispatchPhase::Bubble || event.position == rest {
+                            return;
+                        }
+                        this.update(cx, |this, cx| this.end_hover_rest(window, cx)).ok();
+                    });
+                },
+            )
+            .absolute()
+            .size_0()
+            .into_any_element(),
+        )
+    }
+
+    fn end_hover_rest(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.hover_rest.take().is_none() {
+            return;
+        }
+        if let Some((source, anchor)) = self.rested_preview.take()
+            && self.hovered_row.as_deref() == Some(anchor.as_ref())
+        {
+            self.link_preview_hover(source, anchor, true, window, cx);
+        }
+        cx.notify();
     }
 
     pub(super) fn set_hovered_row(&mut self, id: &str, hovered: bool, cx: &mut Context<Self>) {
+        // A drag keeps the hover it started with, the carried tab's row showing its close button, as AppKit's rows
+        // track nothing during a dragging session.
+        if cx.has_active_drag() {
+            return;
+        }
         if hovered {
             self.hovered_row = Some(id.to_owned());
         } else if self.hovered_row.as_deref() == Some(id) {
