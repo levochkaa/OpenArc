@@ -151,6 +151,19 @@ fn bezier_value(x: f64, x1: f64, y1: f64, x2: f64, y2: f64) -> f64 {
     3. * (1. - t) * (1. - t) * t * y1 + 3. * (1. - t) * t * t * y2 + t * t * t
 }
 
+/// How far along a drop's motions show in their first frame: AppKit's start with the drop and first show a frame
+/// later, where GPUI draws the frame the drop is handled in.
+pub const DROP_LEAD: Duration = Duration::from_micros(16_667);
+
+/// Moves `value` to `target` on `curve`; the drop's curve shows its first frame a frame along, as AppKit's rows do.
+pub fn move_on(value: &mut Animated, target: f32, curve: Curve) {
+    if curve == Curve::ROW_MOVE {
+        value.set_ahead(target, curve, DROP_LEAD);
+    } else {
+        value.set(target, curve);
+    }
+}
+
 /// Whether the system asks for less motion; changes then apply at once.
 pub fn reduce_motion() -> bool {
     openarc_native::reduce_motion()
@@ -165,19 +178,13 @@ pub struct Animated {
     curve: Curve,
     moving: bool,
     start: Cell<Option<Instant>>,
-    delay: Duration,
+    /// Seconds after its clock starts that the motion begins; less than none begins it that far along.
+    delay: f64,
 }
 
 impl Animated {
     pub fn new(value: f32) -> Self {
-        Self {
-            from: value,
-            to: value,
-            curve: Curve::HOVER,
-            moving: false,
-            start: Cell::new(None),
-            delay: Duration::ZERO,
-        }
+        Self { from: value, to: value, curve: Curve::HOVER, moving: false, start: Cell::new(None), delay: 0. }
     }
 
     pub fn target(&self) -> f32 {
@@ -192,6 +199,16 @@ impl Animated {
 
     /// As [`Animated::set`], starting after `delay`.
     pub fn set_after(&mut self, target: f32, curve: Curve, delay: Duration) {
+        self.set_shifted(target, curve, delay.as_secs_f64());
+    }
+
+    /// As [`Animated::set`], its first frame drawn `lead` along the curve, as a motion AppKit starts with a change
+    /// shows on the screen: its first frame comes a frame after the change, its clock running since.
+    pub fn set_ahead(&mut self, target: f32, curve: Curve, lead: Duration) {
+        self.set_shifted(target, curve, -lead.as_secs_f64());
+    }
+
+    fn set_shifted(&mut self, target: f32, curve: Curve, delay: f64) {
         if target == self.to {
             return;
         }
@@ -228,7 +245,7 @@ impl Animated {
             self.start.set(Some(now));
             now
         });
-        let elapsed = now.saturating_duration_since(start).as_secs_f64() - self.delay.as_secs_f64();
+        let elapsed = now.saturating_duration_since(start).as_secs_f64() - self.delay;
         let progress = self.curve.value(elapsed) as f32;
         self.from + (self.to - self.from) * progress
     }
@@ -236,10 +253,7 @@ impl Animated {
     /// Whether the value still moves; a view asks for another frame while it does.
     pub fn is_running(&self) -> bool {
         self.moving
-            && self
-                .start
-                .get()
-                .is_none_or(|start| start.elapsed().as_secs_f64() < self.delay.as_secs_f64() + self.curve.duration())
+            && self.start.get().is_none_or(|start| start.elapsed().as_secs_f64() < self.delay + self.curve.duration())
     }
 }
 
@@ -278,6 +292,16 @@ mod tests {
         assert!((Curve::ROW_PRESS.duration() - 0.44).abs() < 0.01);
         // Critical damping: the envelope's time, half again.
         assert!((Curve::SPACE_SELECT.duration() - 0.33).abs() < 0.01);
+    }
+
+    #[test]
+    fn a_motion_set_ahead_shows_its_first_frame_along_the_curve() {
+        let curve = Curve::Bezier { duration: 1., x1: 0., y1: 0., x2: 1., y2: 1. };
+        let mut value = Animated::new(0.);
+        value.set_ahead(100., curve, Duration::from_millis(250));
+        let first = value.value();
+        assert!((first - 25.).abs() < 2., "{first}");
+        assert!(value.is_running());
     }
 
     #[test]

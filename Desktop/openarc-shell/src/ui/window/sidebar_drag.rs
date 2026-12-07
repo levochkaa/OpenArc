@@ -311,7 +311,8 @@ impl BrowserWindow {
             return;
         };
         let mut progress = Animated::new(0.);
-        progress.set(1., Curve::ROW_LIST);
+        // The landing starts with the drop, as the rows making room do.
+        progress.set_ahead(1., Curve::ROW_LIST, crate::ui::motion::DROP_LEAD);
         self.drag_extras.landing = Some(Landing {
             tab: dragged.tab.clone(),
             from,
@@ -553,6 +554,7 @@ impl BrowserWindow {
         else {
             return true;
         };
+        self.rows_follow_drop();
         let ids: Vec<String> = copies.iter().map(|(_, copy)| copy.clone()).collect();
         self.session.drop_tabs_into(&primary, &ids, proposal.container, proposal.before);
         // The copy of the tab on screen takes its place on screen; any other copy leaves the shown tab shown.

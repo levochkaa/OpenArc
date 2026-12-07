@@ -34,7 +34,7 @@ actions!(sidebar, [CancelRename]);
 const RENAME_CONTEXT: &str = "SidebarRename";
 /// The speaker of a tab with sound.
 const MUTE_BUTTON_SIZE: Pixels = px(26.);
-/// How long after a folder closes or opens the rows move on its curve.
+/// How long after a folder closes or opens, or a drop, the rows move on its curve.
 const FOLDER_ROW_CURVE_SPAN: std::time::Duration = std::time::Duration::from_millis(300);
 
 pub fn key_bindings() -> Vec<KeyBinding> {
@@ -502,12 +502,12 @@ impl BrowserWindow {
             self.favorites_motion.open_from_guide(&order, f32::from(width));
         }
         self.favorites_motion.place_at_once(&order, f32::from(width));
-        let grid = self.favorites_motion.layout(&order, f32::from(width), dragging);
+        let grid = self.favorites_motion.layout(&order, f32::from(width), dragging, self.row_curve());
         if grid.running {
             window.request_animation_frame();
         }
         let room = if empty {
-            let room = self.favorites_motion.empty_room(grid.height, dragging);
+            let room = self.favorites_motion.empty_room(grid.height, dragging, self.row_curve());
             if room.running {
                 window.request_animation_frame();
             }
@@ -1239,6 +1239,8 @@ impl BrowserWindow {
         // after it collapses or expands.
         let first_layout = self.laid_out_spaces.insert(space.id.clone());
         let curve = self.row_curve();
+        // A drop moves the rows on its own curve; rows appearing and leaving fade on the list's.
+        let fade = if curve == Curve::ROW_MOVE { Curve::ROW_LIST } else { curve };
         let mut y = theme::SIDEBAR_LIST_END_INSET;
         let mut placed = Vec::new();
         let mut running = false;
@@ -1304,12 +1306,12 @@ impl BrowserWindow {
             present.insert(key.clone());
             let target = f32::from(y);
             let place = self.row_places.entry(key.clone()).or_insert_with(|| {
-                if first_layout { RowPlace::resting(target) } else { RowPlace::arriving(target, curve) }
+                if first_layout { RowPlace::resting(target) } else { RowPlace::arriving(target, fade) }
             });
             if place.leaving {
                 // Back before it faded out (an undo): it fades in again.
                 place.leaving = false;
-                place.opacity.set(1., curve);
+                place.opacity.set(1., fade);
             }
             place.ghost = ghost;
             let landing_here = landing.as_ref().filter(|(landing, ..)| *landing == key);
@@ -1318,7 +1320,7 @@ impl BrowserWindow {
             if hidden {
                 place.y.jump(target);
             } else {
-                place.y.set(target, curve);
+                motion::move_on(&mut place.y, target, curve);
             }
             running |= place.y.is_running() || place.opacity.is_running();
             placed.push(
@@ -1350,7 +1352,7 @@ impl BrowserWindow {
             };
             if !place.leaving {
                 place.leaving = true;
-                place.opacity.set(0., curve);
+                place.opacity.set(0., fade);
             }
             if !place.opacity.is_running() && place.opacity.value() <= 0. {
                 gone.push(key.clone());
@@ -3384,6 +3386,7 @@ impl BrowserWindow {
     /// The tab let go over the list lands where the line or the lit folder showed.
     fn drop_in_list(&mut self, dragged: &DraggedTab, window: &mut Window, cx: &mut Context<Self>) {
         let Some(proposal) = self.sidebar_drop.take() else { return };
+        self.rows_follow_drop();
         if self.session.drop_tabs_into(&dragged.tab, &dragged.tabs, proposal.container, proposal.before) {
             self.show_current_tab(window, cx);
             self.schedule_save(cx);
@@ -3399,6 +3402,7 @@ impl BrowserWindow {
             folder_id: None,
         };
         let first = self.session.sidebar_items(container.clone()).into_iter().next();
+        self.rows_follow_drop();
         if self.session.drop_tabs_into(&dragged.tab, &dragged.tabs, container, first) {
             self.show_current_tab(window, cx);
             self.schedule_save(cx);
@@ -3415,6 +3419,7 @@ impl BrowserWindow {
         cx: &mut Context<Self>,
     ) {
         let container = CoreSidebarContainer { section: CoreSidebarSection::App, space_id: None, folder_id: None };
+        self.rows_follow_drop();
         if self.session.drop_tabs_into(&dragged.tab, &dragged.tabs, container, before) {
             self.show_current_tab(window, cx);
             self.schedule_save(cx);
@@ -3442,8 +3447,15 @@ impl BrowserWindow {
         }
     }
 
-    /// The curve rows move on now: a folder's for 0.3 s after it closed or opened, else the list's.
-    fn row_curve(&self) -> Curve {
+    /// For 0.3 s after a drop the rows, the Favorites' tiles and their grid move on the drop's curve (0.12 s, easing
+    /// out), as AppKit's `onWillCommitDrop` sets it.
+    pub(super) fn rows_follow_drop(&mut self) {
+        self.row_curve = Some((Curve::ROW_MOVE, std::time::Instant::now()));
+    }
+
+    /// The curve rows move on now: a folder's for 0.3 s after it closed or opened, the drop's after a drop, else the
+    /// list's.
+    pub(super) fn row_curve(&self) -> Curve {
         match self.row_curve {
             Some((curve, since)) if since.elapsed() < FOLDER_ROW_CURVE_SPAN => curve,
             _ => Curve::ROW_LIST,

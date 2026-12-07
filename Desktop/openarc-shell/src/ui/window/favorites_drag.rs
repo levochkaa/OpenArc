@@ -155,8 +155,8 @@ impl TilePlace {
         }
     }
 
-    /// Moves to `frame`, on the list's curve or at once.
-    pub(super) fn go(&mut self, frame: Bounds<Pixels>, animated: bool) {
+    /// Moves to `frame`, on `curve` or at once.
+    pub(super) fn go(&mut self, frame: Bounds<Pixels>, animated: bool, curve: Curve) {
         let targets = [
             (&mut self.x, f32::from(frame.origin.x)),
             (&mut self.y, f32::from(frame.origin.y)),
@@ -165,7 +165,7 @@ impl TilePlace {
         ];
         for (value, target) in targets {
             if animated {
-                value.set(target, Curve::ROW_LIST);
+                crate::ui::motion::move_on(value, target, curve);
             } else {
                 value.jump(target);
             }
@@ -216,8 +216,9 @@ pub(super) struct GridFrame {
 
 impl FavoritesMotion {
     /// Lays the grid out for `order` (the Favorites, projected while a drag is over them), `dragging` while a tab is
-    /// held anywhere in the window.
-    pub(super) fn layout(&mut self, order: &[TabId], width: f32, dragging: bool) -> GridFrame {
+    /// held anywhere in the window; tiles and height move on `curve` (the list's, or a drop's after one), tiles fade on
+    /// the list's.
+    pub(super) fn layout(&mut self, order: &[TabId], width: f32, dragging: bool, curve: Curve) -> GridFrame {
         let projecting = self.projection.is_some();
         // Leaving the grid during a drag freezes it as it is: the tiles go back at once, the height stays.
         let leaving = self.was_projecting && !projecting && dragging;
@@ -231,10 +232,10 @@ impl FavoritesMotion {
         }
         if dragging {
             self.reserved = self.reserved.max(natural);
-            height.set(self.reserved, Curve::ROW_LIST);
+            crate::ui::motion::move_on(height, self.reserved, curve);
         } else {
             self.reserved = 0.;
-            height.set(natural, Curve::ROW_LIST);
+            crate::ui::motion::move_on(height, natural, curve);
         }
         let mut running = height.is_running();
         let height = height.value();
@@ -246,7 +247,7 @@ impl FavoritesMotion {
                 fresh = true;
                 TilePlace::at(frame, 0.)
             });
-            place.go(frame, !leaving && !fresh);
+            place.go(frame, !leaving && !fresh, curve);
             place.opacity.set(1., Curve::ROW_LIST);
             running |= place.is_running();
             tiles.push((id.clone(), place.frame(), place.opacity.value()));
@@ -298,8 +299,8 @@ impl FavoritesMotion {
 
     /// The room the Favorites take above the list while there are none, as AppKit lays them out: the guide's while a
     /// single tab is held above its bottom, the grid's while a drag holds it open (`grid`, its height this frame),
-    /// else none; it moves on the list's curve, and follows the grid's own motion.
-    pub(super) fn empty_room(&mut self, grid: f32, dragging: bool) -> EmptyRoom {
+    /// else none; it moves on `curve`, and follows the grid's own motion.
+    pub(super) fn empty_room(&mut self, grid: f32, dragging: bool, curve: Curve) -> EmptyRoom {
         if !dragging {
             self.guide_reached = false;
         }
@@ -309,7 +310,7 @@ impl FavoritesMotion {
         if holds_grid {
             room.jump(GUIDE_GAP + grid);
         } else {
-            room.set(if guide { ENTRY_HEIGHT } else { 0. }, Curve::ROW_LIST);
+            room.set(if guide { ENTRY_HEIGHT } else { 0. }, curve);
         }
         EmptyRoom { height: room.value(), guide, running: room.is_running() }
     }
@@ -378,33 +379,33 @@ mod tests {
         let mut motion = FavoritesMotion::default();
         let target = |motion: &FavoritesMotion| motion.room.as_ref().map(Animated::target);
         motion.place_at_once(&[], 248.);
-        let grid = motion.layout(&[], 248., true);
-        assert!(!motion.empty_room(grid.height, true).guide);
+        let grid = motion.layout(&[], 248., true, Curve::ROW_LIST);
+        assert!(!motion.empty_room(grid.height, true, Curve::ROW_LIST).guide);
         assert_eq!(target(&motion), Some(0.));
         // Held above the guide's bottom, the guide shows and the list makes room for it.
         motion.guide_reached = true;
-        assert!(motion.empty_room(0., true).guide);
+        assert!(motion.empty_room(0., true, Curve::ROW_LIST).guide);
         assert_eq!(target(&motion), Some(ENTRY_HEIGHT));
         // Over its place the grid opens with the tab's tile, in place of the guide, and the room follows the grid.
         motion.projection = Some(("x".into(), GridSlot { before: None, slot: 0 }));
         let order = ids(&["x"]);
         motion.open_from_guide(&order, 248.);
-        let grid = motion.layout(&order, 248., true);
-        let room = motion.empty_room(grid.height, true);
+        let grid = motion.layout(&order, 248., true, Curve::ROW_LIST);
+        let room = motion.empty_room(grid.height, true, Curve::ROW_LIST);
         assert!(!room.guide);
         assert_eq!(target(&motion), Some(GUIDE_GAP + grid.height));
         // The grid grows on the list's curve (0.12 s).
         std::thread::sleep(std::time::Duration::from_millis(150));
-        let grid = motion.layout(&order, 248., true);
+        let grid = motion.layout(&order, 248., true, Curve::ROW_LIST);
         assert_eq!(grid.height, grid_height(1, 248.));
-        motion.empty_room(grid.height, true);
+        motion.empty_room(grid.height, true, Curve::ROW_LIST);
         // Carried away, the grid keeps its room until the drag ends; then the room goes.
         motion.projection = None;
-        let grid = motion.layout(&[], 248., true);
-        assert!(!motion.empty_room(grid.height, true).guide);
+        let grid = motion.layout(&[], 248., true, Curve::ROW_LIST);
+        assert!(!motion.empty_room(grid.height, true, Curve::ROW_LIST).guide);
         assert!(target(&motion).is_some_and(|room| room > GUIDE_GAP));
-        let grid = motion.layout(&[], 248., false);
-        motion.empty_room(grid.height, false);
+        let grid = motion.layout(&[], 248., false, Curve::ROW_LIST);
+        motion.empty_room(grid.height, false, Curve::ROW_LIST);
         assert_eq!(target(&motion), Some(0.));
         assert!(!motion.guide_reached);
     }
@@ -414,12 +415,12 @@ mod tests {
         let mut motion = FavoritesMotion::default();
         motion.place_at_once(&ids(&["a", "b", "c", "d"]), 248.);
         motion.projection = Some(("x".into(), GridSlot { before: None, slot: 4 }));
-        let grown = motion.layout(&ids(&["a", "b", "c", "d", "x"]), 248., true);
+        let grown = motion.layout(&ids(&["a", "b", "c", "d", "x"]), 248., true, Curve::ROW_LIST);
         assert!(grown.running);
         motion.projection = None;
-        let left = motion.layout(&ids(&["a", "b", "c", "d"]), 248., true);
+        let left = motion.layout(&ids(&["a", "b", "c", "d"]), 248., true, Curve::ROW_LIST);
         // Frozen where it was, which is more than a row.
         assert!(left.height >= 56.);
-        assert_eq!(motion.layout(&ids(&["a", "b", "c", "d"]), 248., true).height, left.height);
+        assert_eq!(motion.layout(&ids(&["a", "b", "c", "d"]), 248., true, Curve::ROW_LIST).height, left.height);
     }
 }
