@@ -22,6 +22,10 @@ use crate::{
     },
 };
 
+/// How long after a picked Space's page shows the pages start to slide to it: the slide waits 0.05 s from the pick,
+/// most of which the tab switch takes before its page shows.
+const SPACE_SLIDE_DELAY: Duration = Duration::from_millis(30);
+
 actions!(
     openarc,
     [
@@ -1977,24 +1981,29 @@ impl BrowserWindow {
         self.space_selected(previous, window, cx);
     }
 
-    /// The pages slide to the selected Space and its theme fades in a moment after.
+    /// The pages slide to the selected Space a moment after its page shows, and its theme fades in a moment after
+    /// they start.
     fn space_selected(&mut self, previous: String, window: &mut Window, cx: &mut Context<Self>) {
         let selected = self.session.selected_space().id.clone();
         if selected != previous {
             let index = self.session.spaces.iter().position(|space| space.id == selected).unwrap_or(0);
-            self.space_pager.set(index as f32, Curve::SPACE_SELECT);
+            self.space_pager.set_after(index as f32, Curve::SPACE_SELECT, SPACE_SLIDE_DELAY);
             let from = self.session.spaces.iter().find(|space| space.id == previous).and_then(space_theme::theme);
-            self.fade_theme_from(from);
+            self.fade_theme_from(from, SPACE_SLIDE_DELAY);
         }
         self.show_current_tab(window, cx);
         self.schedule_save(cx);
     }
 
-    /// The theme shown now fades in over `from` a moment after the pages start to slide.
-    pub(super) fn fade_theme_from(&mut self, from: Option<openarc_core::space_theme::CoreSpaceTheme>) {
+    /// The theme shown now fades in over `from` 0.02 s after the pages start to slide, `slide_delay` from now.
+    pub(super) fn fade_theme_from(
+        &mut self,
+        from: Option<openarc_core::space_theme::CoreSpaceTheme>,
+        slide_delay: Duration,
+    ) {
         self.theme_from = Some(from);
         self.theme_fade.jump(0.);
-        self.theme_fade.set_after(1., Curve::SPACE_THEME, std::time::Duration::from_millis(20));
+        self.theme_fade.set_after(1., Curve::SPACE_THEME, slide_delay + Duration::from_millis(20));
     }
 
     /// The window's theme: the selected Space's, or while a new Space is set up the one chosen for it, none at first.

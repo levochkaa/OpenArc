@@ -419,7 +419,7 @@ impl BrowserWindow {
         // The window takes the new Space's theme, none until one is chosen.
         let from = self.shown_space_theme();
         self.space_draft = Some(SpaceDraft { name, icon: None, theme: None, profile: None, creates_profile: false });
-        self.fade_theme_from(from);
+        self.fade_theme_from(from, std::time::Duration::ZERO);
         self.space_pager.set(self.session.spaces.len() as f32, Curve::SPACE_SELECT);
         cx.notify();
     }
@@ -429,7 +429,7 @@ impl BrowserWindow {
         if self.space_draft.take().is_none() {
             return;
         }
-        self.fade_theme_from(from);
+        self.fade_theme_from(from, std::time::Duration::ZERO);
         let index = self.session.spaces.iter().position(|space| space.id == self.session.selected_space().id);
         self.space_pager.set(index.unwrap_or(0) as f32, Curve::SPACE_SELECT);
         self.focus_page(window, cx);
