@@ -8,6 +8,7 @@
 #import "Browser/SwiftBridge.h"
 #import "Browser/WebKit/BrowserWebKitEngineMain.h"
 #import <Cocoa/Cocoa.h>
+#include <objc/message.h>
 #include <objc/runtime.h>
 #include <string.h>
 #include <unistd.h>
@@ -230,14 +231,26 @@ static void BrowserApplyParityBackground(int argc, char* argv[]) {
                                return NO;
                              }));
   }
-  // Anything that still activates it (a modal session, a system panel) is undone at once.
-  [NSNotificationCenter.defaultCenter addObserverForName:NSApplicationDidBecomeActiveNotification
-                                                  object:nil
-                                                   queue:nil
-                                              usingBlock:^(NSNotification*) {
-                                                fprintf(stderr, "parity-background: activated, deactivating\n");
-                                                [NSApp deactivate];
-                                              }];
+  // Anything that still activates it (a modal session, a system panel, a click) is undone at once. A click from
+  // another process activates the app only for AppKit: the system keeps the app in front where it was, so no
+  // deactivation follows and AppKit goes on taking the app for active (its next window then becomes key as a window
+  // closes, as in an app in use). Once the activation is through, AppKit learns it is not.
+  [NSNotificationCenter.defaultCenter
+      addObserverForName:NSApplicationDidBecomeActiveNotification
+                  object:nil
+                   queue:nil
+              usingBlock:^(NSNotification*) {
+                fprintf(stderr, "parity-background: activated, deactivating\n");
+                [NSApp deactivate];
+                dispatch_async(dispatch_get_main_queue(), ^{
+                  SEL set_active = NSSelectorFromString(@"setIsActive:");
+                  if (NSApp.isActive &&
+                      NSWorkspace.sharedWorkspace.frontmostApplication.processIdentifier != getpid() &&
+                      [NSApp respondsToSelector:set_active]) {
+                    reinterpret_cast<void (*)(id, SEL, BOOL)>(objc_msgSend)(NSApp, set_active, NO);
+                  }
+                });
+              }];
   Method set_hides = class_getInstanceMethod(NSWindow.class, @selector(setHidesOnDeactivate:));
   auto set_hides_original = reinterpret_cast<void (*)(id, SEL, BOOL)>(method_getImplementation(set_hides));
   method_setImplementation(set_hides, imp_implementationWithBlock(^(id window, BOOL) {
