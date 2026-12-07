@@ -419,8 +419,19 @@ impl BrowserWindow {
         div()
             .id("browser.sidebar")
             .on_hover(cx.listener(|this, hovered: &bool, _, cx| {
+                // GPUI takes hover away for a drag; AppKit's sidebar keeps it while its tab is carried over it.
+                if !*hovered && cx.has_active_drag() {
+                    return;
+                }
                 this.sidebar_hovered = *hovered;
                 cx.notify();
+            }))
+            .on_drag_move(cx.listener(|this, event: &gpui::DragMoveEvent<DraggedTab>, _, cx| {
+                let over = event.bounds.contains(&event.event.position);
+                if this.sidebar_hovered != over {
+                    this.sidebar_hovered = over;
+                    cx.notify();
+                }
             }))
             .w(self.sidebar_width)
             .h_full()
