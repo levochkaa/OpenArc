@@ -124,7 +124,13 @@ remote_mac_cargo() {
     # Warnings fail every build here, so build and check share one set of compiled crates.
     export RUSTFLAGS=\"-D warnings -C link-arg=--target=arm64-apple-macos14.0 -C link-arg=-isysroot -C link-arg=\$sdk -C link-arg=-fuse-ld=lld\"
     cd '$DESKTOP_DIR' && mkdir -p target
-    exec flock target/.openarc-mac-build nice cargo $* --target $MAC_TARGET"
+    exec 9>target/.openarc-mac-build
+    flock 9
+    # Every rebuild leaves its old crates behind, and the build host's disk image only grows on the laptop: past
+    # 30 GB the Mac target starts over.
+    size=\$(du -sk target/$MAC_TARGET 2>/dev/null | cut -f1)
+    [ \"\${size:-0}\" -lt 31457280 ] || rm -rf target/$MAC_TARGET
+    exec nice cargo $* --target $MAC_TARGET"
 }
 
 build() {
