@@ -135,6 +135,10 @@ static SERVICE: OnceLock<async_channel::Sender<String>> = OnceLock::new();
 
 thread_local! {
     static REQUESTED: RefCell<std::collections::HashSet<String>> = RefCell::default();
+    /// Pages the icon service had no icon for: they keep no icon until they show their own, as the Mac app's
+    /// `BrowserFaviconCache` keeps a failed load (a site icon recorded later for another of the site's pages does not
+    /// reach them).
+    static SERVICE_FAILED: RefCell<std::collections::HashSet<String>> = RefCell::default();
 }
 
 /// Asks the icon service for the icons of web pages the profile has no record of, from here on, and draws the
@@ -157,6 +161,8 @@ pub fn start_service(cx: &mut gpui::App) {
                     && store(&page_url, &data)
                 {
                     cx.update(crate::ui::window::windows::redraw_all);
+                } else {
+                    SERVICE_FAILED.with(|failed| failed.borrow_mut().insert(page_url));
                 }
             })
             .detach();
@@ -168,6 +174,9 @@ pub fn start_service(cx: &mut gpui::App) {
 /// The icon a row shows for a page (`Tab.faviconURL`): the page's own, else its site's from the profile's records,
 /// else the icon service's for a web page, which arrives later.
 pub fn shown_icon(page_url: &str) -> Option<Arc<RenderImage>> {
+    if SERVICE_FAILED.with(|failed| failed.borrow().contains(page_url)) {
+        return icon(page_url);
+    }
     if let Some(image) = icon(page_url).or_else(|| page_or_site_icon(page_url)) {
         return Some(image);
     }
