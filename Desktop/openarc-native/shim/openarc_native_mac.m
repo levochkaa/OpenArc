@@ -610,8 +610,9 @@ uint8_t* oa_native_fetch_page(const char* url, const char* user_agent, const cha
 
 /// A menu item for `oa_native_popup_menu`: `depth` nests it under the last item one level up; a NULL title is a
 /// separator. `key` and `modifiers` (1 command, 2 shift, 4 option, 8 control) show its shortcut, `symbol` names an SF
-/// Symbol for its image, `share_url` makes it a submenu of the sharing services for that address, and `header` makes it
-/// a section header.
+/// Symbol for its image, `share_url` makes it a submenu of the sharing services for that address, `header` makes it
+/// a section header, and `share_file` with `share_service` makes it that sharing service for the file at that path,
+/// with the service's image.
 typedef struct oa_native_menu_item {
   const char* title;
   int32_t depth;
@@ -623,6 +624,8 @@ typedef struct oa_native_menu_item {
   const char* share_url;
   const char* share_subject;
   bool header;
+  const char* share_file;
+  const char* share_service;
 } oa_native_menu_item;
 
 @interface OpenArcShellMenuTarget : NSObject
@@ -640,6 +643,11 @@ typedef struct oa_native_menu_item {
   NSSharingService* service = item.representedObject;
   service.subject = self.shareSubject;
   [service performWithItems:self.shareItems];
+}
+
+- (void)shareFile:(NSMenuItem*)item {
+  NSArray* pair = item.representedObject;
+  [(NSSharingService*)pair.firstObject performWithItems:@[ pair.lastObject ]];
 }
 @end
 
@@ -734,6 +742,15 @@ int32_t oa_native_popup_menu(void* view, double x, double y, const oa_native_men
         entry.submenu = submenu;
         entry.action = nil;
       }
+      if (item.share_file && item.share_service) {
+        NSSharingService* service =
+            [NSSharingService sharingServiceNamed:[NSString stringWithUTF8String:item.share_service]];
+        if (service) {
+          entry.image = service.image;
+          entry.representedObject = @[ service, [NSURL fileURLWithPath:[NSString stringWithUTF8String:item.share_file]] ];
+          entry.action = @selector(shareFile:);
+        }
+      }
       [menu addItem:entry];
       last = entry;
     }
@@ -816,6 +833,37 @@ void oa_native_copy_file(const char* path) {
     }
     [NSPasteboard.generalPasteboard clearContents];
     [NSPasteboard.generalPasteboard writeObjects:objects];
+  }
+}
+
+/// The ways to send the file at `path` straight from the downloads tray, as the AppKit interface's
+/// `BrowserDownloadFileMenu` lists them: Messages and AirDrop, those that can take it, a line each, the service's name
+/// and its menu title apart by a tab. The caller frees it with `oa_native_free`.
+char* oa_native_file_share_services(const char* path) {
+  @autoreleasepool {
+    NSURL* url = [NSURL fileURLWithPath:[NSString stringWithUTF8String:path]];
+    NSMutableArray<NSString*>* lines = [NSMutableArray array];
+    for (NSSharingServiceName name in @[ NSSharingServiceNameComposeMessage, NSSharingServiceNameSendViaAirDrop ]) {
+      NSSharingService* service = [NSSharingService sharingServiceNamed:name];
+      if (service && [service canPerformWithItems:@[ url ]]) {
+        [lines addObject:[NSString stringWithFormat:@"%@\t%@", name, service.menuItemTitle]];
+      }
+    }
+    return strdup([lines componentsJoinedByString:@"\n"].UTF8String);
+  }
+}
+
+/// The name of the app that opens the file at `path` by default, as Finder shows it without its extension, or NULL
+/// when none claims it. The caller frees it with `oa_native_free`.
+char* oa_native_default_app_name(const char* path) {
+  @autoreleasepool {
+    NSURL* url = [NSURL fileURLWithPath:[NSString stringWithUTF8String:path]];
+    NSURL* application = [NSWorkspace.sharedWorkspace URLForApplicationToOpenURL:url];
+    if (!application) {
+      return NULL;
+    }
+    NSString* name = [NSFileManager.defaultManager displayNameAtPath:application.path].stringByDeletingPathExtension;
+    return name.length ? strdup(name.UTF8String) : NULL;
   }
 }
 

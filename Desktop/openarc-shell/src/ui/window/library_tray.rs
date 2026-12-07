@@ -689,8 +689,8 @@ impl BrowserWindow {
         })
     }
 
-    /// A finished file's menu, as the tray's in the Mac app: Copy, Open, Show in Finder, Remove from List and Move to
-    /// Trash; a running download's Cancel Download.
+    /// A finished file's menu, as the tray's in the Mac app: Copy, the ways to send it (Messages, AirDrop), Open in the
+    /// app that opens it, Show in Finder, Remove from List and Move to Trash; a running download's Cancel Download.
     fn show_tray_menu(
         &mut self,
         entry: TrayEntry,
@@ -703,15 +703,31 @@ impl BrowserWindow {
         let mac = cfg!(target_os = "macos");
         let picture = super::media::is_picture(&entry.path);
         let items: Vec<(MenuItem, u8)> = if entry.is_file() {
-            vec![
+            let file = entry.path.to_string_lossy();
+            let mut items = vec![
                 (MenuItem::new(if picture { "Copy Image" } else { "Copy File" }, mac), 1),
                 (MenuItem::separator(), 0),
-                (MenuItem::new("Open", true), 2),
+            ];
+            // A service chosen sends the file there and then.
+            let shares = openarc_native::file_share_services(&file);
+            if !shares.is_empty() {
+                items.extend(shares.into_iter().map(|(service, title)| {
+                    (MenuItem { share_file: Some((file.to_string(), service)), ..MenuItem::new(title, true) }, 0)
+                }));
+                items.push((MenuItem::separator(), 0));
+            }
+            let open = match openarc_native::default_app_name(&file) {
+                Some(application) => crate::ui::settings::strings::tf("browser.downloads.open_in_app", &[&application]),
+                None => "Open".to_owned(),
+            };
+            items.extend([
+                (MenuItem::new(open, true), 2),
                 (MenuItem::new(if mac { "Show in Finder" } else { "Show in Folder" }, true), 3),
                 (MenuItem::separator(), 0),
                 (MenuItem::new("Remove from List", true), 6),
                 (MenuItem::new("Move to Trash", mac), 4),
-            ]
+            ]);
+            items
         } else if entry.cancel.is_some() {
             vec![(MenuItem::new("Cancel Download", true), 5)]
         } else {

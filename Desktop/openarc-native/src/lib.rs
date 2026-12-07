@@ -103,6 +103,8 @@ mod ffi {
         pub fn oa_native_copy_file(path: *const std::ffi::c_char);
         pub fn oa_native_space_creation_hero_png(scale: f64, length: *mut usize) -> *mut u8;
         pub fn oa_native_move_to_trash(path: *const std::ffi::c_char);
+        pub fn oa_native_file_share_services(path: *const std::ffi::c_char) -> *mut std::ffi::c_char;
+        pub fn oa_native_default_app_name(path: *const std::ffi::c_char) -> *mut std::ffi::c_char;
         pub fn oa_native_play_sound(path: *const std::ffi::c_char);
         pub fn oa_native_defaults_data(key: *const std::ffi::c_char, length: *mut usize) -> *mut u8;
         pub fn oa_native_set_defaults_data(key: *const std::ffi::c_char, bytes: *const u8, length: usize);
@@ -575,6 +577,8 @@ pub struct MenuEntry {
     share_url: *const std::ffi::c_char,
     share_subject: *const std::ffi::c_char,
     header: bool,
+    share_file: *const std::ffi::c_char,
+    share_service: *const std::ffi::c_char,
 }
 
 /// A menu item's shortcut keys, as the shim takes them.
@@ -602,6 +606,9 @@ pub struct MenuItem {
     pub share: Option<(String, String)>,
     /// Makes it a section header over the items after it, as `NSMenuItem.sectionHeader` shows one.
     pub header: bool,
+    /// Makes it a sharing service (its name, from [`file_share_services`]) for the file at this path, with the
+    /// service's image. Chosen, it shares there and then.
+    pub share_file: Option<(String, String)>,
 }
 
 impl MenuItem {
@@ -646,7 +653,7 @@ pub unsafe fn popup_menu(view: *mut std::ffi::c_void, x: f64, y: f64, items: &[M
     let text = |value: Option<&str>| value.and_then(|value| CString::new(value).ok());
     let pointer = |value: &Option<CString>| value.as_ref().map_or(std::ptr::null(), |value| value.as_ptr());
     // Kept alive until the call returns.
-    let strings: Vec<[Option<CString>; 5]> = items
+    let strings: Vec<[Option<CString>; 7]> = items
         .iter()
         .map(|item| {
             [
@@ -655,13 +662,15 @@ pub unsafe fn popup_menu(view: *mut std::ffi::c_void, x: f64, y: f64, items: &[M
                 text(item.symbol.as_deref()),
                 text(item.share.as_ref().map(|(url, _)| url.as_str())),
                 text(item.share.as_ref().map(|(_, subject)| subject.as_str())),
+                text(item.share_file.as_ref().map(|(path, _)| path.as_str())),
+                text(item.share_file.as_ref().map(|(_, service)| service.as_str())),
             ]
         })
         .collect();
     let entries: Vec<MenuEntry> = items
         .iter()
         .zip(&strings)
-        .map(|(item, [title, key, symbol, share_url, share_subject])| MenuEntry {
+        .map(|(item, [title, key, symbol, share_url, share_subject, share_file, share_service])| MenuEntry {
             title: pointer(title),
             depth: item.depth,
             enabled: item.enabled,
@@ -672,6 +681,8 @@ pub unsafe fn popup_menu(view: *mut std::ffi::c_void, x: f64, y: f64, items: &[M
             share_url: pointer(share_url),
             share_subject: pointer(share_subject),
             header: item.header,
+            share_file: pointer(share_file),
+            share_service: pointer(share_service),
         })
         .collect();
     // SAFETY: the entries and their strings outlive the call; the caller vouches for the view.
@@ -934,6 +945,54 @@ pub fn move_to_trash(path: &str) -> bool {
     }
     let _ = path;
     false
+}
+
+/// macOS: the ways to send the file at `path` from the downloads tray, Messages and AirDrop where they can take it: each
+/// service's name (for [`MenuItem::share_file`]) and its menu title. None elsewhere.
+pub fn file_share_services(path: &str) -> Vec<(String, String)> {
+    #[cfg(target_os = "macos")]
+    if let Ok(path) = std::ffi::CString::new(path) {
+        // SAFETY: a valid C string; the answer is a string the shim allocated, ours to free.
+        let lines = unsafe { ffi::oa_native_file_share_services(path.as_ptr()) };
+        if lines.is_null() {
+            return Vec::new();
+        }
+        // SAFETY: a NUL-terminated string the shim made.
+        let text = unsafe { std::ffi::CStr::from_ptr(lines) }.to_string_lossy().into_owned();
+        // SAFETY: allocated by the shim with strdup.
+        unsafe { ffi::oa_native_free(lines.cast()) };
+        return text
+            .lines()
+            .filter_map(|line| line.split_once('\t'))
+            .map(|(name, title)| (name.to_owned(), title.to_owned()))
+            .collect();
+    }
+    let _ = path;
+    Vec::new()
+}
+
+/// macOS: the name of the app that opens the file at `path` by default ("Preview"); none elsewhere or when no app
+/// claims it.
+pub fn default_app_name(path: &str) -> Option<String> {
+    #[cfg(target_os = "macos")]
+    {
+        let path = std::ffi::CString::new(path).ok()?;
+        // SAFETY: a valid C string; the answer is a string the shim allocated, ours to free.
+        let name = unsafe { ffi::oa_native_default_app_name(path.as_ptr()) };
+        if name.is_null() {
+            return None;
+        }
+        // SAFETY: a NUL-terminated string the shim made.
+        let text = unsafe { std::ffi::CStr::from_ptr(name) }.to_string_lossy().into_owned();
+        // SAFETY: allocated by the shim with strdup.
+        unsafe { ffi::oa_native_free(name.cast()) };
+        Some(text)
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = path;
+        None
+    }
 }
 
 /// The local time zone's offset from UTC now, in seconds: the system's on macOS, UTC elsewhere for now.
