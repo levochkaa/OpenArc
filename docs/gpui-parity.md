@@ -603,8 +603,9 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   the sidebar the preview is cut by its edges, as AppKit's preview is a view in the sidebar; a tab let go in the list
   travels from the preview's place to its row on the landing's curve (0.12 s), the row hidden in its final place
   until it arrives. Steps (pointer, run by name): `drag-split` 1.0 % and `-dropped` 0.5 %, `drag-margin-space` 0.9 %
-  (both on the next Space; GPUI's preview no longer floats over the page, the rest is a tooltip AppKit shows there
-  during the drag) and `-dropped` 0.1 %, `drag-copy` 1.3 % and `-dropped` 0.6 %, `link-dragged-in` 1.0 % (the page's
+  (both on the next Space; GPUI's preview no longer floats over the page; the rest was the row's tooltip AppKit
+  showed there during the drag, which a drag now suppresses in AppKit too, checked by a unit test, the step not run
+  again against a rebuilt copy) and `-dropped` 0.1 %, `drag-copy` 1.3 % and `-dropped` 0.6 %, `link-dragged-in` 1.0 % (the page's
   link carried into the sidebar opens there in both). `drag-to-pinned` records the drop (`record_release`): the
   landing ends 100 ms after the release in AppKit and 117 ms in GPUI. Autoscroll and files are unit-tested only (the
   fixture's list does not scroll; no file drag from another app in the run). Left: dragging several tabs and folders
