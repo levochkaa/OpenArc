@@ -542,3 +542,53 @@ char* oa_native_html_note_paragraphs(const uint8_t* bytes, size_t length) {
     return OpenArcCommandsCopyString([[NSString alloc] initWithData:json encoding:NSUTF8StringEncoding]);
   }
 }
+
+// MARK: Tooltips
+
+/// Gives the text of each tooltip rectangle a view holds for one group of controls.
+@interface OpenArcToolTipOwner : NSObject
+@property(nonatomic, strong) NSMutableDictionary<NSNumber*, NSString*>* texts;
+@end
+
+@implementation OpenArcToolTipOwner
+- (NSString*)view:(NSView*)view stringForToolTip:(NSToolTipTag)tag point:(NSPoint)point userData:(void*)data {
+  (void)view;
+  (void)point;
+  (void)data;
+  return self.texts[@(tag)] ?: @"";
+}
+@end
+
+/// The system's tooltips over parts of the view: `count` rectangles (x, y, width, height from the view's top left,
+/// in points) with their texts, a line each, for one `group` of controls, replacing the group's earlier ones, as
+/// an AppKit view's `toolTip` shows them.
+void oa_native_set_tool_tips(void* view, const char* group, const double* rects, const char* texts, int count) {
+  static NSMapTable<NSView*, NSMutableDictionary<NSString*, OpenArcToolTipOwner*>*>* owners;
+  if (owners == nil) {
+    owners = [NSMapTable weakToStrongObjectsMapTable];
+  }
+  NSView* target = (__bridge NSView*)view;
+  NSMutableDictionary<NSString*, OpenArcToolTipOwner*>* groups = [owners objectForKey:target];
+  if (groups == nil) {
+    groups = [NSMutableDictionary dictionary];
+    [owners setObject:groups forKey:target];
+  }
+  NSString* name = @(group ?: "");
+  OpenArcToolTipOwner* owner = groups[name];
+  if (owner == nil) {
+    owner = [[OpenArcToolTipOwner alloc] init];
+    owner.texts = [NSMutableDictionary dictionary];
+    groups[name] = owner;
+  }
+  for (NSNumber* tag in owner.texts.allKeys) {
+    [target removeToolTip:tag.integerValue];
+  }
+  [owner.texts removeAllObjects];
+  NSArray<NSString*>* lines = [@(texts ?: "") componentsSeparatedByString:@"\n"];
+  for (int index = 0; index < count && index < (int)lines.count; index++) {
+    const double* rect = rects + index * 4;
+    CGFloat y = target.isFlipped ? rect[1] : target.bounds.size.height - rect[1] - rect[3];
+    NSToolTipTag tag = [target addToolTipRect:NSMakeRect(rect[0], y, rect[2], rect[3]) owner:owner userData:NULL];
+    owner.texts[@(tag)] = lines[index];
+  }
+}

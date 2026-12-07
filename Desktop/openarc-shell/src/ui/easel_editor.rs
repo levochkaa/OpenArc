@@ -1119,6 +1119,8 @@ pub struct EaselView {
     pub size: gpui::Size<Pixels>,
     /// The share panel's bounds in the window, as last laid out.
     share_bounds: Rc<std::cell::Cell<Bounds<Pixels>>>,
+    /// The tools' tooltips as this frame laid them out, and as the system last took them.
+    tool_tips: Rc<std::cell::RefCell<(Vec<([f64; 4], String)>, Vec<([f64; 4], String)>)>>,
     focus: FocusHandle,
     text_focus: FocusHandle,
     scroll: ScrollHandle,
@@ -1164,6 +1166,8 @@ struct LivePage {
     url: String,
     page: PageId,
     surface: PageSurface,
+    /// The pinch's zoom its view shows at, which magnifies the page as laid out at 1x.
+    scale: f32,
 }
 
 /// The browser a page's answer is asked as, for a card's title, summary and picture.
@@ -1204,6 +1208,7 @@ impl EaselView {
             offers_title,
             images: HashMap::new(),
             share_bounds: Rc::default(),
+            tool_tips: Rc::default(),
             images_revision,
             typing_layout: None,
             zoom: 1.,
@@ -1296,7 +1301,7 @@ impl EaselView {
                 unsafe { engine.create_page_in_profile(surface.parent(), size, &url, false, profile_path.as_deref()) };
             let Some(page) = page else { continue };
             surface.set_page(page, engine.clone());
-            self.live_pages.insert(id, LivePage { url, page, surface });
+            self.live_pages.insert(id, LivePage { url, page, surface, scale: 1. });
         }
     }
 
@@ -2912,7 +2917,45 @@ impl EaselView {
 
     // MARK: Elements
 
+    /// Where a tool's button is, for its tooltip.
+    fn tool_tip(&self, text: String) -> impl IntoElement {
+        let tips = self.tool_tips.clone();
+        canvas(
+            move |bounds, _, _| {
+                let rect = [bounds.origin.x, bounds.origin.y, bounds.size.width, bounds.size.height]
+                    .map(|value| f64::from(f32::from(value)));
+                tips.borrow_mut().0.push((rect, text));
+            },
+            |_, _, _, _| (),
+        )
+        .absolute()
+        .inset_0()
+    }
+
+    /// Hands the tools' tooltips to the system once laid out, when they moved or changed: the Mac app's tools
+    /// show the system's tooltip, "Select (V)".
+    fn tool_tips_applier(&self) -> impl IntoElement {
+        let tips = self.tool_tips.clone();
+        canvas(
+            |_, _, _| (),
+            move |_, _, window, _| {
+                let mut tips = tips.borrow_mut();
+                let laid_out = std::mem::take(&mut tips.0);
+                if laid_out != tips.1
+                    && let Some(view) = crate::platform::native_view(window)
+                {
+                    // SAFETY: the window's own view, on the main thread.
+                    unsafe { openarc_native::commands::set_tool_tips(view, "easel-tools", &laid_out) };
+                    tips.1 = laid_out;
+                }
+            },
+        )
+        .absolute()
+        .size(px(0.))
+    }
+
     fn render_toolbar(&self, dark: bool, cx: &mut Context<Self>) -> impl IntoElement {
+        self.tool_tips.borrow_mut().0.clear();
         let tool = self.editor.as_ref().map_or(Tool::Pointer, |editor| editor.tool);
         let mut panel = panel("browser.easel.toolbar", dark)
             .role(Role::Toolbar)
@@ -2929,10 +2972,11 @@ impl EaselView {
                 tool_button(
                     format!("browser.easel.tool.{}", candidate.name()),
                     candidate.symbol(),
-                    &tooltip,
+                    title,
                     candidate == tool,
                     dark,
                 )
+                .child(self.tool_tip(tooltip))
                 .left(px(x))
                 .when(shows_key, |button| {
                     button.child(
@@ -2960,6 +3004,7 @@ impl EaselView {
                 false,
                 dark,
             )
+            .child(self.tool_tip("Capture Part of a Page".to_owned()))
             .left(px(x + 5.))
             .on_click(cx.listener(|_, _, _, cx| cx.emit(EaselEvent::Capture))),
         )
@@ -2972,6 +3017,7 @@ impl EaselView {
             .w(px(PANEL_HEIGHT))
             .child(
                 tool_button("browser.easel.share".to_owned(), "person.crop.circle.badge.plus", "Share", false, dark)
+                    .child(self.tool_tip("Share".to_owned()))
                     .left(px(3.))
                     .on_click(cx.listener(|this, event: &gpui::ClickEvent, window, cx| {
                         let position = event.position();
@@ -2992,13 +3038,18 @@ impl EaselView {
     ) -> impl IntoElement {
         let current = editor::shape_of(object).map(|shape| shape.color);
         let (width, height) = (24. + 6. * DOT_PITCH - (DOT_PITCH - DOT), 20. + 2. * DOT_PITCH - (DOT_PITCH - DOT));
+        // Laid out as at 1x, then grown with a pinch's zoom as the canvas the Mac app's picker sits on.
+        let z = self.zoom;
         let rect = self.view_rect(object.frame);
-        let mut x = f32::from(rect.center().x) - width / 2.;
-        let mut y = f32::from(rect.top()) - 10. - height;
+        let (center, top, bottom) =
+            (f32::from(rect.center().x) / z, f32::from(rect.top()) / z, f32::from(rect.bottom()) / z);
+        let mut x = center - width / 2.;
+        let mut y = top - 10. - height;
         if y < 4. {
-            y = f32::from(rect.bottom()) + 10.;
+            y = bottom + 10.;
         }
         x = x.min((f32::from(self.size.width) - width - 4.).max(4.)).max(4.);
+        let (x, y, width, height) = (x * z, y * z, width * z, height * z);
         let mut picker = div()
             .id("browser.easel.color-picker")
             .role(Role::Group)
@@ -3008,12 +3059,12 @@ impl EaselView {
             .top(px(y))
             .w(px(width))
             .h(px(height))
-            .rounded(px(8.))
+            .rounded(px(8. * z))
             .bg(if dark { gpui::black() } else { gpui::white() })
             .when(!dark, |picker| picker.border_1().border_color(gpui::hsla(0., 0., 0., 0.08)))
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation());
         for (row, colors) in core::PICKER_ROWS.iter().enumerate() {
-            let row_width = colors.len() as f32 * DOT_PITCH - (DOT_PITCH - DOT);
+            let row_width = (colors.len() as f32 * DOT_PITCH - (DOT_PITCH - DOT)) * z;
             let start = (width - row_width) / 2.;
             for (column, choice) in colors.iter().copied().enumerate() {
                 let fill_color = color(core::color_rgb(choice, palette, dark), 1.);
@@ -3022,7 +3073,7 @@ impl EaselView {
                     0.299 * rgba.r + 0.587 * rgba.g + 0.114 * rgba.b > 0.6
                 };
                 let check = (current == Some(choice)).then(|| {
-                    let mark = symbol("checkmark", 8., Weight::Bold);
+                    let mark = symbol("checkmark", 8. * z, Weight::Bold);
                     svg().path(mark.path).w(mark.size.width).h(mark.size.height).text_color(if light {
                         gpui::black()
                     } else {
@@ -3035,9 +3086,9 @@ impl EaselView {
                         .id(SharedString::from(format!("browser.easel.color.{column}.{row}")))
                         .absolute()
                         // The picker's border takes no room in AppKit; here it is inside the panel.
-                        .left(px(start + column as f32 * DOT_PITCH - if dark { 0. } else { 1. }))
-                        .top(px(10. + row as f32 * DOT_PITCH - if dark { 0. } else { 1. }))
-                        .size(px(DOT))
+                        .left(px(start + column as f32 * DOT_PITCH * z - if dark { 0. } else { 1. }))
+                        .top(px((10. + row as f32 * DOT_PITCH) * z - if dark { 0. } else { 1. }))
+                        .size(px(DOT * z))
                         .rounded_full()
                         .bg(fill_color)
                         .when(ringed, |dot| dot.border_1().border_color(gpui::hsla(0., 0., 0.5, 0.4)))
@@ -3069,15 +3120,17 @@ impl EaselView {
         dark: bool,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
+        // Laid out as at 1x, then grown with a pinch's zoom as the canvas the Mac app's menu sits on.
+        let z = self.zoom;
         let rect = self.view_rect(object.frame);
-        let x = (f32::from(rect.left()) - 10. - 28.).max(4.);
-        let y = f32::from(rect.top()) - 4.;
+        let x = (f32::from(rect.left()) / z - 10. - 28.).max(4.) * z;
+        let y = (f32::from(rect.top()) / z - 4.) * z;
         let can_grow = core::step_style(text.style, true).is_some();
         let can_shrink = core::step_style(text.style, false).is_some();
         let tint = label(dark);
         let dim = Hsla { a: tint.a * 0.3, ..tint };
         let glyph = |name: &str, enabled: bool| {
-            let mark = symbol(name, 13., Weight::Regular);
+            let mark = symbol(name, 13. * z, Weight::Regular);
             svg().path(mark.path).w(mark.size.width).h(mark.size.height).text_color(if enabled { tint } else { dim })
         };
         let button = |id: &'static str, title: &'static str, top: f32| {
@@ -3088,9 +3141,9 @@ impl EaselView {
                 .aria_label(title)
                 .absolute()
                 .left(px(0.))
-                .top(px(top))
-                .w(px(28.))
-                .h(px(26.))
+                .top(px(top * z))
+                .w(px(28. * z))
+                .h(px(26. * z))
                 .flex()
                 .items_center()
                 .justify_center()
@@ -3101,9 +3154,9 @@ impl EaselView {
             .absolute()
             .left(px(x))
             .top(px(y))
-            .w(px(28.))
-            .h(px(84.))
-            .rounded(px(6.))
+            .w(px(28. * z))
+            .h(px(84. * z))
+            .rounded(px(6. * z))
             .bg(if dark { gpui::black() } else { gpui::white() })
             .when(!dark, |menu| menu.border_1().border_color(gpui::hsla(0., 0., 0., 0.08)))
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
@@ -3116,7 +3169,7 @@ impl EaselView {
             ))
             .child(
                 button("browser.easel.text.font", "Change Font", 29.)
-                    .text_size(px(13.))
+                    .text_size(px(13. * z))
                     .font_family(SERIF_FAMILY)
                     .text_color(tint)
                     .child("Aa")
@@ -3373,6 +3426,14 @@ impl Render for EaselView {
         let scale = self.scale();
         let height = self.canvas_height();
         let width = self.size.width * self.zoom;
+        // A pinch magnifies each live page as the Mac app magnifies its web view: laid out at 1x, shown larger.
+        let zoom = self.zoom;
+        for live in self.live_pages.values_mut() {
+            if live.scale != zoom {
+                live.scale = zoom;
+                live.surface.set_scale(zoom, cx);
+            }
+        }
         // Each live link card's page, under its bar.
         let live_pages: Vec<gpui::AnyElement> = self
             .document()
@@ -3389,8 +3450,8 @@ impl Render for EaselView {
                                 .absolute()
                                 .left(rect.left())
                                 .top(rect.top() + bar)
-                                .w(rect.size.width)
-                                .h((rect.size.height - bar).max(px(1.)))
+                                .w(rect.size.width / zoom)
+                                .h(((rect.size.height - bar) / zoom).max(px(1.)))
                                 .child(live.surface.element())
                                 .into_any_element(),
                         )
@@ -3570,5 +3631,6 @@ impl Render for EaselView {
             )
             .child(self.render_toolbar(dark, cx))
             .child(self.render_share(dark, cx))
+            .child(self.tool_tips_applier())
     }
 }

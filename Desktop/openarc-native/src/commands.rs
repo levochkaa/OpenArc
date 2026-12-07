@@ -60,6 +60,13 @@ mod ffi {
         pub fn oa_native_alert_sheet(view: *mut c_void, title: *const c_char, message: *const c_char);
         pub fn oa_native_set_file_dates(path: *const c_char, created: f64, modified: f64);
         pub fn oa_native_html_note_paragraphs(bytes: *const u8, length: usize) -> *mut c_char;
+        pub fn oa_native_set_tool_tips(
+            view: *mut c_void,
+            group: *const c_char,
+            rects: *const f64,
+            texts: *const c_char,
+            count: i32,
+        );
         pub fn oa_native_handle_spelling_panel(
             handler: extern "C" fn(*mut c_void, i32, *const c_char),
             context: *mut c_void,
@@ -524,6 +531,27 @@ pub fn html_note_paragraphs(data: &[u8]) -> Option<String> {
         let _ = data;
         None
     }
+}
+
+/// The system's tooltips over parts of the view holding `view`'s window content: each rectangle (x, y, width,
+/// height from its top left, in points) with its text, for one `group` of controls, in place of the group's earlier
+/// ones, as an AppKit view's `toolTip` shows them.
+///
+/// # Safety
+///
+/// `view` must be a live NSView, on the main thread.
+pub unsafe fn set_tool_tips(view: *mut std::ffi::c_void, group: &str, tips: &[([f64; 4], String)]) {
+    #[cfg(target_os = "macos")]
+    {
+        let rects: Vec<f64> = tips.iter().flat_map(|(rect, _)| rect.iter().copied()).collect();
+        let texts = c(&tips.iter().map(|(_, text)| text.replace('\n', " ")).collect::<Vec<_>>().join("\n"));
+        // SAFETY: the caller vouches for `view`; the buffers live through the call, which copies them.
+        unsafe {
+            ffi::oa_native_set_tool_tips(view, c(group).as_ptr(), rects.as_ptr(), texts.as_ptr(), tips.len() as i32)
+        }
+    }
+    #[cfg(not(target_os = "macos"))]
+    let _ = (view, group, tips);
 }
 
 /// The system's version as Copy OpenArc Info writes it, such as "Version 26.1 (Build 25B78)".
