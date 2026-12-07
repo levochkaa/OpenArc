@@ -17,8 +17,9 @@ use gpui::{App, RenderImage, Rgba, SharedString};
 pub const SIDE: f32 = 17.;
 /// Room around the icon the open panels reach into: the image is `SIDE + 2 * MARGIN` across.
 pub const MARGIN: f32 = 4.;
-/// Drawn steps between flat (0) and open (1).
-const STEPS: f32 = 24.;
+/// Drawn steps between flat (0) and open (1): fine enough that the swing's slow end moves on every frame, as the
+/// AppKit icon's transform does, instead of holding a step and jumping to the last.
+const STEPS: f32 = 96.;
 
 type Matrix = [[f64; 4]; 4];
 
