@@ -5240,25 +5240,8 @@ enum BrowserWindowMode: Equatable {
     /// The person's latest searches with the search engine, newest first and
     /// each once: the text of its results pages in the history.
     func recentSearches(maximumCount: Int) -> [String] {
-        guard !isIncognito, let template = navigationResolver.resolve("openarcrecentsearch")?.resolvedURLString,
-              let marker = template.range(of: "openarcrecentsearch"),
-              let parameter = URLComponents(string: template)?.queryItems?
-                .first(where: { $0.value == "openarcrecentsearch" })?
-                .name
-        else { return [] }
-        let prefix = String(template[..<marker.lowerBound])
-        let resultsPrefix = prefix.firstIndex(of: "?").map { String(prefix[...$0]) } ?? prefix
-        var seen = Set<String>()
-        return historyStore.recentSuggestions(withURLPrefix: resultsPrefix, maximumCount: maximumCount * 3)
-            .compactMap { page in
-                URLComponents(string: page.resolvedURLString)?.queryItems?
-                    .first { $0.name == parameter }?
-                    .value?
-                    .trimmingCharacters(in: .whitespacesAndNewlines)
-            }
-            .filter { !$0.isEmpty && seen.insert($0.lowercased()).inserted }
-            .prefix(maximumCount)
-            .map(\.self)
+        guard !isIncognito else { return [] }
+        return historyStore.recentSearches(engine: navigationResolver.searchEngine, maximumCount: maximumCount)
     }
 
     /// The tabs in the order a core move gives, with the moved tabs' new places.

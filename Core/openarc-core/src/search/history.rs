@@ -18,7 +18,8 @@ use super::text::{address_text, page_title};
 use crate::import::CoreSearchDocument;
 use crate::import::foundation as f;
 use crate::sync::json::{Format, Json, Object};
-use crate::web::components::UrlComponents;
+use crate::web::components::{UrlComponents, percent_decode};
+use crate::web::search_engine::CoreSearchEngine;
 
 const MAXIMUM_INDEXED_PAGES: usize = 50_000;
 const MAXIMUM_SESSION_PAGES: usize = 500;
@@ -602,6 +603,24 @@ impl CoreHistoryStore {
         self.with_icons(pages)
     }
 
+    /// The latest searches with `engine`, newest first and each once whatever its case: the search text of the
+    /// engine's results pages in the history, as the command bar's magnifier menu lists them.
+    pub fn recent_searches(&self, engine: CoreSearchEngine, maximum: u32) -> Vec<String> {
+        let (_, _, parameter) = engine.results_page();
+        let prefix = crate::web::search_engine::search_results_prefix(engine);
+        let mut seen = HashSet::new();
+        self.recent_suggestions_with_prefix(prefix, maximum.saturating_mul(3))
+            .into_iter()
+            .filter_map(|page| {
+                let items = UrlComponents::parse(&page.url_string)?.percent_encoded_query_items()?;
+                let value = items.into_iter().find(|item| item.name == parameter)?.value?;
+                Some(percent_decode(&value, &[])?.trim().to_owned())
+            })
+            .filter(|text| !text.is_empty() && seen.insert(text.to_lowercase()))
+            .take(maximum as usize)
+            .collect()
+    }
+
     /// Keeps pages from another browser searchable beside this one's history.
     pub fn import_documents(&self, documents: Vec<CoreSearchDocument>) {
         let Some(file) = self.imported_file() else { return };
@@ -793,6 +812,29 @@ mod tests {
         let titles: Vec<String> = store.recent_suggestions(5).into_iter().map(|page| page.title).collect();
         assert_eq!(titles, ["Newer", "Older"]);
         drop(engine);
+        let _ = fs::remove_dir_all(&directory);
+    }
+
+    #[test]
+    fn recent_searches_read_the_engines_results_pages() {
+        let directory = std::env::temp_dir().join(format!("openarc-recent-searches-{}", std::process::id()));
+        fs::create_dir_all(&directory).unwrap();
+        let store = CoreHistoryStore::new(vec![directory.to_string_lossy().into_owned()]);
+        for (title, url) in [
+            ("rust - Google Search", "https://www.google.com/search?q=rust"),
+            ("Example", "https://example.com/?q=elsewhere"),
+            ("Rust - Google Search", "https://www.google.com/search?q=Rust&hl=en"),
+            ("c++ & go - Google Search", "https://www.google.com/search?q=c++%20%26%20go"),
+            ("weather - DuckDuckGo", "https://duckduckgo.com/?q=weather"),
+        ] {
+            store.note_visit(title.to_owned(), url.to_owned());
+        }
+        let searches = store.recent_searches(CoreSearchEngine::Google, 8);
+        assert_eq!(searches.len(), 2);
+        assert!(searches.contains(&"c++ & go".to_owned()));
+        assert!(searches.iter().any(|text| text.eq_ignore_ascii_case("rust")));
+        assert_eq!(store.recent_searches(CoreSearchEngine::DuckDuckGo, 8), vec!["weather".to_owned()]);
+        assert!(store.recent_searches(CoreSearchEngine::Google, 0).is_empty());
         let _ = fs::remove_dir_all(&directory);
     }
 }

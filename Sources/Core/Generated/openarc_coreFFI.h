@@ -944,6 +944,11 @@ RustBuffer uniffi_openarc_core_fn_method_corehistorystore_pages(uint64_t ptr, Ru
 void uniffi_openarc_core_fn_method_corehistorystore_prepare_search_index(uint64_t ptr, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_METHOD_COREHISTORYSTORE_RECENT_SEARCHES
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_METHOD_COREHISTORYSTORE_RECENT_SEARCHES
+RustBuffer uniffi_openarc_core_fn_method_corehistorystore_recent_searches(uint64_t ptr, RustBuffer engine, uint32_t maximum, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_METHOD_COREHISTORYSTORE_RECENT_SUGGESTIONS
 #define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_METHOD_COREHISTORYSTORE_RECENT_SUGGESTIONS
 RustBuffer uniffi_openarc_core_fn_method_corehistorystore_recent_suggestions(uint64_t ptr, uint32_t maximum, RustCallStatus *_Nonnull out_status
@@ -2031,6 +2036,11 @@ RustBuffer uniffi_openarc_core_fn_func_core_bookmark_normalized_text(RustBuffer 
 RustBuffer uniffi_openarc_core_fn_func_core_bookmark_normalized_url(RustBuffer url, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_BOOKMARKS_MATCHING
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_BOOKMARKS_MATCHING
+RustBuffer uniffi_openarc_core_fn_func_core_bookmarks_matching(RustBuffer items, RustBuffer query, uint32_t maximum, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_BOOST_CANDIDATE_HOSTS
 #define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_BOOST_CANDIDATE_HOSTS
 RustBuffer uniffi_openarc_core_fn_func_core_boost_candidate_hosts(RustBuffer host, RustCallStatus *_Nonnull out_status
@@ -2223,6 +2233,11 @@ RustBuffer uniffi_openarc_core_fn_func_core_command_bar_duplicate_key(RustBuffer
 #ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_COMMAND_BAR_FIELD_TEXT
 #define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_COMMAND_BAR_FIELD_TEXT
 RustBuffer uniffi_openarc_core_fn_func_core_command_bar_field_text(RustBuffer suggestion, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_COMMAND_BAR_GROUP_TARGET
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_COMMAND_BAR_GROUP_TARGET
+uint32_t uniffi_openarc_core_fn_func_core_command_bar_group_target(RustBuffer groups, uint32_t current, int8_t forward, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_COMMAND_BAR_INLINE_COMPLETION_SUFFIX
@@ -3320,6 +3335,26 @@ int8_t uniffi_openarc_core_fn_func_core_page_engine_is_streaming_site(RustBuffer
 #ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_PAGE_ENGINE_SITE
 #define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_PAGE_ENGINE_SITE
 RustBuffer uniffi_openarc_core_fn_func_core_page_engine_site(RustBuffer url_string, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_PAGE_HIGHLIGHTS_ADD
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_PAGE_HIGHLIGHTS_ADD
+RustBuffer uniffi_openarc_core_fn_func_core_page_highlights_add(RustBuffer data, RustBuffer text, RustBuffer url, RustBuffer note_id, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_PAGE_HIGHLIGHTS_KEY
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_PAGE_HIGHLIGHTS_KEY
+RustBuffer uniffi_openarc_core_fn_func_core_page_highlights_key(RustBuffer url, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_PAGE_HIGHLIGHTS_NOTE
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_PAGE_HIGHLIGHTS_NOTE
+RustBuffer uniffi_openarc_core_fn_func_core_page_highlights_note(RustBuffer data, RustBuffer url, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_PAGE_HIGHLIGHTS_TEXTS
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_PAGE_HIGHLIGHTS_TEXTS
+RustBuffer uniffi_openarc_core_fn_func_core_page_highlights_texts(RustBuffer data, RustBuffer url, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_COMPARABLE_PINNED_URL
@@ -4554,9 +4589,19 @@ RustBuffer uniffi_openarc_core_fn_func_core_resolve_navigation(RustBuffer input,
 RustBuffer uniffi_openarc_core_fn_func_core_sync_owner_base_url(RustBuffer text, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_SEARCH_RESULTS_PREFIX
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_SEARCH_RESULTS_PREFIX
+RustBuffer uniffi_openarc_core_fn_func_core_search_results_prefix(RustBuffer engine, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_SEARCH_URL
 #define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_SEARCH_URL
 RustBuffer uniffi_openarc_core_fn_func_core_search_url(RustBuffer engine, RustBuffer query, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_SEARCHED_TEXT
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_SEARCHED_TEXT
+RustBuffer uniffi_openarc_core_fn_func_core_searched_text(RustBuffer engine, RustBuffer url, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_FN_FUNC_CORE_REMOVE_TRACKING_PARAMETERS
@@ -5172,6 +5217,12 @@ uint16_t uniffi_openarc_core_checksum_func_core_bookmark_normalized_url(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_BOOKMARKS_MATCHING
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_BOOKMARKS_MATCHING
+uint16_t uniffi_openarc_core_checksum_func_core_bookmarks_matching(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_BOOST_CANDIDATE_HOSTS
 #define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_BOOST_CANDIDATE_HOSTS
 uint16_t uniffi_openarc_core_checksum_func_core_boost_candidate_hosts(void
@@ -5397,6 +5448,12 @@ uint16_t uniffi_openarc_core_checksum_func_core_command_bar_duplicate_key(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_COMMAND_BAR_FIELD_TEXT
 #define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_COMMAND_BAR_FIELD_TEXT
 uint16_t uniffi_openarc_core_checksum_func_core_command_bar_field_text(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_COMMAND_BAR_GROUP_TARGET
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_COMMAND_BAR_GROUP_TARGET
+uint16_t uniffi_openarc_core_checksum_func_core_command_bar_group_target(void
     
 );
 #endif
@@ -6699,6 +6756,30 @@ uint16_t uniffi_openarc_core_checksum_func_core_page_engine_is_streaming_site(vo
 #ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_PAGE_ENGINE_SITE
 #define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_PAGE_ENGINE_SITE
 uint16_t uniffi_openarc_core_checksum_func_core_page_engine_site(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_PAGE_HIGHLIGHTS_ADD
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_PAGE_HIGHLIGHTS_ADD
+uint16_t uniffi_openarc_core_checksum_func_core_page_highlights_add(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_PAGE_HIGHLIGHTS_KEY
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_PAGE_HIGHLIGHTS_KEY
+uint16_t uniffi_openarc_core_checksum_func_core_page_highlights_key(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_PAGE_HIGHLIGHTS_NOTE
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_PAGE_HIGHLIGHTS_NOTE
+uint16_t uniffi_openarc_core_checksum_func_core_page_highlights_note(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_PAGE_HIGHLIGHTS_TEXTS
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_PAGE_HIGHLIGHTS_TEXTS
+uint16_t uniffi_openarc_core_checksum_func_core_page_highlights_texts(void
     
 );
 #endif
@@ -8166,9 +8247,21 @@ uint16_t uniffi_openarc_core_checksum_func_core_sync_owner_base_url(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_SEARCH_RESULTS_PREFIX
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_SEARCH_RESULTS_PREFIX
+uint16_t uniffi_openarc_core_checksum_func_core_search_results_prefix(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_SEARCH_URL
 #define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_SEARCH_URL
 uint16_t uniffi_openarc_core_checksum_func_core_search_url(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_SEARCHED_TEXT
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_FUNC_CORE_SEARCHED_TEXT
+uint16_t uniffi_openarc_core_checksum_func_core_searched_text(void
     
 );
 #endif
@@ -8601,6 +8694,12 @@ uint16_t uniffi_openarc_core_checksum_method_corehistorystore_pages(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_METHOD_COREHISTORYSTORE_PREPARE_SEARCH_INDEX
 #define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_METHOD_COREHISTORYSTORE_PREPARE_SEARCH_INDEX
 uint16_t uniffi_openarc_core_checksum_method_corehistorystore_prepare_search_index(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_METHOD_COREHISTORYSTORE_RECENT_SEARCHES
+#define UNIFFI_FFIDEF_UNIFFI_OPENARC_CORE_CHECKSUM_METHOD_COREHISTORYSTORE_RECENT_SEARCHES
+uint16_t uniffi_openarc_core_checksum_method_corehistorystore_recent_searches(void
     
 );
 #endif

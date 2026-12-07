@@ -15,6 +15,9 @@ protocol BrowserHistorySearching {
     /// Recent pages whose address starts with `prefix`, latest first, one per title:
     /// a site search's earlier results, listed under its chip.
     func recentSuggestions(withURLPrefix prefix: String, maximumCount: Int) -> [BrowserCommandSuggestion]
+    /// The latest searches with `engine`, newest first, each once: what the
+    /// command bar's magnifier menu lists.
+    func recentSearches(engine: BrowserSearchEngine, maximumCount: Int) -> [String]
     /// Reads the history into memory, so typing doesn't wait for the disk.
     func prepareSearchIndex()
     /// Keeps pages from another browser searchable beside this one's history.
@@ -50,6 +53,7 @@ extension BrowserHistorySearching {
     func noteVisit(title _: String, urlString _: String) {}
     func recentSuggestions(maximumCount _: Int) -> [BrowserCommandSuggestion] { [] }
     func recentSuggestions(withURLPrefix _: String, maximumCount _: Int) -> [BrowserCommandSuggestion] { [] }
+    func recentSearches(engine _: BrowserSearchEngine, maximumCount _: Int) -> [String] { [] }
     func prepareSearchIndex() {}
     func importDocuments(_: [BrowserSearchDocument]) {}
 }
@@ -91,6 +95,11 @@ final class BrowserChromiumHistoryStore: BrowserHistorySearching, Sendable {
     func recentSuggestions(withURLPrefix prefix: String, maximumCount: Int) -> [BrowserCommandSuggestion] {
         guard maximumCount > 0 else { return [] }
         return core.recentSuggestionsWithPrefix(prefix: prefix, maximum: UInt32(maximumCount)).map(Self.suggestion)
+    }
+
+    func recentSearches(engine: BrowserSearchEngine, maximumCount: Int) -> [String] {
+        guard maximumCount > 0 else { return [] }
+        return core.recentSearches(engine: engine.coreEngine, maximum: UInt32(maximumCount))
     }
 
     func importDocuments(_ documents: [BrowserSearchDocument]) {

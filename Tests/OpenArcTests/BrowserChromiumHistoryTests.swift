@@ -60,6 +60,24 @@ import Testing
     )
 }
 
+@Test func chromiumHistoryListsTheLatestSearchesOfTheEngine() throws {
+    let harness = try ChromiumHistoryHarness()
+    defer { harness.cleanup() }
+    for (url, title, time) in [
+        ("https://www.google.com/search?q=rust", "rust - Google Search", 3),
+        ("https://www.google.com/search?q=c++%20%26%20go", "c++ & go - Google Search", 5),
+        ("https://www.google.com/search?q=RUST&hl=en", "RUST - Google Search", 4),
+        ("https://duckduckgo.com/?q=weather", "weather at DuckDuckGo", 6),
+        ("https://example.com/search?q=elsewhere", "Elsewhere", 7),
+    ] {
+        try harness.insertHistory(urlString: url, title: title, visitCount: 1, typedCount: 0, lastVisitTime: time)
+    }
+    let store = BrowserChromiumHistoryStore(profileDirectoryCandidates: [harness.profileDirectoryURL])
+    #expect(store.recentSearches(engine: .google, maximumCount: 8) == ["c++ & go", "RUST"], "Each once, newest first")
+    #expect(store.recentSearches(engine: .duckDuckGo, maximumCount: 8) == ["weather"])
+    #expect(store.recentSearches(engine: .google, maximumCount: 1) == ["c++ & go"])
+}
+
 @Test func chromiumHistoryGivesSavedIconsOfPagesThatAreNotOpen() throws {
     let harness = try ChromiumHistoryHarness()
     defer { harness.cleanup() }

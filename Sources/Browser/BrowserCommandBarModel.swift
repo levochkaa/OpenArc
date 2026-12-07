@@ -417,21 +417,12 @@ struct BrowserCommandBarAnswer: Equatable {
     /// group, as pages, searches and commands come in turn.
     func moveSelectionToGroup(forward: Bool) {
         guard !suggestions.isEmpty else { return }
-        let groups = suggestions.map(\.listGroup)
-        let current = min(selectedSuggestionIndex ?? 0, suggestions.count - 1)
-        let start = (0...current).last { $0 == 0 || groups[$0 - 1] != groups[$0] } ?? 0
-        var target: Int?
-        if forward {
-            target = suggestions.indices.first { $0 > current && groups[$0 - 1] != groups[$0] }
-                ?? suggestions.count - 1
-        } else if current != start {
-            target = start
-        } else if start > 0 {
-            let previous = start - 1
-            target = (0...previous).last { $0 == 0 || groups[$0 - 1] != groups[$0] } ?? 0
-        } else {
-            target = 0
-        }
+        // The Rust core (`command_bar`) picks the row.
+        let target = Int(coreCommandBarGroupTarget(
+            groups: suggestions.map { UInt32($0.listGroup) },
+            current: UInt32(selectedSuggestionIndex ?? 0),
+            forward: forward,
+        ))
         selectionWasChosen = true
         selectedSuggestionIndex = target
     }

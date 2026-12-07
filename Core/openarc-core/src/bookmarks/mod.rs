@@ -815,6 +815,32 @@ impl CoreBookmarkStore {
     }
 }
 
+/// The bookmarks among `items` and in their folders whose title or address holds `query`, in the bar's order, at
+/// most `maximum`: what the command bar lists for typed text.
+#[uniffi::export(name = "core_bookmarks_matching")]
+pub fn bookmarks_matching(items: Vec<CoreBookmarkItem>, query: String, maximum: u32) -> Vec<CoreBookmarkItem> {
+    fn collect(items: Vec<CoreBookmarkItem>, query: &str, maximum: usize, found: &mut Vec<CoreBookmarkItem>) {
+        for item in items {
+            if found.len() >= maximum {
+                return;
+            }
+            if item.is_folder {
+                collect(item.children, query, maximum, found);
+            } else if normalized_text(&item.title).contains(query)
+                || item.url_string.as_deref().is_some_and(|url| normalized_text(url).contains(query))
+            {
+                found.push(item);
+            }
+        }
+    }
+    let query = normalized_text(&query);
+    let mut found = Vec::new();
+    if !query.is_empty() {
+        collect(items, &query, maximum as usize, &mut found);
+    }
+    found
+}
+
 #[uniffi::export(name = "core_bookmark_normalized_url")]
 pub fn bookmark_normalized_url(url: String) -> String {
     normalized_url(&url)
@@ -823,4 +849,42 @@ pub fn bookmark_normalized_url(url: String) -> String {
 #[uniffi::export(name = "core_bookmark_normalized_text")]
 pub fn bookmark_normalized_text(text: String) -> String {
     normalized_text(&text)
+}
+
+#[cfg(test)]
+mod matching_tests {
+    use super::*;
+
+    fn bookmark(title: &str, url: &str) -> CoreBookmarkItem {
+        CoreBookmarkItem {
+            id: title.to_owned(),
+            is_folder: false,
+            title: title.to_owned(),
+            url_string: Some(url.to_owned()),
+            children: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn bookmarks_match_by_title_or_address_in_folders_too() {
+        let folder = CoreBookmarkItem {
+            id: "folder".to_owned(),
+            is_folder: true,
+            title: "Café".to_owned(),
+            url_string: None,
+            children: vec![bookmark("Résumé tips", "https://example.com/cv"), bookmark("Docs", "https://docs.rs")],
+        };
+        let items = vec![bookmark("News", "https://news.example.com"), folder];
+        let titles = |query: &str, maximum| {
+            bookmarks_matching(items.clone(), query.to_owned(), maximum)
+                .into_iter()
+                .map(|item| item.title)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(titles("resume", 9), ["Résumé tips"]);
+        assert_eq!(titles("EXAMPLE", 9), ["News", "Résumé tips"]);
+        assert_eq!(titles("example", 1), ["News"]);
+        assert!(titles("café", 9).is_empty(), "folders are not listed");
+        assert!(titles("  ", 9).is_empty());
+    }
 }

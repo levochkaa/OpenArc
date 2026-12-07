@@ -23,6 +23,9 @@ struct BrowserNavigationResolver {
 
     private let searchEngineProvider: () -> BrowserSearchEngine
 
+    /// The engine typed text is searched with now.
+    var searchEngine: BrowserSearchEngine { searchEngineProvider() }
+
     init(searchEngineProvider: @escaping () -> BrowserSearchEngine = { .google }) {
         self.searchEngineProvider = searchEngineProvider
     }

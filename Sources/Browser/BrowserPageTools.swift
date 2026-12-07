@@ -204,30 +204,8 @@ extension BrowserSearchEngine {
     /// The text a results page of this engine searched for, or nil for any
     /// other page.
     func searchedText(in urlString: String) -> String? {
-        let marker = "openarcsearchmarker"
-        guard let template = URLComponents(string: searchURLString(for: marker)),
-              let parameter = template.queryItems?.first(where: { $0.value == marker })?.name,
-              let page = URLComponents(string: urlString),
-              let templateHost = template.host?.lowercased(), let pageHost = page.host?.lowercased(),
-              Self.sameSearchHost(templateHost, pageHost), page.path == template.path
-        else { return nil }
-        // Forms send spaces as "+", which URLComponents leaves as they are.
-        let text = page.percentEncodedQueryItems?
-            .first { $0.name == parameter }?
-            .value?
-            .replacingOccurrences(of: "+", with: "%20")
-            .removingPercentEncoding?
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-        return text?.isEmpty == false ? text : nil
-    }
-
-    /// `www.google.com` and `www.google.de` are one engine.
-    private static func sameSearchHost(_ lhs: String, _ rhs: String) -> Bool {
-        func base(_ host: String) -> String {
-            let parts = host.split(separator: ".").filter { $0 != "www" }
-            return parts.first.map(String.init) ?? host
-        }
-        return lhs == rhs || base(lhs) == base(rhs)
+        // The Rust core (`web::search_engine`) reads it.
+        coreSearchedText(engine: coreEngine, url: urlString)
     }
 
     /// The engine whose results page this is, if any.

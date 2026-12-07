@@ -495,55 +495,37 @@ extension BrowserChromeModel {
 // MARK: - BrowserPageHighlights
 
 /// Highlighted text per page, found and marked again on each visit, with the
-/// note the highlights went to.
+/// note the highlights went to, kept as the Rust core (`page_highlights`)
+/// reads and writes them.
 @MainActor final class BrowserPageHighlights {
-    struct Page: Codable, Equatable {
-        var texts: [String]
-        var noteID: String?
-    }
-
     static let shared = BrowserPageHighlights()
 
     private static let key = "browser.pageHighlights"
-    private static let pageLimit = 500
 
     private let defaults: UserDefaults
-    private var pages: [String: Page]
+
+    private var stored: Data {
+        defaults.data(forKey: Self.key) ?? Data()
+    }
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
-        self.pages = defaults.data(forKey: Self.key)
-            .flatMap { try? JSONDecoder().decode([String: Page].self, from: $0) } ?? [:]
     }
 
     /// The page's address without its fragment, so a link to a highlight finds the page's highlights.
     static func pageKey(_ urlString: String) -> String {
-        guard var components = URLComponents(string: urlString) else { return urlString }
-        components.fragment = nil
-        return components.string ?? urlString
+        corePageHighlightsKey(url: urlString)
     }
 
     func texts(forURLString urlString: String) -> [String] {
-        pages[Self.pageKey(urlString)]?.texts ?? []
+        corePageHighlightsTexts(data: stored, url: urlString)
     }
 
     func noteID(forURLString urlString: String) -> String? {
-        pages[Self.pageKey(urlString)]?.noteID
+        corePageHighlightsNote(data: stored, url: urlString)
     }
 
     func add(_ text: String, urlString: String, noteID: String?) {
-        let key = Self.pageKey(urlString)
-        var page = pages[key] ?? Page(texts: [], noteID: nil)
-        if !page.texts.contains(text) {
-            page.texts.append(text)
-        }
-        page.noteID = noteID ?? page.noteID
-        pages[key] = page
-        if pages.count > Self.pageLimit, let oldest = pages.keys.sorted().first {
-            pages.removeValue(forKey: oldest)
-        }
-        if let data = try? JSONEncoder().encode(pages) {
-            defaults.set(data, forKey: Self.key)
-        }
+        defaults.set(corePageHighlightsAdd(data: stored, text: text, url: urlString, noteId: noteID), forKey: Self.key)
     }
 }

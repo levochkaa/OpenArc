@@ -2145,6 +2145,12 @@ public protocol CoreHistoryStoreProtocol: AnyObject, Sendable {
     func prepareSearchIndex() 
     
     /**
+     * The latest searches with `engine`, newest first and each once whatever its case: the search text of the
+     * engine's results pages in the history, as the command bar's magnifier menu lists them.
+     */
+    func recentSearches(engine: CoreSearchEngine, maximum: UInt32)  -> [String]
+    
+    /**
      * The pages to offer before anything is typed, latest first.
      */
     func recentSuggestions(maximum: UInt32)  -> [CoreHistorySuggestion]
@@ -2310,6 +2316,21 @@ open func prepareSearchIndex()  {try! rustCall() {
             self.uniffiCloneHandle(),uniffiCallStatus
     )
 }
+}
+    
+    /**
+     * The latest searches with `engine`, newest first and each once whatever its case: the search text of the
+     * engine's results pages in the history, as the command bar's magnifier menu lists them.
+     */
+open func recentSearches(engine: CoreSearchEngine, maximum: UInt32) -> [String]  {
+    return try!  FfiConverterSequenceString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_method_corehistorystore_recent_searches(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeCoreSearchEngine_lower(engine),
+        FfiConverterUInt32.lower(maximum),uniffiCallStatus
+    )
+})
 }
     
     /**
@@ -39840,6 +39861,20 @@ public func coreBookmarkNormalizedUrl(url: String) -> String  {
 })
 }
 /**
+ * The bookmarks among `items` and in their folders whose title or address holds `query`, in the bar's order, at
+ * most `maximum`: what the command bar lists for typed text.
+ */
+public func coreBookmarksMatching(items: [CoreBookmarkItem], query: String, maximum: UInt32) -> [CoreBookmarkItem]  {
+    return try!  FfiConverterSequenceTypeCoreBookmarkItem.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_bookmarks_matching(
+        FfiConverterSequenceTypeCoreBookmarkItem.lower(items),
+        FfiConverterString.lower(query),
+        FfiConverterUInt32.lower(maximum),uniffiCallStatus
+    )
+})
+}
+/**
  * The host, then each parent domain: `a.b.c`, `b.c`, `c`.
  */
 public func coreBoostCandidateHosts(host: String) -> [String]  {
@@ -40260,6 +40295,21 @@ public func coreCommandBarFieldText(suggestion: CoreCommandSuggestion) -> String
         uniffiCallStatus in
     uniffi_openarc_core_fn_func_core_command_bar_field_text(
         FfiConverterTypeCoreCommandSuggestion_lower(suggestion),uniffiCallStatus
+    )
+})
+}
+/**
+ * Command-Down and Command-Up in the list: the row to select from `current`, given each row's group (pages,
+ * searches, commands: rows of one group come together). Down goes to the next group's first row, or the last row
+ * in the last group; up to the first row of the current group, or the previous group's from its first row.
+ */
+public func coreCommandBarGroupTarget(groups: [UInt32], current: UInt32, forward: Bool) -> UInt32  {
+    return try!  FfiConverterUInt32.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_command_bar_group_target(
+        FfiConverterSequenceUInt32.lower(groups),
+        FfiConverterUInt32.lower(current),
+        FfiConverterBool.lower(forward),uniffiCallStatus
     )
 })
 }
@@ -42582,6 +42632,55 @@ public func corePageEngineSite(urlString: String) -> String?  {
         uniffiCallStatus in
     uniffi_openarc_core_fn_func_core_page_engine_site(
         FfiConverterString.lower(urlString),uniffiCallStatus
+    )
+})
+}
+/**
+ * The stored highlights with `text` added to the page at `url` (once), and its note when one is given.
+ */
+public func corePageHighlightsAdd(data: Data, text: String, url: String, noteId: String?) -> Data  {
+    return try!  FfiConverterData.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_page_highlights_add(
+        FfiConverterData.lower(data),
+        FfiConverterString.lower(text),
+        FfiConverterString.lower(url),
+        FfiConverterOptionString.lower(noteId),uniffiCallStatus
+    )
+})
+}
+/**
+ * The page's address without its fragment, so a link to a highlight finds the page's highlights.
+ */
+public func corePageHighlightsKey(url: String) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_page_highlights_key(
+        FfiConverterString.lower(url),uniffiCallStatus
+    )
+})
+}
+/**
+ * The note the page's highlights go to.
+ */
+public func corePageHighlightsNote(data: Data, url: String) -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_page_highlights_note(
+        FfiConverterData.lower(data),
+        FfiConverterString.lower(url),uniffiCallStatus
+    )
+})
+}
+/**
+ * The texts highlighted on the page at `url`, in the order they were marked.
+ */
+public func corePageHighlightsTexts(data: Data, url: String) -> [String]  {
+    return try!  FfiConverterSequenceString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_page_highlights_texts(
+        FfiConverterData.lower(data),
+        FfiConverterString.lower(url),uniffiCallStatus
     )
 })
 }
@@ -45277,6 +45376,18 @@ public func coreSyncOwnerBaseUrl(text: String) -> String?  {
 })
 }
 /**
+ * The start of the engine's results pages' addresses, up to their query (`https://www.google.com/search?`): the
+ * history's pages that start so are searches, not pages to list.
+ */
+public func coreSearchResultsPrefix(engine: CoreSearchEngine) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_search_results_prefix(
+        FfiConverterTypeCoreSearchEngine_lower(engine),uniffiCallStatus
+    )
+})
+}
+/**
  * The engine's results page for `query`.
  */
 public func coreSearchUrl(engine: CoreSearchEngine, query: String) -> String  {
@@ -45285,6 +45396,20 @@ public func coreSearchUrl(engine: CoreSearchEngine, query: String) -> String  {
     uniffi_openarc_core_fn_func_core_search_url(
         FfiConverterTypeCoreSearchEngine_lower(engine),
         FfiConverterString.lower(query),uniffiCallStatus
+    )
+})
+}
+/**
+ * The text a results page of `engine` searched for, or `None` for any other page: its host the engine's
+ * (`www.google.de` counts as Google's), its path the engine's, and its query parameter not empty. Forms send spaces
+ * as `+`.
+ */
+public func coreSearchedText(engine: CoreSearchEngine, url: String) -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openarc_core_fn_func_core_searched_text(
+        FfiConverterTypeCoreSearchEngine_lower(engine),
+        FfiConverterString.lower(url),uniffiCallStatus
     )
 })
 }
@@ -45553,6 +45678,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_openarc_core_checksum_func_core_bookmark_normalized_url() != 59635) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_openarc_core_checksum_func_core_bookmarks_matching() != 64471) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_openarc_core_checksum_func_core_boost_candidate_hosts() != 37473) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -45665,6 +45793,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_command_bar_field_text() != 63784) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_command_bar_group_target() != 62619) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_command_bar_inline_completion_suffix() != 57905) {
@@ -46325,6 +46456,18 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_page_engine_site() != 35796) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_page_highlights_add() != 31404) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_page_highlights_key() != 61509) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_page_highlights_note() != 14729) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_page_highlights_texts() != 39293) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_comparable_pinned_url() != 49318) {
@@ -47059,7 +47202,13 @@ private let initializationResult: InitializationResult = {
     if (uniffi_openarc_core_checksum_func_core_sync_owner_base_url() != 5801) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_openarc_core_checksum_func_core_search_results_prefix() != 34865) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_openarc_core_checksum_func_core_search_url() != 8298) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_func_core_searched_text() != 10715) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_func_core_remove_tracking_parameters() != 24395) {
@@ -47276,6 +47425,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_method_corehistorystore_prepare_search_index() != 16598) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openarc_core_checksum_method_corehistorystore_recent_searches() != 46009) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openarc_core_checksum_method_corehistorystore_recent_suggestions() != 56788) {

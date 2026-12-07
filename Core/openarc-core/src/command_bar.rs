@@ -413,6 +413,29 @@ pub fn command_bar_carried_remote(texts: Vec<String>, query: String) -> Vec<Stri
     carried_remote(&texts, &query)
 }
 
+/// Command-Down and Command-Up in the list: the row to select from `current`, given each row's group (pages,
+/// searches, commands: rows of one group come together). Down goes to the next group's first row, or the last row
+/// in the last group; up to the first row of the current group, or the previous group's from its first row.
+#[uniffi::export(name = "core_command_bar_group_target")]
+pub fn command_bar_group_target(groups: Vec<u32>, current: u32, forward: bool) -> u32 {
+    if groups.is_empty() {
+        return 0;
+    }
+    let current = (current as usize).min(groups.len() - 1);
+    let starts = |index: usize| index == 0 || groups[index - 1] != groups[index];
+    let start = (0..=current).rev().find(|&index| starts(index)).unwrap_or(0);
+    let target = if forward {
+        (current + 1..groups.len()).find(|&index| starts(index)).unwrap_or(groups.len() - 1)
+    } else if current != start {
+        start
+    } else if start > 0 {
+        (0..start).rev().find(|&index| starts(index)).unwrap_or(0)
+    } else {
+        0
+    };
+    target as u32
+}
+
 #[uniffi::export(name = "core_command_bar_limits")]
 pub fn command_bar_limits() -> Vec<u32> {
     vec![
@@ -447,6 +470,21 @@ pub fn command_bar_mobile_tabs(query: String, tabs: Vec<CoreMobileTabText>, maxi
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn command_keys_move_between_groups() {
+        use super::command_bar_group_target as target;
+        let groups = vec![0, 0, 0, 1, 1, 2];
+        assert_eq!(target(groups.clone(), 0, true), 3);
+        assert_eq!(target(groups.clone(), 3, true), 5);
+        assert_eq!(target(groups.clone(), 5, true), 5);
+        assert_eq!(target(groups.clone(), 4, false), 3);
+        assert_eq!(target(groups.clone(), 3, false), 0);
+        assert_eq!(target(groups.clone(), 1, false), 0);
+        assert_eq!(target(groups.clone(), 0, false), 0);
+        assert_eq!(target(groups.clone(), 40, false), 3);
+        assert_eq!(target(Vec::new(), 2, true), 0);
+    }
+
     use std::io::Read;
 
     use serde_json::{Value, json};
