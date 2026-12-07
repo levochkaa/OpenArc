@@ -126,7 +126,7 @@ remains):
 | Window at rest, rows selected | 0.2 % | Back stays dimmed after a restore, since the GPUI shell keeps no page history across launches |
 | ⌘T, typing, ⌘L | 1.0–1.9 % | History, bookmarks, commands and internal pages among the typed suggestions (open tabs, notes, the phones' tabs, the typed text's page and the search engine's suggestions are there, ordered by `core_command_bar_assemble`); a phone's tab shows its address where AppKit adds From iPhone before it |
 | ⌘S hide and show | 0.1–0.3 % | Show matches AppKit's curve within a frame. Hide can stall about 50 ms in its middle while Chromium resizes the page on the main thread, which AppKit's render-server animation does not wait for |
-| Tab menu, Duplicate, rename in place | menus: all items but Split View alike; 0.3 % after | Split View is unavailable in GPUI. The AppKit icon picker opens only in the active app at the real pointer, so the check compares it by hand |
+| Tab menu, Duplicate, rename in place | menus alike item for item (Open in Split View included); 0.3 % after | The AppKit icon picker opens only in the active app at the real pointer, so the check compares it by hand |
 | ⌥⌘→ ⌥⌘← (Space pager, theme) | 0.3–1.1 % | The address row's fade on a theme samples the gradient at one point |
 | ⌘W | 0.2 % | Matches, right after launch too: the tab shown at launch counts as selected, so closing the next one goes back to it |
 
@@ -188,8 +188,14 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   pointer dismissal; sidebar on the right (View → Move Sidebar). GPUI: with the sidebar hidden, the pointer resting
   on the window's leading 10 pt brings it out over the page after 0.07 s on that spring, 5 pt from the window's edges
   with 12 pt corners and AppKit's border, and it goes once the pointer is 16 pt past it (`hover-sidebar`, 0.3 %, a
-  pointer step at a place in the window, as the edge has no accessibility element). ⌘S with it out pins it. Left:
-  its resize handle reaching into the safe zone, Reveal Current Tab, the right-hand sidebar.
+  pointer step at a place in the window, as the edge has no accessibility element). ⌘S with it out pins it. Its
+  resize handle reaches 16 pt past its edge into that zone, the line on the inner strip, and resizes it where it
+  floats from where it was taken (dragged narrow it stops at the default width instead of hiding, as AppKit's only
+  hides a docked sidebar): `hover-sidebar-resize` 0.2 % (pointer: rested on the edge, then taken 8 pt past the
+  sidebar and carried 60 pt; both widen to 288 pt).
+  Tabs ▸ Reveal Tab in Sidebar brings it out until the pointer moves, a pinned tab's closed section opened and the
+  tab's row scrolled into view (`reveal-hidden`, `reveal-tab` 0.2 %, `reveal-pinned`). The sidebar on the right:
+  see Settings ▸ General ▸ Sidebar Position below (`sidebar-right` and the steps after it).
 - Sidebar resizing: snap to the default within 14 pt, double click restores it, below 82 pt hides it, at most
   500 pt, haptics (`BrowserNativeResizeHandle`). GPUI: all of it, the trackpad's alignment tap as the width snaps
   included, and the handle's line once the pointer has rested on the edge (0.5 s) or while it drags.
@@ -235,9 +241,21 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   `small-window-opened-in` 0.1 %. Open in's chevron shows the Space picker 4 pt inside the window's top right corner
   (a search field over a row per Space with its tinted tile, the shown one highlighted, ↑ ↓ Return and Escape), and
   the Space chosen takes the page as a tab: `small-window-space-picker` 0.4 %, `small-window-opened-in-space` 0.2 %
-  (the page loads anew there, so its row shows the host until the title comes). Left: the launcher's own curve and
-  look, unchecked (the step captures the small window); find, zoom and the closing of small windows unused for a while; links from other
-  apps, which go through link rules.
+  (the page loads anew there, so its row shows the host until the title comes); ⇧⌘O shows the picker too. ⌘F
+  opens the find bar over the page's top trailing corner as in a tab, and View ▸ Zoom In, Zoom Out and Zoom to Actual
+  Size (⌘=, ⌘-, ⌘0, `ui/zoom.rs`) zoom the page through the browser's steps, the new zoom in a note at the page's top
+  trailing corner for 4.8 s in the bar's color. `small-window-find`, `-find-typed` (1.5 %), `-find-closed`: GPUI's
+  find bar opens, finds and goes; the background AppKit copy's panel takes none of these keys, so its side shows the
+  page unchanged. `small-window-front-zoomed`, `-front-find`, `-front-reset` (pointer, each copy brought to the
+  front): GPUI's page zooms with the note and opens the find bar, while the AppKit copy's panel still took neither
+  (activation brings its browser window forward), so the comparison is against `BrowserPeekPanel`'s code. Left: there
+  GPUI's page also shows the engine's own zoom bubble, as the page itself takes ⌘= besides the shell's action
+  (`reserve_action` does not keep it from the page in the small window); the background `-zoomed` steps reach neither
+  copy. A
+  small window not in front for the time set in Settings ▸ Links (12 hours unless changed, never with Never) closes,
+  looked for every minute as the Mac app's `sweepSmallWindows` does (unit test of the rule). Left: the launcher's own
+  curve and look, unchecked (the step captures the small window); links from other apps, which go through link
+  rules.
 - Peek (`BrowserPeekPanel` over a window, Shift-click). GPUI (`ui/peek.rs`, `window/peek.rs`): the shim takes a
   Shift-click's new-window link (`browser.settings.peekEnabled`) to the window whose page it is; the card is a clear
   window of its own over the page's column, the window's child, 0.804 of the page wide and 4 pt shorter, with its
@@ -254,8 +272,14 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   with the page drawn: no dark card frames, where AppKit's first frames show its card dark (`peek-open` 0.3 %; the
   motion starts 259 ms after the click against AppKit's 192 ms in the last run, which varies by run). Another tab takes the card off the screen with its page, as AppKit's
   `hideForOtherTab`, and its tab shown again brings it back in place without the motion (`peek-other-tab` 0.4 %,
-  `peek-tab-back` 0.5 %, the card hidden and back in both). Left: find, zoom and Open In's Spaces in the card, links
-  from pinned tabs to other sites (link rules), Undo for a closed card.
+  `peek-tab-back` 0.5 %, the card hidden and back in both). Open as Tab's menu (a right click on it, or ⇧⌘O) lists
+  the window's Spaces under Open In with their icons, and the one chosen takes the page as a tab. ⌘F finds in the
+  card's page and the zoom commands zoom it, the note at its top trailing corner. `peek-find` shows GPUI's find bar
+  in the card (the background AppKit card takes ⌘F as nothing and Escape then closes it). The zoom is unchecked live
+  in GPUI's card: neither the background steps (`peek-zoomed`, `peek-zoom-reset`: AppKit's card zooms with its note)
+  nor the front ones (`peek-front-zoomed`: activation leaves the GPUI browser window key, so ⌘= goes there) reach it,
+  and Open In's menu is unchecked live too. Left: links from pinned tabs to other sites (link rules), Undo for a
+  closed card.
 - Incognito windows. GPUI: File ▸ New Incognito Window (⇧⌘N) opens a window of its own session beside the front
   one, which nothing saves and the profile's windows do not share; its pages keep no data (the engine's ephemeral
   pages, through the shim). It is a dark slate without Spaces: Incognito Tabs heads its tabs, the dock has no
@@ -339,8 +363,16 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   tab answered to `chrome.tabs`. Checked live with an unpacked extension (`--load-extension`): listed, pinned,
   its button and menu show, and after a click into a page its action opens the popup, which reads the page shown
   through `chrome.tabs`. The Chrome engine runs an action on the page the person was last in
-  (`extension_bridge.mm` on main), so before any page has had focus an action does nothing.
-- The site toolbar over the page (⇧⌘D) and the bookmarks bar (`BrowserBookmarksBarNSView`).
+  (`extension_bridge.mm` on main), so before any page has had focus an action does nothing. Back, Forward, Reload
+  and Stop, the address and Copy Link are the header's (see the tooltips and current-URL rows); the Split View button
+  and toolbar customization show only in the site toolbar, the next item.
+- The site toolbar over the page (⇧⌘D) and the bookmarks bar (`BrowserBookmarksBarNSView`). Not in GPUI yet: View ▸
+  Show Toolbar, Customize Toolbar… and Show Bookmarks Bar show unavailable. The toolbar is the site controls in
+  their toolbar mode (Back, Forward, Reload, the address, Copy Link, the extensions, Split View with its menu and the
+  site control center, in the order `BrowserToolbarCustomization` keeps, with its sheet of items to drag in); the bar
+  lists the profile's bookmarks with folder panels and their drags (`BrowserBookmarkFolderPanel`,
+  `BrowserBookmarkInteractions`). Each is a surface of its own, some 1,000 lines of AppKit, left for a pass of its
+  own; the sidebar's header row, which these share their buttons with, is done (above).
 - Current-URL action visibility (0.15 s in, 0.12 s out), the trailing URL mask. GPUI: while the pointer is over the
   sidebar of the key window, Copy Link (⇧⌘C) and the site's controls (AppKit's drawn glyph) fade in at the address
   row's end and the address fades out before them. Without a page the search prompt and its magnifier slide in
@@ -391,8 +423,14 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
 ### Rows
 
 - Row look: favicon (`BrowserFaviconNSView`, the favicon cache) instead of a letter; title with a host caption;
-  custom icons (Change Icon); renamed titles; muted and crashed states; selection color.
-- Press scale to 0.985 with a bounce (spring 0.2 s / 0.5); hover and selection backgrounds at once.
+  custom icons (Change Icon); renamed titles; muted and crashed states; selection color. GPUI: site icons (see the
+  window's row above), Change Icon's symbol or emoji, renamed titles, the speaker of a tab with sound and the
+  selection's fill; a site in Developer Mode (`localhost` and `127.0.0.1` unless turned off, or a site the control
+  center turned it on for) shows its host and port under the title, as AppKit's row does (unit test; the fixture
+  keeps its pages out of Developer Mode). A crashed page shows on the page itself, not in its row: see the sad tab
+  under **Over the page**.
+- Press scale to 0.985 with a bounce (spring 0.2 s / 0.5); hover and selection backgrounds at once. GPUI: the same
+  spring on every row and tile (`row_press`), the backgrounds at once.
 - Close button: cross on temporary rows, minus on pinned ones; the cross-to-minus turn (spring 0.3 s / 0.6);
   title truncation beside it. GPUI: two bars turning between the cross and the minus on AppKit's spring; the minus
   on the pinned tab shown with a page of its own, the cross on every other row; none while the row is renamed
@@ -400,14 +438,18 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
 - Pinned rows away from their pinned URL: the slash and the URL caption (ease-in-out 0.1 s). GPUI: the slash, and the
   split hover: over the icon its column lights, the title rises for "Back to Pinned URL" (0.1 s) and a press goes
   back to the pinned page; over the title of a tab not shown, the row lights after the icon; the slash goes while
-  hovered except over the title of the tab shown (`pinned-icon-hover` 0.9 %, `pinned-title-hover` 0.3 %). Left: ⌘
-  over the icon (Separate).
+  hovered except over the title of the tab shown (`pinned-icon-hover` 0.9 %, `pinned-title-hover` 0.3 %). With ⌘
+  held over the icon the caption reads Separate From Pinned Tab and a press opens the page as a tab of its own at the
+  top of the other tabs, shown, the pinned tab going back to its page (`separateFromPinnedTab`; unit test, the
+  caption following ⌘ unchecked live: the pointer steps press without keys held).
 - Rename in place (`BrowserSidebarRenameNSTextField`), commit and cancel. GPUI: a tab row renames in place from a
   click on the tab shown, a double click or Rename… in its menu; Return keeps a changed title, Escape the old one,
   leaving the field a changed one, and an empty title gives back the page's. A window in the background shows the
   field's selection grey and no caret, as AppKit does. Spaces rename in place too, from Rename Space… or a press on
   the title row of a Space without pinned rows; an empty title gives "Space N" (`space-rename`, 0.3 %); folders from
-  Rename… in their menu (`folder-rename`, 0.3 %). Left: Favorites' prompt.
+  Rename… in their menu (`folder-rename`, 0.3 %). A Favorite's tile has no field: its Rename… asks in AppKit's
+  alert, Rename Tab, its title filled in (`favorite-rename`, `favorite-renamed`: both copies show the alert and take
+  the name).
 - Tabs opening and closing, 0.12 s position and opacity (spec). GPUI: rows move to their places, a new row fades
   in, and a closed tab's row fades out where it was while the rows below close up, as AppKit's do.
 - Tooltips: 0.43 s on buttons, 1.48 s on rows, the 0.3 s grace and the fade-out (`BrowserNativeTooltipPresenter`).
@@ -433,8 +475,11 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   again), and the menu's Mute or Unmute, through the engine's `setAudioMuted`. The `audio-*` steps play a tone just
   above the level Chrome counts as sound (its page is `audio.html`, muted in the next step); both interfaces show
   the speaker for it. An Easel's row has its own menu (icon, rename, split, duplicate and move, then Remove Easel
-  from Sidebar and Delete Easel… with the Mac app's question). Left: Edit Pinned URL…, the Split View items; the
-  menu on Windows and Linux.
+  from Sidebar and Delete Easel… with the Mac app's question). Edit Pinned Page ▸ Edit Pinned URL… asks for the page
+  in AppKit's alert, filled with the pinned page, and keeps it as the core normalizes it (`edit-pinned-url`, `-away`:
+  the slash shows in both, 0.2 %; `-again`, `-back` 0.2 %); Add Split View on the tab shown and Open in Split View on
+  another are in the menu as AppKit has them (`window/split.rs` does the rest). Left: the menu on Windows and Linux,
+  and the alerts there (`openarc_native::prompt` answers nothing off the Mac).
 
 ### Pinned section, Favorites, folders
 
@@ -445,8 +490,11 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   Favorites (Red and Teal) are written into its session, as the agent interface makes none. Site icons drawn as SVG
   now show in GPUI too (resvg). A tile's menu matches AppKit's item for item but Open in Split View
   (`favorite-menu`): Close Tab closes its page and keeps the tile, Remove Favorite moves it last among the Space's
-  tabs. Closing a pinned tab or a Favorite keeps it, back on its pinned page, as AppKit does. Left: the drag into and
-  out of the grid, their order, and Rename… (AppKit shows a field inside the tile).
+  tabs. Closing a pinned tab or a Favorite keeps it, back on its pinned page, as AppKit does. Rename… asks in an
+  alert (see Rename in place above). A tile drags as a row does, and a tab let go on a tile goes before it, on the
+  grid's gaps last, the tile under the pointer lit. Left: AppKit's grid shows the planned order while the tab is over
+  it (its tiles making room, the preview turning into a tile); GPUI's stays as it is, so the drop into the grid is
+  checked by unit tests of the plan only, and a Space without Favorites has no grid to drop on.
 - Pinned section header with disclosure chevron (spring 0.3 s / 0.6), collapse and expand animation (0.12 s).
   GPUI: a press on the Space's title row hides its pinned rows (the divider stays) and shows them again, the rows
   moving and fading as AppKit's (`pinned-collapse` and `pinned-expand`, 0.2–0.3 %); over it the pointer shows the
@@ -456,7 +504,11 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   Icon), Rename…, Duplicate, Move to, Delete and Share Folder… (see **Sharing** below) work. The Space menu's Export into
   Folder works too (the Space becomes a closed folder atop the other Space's pinned rows).
 - Folders: icon with swinging panels (0.25 s), collapse 0.2 s / expand 0.25 s row motion, folder preview on hover
-  (0.5 s, `BrowserFolderPreview`), rename, New Folder, nesting. GPUI: folders toggle at once with a rotated chevron.
+  (0.5 s, `BrowserFolderPreview`), rename, New Folder, nesting. GPUI: a press on a folder's row closes or opens it,
+  its icon swinging (0.25 s) and, for 0.3 s after, the rows below moving on AppKit's curves for it (0.2 s closing,
+  0.25 s opening) rather than the list's 0.12 s (`folder-collapse`, `folder-expand` 0.2 %; the fixture's folder is
+  empty, so its steps show the icon only); rename, New Folder, New Nested Folder… and nesting as in the folder menu
+  above.
   Link previews (`ui/window/folder_preview.rs`): resting on a closed folder for 0.5 s lists its tabs, each with when
   it was last used, beside the sidebar on the page's side, and on a pinned tab or Favorite of linear.app, Notion or
   Figma the latest pages visited there; the search field takes the keys, Up/Down pick, Return or a click opens,
@@ -491,8 +543,21 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
 - One gesture owner with a semantic tree (`BrowserSidebarDragState`, [sidebar-drag-and-drop.md](sidebar-drag-and-drop.md)):
   the drag preview keeps its look, insertion indicator, folder drop band, rows placed by a drag (0.12 s), drop
   landing and cancellation (0.12 s), drops into folders, Favorites, pinned and other Spaces, between windows,
-  dragging links and files in. GPUI: a tab dropped on a row lands where the core's plan says, with a top border
-  as the indicator.
+  dragging links and files in. GPUI (`window/sidebar_drop.rs`, the slots of `BrowserSidebarDragGeometry` from the
+  rows the list laid out): a row's upper half puts the tab before it and its lower half after it, the insertion line
+  with its hollow ring in the gap (2 pt, the ring 6 pt in the row's margin); a folder's row but for its top 8 pt takes
+  it in at the folder's top, the row lit as the shown one and the band behind it; the gap after a folder lies under
+  its open rows; a row without a drop (the divider, New Tab, Today's headings) reaches the nearest gap within 0.62 of
+  a row. A Space's title takes it first among its pinned rows, lit; the Favorites take it before a tile or last; a
+  dock icon shows its hover, shows its Space after 0.1 s and takes the tab to the top of its section there, as Move
+  to does. Starting a drag shows the tab; the preview is the row's icon and title on the window's color at 0.7 with
+  AppKit's outline and shadow, held where it was taken. A tab that changes section takes the page it comes back to
+  from the core (`core_pinned_url_after_move`, which the shell's drops skipped before). Steps `drag-to-pinned` 1.0 %
+  (held: the line over the pinned row, the preview in place) and `-dropped` 0.2 %, `drag-into-folder` 1.0 % and
+  `-dropped` 0.2 % (pointer). Left: dragging several tabs and folders, the Split View a tab makes resting 0.5 s on a
+  row's middle, the preview landing (0.12 s) and the rows placed by the drop, edge autoscroll, the side margins that
+  switch Spaces, ⌥-drops that copy, Favorites' projected order, and links and files dragged in from pages or other
+  apps; between windows see Several windows above.
 
 ### Spaces
 
@@ -526,7 +591,8 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   (`gitHubLiveFolderIDs`). Checked live signed out (the sign-in page opens); the signed-in list is covered by
   `session/live.rs` tests. Share Space… shares it (see **Sharing** below; `space-menu` and `library-space-menu` 0.0 %, `folder-menu` 0.0 %); a Library card's menu leaves out New Folder, Live Folders and Manage Spaces…, as AppKit's); the Space dock in the footer with icons, press and hover (0.13 s /
   0.25 s); Space creation (`BrowserSpaceCreationView`), icons (`BrowserSpaceIconCatalog`), profiles per Space. GPUI:
-  dots that switch Spaces at once. The + over the dock opens the floating menu (`window/create.rs`,
+  the dock's buttons show each Space's icon (a dot for a Space without one), with AppKit's press and hover curves and
+  their tooltips (`space-tooltip`), and switch Spaces. The + over the dock opens the floating menu (`window/create.rs`,
   `ui/floating_menu.rs`) where AppKit's opens, its tail on the button and its plus turned into a cross (`create-menu`
   6.0 %: New Boost opens the Boost editor on a website; New Easel and New Note make one; New Split is Add Split
   View; 6.9 % in a whole run: AppKit's card capture takes in the window under the card's transparent corners, there a
@@ -536,7 +602,9 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   theme editor), Create Space and Cancel (`new-space` 0.4 %, `new-space-named` 0.3 %, `new-space-created` 0.1 %;
   0.4 %, 0.4 % and 0.1 % in a whole run, with the mini player over the footer and the page ending above it). The
   window shows the new Space's theme while the page is up, none until one is chosen.
-  The profile is the window's only one: the shell has no profiles yet.
+  Its Profile pop-up lists the engine's profiles, the chosen one checked, then New Profile; Create Space gives the
+  Space that profile, or a new one named after it, as the Mac app's `commitCreatingSpace` (hidden without profiles,
+  as AppKit's).
 - Theme editor (`BrowserSpaceThemeEditor`). GPUI: `ui/theme_editor.rs`, from the Space menu and Spaces ▸ Edit Theme…:
   the pad with its dot grid and knobs (the key one grows under the pointer, knobs glide 0.25 s to a chosen swatch or
   a press away from them), the backing, add and remove buttons, five pages of swatches sliding 0.25 s, the wave

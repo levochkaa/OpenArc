@@ -1827,6 +1827,14 @@ WINDOW_STEPS: list[dict] = [
     {"name": "small-window-find-typed", "windows": "keys", "type": "orange", "keys": ["return"], "settle": 1.0},
     {"name": "small-window-find-closed", "windows": "keys", "keys": ["escape"], "settle": 1.0},
     {"name": "small-window-zoom-reset", "windows": "keys", "keys": ["cmd", "0"], "post_gpui": True, "settle": 5.5},
+    # With each copy in front, as a person zooms and finds there.
+    {"name": "small-window-front-zoomed", "windows": "keys", "keys": ["cmd", "="], "front": True, "settle": 1.0,
+     "pointer": True},
+    {"name": "small-window-front-find", "windows": "keys", "keys": ["cmd", "f"], "front": True, "settle": 1.0,
+     "pointer": True},
+    {"name": "small-window-front-done", "windows": "keys", "keys": ["escape"], "settle": 0.5, "pointer": True},
+    {"name": "small-window-front-reset", "windows": "keys", "keys": ["cmd", "0"], "front": True, "settle": 5.5,
+     "pointer": True},
     {"name": "small-window-space-picker", "windows": "click_at", "from_right": [22, 24], "settle": 1.0},
     {"name": "small-window-opened-in-space", "windows": "keys", "type": "Work", "keys": ["return"], "settle": 2.0},
     # File ▸ New Incognito Window: a slate window without Spaces asking where to go; a page there; its close.
@@ -1958,6 +1966,11 @@ def windows_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
         elif step["windows"] == "keys":
             if "type" in step:
                 copy.type(step["type"])
+            if step.get("front"):
+                # `front`: the copy comes to the front first, as a person's keys reach the app in front.
+                run(["/usr/bin/swift", "-e", "import AppKit; _ = NSRunningApplication(processIdentifier: "
+                     f"{copy.pid})?.activate(options: [])"], check=False)
+                time.sleep(0.8)
             # `post_gpui`: the GPUI copy's menus are off in the background, so its keys go to the window itself.
             copy.keys(step["keys"], post=copy.gpui and step.get("post_gpui", False))
         elif step["windows"] == "click" and newest:
@@ -2281,6 +2294,11 @@ PEEK_STEPS: list[dict] = [
     # Escape then closes the card, which peek-closed does in GPUI.
     {"name": "peek-find", "peek": "keys", "keys": ["cmd", "f"], "record": 0.6, "settle": 0.5},
     {"name": "peek-find-closed", "peek": "keys", "keys": ["escape"], "record": 0.6, "settle": 0.5},
+    # The same with each copy in front, as a person zooms and finds there.
+    {"name": "peek-front-zoomed", "peek": "keys", "keys": ["cmd", "="], "front": True, "record": 0.6, "settle": 0.5,
+     "pointer": True},
+    {"name": "peek-front-find", "peek": "keys", "keys": ["cmd", "f"], "front": True, "record": 0.6, "settle": 0.5,
+     "pointer": True},
     {"name": "peek-closed", "peek": "keys", "keys": ["escape"], "record": 1.0, "settle": 1.0},
     {"name": "peek-page-back", "keys": ["cmd", "["], "settle": 1.5},
 ]
@@ -2316,6 +2334,12 @@ def peek_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
             if problem:
                 result[f"{copy.kind}_problem"] = problem
         else:
+            if step.get("front"):
+                # `front`: the copy comes to the front first, as a person's keys reach the app in front (a pointer
+                # step, as it takes the focus).
+                run(["/usr/bin/swift", "-e", "import AppKit; _ = NSRunningApplication(processIdentifier: "
+                     f"{copy.pid})?.activate(options: [])"], check=False)
+                time.sleep(0.8)
             sent[copy.kind] = copy.keys(step["keys"], post=copy.gpui and step.get("post_gpui", False))
     recorder.wait(timeout=step["record"] + 60)
     result["motion"] = analyse_motion(name, frames_dir, copies, sent, out)
