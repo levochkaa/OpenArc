@@ -24,6 +24,8 @@
 //!   new-boost                  one more Boost for the shown page's site, as the site control center's New Boost…
 //!   boost-css <css>            the open editor's Boost takes this CSS, as the code panel's
 //!   type-boost-code <text>     types into the code panel's editor (`\n` for a new line), as its keys do
+//!   easel-picture <path>       writes the shown Easel's picture to a PNG at the path, as Save as Image… does
+//!   window-picture <path>      writes the window's last frame, rendered again off screen, to a PNG at the path
 
 use super::boosts::BoostsHost as _;
 use std::{fmt::Write as _, path::PathBuf, time::Duration};
@@ -190,6 +192,22 @@ impl BrowserWindow {
                 let css = argument.to_owned();
                 self.boost_code_from_control(&target, css, cx);
                 "ok".to_owned()
+            }
+            "window-picture" => match window.render_to_image().map(|image| image.save(argument)) {
+                Ok(Ok(())) => "ok".to_owned(),
+                Ok(Err(error)) => format!("error: {error}"),
+                Err(error) => format!("error: {error:#}"),
+            },
+            "easel-picture" => {
+                let editor =
+                    self.session.shown_tab().map(|tab| tab.id().to_owned()).and_then(|tab| self.easel_editor(&tab));
+                let Some(editor) = editor else { return "error: no Easel shows".to_owned() };
+                let png = editor.update(cx, |editor, cx| editor.picture_png(window, cx));
+                match png.map(|png| std::fs::write(argument, png)) {
+                    Some(Ok(())) => "ok".to_owned(),
+                    Some(Err(error)) => format!("error: {error}"),
+                    None => "error: the Easel was not drawn".to_owned(),
+                }
             }
             _ => format!("error: unknown command {command}"),
         }

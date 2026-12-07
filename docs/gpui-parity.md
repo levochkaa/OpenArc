@@ -976,9 +976,13 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   where GPUI lays both out again at the zoomed size). Left in these: EB Garamond sets about 1.5 % narrower, a
   card's last summary line keeps a word less before its ellipsis, and text sits half a point higher.
   Comparing them found two AppKit bugs, fixed there: no tool showed selected until another was picked, and Escape
-  out of typing left the canvas without the keyboard, so arrows and Delete did nothing. Not yet: Share via…, Save as
-  Image… and Copy as Image (shown unavailable: the shell cannot draw the Easel's text into a picture off screen),
-  live captures refreshing from their page, web addresses dropped from other apps (GPUI's drops carry only files), a live page that scales
+  out of typing left the canvas without the keyboard, so arrows and Delete did nothing. Share's menu draws the
+  whole Easel into a picture off screen, as `BrowserEaselRenderer.image` does: 2000 pixels wide, down to 40 points past
+  its last object and 300 points at least, in the window's appearance, through GPUI's renderer
+  (`Window::render_element_to_image`, patch 0017) with the canvas's own drawing; Share via… shows the system's share
+  picker for it under the Share panel, Save as Image… a save panel, Copy as Image puts it on the clipboard (the control
+  file's `easel-picture` writes it; on Windows and Linux the three show unavailable). Not yet: live captures
+  refreshing from their page, web addresses dropped from other apps (GPUI's drops carry only files), a live page that scales
   with a pinch (the engine page lays out again at the zoomed size; AppKit magnifies its web view), the color
   picker and text menu growing with a pinch, a non-Latin layout finding ⌘B, ⌘I, ⌘U, ⇧⌘X and ⌘K by key position,
   tool tooltips, the cards' press scale, and the color picker, text menu, menus, ⌘K's prompt, link fetching and

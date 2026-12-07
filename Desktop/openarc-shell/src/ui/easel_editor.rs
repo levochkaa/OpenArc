@@ -757,6 +757,102 @@ fn add_rect(path: &mut PathBuilder, rect: Bounds<Pixels>) {
     path.close();
 }
 
+/// The pictures an Easel's objects show, by file name.
+fn image_names(document: &CoreEaselDocument) -> impl Iterator<Item = &str> {
+    document.objects.iter().filter_map(|object| match &object.content {
+        CoreEaselContent::Image { image } => Some(image.file_name.as_str()),
+        CoreEaselContent::Capture { capture } => Some(capture.file_name.as_str()),
+        CoreEaselContent::Link { link } => link.file_name.as_deref(),
+        CoreEaselContent::Shape { .. } | CoreEaselContent::Text { .. } => None,
+    })
+}
+
+/// Draws an Easel's objects with one Easel point `scale` view points from `origin`, as AppKit's
+/// `BrowserEaselRenderer.draw` does for the canvas and the pictures made of it. `skip` is the text being typed,
+/// drawn apart; `hinted` is the selected object, whose empty text shows the placeholder.
+#[allow(clippy::too_many_arguments)]
+fn paint_objects(
+    document: &CoreEaselDocument,
+    images: &HashMap<String, Option<Arc<RenderImage>>>,
+    origin: Point<Pixels>,
+    scale: f32,
+    dark: bool,
+    skip: Option<&str>,
+    hinted: Option<&str>,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    let ink = ink(document.palette, dark);
+    for object in &document.objects {
+        if skip == Some(object.id.as_str()) {
+            continue;
+        }
+        let rect = Bounds::new(
+            point(px(object.frame.x as f32 * scale), px(object.frame.y as f32 * scale)),
+            size(px(object.frame.width as f32 * scale), px(object.frame.height as f32 * scale)),
+        ) + origin;
+        match &object.content {
+            CoreEaselContent::Shape { shape } => paint_shape(shape, rect, scale, document.palette, dark, window),
+            CoreEaselContent::Text { text } => {
+                let hint = text.string.is_empty() && hinted == Some(object.id.as_str());
+                if text.string.is_empty() && !hint {
+                    continue;
+                }
+                let string = if hint { PLACEHOLDER } else { text.string.as_str() };
+                let color = if hint { Hsla { a: 0.35, ..ink } } else { ink };
+                let inset = px(TEXT_INSET as f32 * scale);
+                // A frame keeps its size; text that would overflow it shrinks.
+                let size = CoreEaselSize { width: object.frame.width, height: object.frame.height };
+                let fit = text_fit(text, size, window) as f32;
+                let formats = if hint { &[][..] } else { text.formats.as_slice() };
+                let layout = layout_text(
+                    text,
+                    string,
+                    (rect.size.width - inset * 2.).max(px(1.)),
+                    scale * fit,
+                    color,
+                    Marks { formats, marked: None, dark },
+                    window,
+                );
+                layout.paint(rect.origin + point(inset, px(0.)), window, cx);
+            }
+            CoreEaselContent::Image { image } => {
+                let picture = images.get(&image.file_name).cloned().flatten();
+                paint_picture(picture, rect, px(0.), dark, window);
+            }
+            CoreEaselContent::Capture { capture } => {
+                let picture = images.get(&capture.file_name).cloned().flatten();
+                let radius = px(CARD_RADIUS * scale);
+                paint_picture(picture, rect, radius, dark, window);
+                let edge = if dark { gpui::hsla(0., 0., 0.41, 1.) } else { gpui::hsla(0., 0., 0., 0.1) };
+                window.paint_quad(gpui::outline(rect, edge, gpui::BorderStyle::Solid).corner_radii(radius));
+            }
+            CoreEaselContent::Link { link } => {
+                let picture = link.file_name.as_ref().and_then(|name| images.get(name).cloned().flatten());
+                if link.is_live {
+                    // The live page covers all but the bar; the card under it shows while the page loads.
+                    let bar = px(core::LINK_LIVE_BAR_HEIGHT as f32 * scale);
+                    let below = Bounds::new(
+                        rect.origin + point(px(0.), bar),
+                        size(rect.size.width, (rect.size.height - bar).max(px(1.))),
+                    );
+                    paint_link_card(link, picture, below, scale, dark, window, cx);
+                    paint_live_link_bar(
+                        link,
+                        Bounds::new(rect.origin, size(rect.size.width, bar)),
+                        scale,
+                        dark,
+                        window,
+                        cx,
+                    );
+                } else {
+                    paint_link_card(link, picture, rect, scale, dark, window, cx);
+                }
+            }
+        }
+    }
+}
+
 /// A shape in `rect`, in view points.
 fn paint_shape(
     shape: &CoreEaselShape,
@@ -1021,6 +1117,8 @@ pub struct EaselView {
     editor: Option<EaselEditor>,
     /// The editor's size, which the window sets.
     pub size: gpui::Size<Pixels>,
+    /// The share panel's bounds in the window, as last laid out.
+    share_bounds: Rc<std::cell::Cell<Bounds<Pixels>>>,
     focus: FocusHandle,
     text_focus: FocusHandle,
     scroll: ScrollHandle,
@@ -1105,6 +1203,7 @@ impl EaselView {
             typing: None,
             offers_title,
             images: HashMap::new(),
+            share_bounds: Rc::default(),
             images_revision,
             typing_layout: None,
             zoom: 1.,
@@ -2465,16 +2564,84 @@ impl EaselView {
     fn show_share_menu(&mut self, position: Point<Pixels>, window: &mut Window, cx: &mut Context<Self>) {
         use openarc_native::MenuItem;
         let Some(anchor) = crate::platform::MenuAnchor::of(window) else { return };
-        // Drawing the Easel into a picture needs the text drawn off screen, which the shell cannot do yet.
+        // The Easel is drawn into a picture off screen, which GPUI does on the Mac.
+        let draws = cfg!(target_os = "macos");
         let items = [
-            MenuItem::new("Share via…", false),
-            MenuItem::new("Save as Image…", false),
-            MenuItem::new("Copy as Image", false),
+            MenuItem::new("Share via…", draws),
+            MenuItem::new("Save as Image…", draws),
+            MenuItem::new("Copy as Image", draws),
         ];
-        cx.spawn_in(window, async move |_, _| {
-            anchor.show(position, &items);
+        cx.spawn_in(window, async move |this, cx| {
+            let Some(chosen) = anchor.show(position, &items) else { return };
+            this.update_in(cx, |this, window, cx| this.share(chosen, window, cx)).ok();
         })
         .detach();
+    }
+
+    /// The share menu's choice: the system's share picker for the Easel's picture, a save panel for it, or the
+    /// clipboard.
+    fn share(&mut self, chosen: usize, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(png) = self.picture_png(window, cx) else { return };
+        let Some(title) = self.editor.as_ref().map(|editor| easels::title(&editor.document)) else { return };
+        let name = format!("{}.png", title.replace('/', "-"));
+        match chosen {
+            0 => {
+                let path = std::env::temp_dir().join(&name);
+                if std::fs::write(&path, &png).is_err() {
+                    return;
+                }
+                let url = format!("file://{}", path.to_string_lossy().replace('%', "%25").replace(' ', "%20"));
+                crate::platform::share(window, self.share_bounds.get(), &url);
+            }
+            1 => {
+                let directory = std::env::var_os("HOME").map(std::path::PathBuf::from).unwrap_or_default();
+                let chosen = cx.prompt_for_new_path(&directory, Some(&name));
+                cx.spawn(async move |_, _| {
+                    if let Ok(Ok(Some(path))) = chosen.await {
+                        std::fs::write(path, png).ok();
+                    }
+                })
+                .detach();
+            }
+            _ => cx.write_to_clipboard(ClipboardItem {
+                entries: vec![ClipboardEntry::Image(gpui::Image::from_bytes(gpui::ImageFormat::Png, png))],
+            }),
+        }
+    }
+
+    /// The whole Easel as a PNG 2000 pixels wide, down to 40 points past its last object and 300 points at least, in
+    /// the window's appearance, as AppKit's `BrowserEaselRenderer.image` draws it.
+    pub(crate) fn picture_png(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Option<Vec<u8>> {
+        /// The largest side a picture drawn on the GPU may have.
+        const MAX_PIXELS: f32 = 16384.;
+        let document = self.document()?.clone();
+        for name in image_names(&document) {
+            self.image(name);
+        }
+        let images = self.images.clone();
+        let dark = Theme::for_window(window).dark;
+        let width = core::easel_width() as f32;
+        let height = (easels::content_bottom(&document) + 40.).max(300.) as f32;
+        let scale_factor = (2000. / width).min(MAX_PIXELS / height);
+        let image = window
+            .render_element_to_image(size(px(width), px(height)), scale_factor, cx, move |_, _| {
+                canvas(
+                    |_, _, _| (),
+                    move |bounds, _, window, cx| {
+                        window.paint_quad(fill(bounds, background(dark)));
+                        paint_objects(&document, &images, bounds.origin, 1., dark, None, None, window, cx);
+                    },
+                )
+                .size_full()
+                .into_any_element()
+            })
+            .inspect_err(|error| log::warn!("could not draw the Easel into a picture: {error:#}"))
+            .ok()?;
+        let mut png = Vec::new();
+        image::DynamicImage::ImageRgba8(image)
+            .write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)
+            .ok()?;
+        Some(png)
     }
 
     // MARK: Painting
@@ -2489,71 +2656,20 @@ impl EaselView {
         let selected = self.editor.as_ref().and_then(|editor| editor.selected().map(str::to_owned));
         let selection = self.editor.as_ref().map(|editor| editor.selection().to_vec()).unwrap_or_default();
         let ink = ink(document.palette, dark);
-        for object in &document.objects {
-            if typing_id.as_deref() == Some(object.id.as_str()) {
-                continue;
-            }
-            let rect = self.view_rect(object.frame) + origin;
-            match &object.content {
-                CoreEaselContent::Shape { shape } => paint_shape(shape, rect, scale, document.palette, dark, window),
-                CoreEaselContent::Text { text } => {
-                    let hint = text.string.is_empty() && selected.as_deref() == Some(object.id.as_str());
-                    if text.string.is_empty() && !hint {
-                        continue;
-                    }
-                    let string = if hint { PLACEHOLDER } else { text.string.as_str() };
-                    let color = if hint { Hsla { a: 0.35, ..ink } } else { ink };
-                    let inset = px(TEXT_INSET as f32 * scale);
-                    // A frame keeps its size; text that would overflow it shrinks.
-                    let size = CoreEaselSize { width: object.frame.width, height: object.frame.height };
-                    let fit = text_fit(text, size, window) as f32;
-                    let formats = if hint { &[][..] } else { text.formats.as_slice() };
-                    let layout = layout_text(
-                        text,
-                        string,
-                        (rect.size.width - inset * 2.).max(px(1.)),
-                        scale * fit,
-                        color,
-                        Marks { formats, marked: None, dark },
-                        window,
-                    );
-                    layout.paint(rect.origin + point(inset, px(0.)), window, cx);
-                }
-                CoreEaselContent::Image { image } => {
-                    let picture = self.image(&image.file_name);
-                    paint_picture(picture, rect, px(0.), dark, window);
-                }
-                CoreEaselContent::Capture { capture } => {
-                    let picture = self.image(&capture.file_name);
-                    let radius = px(CARD_RADIUS * scale);
-                    paint_picture(picture, rect, radius, dark, window);
-                    let edge = if dark { gpui::hsla(0., 0., 0.41, 1.) } else { gpui::hsla(0., 0., 0., 0.1) };
-                    window.paint_quad(gpui::outline(rect, edge, gpui::BorderStyle::Solid).corner_radii(radius));
-                }
-                CoreEaselContent::Link { link } => {
-                    let picture = link.file_name.as_deref().and_then(|name| self.image(name));
-                    if link.is_live {
-                        // The live page covers all but the bar; the card under it shows while the page loads.
-                        let bar = px(core::LINK_LIVE_BAR_HEIGHT as f32 * scale);
-                        let below = Bounds::new(
-                            rect.origin + point(px(0.), bar),
-                            size(rect.size.width, (rect.size.height - bar).max(px(1.))),
-                        );
-                        paint_link_card(link, picture, below, scale, dark, window, cx);
-                        paint_live_link_bar(
-                            link,
-                            Bounds::new(rect.origin, size(rect.size.width, bar)),
-                            scale,
-                            dark,
-                            window,
-                            cx,
-                        );
-                    } else {
-                        paint_link_card(link, picture, rect, scale, dark, window, cx);
-                    }
-                }
-            }
+        for name in image_names(&document) {
+            self.image(name);
         }
+        paint_objects(
+            &document,
+            &self.images,
+            origin,
+            scale,
+            dark,
+            typing_id.as_deref(),
+            selected.as_deref(),
+            window,
+            cx,
+        );
         for object in &document.objects {
             if let Some(capture) = editor::capture_of(object) {
                 let rect = self.view_rect(object.frame) + origin;
@@ -2840,14 +2956,20 @@ impl EaselView {
     }
 
     fn render_share(&self, dark: bool, cx: &mut Context<Self>) -> impl IntoElement {
-        panel("browser.easel.share-panel", dark).right(px(PANEL_INSET)).w(px(PANEL_HEIGHT)).child(
-            tool_button("browser.easel.share".to_owned(), "person.crop.circle.badge.plus", "Share", false, dark)
-                .left(px(3.))
-                .on_click(cx.listener(|this, event: &gpui::ClickEvent, window, cx| {
-                    let position = event.position();
-                    this.show_share_menu(position, window, cx);
-                })),
-        )
+        let share_bounds = self.share_bounds.clone();
+        panel("browser.easel.share-panel", dark)
+            .right(px(PANEL_INSET))
+            .w(px(PANEL_HEIGHT))
+            .child(
+                tool_button("browser.easel.share".to_owned(), "person.crop.circle.badge.plus", "Share", false, dark)
+                    .left(px(3.))
+                    .on_click(cx.listener(|this, event: &gpui::ClickEvent, window, cx| {
+                        let position = event.position();
+                        this.show_share_menu(position, window, cx);
+                    })),
+            )
+            // Where the panel is, for the share picker to point at.
+            .child(canvas(move |bounds, _, _| share_bounds.set(bounds), |_, _, _, _| ()).absolute().inset_0())
     }
 
     /// Two rows of palette colors above a selected shape; the shape's own has a check.
