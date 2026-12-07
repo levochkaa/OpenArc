@@ -1087,6 +1087,20 @@ impl BrowserWindow {
                 this.show_download_menu(menu_download.clone(), event.position, window, cx);
             }),
         )
+        // A finished download dragged out of its row leaves a copy wherever it lands, as from the tray.
+        .when(complete, |row| {
+            let dragged = std::path::PathBuf::from(&path);
+            row.on_mouse_down(
+                MouseButton::Left,
+                cx.listener(move |this, event: &gpui::MouseDownEvent, _, _| {
+                    this.library_tray.drag_from = Some((dragged.clone(), event.position));
+                }),
+            )
+            .on_mouse_up(MouseButton::Left, cx.listener(|this, _, _, _| this.library_tray.drag_from = None))
+            .on_mouse_move(cx.listener(|this, event: &gpui::MouseMoveEvent, window, _| {
+                this.drag_file_out(event, window);
+            }))
+        })
         .on_click(cx.listener(move |this, _, _, cx| {
             if complete {
                 this.preview_download(&path, cx);

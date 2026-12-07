@@ -65,6 +65,20 @@ impl TrayEntry {
     }
 }
 
+/// Where along a row its file's full name shows, as a share of the row's width.
+const NAME_TIP_X: f32 = 0.97;
+
+/// Drags a downloaded file out of the window holding `window`, wherever the pointer takes it (macOS).
+fn begin_file_drag(path: &Path, window: &Window) {
+    #[cfg(target_os = "macos")]
+    if let Some(view) = crate::platform::native_view(window) {
+        // SAFETY: the window's own view, on the main thread, while the pointer's drag is handled.
+        unsafe { openarc_native::page_tools::begin_file_drag(view, &path.to_string_lossy(), None, 40.) };
+    }
+    #[cfg(not(target_os = "macos"))]
+    let _ = (path, window);
+}
+
 /// The tray's state in a window.
 pub struct LibraryTray {
     button_hovered: bool,
@@ -81,6 +95,8 @@ pub struct LibraryTray {
     thumbnails: super::media::Thumbnails,
     /// The next change, after its delay.
     pending: Option<gpui::Task<()>>,
+    /// Where a press on a file's row began, until it moves far enough to drag the file out.
+    pub(super) drag_from: Option<(PathBuf, gpui::Point<Pixels>)>,
 }
 
 impl Default for LibraryTray {
@@ -96,6 +112,7 @@ impl Default for LibraryTray {
             files: Vec::new(),
             thumbnails: Default::default(),
             pending: None,
+            drag_from: None,
         }
     }
 }
@@ -450,6 +467,8 @@ impl BrowserWindow {
             f32::from(width) - 10. - text_x
         };
         let hover_id = id.clone();
+        let tip_id: SharedString = format!("{id}.name").into();
+        let name = entry.title.clone();
         let open = entry.clone();
         let menu = entry.clone();
         let cancel = entry.cancel;
@@ -541,7 +560,42 @@ impl BrowserWindow {
                         })),
                 )
             })
-            .on_hover(cx.listener(move |this, hovered: &bool, _, cx| this.set_hovered_row(&hover_id, *hovered, cx)))
+            // Its full name shows at the row's trailing corner, past the sidebar's edge.
+            .child(
+                div()
+                    .absolute()
+                    .top(px(0.))
+                    .h(px(ROW_HEIGHT))
+                    .left(width * NAME_TIP_X - px(1.))
+                    .w(px(2.))
+                    .child(crate::ui::tooltip::anchor(&self.tooltips.anchors, tip_id.clone())),
+            )
+            .on_hover(cx.listener(move |this, hovered: &bool, window, cx| {
+                this.set_hovered_row(&hover_id, *hovered, cx);
+                crate::ui::tooltip::hover(
+                    this,
+                    tip_id.clone(),
+                    crate::ui::tooltip::TooltipTarget::Row,
+                    crate::ui::tooltip::TooltipContent::new(name.clone()),
+                    *hovered,
+                    window,
+                    cx,
+                );
+            }))
+            // A file dragged out of its row leaves a copy wherever it lands.
+            .when(entry.is_file(), |row| {
+                let path = entry.path.clone();
+                row.on_mouse_down(
+                    MouseButton::Left,
+                    cx.listener(move |this, event: &gpui::MouseDownEvent, _, _| {
+                        this.library_tray.drag_from = Some((path.clone(), event.position));
+                    }),
+                )
+                .on_mouse_up(MouseButton::Left, cx.listener(|this, _, _, _| this.library_tray.drag_from = None))
+                .on_mouse_move(cx.listener(|this, event: &gpui::MouseMoveEvent, window, _| {
+                    this.drag_file_out(event, window);
+                }))
+            })
             .on_click(cx.listener(move |this, _, _, cx| {
                 if open.is_file() {
                     this.preview_tray_file(&open.path, cx);
@@ -555,6 +609,21 @@ impl BrowserWindow {
                 }),
             )
             .into_any_element()
+    }
+
+    /// The pointer moved over a file's row while pressed: past 4 pt the file is dragged out of the window.
+    pub(super) fn drag_file_out(&mut self, event: &gpui::MouseMoveEvent, window: &Window) {
+        let Some((path, origin)) = self.library_tray.drag_from.clone() else { return };
+        if event.pressed_button != Some(MouseButton::Left) {
+            self.library_tray.drag_from = None;
+            return;
+        }
+        let moved = event.position - origin;
+        if f32::from(moved.x).hypot(f32::from(moved.y)) < 4. {
+            return;
+        }
+        self.library_tray.drag_from = None;
+        begin_file_drag(&path, window);
     }
 
     /// A downloaded file `side` points a side, as the Mac app's `BrowserDownloadThumbnailView`: a picture fills a

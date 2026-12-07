@@ -1159,6 +1159,8 @@ SCENARIO: list[dict] = [
     # The downloads tray over the Library button, then Remove from List on its newest file: it leaves the tray and
     # stays in its folder, and an older file takes its place.
     {"name": "tray-remove", "tray_remove": "paper.pdf", "settle": 1.0, "pointer": True},
+    # The pointer resting on a tray row shows the file's full name at the row's trailing corner.
+    {"name": "tray-tooltip", "tray_tooltip": "tall-blue.png", "pointer": True},
     # The built-in blocker: a page with an ad picture, an ad slot and a tracker pixel shows none of them, its
     # words saying the picture and the pixel were blocked.
     {"name": "blocked-page-open", "keys": ["cmd", "l"], "settle": 0.8},
@@ -1747,6 +1749,8 @@ def play_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
         return onboarding_step(step, copies, out)
     if "tray_remove" in step:
         return tray_remove_step(step, copies, out)
+    if "tray_tooltip" in step:
+        return tray_tooltip_step(step, copies, out)
     if "windows" in step:
         return windows_step(step, copies, out)
     if "web_app" in step:
@@ -2600,6 +2604,47 @@ def pip_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
     main = {copy.kind: copy.capture(out / f"{name}-window.{copy.kind}.png") for copy in copies}
     result["window"] = compare(f"{name}-window", main["appkit"], main["gpui"], out)
     result.setdefault("differs", result["window"]["differs"])
+    return result
+
+
+def tray_tooltip_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
+    """The real pointer rests on the Library button, which shows the downloads tray, then on the file's row: the
+    screen around the row is captured once its tooltip has shown."""
+    name = step["name"]
+    result: dict = {"name": name}
+    found = [e["frame"] for e in copies[1].elements("browser.sidebar.library") if e["id"] == "browser.sidebar.library"]
+    x, y, width, height = found[0] if found else [WINDOW_FRAME[0] + 10, WINDOW_FRAME[1] + 778, 28, 28]
+    row: list | None = None
+    for copy in reversed(copies):
+        run(["/usr/bin/swift", "-e", "import AppKit; _ = NSRunningApplication(processIdentifier: "
+             f"{copy.pid})?.activate(options: [])"], check=False)
+        time.sleep(1.0)
+        move_pointer(x + width / 2 - 2, y + height / 2)
+        time.sleep(0.1)
+        move_pointer(x + width / 2, y + height / 2)
+        time.sleep(1.0)
+        rows = [e for e in copy.elements("browser.sidebar.downloads-tray.") if e["label"] == step["tray_tooltip"]]
+        row = rows[0]["frame"] if rows else row
+        if row is None:
+            result[f"{copy.kind}_problem"] = "no row"
+            continue
+        rx, ry, rw, rh = row
+        # Straight up from the button to the row, then along it to its middle, staying over the tray.
+        for i in range(1, 11):
+            move_pointer(x + width / 2, y + height / 2 + (ry + rh / 2 - y - height / 2) * i / 10)
+            time.sleep(0.03)
+        for i in range(1, 11):
+            move_pointer(x + width / 2 + (rx + rw / 2 - x - width / 2) * i / 10, ry + rh / 2)
+            time.sleep(0.03)
+        time.sleep(step.get("wait", 2.2))
+        region = f"{round(rx)},{round(ry)},{round(rw + 260)},{round(rh + 50)}"
+        run(["/usr/sbin/screencapture", "-x", f"-R{region}", str(out / f"{name}.{copy.kind}.png")])
+        move_pointer(x + 900, y - 300)
+        time.sleep(0.8)
+    if all((out / f"{name}.{copy.kind}.png").exists() for copy in copies):
+        result.update(compare(name, out / f"{name}.appkit.png", out / f"{name}.gpui.png", out))
+    else:
+        result["differs"] = 1.0
     return result
 
 
