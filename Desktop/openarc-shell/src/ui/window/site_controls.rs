@@ -444,7 +444,18 @@ impl SiteControls {
                     let (open, menu) = (tile.id.clone(), tile.id.clone());
                     let icon = match tile.icon.clone() {
                         Some(image) => gpui::img(image).size(px(16.)).into_any_element(),
-                        None => glyph("puzzlepiece.extension", 16., Weight::Regular, secondary_label(dark)),
+                        None => {
+                            // The image view scales the symbol's own 13 pt image to fit its 16 pt square.
+                            let generic = symbol("puzzlepiece.extension", 13., Weight::Regular);
+                            let (width, height) = (f32::from(generic.size.width), f32::from(generic.size.height));
+                            let scale = (16. / width).min(16. / height);
+                            svg()
+                                .path(generic.path)
+                                .w(px(width * scale))
+                                .h(px(height * scale))
+                                .text_color(secondary_label(dark))
+                                .into_any_element()
+                        }
                     };
                     div()
                         .id(id.clone())
