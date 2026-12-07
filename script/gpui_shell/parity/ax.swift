@@ -105,6 +105,10 @@ guard arguments.count >= 3, let pid = pid_t(arguments[2]) else {
     FileHandle.standardError.write("usage: ax list PID [PREFIX] | ax press PID ID\n".data(using: .utf8)!)
     exit(2)
 }
+/// The window number of an accessibility window (HIServices).
+@_silgen_name("_AXUIElementGetWindow")
+func _AXUIElementGetWindow(_ element: AXUIElement, _ window: UnsafeMutablePointer<CGWindowID>) -> AXError
+
 let app = AXUIElementCreateApplication(pid)
 AXUIElementSetMessagingTimeout(app, 5)
 var windows = attribute(app, kAXWindowsAttribute) as? [AXUIElement] ?? []
@@ -473,16 +477,22 @@ case "presslabel":
     }
     exit(AXUIElementPerformAction(labelled, kAXPressAction as CFString) == .success ? 0 : 1)
 case "closewindow", "presstoolbar":
-    // `closewindow PID X Y`: the close button of the window whose top left is at X, Y (points from the primary
-    // screen's top left). `presstoolbar PID X Y TITLE`: that window's toolbar button titled TITLE. Both press over
-    // accessibility, as a click from cua-driver would make the copy active for a moment.
+    // `closewindow PID X Y [WINDOW]`: the close button of the window whose top left is at X, Y (points from the
+    // primary screen's top left). `presstoolbar PID X Y TITLE`: that window's toolbar button titled TITLE. Both press
+    // over accessibility, as a click from cua-driver would make the copy active for a moment.
     guard arguments.count > 4, let x = Double(arguments[3]), let y = Double(arguments[4]) else { exit(2) }
     func origin(_ window: AXUIElement) -> CGPoint? {
         guard let value = attribute(window, kAXPositionAttribute) else { return nil }
         var point = CGPoint.zero
         return AXValueGetValue(value as! AXValue, .cgPoint, &point) ? point : nil
     }
-    let placed = windows.filter { origin($0).map { abs($0.x - x) < 2 && abs($0.y - y) < 2 } ?? false }
+    // `closewindow PID X Y WINDOW`: the window with that window number, where two share a corner.
+    let number = arguments[1] == "closewindow" && arguments.count > 5 ? CGWindowID(arguments[5]) : nil
+    let placed = windows.filter {
+        guard origin($0).map({ abs($0.x - x) < 2 && abs($0.y - y) < 2 }) ?? false else { return false }
+        var id = CGWindowID(0)
+        return number == nil || (_AXUIElementGetWindow($0, &id) == .success && id == number)
+    }
     guard var window = placed.first else {
         FileHandle.standardError.write("no window at \(x), \(y)\n".data(using: .utf8)!)
         exit(1)

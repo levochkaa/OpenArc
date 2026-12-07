@@ -2496,7 +2496,7 @@ def windows_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
             # The close button pressed over accessibility: a click there from cua-driver made the copy active for
             # a moment.
             pressed = run([str(BIN / "ax"), "closewindow", str(copy.pid), str(newest["bounds"]["x"]),
-                           str(newest["bounds"]["y"])], check=False).returncode == 0
+                           str(newest["bounds"]["y"]), str(newest["window_id"])], check=False).returncode == 0
             note_own_input()
             if not pressed or not wait_until(lambda: len(browser_windows(copy)) < len(windows), 3, 0.3):
                 click_in_window(copy, newest, *CLOSE_BUTTON)
