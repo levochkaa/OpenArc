@@ -344,6 +344,12 @@ import Combine
         layoutCard()
     }
 
+    /// The Chrome engine's hidden window rides along with the small window's page too.
+    override func addChildWindow(_ childWindow: NSWindow, ordered place: NSWindow.OrderingMode) {
+        BrowserEngineHostWindow.hideFromAccessibility(childWindow)
+        super.addChildWindow(childWindow, ordered: place)
+    }
+
     override func becomeKey() {
         super.becomeKey()
         // The window's Space may have changed while this one was in the back.

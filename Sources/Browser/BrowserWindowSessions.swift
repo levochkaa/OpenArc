@@ -78,6 +78,12 @@ final class BrowserMainWindow: NSWindow {
 
     var browserUndoManager: UndoManager?
 
+    /// The Chrome engine's hidden window rides along as a child; assistive apps never see it.
+    override func addChildWindow(_ childWindow: NSWindow, ordered place: NSWindow.OrderingMode) {
+        BrowserEngineHostWindow.hideFromAccessibility(childWindow)
+        super.addChildWindow(childWindow, ordered: place)
+    }
+
     /// A borderless window would otherwise disable File > Close Window.
     override func validateUserInterfaceItem(_ item: any NSValidatedUserInterfaceItem) -> Bool {
         item.action == #selector(performClose(_:)) ? true : super.validateUserInterfaceItem(item)
