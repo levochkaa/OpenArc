@@ -34,6 +34,50 @@ struct OpenEditor {
     _subscriptions: Vec<Subscription>,
 }
 
+/// The keys pressed in one of the editor's windows that it does not take itself go on to the window it floats
+/// beside, as a panel's key equivalents go on to the main window: the code keeps its copy, undo and tabs, and ⌘L, ⌘T
+/// or a Space's keys work on the browser window.
+fn forward_keys(from: gpui::AnyWindowHandle, to: gpui::AnyWindowHandle, cx: &mut App) -> Subscription {
+    cx.intercept_keystrokes(move |event, window, cx| {
+        if window.window_handle() != from {
+            return;
+        }
+        let (bindings, _) =
+            cx.key_bindings().borrow().bindings_for_input(std::slice::from_ref(&event.keystroke), &event.context_stack);
+        if bindings.is_empty() || bindings.iter().any(|binding| window.is_action_available(binding.action(), cx)) {
+            return;
+        }
+        let Some(action) = bindings.iter().find_map(|binding| {
+            let action = binding.action();
+            to.update(cx, |_, browser, cx| browser.is_action_available(action, cx))
+                .unwrap_or(false)
+                .then(|| action.boxed_clone())
+        }) else {
+            return;
+        };
+        cx.stop_propagation();
+        cx.defer(move |cx| {
+            let Ok(focused) = to.update(cx, |_, browser, cx| {
+                let focused = browser.focused(cx);
+                browser.dispatch_action(action, cx);
+                focused
+            }) else {
+                return;
+            };
+            // What the command moved the keyboard to in the window (the command bar ⌘L opens there) takes the keys,
+            // as the command bar's own window does in the Mac app. The action runs deferred, so this looks after it.
+            cx.defer(move |cx| {
+                to.update(cx, |_, browser, cx| {
+                    if browser.focused(cx) != focused {
+                        browser.activate_window();
+                    }
+                })
+                .ok();
+            });
+        });
+    })
+}
+
 /// The window's Boost editor and zapping.
 #[derive(Default)]
 pub(crate) struct BoostsState {
@@ -228,9 +272,12 @@ pub(crate) trait BoostsHost: Sized + 'static {
             }
         };
         let Ok(view) = handle.update(cx, |_, _, cx| cx.entity()) else { return };
-        let subscriptions = vec![cx.subscribe_in(&view, window, |this, _, event: &BoostEditorEvent, window, cx| {
-            this.boost_editor_event(event.clone(), window, cx)
-        })];
+        let subscriptions = vec![
+            cx.subscribe_in(&view, window, |this, _, event: &BoostEditorEvent, window, cx| {
+                this.boost_editor_event(event.clone(), window, cx)
+            }),
+            forward_keys(handle.into(), window.window_handle(), cx),
+        ];
         self.boosts_state().editor =
             Some(OpenEditor { target, view, handle, code: None, bounds: placed, _subscriptions: subscriptions });
         self.sync_boost_editor(window, cx);
@@ -441,9 +488,10 @@ pub(crate) trait BoostsHost: Sized + 'static {
                 this.boost_code_event(&target, event.clone(), cx);
             }
         });
+        let keys = forward_keys(handle.into(), window.window_handle(), cx);
         if let Some(editor) = self.boosts_state().editor.as_mut() {
             editor.code = Some((handle, code));
-            editor._subscriptions.push(subscription);
+            editor._subscriptions.extend([subscription, keys]);
         }
         self.sync_boost_editor(window, cx);
     }
