@@ -890,6 +890,12 @@ impl Hitbox {
             .any(|id| self.id == *id)
     }
 
+    /// Checks whether this hitbox is the frontmost one at `position`: no other hitbox inserted after it
+    /// (a child or anything drawn over it) contains that point.
+    pub fn is_frontmost_at(&self, position: Point<Pixels>, window: &Window) -> bool {
+        window.rendered_frame.hit_test(position).ids.first() == Some(&self.id)
+    }
+
     /// Checks if the hitbox contains the mouse and should handle scroll events. Typically this
     /// should only be used when handling `ScrollEvent`, and otherwise `is_hovered` should be
     /// used. See the documentation of `Hitbox::is_hovered` for details about this distinction.
