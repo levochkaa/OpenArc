@@ -472,6 +472,57 @@ case "presslabel":
         exit(1)
     }
     exit(AXUIElementPerformAction(labelled, kAXPressAction as CFString) == .success ? 0 : 1)
+case "closewindow", "presstoolbar":
+    // `closewindow PID X Y`: the close button of the window whose top left is at X, Y (points from the primary
+    // screen's top left). `presstoolbar PID X Y TITLE`: that window's toolbar button titled TITLE. Both press over
+    // accessibility, as a click from cua-driver would make the copy active for a moment.
+    guard arguments.count > 4, let x = Double(arguments[3]), let y = Double(arguments[4]) else { exit(2) }
+    func origin(_ window: AXUIElement) -> CGPoint? {
+        guard let value = attribute(window, kAXPositionAttribute) else { return nil }
+        var point = CGPoint.zero
+        return AXValueGetValue(value as! AXValue, .cgPoint, &point) ? point : nil
+    }
+    guard let window = windows.first(where: { origin($0).map { abs($0.x - x) < 2 && abs($0.y - y) < 2 } ?? false })
+    else {
+        FileHandle.standardError.write("no window at \(x), \(y)\n".data(using: .utf8)!)
+        exit(1)
+    }
+    var target: AXUIElement?
+    if arguments[1] == "closewindow" {
+        // The window's own close button, which both interfaces draw and name `browser.window.control.0`: the system's
+        // stays hidden in the browser window, where pressing it closes a tab. A window without one has the system's.
+        _ = walk(window) { element in
+            guard target == nil else { return false }
+            if attribute(element, kAXIdentifierAttribute) as? String == "browser.window.control.0" {
+                target = element
+                return false
+            }
+            return true
+        }
+        if target == nil, let button = attribute(window, kAXCloseButtonAttribute) {
+            target = (button as! AXUIElement)
+        }
+    } else if arguments.count > 5 {
+        _ = walk(window) { element in
+            guard target == nil else { return false }
+            guard attribute(element, kAXRoleAttribute) as? String == "AXToolbar" else { return true }
+            _ = walk(element) { item in
+                if target == nil, attribute(item, kAXRoleAttribute) as? String == "AXButton",
+                   attribute(item, kAXTitleAttribute) as? String == arguments[5] {
+                    target = item
+                }
+                return target == nil
+            }
+            return false
+        }
+    }
+    guard let target else {
+        FileHandle.standardError.write("no such button\n".data(using: .utf8)!)
+        exit(1)
+    }
+    AXUIElementSetMessagingTimeout(app, 2)
+    let result = AXUIElementPerformAction(target, kAXPressAction as CFString)
+    exit(result == .success || result == .cannotComplete ? 0 : 1)
 case "press", "showmenu":
     guard arguments.count > 3 else { exit(2) }
     var found: AXUIElement?

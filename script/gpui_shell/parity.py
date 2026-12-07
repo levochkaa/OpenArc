@@ -234,6 +234,9 @@ class Copy:
         # Its windows come on screen on the run's own display, never first on the person's (`BrowserMain.mm`).
         if DISPLAY[0] is not None:
             environment += ["--env", f"OPENARC_PARITY_DISPLAY={DISPLAY[0].display_id}"]
+            # The video window opens a window's width and 40 pt left of where the engine puts it, the GPUI copy's two:
+            # neither covers the other, and none moves once it shows.
+            environment += ["--env", f"OPENARC_PARITY_FLOATING_SLOT={2 if self.gpui else 1}"]
         for key, value in (env or {}).items():
             environment += ["--env", f"{key}={value}"]
         if self.gpui:
@@ -2490,7 +2493,14 @@ def windows_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
                 result[f"{copy.kind}_reloaded"] = after != origin
             wait_until(lambda: len(browser_windows(copy)) != len(windows), 3, 0.3)
         elif step["windows"] == "close" and newest and len(windows) > 1:
-            click_in_window(copy, newest, *CLOSE_BUTTON)
+            # GPUI's close button pressed over accessibility: a click there from cua-driver made the copy active for
+            # a moment. AppKit's still takes the click: pressed over accessibility, a Blank Window closed but left the
+            # browser window with another sidebar (`blank-window-closed` 82 %), and the copy became active anyway.
+            pressed = copy.gpui and run([str(BIN / "ax"), "closewindow", str(copy.pid), str(newest["bounds"]["x"]),
+                                         str(newest["bounds"]["y"])], check=False).returncode == 0
+            note_own_input()
+            if not pressed or not wait_until(lambda: len(browser_windows(copy)) < len(windows), 3, 0.3):
+                click_in_window(copy, newest, *CLOSE_BUTTON)
             if not wait_until(lambda: len(browser_windows(copy)) < len(windows), 10, 0.3):
                 result[f"{copy.kind}_problem"] = "the window stays"
     time.sleep(step.get("settle", 1.0))
@@ -2662,8 +2672,13 @@ def web_app_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
         elif step["web_app"] == "close":
             window = web_app_window(copy)
             if window:
-                # The close button in the toolbar: a background app's menus take no ⌘W.
-                click_in_window(types.SimpleNamespace(pid=WEB_APPS[copy.kind]), window, 21, 22)
+                # The close button in the toolbar: a background app's menus take no ⌘W. Pressed over accessibility,
+                # as cua-driver's click made the app active for a moment; its click if that does not close it.
+                pressed = run([str(BIN / "ax"), "closewindow", str(WEB_APPS[copy.kind]), str(window["bounds"]["x"]),
+                               str(window["bounds"]["y"])], check=False).returncode == 0
+                note_own_input()
+                if not pressed or not wait_until(lambda: not web_app_window(copy), 3, 0.2):
+                    click_in_window(types.SimpleNamespace(pid=WEB_APPS[copy.kind]), window, 21, 22)
                 if not wait_until(lambda: not web_app_window(copy), 10, 0.2):
                     result[f"{copy.kind}_problem"] = "the window stays"
                 # The app quits once its engine has closed its pages.
@@ -3204,9 +3219,10 @@ def pip_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
             problem = act(step, copy)
             if problem:
                 result[f"{copy.kind}_problem"] = problem
-            if step.get("apart"):
-                # The video window, behind its controls' clear window, which follows it: each copy's in a place of
-                # its own, a window's width and 40 pt apart, and both clear of the pointer.
+            if step.get("apart") and DISPLAY[0] is None:
+                # Without the run's own display: the video window, behind its controls' clear window, which follows
+                # it, moved to a place of its own, a window's width and 40 pt apart, and both clear of the pointer.
+                # On the run's display each copy opens it there (`OPENARC_PARITY_FLOATING_SLOT`), without a jump.
                 windows = wait_until(lambda: pip_windows(copy), 10, 0.3) or []
                 if windows:
                     b = windows[-1]["bounds"]
@@ -3471,6 +3487,12 @@ def press_toolbar_item(copy: Copy, window: dict, title: str) -> bool:
     their row in a fresh accessibility read (its tree lists the toolbar after the pane's content)."""
     if copy.gpui:
         return bool(wait_until(lambda: copy.press(f"browser.settings.pane.{title.lower()}"), 5, 0.5))
+    # Pressed over accessibility, as cua-driver's press made the copy active for a moment.
+    bounds = window["bounds"]
+    if run([str(BIN / "ax"), "presstoolbar", str(copy.pid), str(bounds["x"]), str(bounds["y"]), title],
+           check=False).returncode == 0:
+        note_own_input()
+        return True
     import re
     state = cua("get_window_state", {"pid": copy.pid, "window_id": window["window_id"],
                                       "include_accessibility_tree": True, "query": title})
@@ -4072,6 +4094,17 @@ def account_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
         time.sleep(1.0)
     finally:
         server.close()
+        # The profiles stay linked to this server's account after signing out: the next steps (`sync` signs in to
+        # another account) start from the fixture again, without the account server.
+        for copy in copies:
+            copy.stop()
+            copy.restore_profile()
+        for copy in copies:
+            copy.launch()
+            copy.find_window()
+        time.sleep(6)
+        for copy in copies:
+            copy.place()
     return result
 
 

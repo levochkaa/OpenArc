@@ -138,10 +138,24 @@ static void BrowserApplyParityBackground(int argc, char* argv[]) {
                              }
                              return main_screen_original(screen_class, @selector(mainScreen));
                            }));
+  // The run's two copies open their video windows at one place; `OPENARC_PARITY_FLOATING_SLOT` (1, 2, …) puts this
+  // copy's that many widths and 40 pt further left as it first shows, so neither covers the other and none moves
+  // after it showed.
+  const char* slot_variable = getenv("OPENARC_PARITY_FLOATING_SLOT");
+  const long floating_slot = slot_variable ? strtol(slot_variable, nullptr, 10) : 0;
+  static char shifted_key;
   // A window coming on screen, or moved, off the run's display goes onto it first.
   if (parity_display) {
     void (^place)(NSWindow*) = ^(NSWindow* window) {
       NSRect placed = onto(window.frame);
+      // The engine's floating window of its own (the video window), not a panel over another window.
+      if (floating_slot > 0 && !window.parentWindow && window.level >= NSFloatingWindowLevel &&
+          [NSStringFromClass(window.class) containsString:@"NativeWidget"] && NSWidth(placed) >= 200 &&
+          !objc_getAssociatedObject(window, &shifted_key)) {
+        objc_setAssociatedObject(window, &shifted_key, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        placed.origin.x -= floating_slot * (NSWidth(placed) + 40);
+        fprintf(stderr, "parity-background: floating window placed in slot %ld\n", floating_slot);
+      }
       if (!NSEqualRects(placed, window.frame)) {
         [window setFrameOrigin:placed.origin];
       }
@@ -207,6 +221,15 @@ static void BrowserApplyParityBackground(int argc, char* argv[]) {
                              fprintf(stderr, "parity-background: attention requested\n");
                              return 0;
                            }));
+  // AppKit's own activation requests, as the launch's open event makes (`_activateUsingEvent:…`), all go through
+  // `_activateWithInfo:`: they are dropped there.
+  Method activate_with_info = class_getInstanceMethod(NSApplication.class, NSSelectorFromString(@"_activateWithInfo:"));
+  if (activate_with_info) {
+    method_setImplementation(activate_with_info, imp_implementationWithBlock(^BOOL(id, id) {
+                               fprintf(stderr, "parity-background: activation request stopped\n");
+                               return NO;
+                             }));
+  }
   // Anything that still activates it (a modal session, a system panel) is undone at once.
   [NSNotificationCenter.defaultCenter addObserverForName:NSApplicationDidBecomeActiveNotification
                                                   object:nil
