@@ -179,7 +179,18 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
 - The page's rounded frame and shadow, `BrowserPageBackdrop`; the inactive window's look. GPUI: the window
   is a titled one with a transparent title bar, whose own view drew a 1 px light top edge and a shade under it; it
   is hidden now (`openarc-native`'s `hide_window_buttons`), so the window shows as the borderless AppKit one does
-  while it keeps the title bar's dragging and resizing. A Space theme's gradient no longer darkens the window's
+  while it keeps its resizing. The window keeps its title bar strip's presses (GPUI's `app_owns_titlebar_drag`) and
+  moves itself from the places the AppKit window's views call `performDrag(with:)` (`window/window_drag.rs`: a layer
+  behind their children that starts the system's window move on a press that lands on nothing else,
+  `Hitbox::is_frontmost_at` in `patches/0018`): the sidebar's header and the window's margins, where a double click
+  zooms or minimizes as System Settings asks (`dragOrActOnBarClick`), and the sidebar's empty places, its Favorites,
+  its dock, the hidden sidebar's edge, the toolbar and the bookmarks bar, where it does not. The page's top 36 pt
+  move it too while nothing lies above the page (`BrowserPageTopWindowDrag`, the Advanced setting): a local event
+  monitor holds a press on the page there until the pointer has moved 3 pt, then moves the window from the press, or
+  hands the page the click. Pointer steps `window-move-header`, `-margin`, `-top-margin`, `-sidebar`, `-dock`,
+  `-page-top`, `-toolbar`, `-bookmarks-bar` move both windows to the same frame, `-page` and `-page-top-bars` (bars
+  above the page) neither, and `window-zoom-header`, `-margin` zoom both while `-sidebar` zooms neither. A Space
+  theme's gradient no longer darkens the window's
   edges (the scaled image carries a copied border past them), and the page's corners take the theme's color there
   instead of black (`window`, `next-space`, `previous-space` 0.1 %).
 - Traffic lights placed in the sidebar header (`BrowserWindowControlsView`); with the sidebar hidden, the controls
@@ -280,9 +291,13 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   in the card (the background AppKit card takes ⌘F as nothing and Escape then closes it). The browser window's zoom
   commands zoom the card's page while a card shows over the shown tab, as AppKit's card takes them (the window's
   View ▸ Zoom In through the control file: the card's page at 110 % with its note at the card's top trailing corner,
-  where AppKit's shows). The keys themselves still reach neither GPUI window: `peek-zoomed` (background) and
-  `peek-card-zoomed` (pointer: the copy in front, a click into the card's page, then ⌘=) zoom AppKit's card and not
-  GPUI's; and Open In's menu is unchecked live too. Left: links from pinned tabs to other sites (link rules), Undo for a
+  where AppKit's shows). With the copy in front the keys zoom GPUI's card too: the card, a GPUI panel, became main
+  once key, and GPUI counted only plain windows as the active one, so the menus validated against no window and
+  View ▸ Zoom In stayed off (`patches/0020-macos-active-panel.patch`). `peek-front-zoomed` and `peek-card-zoomed`
+  (pointer: a click into the card's page, then ⌘=) now read 110 % and 125 % in both cards; GPUI's card also shows
+  Chrome's own zoom bubble, as the small window's page does (see Small window above), which takes the engine
+  (1.9 % for the bubble). `peek-zoomed` in the background still reaches only AppKit's card: a background GPUI app
+  has no active window. Open In's menu is unchecked live. Left: links from pinned tabs to other sites (link rules), Undo for a
   closed card.
 - Incognito windows. GPUI: File ▸ New Incognito Window (⇧⌘N) opens a window of its own session beside the front
   one, which nothing saves and the profile's windows do not share; its pages keep no data (the engine's ephemeral
@@ -391,12 +406,12 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   `bookmark_drop`, used by both interfaces). Steps (the `BAR_STEPS`, run by name with their bookmarks fixture):
   `site-toolbar` 0.3 %, `bookmarks-bar` 0.4 %, `bookmarks-folder` 0.6 % (AppKit's panel composed into its window),
   `bookmarks-folder-closed` 0.4 %, `toolbar-customize` 2.5 % (the palette's glyph edges), `toolbar-customize-done`,
-  `-hidden` 0.2–0.3 %. Left: the toolbar and the bookmarks bar lie in the window's title bar strip, whose drags
-  AppKit's titled window takes over after a few points: carried with the real pointer (`toolbar-item-moved`,
-  `-removed`, `bookmark-moved`), a toolbar item or bookmark stays where it was in GPUI (the window takes the drag)
-  while AppKit's move, so those drags are checked by the unit tests of the drop rules only; Escape in a folder panel
-  (the page keeps the keys); the panels and the palette show over the page on Windows and Linux only where the page
-  leaves room.
+  `-hidden` 0.2–0.3 %. Items and bookmarks drag with the real pointer now that the window keeps its title bar
+  strip's presses (`toolbar-item-moved` 2.5 %, `toolbar-item-removed` 7.4 % -> 2.5 %, the palette's glyphs, and
+  `bookmark-moved` 0.4 %): an item let go over the page leaves the bar as anywhere else, a layer over the page taking
+  the drop while the toolbar is customized. Escape closes the last folder panel while the page has the keys, a local
+  key monitor of the window as AppKit's `startDismissMonitors` (`bookmarks-folder-escape` 0.4 %, as closed). Left:
+  the panels and the palette show over the page on Windows and Linux only where the page leaves room.
 - Current-URL action visibility (0.15 s in, 0.12 s out), the trailing URL mask. GPUI: while the pointer is over the
   sidebar of the key window, Copy Link (⇧⌘C) and the site's controls (AppKit's drawn glyph) fade in at the address
   row's end and the address fades out before them. Without a page the search prompt and its magnifier slide in
@@ -582,13 +597,20 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   pt a second deeper into the edge's 32 pt; resting in the sidebar's side margin beside the rows switches to the Space
   on that side after 0.5 s, and on every 0.9 s; resting 0.5 s on the middle half of another tab's row offers a Split
   View, the half it will take lit, and the drop makes it; Option held at the drop leaves a copy at the line; files
-  dragged in from other apps find the line and open there as background tabs. Steps (pointer, run by name):
-  `drag-split` 1.0 % and `-dropped` 0.5 %, `drag-margin-space` 0.9 % (both on the next Space; GPUI's preview floats
-  over the page where AppKit's is clipped to the sidebar) and `-dropped` 0.1 %, `drag-copy` 1.3 % and `-dropped` 0.6 %.
-  Autoscroll and files are unit-tested only (the fixture's list does not scroll; no file drag from another app in the
-  run). Left: dragging several tabs and folders, the preview landing (0.12 s) and the rows placed by the drop,
-  Favorites' projected order, and links dragged in from pages or other apps (GPUI's window takes file drags only:
-  it needs a GPUI patch for the pasteboard's URL types); between windows see Several windows above.
+  dragged in from other apps find the line and open there as background tabs, and so do links dragged from pages and
+  other apps (the window takes web addresses and text too, `patches/0019-macos-link-drags.patch`; which addresses
+  count is the core's `sidebar_drop::link_drop_urls`, as AppKit's `BrowserSidebarLinkDrop`). While the pointer is over
+  the sidebar the preview is cut by its edges, as AppKit's preview is a view in the sidebar; a tab let go in the list
+  travels from the preview's place to its row on the landing's curve (0.12 s), the row hidden in its final place
+  until it arrives. Steps (pointer, run by name): `drag-split` 1.0 % and `-dropped` 0.5 %, `drag-margin-space` 0.9 %
+  (both on the next Space; GPUI's preview no longer floats over the page, the rest is a tooltip AppKit shows there
+  during the drag) and `-dropped` 0.1 %, `drag-copy` 1.3 % and `-dropped` 0.6 %, `link-dragged-in` 1.0 % (the page's
+  link carried into the sidebar opens there in both). `drag-to-pinned` records the drop (`record_release`): the
+  landing ends 100 ms after the release in AppKit and 117 ms in GPUI. Autoscroll and files are unit-tested only (the
+  fixture's list does not scroll; no file drag from another app in the run). Left: dragging several tabs and folders
+  (the GPUI sidebar has no multiple selection yet: Command- and Shift-click select nothing), Favorites making room
+  for the dragged tab in their projected order with an empty cell where it will land, and the landing into Favorites
+  and folders; between windows see Several windows above.
 
 ### Spaces
 
@@ -851,8 +873,8 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   row and stays in the split unshown until it is shown again, as AppKit's engine leaves out a pane with no page
   (`split-open` 0.4 %, `split-closed` 0.2 %, `split-add-closed` 0.2 %). The focused pane's grip drags it to the
   place under the pointer, the pane it would land on outlined (`split-pane-drag` 0.4 %); the pane bars take their
-  clicks themselves, so a press there never drags the window (`Window::set_titlebar_opaque_rect` in the GPUI fork,
-  as AppKit's bars answer `mouseDownCanMoveWindow` with false). View's
+  clicks themselves, so a press there never drags the window: they have no window drag layer, as AppKit's bars
+  answer `mouseDownCanMoveWindow` with false (`split-pane-drag` 0.0 % with the window keeping its title bar strip). View's
   Add Split View (⌃⇧=), Close this Split Pane (⌃⇧-), Separate Page from Split View, Separate All Tabs, Convert to
   Vertical or Horizontal Split View and Expand Current Split (the focused pane as a page alone, Show All Split Panes
   bringing the others back) work, enabled as AppKit enables them (`split-vertical` 0.4 %, `split-expanded` 0.2 %,

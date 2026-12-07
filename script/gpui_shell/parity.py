@@ -200,6 +200,9 @@ class Copy:
             # The shell's control file (`ui/window/control.rs`) takes actions a background app's menus do not.
             self.control_path().write_text("")
             environment += ["--env", f"OPENARC_SHELL_CONTROL={self.control_path()}"]
+            # OPENARC_SHELL_LOG=debug for the run logs the shell's input and page events too.
+            if os.environ.get("OPENARC_SHELL_LOG"):
+                environment += ["--env", f"OPENARC_SHELL_LOG={os.environ['OPENARC_SHELL_LOG']}"]
         run(["/usr/bin/open", "-g", "-n", "-a", str(self.app), *environment, "--stdout", str(log_path), "--stderr",
              str(log_path), "--args", *arguments])
         executable = str(self.app / "Contents" / "MacOS" / "OpenArc")
@@ -916,7 +919,7 @@ SCENARIO: list[dict] = [
     # row shows the insertion line with its ring above it and lands there pinned (resting on a row's middle makes a
     # Split View in AppKit); another over a folder's row lights the folder and goes in at its top.
     {"name": "drag-to-pinned", "drag": "browser.sidebar.tab.", "label": "Violet", "by": [0, -236], "hold": True,
-     "slow": True, "settle": 1.0, "pointer": True},
+     "record_release": 0.6, "slow": True, "settle": 1.0, "pointer": True},
     {"name": "drag-to-pinned-dropped", "settle": 1.0},
     {"name": "drag-into-folder", "drag": "browser.sidebar.tab.", "label": "Orange", "by": [0, -140], "hold": True,
      "slow": True, "settle": 1.0, "pointer": True},
@@ -1682,6 +1685,8 @@ def play_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
         else:
             result["differs"] = 1.0
         return result
+    if "window_move" in step:
+        return window_move_step(step, copies)
     if "drag" in step:
         # The real pointer presses an element, carries it `by` points and lets go, in each copy brought to the front.
         # `at` places the press in the window, in points from its top left, for what lists no element.
@@ -1694,6 +1699,9 @@ def play_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
         x, y, width, height = frame
         bx, by = step["by"]
         start = (x + width / 2, y + min(height / 2, 60))
+        released: dict = {}
+        landing_dir = out / "frames" / f"{name}-release"
+        shutil.rmtree(landing_dir, ignore_errors=True)
         for copy in copies:
             run(["/usr/bin/swift", "-e", "import AppKit; _ = NSRunningApplication(processIdentifier: "
                  f"{copy.pid})?.activate(options: [])"], check=False)
@@ -1734,13 +1742,26 @@ def play_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
                 # `hold_for`: how long it rests there first, for what waits on a resting drag.
                 time.sleep(step.get("hold_for", 0.6))
                 copy.capture(out / f"{name}.{copy.kind}.png")
+                # `record_release`: the window recorded as the element is let go, for the drop's landing.
+                recorder = None
+                if step.get("record_release"):
+                    recorder = subprocess.Popen([str(BIN / "frames"), str(step["record_release"] + 0.3),
+                                                 str(landing_dir), str(copy.window)], stdout=subprocess.PIPE, text=True)
+                    if recorder.stdout.readline().strip() != "START":
+                        recorder.kill()
+                        recorder = None
+                released[copy.kind] = time.clock_gettime_ns(time.CLOCK_UPTIME_RAW) / 1e6
                 run(["/usr/bin/swift", "-e", prelude + release], check=False)
+                if recorder:
+                    recorder.wait(timeout=step["record_release"] + 60)
             else:
                 run(["/usr/bin/swift", "-e", prelude + carry + release], check=False)
             note_own_input()
             time.sleep(0.3)
             move_pointer(x + 900, y + 300)
         time.sleep(step.get("settle", 1.0))
+        if step.get("record_release") and len(released) == 2:
+            result["motion"] = analyse_motion(f"{name}-release", landing_dir, copies, released, out)
         if step.get("hold"):
             shots = {copy.kind: out / f"{name}.{copy.kind}.png" for copy in copies}
         else:
@@ -2456,6 +2477,15 @@ BAR_STEPS: list[dict] = [
     {"name": "bookmarks-folder", "press": "browser.bookmarks.item.", "label": "Pages", "composite": "appkit",
      "settle": 1.0},
     {"name": "bookmarks-folder-closed", "press": "browser.bookmarks.item.", "label": "Pages", "settle": 1.0},
+    # Open again, Escape closes it while the page has the keys.
+    {"name": "bookmarks-folder-again", "press": "browser.bookmarks.item.", "label": "Pages", "composite": "appkit",
+     "settle": 1.0},
+    {"name": "bookmarks-folder-escape", "keys": ["escape"], "settle": 1.0},
+    # The bars' empty places move the window; with them above the page its top strip does not.
+    {"name": "window-move-toolbar", "window_move": [400, 24], "by": [50, 40], "pointer": True},
+    {"name": "window-move-bookmarks-bar", "window_move": [1120, 57], "by": [-50, 40], "pointer": True},
+    {"name": "window-move-page-top-bars", "window_move": [700, 95], "by": [50, 40], "moves": False,
+     "pointer": True},
     {"name": "toolbar-customize", "menubar_press": "View > Customize Toolbar…",
      "gpui_action": "openarc::CustomizeToolbar", "capture": "window", "composite": "appkit", "settle": 1.0},
     # With the real pointer: Copy Link carried to the bar's start, Split View carried off it, then the defaults back.
@@ -2479,6 +2509,25 @@ for _step in BAR_STEPS:
     _step["bookmarks_fixture"] = True
 SCENARIO.extend(BAR_STEPS)
 
+# Moving the window with the real pointer (`window_move`, a place in the window): from the sidebar's header, the
+# window's margins, the sidebar's empty places, its dock and the page's top strip; a press on the page does not. A
+# double click on the header or a margin zooms the window (System Settings' choice on this Mac), on the sidebar it
+# does nothing.
+WINDOW_MOVE_STEPS: list[dict] = [
+    {"name": "window-move-header", "window_move": [115, 22], "by": [60, 40], "pointer": True},
+    {"name": "window-move-margin", "window_move": [1275, 400], "by": [-60, 30], "pointer": True},
+    {"name": "window-move-top-margin", "window_move": [700, 4], "by": [40, 40], "pointer": True},
+    {"name": "window-move-sidebar", "window_move": [120, 650], "by": [50, 30], "pointer": True},
+    {"name": "window-move-dock", "window_move": [60, 795], "by": [50, -30], "pointer": True},
+    {"name": "window-move-page-top", "window_move": [700, 25], "by": [50, 40], "pointer": True},
+    {"name": "window-move-page", "window_move": [700, 400], "by": [50, 40], "moves": False, "pointer": True},
+    {"name": "window-zoom-header", "window_move": [115, 22], "double_click": True, "pointer": True},
+    {"name": "window-zoom-margin", "window_move": [1275, 400], "double_click": True, "pointer": True},
+    {"name": "window-zoom-sidebar", "window_move": [120, 650], "double_click": True, "moves": False,
+     "pointer": True},
+]
+SCENARIO.extend(WINDOW_MOVE_STEPS)
+
 # Sidebar drags that rest or copy (pointer): Orange resting on the middle of Violet's row offers a Split View, the
 # half it will take lit, and lands there in one; Violet resting in the sidebar's right margin goes on to the next
 # Space; Google carried with Option onto the pinned rows leaves a copy there and stays in Today.
@@ -2492,6 +2541,12 @@ DRAG_EXTRA_STEPS: list[dict] = [
     {"name": "drag-copy", "drag": "browser.sidebar.tab.", "label": "Google", "by": [0, -154], "hold": True,
      "alt": True, "slow": True, "settle": 1.0, "pointer": True},
     {"name": "drag-copy-dropped", "settle": 1.0},
+    # A link dragged from the page (peek.html is a link all over, to Green) into the sidebar under the rows opens there
+    # as a background tab.
+    {"name": "link-page-open", "keys": ["cmd", "l"], "settle": 0.5},
+    {"name": "link-page", "type": "openarc-parity.localhost:47731/peek.html\n", "settle": 2.0},
+    {"name": "link-dragged-in", "drag": "", "at": [700, 300, 2, 2], "by": [-600, 260], "slow": True, "settle": 1.5,
+     "pointer": True},
 ]
 for _step in DRAG_EXTRA_STEPS:
     _step["drag_extras"] = True
@@ -2606,6 +2661,52 @@ def pip_windows(copy: Copy) -> list[dict]:
         return []
     video = max(floating, key=lambda w: w["bounds"]["width"] * w["bounds"]["height"])
     return sorted((w for w in floating if w["bounds"] == video["bounds"]), key=lambda w: -w.get("z_index", 0))
+
+
+def window_move_step(step: dict, copies: tuple[Copy, Copy]) -> dict:
+    """The real pointer presses a place in each copy's window (`window_move`, points from its top left) and carries it
+    `by` points, or double-clicks there (`double_click`), the copy in front: where each window lands is compared, and
+    whether it moved is what `moves` says. Each window goes back to its place after."""
+    name = step["name"]
+    result: dict = {"name": name, "frames": {}}
+    ax_, ay_ = step["window_move"]
+    for copy in copies:
+        run(["/usr/bin/swift", "-e", "import AppKit; _ = NSRunningApplication(processIdentifier: "
+             f"{copy.pid})?.activate(options: [])"], check=False)
+        time.sleep(0.8)
+        copy.place()
+        x, y = WINDOW_FRAME[0] + ax_, WINDOW_FRAME[1] + ay_
+        if step.get("double_click"):
+            clicks = ("import CoreGraphics; import Foundation\n"
+                      "func post(_ t: CGEventType, _ n: Int64) { let e = CGEvent(mouseEventSource: nil, mouseType: t, "
+                      f"mouseCursorPosition: CGPoint(x: {x}, y: {y}), mouseButton: .left); "
+                      "e?.setIntegerValueField(.mouseEventClickState, value: n); e?.post(tap: .cghidEventTap); "
+                      "usleep(40000) }\n"
+                      "post(.mouseMoved, 0); usleep(300000)\n"
+                      "post(.leftMouseDown, 1); post(.leftMouseUp, 1); post(.leftMouseDown, 2); post(.leftMouseUp, 2)\n")
+            run(["/usr/bin/swift", "-e", clicks], check=False)
+            note_own_input()
+        else:
+            bx, by = step["by"]
+            pointer_path([(x, y)] + [(x + bx * i / 30, y + by * i / 30) for i in range(1, 31)], hold=0.2)
+        time.sleep(step.get("settle", 1.5))
+        frame = copy.bounds()
+        result["frames"][copy.kind] = list(frame)
+        if step.get("double_click") and frame != WINDOW_FRAME:
+            # Zoomed back by the same double click on the same place of the window.
+            zoomed_x, zoomed_y = frame[0] + ax_, frame[1] + ay_
+            run(["/usr/bin/swift", "-e", clicks.replace(f"CGPoint(x: {x}, y: {y})",
+                                                       f"CGPoint(x: {zoomed_x}, y: {zoomed_y})")], check=False)
+            note_own_input()
+            time.sleep(1.5)
+        move_pointer(WINDOW_FRAME[0] + 900, WINDOW_FRAME[1] + 300)
+        copy.place()
+    frames = result["frames"]
+    moved = {kind: tuple(frame) != WINDOW_FRAME for kind, frame in frames.items()}
+    result["moved"] = moved
+    same = frames.get("appkit") == frames.get("gpui")
+    result["differs"] = 0.0 if same and moved.get("gpui") == step.get("moves", True) else 1.0
+    return result
 
 
 def pointer_path(points: list[tuple], hold: float = 0.0) -> None:
