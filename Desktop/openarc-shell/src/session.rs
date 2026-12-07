@@ -546,8 +546,9 @@ impl Session {
     }
 
     pub fn select_space(&mut self, id: &str) {
-        if self.spaces.iter().any(|space| space.id == id) {
+        if self.spaces.iter().any(|space| space.id == id) && self.selected_space != id {
             self.selected_space = id.to_owned();
+            self.note_space_tab_selected();
         }
     }
 
@@ -556,7 +557,19 @@ impl Session {
         let count = self.spaces.len() as i64;
         let current = self.spaces.iter().position(|space| space.id == self.selected_space).unwrap_or(0) as i64;
         let next = (current + offset).rem_euclid(count) as usize;
-        self.selected_space = self.spaces[next].id.clone();
+        if self.spaces[next].id != self.selected_space {
+            self.selected_space = self.spaces[next].id.clone();
+            self.note_space_tab_selected();
+        }
+    }
+
+    /// The tab a Space shows when it is selected counts as picked, for the tab switcher's order, as the Mac app
+    /// records it when it selects a Space's tab.
+    fn note_space_tab_selected(&mut self) {
+        if let Some(shown) = self.shown.get(&self.selected_space).cloned() {
+            self.selection_history.retain(|tab| *tab != shown);
+            self.selection_history.push(shown);
+        }
     }
 
     /// The tab the window shows: the selected Space's shown tab, or a Favorite shown last.
@@ -2230,6 +2243,28 @@ mod tests {
         assert_eq!(ids(cards.clone()), ["a", "c"]);
         assert_eq!(cards[0].1, ["a", "b"]);
         assert!(cards[1].1.is_empty());
+    }
+
+    #[test]
+    fn a_spaces_tab_counts_as_picked_when_the_space_is_selected() {
+        let mut session = Session::new(Some(CoreSessionSnapshot {
+            spaces: Some(vec![space("s", None), space("t", None)]),
+            pinned_tab_folders: Some(Vec::new()),
+            tabs: vec![
+                tab("a", "s", CoreTabPlacement::Temporary, "https://a.example/"),
+                tab("b", "s", CoreTabPlacement::Temporary, "https://b.example/"),
+                tab("g", "t", CoreTabPlacement::Temporary, "https://g.example/"),
+            ],
+            split_groups: None,
+        }));
+        session.select_tab("g");
+        session.select_tab("b");
+        session.select_tab("a");
+        session.select_space("t");
+        session.select_space_offset(1);
+        let ids = |cards: Vec<(TabId, Vec<TabId>)>| cards.into_iter().map(|(id, _)| id).collect::<Vec<_>>();
+        // Back in the first Space its tab is shown, and the other Space's tab was picked just before.
+        assert_eq!(ids(session.switcher_cards(5)), ["a", "g", "b"]);
     }
 
     #[test]
