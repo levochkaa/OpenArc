@@ -46,6 +46,31 @@ mod ffi {
         pub fn oa_native_find_pasteboard_change_count() -> std::ffi::c_long;
         pub fn oa_native_set_find_pasteboard_string(text: *const c_char);
         pub fn oa_native_system_version() -> *mut c_char;
+        pub fn oa_native_watch_page_typing(typed: extern "C" fn());
+        #[allow(clippy::too_many_arguments)]
+        pub fn oa_native_show_restore_data(
+            title: *const c_char,
+            dates: *const c_char,
+            note: *const c_char,
+            none: *const c_char,
+            restore: *const c_char,
+            confirm: *const c_char,
+            confirm_detail: *const c_char,
+            restart: *const c_char,
+            cancel: *const c_char,
+            chosen: extern "C" fn(*mut c_void, i32),
+            context: *mut c_void,
+        );
+        pub fn oa_native_portrait_compose(
+            png: *const u8,
+            png_length: usize,
+            hue: f64,
+            plain: i32,
+            width: f64,
+            height: f64,
+            length: *mut usize,
+        ) -> *mut u8;
+        pub fn oa_native_portrait_slider(value: f64, width: f64, scale: f64, length: *mut usize) -> *mut u8;
         #[allow(clippy::too_many_arguments)]
         pub fn oa_native_open_panel_sheet(
             view: *mut c_void,
@@ -561,6 +586,163 @@ pub fn system_version() -> String {
     return take_string(unsafe { ffi::oa_native_system_version() }).unwrap_or_default();
     #[cfg(not(target_os = "macos"))]
     String::new()
+}
+
+/// Help ▸ Restore Data's texts, in the app's language.
+pub struct RestoreDataText<'a> {
+    pub title: &'a str,
+    pub note: &'a str,
+    pub none: &'a str,
+    pub restore: &'a str,
+    /// "Go back to %@?", the copy's date in place of `%@`.
+    pub confirm: &'a str,
+    pub confirm_detail: &'a str,
+    pub restart: &'a str,
+    pub cancel: &'a str,
+}
+
+/// macOS: Help ▸ Restore Data's window over the copies, newest first (each its date in seconds since 1970, or its
+/// file's name without one), as the Mac app's: `chosen` gets the copy's index once the person confirmed it. One
+/// window at a time: while it is open, it comes to the front. Elsewhere a no-op.
+pub fn show_restore_data(text: &RestoreDataText, copies: &[(Option<f64>, String)], chosen: impl Fn(usize) + 'static) {
+    #[cfg(target_os = "macos")]
+    {
+        extern "C" fn answer(context: *mut c_void, index: i32) {
+            // SAFETY: the context is the leaked box below, which lives as long as the app.
+            let chosen = unsafe { &*context.cast::<Box<dyn Fn(usize)>>() };
+            if let Ok(index) = usize::try_from(index) {
+                chosen(index);
+            }
+        }
+        let dates: String = copies
+            .iter()
+            .map(|(date, name)| format!("{}\t{name}\n", date.map(|date| date.to_string()).unwrap_or_default()))
+            .collect();
+        let strings = [
+            text.title,
+            dates.as_str(),
+            text.note,
+            text.none,
+            text.restore,
+            text.confirm,
+            text.confirm_detail,
+            text.restart,
+            text.cancel,
+        ]
+        .map(|value| CString::new(value.replace('\0', "")).unwrap_or_default());
+        let chosen: Box<Box<dyn Fn(usize)>> = Box::new(Box::new(chosen));
+        let context = Box::into_raw(chosen).cast::<c_void>();
+        // SAFETY: valid C strings the shim copies; the context lives for the app (a window shown again keeps the first
+        // one's, and this one is leaked, a few bytes).
+        unsafe {
+            ffi::oa_native_show_restore_data(
+                strings[0].as_ptr(),
+                strings[1].as_ptr(),
+                strings[2].as_ptr(),
+                strings[3].as_ptr(),
+                strings[4].as_ptr(),
+                strings[5].as_ptr(),
+                strings[6].as_ptr(),
+                strings[7].as_ptr(),
+                strings[8].as_ptr(),
+                answer,
+                context,
+            );
+        }
+    }
+    #[cfg(not(target_os = "macos"))]
+    let _ = (text, copies, chosen);
+}
+
+/// Capture in Portrait Mode's backdrop: a gradient of a hue, or a plain gray or black.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum PortraitBackdrop {
+    Hue(f64),
+    Gray,
+    Black,
+}
+
+/// macOS: Capture in Portrait Mode's hue slider with its knob at `value`, `width` by 30 points at `scale`, as a PNG.
+/// `None` elsewhere.
+pub fn portrait_slider(value: f64, width: f64, scale: f64) -> Option<Vec<u8>> {
+    #[cfg(target_os = "macos")]
+    {
+        let mut length = 0usize;
+        // SAFETY: the answer is `length` bytes the shim allocated.
+        let bytes = unsafe { ffi::oa_native_portrait_slider(value, width, scale, &mut length) };
+        if bytes.is_null() {
+            return None;
+        }
+        // SAFETY: as above; freed once after the copy.
+        let png = unsafe { std::slice::from_raw_parts(bytes, length) }.to_vec();
+        unsafe { crate::ffi::oa_native_free(bytes.cast()) };
+        Some(png)
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = (value, width, scale);
+        None
+    }
+}
+
+/// macOS: Capture in Portrait Mode's picture of a page's PNG on `backdrop`, as the Mac app draws it, `canvas`
+/// points large, or at the copy's size from the page's without one. `None` elsewhere or when the picture does not
+/// read.
+pub fn portrait_compose(page_png: &[u8], backdrop: PortraitBackdrop, canvas: Option<(f64, f64)>) -> Option<Vec<u8>> {
+    #[cfg(target_os = "macos")]
+    {
+        let (hue, plain) = match backdrop {
+            PortraitBackdrop::Hue(hue) => (hue, 0),
+            PortraitBackdrop::Gray => (0., 1),
+            PortraitBackdrop::Black => (0., 2),
+        };
+        let (width, height) = canvas.unwrap_or((0., 0.));
+        let mut length = 0usize;
+        // SAFETY: the slice outlives the call; the answer is `length` bytes the shim allocated.
+        let bytes = unsafe {
+            ffi::oa_native_portrait_compose(page_png.as_ptr(), page_png.len(), hue, plain, width, height, &mut length)
+        };
+        if bytes.is_null() {
+            return None;
+        }
+        // SAFETY: as above; freed once after the copy.
+        let png = unsafe { std::slice::from_raw_parts(bytes, length) }.to_vec();
+        unsafe { crate::ffi::oa_native_free(bytes.cast()) };
+        Some(png)
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = (page_png, backdrop, canvas);
+        None
+    }
+}
+
+#[cfg(target_os = "macos")]
+thread_local! {
+    static PAGE_TYPING: std::cell::RefCell<Option<Box<dyn Fn()>>> = const { std::cell::RefCell::new(None) };
+}
+
+/// macOS: calls `typed` for each key typed without Command or Control into a view of the app that is not GPUI's,
+/// a web page's own, as the Mac app's Undo notes typing in a page to let the page undo it. Elsewhere it never
+/// calls.
+pub fn watch_page_typing(typed: impl Fn() + 'static) {
+    #[cfg(target_os = "macos")]
+    {
+        extern "C" fn page_typed() {
+            PAGE_TYPING.with(|typed| {
+                if let Some(typed) = typed.borrow().as_ref() {
+                    typed();
+                }
+            });
+        }
+        let first = PAGE_TYPING.with(|slot| slot.replace(Some(Box::new(typed))).is_none());
+        if first {
+            // SAFETY: the callback lives for the process; the shim calls it on the main thread.
+            unsafe { ffi::oa_native_watch_page_typing(page_typed) };
+        }
+    }
+    #[cfg(not(target_os = "macos"))]
+    let _ = typed;
 }
 
 #[cfg(test)]

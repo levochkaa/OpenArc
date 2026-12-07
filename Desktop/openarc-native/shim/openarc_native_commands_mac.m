@@ -356,6 +356,262 @@ char* oa_native_system_version(void) {
   return OpenArcCommandsCopyString(NSProcessInfo.processInfo.operatingSystemVersionString);
 }
 
+// MARK: Capture in Portrait Mode
+
+/// Capture in Portrait Mode's picture, as `BrowserPortraitCaptureView.composed` draws it: the page centered on a
+/// diagonal gradient with a thin light frame and rounded corners. The gradient's colors come from `hue` (0 to 1), or
+/// from a plain gray (`plain` 1) or black (`plain` 2). A canvas of width 0 is the copy's size, from the page's.
+/// Returns PNG bytes the caller frees, or NULL.
+uint8_t* oa_native_portrait_compose(const uint8_t* png, size_t png_length, double hue, int plain, double width,
+                                    double height, size_t* length) {
+  *length = 0;
+  NSImage* page = [[NSImage alloc] initWithData:[NSData dataWithBytes:png length:png_length]];
+  if (page == nil || page.size.width <= 0 || page.size.height <= 0) {
+    return NULL;
+  }
+  if (width <= 0) {
+    width = MAX(page.size.width * 1.33, 960);
+    height = width * 128 / 240;
+  }
+  NSArray<NSColor*>* backdrop;
+  if (plain != 0) {
+    NSColor* color = plain == 1 ? [NSColor colorWithWhite:0.25 alpha:1] : NSColor.blackColor;
+    backdrop = @[ color, [color blendedColorWithFraction:0.2 ofColor:NSColor.whiteColor] ?: color ];
+  } else {
+    backdrop = @[
+      [NSColor colorWithHue:hue saturation:0.3 brightness:0.95 alpha:1],
+      [NSColor colorWithHue:hue saturation:0.5 brightness:0.68 alpha:1]
+    ];
+  }
+  NSSize canvas = NSMakeSize(width, height);
+  NSImage* image = [[NSImage alloc] initWithSize:canvas];
+  [image lockFocusFlipped:YES];
+  [[[NSGradient alloc] initWithColors:backdrop] drawInRect:NSMakeRect(0, 0, canvas.width, canvas.height) angle:35];
+  CGFloat scale = MIN(canvas.width * 0.58 / page.size.width, canvas.height * 0.76 / page.size.height);
+  NSSize size = NSMakeSize(page.size.width * scale, page.size.height * scale);
+  NSRect frame = NSMakeRect((canvas.width - size.width) / 2, (canvas.height - size.height) / 2, size.width, size.height);
+  CGFloat inset = canvas.width * 0.0085;
+  CGFloat radius = canvas.width * 0.02;
+  [[NSColor.whiteColor colorWithAlphaComponent:0.4] setFill];
+  [[NSBezierPath bezierPathWithRoundedRect:NSInsetRect(frame, -inset, -inset)
+                                   xRadius:radius + inset
+                                   yRadius:radius + inset] fill];
+  [NSGraphicsContext saveGraphicsState];
+  [[NSBezierPath bezierPathWithRoundedRect:frame xRadius:radius yRadius:radius] addClip];
+  [page drawInRect:frame fromRect:NSZeroRect operation:NSCompositingOperationSourceOver fraction:1 respectFlipped:YES
+             hints:nil];
+  [NSGraphicsContext restoreGraphicsState];
+  [image unlockFocus];
+  NSData* tiff = image.TIFFRepresentation;
+  NSData* data = tiff ? [[NSBitmapImageRep imageRepWithData:tiff] representationUsingType:NSBitmapImageFileTypePNG
+                                                                              properties:@{}]
+                      : nil;
+  if (data.length == 0) {
+    return NULL;
+  }
+  uint8_t* bytes = malloc(data.length);
+  memcpy(bytes, data.bytes, data.length);
+  *length = data.length;
+  return bytes;
+}
+
+/// Capture in Portrait Mode's hue slider, `width` by 30 points at `scale`, as `BrowserPortraitHueSlider` draws it: a
+/// gray and a black swatch at the ends, the rainbow track between them and the knob at `value` (0 to 1). PNG bytes
+/// the caller frees, or NULL.
+uint8_t* oa_native_portrait_slider(double value, double width, double scale, size_t* length) {
+  *length = 0;
+  NSInteger pixelsWide = (NSInteger)ceil(width * scale), pixelsHigh = (NSInteger)ceil(30 * scale);
+  NSBitmapImageRep* bitmap = [[NSBitmapImageRep alloc] initWithBitmapDataPlanes:NULL
+                                                                     pixelsWide:pixelsWide
+                                                                     pixelsHigh:pixelsHigh
+                                                                  bitsPerSample:8
+                                                                samplesPerPixel:4
+                                                                       hasAlpha:YES
+                                                                       isPlanar:NO
+                                                                 colorSpaceName:NSDeviceRGBColorSpace
+                                                                    bytesPerRow:0
+                                                                   bitsPerPixel:0];
+  if (bitmap == nil) {
+    return NULL;
+  }
+  bitmap.size = NSMakeSize(width, 30);
+  NSGraphicsContext* context = [NSGraphicsContext graphicsContextWithBitmapImageRep:bitmap];
+  [NSGraphicsContext saveGraphicsState];
+  NSGraphicsContext.currentContext = context;
+  // Flipped, as the slider's view is.
+  NSAffineTransform* flip = [NSAffineTransform transform];
+  [flip translateXBy:0 yBy:30];
+  [flip scaleXBy:1 yBy:-1];
+  [flip concat];
+  [[NSColor colorWithWhite:0.25 alpha:1] setFill];
+  [[NSBezierPath bezierPathWithOvalInRect:NSMakeRect(4, 5, 16, 16)] fill];
+  [NSColor.blackColor setFill];
+  [[NSBezierPath bezierPathWithOvalInRect:NSMakeRect(width - 20, 5, 16, 16)] fill];
+  NSMutableArray<NSColor*>* stops = [NSMutableArray array];
+  for (int step = 0; step <= 10; step++) {
+    [stops addObject:[NSColor colorWithHue:step / 10.0 saturation:0.6 brightness:1 alpha:1]];
+  }
+  NSRect track = NSMakeRect(32, 7, MAX(width - 64, 0), 12);
+  [[[NSGradient alloc] initWithColors:stops] drawInBezierPath:[NSBezierPath bezierPathWithRoundedRect:track
+                                                                                               xRadius:6
+                                                                                               yRadius:6]
+                                                        angle:0];
+  [NSColor.whiteColor setFill];
+  CGFloat x = NSMinX(track) + NSWidth(track) * value - 12;
+  [[NSBezierPath bezierPathWithOvalInRect:NSMakeRect(x, 1, 24, 24)] fill];
+  [NSGraphicsContext restoreGraphicsState];
+  NSData* data = [bitmap representationUsingType:NSBitmapImageFileTypePNG properties:@{}];
+  if (data.length == 0) {
+    return NULL;
+  }
+  uint8_t* bytes = malloc(data.length);
+  memcpy(bytes, data.bytes, data.length);
+  *length = data.length;
+  return bytes;
+}
+
+// MARK: Restore Data
+
+/// Help ▸ Restore Data's window, as the Mac app's `BrowserRestoreDataWindow`: the copies' dates in a pop-up, a note
+/// and Restore, which asks first in a sheet and then calls `chosen` with the copy's index. One window: shown again
+/// while it is open.
+@interface OpenArcRestoreDataWindow : NSObject <NSWindowDelegate>
+@property(nonatomic, strong) NSWindow* window;
+@property(nonatomic, strong) NSPopUpButton* dates;
+@property(nonatomic, copy) NSString* confirmFormat;
+@property(nonatomic, copy) NSString* confirmDetail;
+@property(nonatomic, copy) NSString* restart;
+@property(nonatomic, copy) NSString* cancel;
+@property(nonatomic) void (*chosen)(void*, int);
+@property(nonatomic) void* context;
+@end
+
+static OpenArcRestoreDataWindow* OpenArcRestoreData;
+
+/// Brings the window forward, activating the app as AppKit's does, unless the app runs with `--no-activate`.
+static void OpenArcRestoreDataShow(NSWindow* window) {
+  if ([NSProcessInfo.processInfo.arguments containsObject:@"--no-activate"]) {
+    [window orderFront:nil];
+    return;
+  }
+  [NSApp activateIgnoringOtherApps:YES];
+  [window makeKeyAndOrderFront:nil];
+}
+
+@implementation OpenArcRestoreDataWindow
+- (void)restorePressed:(id)sender {
+  NSInteger index = self.dates.indexOfSelectedItem;
+  if (index < 0 || self.window == nil) {
+    return;
+  }
+  NSAlert* alert = [[NSAlert alloc] init];
+  alert.messageText = [self.confirmFormat stringByReplacingOccurrencesOfString:@"%@"
+                                                                    withString:self.dates.titleOfSelectedItem ?: @""];
+  alert.informativeText = self.confirmDetail;
+  [alert addButtonWithTitle:self.restart];
+  [alert addButtonWithTitle:self.cancel];
+  [alert beginSheetModalForWindow:self.window
+                completionHandler:^(NSModalResponse response) {
+                  if (response == NSAlertFirstButtonReturn && self.chosen != NULL) {
+                    self.chosen(self.context, (int)index);
+                  }
+                }];
+}
+
+- (void)windowWillClose:(NSNotification*)notification {
+  self.window.delegate = nil;
+  if (OpenArcRestoreData == self) {
+    OpenArcRestoreData = nil;
+  }
+}
+@end
+
+/// `dates` holds a line per copy, newest first: its date in seconds since 1970, a tab, and its file's name for a copy
+/// without a date. `context` lives as long as the app.
+void oa_native_show_restore_data(const char* title, const char* dates, const char* note, const char* none,
+                                 const char* restore, const char* confirm, const char* confirm_detail,
+                                 const char* restart, const char* cancel, void (*chosen)(void*, int), void* context) {
+  if (OpenArcRestoreData != nil) {
+    OpenArcRestoreDataShow(OpenArcRestoreData.window);
+    return;
+  }
+  OpenArcRestoreDataWindow* owner = [[OpenArcRestoreDataWindow alloc] init];
+  owner.confirmFormat = @(confirm ?: "");
+  owner.confirmDetail = @(confirm_detail ?: "");
+  owner.restart = @(restart ?: "");
+  owner.cancel = @(cancel ?: "");
+  owner.chosen = chosen;
+  owner.context = context;
+  NSWindow* window = [[NSWindow alloc] initWithContentRect:NSMakeRect(0, 0, 360, 130)
+                                                 styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable
+                                                   backing:NSBackingStoreBuffered
+                                                     defer:NO];
+  window.title = @(title ?: "");
+  window.releasedWhenClosed = NO;
+  window.delegate = owner;
+  owner.window = window;
+  NSPopUpButton* popup = [[NSPopUpButton alloc] initWithFrame:NSZeroRect pullsDown:NO];
+  owner.dates = popup;
+  NSDateFormatter* formatter = [[NSDateFormatter alloc] init];
+  formatter.dateStyle = NSDateFormatterMediumStyle;
+  formatter.timeStyle = NSDateFormatterShortStyle;
+  NSInteger count = 0;
+  for (NSString* line in [@(dates ?: "") componentsSeparatedByString:@"\n"]) {
+    if (line.length == 0) {
+      continue;
+    }
+    NSArray<NSString*>* parts = [line componentsSeparatedByString:@"\t"];
+    double seconds = parts.firstObject.doubleValue;
+    NSString* name = parts.count > 1 ? parts[1] : line;
+    [popup addItemWithTitle:parts.firstObject.length > 0
+                                ? [formatter stringFromDate:[NSDate dateWithTimeIntervalSince1970:seconds]]
+                                : name];
+    count++;
+  }
+  popup.enabled = count > 0;
+  NSButton* button = [NSButton buttonWithTitle:@(restore ?: "") target:owner action:@selector(restorePressed:)];
+  button.enabled = count > 0;
+  NSTextField* label = [NSTextField wrappingLabelWithString:@(count > 0 ? (note ?: "") : (none ?: ""))];
+  label.font = [NSFont systemFontOfSize:11];
+  label.textColor = NSColor.secondaryLabelColor;
+  label.preferredMaxLayoutWidth = 320;
+  NSStackView* stack = [NSStackView stackViewWithViews:@[ popup, label, button ]];
+  stack.orientation = NSUserInterfaceLayoutOrientationVertical;
+  stack.alignment = NSLayoutAttributeLeading;
+  stack.spacing = 12;
+  stack.edgeInsets = NSEdgeInsetsMake(20, 20, 20, 20);
+  [stack.widthAnchor constraintEqualToConstant:360].active = YES;
+  window.contentView = stack;
+  [stack layoutSubtreeIfNeeded];
+  [window setContentSize:NSMakeSize(360, stack.fittingSize.height)];
+  [window center];
+  OpenArcRestoreData = owner;
+  OpenArcRestoreDataShow(window);
+}
+
+// MARK: Undo
+
+/// Calls `typed` for each key typed without Command or Control into a view that is not GPUI's (a web page's), as the
+/// Mac app's undo target notes typing in a page field.
+void oa_native_watch_page_typing(void (*typed)(void)) {
+  static id monitor;
+  if (monitor != nil) {
+    return;
+  }
+  Class gpuiView = NSClassFromString(@"GPUIView");
+  monitor = [NSEvent addLocalMonitorForEventsMatchingMask:NSEventMaskKeyDown
+                                                  handler:^NSEvent*(NSEvent* event) {
+                                                    NSResponder* responder = event.window.firstResponder;
+                                                    BOOL modified = (event.modifierFlags & (NSEventModifierFlagCommand |
+                                                                                            NSEventModifierFlagControl)) != 0;
+                                                    if (!modified && [responder isKindOfClass:NSView.class] &&
+                                                        (gpuiView == Nil || ![responder isKindOfClass:gpuiView])) {
+                                                      typed();
+                                                    }
+                                                    return event;
+                                                  }];
+}
+
 // MARK: Import and Export Notes
 
 /// An open panel as a sheet over the window holding `view` (a modal panel without one): files with the
