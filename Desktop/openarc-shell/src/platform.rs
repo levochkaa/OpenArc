@@ -92,6 +92,12 @@ impl PageSurface {
     pub fn set_scale(&self, scale: f32, cx: &mut App) {
         self.view.set_scale(scale, cx);
     }
+
+    /// Cuts a scaled page to its element's clip where it shows, as a scroll view cuts a magnified page, instead of
+    /// scaling the clip with it.
+    pub fn set_clips_where_shown(&self, clips_where_shown: bool, cx: &mut App) {
+        self.view.set_clips_where_shown(clips_where_shown, cx);
+    }
 }
 
 #[cfg(any(target_os = "macos", target_os = "windows"))]
@@ -197,6 +203,8 @@ impl PageSurface {
     pub fn set_offset(&self, _offset: gpui::Point<gpui::Pixels>, _cx: &mut App) {}
 
     pub fn set_scale(&self, _scale: f32, _cx: &mut App) {}
+
+    pub fn set_clips_where_shown(&self, _clips_where_shown: bool, _cx: &mut App) {}
 }
 
 /// Moves a page holder by its X11 id.

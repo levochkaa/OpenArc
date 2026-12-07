@@ -541,6 +541,9 @@ impl Primitive {
     }
 
     fn clipped_bounds(&self) -> Bounds<ScaledPixels> {
+        if let Primitive::NativeView(native_view) = self {
+            return native_view.shown_bounds();
+        }
         self.transformation()
             .transform_bounds(*self.bounds())
             .intersect(&self.content_mask().bounds)
@@ -1205,6 +1208,32 @@ pub struct PaintNativeView {
     /// The color to show where the view has not caught up with these bounds,
     /// or a transparent color for none.
     pub background: Hsla,
+}
+
+impl PaintNativeView {
+    /// Where the view's hole shows, clipped: its bounds scaled about their top
+    /// left corner, then moved by the offset, as the renderer cuts it. What is
+    /// painted after the view and overlaps this is drawn over it; ordered by
+    /// its laid-out bounds alone, a scaled or moved hole would erase what was
+    /// painted after it.
+    pub fn shown_bounds(&self) -> Bounds<ScaledPixels> {
+        let origin = self.bounds.origin;
+        let mask = self.content_mask.bounds;
+        let bounds = Bounds {
+            origin: origin + self.offset,
+            size: self.bounds.size.map(|length| length * self.scale),
+        };
+        // An unscaled view's clip stays where it is laid out, as the renderer keeps it.
+        let mask = if self.scale == 1. {
+            mask
+        } else {
+            Bounds {
+                origin: origin + self.offset + (mask.origin - origin) * self.scale,
+                size: mask.size.map(|length| length * self.scale),
+            }
+        };
+        bounds.intersect(&mask)
+    }
 }
 
 impl From<PaintNativeView> for Primitive {

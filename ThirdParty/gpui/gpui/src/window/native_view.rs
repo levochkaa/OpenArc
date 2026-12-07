@@ -85,6 +85,9 @@ pub(crate) struct NativeViewState {
     offset: Cell<Point<Pixels>>,
     /// How large the view shows against its element, without resizing its frame.
     scale: Cell<f32>,
+    /// Whether the element's clip applies to the view where it shows, scaled,
+    /// rather than to its element before the scale.
+    clips_where_shown: Cell<bool>,
     /// The hitbox of the occurrence that shows the view, which is the one
     /// painted first in a frame that paints the view more than once.
     shown_hitbox: Cell<Option<HitboxId>>,
@@ -124,6 +127,7 @@ impl NativeView {
             background: Cell::new(Hsla::transparent_black()),
             offset: Cell::new(Point::default()),
             scale: Cell::new(1.),
+            clips_where_shown: Cell::new(false),
             shown_hitbox: Cell::new(None),
             reserved_actions: RefCell::default(),
             _attachment: attachment,
@@ -179,6 +183,20 @@ impl NativeView {
     /// element is, so keep the scale to motion.
     pub fn set_scale(&self, scale: f32, cx: &mut App) {
         if self.0.scale.replace(scale) == scale {
+            return;
+        }
+        let window = self.0.window;
+        cx.defer(move |cx| {
+            window.update(cx, |_, window, _| window.refresh()).ok();
+        });
+    }
+
+    /// Clips a scaled view where it shows instead of where its element is laid
+    /// out: the element's clip then cuts the view after the scale, as a scroll
+    /// view cuts a magnified document to its own bounds, rather than scaling
+    /// with it, as a card's clip grows with the card.
+    pub fn set_clips_where_shown(&self, clips_where_shown: bool, cx: &mut App) {
+        if self.0.clips_where_shown.replace(clips_where_shown) == clips_where_shown {
             return;
         }
         let window = self.0.window;
@@ -300,8 +318,19 @@ impl Element for NativeViewElement {
         };
         let id = self.0.0.id;
         let bounds = window.snap_bounds(hitbox.bounds);
-        let content_mask = window.snapped_content_mask();
+        let mut content_mask = window.snapped_content_mask();
         let offset = self.0.0.offset.get().scale(window.scale_factor());
+        let scale = self.0.0.scale.get();
+        if self.0.0.clips_where_shown.get() && scale != 1. && scale > 0. {
+            // The clip the scene scales with the view, which comes out as the
+            // element's clip once scaled about the view's corner and moved.
+            let origin = bounds.origin;
+            let mask = content_mask.bounds;
+            content_mask.bounds = Bounds {
+                origin: origin + (mask.origin - origin - offset) * (1. / scale),
+                size: mask.size.map(|length| length * (1. / scale)),
+            };
+        }
         window.next_frame.scene.insert_primitive(PaintNativeView {
             order: 0,
             id,
@@ -309,7 +338,7 @@ impl Element for NativeViewElement {
             bounds,
             content_mask,
             offset,
-            scale: self.0.0.scale.get(),
+            scale,
             background: self.0.0.background.get(),
         });
     }

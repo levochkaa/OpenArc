@@ -1099,9 +1099,10 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   off by a pixel), `easel-fixture-nudged` 2.2 %, `easel-fixture-cleared` 1.3 %, `easel-fixture-zoomed` 2.6 %
   (pointer: the same zoom and place; AppKit magnifies the live page's web view and keeps text wrapped as at 1×,
   where GPUI lays both out again at the zoomed size). Run again with the pointer on 2026-12-07 after the live pages
-  were magnified: `easel-fixture` 1.8 %, `easel-fixture-zoomed` 3.9 %: the text sits one or two points off after
-  the zoom, and GPUI's Share panel in the bottom trailing corner does not show over the magnified live page there,
-  where AppKit's does. Left in these: EB Garamond sets about 1.5 % narrower, a
+  were magnified: `easel-fixture` 1.8 %, `easel-fixture-zoomed` 2.8 %: the text sits one or two points off after
+  the zoom. The magnified page's hole is ordered by where it shows, so the Share panel painted after it shows over
+  it, and the page is cut to the canvas where it shows, not to its clip scaled with it (GPUI patch 0023,
+  `NativeView::set_clips_where_shown`). Left in these: EB Garamond sets about 1.5 % narrower, a
   card's last summary line keeps a word less before its ellipsis, and text sits half a point higher.
   Comparing them found two AppKit bugs, fixed there: no tool showed selected until another was picked, and Escape
   out of typing left the canvas without the keyboard, so arrows and Delete did nothing. Share's menu draws the

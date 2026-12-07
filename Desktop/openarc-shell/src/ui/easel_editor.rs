@@ -1294,6 +1294,8 @@ impl EaselView {
                 }
             };
             surface.set_background(gpui::Hsla::from(Theme::for_window(window).content_background), cx);
+            // Magnified, the page is cut to the canvas where it shows, as a scroll view cuts its magnified document.
+            surface.set_clips_where_shown(true, cx);
             let rect = self.view_rect(frame);
             let size = (f32::from(rect.size.width) as i32, f32::from(rect.size.height) as i32);
             // SAFETY: the surface's handle is live while the surface is, which the Easel keeps until the page closed.
