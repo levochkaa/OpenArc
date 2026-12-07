@@ -124,7 +124,7 @@ remains):
 | Step | Differs | Left |
 | --- | --- | --- |
 | Window at rest, rows selected | 0.2 % | Back stays dimmed after a restore, since the GPUI shell keeps no page history across launches |
-| ⌘T, typing, ⌘L | 1.0–1.9 % | History, bookmarks, commands and internal pages among the typed suggestions (open tabs, notes, the phones' tabs, the typed text's page and the search engine's suggestions are there, ordered by `core_command_bar_assemble`); a phone's tab shows its address where AppKit adds From iPhone before it |
+| ⌘T, typing, ⌘L | 0.8–1.4 % | The app's commands and internal pages among the typed suggestions (open tabs, notes, the phones' tabs, bookmarks, history, the typed text's page and the search engine's suggestions are there, ordered by `core_command_bar_assemble`) |
 | ⌘S hide and show | 0.1–0.3 % | Show matches AppKit's curve within a frame. Hide can stall about 50 ms in its middle while Chromium resizes the page on the main thread, which AppKit's render-server animation does not wait for |
 | Tab menu, Duplicate, rename in place | menus alike item for item (Open in Split View included); 0.3 % after | The AppKit icon picker opens only in the active app at the real pointer, so the check compares it by hand |
 | ⌥⌘→ ⌥⌘← (Space pager, theme) | 0.3–1.1 % | The address row's fade on a theme samples the gradient at one point |
@@ -612,7 +612,9 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   30 edits; each change applies to the window at once and the end of a gesture saves. The popover's window is
   borderless with the system's shadow and NSPopover's dark material behind the card (`oa_native_popover_material`,
   without an arrow, as AppKit's popover hides its anchor), its card 14 pt past the sidebar and centered on the
-  Space's title, kept on screen (`theme-editor` 0.6 %, 6.2 % now with and without the material: the pad's dots, `theme-swatch` 0.3 % and its window 0.1 %). Dragging on the pad, the slider and the
+  Space's title, kept on screen (`theme-editor` 0.6 % on a 2x display, 1.2 % on a 1x one: there the pad's 1 pt dots
+  at a half point fall between two pixels, which AppKit's oval shares and GPUI's whole-pixel quads did not, so each
+  is drawn as a quad on either pixel with its share; `theme-swatch` 0.3 % and its window 0.1 %). Dragging on the pad, the slider and the
   dial was checked live with the real pointer on an idle Mac (the key color lands where the drag ends, the window
   takes it), and their geometry by unit tests; it has no parity step yet, as cua-driver refuses background input to
   a GPUI popover.
@@ -639,8 +641,17 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   and hidden at once (as AppKit).
 - Suggestions with nothing typed (open tabs, Switch to Tab with the arrow button), history, bookmarks, commands,
   site search (`browser.command.site-search`), answers (`BrowserCommandBarAnswerView`), compact current-page mode
-  for ⌘L, selection scroll (0.05 s), icons per row. GPUI: typed text resolves to one open-or-search row and open
-  tabs by title.
+  for ⌘L, selection scroll (0.05 s), icons per row. GPUI: typed text lists its own page or search, open tabs (a tab
+  of another Space names that Space where others say Switch to Tab), notes, the phones' tabs, then bookmarks and
+  visited pages (`crate::bookmarks`, the core's `bookmarks_matching` and `CoreHistoryStore::suggestions` without the
+  search engine's results pages), each "title — address" with its page's icon, up to the core's count of pages
+  (`command-bar-pages` 1.1 %). Command-Down and Command-Up move to the next or previous group, pages, searches and
+  commands (`command_bar_group_target` in the core, which the Mac app calls too; `command-bar-next-group` 1.1 %,
+  `command-bar-previous-group` 1.3 %). The magnifier opens the search engines, the current one checked, and the
+  latest eight searches (`CoreHistoryStore::recent_searches`, none in an incognito window); an engine chosen
+  searches the typed text there from now on, a search chosen is searched again (`command-bar-search-menu`, pointer:
+  the same items). Left: the magnifier's tooltip (the bar has no tooltips yet), and the app's commands and internal
+  pages as rows.
 - Instant answers (`BrowserInstantAnswerCardView`). GPUI: the same card above the list (`command_bar.rs`), 66 pt
   under an 8 pt gap, its tile colored by kind, the answer, what it answers, the source and copy or open. Sums and
   unit conversions come from the core as they are typed; rates (open.er-api.com), weather (Open-Meteo), flights
@@ -648,7 +659,7 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   (`instant_answers.rs`); the core reads the services' answers and the Mac's locale writes the numbers and amounts
   (`openarc-native` `page_tools`). A click copies a sum, saying Copied for 1.5 s, or opens the answer's page
   (`answer-sum` 0.6 %, `answer-conversion` 1.0 %). Network answers need `openarc_native::fetch`, which is the Mac's
-  only for now. Not yet: the magnifier's menu of search engines and latest searches, and ⌘↓ ⌘↑ between groups.
+  only for now.
 
 ### Page tools and other devices
 
@@ -661,8 +672,16 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   Intelligence changes, see below); the watches are the Mac app's (`browser.pageWatches`, `page_watches.rs`), checked
   every five minutes while the shell runs and told in a notification when the page's text changed. Hide Distracting
   Items starts or stops zapping for the site's Boost. Reader, Summarize, the video viewer and Dark Mode for This Site
-  are the site control center's (`window/page_tools.rs`). Not yet: Highlight Selection and Back to Search Results (the
-  engine gives the shell no back list yet) and the hint the Mac app shows when zapping starts.
+  are the site control center's (`window/page_tools.rs`). Highlight Selection marks the selected text through the
+  Mac app's page tools script, keeps it for the page's next visit (marked again as the page loads, none in an
+  incognito window) and adds it to the page's note under a link to the page; the highlights are the core's
+  `page_highlights`, kept where the Mac app keeps them (`browser.pageHighlights`), which the Mac app now calls too.
+  Back to Search Results goes back to the latest search engine results page in the tab's history through the
+  engine's DevTools (`Page.getNavigationHistory`, the core's `searched_text` telling a results page). Their notes,
+  the hint as zapping starts and Capture's copied picture show at the window's corner as the Mac app's capture toast
+  (`window/page_note.rs`): `highlight` 0.7 %, `highlight-nothing` 0.5 %, `back-to-search-none` 0.5 %, `hide-items`
+  0.5 %, `hide-items-done` 0.2 %. The way back to a results page is checked by unit tests only, as the fixture
+  pages have no search engine to come from.
 - Apple Intelligence is out of the shell's reach. Notify Me tells any change of the page's text and its sheet says
   so, as the Mac app does on a Mac without it; New Boost from Description shows its kinds and examples with Create
   unavailable and says why. On a Mac with Apple Intelligence the AppKit sheets lack that note and offer Create, so
@@ -672,6 +691,16 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   Chrome engine's, learns `application:continueUserActivity:restorationHandler:`). Siri and Shortcuts
   (`BrowserAppIntents.swift`) cannot come from the shell: App Intents are Swift types the Mac app's target declares,
   so the shell's pages are not entities and its activity names none.
+- **Links from other apps** (`application:openURLs:` and `openAboutLink` in the Mac app's app controller). GPUI: the
+  app delegate (GPUI's or the Chrome engine's) hands web pages, files and OpenArc's own links to the shell
+  (`oa_page_tools_handle_links`), which opens them as the Mac app does (`open_link_from_elsewhere`,
+  `window/page_extras.rs`): a shared Space's link adds it, a plugin's `link.opening` may drop a web link or send it
+  elsewhere, the first link rule sends it to its Space or the small window, Settings' small window for links from
+  other apps (on by default) takes web links, and anything else opens as a new tab of the front window, which
+  comes forward unless the app started with `--no-activate`. Handoff and Notify Me's notifications take the same
+  way. Steps `link-small-window` 0.2 % and `link-new-tab` 0.2 % (each in a run of its own: `open -g -a` with each
+  copy, the setting written before launch). Left: a link that starts the app (opened before the first window sets
+  the hand-off up) is unchecked.
 - Dragging the address out of the address row (`BrowserPageLinkDrag`). GPUI: past 4 pt the window starts an AppKit
   dragging session with the page's link, title and recorded icon in the same capsule; a click still opens the
   command bar.
@@ -687,8 +716,15 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   served, each answer checked alike against the AppKit copy's through the copies' own `openarc`: history, notes,
   note, downloads, download (the tab's cookies and referrer reach the server), logins, signin (the same alert; the
   password lands in the page and `eval` is refused after), `scripts list|install|test|uninstall`, `themes
-  list|use` and `plugins list|enable|disable|run` (`crate::plugins`, below). Left: `upload`, `bookmarks`, `split`,
-  `commandbar`, `commands`, `command`.
+  list|use` and `plugins list|enable|disable|run` (`crate::plugins`, below), and (`agent/service/browser.rs`)
+  `bookmarks` with their folders, `split`, `commandbar` with its rows, `commands` and `command` (the shell's actions
+  for the commands it does: `ui/shortcut_overrides.rs`), and `upload` into the field, its label or the field a
+  click opens, through DevTools' `DOM.setFileInputFiles` (steps `agent-bookmarks`, `agent-bookmarks-query`,
+  `agent-commands` alike, `agent-commandbar` 1.0 %, `agent-split` 0.6 %, `agent-command` 0.0 %, `agent-upload` and
+  `agent-upload-label` 0.5 %, the chosen files named on the page). Left: `commands` names as available what the
+  shell has an action for, so commands AppKit enables only for a page state (Stop Loading while loading, Go Back
+  with a page behind) answer available, and the 44 commands the shell does not do answer unavailable; a
+  `commandbar` row of a bookmark says `history`.
 - Plugins (`BrowserPlugins`, `BrowserPluginHost`; docs/plugins.md). GPUI: `crate::plugins` reads
   `<config>/plugins`, keeps the Mac app's `plugins.json` and storage beside the profiles (approvals carry between the
   interfaces), shows the consent panel (`openarc_native::plugins::consent`, the AppKit panel's title, lines and
@@ -713,7 +749,8 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   items alike (pointer), `plugin-settings-off-on` (off, then on, in both), `plugin-theme` 3.3 % (AppKit also takes
   the theme's 40 pt rows), `plugin-off` 1.2 %. AppKit's fix from the comparison: in the background its toast showed
   nowhere and its view opened at the screen's corner, as both went to the active window; they now go over the
-  frontmost browser window. Left: `link.opening`, as the shell takes no links from other apps yet; a theme's
+  frontmost browser window. `link.opening` is asked for each web link another app opens with the shell (below,
+  **Links from other apps**). Left: a theme's
   metrics, type and hidden parts (as for the folder's themes); Linux and Windows have no sandbox for the host, so
   plugins there stay off with the core's reason.
 - Group Tabs by Topic, Max's Tidy Tabs without a click: it needs Apple Intelligence, as Tidy Tabs does, so the
@@ -739,9 +776,14 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   capture button outlines on the page beside the Easel in a Split View and the part joins the Easel (in a pane, the
   pane's page is the one captured). `capture-area` 2.1 % (AppKit's first-time hint about ⇧⌘-dragging over it),
   `capture-area-closed` 0.2 %, `capture-area-card` 0.6 % (pointer: a real drag over the article), the harness
-  composing the GPUI copy's windows. Left: ⇧⌘-drag on the page itself and that hint (the page's own view takes the
-  pointer before the shell), the copy toast and capture sound after Copy, and the Easel's capture button unchecked
-  in the harness (it needs a Split View with an Easel).
+  composing the GPUI copy's windows. Holding Shift-Command and dragging over the page captures that part to the
+  clipboard: a local event monitor of the window (`oa_page_tools_watch_capture_drag`) keeps such a press from the
+  page, starts Capture once the pointer moved 4 pt and feeds the drag to its overlay; a press that never moved goes
+  to the page. The first Capture from the menu says so at the window's corner, drawn in the capture's window
+  (`capture-area` 2.1 % -> 0.7 %). Copy, and a Shift-Command drag, play the screenshot sound (Settings' sound
+  effects) and show the copied picture's note with Save and Share. Left: the Shift-Command drag and Copy's note are
+  checked by hand only, as both would put a picture on the clipboard of the Mac running the check; the Easel's
+  capture button unchecked in the harness (it needs a Split View with an Easel).
 - The tab switcher. GPUI (`ui/tab_switcher.rs`, `window/switcher.rs`): Control-Tab opens the core's
   `switcher_cards` (the tab shown, the tabs picked latest, then the rest by last use, a tab saved without one counting
   as used when the window restored it; pinned tabs closed back to their rows left out; a Split View one card of its
@@ -807,7 +849,11 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   the tray and leaves it in its folder, an older file taking its place (kept where the Mac app keeps it,
   `browser.downloads.hiddenTrayPaths`, the newest 300); a running download's Cancel shows its hover background while
   its row is hovered; a file that is no picture shows its QuickLook thumbnail (a document's page), its icon until it
-  comes (`tray-remove`). Left: dragging a tray row's file out, and its full name as a tooltip.
+  comes (`tray-remove`). A finished file's row in the tray or the Library drags out past 4 pt, leaving a copy
+  wherever it lands (a file promise with the file's address, as `BrowserDownloadFileDrag`; it shows the file's icon
+  while dragged, where AppKit shows the row); resting on a tray row shows the file's full name at the row's trailing
+  corner (`tray-tooltip`, pointer: shown in the GPUI copy; the AppKit copy's tray had closed on the step's path, so
+  the two are not compared yet). Left: the drag out is checked by hand only.
   GPUI: the Library (`window/library.rs`) takes the sidebar's place from Window ▸ Open Library… (⇧⌘L), View
   Downloads (⇧⌘J) and the Library button (Downloads while one runs), sliding in on the 0.2 s critically damped spring
   while the sidebar fades and the page makes room; moving to or from Spaces widens or narrows it on the same spring.
@@ -1043,7 +1089,8 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   shell has no WebKit pages to move streaming sites to, and FairPlay in Chromium is the engine's), Max (every
   feature needs Apple Intelligence, which the shell does not call; the pane keeps the choices), Warn Before Quitting,
   the blurred background (the shell draws it solid), the split focus ring, Battery Saver, small-window and Peek
-  options, link rules, sound effects, window dragging, the bookmarks bar and the toolbar, theme sharing,
+  options besides the small window for links from other apps, sound effects besides the capture sound, window
+  dragging, the bookmarks bar and the toolbar, theme sharing,
   new-document app. Left: web sign-in works on the Mac's Chrome engine only (see **Accounts** below); Export Data is
   unavailable (the recovery export is the AppKit session model's); a profile's Open is unavailable (profiles belong
   to Spaces in the shell); Update Now reloads the lists the AppKit interface downloaded instead of downloading;
