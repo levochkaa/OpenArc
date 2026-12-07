@@ -1245,6 +1245,16 @@ def play(steps: list[dict], out: Path, pointer: bool, mac_free: bool = False) ->
         (SUPPORT / f"Plugins-{copy.suffix}" / "plugins.json").unlink(missing_ok=True)
         if any("plugin" in step or step.get("plugin_fixture") for step in steps):
             shutil.copytree(PLUGIN_FIXTURE, plugin)
+        # Settings a step needs from launch, as the AppKit copy reads its settings once; the small window for links
+        # from other apps goes back to its default otherwise.
+        launch_defaults = {"browser.settings.littleArcEnabled": None}
+        for step in steps:
+            launch_defaults.update(step.get("launch_defaults", {}))
+        for key, value in launch_defaults.items():
+            if value is None:
+                run(["/usr/bin/defaults", "delete", copy.bundle_id, key], check=False)
+            else:
+                run(["/usr/bin/defaults", "write", copy.bundle_id, key, "-bool", "YES" if value else "NO"])
         overrides = next((step["shortcut_overrides"] for step in steps if "shortcut_overrides" in step), None)
         if overrides:
             run(["/usr/bin/defaults", "write", copy.bundle_id, "browser.settings.shortcutOverrides", "-data",
@@ -1497,6 +1507,37 @@ def hover_capture(step: dict, copy: Copy, frame: list, path: Path) -> str | None
 MARGIN_OF_POPOVERS = 13
 
 
+def open_link_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
+    """A link another app opens with each copy (`open -g -a`, so neither comes forward): the window it opens in, the
+    small window's or the browser window's, captured."""
+    name = step["name"]
+    result: dict = {"name": name}
+    before = {copy.kind: {w["window_id"] for w in cua("list_windows", {"pid": copy.pid}).get("windows", [])}
+              for copy in copies}
+    for copy in copies:
+        run(["/usr/bin/open", "-g", "-a", str(copy.app), Pages.url(step["open_link"])])
+    time.sleep(step.get("settle", 2.0))
+    settle_both(copies, out / f"{name}.settle")
+    shots = {}
+    for copy in copies:
+        windows = [w for w in cua("list_windows", {"pid": copy.pid}).get("windows", [])
+                   if w["window_id"] not in before[copy.kind] and w.get("is_on_screen") and w.get("layer") == 0
+                   and w["bounds"]["width"] > 300 and w.get("title") != "OpenArc Engine Host"]
+        new = max(windows, key=lambda w: w["bounds"]["width"] * w["bounds"]["height"], default=None)
+        result[f"{copy.kind}_window"] = "new" if new else "main"
+        path = out / f"{name}.{copy.kind}.png"
+        if new:
+            run(["/usr/sbin/screencapture", "-x", "-o", f"-l{new['window_id']}", str(path)])
+            result[f"{copy.kind}_frame"] = [round(new["bounds"][key]) for key in ("width", "height")]
+        else:
+            copy.capture(path)
+        shots[copy.kind] = path
+    result.update(compare(name, shots["appkit"], shots["gpui"], out))
+    if result.get("appkit_window") != result.get("gpui_window"):
+        result["differs"] = 1.0
+    return result
+
+
 def capture_popups(name: str, copies: tuple, out: Path, inset: float = MARGIN_OF_POPOVERS, close: bool = True,
                    gpui_arrow: float = 0) -> dict:
     """The popover each copy shows: its picture, and where it sits from the window's origin. Escape closes it, unless
@@ -1696,6 +1737,8 @@ def play_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
         result.update(compare(name, shots["appkit"], shots["gpui"], out))
         result["menu_differs"] = menu_differs
         return result
+    if "open_link" in step:
+        return open_link_step(step, copies, out)
     if "settings" in step:
         return settings_step(step, copies, out)
     if step.get("about"):
@@ -3256,8 +3299,21 @@ PAGE_NOTE_STEPS: list[dict] = [
     {"name": "back-to-search-page", "agent": "run", "args": ["navigate", "PAGE:gray.html"], "settle": 1.5},
     {"name": "back-to-search-none", "menubar_press": "Archive > Back to Search Results",
      "gpui_action": "openarc::BackToSearchResults", "capture": "window", "settle": 0.8},
+    # View ▸ Hide Distracting Items: zapping starts with its hint at the corner, then stops.
+    {"name": "hide-items", "menubar_press": "View > Hide Distracting Items",
+     "gpui_action": "openarc::HideDistractingItems", "capture": "window", "settle": 1.0},
+    {"name": "hide-items-done", "menubar_press": "View > Hide Distracting Items",
+     "gpui_action": "openarc::HideDistractingItems", "capture": "window", "settle": 4.5},
 ]
 SCENARIO.extend(PAGE_NOTE_STEPS)
+# Links another app opens with the copies: in the small window (Settings' default for links from other apps), or,
+# with that off from launch, as a new tab of the browser window. Run each by name, in runs of their own.
+LINK_STEPS: list[dict] = [
+    {"name": "link-small-window", "open_link": "teal.html", "settle": 3.0},
+    {"name": "link-new-tab", "open_link": "violet.html", "launch_defaults": {"browser.settings.littleArcEnabled": False},
+     "settle": 3.0},
+]
+SCENARIO.extend(LINK_STEPS)
 # The variables a coding agent's session comes from (`core_agent_cli_session`): without them a command goes to the tab
 # the person looks at.
 AGENT_SESSION_VARIABLES = ("OPENARC_SESSION", "CLAUDE_CODE_SESSION_ID", "CODEX_THREAD_ID", "T3CODE_THREAD_ID",
