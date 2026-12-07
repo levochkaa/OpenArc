@@ -2643,6 +2643,8 @@ impl PlatformWindow for MacWindow {
         };
         let action_handler = A11yActionHandler(callbacks.action);
 
+        // SAFETY: the window's view is live, on the main thread.
+        unsafe { crate::a11y_naming::prepare(lock.native_view.as_ptr() as *mut c_void) };
         let adapter = unsafe {
             accesskit_macos::SubclassingAdapter::for_window(
                 lock.native_window as *mut c_void,
@@ -2661,6 +2663,8 @@ impl PlatformWindow for MacWindow {
                 .as_mut()
                 .and_then(|adapter| adapter.update_if_active(|| tree_update))
         };
+        // The adapter registers its element class with its first elements.
+        crate::a11y_naming::adopt();
         if let Some(events) = events {
             events.raise();
         }
