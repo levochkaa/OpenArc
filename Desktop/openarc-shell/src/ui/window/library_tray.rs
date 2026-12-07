@@ -719,7 +719,19 @@ impl BrowserWindow {
         };
         cx.spawn_in(window, async move |this, cx| {
             let menu: Vec<MenuItem> = items.iter().map(|(item, _)| item.clone()).collect();
-            let Some(chosen) = anchor.show(position, &menu) else { return };
+            let chosen = anchor.show(position, &menu);
+            // The pointer where the menu left it takes what lies under it again, as AppKit's tracking areas do once
+            // a menu closes: the Library button under it shows its tooltip.
+            cx.update(|window, cx| {
+                let moved = gpui::MouseMoveEvent {
+                    position: window.mouse_position(),
+                    pressed_button: None,
+                    modifiers: window.modifiers(),
+                };
+                window.dispatch_event(gpui::PlatformInput::MouseMove(moved), cx);
+            })
+            .ok();
+            let Some(chosen) = chosen else { return };
             let path = entry.path.clone();
             this.update(cx, |this, cx| match items[chosen].1 {
                 1 => {
