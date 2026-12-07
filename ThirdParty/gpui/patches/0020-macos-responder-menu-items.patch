@@ -1,0 +1,74 @@
+macOS menu items AppKit's responder chain answers first: OsAction::Responder(selector) gives an item that selector
+(`checkSpelling:`, `uppercaseWord:`, `undo:`), so the focused native view (a web page's own view) takes it as it does
+in an AppKit app, validates it and ticks it; the app's delegate, last in the chain, answers it with the item's
+action, which GPUI validates as any other, so the item works where no view takes it. And a disabled item stays
+disabled: AppKit enables an item whose target takes its action whatever it was set to, so it gets none.
+
+diff --git a/gpui/src/platform/app_menu.rs b/gpui/src/platform/app_menu.rs
+index 3ab8a7c9..a6afccf9 100644
+--- a/gpui/src/platform/app_menu.rs
++++ b/gpui/src/platform/app_menu.rs
+@@ -338,6 +338,10 @@ pub enum OsAction {
+ 
+     /// Takes the key window into or out of full screen (macOS: `toggleFullScreen:`)
+     ToggleFullScreen,
++
++    /// An action the focused native view answers first (macOS: this selector, such as `checkSpelling:`, through
++    /// the responder chain, as a web page's own view takes it); the item's action runs where no view does.
++    Responder(&'static str),
+ }
+ 
+ pub(crate) fn init_app_menus(platform: &dyn Platform, cx: &App) {
+diff --git a/gpui_macos/src/platform.rs b/gpui_macos/src/platform.rs
+index 94e9e2dc..893d9ec5 100644
+--- a/gpui_macos/src/platform.rs
++++ b/gpui_macos/src/platform.rs
+@@ -405,6 +405,7 @@ impl MacPlatform {
+                         Some(gpui::OsAction::Zoom) => sel!(performZoom:),
+                         Some(gpui::OsAction::BringAllToFront) => sel!(arrangeInFront:),
+                         Some(gpui::OsAction::ToggleFullScreen) => sel!(toggleFullScreen:),
++                        Some(gpui::OsAction::Responder(name)) => responder_selector(name, delegate),
+                         None => sel!(handleGPUIMenuItem:),
+                     };
+ 
+@@ -460,6 +461,11 @@ impl MacPlatform {
+                         item.setState(NSControlStateValueOn);
+                     }
+                     item.setEnabled(!disabled);
++                    // AppKit enables an item whose target takes its action, whatever it was set to: a disabled
++                    // item has none, so it stays disabled.
++                    if *disabled {
++                        item.setAction(None);
++                    }
+ 
+                     let tag = actions.len() as NSInteger;
+                     item.setTag(tag);
+@@ -1617,6 +1623,28 @@ extern "C-unwind" fn open_urls(this: &AnyObject, _: Sel, _: *mut AnyObject, urls
+     }
+ }
+ 
++/// The selector of a responder-chain item. The app's delegate, last in the chain, answers it with the item's
++/// action, so the item works where no view takes it, and only there is it validated as a GPUI action.
++unsafe fn responder_selector(name: &str, delegate: *mut AnyObject) -> Sel {
++    let Ok(name) = std::ffi::CString::new(name) else {
++        return sel!(handleGPUIMenuItem:);
++    };
++    let selector = Sel::register(&name);
++    unsafe {
++        let class = (*delegate).class();
++        if !class.responds_to(selector) {
++            let handler: extern "C-unwind" fn(&AnyObject, Sel, *mut AnyObject) = handle_menu_item;
++            objc2::ffi::class_addMethod(
++                class as *const AnyClass as *mut AnyClass,
++                selector,
++                std::mem::transmute::<_, objc2::runtime::Imp>(handler),
++                c"v@:@".as_ptr(),
++            );
++        }
++    }
++    selector
++}
++
+ extern "C-unwind" fn handle_menu_item(this: &AnyObject, _: Sel, item: *mut AnyObject) {
+     unsafe {
+         let platform = get_mac_platform(this);

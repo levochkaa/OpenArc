@@ -405,6 +405,7 @@ impl MacPlatform {
                         Some(gpui::OsAction::Zoom) => sel!(performZoom:),
                         Some(gpui::OsAction::BringAllToFront) => sel!(arrangeInFront:),
                         Some(gpui::OsAction::ToggleFullScreen) => sel!(toggleFullScreen:),
+                        Some(gpui::OsAction::Responder(name)) => responder_selector(name, delegate),
                         None => sel!(handleGPUIMenuItem:),
                     };
 
@@ -460,6 +461,11 @@ impl MacPlatform {
                         item.setState(NSControlStateValueOn);
                     }
                     item.setEnabled(!disabled);
+                    // AppKit enables an item whose target takes its action, whatever it was set to: a disabled
+                    // item has none, so it stays disabled.
+                    if *disabled {
+                        item.setAction(None);
+                    }
 
                     let tag = actions.len() as NSInteger;
                     item.setTag(tag);
@@ -1615,6 +1621,28 @@ extern "C-unwind" fn open_urls(this: &AnyObject, _: Sel, _: *mut AnyObject, urls
         callback(urls);
         platform.0.lock().open_urls.get_or_insert(callback);
     }
+}
+
+/// The selector of a responder-chain item. The app's delegate, last in the chain, answers it with the item's
+/// action, so the item works where no view takes it, and only there is it validated as a GPUI action.
+unsafe fn responder_selector(name: &str, delegate: *mut AnyObject) -> Sel {
+    let Ok(name) = std::ffi::CString::new(name) else {
+        return sel!(handleGPUIMenuItem:);
+    };
+    let selector = Sel::register(&name);
+    unsafe {
+        let class = (*delegate).class();
+        if !class.responds_to(selector) {
+            let handler: extern "C-unwind" fn(&AnyObject, Sel, *mut AnyObject) = handle_menu_item;
+            objc2::ffi::class_addMethod(
+                class as *const AnyClass as *mut AnyClass,
+                selector,
+                std::mem::transmute::<_, objc2::runtime::Imp>(handler),
+                c"v@:@".as_ptr(),
+            );
+        }
+    }
+    selector
 }
 
 extern "C-unwind" fn handle_menu_item(this: &AnyObject, _: Sel, item: *mut AnyObject) {
