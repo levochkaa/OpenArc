@@ -15,7 +15,7 @@ use crate::{
     ui::command_bar::{CommandBar, CommandBarMode, Suggestion},
 };
 
-actions!(openarc, [WatchPage, DescribeBoost, HideDistractingItems]);
+actions!(openarc, [WatchPage, DescribeBoost, HideDistractingItems, HighlightSelection, BackToSearchResults]);
 
 /// Archive ▸ Recently Closed ▸ a tab, by its Archive entry: it opens again where it was, shown.
 #[derive(Clone, Debug, PartialEq, gpui::Action)]
@@ -400,6 +400,112 @@ impl BrowserWindow {
         let _ = (tab, window);
     }
 
+    // MARK: Highlights
+
+    /// Highlight Selection works on a web page outside an incognito window.
+    pub(super) fn can_highlight_selection(&self) -> bool {
+        use super::page_tools::PageToolsHost as _;
+        self.can_use_page_tools() && !self.is_incognito()
+    }
+
+    /// Edit ▸ Highlight Selection: marks the selected text, keeps it for the next visit and adds it to the page's
+    /// note under a link to the page, as the Mac app's `highlightSelection`.
+    fn highlight_selection(&mut self, _: &HighlightSelection, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.can_highlight_selection() {
+            return;
+        }
+        let Some(page) = self.shown_page() else { return };
+        let Some(tab) = self.session.shown_tab() else { return };
+        let (url, tab_title) = (tab.url().to_owned(), tab.display_title());
+        let (sender, receiver) = async_channel::bounded::<Option<String>>(1);
+        self.engine.evaluate(
+            page,
+            &super::page_tools::call("window.__openArcMacTools.highlightSelection()", false),
+            Box::new(move |answer| {
+                sender.try_send(answer).ok();
+            }),
+        );
+        cx.spawn_in(window, async move |this, cx| {
+            let answer = receiver.recv().await.ok().flatten();
+            this.update(cx, |this, cx| this.record_highlight(answer.as_deref(), &url, &tab_title, cx)).ok();
+        })
+        .detach();
+    }
+
+    /// The page's answer to Highlight Selection: the text and the page's title as JSON, or nothing selected.
+    fn record_highlight(&mut self, answer: Option<&str>, url: &str, tab_title: &str, cx: &mut Context<Self>) {
+        use crate::ui::settings::strings::{t, tf};
+        // The script answers a string, which the engine hands back as JSON.
+        let answer = answer.and_then(|answer| serde_json::from_str::<String>(answer).ok().or(Some(answer.to_owned())));
+        let selection = answer
+            .and_then(|answer| serde_json::from_str::<serde_json::Value>(&answer).ok())
+            .and_then(|value| Some((value.get("text")?.as_str()?.to_owned(), value.get("title")?.as_str()?.to_owned())))
+            .filter(|(text, _)| !text.is_empty());
+        let Some((text, title)) = selection else {
+            self.show_page_tool_note(t("browser.highlight.no_selection"), cx);
+            return;
+        };
+        let title = if title.is_empty() { tab_title.to_owned() } else { title };
+        let stored = openarc_native::defaults_data(super::page_tools::PAGE_HIGHLIGHTS).unwrap_or_default();
+        let note_id = openarc_core::page_highlights::note_id(stored.clone().into(), url.to_owned());
+        let quote = text.split('\n').map(|line| format!("> {line}")).collect::<Vec<_>>().join("\n");
+        let existing = note_id.as_deref().and_then(|id| self.notes.note(id)).map(|note| note.markdown.clone());
+        let note_id = match (note_id, existing) {
+            (Some(id), Some(markdown)) => {
+                self.notes.update(&id, None, Some(&format!("{markdown}\n\n{quote}")), Default::default());
+                id
+            }
+            _ => {
+                let note = self.notes.create();
+                let link = format!("[{}]({url})", title.replace(']', ")"));
+                self.notes.update(&note.id, Some(&title), Some(&format!("{link}\n\n{quote}")), Default::default());
+                note.id
+            }
+        };
+        let stored = openarc_core::page_highlights::add(stored.into(), text, url.to_owned(), Some(note_id));
+        openarc_native::set_defaults_data(super::page_tools::PAGE_HIGHLIGHTS, Some(&stored.0));
+        self.show_page_tool_note(tf("browser.highlight.added", &[&title]), cx);
+    }
+
+    // MARK: Back to Search Results
+
+    /// Archive ▸ Back to Search Results: back to the latest search engine results page in the tab's history, through
+    /// the engine's DevTools; a note says when there is none.
+    fn back_to_search_results(&mut self, _: &BackToSearchResults, window: &mut Window, cx: &mut Context<Self>) {
+        use crate::ui::settings::strings::t;
+        let Some(page) = self.shown_page() else { return };
+        if !self.session.shown_tab().is_some_and(|tab| tab.can_go_back) {
+            return;
+        }
+        let engine = self.engine.clone();
+        let (sender, receiver) = async_channel::bounded::<Option<String>>(1);
+        engine.devtools(
+            page,
+            "Page.getNavigationHistory",
+            "{}",
+            Box::new(move |answer| {
+                sender.try_send(answer).ok();
+            }),
+        );
+        cx.spawn_in(window, async move |this, cx| {
+            let history = receiver.recv().await.ok().flatten();
+            let entry = history.as_deref().and_then(latest_results_page);
+            match entry {
+                Some(id) => engine.devtools(
+                    page,
+                    "Page.navigateToHistoryEntry",
+                    &format!("{{\"entryId\":{id}}}"),
+                    Box::new(|_| {}),
+                ),
+                None => {
+                    this.update(cx, |this, cx| this.show_page_tool_note(t("browser.back_to_search_results.none"), cx))
+                        .ok();
+                }
+            }
+        })
+        .detach();
+    }
+
     /// The actions of this file, on the window's root.
     pub(super) fn page_extra_actions(
         root: gpui::Stateful<gpui::Div>,
@@ -409,6 +515,8 @@ impl BrowserWindow {
         root.on_action(cx.listener(Self::watch_page))
             .on_action(cx.listener(Self::describe_boost))
             .on_action(cx.listener(Self::reopen_closed_tab))
+            .on_action(cx.listener(Self::highlight_selection))
+            .on_action(cx.listener(Self::back_to_search_results))
             .on_action(
                 cx.listener(|this, _: &HideDistractingItems, window, cx| this.hide_distracting_items(window, cx)),
             )
@@ -509,6 +617,19 @@ fn new_watch_id() -> String {
     format!("{}-{}-{}-{}-{}", &hex[..8], &hex[8..12], &hex[12..16], &hex[16..20], &hex[20..])
 }
 
+/// The entry of the latest search engine results page before the current one in DevTools'
+/// `Page.getNavigationHistory` answer.
+fn latest_results_page(history: &str) -> Option<i64> {
+    let history: serde_json::Value = serde_json::from_str(history).ok()?;
+    let current = history.get("currentIndex")?.as_u64()? as usize;
+    let entries = history.get("entries")?.as_array()?;
+    entries.get(..current)?.iter().rev().find_map(|entry| {
+        let url = entry.get("url")?.as_str()?;
+        openarc_core::web::search_engine::results_page_search(url)?;
+        entry.get("id")?.as_i64()
+    })
+}
+
 /// A link from another app, a page handed over from another device or a clicked notification, as the Mac app's
 /// app controller opens one: a shared Space's link adds it; a plugin's `link.opening` may drop a web link or send it
 /// elsewhere; the first link rule that matches sends it to its Space or the small window; with Settings' small
@@ -584,5 +705,31 @@ fn bring_forward(front: gpui::WindowHandle<BrowserWindow>, activate: bool, cx: &
     if activate {
         front.update(cx, |_, window, _| window.activate_window()).ok();
         cx.activate(true);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn back_to_search_results_finds_the_latest_results_page_behind_the_page() {
+        let history = r#"{"currentIndex": 3, "entries": [
+            {"id": 1, "url": "https://www.google.com/search?q=first"},
+            {"id": 2, "url": "https://duckduckgo.com/?q=second"},
+            {"id": 3, "url": "https://example.com/result"},
+            {"id": 4, "url": "https://example.com/next"},
+            {"id": 5, "url": "https://www.google.com/search?q=ahead"}]}"#;
+        assert_eq!(super::latest_results_page(history), Some(2));
+        assert_eq!(
+            super::latest_results_page(
+                r#"{"currentIndex": 0, "entries": [{"id": 1, "url": "https://www.google.com/search?q=x"}]}"#
+            ),
+            None
+        );
+        assert_eq!(
+            super::latest_results_page(
+                r#"{"currentIndex": 1, "entries": [{"id": 1, "url": "https://example.com/"}, {"id": 2, "url": "https://example.com/b"}]}"#
+            ),
+            None
+        );
     }
 }

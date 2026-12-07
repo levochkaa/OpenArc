@@ -3242,6 +3242,22 @@ AGENT_BROWSER_STEPS: list[dict] = [
      "settle": 1.0},
 ]
 SCENARIO.extend(AGENT_BROWSER_STEPS)
+# Edit ▸ Highlight Selection on the article (its first paragraph selected by the agent interface, after
+# `agent-consent`): the text marked, the note at the window's corner; Archive ▸ Back to Search Results on a tab whose
+# history has no results page says so in the same place. Run by name: each run adds to the article's note.
+PAGE_NOTE_STEPS: list[dict] = [
+    {"name": "highlight-page", "agent": "run", "args": ["open", "PAGE:article.html"], "settle": 2.0},
+    {"name": "highlight-selected", "agent": "run",
+     "args": ["eval", "getSelection().selectAllChildren(document.querySelectorAll('p')[1]); 1"], "settle": 0.5},
+    {"name": "highlight", "menubar_press": "Edit > Highlight Selection", "gpui_action": "openarc::HighlightSelection",
+     "capture": "window", "settle": 0.8},
+    {"name": "highlight-nothing", "menubar_press": "Edit > Highlight Selection",
+     "gpui_action": "openarc::HighlightSelection", "capture": "window", "settle": 0.8},
+    {"name": "back-to-search-page", "agent": "run", "args": ["navigate", "PAGE:gray.html"], "settle": 1.5},
+    {"name": "back-to-search-none", "menubar_press": "Archive > Back to Search Results",
+     "gpui_action": "openarc::BackToSearchResults", "capture": "window", "settle": 0.8},
+]
+SCENARIO.extend(PAGE_NOTE_STEPS)
 # The variables a coding agent's session comes from (`core_agent_cli_session`): without them a command goes to the tab
 # the person looks at.
 AGENT_SESSION_VARIABLES = ("OPENARC_SESSION", "CLAUDE_CODE_SESSION_ID", "CODEX_THREAD_ID", "T3CODE_THREAD_ID",

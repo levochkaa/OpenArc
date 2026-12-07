@@ -40,6 +40,8 @@ const GAP: f32 = 10.;
 const ROW_HEIGHT: f32 = 32.;
 const ROW_STRIDE: f32 = 40.;
 const FILE_NAME: &str = "OpenArc Capture";
+const CAPTURE_SOUND: &str =
+    "/System/Library/Components/CoreAudio.component/Contents/SharedSupport/SystemSounds/system/Screen Capture.aif";
 
 fn srgb(red: u8, green: u8, blue: u8) -> Rgba {
     rgb(u32::from(red) << 16 | u32::from(green) << 8 | u32::from(blue))
@@ -847,6 +849,10 @@ pub(crate) trait AreaCaptureHost: Sized + 'static {
     fn capture_shown_page_info(&self, tab: &str) -> Option<(String, String)>;
     /// Whether the card offers Save to Library and New Easel.
     fn capture_card_offers(&self) -> (bool, bool);
+    /// The note after Copy, with Save and Share; a window without that note shows none.
+    fn capture_copied(&mut self, png: Vec<u8>, cx: &mut Context<Self>) {
+        let _ = (png, cx);
+    }
     /// New Easel from the card; a window without Easels offers none.
     fn new_easel_with_capture(
         &mut self,
@@ -1142,7 +1148,13 @@ pub(crate) trait AreaCaptureHost: Sized + 'static {
             CardAction::Copy => {
                 let image = gpui::Image::from_bytes(gpui::ImageFormat::Png, card.png.clone());
                 cx.write_to_clipboard(gpui::ClipboardItem::new_image(&image));
+                // The sound macOS plays for its own screenshots, and the note with Save and Share.
+                if crate::ui::settings::prefs::flag(crate::ui::settings::prefs::key::SOUND_EFFECTS, true) {
+                    openarc_native::play_sound(CAPTURE_SOUND);
+                }
+                let png = card.png.clone();
                 self.close_capture_card(cx);
+                self.capture_copied(png, cx);
             }
             CardAction::Save => {
                 let directory = std::env::var_os("HOME").map(PathBuf::from).unwrap_or_default().join("Downloads");
@@ -1219,6 +1231,10 @@ pub(crate) trait AreaCaptureHost: Sized + 'static {
 }
 
 impl AreaCaptureHost for BrowserWindow {
+    fn capture_copied(&mut self, png: Vec<u8>, cx: &mut Context<Self>) {
+        self.show_page_note(super::page_note::PageNoteKind::Copied(Arc::new(png)), cx);
+    }
+
     fn area_capture(&mut self) -> &mut AreaCaptureState {
         &mut self.area_capture
     }

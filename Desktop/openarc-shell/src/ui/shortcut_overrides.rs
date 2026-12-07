@@ -38,6 +38,8 @@ pub(crate) fn action(command: &str) -> Option<Box<dyn Action>> {
         "copyLinkAsMarkdown" => Box::new(CopyUrlAsMarkdown),
         "describeBoost" => Box::new(DescribeBoost),
         "watchPage" => Box::new(WatchPage),
+        "highlightSelection" => Box::new(HighlightSelection),
+        "backToSearchResults" => Box::new(BackToSearchResults),
         "toggleSiteDarkMode" => Box::new(ToggleSiteDarkMode),
         "toggleVideoViewer" => Box::new(ToggleVideoViewer),
         "hideDistractingItems" => Box::new(HideDistractingItems),

@@ -96,6 +96,7 @@ mod ffi {
         pub fn oa_native_copy_file(path: *const std::ffi::c_char);
         pub fn oa_native_space_creation_hero_png(scale: f64, length: *mut usize) -> *mut u8;
         pub fn oa_native_move_to_trash(path: *const std::ffi::c_char);
+        pub fn oa_native_play_sound(path: *const std::ffi::c_char);
         pub fn oa_native_defaults_data(key: *const std::ffi::c_char, length: *mut usize) -> *mut u8;
         pub fn oa_native_set_defaults_data(key: *const std::ffi::c_char, bytes: *const u8, length: usize);
         pub fn oa_native_haptic_alignment();
@@ -837,6 +838,17 @@ pub fn copy_file(path: &str) -> bool {
     }
     let _ = path;
     false
+}
+
+/// macOS: plays the sound file at `path`, as `NSSound` does, without waiting for it.
+pub fn play_sound(path: &str) {
+    #[cfg(target_os = "macos")]
+    if let Ok(path) = std::ffi::CString::new(path) {
+        // SAFETY: a valid C string, copied by the call.
+        unsafe { ffi::oa_native_play_sound(path.as_ptr()) };
+    }
+    #[cfg(not(target_os = "macos"))]
+    let _ = path;
 }
 
 /// macOS: moves the file at `path` to the Trash. Returns whether the system can.

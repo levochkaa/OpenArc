@@ -26,6 +26,14 @@ const READERABLE: &str = include_str!("../../../../../Sources/BrowseriOS/Resourc
 const DARK_MODE_ENABLED: &str = "browser.adaptiveDarkMode.enabled";
 const DARK_MODE_EXCLUDED: &str = "browser.adaptiveDarkMode.excludedHosts";
 const READER_SETTINGS: &str = "browser.reader.settings";
+/// Highlight Selection's highlights by page (`openarc_core::page_highlights`).
+pub(super) const PAGE_HIGHLIGHTS: &str = "browser.pageHighlights";
+
+/// The texts highlighted on the page at `url`.
+pub(super) fn page_highlights(url: &str) -> Vec<String> {
+    let stored = openarc_native::defaults_data(PAGE_HIGHLIGHTS).unwrap_or_default();
+    openarc_core::page_highlights::texts(stored.into(), url.to_owned())
+}
 /// How often the shown page is asked what Reader's or the video viewer's buttons did.
 const POLL_INTERVAL: Duration = Duration::from_millis(400);
 /// What the summary says where Apple Intelligence would write it.
@@ -46,7 +54,7 @@ impl<K> Default for PageToolsState<K> {
 }
 
 /// The tools' script, then `expression`, whose value the page answers with.
-fn call(expression: &str, readability: bool) -> String {
+pub(super) fn call(expression: &str, readability: bool) -> String {
     let mut parts = Vec::with_capacity(4);
     if readability {
         parts.push(READABILITY);
@@ -144,6 +152,11 @@ pub(crate) trait PageToolsHost: Sized + 'static {
     fn shown_tool_page(&self) -> Option<(Self::Key, PageId, String)>;
     /// Every page of the window with its engine page and address.
     fn tool_pages(&self) -> Vec<(Self::Key, PageId, String)>;
+
+    /// Highlights are kept and shown again: not in an incognito window.
+    fn keeps_highlights(&self) -> bool {
+        true
+    }
 
     /// The shown page is a website the tools can work in.
     fn can_use_page_tools(&self) -> bool {
@@ -299,6 +312,16 @@ pub(crate) trait PageToolsHost: Sized + 'static {
         if self.page_tools_ref().reader.contains(key) || self.page_tools_ref().video.contains(key) {
             self.schedule_page_tools_poll(window, cx);
         }
+        // Its highlights, marked again.
+        let highlights = if self.keeps_highlights() { page_highlights(&url) } else { Vec::new() };
+        if !highlights.is_empty() {
+            let texts = serde_json::to_string(&highlights).unwrap_or_default();
+            self.tools_engine().evaluate(
+                page,
+                &call(&format!("window.__openArcMacTools.applyHighlights({texts})"), false),
+                Box::new(|_| {}),
+            );
+        }
     }
 
     /// The engine darkens the page itself and sites with a dark theme of their own show it; where it has no
@@ -396,6 +419,10 @@ pub(crate) trait PageToolsHost: Sized + 'static {
 }
 
 impl PageToolsHost for BrowserWindow {
+    fn keeps_highlights(&self) -> bool {
+        !self.is_incognito()
+    }
+
     type Key = TabId;
 
     fn page_tools(&mut self) -> &mut PageToolsState {

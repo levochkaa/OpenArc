@@ -317,7 +317,10 @@ pub(crate) mod media;
 mod mini_player;
 mod notes;
 pub(crate) mod page_extras;
-pub use page_extras::{DescribeBoost, HideDistractingItems, ReopenClosedTab, WatchPage};
+mod page_note;
+pub use page_extras::{
+    BackToSearchResults, DescribeBoost, HideDistractingItems, HighlightSelection, ReopenClosedTab, WatchPage,
+};
 pub(crate) mod page_tools;
 use page_tools::PageToolsHost as _;
 mod peek;
@@ -544,6 +547,8 @@ pub struct BrowserWindow {
     /// The note showing the shown page's new zoom, and the timer that draws it again as it starts to fade.
     zoom_note: Option<crate::ui::zoom::ZoomNote>,
     zoom_note_task: Option<Task<()>>,
+    /// The note at the window's top trailing corner after a page tool or a copied capture.
+    page_note: page_note::PageNoteState,
     /// How far each Space's pinned-section chevron has turned (1 open).
     pinned_disclosure: HashMap<String, Animated>,
     /// How far each folder's icon is open.
@@ -697,6 +702,7 @@ impl BrowserWindow {
             dock_drop: None,
             zoom_note: None,
             zoom_note_task: None,
+            page_note: Default::default(),
             folder_openness: HashMap::new(),
             pinned_disclosure: HashMap::new(),
             laid_out_spaces: Default::default(),
@@ -1773,6 +1779,8 @@ impl BrowserWindow {
             reader_shown: self.is_reader_shown(),
             site_dark_mode_on: self.is_site_dark_mode_on(),
             can_install_site: self.can_install_site(),
+            can_highlight_selection: self.can_highlight_selection(),
+            can_go_back: self.session.shown_tab().is_some_and(|tab| tab.can_go_back),
         }
     }
 
@@ -3378,6 +3386,7 @@ impl Render for BrowserWindow {
             }))
             .children(self.render_agent_presence(content_left, content_width, window, cx))
             .children(self.render_zoom_note(content_left, content_width, window))
+            .children(self.render_page_note(window, cx))
             .children(self.render_plugin_toast(window, cx))
             .children(self.find_bar.as_ref().filter(|(_, _, popup)| popup.is_none()).map(|(bar, ..)| {
                 // 10 pt inside the page's top trailing corner.

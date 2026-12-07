@@ -57,6 +57,11 @@ pub(crate) trait BoostsHost: Sized + 'static {
     fn boost_page(&self, tab: &str) -> Option<PageId>;
     /// The window's live pages and their addresses.
     fn boost_pages(&self) -> (Vec<PageId>, Vec<String>);
+    /// Says something at the window's corner, as how zapping works when it starts; a window without that note says
+    /// nothing.
+    fn boost_note(&mut self, text: String, cx: &mut Context<Self>) {
+        let _ = (text, cx);
+    }
 
     fn apply_boost_refreshes(&self, pages: &[crate::engine::PageId], refreshes: Vec<CoreBoostRefresh>) {
         for (page, refresh) in pages.iter().zip(refreshes) {
@@ -481,6 +486,7 @@ pub(crate) trait BoostsHost: Sized + 'static {
             self.sync_boost_editor(window, cx);
         } else if let Some(target) = self.current_site_boost_target() {
             self.start_zapping(target, window, cx);
+            self.boost_note(crate::ui::settings::strings::t("browser.hide_items.hint"), cx);
         }
     }
 
@@ -652,6 +658,10 @@ pub(crate) trait BoostsHost: Sized + 'static {
 }
 
 impl BoostsHost for BrowserWindow {
+    fn boost_note(&mut self, text: String, cx: &mut Context<Self>) {
+        self.show_page_tool_note(text, cx);
+    }
+
     fn boosts_state(&mut self) -> &mut BoostsState {
         &mut self.boosts_state
     }

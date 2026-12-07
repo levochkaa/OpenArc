@@ -10,15 +10,16 @@ pub(crate) const INDEXED_SPACES: usize = 4;
 use super::{
     text_input,
     window::{
-        AddSplitView, BringAllToFront, CaptureArea, ChangeSpaceProfile, ClearToday, CloseSplitPane, CloseTab,
-        CloseWindow, CollapseAllFolders, CopyUrl, CopyUrlAsMarkdown, DescribeBoost, DuplicateTab, EditBoost,
-        EditSpaceTheme, EnterFullScreen, ExpandAllFolders, ExpandCurrentSplit, FindInPage, GoBack, GoForward, HideApp,
-        HideDistractingItems, HideOtherApps, InstallCurrentSiteAsApp, ManageSpaces, MinimizeWindow, NewEasel,
-        NewFolder, NewNote, NewNoteInSplitView, NewSpace, NewTab, NextSpace, NextTab, OpenLocation, PreviousSpace,
-        PreviousTab, Quit, Reload, RenameSpace, RenameTab, ReopenClosedTab, ResetTab, RevealCurrentTab, SelectSpace,
-        SeparateFromSplit, SeparateSplit, ShowAllApps, StopLoading, SummarizePage, ToggleOpenPinnedTabs, ToggleReader,
-        ToggleSidebar, ToggleSiteDarkMode, ToggleSplitOrientation, ToggleVideoViewer, UnpinTab, ViewBoosts,
-        ViewDownloads, ViewEasels, ViewLibrary, ViewMedia, WatchPage, ZoomWindow,
+        AddSplitView, BackToSearchResults, BringAllToFront, CaptureArea, ChangeSpaceProfile, ClearToday,
+        CloseSplitPane, CloseTab, CloseWindow, CollapseAllFolders, CopyUrl, CopyUrlAsMarkdown, DescribeBoost,
+        DuplicateTab, EditBoost, EditSpaceTheme, EnterFullScreen, ExpandAllFolders, ExpandCurrentSplit, FindInPage,
+        GoBack, GoForward, HideApp, HideDistractingItems, HideOtherApps, HighlightSelection, InstallCurrentSiteAsApp,
+        ManageSpaces, MinimizeWindow, NewEasel, NewFolder, NewNote, NewNoteInSplitView, NewSpace, NewTab, NextSpace,
+        NextTab, OpenLocation, PreviousSpace, PreviousTab, Quit, Reload, RenameSpace, RenameTab, ReopenClosedTab,
+        ResetTab, RevealCurrentTab, SelectSpace, SeparateFromSplit, SeparateSplit, ShowAllApps, StopLoading,
+        SummarizePage, ToggleOpenPinnedTabs, ToggleReader, ToggleSidebar, ToggleSiteDarkMode, ToggleSplitOrientation,
+        ToggleVideoViewer, UnpinTab, ViewBoosts, ViewDownloads, ViewEasels, ViewLibrary, ViewMedia, WatchPage,
+        ZoomWindow,
     },
 };
 
@@ -70,6 +71,9 @@ pub struct MenuState {
     pub site_dark_mode_on: bool,
     /// The shown page is a website with a web app manifest: File offers Install Current Site as App.
     pub can_install_site: bool,
+    /// Highlight Selection works on the shown page; it can go back, as Back to Search Results does.
+    pub can_highlight_selection: bool,
+    pub can_go_back: bool,
 }
 
 /// Archive ▸ From iPhone ▸ a tab: its page opens here as a new tab of the front window, the phone keeping its own.
@@ -92,6 +96,8 @@ pub fn key_bindings(primary: &str) -> Vec<KeyBinding> {
         KeyBinding::new(key(format!("{p}-n")), super::window::windows::NewWindow, None),
         KeyBinding::new(key(format!("{p}-shift-n")), super::window::windows::NewIncognitoWindow, None),
         KeyBinding::new(key(format!("{p}-shift-c")), CopyUrl, None),
+        KeyBinding::new(key(format!("ctrl-{p}-h")), HighlightSelection, None),
+        KeyBinding::new(key(format!("{p}-alt-s")), BackToSearchResults, None),
         KeyBinding::new(key(format!("{p}-alt-shift-c")), CopyUrlAsMarkdown, None),
         KeyBinding::new(key(format!("{p}-.")), StopLoading, None),
         KeyBinding::new(key(format!("{p}-alt-down")), NextTab, None),
@@ -135,8 +141,6 @@ pub fn key_bindings(primary: &str) -> Vec<KeyBinding> {
         ("cmd-shift-s", "Save Page As"),
         ("cmd-p", "Print"),
         ("ctrl-cmd-shift-c", "Copy URL as Quote"),
-        ("ctrl-cmd-h", "Highlight Selection"),
-        ("cmd-alt-s", "Back to Search Results"),
         ("cmd-alt-f", "Find and Replace"),
         ("cmd-g", "Find Next"),
         ("cmd-shift-g", "Find Previous"),
@@ -247,7 +251,7 @@ pub fn menus(state: &MenuState) -> Vec<Menu> {
             MenuItem::action("Copy URL", CopyUrl),
             MenuItem::action("Copy URL as Markdown", CopyUrlAsMarkdown),
             unavailable("Copy URL as Quote"),
-            unavailable("Highlight Selection"),
+            MenuItem::action("Highlight Selection", HighlightSelection).disabled(!state.can_highlight_selection),
             MenuItem::os_action("Paste", text_input::Paste, OsAction::Paste),
             unavailable("Paste and Match Style"),
             unavailable("Delete"),
@@ -424,7 +428,7 @@ pub fn menus(state: &MenuState) -> Vec<Menu> {
         Menu::new("Archive").items([
             MenuItem::action("Go Back", GoBack),
             MenuItem::action("Go Forward", GoForward),
-            unavailable("Back to Search Results"),
+            MenuItem::action("Back to Search Results", BackToSearchResults).disabled(!state.can_go_back),
             MenuItem::separator(),
             unavailable("View History"),
             MenuItem::submenu(Menu::new("Recently Closed").items(if state.recently_closed.is_empty() {

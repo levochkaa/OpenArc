@@ -761,6 +761,13 @@ void oa_native_move_to_trash(const char* path) {
   }
 }
 
+/// Plays a sound file; the sound keeps itself while it plays.
+void oa_native_play_sound(const char* path) {
+  @autoreleasepool {
+    [[[NSSound alloc] initWithContentsOfFile:[NSString stringWithUTF8String:path] byReference:YES] play];
+  }
+}
+
 /// The local time zone's offset from UTC now, in seconds.
 long oa_native_utc_offset(void) {
   return (long)NSTimeZone.localTimeZone.secondsFromGMT;
