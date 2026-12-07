@@ -334,6 +334,9 @@ fn archive_detail(url: &str) -> String {
     text
 }
 
+/// How far a press draws an Easel's card in (`BrowserLibraryEaselTile.pressedScale`).
+const EASEL_CARD_PRESSED_SCALE: f32 = 0.97;
+
 impl BrowserWindow {
     /// Spaces show only as wide as their cards and the new Space button, up to the window.
     fn spaces_width(&self, window_width: Pixels) -> Pixels {
@@ -823,18 +826,31 @@ impl BrowserWindow {
         use super::media::{TILE_GAP, TILE_SIZE};
         let side = TILE_SIZE.min((list_width - 25. - TILE_GAP) / 2.);
         let mut row = div().flex_none().relative().w(px(list_width)).h(px(side + TILE_GAP));
-        let mark = symbol("scribble.variable", 18., Weight::Bold);
         for (column, (easel_id, title)) in pair.iter().enumerate() {
             let id: SharedString = format!("browser.library.easel.{easel_id}").into();
             let hovered = self.hovered_row.as_deref() == Some(id.as_ref()) && window.is_window_active();
             let hover_id = id.clone();
             let (open, menu) = (easel_id.clone(), easel_id.clone());
+            // A press draws the card in to 0.97 about its middle, as the Mac app's pressable tiles do.
+            let press = window.use_keyed_state(SharedString::from(format!("{id}.press")), cx, |_, _| {
+                crate::ui::motion::Animated::new(0.)
+            });
+            let s = {
+                let press = press.read(cx);
+                if press.is_running() {
+                    window.request_animation_frame();
+                }
+                1. - (1. - EASEL_CARD_PRESSED_SCALE) * press.value()
+            };
+            let mark = symbol("scribble.variable", 18. * s, Weight::Bold);
             // The panel inside the card, 8 pt in; the name sits on its bottom left, the mark just above it.
             let panel = side - 16.;
             let text_width = panel - 17.;
             let lines = text_lines(title, 14., FontWeight::BOLD, text_width, window).clamp(1, 3);
             let text_height = (line(14.) * lines as f32).ceil();
             let title_top = 8. + panel - 10. - f32::from(text_height);
+            let inset = side * (1. - s) / 2.;
+            let (press_down, press_up, press_out) = (press.clone(), press.clone(), press);
             row = row.child(
                 div()
                     .id(id.clone())
@@ -842,31 +858,31 @@ impl BrowserWindow {
                     .accessibility_id(id.clone())
                     .aria_label(SharedString::from(title.clone()))
                     .absolute()
-                    .left(px(12. + column as f32 * (side + TILE_GAP)))
-                    .top(px(5.5))
-                    .size(px(side))
-                    .rounded(px(12.))
+                    .left(px(12. + column as f32 * (side + TILE_GAP) + inset))
+                    .top(px(5.5 + inset))
+                    .size(px(side * s))
+                    .rounded(px(12. * s))
                     .bg(theme.library_card_fill)
                     .child(
                         div()
                             .absolute()
-                            .left(px(8.))
-                            .top(px(8.))
-                            .size(px(panel))
-                            .rounded(px(8.))
+                            .left(px(8. * s))
+                            .top(px(8. * s))
+                            .size(px(panel * s))
+                            .rounded(px(8. * s))
                             .bg(theme.library_easel_panel)
                             .border_1()
                             .border_color(theme.library_easel_panel_edge)
                             .when(hovered, |panel| {
-                                panel.child(div().absolute().inset_0().rounded(px(8.)).bg(theme.library_row_hover))
+                                panel.child(div().absolute().inset_0().rounded(px(8. * s)).bg(theme.library_row_hover))
                             }),
                     )
                     .child(
                         div()
                             .absolute()
-                            .left(px(16.5))
-                            .top(px(title_top - 19.))
-                            .size(px(22.))
+                            .left(px(16.5 * s))
+                            .top(px((title_top - 19.) * s))
+                            .size(px(22. * s))
                             .flex()
                             .items_center()
                             .justify_center()
@@ -881,22 +897,40 @@ impl BrowserWindow {
                     .child(
                         div()
                             .absolute()
-                            .left(px(16.5))
-                            .top(px(title_top))
-                            .w(px(text_width))
-                            .h(text_height)
+                            .left(px(16.5 * s))
+                            .top(px(title_top * s))
+                            .w(px(text_width * s))
+                            .h(text_height * s)
                             .overflow_hidden()
-                            .text_size(px(14.))
-                            .line_height(line(14.))
+                            .text_size(px(14. * s))
+                            .line_height(line(14.) * s)
                             .font_weight(FontWeight::BOLD)
                             .text_color(theme.library_easel_title)
                             .line_clamp(3)
                             .text_ellipsis()
                             .child(title.clone()),
                     )
-                    .on_hover(
-                        cx.listener(move |this, hovered: &bool, _, cx| this.set_hovered_row(&hover_id, *hovered, cx)),
-                    )
+                    .on_hover(cx.listener(move |this, hovered: &bool, _, cx| {
+                        if !*hovered {
+                            press_out.update(cx, |press, cx| {
+                                press.set(0., Curve::PRESS);
+                                cx.notify();
+                            });
+                        }
+                        this.set_hovered_row(&hover_id, *hovered, cx)
+                    }))
+                    .on_mouse_down(MouseButton::Left, move |_, _, cx| {
+                        press_down.update(cx, |press, cx| {
+                            press.set(1., Curve::PRESS);
+                            cx.notify();
+                        });
+                    })
+                    .on_mouse_up(MouseButton::Left, move |_, _, cx| {
+                        press_up.update(cx, |press, cx| {
+                            press.set(0., Curve::PRESS);
+                            cx.notify();
+                        });
+                    })
                     .on_mouse_down(
                         MouseButton::Right,
                         cx.listener(move |this, event: &gpui::MouseDownEvent, window, cx| {
