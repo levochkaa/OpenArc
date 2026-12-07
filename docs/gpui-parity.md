@@ -289,7 +289,11 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   Chrome without a start-up window keeps running for its DevTools client until `Browser.close`. Both interfaces now
   send it at quit (docs/chrome-engine.md); a browser copy's ⌘Q and a web app's ⌘Q or closed window end every process
   within a second, and a cookie set a second before quitting is there after the relaunch (`webapp-closed`: both
-  apps gone at once).
+  apps gone at once). A close click asked AppKit to close the window from inside an update of the app, where GPUI
+  can't reach the app for the window's close handler and closes the window without it: the app quit only once its
+  last window had gone, so with the Boost editor open it stayed, its windows hidden (browser windows lost their
+  handler's session hand-off too). `platform::perform_close` now waits until no update holds the app; checked with
+  the Boost editor open, the app quits at once.
   - Extensions (`ui/web_app/site_controls.rs`): the browser window's site control center (`SiteControlsHost`, which
     both windows implement), its card centered under the button and its arrow's tip on the button's bottom edge, as
     AppKit's popover sits; the app profile's extensions with their popups and menus (`window/extensions.rs`), the
@@ -421,8 +425,9 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   with its shortcut, Share, New Folder, Rename…, Replace Pinned URL with Current, Duplicate, Move to with the Spaces'
   icons, Remove Pin, the Archive items with their shortcut), and Change Icon…: the picker (Emoji with search and
   categories, Icon of symbols, from the core's `icon_catalog` as the AppKit picker's are) under an arrow at the
-  pointer, the chosen symbol or emoji in place of the site icon, Site Icon to go back. The picker's material is a
-  dark fill without the popover's blur. Symbols draw every layer in the one color, as AppKit's template symbols do
+  pointer, the chosen symbol or emoji in place of the site icon, Site Icon to go back. On the Mac the picker stands
+  on NSPopover's dark material, in its outline with the arrow (`oa_native_popover_material`; step `icon-picker`,
+  pointer, GPUI only, as AppKit's picker opens only in the active app); elsewhere a dark fill. Symbols draw every layer in the one color, as AppKit's template symbols do
   (`openarc-native` rasterizes them with a one-color palette; a hierarchical color dimmed second layers). Mute:
   a tab with sound shows AppKit's speaker between its icon and its title, which mutes it (a crossed-out one plays it
   again), and the menu's Mute or Unmute, through the engine's `setAudioMuted`. The `audio-*` steps play a tone just
@@ -537,8 +542,9 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   a press away from them), the backing, add and remove buttons, five pages of swatches sliding 0.25 s, the wave
   slider drifting while in use, the texture dial (a click on its center adds texture, then cycles it), ⌘Z through
   30 edits; each change applies to the window at once and the end of a gesture saves. The popover's window is
-  borderless with the system's shadow, its card 14 pt past the sidebar and centered on the Space's title, kept on
-  screen (`theme-editor` 0.6 %, `theme-swatch` 0.3 % and its window 0.1 %). Dragging on the pad, the slider and the
+  borderless with the system's shadow and NSPopover's dark material behind the card (`oa_native_popover_material`,
+  without an arrow, as AppKit's popover hides its anchor), its card 14 pt past the sidebar and centered on the
+  Space's title, kept on screen (`theme-editor` 0.6 %, 6.2 % now with and without the material: the pad's dots, `theme-swatch` 0.3 % and its window 0.1 %). Dragging on the pad, the slider and the
   dial was checked live with the real pointer on an idle Mac (the key color lands where the drag ends, the window
   takes it), and their geometry by unit tests; it has no parity step yet, as cua-driver refuses background input to
   a GPUI popover.
@@ -626,10 +632,22 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   act on it. Checked live on an isolated copy with the smoke test's plugin: the consent panel, then `hello` twice
   (setting and stored count, the toast), the `tabs` view's tree (25 nodes), `open`, `fetch` (200 from 127.0.0.1,
   example.com refused), `arrange` (folder, moved order), a navigation event, `disable` (the host gone) and Settings'
-  switch turning it off. Left: the view panel and toasts are not drawn (`run` answers with the view's kind and
-  size), commands in the command bar, toolbar buttons, tab menu items, decide hooks (`tab.opening`,
-  `link.opening`) and plugin themes; Linux and Windows have no sandbox for the host, so plugins there stay off with
-  the core's reason.
+  switch turning it off. What a plugin adds shows as in AppKit: a command's view in a utility panel per plugin and
+  view, 80 pt below the front window's top (`ui/plugin_view.rs`), toasts over the window's bottom for 3 s, command
+  bar rows (local actions of `command_bar_assemble`, so a command whose title starts with the text comes first, on
+  its tile), toolbar buttons after the pinned extensions, tab menu items after Share (each gets the tab),
+  `tab.opening` (`Session::open_tab` asks it; pages the engine opened are not asked) and plugin themes (their
+  colors). Settings' switch goes by whether the plugin is on, not by what it last drew: in a window in the
+  background that had not drawn the last change, a press meant to turn a plugin back on turned it off again.
+  Steps (run by name; the smoke test's plugin in both copies' config folders): `plugin-consent` 0.0 %,
+  `plugin-toast` 0.4 %, `plugin-command-rows` 1.1 %, `plugin-view` 4.8 % (the panel's place and size alike, glyph
+  edges of its dense text), `plugin-toolbar` 4.2 % (pointer; the screen around the window), `plugin-tab-menu`
+  items alike (pointer), `plugin-settings-off-on` (off, then on, in both), `plugin-theme` 3.3 % (AppKit also takes
+  the theme's 40 pt rows), `plugin-off` 1.2 %. AppKit's fix from the comparison: in the background its toast showed
+  nowhere and its view opened at the screen's corner, as both went to the active window; they now go over the
+  frontmost browser window. Left: `link.opening`, as the shell takes no links from other apps yet; a theme's
+  metrics, type and hidden parts (as for the folder's themes); Linux and Windows have no sandbox for the host, so
+  plugins there stay off with the core's reason.
 - Group Tabs by Topic, Max's Tidy Tabs without a click: it needs Apple Intelligence, as Tidy Tabs does, so the
   shell runs it no more than the Mac app does where Apple Intelligence is unavailable.
 

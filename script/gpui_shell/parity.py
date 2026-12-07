@@ -795,6 +795,9 @@ SCENARIO: list[dict] = [
      "pointer": True},
     {"name": "select-temporary", "press": "browser.sidebar.tab.", "label": "Orange", "settle": 1.5},
     {"name": "tab-menu", "menu": "browser.sidebar.tab.", "label": "Orange", "pointer": True},
+    # Change Icon… from the row's menu: the picker in a popover at the pointer, on the popover's material.
+    {"name": "icon-picker", "menu": "browser.sidebar.tab.", "label": "Orange", "choose": "Change Icon…",
+     "popup": True, "settle": 1.0, "pointer": True},
     {"name": "pinned-tab-menu", "menu": "browser.sidebar.tab.", "label": "Blue", "pointer": True},
     {"name": "folder-menu", "menu": "browser.sidebar.folder.", "right_click": True, "pointer": True},
     {"name": "folder-rename", "menu": "browser.sidebar.folder.", "right_click": True, "choose": "Rename…",
@@ -1189,6 +1192,12 @@ def play(steps: list[dict], out: Path, pointer: bool, mac_free: bool = False) ->
             (config / "config.json").write_text(json.dumps({"theme": "parity"}))
         else:
             (config / "config.json").unlink(missing_ok=True)
+        # The smoke test's plugin in the copy's config folder for the plugin steps, off until approved; else none.
+        plugin = config / "plugins" / "example"
+        shutil.rmtree(plugin, ignore_errors=True)
+        (SUPPORT / f"Plugins-{copy.suffix}" / "plugins.json").unlink(missing_ok=True)
+        if any("plugin" in step or step.get("plugin_fixture") for step in steps):
+            shutil.copytree(PLUGIN_FIXTURE, plugin)
         overrides = next((step["shortcut_overrides"] for step in steps if "shortcut_overrides" in step), None)
         if overrides:
             run(["/usr/bin/defaults", "write", copy.bundle_id, "browser.settings.shortcutOverrides", "-data",
@@ -1647,6 +1656,8 @@ def play_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
         return sync_step(step, copies, out)
     if step.get("share"):
         return share_step(step, copies, out)
+    if "plugin" in step:
+        return plugin_step(step, copies, out)
     if "agent" in step:
         return agent_step(step, copies, out)
     if "today_groups" in step:
@@ -2535,6 +2546,28 @@ INTERFACE_THEME = {
               "currentURLRow": "#E5E9F0", "sidebarDimText": "#5E81AC"},
 }
 SCENARIO.append({"name": "interface-theme", "settle": 1.0, "interface_theme": INTERFACE_THEME})
+# The smoke test's plugin in both copies' config folders (run only when named): approved in the consent panel, then
+# its toast, its view's panel, its command bar rows, its toolbar button beside the address, its tab menu item and its
+# theme; turned off at the end, which takes all of it away.
+PLUGIN_FIXTURE = ROOT / "script" / "cef_smoke_test" / "fixtures" / "plugins" / "example"
+PLUGIN_STEPS: list[dict] = [
+    {"name": "plugin-consent", "plugin": "consent", "settle": 1.0},
+    {"name": "plugin-toast", "plugin": "run", "args": ["hello"], "settle": 0.6},
+    {"name": "plugin-command-bar", "keys": ["cmd", "t"], "settle": 0.8, "plugin_fixture": True},
+    {"name": "plugin-command-rows", "type": "Smoke Example", "settle": 1.0, "plugin_fixture": True},
+    {"name": "plugin-command-closed", "keys": ["escape"], "settle": 0.6, "plugin_fixture": True},
+    {"name": "plugin-view", "plugin": "view", "args": ["tabs"], "settle": 1.5},
+    {"name": "plugin-toolbar", "hover": "browser.sidebar.url", "inside": 60, "wait": 0.8, "capture_beside": (60, 60),
+     "plugin_fixture": True, "pointer": True},
+    {"name": "plugin-tab-menu", "menu": "browser.sidebar.tab.", "label": "Orange", "plugin_fixture": True,
+     "pointer": True},
+    # Settings ▸ General ▸ Plugins: its switch pressed twice in the background window, off and on again, goes by what
+    # the plugin is, not by what a covered window last drew.
+    {"name": "plugin-settings-off-on", "plugin": "settings", "presses": 2, "settle": 1.0},
+    {"name": "plugin-theme", "plugin": "theme", "theme": "plugin:example/ember", "settle": 1.5},
+    {"name": "plugin-off", "plugin": "disable", "settle": 1.5},
+]
+SCENARIO.extend(PLUGIN_STEPS)
 
 
 # MARK: - Settings
@@ -3445,6 +3478,91 @@ def agent_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
     return result
 
 
+def plugin_step(step: dict, copies: tuple[Copy, Copy], out: Path) -> dict:
+    """The smoke test's plugin through each copy's own `openarc`: `consent` turns it on and captures the consent panel
+    before pressing Allow, `run` runs a command and captures the window (a toast), `view` runs a command with a view
+    and captures its panel, `theme` picks the plugin's theme and `disable` turns it off."""
+    name = step["name"]
+    result: dict = {"name": name}
+    if step["plugin"] == "settings":
+        result.update(settings_step({"name": f"{name}-pane", "settings": "General", "settle": 1.0}, copies, out))
+        result["name"] = name
+
+        def enabled(copy: Copy) -> bool | str | None:
+            listed, _ = agent_command(copy, "plugins", "list", "--json").communicate(timeout=30)
+            try:
+                plugins = json.loads(listed).get("plugins", [])
+                return next((plugin["enabled"] for plugin in plugins if plugin["name"] == "example"), None)
+            except ValueError:
+                return listed.strip()[:200]
+        for copy in copies:
+            states = []
+            for _ in range(step.get("presses", 1)):
+                if not copy.press("browser.settings.plugin:example"):
+                    result[f"{copy.kind}_problem"] = "no switch browser.settings.plugin:example"
+                note_own_input()
+                time.sleep(step.get("settle", 1.0))
+                states.append(enabled(copy))
+            result[f"{copy.kind}_enabled"] = states
+        # Off after the first press, on after the second, in both.
+        wanted = [index % 2 == 1 for index in range(step.get("presses", 1))]
+        result["differs"] = 0.0 if all(result.get(f"{copy.kind}_enabled") == wanted for copy in copies) else 1.0
+        return result
+    arguments = {
+        "consent": ["plugins", "enable", "example"],
+        "run": ["plugins", "run", "example", *step.get("args", [])],
+        "view": ["plugins", "run", "example", *step.get("args", [])],
+        "theme": ["themes", "use", step.get("theme", "")],
+        "disable": ["plugins", "disable", "example"],
+    }[step["plugin"]]
+    commands = {copy.kind: agent_command(copy, *arguments) for copy in copies}
+    shots = {}
+    if step["plugin"] in ("consent", "view"):
+        panels = {}
+        for copy in copies:
+            panel = wait_until(copy.popup, 15, 0.3)
+            if panel:
+                panels[copy.kind] = panel
+            else:
+                result[f"{copy.kind}_problem"] = "no panel"
+        time.sleep(step.get("settle", 1.0))
+        for copy in copies:
+            if copy.kind in panels:
+                path = out / f"{name}.{copy.kind}.png"
+                run(["/usr/sbin/screencapture", "-x", "-o", f"-l{panels[copy.kind]['window_id']}", str(path)])
+                shots[copy.kind] = path
+                b = panels[copy.kind]["bounds"]
+                window_x, window_y, window_width, window_height = copy.bounds()
+                # A child window's capture can take in its parent too: keep the panel.
+                image = Image.open(path)
+                if image.width > b["width"] * 2 + 4:
+                    left, top = min(b["x"], window_x), min(b["y"], window_y)
+                    scale = image.width / (max(b["x"] + b["width"], window_x + window_width) - left)
+                    image.crop(tuple(round(value * scale) for value in (
+                        b["x"] - left, b["y"] - top, b["x"] - left + b["width"], b["y"] - top + b["height"]))).save(path)
+                result[f"{copy.kind}_panel"] = [round(b["x"] - window_x), round(b["y"] - window_y),
+                                                round(b["width"]), round(b["height"])]
+        if step["plugin"] == "consent":
+            for copy in copies:
+                run([str(BIN / "ax"), "presslabel", str(copy.pid), "Turn On"], check=False)
+                note_own_input()
+    for copy in copies:
+        try:
+            output, errors = commands[copy.kind].communicate(timeout=30)
+        except subprocess.TimeoutExpired:
+            commands[copy.kind].kill()
+            output, errors = "", "no answer"
+        result[f"{copy.kind}_answer"] = (output.strip() or errors.strip())[:300]
+    if step["plugin"] not in ("consent", "view"):
+        time.sleep(step.get("settle", 1.0))
+        shots = {copy.kind: copy.capture(out / f"{name}.{copy.kind}.png") for copy in copies}
+    if len(shots) == 2:
+        result.update(compare(name, shots["appkit"], shots["gpui"], out))
+    else:
+        result["differs"] = 1.0
+    return result
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("action", choices=["prepare", "run", "stop", "seed"])
@@ -3471,7 +3589,7 @@ def main() -> None:
         steps = [s for s in SCENARIO
                  if (s["name"] in options.names if options.names
                      else not s.get("easel_fixture") and not s.get("shortcut_overrides") and not s.get("userscript")
-                     and not s.get("interface_theme"))]
+                     and not s.get("interface_theme") and "plugin" not in s and not s.get("plugin_fixture"))]
         if options.names and "window" not in options.names:
             steps.insert(0, SCENARIO[0])
         shutil.rmtree(options.out, ignore_errors=True)
