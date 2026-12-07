@@ -14,12 +14,16 @@ use image::Frame;
 use openarc_core::search::history::CoreHistoryStore;
 
 static STORE: OnceLock<Arc<CoreHistoryStore>> = OnceLock::new();
+/// How long a page's missing icon is not asked for again.
+const MISS_RETRY: std::time::Duration = std::time::Duration::from_secs(3);
 
 thread_local! {
     /// By page address; `None` for a page with no recorded icon yet.
     static ICONS: RefCell<HashMap<String, Option<Arc<RenderImage>>>> = RefCell::default();
     /// By page address: the page's icon, or its site's for a page without one.
     static SITE_ICONS: RefCell<HashMap<String, Option<Arc<RenderImage>>>> = RefCell::default();
+    /// By page address: when the profile last had no icon for it.
+    static SITE_MISSES: RefCell<HashMap<String, std::time::Instant>> = RefCell::default();
 }
 
 /// Reads icons from the engine's profile folder from here on.
@@ -85,11 +89,22 @@ pub fn page_or_site_icon(page_url: &str) -> Option<Arc<RenderImage>> {
     if let Some(known) = SITE_ICONS.with(|icons| icons.borrow().get(page_url).cloned()) {
         return known;
     }
+    // A miss is asked again a moment later: the engine may be writing its database, which then refuses the read,
+    // and the core keeps the answers it did read.
+    if SITE_MISSES.with(|misses| misses.borrow().get(page_url).is_some_and(|at| at.elapsed() < MISS_RETRY)) {
+        return None;
+    }
     let image = STORE.get().and_then(|store| {
         let icons = store.page_icons(vec![page_url.to_owned()]);
         decode(&icons.get(page_url)?.0)
     });
-    SITE_ICONS.with(|icons| icons.borrow_mut().insert(page_url.to_owned(), image.clone()));
+    match &image {
+        Some(_) => SITE_ICONS.with(|icons| icons.borrow_mut().insert(page_url.to_owned(), image.clone())),
+        None => {
+            SITE_MISSES.with(|misses| misses.borrow_mut().insert(page_url.to_owned(), std::time::Instant::now()));
+            None
+        }
+    };
     image
 }
 
