@@ -1039,7 +1039,9 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   heights). What the shell acts on at once: the search engine, Appearance (`set_app_appearance`), Adaptive Dark Mode,
   the content blocker and its allowed sites, Picture in Picture, haptics, Ask before moving to another profile,
   Restore windows, the download folder, the temporary tabs' lifetime (kept with the session), the Dock icon, agent
-  access (the shell serves the agent socket), and:
+  access (the shell serves the agent socket), Warn Before Quitting (Quit OpenArc and ⌘Q ask in AppKit's sheet, "Quit
+  OpenArc?" with Cancel and Quit, while tabs are open; checked in both copies, the sheets alike to 0.1 %, Cancel
+  keeping the app), and:
   - **Sidebar Position** and View ▸ Move Sidebar to the Right or Left (`ToggleSidebarPosition`), also the welcome's
     choice: every window mirrors its layout from the sidebar's edge (`from_sidebar_edge`: the sidebar, its resize
     edge, the page, the Library, the hover sidebar, the loading bar, the prompts, the theme editor) and the header
@@ -1100,8 +1102,7 @@ What the AppKit interface does and the GPUI shell does not, by surface. "Spec" p
   Kept but not acted on by the shell yet: updates and the edition (the shell has no updater: as with automatic
   updates off in the AppKit interface it never checks, and Sparkle stays the Mac app's), protected video (the
   shell has no WebKit pages to move streaming sites to, and FairPlay in Chromium is the engine's), Max (every
-  feature needs Apple Intelligence, which the shell does not call; the pane keeps the choices), Warn Before Quitting,
-  the blurred background (the shell draws it solid), the split focus ring, Battery Saver, small-window and Peek
+  feature needs Apple Intelligence, which the shell does not call; the pane keeps the choices), the blurred background (the shell draws it solid), the split focus ring, Battery Saver, small-window and Peek
   options besides the small window for links from other apps, sound effects besides the capture sound, window
   dragging, the bookmarks bar and the toolbar, theme sharing,
   new-document app. Left: web sign-in works on the Mac's Chrome engine only (see **Accounts** below); Export Data is

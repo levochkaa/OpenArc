@@ -2094,7 +2094,40 @@ impl BrowserWindow {
         .ok()
     }
 
-    fn quit(&mut self, _: &Quit, _: &mut Window, cx: &mut Context<Self>) {
+    fn quit(&mut self, _: &Quit, window: &mut Window, cx: &mut Context<Self>) {
+        use crate::ui::settings::prefs;
+        thread_local! {
+            /// Whether the quit warning shows, so another Quit waits for its answer.
+            static ASKING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+        }
+        // Settings' Warn Before Quitting asks first while tabs are open, as the Mac app's quit warning does, in a
+        // sheet on the window.
+        if prefs::flag(prefs::key::WARN_BEFORE_QUITTING, true) && !self.session.tabs().is_empty() {
+            if ASKING.get() {
+                return;
+            }
+            ASKING.set(true);
+            let answer = window.prompt(
+                gpui::PromptLevel::Warning,
+                "Quit OpenArc?",
+                Some("You still have open tabs. Quit anyway?"),
+                &["Quit", "Cancel"],
+                cx,
+            );
+            cx.spawn(async move |this, cx| {
+                let quits = answer.await == Ok(0);
+                ASKING.set(false);
+                if quits {
+                    this.update(cx, |this, cx| this.quit_now(cx)).ok();
+                }
+            })
+            .detach();
+            return;
+        }
+        self.quit_now(cx);
+    }
+
+    fn quit_now(&mut self, cx: &mut Context<Self>) {
         self.save_notes(cx);
         self.save_easels(cx);
         self.save_now();
