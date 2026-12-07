@@ -19,6 +19,11 @@ pub(super) const ROWS: usize = 2;
 pub(super) const SPACING: f32 = 8.;
 /// How far from a slot's middle a point between slots still reaches it, as the list's gaps.
 const SNAP_DISTANCE: f32 = 36. * 0.62;
+/// With no Favorites, the guide a tab carried up shows under the header's 8 pt gap, as AppKit's `emptyAppGuide`
+/// (`sidebarEmptySectionDropZoneHeight`); the gap and the guide are where a drop makes the first Favorite.
+pub(super) const GUIDE_HEIGHT: f32 = 14.;
+pub(super) const GUIDE_GAP: f32 = 8.;
+pub(super) const ENTRY_HEIGHT: f32 = GUIDE_GAP + GUIDE_HEIGHT;
 
 /// The tiles' frames for `count` Favorites in a grid `width` wide: square tiles a quarter of the width less the gaps,
 /// a shorter row's tiles sharing its width.
@@ -189,6 +194,17 @@ pub(super) struct FavoritesMotion {
     reserved: f32,
     height: Option<Animated>,
     pub(super) places: HashMap<TabId, TilePlace>,
+    /// With no Favorites: a single tab is held above the guide's bottom, so the guide shows.
+    pub(super) guide_reached: bool,
+    /// With no Favorites: the room above the list, the guide's or the grid's, moving on the list's curve.
+    room: Option<Animated>,
+}
+
+/// What the empty Favorites take this frame: their room above the list, and whether the guide shows in it.
+pub(super) struct EmptyRoom {
+    pub(super) height: f32,
+    pub(super) guide: bool,
+    pub(super) running: bool,
 }
 
 /// What the grid draws this frame: its height and each tile's frame and opacity, leaving tiles included.
@@ -257,13 +273,51 @@ impl FavoritesMotion {
 
     /// The tiles appear where they are, with no motion, as the window's first layout places them.
     pub(super) fn place_at_once(&mut self, order: &[TabId], width: f32) {
-        if !self.places.is_empty() {
+        // A grid a drag holds open without tiles keeps its height.
+        if !self.places.is_empty() || (order.is_empty() && self.height.is_some()) {
             return;
         }
         for (id, frame) in order.iter().zip(tile_frames(order.len(), width)) {
             self.places.insert(id.clone(), TilePlace::at(frame, 1.));
         }
         self.height = Some(Animated::new(grid_height(order.len(), width)));
+    }
+
+    /// With no Favorites, a tab carried into their place opens the grid from the room the guide took, so the list
+    /// goes on down from there.
+    pub(super) fn open_from_guide(&mut self, order: &[TabId], width: f32) {
+        if !self.places.is_empty() || order.is_empty() {
+            return;
+        }
+        let room = self.room.as_ref().map_or(0., Animated::value);
+        self.place_at_once(order, width);
+        if let Some(height) = &mut self.height {
+            height.jump((room - GUIDE_GAP).max(0.));
+        }
+    }
+
+    /// The room the Favorites take above the list while there are none, as AppKit lays them out: the guide's while a
+    /// single tab is held above its bottom, the grid's while a drag holds it open (`grid`, its height this frame),
+    /// else none; it moves on the list's curve, and follows the grid's own motion.
+    pub(super) fn empty_room(&mut self, grid: f32, dragging: bool) -> EmptyRoom {
+        if !dragging {
+            self.guide_reached = false;
+        }
+        let holds_grid = dragging && (self.projection.is_some() || self.reserved > 0.);
+        let guide = self.guide_reached && !holds_grid;
+        let room = self.room.get_or_insert_with(|| Animated::new(if grid > 0. { GUIDE_GAP + grid } else { 0. }));
+        if holds_grid {
+            room.jump(GUIDE_GAP + grid);
+        } else {
+            room.set(if guide { ENTRY_HEIGHT } else { 0. }, Curve::ROW_LIST);
+        }
+        EmptyRoom { height: room.value(), guide, running: room.is_running() }
+    }
+
+    /// There are Favorites again: their grid takes its own room.
+    pub(super) fn end_empty_room(&mut self) {
+        self.room = None;
+        self.guide_reached = false;
     }
 
     /// Where a drop lands now: before this Favorite, or last.
@@ -317,6 +371,42 @@ mod tests {
     fn the_dragged_tab_takes_its_slot_among_the_others() {
         assert_eq!(projected_order(&ids(&["a", "b", "c"]), "a", 2), ids(&["b", "c", "a"]));
         assert_eq!(projected_order(&ids(&["a", "b"]), "x", 0), ids(&["x", "a", "b"]));
+    }
+
+    #[test]
+    fn with_no_favorites_the_guide_makes_room_and_the_grid_opens_from_it() {
+        let mut motion = FavoritesMotion::default();
+        let target = |motion: &FavoritesMotion| motion.room.as_ref().map(Animated::target);
+        motion.place_at_once(&[], 248.);
+        let grid = motion.layout(&[], 248., true);
+        assert!(!motion.empty_room(grid.height, true).guide);
+        assert_eq!(target(&motion), Some(0.));
+        // Held above the guide's bottom, the guide shows and the list makes room for it.
+        motion.guide_reached = true;
+        assert!(motion.empty_room(0., true).guide);
+        assert_eq!(target(&motion), Some(ENTRY_HEIGHT));
+        // Over its place the grid opens with the tab's tile, in place of the guide, and the room follows the grid.
+        motion.projection = Some(("x".into(), GridSlot { before: None, slot: 0 }));
+        let order = ids(&["x"]);
+        motion.open_from_guide(&order, 248.);
+        let grid = motion.layout(&order, 248., true);
+        let room = motion.empty_room(grid.height, true);
+        assert!(!room.guide);
+        assert_eq!(target(&motion), Some(GUIDE_GAP + grid.height));
+        // The grid grows on the list's curve (0.12 s).
+        std::thread::sleep(std::time::Duration::from_millis(150));
+        let grid = motion.layout(&order, 248., true);
+        assert_eq!(grid.height, grid_height(1, 248.));
+        motion.empty_room(grid.height, true);
+        // Carried away, the grid keeps its room until the drag ends; then the room goes.
+        motion.projection = None;
+        let grid = motion.layout(&[], 248., true);
+        assert!(!motion.empty_room(grid.height, true).guide);
+        assert!(target(&motion).is_some_and(|room| room > GUIDE_GAP));
+        let grid = motion.layout(&[], 248., false);
+        motion.empty_room(grid.height, false);
+        assert_eq!(target(&motion), Some(0.));
+        assert!(!motion.guide_reached);
     }
 
     #[test]

@@ -496,12 +496,30 @@ impl BrowserWindow {
             Some((tab, slot)) => favorites_drag::projected_order(&favorites, tab, slot.slot),
             None => favorites.clone(),
         };
+        // With none, a tab carried up shows the guide under the header, and over it the grid opens with its tile.
+        let empty = favorites.is_empty();
+        if empty {
+            self.favorites_motion.open_from_guide(&order, f32::from(width));
+        }
         self.favorites_motion.place_at_once(&order, f32::from(width));
         let grid = self.favorites_motion.layout(&order, f32::from(width), dragging);
         if grid.running {
             window.request_animation_frame();
         }
-        if order.is_empty() && grid.tiles.is_empty() && grid.height <= 0. {
+        let room = if empty {
+            let room = self.favorites_motion.empty_room(grid.height, dragging);
+            if room.running {
+                window.request_animation_frame();
+            }
+            if room.height <= 0. && grid.tiles.is_empty() && !dragging {
+                return None;
+            }
+            Some(room)
+        } else {
+            self.favorites_motion.end_empty_room();
+            None
+        };
+        if room.is_none() && order.is_empty() && grid.tiles.is_empty() && grid.height <= 0. {
             return None;
         }
         // A tab landing on the Favorites: its tile waits, hidden, for the preview to arrive.
@@ -616,6 +634,9 @@ impl BrowserWindow {
                     .into_any_element(),
             );
         }
+        if let Some(room) = room {
+            return Some(self.render_empty_favorites(room, grid.height, tiles, width, theme, cx));
+        }
         Some(
             div()
                 .id("browser.sidebar.favorites")
@@ -663,6 +684,102 @@ impl BrowserWindow {
                 }))
                 .into_any_element(),
         )
+    }
+
+    /// No Favorites yet, as AppKit's sidebar shows them during a drag: a single tab held above the bottom of the
+    /// guide's place shows the guide, 14 pt tall under the header's 8 pt gap, the list moving down for it; carried into
+    /// that place (or the grid it opens) the grid opens with the tab's tile, and let go there the tab lands as the first
+    /// Favorite.
+    fn render_empty_favorites(
+        &mut self,
+        room: favorites_drag::EmptyRoom,
+        grid_height: f32,
+        tiles: Vec<AnyElement>,
+        width: Pixels,
+        theme: &Theme,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let guide = room.guide.then(|| {
+            div()
+                .absolute()
+                .top(px(favorites_drag::GUIDE_GAP))
+                .left(px(0.))
+                .w(width)
+                .h(px(favorites_drag::GUIDE_HEIGHT))
+                .rounded(px(8.))
+                .bg(theme.row_hover)
+                .border_1()
+                .border_color(theme.sidebar_overlay_border)
+                .flex()
+                .items_center()
+                .justify_center()
+                .overflow_hidden()
+                .child(
+                    div()
+                        .px(px(7.))
+                        .text_size(px(12.))
+                        .line_height(px(16.))
+                        .text_color(theme.sidebar_dim_text)
+                        .whitespace_nowrap()
+                        .text_ellipsis()
+                        .child(crate::ui::settings::strings::t("browser.sidebar.drag_to_add_favorites")),
+                )
+        });
+        let grid = (!tiles.is_empty() || grid_height > 0.).then(|| {
+            div()
+                .id("browser.sidebar.favorites")
+                .absolute()
+                .top(px(favorites_drag::GUIDE_GAP))
+                .left(px(0.))
+                .w(width)
+                .h(px(grid_height))
+                .child(window_drag::area(BarPress::Drag))
+                .children(tiles)
+        });
+        let padding = theme::SIDEBAR_OUTER_PADDING;
+        let entry = div()
+            .id("browser.sidebar.favorites-entry")
+            .absolute()
+            .top(px(0.))
+            .left(px(0.))
+            .w(width)
+            .h(px(room.height.max(favorites_drag::ENTRY_HEIGHT)))
+            .on_drag_move(cx.listener(move |this, event: &gpui::DragMoveEvent<DraggedTab>, _, cx| {
+                let dragged = event.drag(cx);
+                let single = dragged.tabs.len() == 1;
+                let position = event.event.position;
+                let at = position - event.bounds.origin;
+                let reached = single
+                    && at.y < px(favorites_drag::ENTRY_HEIGHT)
+                    && at.x >= -padding
+                    && at.x <= event.bounds.size.width + padding;
+                let inside = single && event.bounds.contains(&position);
+                let container =
+                    CoreSidebarContainer { section: CoreSidebarSection::App, space_id: None, folder_id: None };
+                let projection = (inside
+                    && this.session.can_drop_tabs_into(&dragged.tab, &dragged.tabs, container, None))
+                .then(|| (dragged.tab.clone(), favorites_drag::GridSlot { before: None, slot: 0 }));
+                if this.favorites_motion.projection != projection || this.favorites_motion.guide_reached != reached {
+                    this.favorites_motion.projection = projection;
+                    this.favorites_motion.guide_reached = reached;
+                    cx.notify();
+                }
+            }))
+            .on_drop(cx.listener(|this, dragged: &DraggedTab, window, cx| {
+                let Some(before) = this.favorites_motion.drop_before() else { return };
+                this.favorites_motion.projection = None;
+                this.begin_landing(dragged, true, window);
+                this.drop_in_favorites(dragged, before, window, cx);
+            }));
+        div()
+            .relative()
+            .flex_none()
+            .w(width)
+            .h(px(room.height))
+            .children(guide)
+            .children(grid)
+            .child(entry)
+            .into_any_element()
     }
 
     /// The Spaces' pages side by side, one sidebar width apart, sliding to the selected one. They slide across the
