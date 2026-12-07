@@ -327,8 +327,17 @@ private final class BrowserIconPickerCategoryButton: NSView {
 
     /// Opens where the pointer is, which is where the menu that asked for it was.
     func showAtPointer(onPick: @escaping (String) -> Void) {
-        guard let window = NSApp.keyWindow ?? NSApp.mainWindow, let view = window.contentView else { return }
-        let point = view.convert(window.convertPoint(fromScreen: NSEvent.mouseLocation), from: nil)
+        // A context menu of a window in the background leaves the app inactive, without a key or main window: the
+        // window under the pointer, else the frontmost one that can be main, takes the picker.
+        let pointer = NSEvent.mouseLocation
+        let shown = NSApp.orderedWindows.filter { $0.isVisible && $0.canBecomeMain }
+        guard let window = NSApp.keyWindow ?? NSApp.mainWindow ?? shown.first(where: { $0.frame.contains(pointer) })
+            ?? shown.first,
+            let view = window.contentView
+        else { return }
+        var point = view.convert(window.convertPoint(fromScreen: pointer), from: nil)
+        point.x = min(max(point.x, view.bounds.minX), view.bounds.maxX - 1)
+        point.y = min(max(point.y, view.bounds.minY), view.bounds.maxY - 1)
         let rect = NSRect(x: point.x, y: point.y, width: 1, height: 1)
         show(relativeTo: rect, of: view, edge: view.isFlipped ? .maxY : .minY, onPick: onPick)
     }
